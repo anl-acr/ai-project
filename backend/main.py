@@ -54368,7 +54368,7 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                 f'Return JSON: {{"detected_lang": "{src_code}", "original_text": "...", "translated_text": "..."}}'
             )
 
-        for model_name in ["gemini-2.0-flash", "gemini-2.5-flash"]:
+        for model_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             if _GEMINI_MODEL_COOLDOWN_UNTIL.get(model_name, 0.0) > now_mono:
                 continue
             try:
@@ -54561,7 +54561,7 @@ async def live_translate_text_endpoint(payload: LiveTranslateTextPayload, user_i
             f"Message: \"{clean_text}\"\n"
             f'Return ONLY valid JSON: {{"translated_text": "..."}}'
         )
-        for model_name in ["gemini-2.0-flash", "gemini-2.5-flash"]:
+        for model_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             if _GEMINI_MODEL_COOLDOWN_UNTIL.get(model_name, 0.0) > now_mono:
                 continue
             try:

@@ -942,20 +942,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const getFilteredWordcloudItems = (callsList, rawKeyword) => {
     const len = Array.isArray(callsList) ? callsList.length : 0;
     const baseItems = [
-      { text: "İptal", word: "İptal", count: 120 + (len % 50), color: "text-rose-500", size: "text-5xl", trend: "+12%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100", defaultTable: true },
-      { text: "Fatura", word: "Fatura", count: 95 + (len % 30), color: "text-slate-700 dark:text-slate-200", size: "text-4xl", trend: "+4%", trendColor: "text-amber-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100", defaultTable: false },
-      { text: "Sipariş", word: "Sipariş", count: 80 + (len % 20), color: "text-blue-500", size: "text-3xl", trend: "+5%", trendColor: "text-emerald-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100", defaultTable: true },
-      { text: "Teşekkürler", word: "Teşekkürler", count: 70 + (len % 15), color: "text-emerald-500", size: "text-3xl", trend: "+8%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100", defaultTable: true },
-      { text: "Kargo", word: "Kargo", count: 65, color: "text-amber-500", size: "text-2xl", trend: "-2%", trendColor: "text-rose-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100", defaultTable: true },
-      { text: "Gecikme", word: "Gecikme", count: 50, color: "text-rose-400", size: "text-2xl", trend: "+6%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100", defaultTable: false },
-      { text: "İade", word: "İade", count: 45, color: "text-orange-500", size: "text-2xl", trend: "+3%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100", defaultTable: false },
-      { text: "Memnuniyet", word: "Memnuniyet", count: 40, color: "text-emerald-400", size: "text-xl", trend: "+9%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100", defaultTable: false },
-      { text: "Ücret", word: "Ücret", count: 35, color: "text-slate-600 dark:text-slate-300", size: "text-xl", trend: "+1%", trendColor: "text-amber-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100", defaultTable: false },
-      { text: "Destek", word: "Destek", count: 30, color: "text-blue-400", size: "text-xl", trend: "+4%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100", defaultTable: false },
-      { text: "Şikayet", word: "Şikayet", count: 25, color: "text-rose-600", size: "text-lg", trend: "-15%", trendColor: "text-emerald-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100", defaultTable: true },
-      { text: "Kampanya", word: "Kampanya", count: 20, color: "text-purple-500", size: "text-lg", trend: "+7%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100", defaultTable: false },
-      { text: "Adres", word: "Adres", count: 15, color: "text-slate-500", size: "text-base", trend: "0%", trendColor: "text-slate-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100", defaultTable: false },
-      { text: "Taksit", word: "Taksit", count: 10, color: "text-slate-500", size: "text-base", trend: "+2%", trendColor: "text-emerald-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100", defaultTable: false },
+      { text: "İptal", word: "İptal", count: 120 + (len % 50), color: "text-rose-500", size: "text-5xl", trend: "+12%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: true },
+      { text: "Fatura", word: "Fatura", count: 95 + (len % 30), color: "text-slate-700 dark:text-slate-200", size: "text-4xl", trend: "+4%", trendColor: "text-amber-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
+      { text: "Sipariş", word: "Sipariş", count: 80 + (len % 20), color: "text-blue-500", size: "text-3xl", trend: "+5%", trendColor: "text-emerald-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: true },
+      { text: "Teşekkürler", word: "Teşekkürler", count: 70 + (len % 15), color: "text-emerald-500", size: "text-3xl", trend: "+8%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: true },
+      { text: "Kargo", word: "Kargo", count: 65, color: "text-amber-500", size: "text-2xl", trend: "-2%", trendColor: "text-rose-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: true },
+      { text: "Gecikme", word: "Gecikme", count: 50, color: "text-rose-400", size: "text-2xl", trend: "+6%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: false },
+      { text: "İade", word: "İade", count: 45, color: "text-orange-500", size: "text-2xl", trend: "+3%", trendColor: "text-rose-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: false },
+      { text: "Memnuniyet", word: "Memnuniyet", count: 40, color: "text-emerald-400", size: "text-xl", trend: "+9%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: false },
+      { text: "Ücret", word: "Ücret", count: 35, color: "text-slate-600 dark:text-slate-300", size: "text-xl", trend: "+1%", trendColor: "text-amber-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
+      { text: "Destek", word: "Destek", count: 30, color: "text-blue-400", size: "text-xl", trend: "+4%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: false },
+      { text: "Şikayet", word: "Şikayet", count: 25, color: "text-rose-600", size: "text-lg", trend: "-15%", trendColor: "text-emerald-500", sentiment: "Negatif", sentimentColor: "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100", defaultTable: true },
+      { text: "Kampanya", word: "Kampanya", count: 20, color: "text-purple-500", size: "text-lg", trend: "+7%", trendColor: "text-emerald-500", sentiment: "Pozitif", sentimentColor: "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100", defaultTable: false },
+      { text: "Adres", word: "Adres", count: 15, color: "text-slate-500", size: "text-base", trend: "0%", trendColor: "text-slate-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
+      { text: "Taksit", word: "Taksit", count: 10, color: "text-slate-500", size: "text-base", trend: "+2%", trendColor: "text-emerald-500", sentiment: "Nötr", sentimentColor: "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100", defaultTable: false },
     ];
 
     const trimmed = String(rawKeyword || "").trim();
@@ -997,10 +997,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           const sentLabel = posHits > negHits ? "Pozitif" : negHits > posHits ? "Negatif" : "Nötr";
           const sentCls =
             sentLabel === "Pozitif"
-              ? "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100"
+              ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100"
               : sentLabel === "Negatif"
-              ? "bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100"
-              : "bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100";
+              ? "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100"
+              : "bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100";
           dynamicExtras.push({
             text: displayWord,
             word: displayWord,
@@ -7412,7 +7412,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             }}
                             className={`px-3 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
                               !rule.satisfied
-                                ? "bg-rose-50 dark:bg-rose-955/20 text-primary dark:text-rose-455 border border-rose-100/50"
+                                ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 border border-rose-100/50"
                                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
                             }`}
                           >
@@ -9121,7 +9121,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     <p className="text-[14px] font-black text-slate-655 dark:text-slate-400">%{pctNotr}</p>
                                     <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Nötr</p>
                                   </div>
-                                  <div className="bg-rose-50/50 dark:bg-rose-955/20 p-2 rounded-xl border border-rose-100/60 dark:border-rose-900/30">
+                                  <div className="bg-rose-50/50 dark:bg-rose-950/20 p-2 rounded-xl border border-rose-100/60 dark:border-rose-900/30">
                                     <p className="text-[14px] font-black text-primary dark:text-rose-455">%{pctSinirli}</p>
                                     <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Sinirli</p>
                                   </div>
@@ -9142,7 +9142,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             const count = chartData.topicCounts[topic];
                             const colors = ["bg-primary", "bg-primary", "bg-primary", "bg-primary", "bg-primary"];
                             const textColors = ["text-primary", "text-primary", "text-primary", "text-primary", "text-primary"];
-                            const bgColors = ["bg-purple-50/40 dark:bg-purple-950/20", "bg-indigo-50/40 dark:bg-indigo-950/20", "bg-emerald-50/40 dark:bg-emerald-950/20", "bg-amber-50/40 dark:bg-amber-955/20", "bg-rose-50/40 dark:bg-rose-955/20"];
+                            const bgColors = ["bg-purple-50/40 dark:bg-purple-950/20", "bg-indigo-50/40 dark:bg-indigo-950/20", "bg-emerald-50/40 dark:bg-emerald-950/20", "bg-amber-50/40 dark:bg-amber-950/20", "bg-rose-50/40 dark:bg-rose-950/20"];
                             
                             return (
                               <div key={topic} className={`flex items-center justify-between p-2 rounded-xl ${bgColors[i]}`}>
@@ -9459,7 +9459,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     {visibleColumns.missed && <td className="p-4 text-center font-bold text-rose-600 dark:text-rose-400">{agentData.missedCalls}</td>}
                                     {visibleColumns.answerRate && (
                                       <td className="p-4 text-center">
-                                        <div className={"inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border " + (answerRate >= 80 ? "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" : "bg-rose-50 dark:bg-rose-955/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30")}>
+                                        <div className={"inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border " + (answerRate >= 80 ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" : "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30")}>
                                           %{answerRate}
                                         </div>
                                       </td>
@@ -9514,9 +9514,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                       <td className="p-4 text-center">
                                         {agentData.qaScoreCount > 0 ? (
                                           <div className={"inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border " + (
-                                            avgQa >= 80 ? "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" :
-                                            avgQa >= 60 ? "bg-amber-50 dark:bg-amber-955/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/30" :
-                                            "bg-rose-50 dark:bg-rose-955/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
+                                            avgQa >= 80 ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" :
+                                            avgQa >= 60 ? "bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/30" :
+                                            "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
                                           )}>
                                             {avgQa}/100
                                           </div>
@@ -9697,7 +9697,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     {visibleColumns.abandoned && <td className="p-4 text-center font-bold text-rose-600 dark:text-rose-400">{dData.abandonedInQueue}</td>}
                                     {visibleColumns.sla && (
                                       <td className="p-4 text-center">
-                                        <div className={"inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border " + (slaRate >= 80 ? "bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" : slaRate >= 50 ? "bg-amber-50 dark:bg-amber-955/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/30" : "bg-rose-50 dark:bg-rose-955/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30")}>
+                                        <div className={"inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border " + (slaRate >= 80 ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" : slaRate >= 50 ? "bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/30" : "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30")}>
                                           %{slaRate}
                                         </div>
                                       </td>
@@ -10018,9 +10018,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   {visibleColumns.fcrStatus && (
                                     <td className="p-4 text-center">
                                       {c.callCount === 1 ? (
-                                        <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100">Başarılı</span>
+                                        <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100">Başarılı</span>
                                       ) : (
-                                        <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100">Başarısız (Tekrar Aramış)</span>
+                                        <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100">Başarısız (Tekrar Aramış)</span>
                                       )}
                                     </td>
                                   )}
@@ -10028,7 +10028,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   {visibleColumns.totalDuration && <td className="p-4 text-center font-medium text-slate-600 dark:text-slate-400">{formatSec(c.totalDuration)}</td>}
                                   {visibleColumns.sentiment && (
                                     <td className="p-4 text-center">
-                                      <span className={`inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border ${c.sentiment === 'positive' ? 'bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100' : c.sentiment === 'negative' ? 'bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100' : 'bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100'}`}>
+                                      <span className={`inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border ${c.sentiment === 'positive' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100' : c.sentiment === 'negative' ? 'bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100' : 'bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100'}`}>
                                         {c.sentimentLabel}
                                       </span>
                                     </td>
@@ -10238,7 +10238,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   {visibleColumns.queue && <td className="p-4 font-medium text-slate-600 dark:text-slate-400">{c.queueName}</td>}
                                   {visibleColumns.cbStatus && (
                                     <td className="p-4 text-center">
-                                      <span className={`inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border ${c.cbStatus === 'Dönüldü (Başarılı)' ? 'bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 border-emerald-100' : c.cbStatus === 'Bekliyor' ? 'bg-rose-50 dark:bg-rose-955/20 text-rose-600 border-rose-100' : 'bg-amber-50 dark:bg-amber-955/20 text-amber-600 border-amber-100'}`}>
+                                      <span className={`inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border ${c.cbStatus === 'Dönüldü (Başarılı)' ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 border-emerald-100' : c.cbStatus === 'Bekliyor' ? 'bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-100' : 'bg-amber-50 dark:bg-amber-950/20 text-amber-600 border-amber-100'}`}>
                                         {c.cbStatus}
                                       </span>
                                     </td>
@@ -14928,7 +14928,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   ? "bg-purple-50 dark:bg-purple-955/20 text-primary dark:text-purple-400 border-purple-100 dark:border-purple-900/30"
                                   : direction === "Giden (Temsilci)"
                                   ? "bg-blue-50 dark:bg-blue-955/20 text-primary dark:text-blue-400 border-blue-100 dark:border-blue-900/30"
-                                  : "bg-amber-50 dark:bg-amber-955/20 text-primary dark:text-amber-400 border-amber-100 dark:border-amber-900/30"
+                                  : "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-400 border-amber-100 dark:border-amber-900/30"
                               }`}>
                                 {direction}
                               </span>
@@ -14943,8 +14943,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   <div className="flex flex-col items-start gap-1">
                                     <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
                                       statusLabel === "Başarılı"
-                                        ? "bg-emerald-50 dark:bg-emerald-955/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
-                                        : "bg-rose-50 dark:bg-rose-955/20 text-primary dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
+                                        ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
+                                        : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
                                     }`}>
                                       {statusLabel}
                                     </span>
@@ -15134,9 +15134,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 call.sentiment === "Pozitif" || call.sentiment === "Memnun" || call.sentiment === "Mutlu"
                                   ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
                                   : call.sentiment === "Negatif" || call.sentiment === "Öfkeli" || call.sentiment === "Olumsuz" || call.sentiment === "Kızgın"
-                                  ? "bg-rose-50 dark:bg-rose-955/20 text-primary dark:text-rose-455 border-rose-100 dark:border-rose-900/30"
+                                  ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 border-rose-100 dark:border-rose-900/30"
                                   : call.sentiment === "Şüpheli"
-                                  ? "bg-amber-50 dark:bg-amber-955/20 text-primary dark:text-amber-455 border-amber-100 dark:border-amber-900/30"
+                                  ? "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-455 border-amber-100 dark:border-amber-900/30"
                                   : "bg-slate-50 dark:bg-slate-955 text-slate-650 dark:text-slate-400 border-slate-200 dark:border-slate-800"
                               }`}>
                                 {call.sentiment || "Nötr"}
@@ -15151,8 +15151,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   (call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90) >= 80
                                     ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-455 border-emerald-100 dark:border-emerald-900/30"
                                     : (call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90) >= 50
-                                    ? "bg-amber-50 dark:bg-amber-955/20 text-primary dark:text-amber-455 border-amber-100 dark:border-amber-900/30"
-                                    : "bg-rose-50 dark:bg-rose-955/20 text-primary dark:text-rose-455 border-rose-100 dark:border-rose-900/30"
+                                    ? "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-455 border-amber-100 dark:border-amber-900/30"
+                                    : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 border-rose-100 dark:border-rose-900/30"
                                 }`}>
                                   {call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90} / 100
                                 </span>

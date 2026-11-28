@@ -1254,7 +1254,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                             <Bot size={10} />
                             <span>SÜPERVİZÖR FISILTISI</span>
                           </div>
-                          <div className="mt-1 px-4 py-2 bg-amber-50/50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30 text-amber-850 dark:text-amber-300/90 rounded-2xl text-[11px] leading-relaxed shadow-sm text-center italic font-semibold">
+                          <div className="mt-1 px-4 py-2 bg-amber-50/50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30 text-amber-800 dark:text-amber-300/90 rounded-2xl text-[11px] leading-relaxed shadow-sm text-center italic font-semibold">
                             "{t.text}"
                           </div>
                         </div>
@@ -1272,7 +1272,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                           className={`h-7 w-7 rounded-xl flex items-center justify-center shrink-0 border ${
                             isAI
                               ? "bg-purple-50 dark:bg-purple-950/40 border-purple-100 dark:border-purple-800/40 text-primary dark:text-purple-400"
-                              : "bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-350"
+                              : "bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
                           }`}
                         >
                           {isAI ? <Bot size={13} /> : <User size={13} />}
@@ -1280,7 +1280,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                         <div
                           className={`p-3 rounded-2xl text-[11px] leading-relaxed shadow-sm border ${
                             isAI
-                              ? "bg-purple-50 dark:bg-purple-950/20 border-purple-100 dark:border-purple-900/30 text-purple-750 dark:text-purple-350/90 rounded-tl-none"
+                              ? "bg-purple-50 dark:bg-purple-950/20 border-purple-100 dark:border-purple-900/30 text-purple-700 dark:text-purple-300/90 rounded-tl-none"
                               : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-tr-none"
                           }`}
                         >
