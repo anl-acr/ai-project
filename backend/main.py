@@ -13124,10 +13124,15 @@ async def real_time_agent_assist_endpoint(
 def validate_number_range(number_str: str, entity_type: str):
     if not number_str:
         return
+    clean_s = str(number_str).strip()
+    if not clean_s:
+        return
+    if entity_type == "extension" and clean_s.lower() in ("admin", "superadmin", "system"):
+        return
     try:
-        num = int(number_str)
+        num = int(clean_s)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Numara sadece rakamlardan oluşmalıdır.")
+        raise HTTPException(status_code=400, detail=f"Numara sadece rakamlardan oluşmalıdır (girilen: '{clean_s}').")
     
     pbx_settings = settings_db.get("pbx", {})
     plan = pbx_settings.get("numbering_plan")
@@ -45454,11 +45459,20 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
 
         for item in items_list:
             item_data = item.model_dump() if hasattr(item, "model_dump") else item
-            ext_val = item_data.get("extension")
+            ext_val = str(item_data.get("extension") or "").strip()
             item_id = item_data.get("id")
-            if ext_val and str(ext_val).strip():
-                validate_number_range(ext_val, "extension")
-                check_extension_uniqueness(ext_val, "user", item_id)
+            item_role = str(item_data.get("role") or "").strip().lower()
+            if not ext_val:
+                continue
+            # System admin account may carry non-numeric extension ('admin'); skip numeric range validation
+            if item_role == "admin" or str(item_id or "").strip().lower() == "admin" or ext_val.lower() in ("admin", "superadmin", "system"):
+                continue
+            # If editing an existing user whose extension has not changed, skip range check
+            prev_db_u = existing_by_id.get(str(item_id)) if item_id is not None else None
+            if prev_db_u and str(getattr(prev_db_u, "extension", "") or "").strip() == ext_val:
+                continue
+            validate_number_range(ext_val, "extension")
+            check_extension_uniqueness(ext_val, "user", item_id)
 
 
         payload_user_ids = set()
