@@ -2153,6 +2153,7 @@ class WebphoneManager {
                   newTrack.enabled = !line.isMuted && !line.isOnHold && this.state.activeLineId === line.id;
                   const oldTrack = line.origMicTrack || audioSender.track;
                   line.origMicTrack = newTrack;
+                  line.localStream = new MediaStream([newTrack]);
                   if (!line.isOnHold && !line.holdMusicTrack) {
                     await audioSender.replaceTrack(newTrack);
                   }
@@ -3939,7 +3940,8 @@ class WebphoneManager {
     if (!line) return null;
 
     if (line.origMicTrack && line.origMicTrack.readyState === "live") {
-      if (!line.localStream) {
+      const existingTrack = line.localStream?.getAudioTracks?.()?.[0];
+      if (!line.localStream || !existingTrack || existingTrack.id !== line.origMicTrack.id || existingTrack.readyState !== "live") {
         line.localStream = new MediaStream([line.origMicTrack]);
       }
       return line.localStream;

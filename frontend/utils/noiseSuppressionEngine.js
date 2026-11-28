@@ -76,7 +76,9 @@ export function buildMicConstraintsForMode(mode = "ai", deviceIdSpec = null) {
       ? {
           echoCancellation: true,
           noiseSuppression: false,
-          autoGainControl: true,
+          // Keep browser AGC OFF before RNNoise + NoiseGate so Chrome never boosts distant adjacent-desk speech during silence;
+          // voice leveling is handled safely AFTER the NoiseGate via Web Audio DynamicsCompressor.
+          autoGainControl: false,
           sampleRate: { ideal: 48000 },
           channelCount: { ideal: 1 }
         }
@@ -133,6 +135,8 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
   let rnnoiseNode = null;
   let noiseGateNode = null;
   let highpassNode = null;
+  let compressorNode = null;
+  let makeupGainNode = null;
   let sourceNode = null;
   let destNode = null;
   let inputAnalyser = null;
@@ -158,25 +162,38 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
 
     sourceNode = audioCtx.createMediaStreamSource(rawStream);
 
-    // 1. Sub-vocal rumble & desk bump filter (85 Hz highpass)
+    // 1. Sub-vocal rumble, HVAC & desk vibration filter (100 Hz highpass)
     highpassNode = audioCtx.createBiquadFilter();
     highpassNode.type = "highpass";
-    highpassNode.frequency.value = 85;
+    highpassNode.frequency.value = 100;
     highpassNode.Q.value = 0.707;
 
-    // 2. RNNoise Deep Learning Neural Network suppressor
+    // 2. RNNoise Deep Learning Neural Network suppressor (kills keyboard, fan, traffic, ambient noise)
     rnnoiseNode = new RnnoiseWorkletNode(audioCtx, {
       maxChannels: 1,
       wasmBinary
     });
 
-    // 3. Call-Center Side-Chatter Hysteresis Noise Gate
+    // 3. Call-Center Adjacent-Desk Chatter Hysteresis Noise Gate
+    // Calibrated with Chrome AGC=false so distant coworker speech (-46..-40 dBFS) stays muted
+    // while the agent's near-field headset voice (-28..-12 dBFS) opens cleanly with 220ms word-tail hold.
     noiseGateNode = new NoiseGateWorkletNode(audioCtx, {
-      openThreshold: -50,
-      closeThreshold: -56,
-      holdMs: 160,
+      openThreshold: -38,
+      closeThreshold: -44,
+      holdMs: 220,
       maxChannels: 1
     });
+
+    // 4. Post-Gate Voice Leveler (levels ONLY the agent's voice AFTER distant chatter has been gated out)
+    compressorNode = audioCtx.createDynamicsCompressor();
+    compressorNode.threshold.value = -24;
+    compressorNode.knee.value = 12;
+    compressorNode.ratio.value = 4;
+    compressorNode.attack.value = 0.005;
+    compressorNode.release.value = 0.12;
+
+    makeupGainNode = audioCtx.createGain();
+    makeupGainNode.gain.value = 1.35;
 
     destNode = audioCtx.createMediaStreamDestination();
 
@@ -190,13 +207,17 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       sourceNode.connect(highpassNode);
       highpassNode.connect(rnnoiseNode);
       rnnoiseNode.connect(noiseGateNode);
-      noiseGateNode.connect(outputAnalyser);
-      noiseGateNode.connect(destNode);
+      noiseGateNode.connect(compressorNode);
+      compressorNode.connect(makeupGainNode);
+      makeupGainNode.connect(outputAnalyser);
+      makeupGainNode.connect(destNode);
     } else {
       sourceNode.connect(highpassNode);
       highpassNode.connect(rnnoiseNode);
       rnnoiseNode.connect(noiseGateNode);
-      noiseGateNode.connect(destNode);
+      noiseGateNode.connect(compressorNode);
+      compressorNode.connect(makeupGainNode);
+      makeupGainNode.connect(destNode);
     }
 
     const processedStream = destNode.stream;
@@ -238,6 +259,10 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       } catch (e) {}
       try {
         if (noiseGateNode) noiseGateNode.disconnect();
+      } catch (e) {}
+      try {
+        if (compressorNode) compressorNode.disconnect();
+        if (makeupGainNode) makeupGainNode.disconnect();
       } catch (e) {}
       try {
         if (inputAnalyser) inputAnalyser.disconnect();
@@ -423,27 +448,43 @@ export async function createMicLoopbackTester({
       });
     }
 
-    monitorCtx = new AudioCtx({ latencyHint: "interactive" });
+    const aiPipelineMeta = processedStream?.__noisePipeline;
+    const reuseAiMeters = Boolean(aiPipelineMeta?.inputAnalyser && aiPipelineMeta?.outputAnalyser);
+
+    monitorCtx = new AudioCtx({
+      ...(mode === "ai" ? { sampleRate: 48000 } : {}),
+      latencyHint: "interactive"
+    });
     if (monitorCtx.state === "suspended") {
       await monitorCtx.resume().catch(() => {});
     }
 
-    rawAnalyser = monitorCtx.createAnalyser();
-    rawAnalyser.fftSize = 256;
-    const rawMonSrc = monitorCtx.createMediaStreamSource(rawStream);
-    rawMonSrc.connect(rawAnalyser);
+    if (reuseAiMeters) {
+      rawAnalyser = aiPipelineMeta.inputAnalyser;
+      outAnalyser = aiPipelineMeta.outputAnalyser;
+    } else {
+      rawAnalyser = monitorCtx.createAnalyser();
+      rawAnalyser.fftSize = 256;
+      const rawMonSrc = monitorCtx.createMediaStreamSource(rawStream);
+      rawMonSrc.connect(rawAnalyser);
+
+      outAnalyser = monitorCtx.createAnalyser();
+      outAnalyser.fftSize = 256;
+    }
 
     monitorSource = monitorCtx.createMediaStreamSource(processedStream);
-    outAnalyser = monitorCtx.createAnalyser();
-    outAnalyser.fftSize = 256;
 
     // 320ms monitor delay so the agent hears their own phrase clearly without instant acoustic howling
     delayNode = monitorCtx.createDelay(1.0);
     delayNode.delayTime.value = 0.32;
 
     monitorDest = monitorCtx.createMediaStreamDestination();
-    monitorSource.connect(outAnalyser);
-    outAnalyser.connect(delayNode);
+    if (reuseAiMeters) {
+      monitorSource.connect(delayNode);
+    } else {
+      monitorSource.connect(outAnalyser);
+      outAnalyser.connect(delayNode);
+    }
     delayNode.connect(monitorDest);
 
     audioEl = document.createElement("audio");
