@@ -734,12 +734,49 @@ from_domain={op_domain_s}
                     hp_s.append(did.replace("+", r"\+"))
                 if username and username != did:
                     hp_s.append(username.replace("+", r"\+"))
+                def _compile_extra_did_match_regex_s(raw_token: str) -> str:
+                    tok = str(raw_token or "").strip()
+                    if not tok:
+                        return ""
+                    m_rng = re.match(r"^\+?(\d+)\s*[-–—]\s*\+?(\d+)$", tok)
+                    if m_rng:
+                        s_str, e_str = m_rng.group(1), m_rng.group(2)
+                        if len(s_str) == len(e_str) and int(s_str) <= int(e_str):
+                            if len(s_str) == 11 and s_str.startswith("0") and e_str.startswith("0"):
+                                s_str, e_str = s_str[1:], e_str[1:]
+                            p_len = 0
+                            while p_len < len(s_str) and s_str[p_len] == e_str[p_len]:
+                                p_len += 1
+                            prefix = s_str[:p_len]
+                            s_rem, e_rem = s_str[p_len:], e_str[p_len:]
+                            if not s_rem:
+                                return prefix
+                            if s_rem == "0" * len(s_rem) and e_rem == "9" * len(e_rem):
+                                return f"{prefix}[0-9]{{{len(s_rem)}}}" if len(s_rem) > 1 else f"{prefix}[0-9]"
+                            if len(s_rem) == 1:
+                                return f"{prefix}[{s_rem}-{e_rem}]"
+                            if len(s_rem) == 2 and s_rem[1] == "0" and e_rem[1] == "9":
+                                return f"{prefix}[{s_rem[0]}-{e_rem[0]}][0-9]"
+                            if int(e_str) - int(s_str) <= 200:
+                                alts = [str(n).zfill(len(s_rem)) for n in range(int(s_rem), int(e_rem) + 1)]
+                                return f"{prefix}({'|'.join(alts)})"
+                            return prefix or s_str
+                    if re.match(r"^\+?[0-9]+[Xx]+$", tok):
+                        clean_w = tok.lstrip("+")
+                        if len(clean_w) == 11 and clean_w.startswith("0"):
+                            clean_w = clean_w[1:]
+                        m_wx = re.match(r"^([0-9]+)([Xx]+)$", clean_w)
+                        if m_wx:
+                            x_cnt = len(m_wx.group(2))
+                            return f"{m_wx.group(1)}[0-9]{{{x_cnt}}}" if x_cnt > 1 else f"{m_wx.group(1)}[0-9]"
+                    return tok.replace("+", r"\+").replace(".", r"\.")
+
                 sh_ed_s = str(sh.get("extra_match_dids") or "").strip()
                 for ed_item in re.split(r"[,;\s\n]+", sh_ed_s):
                     ed_c = ed_item.strip()
                     if ed_c:
-                        esc_ed = ed_c.replace("+", r"\+").replace(".", r"\.")
-                        if esc_ed not in hp_s:
+                        esc_ed = _compile_extra_did_match_regex_s(ed_c)
+                        if esc_ed and esc_ed not in hp_s:
                             hp_s.append(esc_ed)
                 identify_hdr_s = (
                     f"[{name}-identify-hdr]\n"
