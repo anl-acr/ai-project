@@ -45376,6 +45376,7 @@ async def update_user_trusted_devices_endpoint(
 @app.post("/api/settings/users")
 @app.post("/settings/users")
 async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], background_tasks: BackgroundTasks, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     processed_items_data = []
     try:
         import copy
@@ -48028,9 +48029,12 @@ async def new_list_trunks(request: Request, user_info: dict = Depends(get_user_i
         result = await db.execute(stmt)
         trunks = result.scalars().all()
         out_rows = []
+        seen_trunk_names = set()
         for t in trunks:
             row_d = {c.name: getattr(t, c.name) for c in t.__table__.columns}
             tk = str(row_d.get("trunk_name") or row_d.get("id") or "")
+            if tk:
+                seen_trunk_names.add(tk)
             dt = disk_trunks_map.get(tk)
             if dt:
                 for extra_k in ("codecs", "call_limit_enabled", "call_limit_direction", "max_channels", "monthly_package_minutes", "package_reset_day", "billing_period_seconds", "sip_headers"):
@@ -48040,6 +48044,53 @@ async def new_list_trunks(request: Request, user_info: dict = Depends(get_user_i
             row_d["package_reset_day"] = min(31, max(1, int(row_d.get("package_reset_day") or 1)))
             row_d["billing_period_seconds"] = max(1, int(row_d.get("billing_period_seconds") or 60))
             out_rows.append(row_d)
+        # Self-heal: if any trunk exists in settings_db["trunks"] for this tenant (e.g. saved during DB fallback)
+        # but is missing from PostgreSQL, backfill it into DB so it never vanishes from the UI.
+        valid_cols = {c.name for c in Trunk.__table__.columns}
+        backfilled_any = False
+        for dt in (settings_db.get("trunks") or []):
+            if not isinstance(dt, dict):
+                continue
+            dt_ten = str(dt.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+            if target_tenant not in ("all", "global") and not _tenant_owns_record(dt_ten, target_tenant):
+                continue
+            dt_name = str(dt.get("trunk_name") or dt.get("id") or "").strip()
+            if not dt_name or dt_name in seen_trunk_names:
+                continue
+            seen_trunk_names.add(dt_name)
+            try:
+                bf_data = {k: v for k, v in dt.items() if k in valid_cols and k != "id"}
+                bf_data["tenant_id"] = dt_ten
+                if "port" in bf_data:
+                    try:
+                        bf_data["port"] = int(bf_data["port"] or 5060)
+                    except Exception:
+                        bf_data["port"] = 5060
+                if not bf_data.get("trunk_name"):
+                    bf_data["trunk_name"] = dt_name
+                if bf_data.get("host") is None:
+                    bf_data["host"] = "" if bf_data.get("trunk_type") == "account" else "127.0.0.1"
+                new_t = Trunk(**bf_data)
+                db.add(new_t)
+                await db.flush()
+                bf_row = {c.name: getattr(new_t, c.name) for c in new_t.__table__.columns}
+                bf_row["monthly_package_minutes"] = max(0, int(bf_row.get("monthly_package_minutes") or 0))
+                bf_row["package_reset_day"] = min(31, max(1, int(bf_row.get("package_reset_day") or 1)))
+                bf_row["billing_period_seconds"] = max(1, int(bf_row.get("billing_period_seconds") or 60))
+                out_rows.append(bf_row)
+                backfilled_any = True
+            except Exception as bf_err:
+                print(f"[List Trunks Backfill Info]: {bf_err}")
+                tc = dict(dt)
+                tc["monthly_package_minutes"] = max(0, int(tc.get("monthly_package_minutes") or 0))
+                tc["package_reset_day"] = min(31, max(1, int(tc.get("package_reset_day") or 1)))
+                tc["billing_period_seconds"] = max(1, int(tc.get("billing_period_seconds") or 60))
+                out_rows.append(tc)
+        if backfilled_any:
+            try:
+                await db.commit()
+            except Exception:
+                await db.rollback()
         return out_rows
     except Exception as e:
         print(f"[List Trunks DB Warning]: {e}")
@@ -48060,6 +48111,7 @@ async def new_list_trunks(request: Request, user_info: dict = Depends(get_user_i
 @app.post("/settings/trunks")
 async def new_add_or_update_trunk(payload: Union[List[Dict[str, Any]], Dict[str, Any]], background_tasks: BackgroundTasks, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
     import ipaddress
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     is_single = not isinstance(payload, list)
     items_list = [payload] if is_single else payload
 
