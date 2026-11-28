@@ -41,12 +41,42 @@ def _extract_colon_field(output: str, field_name: str) -> str:
     return ""
 
 
+def _is_virtual_or_aux_net_iface(iface: str) -> bool:
+    n = str(iface or "").strip().lower()
+    if not n or n == "lo" or "." in n:
+        return True
+    virtual_prefixes = (
+        "wg", "docker", "br-", "veth", "tun", "tap", "virbr",
+        "dummy", "bond", "sit", "gre", "ip6tnl", "tailscale", "zt", "cni", "flannel", "cali",
+    )
+    return any(n.startswith(p) for p in virtual_prefixes)
+
+
+def _get_default_route_interface() -> str:
+    """Returns the Linux interface carrying the default route (0.0.0.0/0), e.g. ens192."""
+    try:
+        if os.path.exists("/proc/net/route"):
+            with open("/proc/net/route", "r", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            for ln in lines[1:]:
+                cols = ln.split()
+                if len(cols) >= 3 and cols[1] == "00000000":
+                    iface = cols[0].strip()
+                    if iface and not _is_virtual_or_aux_net_iface(iface):
+                        return iface
+    except Exception:
+        pass
+    return ""
+
+
 def get_system_hardware_fingerprint() -> dict:
     """
     Extracts unique hardware and OS installation identifiers.
-    Returns dict with 'hardware_id' (e.g. HW-4667-716A), 'clean_hw_id' (4667716A), and raw components.
+    Returns dict with 'hardware_id' (e.g. HW-4667-716A), 'clean_hw_id' (4667716A),
+    'valid_hw_ids' (all valid 8-char IDs for this host's physical NICs so adding extra /30 or WAN NICs never breaks licensing),
+    and raw components.
     """
-    components = []
+    base_components = []
 
     # 1. System Motherboard / DMI UUID (Linux/macOS)
     try:
@@ -58,12 +88,12 @@ def get_system_hardware_fingerprint() -> dict:
             ).decode("utf-8", errors="ignore")
             res = _extract_colon_field(raw_out, "Hardware UUID")
             if res:
-                components.append(f"DMI:{res}")
+                base_components.append(f"DMI:{res}")
         elif os.path.exists('/sys/class/dmi/id/product_uuid'):
             with open('/sys/class/dmi/id/product_uuid', 'r') as f:
                 res = f.read().strip()
                 if res and len(res) > 5:
-                    components.append(f"DMI:{res}")
+                    base_components.append(f"DMI:{res}")
     except Exception:
         pass
 
@@ -73,7 +103,7 @@ def get_system_hardware_fingerprint() -> dict:
             with open('/etc/machine-id', 'r') as f:
                 res = f.read().strip()
                 if res:
-                    components.append(f"MID:{res}")
+                    base_components.append(f"MID:{res}")
         elif sys.platform == 'darwin':
             raw_out = subprocess.check_output(
                 ["diskutil", "info", "/"],
@@ -82,25 +112,44 @@ def get_system_hardware_fingerprint() -> dict:
             ).decode("utf-8", errors="ignore")
             res = _extract_colon_field(raw_out, "Volume UUID")
             if res:
-                components.append(f"VOL:{res}")
+                base_components.append(f"VOL:{res}")
     except Exception:
         pass
 
-    # 3. Primary NIC MAC Address
+    # 3. Primary NIC MAC Address (prefer default-route physical NIC so adding extra /30 or WAN NICs never shifts HW ID)
+    primary_mac = ""
+    physical_macs = []
+    all_macs = []
     try:
         net_dir = '/sys/class/net'
         if os.path.exists(net_dir):
             interfaces = sorted([i for i in os.listdir(net_dir) if i != 'lo'])
+            iface_mac_map = {}
             for iface in interfaces:
                 mac_path = os.path.join(net_dir, iface, 'address')
                 if os.path.exists(mac_path):
                     with open(mac_path, 'r') as f:
                         mac = f.read().strip()
                         if mac and mac != '00:00:00:00:00:00':
-                            components.append(f"MAC:{mac}")
-                            break
+                            iface_mac_map[iface] = mac
+                            if mac not in all_macs:
+                                all_macs.append(mac)
+                            if not _is_virtual_or_aux_net_iface(iface) and mac not in physical_macs:
+                                physical_macs.append(mac)
+
+            def_iface = _get_default_route_interface()
+            if def_iface and def_iface in iface_mac_map:
+                primary_mac = iface_mac_map[def_iface]
+            elif physical_macs:
+                primary_mac = physical_macs[0]
+            elif all_macs:
+                primary_mac = all_macs[0]
     except Exception:
         pass
+
+    components = list(base_components)
+    if primary_mac:
+        components.append(f"MAC:{primary_mac}")
 
     # Fallback if virtual container without DMI/MAC
     if not components:
@@ -113,9 +162,19 @@ def get_system_hardware_fingerprint() -> dict:
     clean_hw = hw_hash.upper()
     system_serial = compute_system_serial_number(hw_id)
 
+    # Compute valid_hw_ids across all physical NICs attached to THIS exact DMI+MID host
+    # so plugging in additional NICs (e.g. /30 SIP trunk NICs or WAN NICs) or moving default route never invalidates the license.
+    valid_hw_ids = [clean_hw]
+    for cand_mac in (physical_macs or all_macs):
+        cand_raw = "|".join(list(base_components) + [f"MAC:{cand_mac}"])
+        cand_h = hashlib.sha256(cand_raw.encode('utf-8')).hexdigest()[:8].upper()
+        if cand_h not in valid_hw_ids:
+            valid_hw_ids.append(cand_h)
+
     return {
         "hardware_id": hw_id,
         "clean_hw_id": clean_hw,
+        "valid_hw_ids": valid_hw_ids,
         "system_serial_number": system_serial,
         "raw_components": components,
         "raw_string": raw_str

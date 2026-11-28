@@ -185,9 +185,14 @@ def verify_license_key(tenant_code: str, license_key: str) -> dict:
     # Hardware Binding Validation (Anti-Cloning Enforcement)
     current_hw_info = get_system_hardware_fingerprint()
     current_clean_hw = current_hw_info["clean_hw_id"]
+    valid_hw_set = {current_clean_hw.upper()} | {
+        str(h or "").strip().upper()
+        for h in (current_hw_info.get("valid_hw_ids") or [])
+        if str(h or "").strip()
+    }
 
     if hw_part not in ["UNBOUND", "ANY"]:
-        if hw_part.upper() != current_clean_hw.upper():
+        if hw_part.upper() not in valid_hw_set:
             return {
                 "valid": False,
                 "expires_at": expiry_date_str,
@@ -422,8 +427,12 @@ def verify_nornia_root_sso_token(token: str) -> dict:
     token_hw = (payload.get("hw") or "UNBOUND").strip().upper().replace("-", "").replace("HW", "")
     if token_hw not in ("UNBOUND", "ANY", "UNKNOWN", ""):
         current_hw_info = get_system_hardware_fingerprint()
-        current_clean_hw = current_hw_info["clean_hw_id"].upper()
-        if token_hw != current_clean_hw:
+        valid_hw_set = {current_hw_info["clean_hw_id"].upper()} | {
+            str(h or "").strip().upper()
+            for h in (current_hw_info.get("valid_hw_ids") or [])
+            if str(h or "").strip()
+        }
+        if token_hw not in valid_hw_set:
             return {"valid": False, "reason": "SSO token bu santral donanımına ait değil."}
 
     return {
