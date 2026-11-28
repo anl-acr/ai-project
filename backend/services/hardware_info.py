@@ -116,10 +116,25 @@ def get_system_hardware_fingerprint() -> dict:
     except Exception:
         pass
 
-    # 3. Primary NIC MAC Address (prefer default-route physical NIC so adding extra /30 or WAN NICs never shifts HW ID)
+    # 3. Primary NIC MAC Address (pinned on disk & verified live against physical NICs so adding /30 NICs OR moving Default Gateway never shifts HW ID!)
     primary_mac = ""
     physical_macs = []
     all_macs = []
+    pin_candidates = (
+        "/etc/nornia/primary_hw_nic.mac",
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".primary_hw_nic.mac"),
+    )
+    pinned_mac = ""
+    for _pin_p in pin_candidates:
+        try:
+            if os.path.isfile(_pin_p):
+                _pm = open(_pin_p, "r", encoding="utf-8").read().strip().lower()
+                if _pm and len(_pm) >= 17 and _pm != "00:00:00:00:00:00":
+                    pinned_mac = _pm
+                    break
+        except Exception:
+            pass
+
     try:
         net_dir = '/sys/class/net'
         if os.path.exists(net_dir):
@@ -129,7 +144,7 @@ def get_system_hardware_fingerprint() -> dict:
                 mac_path = os.path.join(net_dir, iface, 'address')
                 if os.path.exists(mac_path):
                     with open(mac_path, 'r') as f:
-                        mac = f.read().strip()
+                        mac = f.read().strip().lower()
                         if mac and mac != '00:00:00:00:00:00':
                             iface_mac_map[iface] = mac
                             if mac not in all_macs:
@@ -137,13 +152,28 @@ def get_system_hardware_fingerprint() -> dict:
                             if not _is_virtual_or_aux_net_iface(iface) and mac not in physical_macs:
                                 physical_macs.append(mac)
 
-            def_iface = _get_default_route_interface()
-            if def_iface and def_iface in iface_mac_map:
-                primary_mac = iface_mac_map[def_iface]
-            elif physical_macs:
-                primary_mac = physical_macs[0]
-            elif all_macs:
-                primary_mac = all_macs[0]
+            # Anti-cloning preserved: honor pinned_mac ONLY if that physical MAC is still actually present on this host!
+            if pinned_mac and pinned_mac in physical_macs:
+                primary_mac = pinned_mac
+            else:
+                def_iface = _get_default_route_interface()
+                if def_iface and def_iface in iface_mac_map:
+                    primary_mac = iface_mac_map[def_iface]
+                elif physical_macs:
+                    primary_mac = physical_macs[0]
+                elif all_macs:
+                    primary_mac = all_macs[0]
+
+                # Persist chosen physical MAC so later adding NICs or changing Default Gateway never changes HW ID
+                if primary_mac and primary_mac in physical_macs:
+                    for _pin_p in pin_candidates:
+                        try:
+                            os.makedirs(os.path.dirname(_pin_p), exist_ok=True)
+                            with open(_pin_p, "w", encoding="utf-8") as _fp_out:
+                                _fp_out.write(primary_mac + "\n")
+                            break
+                        except Exception:
+                            continue
     except Exception:
         pass
 
