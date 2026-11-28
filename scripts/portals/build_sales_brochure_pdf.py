@@ -1303,7 +1303,7 @@ def build_html() -> str:
           <ul class="feat-list" style="margin-top: 9px; gap: 5.5px;">
             <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>2× Backend + 2× Frontend</strong> Aktif-Aktif HAProxy arkasında.</span></li>
             <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Sıfır Kesintili Güncelleme:</strong> Canlı oturumlar kopmadan yeni sürüm geçişi.</span></li>
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span>Redis 7 küme senkronu, PostgreSQL 16 ve MinIO S3 ses kayıt kasası.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Çift Disk İzolasyonu:</strong> Disk 1 (NVMe OS/DB/Log) + Disk 2 (Sadece MinIO S3 ses kayıtları).</span></li>
             <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Air-Gapped ISO:</strong> İnternetsiz sahada tek medyadan otomatik kurulum.</span></li>
           </ul>
         </div>
@@ -1344,7 +1344,7 @@ def build_html() -> str:
             <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>2 Veri Merkezi + Witness Quorum:</strong> Split-Brain sıfır, tam DC koruması.</span></li>
             <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Çift İçi-DC PostgreSQL Patroni (RPO=0)</strong> + coğrafi replika.</span></li>
             <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Ayrıştırılmış Harici Asterisk Havuzu</strong> &amp; Keepalived Floating VIP.</span></li>
-            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>MinIO Geo-S3 File Server</strong> &amp; Multi-HQ taşra şube failover.</span></li>
+            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Çift Diskli MinIO Geo-S3</strong> (izole ses arşivi) &amp; Multi-HQ taşra failover.</span></li>
           </ul>
         </div>
         <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.15); font-size: 7.6pt; color: #cbd5e1;">
@@ -1378,10 +1378,10 @@ def build_html() -> str:
             <td style="padding: 6.5px 10px; color: #334155;">VIP Edge + Harici Asterisk Havuzu</td>
           </tr>
           <tr style="background: #ffffff; border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Veritabanı &amp; Ses Kaydı</td>
-            <td style="padding: 6.5px 10px; color: #334155;">PG 16 + Yerel MinIO S3</td>
-            <td style="padding: 6.5px 10px; color: #334155;">PG 16 + Yerel MinIO S3</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Patroni RPO=0 + Geo-S3 File Server</td>
+            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Disk &amp; Ses Kayıt İzolasyonu</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Çift Disk: NVMe (OS/DB/Log) + Disk 2 MinIO S3</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Çift Disk: NVMe (OS/DB/Log) + Disk 2 MinIO S3</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Patroni RPO=0 + Çift Diskli Geo-S3 File Server</td>
           </tr>
           <tr style="background: #f8fafc;">
             <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Kesinti Koruması &amp; ISO</td>

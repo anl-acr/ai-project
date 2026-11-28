@@ -16,7 +16,8 @@ export const CHAPTERS_YUKSEK_ERISILEBILIRLIK = [
       "Nornia Spark; tek bir fiziksel sunucu veya sanal makine (VM) içinde Nornia'nın tüm bileşenlerini Docker konteynerlerine izole ederek çalıştıran, 2× Backend + 2× Frontend Aktif-Aktif yük dengeleme, Redis 7 küme veri yolu, MinIO S3 ses kayıt kasası ve sıfır kesintili (Zero-Downtime) güncelleme sunan Always-Up yüksek erişilebilirlik sürümüdür. Müşteri sahasına internet gerektirmeyen Air-Gapped Bootable ISO olarak da kurulabilir.",
     prerequisites: [
       "Mevcut tek sunuculu (PM2 + systemd) Nornia kurulumlarını kesinlikle bozmaz; tüm HA özellikleri ortam değişkenleri (REDIS_URL, S3_ENDPOINT, NORNIA_API_INTERNAL_URL) üzerinden opt-in olarak çalışır.",
-      "Minimum Donanım: 4 vCPU, 8 GB RAM, 120 GB NVMe/SSD (50–100 eşzamanlı çağrı). Önerilen Üretim Donanımı: 8 vCPU, 16 GB RAM, 250–500 GB NVMe.",
+      "Çift Disk Mimarisi (Önerilen): Sanal makineye 2 ayrı disk eklenir — Disk 1 (Sistem, PostgreSQL, Redis, Docker & Loglar: 80–160 GB hızlı NVMe) + Disk 2 (Yalnızca Ses Kayıtları `/mnt/nornia-recordings` -> `nornia-minio`: 250 GB – 4+ TB SSD/HDD). Tek diskli bulut VPS'lerde kurulum otomatik olarak tek disk moduna düşer.",
+      "Minimum Donanım: 4 vCPU, 8 GB RAM, Disk 1: 80 GB NVMe + Disk 2: 250 GB (50–100 eşzamanlı çağrı). Önerilen Üretim Donanımı: 8 vCPU, 16 GB RAM, Disk 1: 120 GB NVMe + Disk 2: 500 GB–1 TB.",
       "İşletim Sistemi: Ubuntu 24.04 LTS (amd64) veya doğrudan üretilen Air-Gapped `nornia-spark-ha-v3.12.0.iso` kurulum medyası.",
       "Güvenlik Duvarı Portları: TCP 80/443 (HTTPS), TCP 8089 (WebRTC WSS), UDP/TCP 5060–5061 (SIP), UDP 10000–20000 (RTP Medya)."
     ],
@@ -63,11 +64,11 @@ export const CHAPTERS_YUKSEK_ERISILEBILIRLIK = [
       },
       {
         field: "nornia-minio",
-        type: "MinIO S3 Ses Kayıt Kasası • :9000/:9001",
+        type: "MinIO S3 Ses Kayıt Kasası • Disk 2 (/mnt/nornia-recordings) • :9000/:9001",
         defaultVal: "minio/minio:latest",
         required: true,
         description:
-          "Asterisk tarafından oluşturulan çağrı ses kayıtlarını S3 uyumlu nesne depolama katmanında güvenle saklar; ileride harici File Server'a veya Nornia Odin'e geçişi tek satırla hazırlar."
+          "İçinde yalnızca çağrı ses kayıtlarını barındıran ayrıştırılmış S3 nesne depolama konteyneridir. OS, PostgreSQL ve logların bulunduğu Disk 1'den fiziksel/sanal olarak ayrı olan **Disk 2 (`/mnt/nornia-recordings`)** üzerine bağlanır; Disk 2 tamamen dolsa bile santral, veritabanı ve loglar etkilenmez."
       },
       {
         field: "nornia-asterisk",
@@ -126,29 +127,34 @@ export const CHAPTERS_YUKSEK_ERISILEBILIRLIK = [
               arrowToNext: "SQL (5432) • Redis Pub/Sub (6379) • S3 API (9000)"
             },
             {
-              label: "Katman 4 — Kalıcı Veri, Olay Otobüsü & Ses Kayıt Kasası",
+              label: "Katman 4 — Çift Diskli Kalıcı Veri & İzole Ses Kayıt Kasası",
               tone: "amber",
-              meta: "Kalıcı Docker Volume'ler (spark_pgdata / spark_redis / spark_minio)",
+              meta: "Disk 1 (Hızlı NVMe: OS/DB/Redis/Log) • Disk 2 (/mnt/nornia-recordings: Yalnızca Ses Kayıtları)",
               nodes: [
-                { name: "nornia-postgres", badge: "PG 16 + pgvector", ports: ":5432", desc: "ACID veritabanı, CDR, RAG vektörleri, ayarlar" },
-                { name: "nornia-redis", badge: "REDIS 7 AOF", ports: ":6379", desc: "WS Pub/Sub yayını, Leader Lock, Cache senkronu" },
-                { name: "nornia-minio", badge: "S3 OBJECT VAULT", ports: ":9000 / :9001", desc: "S3 uyumlu çağrı ses kayıt arşivi" }
+                { name: "nornia-postgres", badge: "DISK 1 • PG 16", ports: ":5432", desc: "ACID veritabanı, CDR, RAG vektörleri ve ayarlar (küçük hızlı NVMe)" },
+                { name: "nornia-redis + Loglar", badge: "DISK 1 • AOF/LOG", ports: ":6379", desc: "WS Pub/Sub, Leader Lock, kotalı sistem/Asterisk logları" },
+                { name: "nornia-minio", badge: "DISK 2 • SADECE SES", ports: ":9000 / :9001", desc: "Ayrı kapasite diskinde (/mnt/nornia-recordings) izole S3 ses kayıt arşivi" }
               ]
             }
           ]
         }
       },
       {
-        heading: "2. Donanım & Kapasite Planlama Tablosu (Nornia Spark)",
+        heading: "2. Donanım & Çift Disk Kapasite Planlama Tablosu (Nornia Spark)",
         body:
-          "Spark mimarisi tek bir sunucuda çalıştığı için CPU ve disk IOPS planlaması eşzamanlı çağrı sayısına ve yapay zeka (AudioSocket) kanal yoğunluğuna göre yapılmalıdır.",
+          "Spark mimarisinde işletim sistemi, PostgreSQL, Redis ve sistem logları yüksek IOPS sunan küçük bir **Disk 1 (NVMe)** üzerinde; yalnızca çağrı ses kayıtları ise bağımsız olarak büyütülebilen ve ekonomik depolama katmanına yerleştirilebilen **Disk 2 (`/mnt/nornia-recordings`)** üzerinde tutulur. Çağrı bittiğinde `nornia_media_agent.py` kaydı Disk 2'deki `nornia-minio` kasasına aktarıp Disk 1'deki geçici tamponu siler; böylece Disk 1 şişmez ve Disk 2 dolsa bile santral kesintisiz çalışmaya devam eder.",
         table: {
-          headers: ["Profil", "vCPU", "RAM", "Disk (NVMe/SSD)", "Eşzamanlı Çağrı", "Kayıt Saklama (Opus/WAV)"],
+          headers: ["Profil", "vCPU / RAM", "Disk 1 (OS / DB / Log • NVMe)", "Disk 2 (Sadece Ses Kayıtları)", "Eşzamanlı Çağrı", "Kayıt Saklama"],
           rows: [
-            ["Minimum (KOBİ / Test)", "4 vCPU", "8 GB", "120 GB NVMe", "50–100 Çağrı", "~6 Ay"],
-            ["Önerilen (Kurumsal Üretim)", "8 vCPU", "16 GB", "250–500 GB NVMe", "150–300 Çağrı", "1–2 Yıl"],
-            ["Yüksek AI & Çağrı Merkezi", "12 vCPU", "24 GB", "1 TB NVMe RAID-1", "300–500 Çağrı", "3+ Yıl"]
+            ["Minimum (KOBİ / Test)", "4 vCPU / 8 GB", "80 GB NVMe", "250 GB SSD/HDD", "50–100 Çağrı", "~6–12 Ay"],
+            ["Önerilen (Kurumsal Üretim)", "8 vCPU / 16 GB", "120 GB NVMe", "500 GB – 1 TB SSD/HDD", "150–300 Çağrı", "1–2 Yıl"],
+            ["Yüksek AI & Çağrı Merkezi", "12 vCPU / 24 GB", "160 GB NVMe RAID-1", "2–4 TB SAS/HDD / SAN LUN", "300–500 Çağrı", "3+ Yıl"]
           ]
+        },
+        callout: {
+          type: "info",
+          title: "Çift Disk Seçimi Nasıl Çalışır? (Sıfır Hata & Online Büyütme)",
+          text: "Sanal makine (VMware/Proxmox/Hyper-V) oluşturulurken 2 ayrı sanal disk eklenir. Ubuntu 24.04 (veya Air-Gapped ISO) her zaman küçük olan Disk 1'e kurulur; Disk 2 boş bırakılır. Kurulum scripti lsblk ile kök diski (/) otomatik koruma altına alır, boş ikinci diski (/dev/sdb) algılar (veya --recordings-disk /dev/sdb ile elle seçilir), halihazırda formatlıysa mevcut kayıtları silmeden doğrudan UUID ile /etc/fstab üzerinden /mnt/nornia-recordings dizinine bağlar. İleride kapasite yetmediğinde VM panelinden yalnızca Disk 2 büyütülüp kesintisiz genişletilebilir; Veeam/PBS yedeklerinde DB (Disk 1) ile TB'larca ses arşivi (Disk 2) birbirinden bağımsız yedeklenir."
         }
       },
       {
@@ -163,19 +169,23 @@ export const CHAPTERS_YUKSEK_ERISILEBILIRLIK = [
           "Kurulum sonunda `/api/system/ready` HTTP 200 doğrulamasını ve `http://127.0.0.1:8404/haproxy-stats` panelinden tüm backend'lerin UP olduğunu kontrol edin."
         ],
         codeBlock: {
-          title: "Nornia Spark — İlk Kurulum, Sağlık Doğrulama ve Zero-Downtime Güncelleme",
-          code: `# 1. İlk Kurulum (Let's Encrypt TLS dahil)
+          title: "Nornia Spark — İlk Kurulum (Çift Disk Dahil), Sağlık Doğrulama ve Zero-Downtime Güncelleme",
+          code: `# 1. İlk Kurulum (Let's Encrypt TLS + 2. Ses Kayıt Diski Otomatik veya Elle Seçim)
 cd /opt/ai-project
 sudo bash scripts/ha/install_nornia_spark.sh \\
   --domain pbx.firma.com \\
   --ip 203.0.113.10 \\
-  --email bt@firma.com
+  --email bt@firma.com \\
+  --recordings-disk /dev/sdb          # Opsiyonel: boş 2. diski /mnt/nornia-recordings'a UUID ile bağlar
+
+# (Önceden bağlı disk/NAS dizini varsa: --recordings-dir /mnt/nornia-recordings)
 
 # 2. Derin Sağlık Kontrolü (HAProxy Readiness Probe)
 curl -s http://127.0.0.1:8000/api/system/ready | jq .
 
-# 3. Konteyner Durumlarını İzle
+# 3. Konteyner & Çift Disk Bağlantı Durumlarını İzle
 docker compose -f deploy/ha/docker-compose.spark.yml ps
+df -h / /mnt/nornia-recordings
 
 # 4. Sıfır Kesintili (Zero-Downtime) Sürüm Güncelleme
 #    (Önce backend-1/frontend-1 güncellenir ve READY beklenir; ardından 2. çift güncellenir)
@@ -225,6 +235,11 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh \\
         problem: "WebRTC Web Phone 8089 WSS bağlantısında SSL hatası veriyor",
         cause: "`/etc/nornia/certs/nornia.pem` self-signed sertifikadır ve tarayıcı henüz güvenmemiştir.",
         solution: "Üretim ortamında `--email` parametresiyle Let's Encrypt sertifikası alın veya kurumsal CA sertifikanızı fullchain+privkey birleşik formatında `/etc/nornia/certs/nornia.pem` dosyasına kopyalayıp `docker restart nornia-haproxy` çalıştırın."
+      },
+      {
+        problem: "Ses kayıt diski (/mnt/nornia-recordings) doluluk uyarısı veriyor",
+        cause: "Çift disk mimarisi sayesinde Disk 1 (OS/PostgreSQL/Log) ve canlı çağrılar kesintisiz devam eder; yalnızca Disk 2 kapasitesi dolmak üzeredir.",
+        solution: "VMware/Proxmox/Hyper-V üzerinden yalnızca Disk 2'nin boyutunu artırın ve sunucuda `sudo resize2fs /dev/sdb` (veya XFS için `xfs_growfs /mnt/nornia-recordings`) komutuyla kesinti olmadan anında genişletin; ek olarak MinIO ILM veya Dinamik Ses Kayıt saklama süresini ayarlayın."
       }
     ],
     relatedPages: ["nornia-midgard", "nornia-odin", "sistem-mimarisi-ve-servis-haritasi"],
@@ -247,7 +262,8 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh \\
     summary:
       "Nornia Midgard, Nornia Spark'ın tüm uygulama yedekliliğine ek olarak ses/telekom katmanındaki tek hata noktasını (Single Point of Failure) tamamen ortadan kaldırır. Ön cephede Kamailio SIP/WebRTC (WSS) Edge Proxy ve RTPEngine DTLS-SRTP medya köprüsü bulunur; arkada ise Aktif-Aktif çalışan 2 adet Asterisk düğümü (:5062 ve :5064) 5 saniyelik OPTIONS sağlık kontrolüyle otomatik failover yapar.",
     prerequisites: [
-      "Minimum Donanım: 6 vCPU, 12 GB RAM, 160 GB NVMe/SSD (150–250 eşzamanlı çağrı). Önerilen Üretim Donanımı: 8–12 vCPU, 16–24 GB RAM, 500 GB NVMe.",
+      "Çift Disk Mimarisi (Önerilen): Sanal makineye 2 ayrı sanal disk eklenir — Disk 1 (Sistem, PostgreSQL, Redis, Kamailio/Asterisk Logları: 100–160 GB hızlı NVMe) + Disk 2 (Yalnızca Ses Kayıtları `/mnt/nornia-recordings` -> `nornia-minio`: 500 GB – 4+ TB kapasite diski). Disk 2 dolsa bile SIP/RTP çağrıları ve veritabanı kesintisiz sürer.",
+      "Minimum Donanım: 6 vCPU, 12 GB RAM, Disk 1: 100 GB NVMe + Disk 2: 500 GB (150–250 eşzamanlı çağrı). Önerilen Üretim Donanımı: 8–12 vCPU, 16–24 GB RAM, Disk 1: 160 GB NVMe + Disk 2: 1–2 TB.",
       "RTPEngine için yüksek medya port aralığı UDP 20000–30000 güvenlik duvarında açık olmalıdır.",
       "Kamailio WSS TLS sonlandırması için `/etc/nornia/certs/fullchain.pem` ve `privkey.pem` dosyaları (script tarafından otomatik hazırlanır) gerekir."
     ],
@@ -285,12 +301,12 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh \\
           "Nornia Spark ile birebir aynı sıfır kesintili uygulama katmanıdır. Midgard'da WSS :8089 yükünü Kamailio devraldığı için HAProxy yalnızca HTTPS/API/AudioSocket trafiğine odaklanır."
       },
       {
-        field: "nornia-postgres + redis + minio",
-        type: "Veri, Olay Otobüsü & S3 Ses Kayıt Kasası",
-        defaultVal: "PG 16 + Redis 7 + MinIO",
+        field: "nornia-postgres + redis (Disk 1) & minio (Disk 2)",
+        type: "Çift Disk İzole Veri & Sadece Ses Kayıt Kasası",
+        defaultVal: "PG 16 + Redis 7 (Disk 1) | MinIO (Disk 2)",
         required: true,
         description:
-          "Her iki Asterisk düğümü ortak spool ve `nornia_media_agent.py` üzerinden ses kayıtlarını anlık olarak MinIO S3 kasasına aktarır."
+          "PostgreSQL, Redis ve kotalı sistem/Asterisk logları yüksek IOPS sunan küçük **Disk 1 (NVMe)** üzerinde çalışır. Her iki Asterisk düğümü, biten çağrıları `nornia_media_agent.py` ile yalnızca ses kayıtlarına ayrılmış bağımsız **Disk 2 (`/mnt/nornia-recordings`)** üzerindeki `nornia-minio` kasasına aktarır ve Disk 1'deki geçici tamponu temizler."
       }
     ],
     sections: [
@@ -342,28 +358,28 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh \\
               arrowToNext: "SQL :5432 • Redis Pub/Sub :6379 • S3 Upload :9000"
             },
             {
-              label: "Katman 3 — Ortak Veri & S3 Depolama Katmanı",
+              label: "Katman 3 — Çift Diskli Ortak Veri & İzole S3 Ses Kayıt Kasası",
               tone: "amber",
-              meta: "Tek Kaynak Doğruluğu (Single Source of Truth)",
+              meta: "Disk 1 (Hızlı NVMe: PG/Redis/Log) • Disk 2 (/mnt/nornia-recordings: Sadece Ses Kayıtları)",
               nodes: [
-                { name: "nornia-postgres", badge: "PG 16 + pgvector", ports: ":5432", desc: "Merkezi veritabanı ve CDR" },
-                { name: "nornia-redis", badge: "REDIS 7", ports: ":6379", desc: "Canlı WS yayını + Asterisk reload sinyali" },
-                { name: "nornia-minio", badge: "S3 VAULT", ports: ":9000 / :9001", desc: "Her iki Asterisk'in ortak kayıt kasası" }
+                { name: "nornia-postgres", badge: "DISK 1 • PG 16", ports: ":5432", desc: "Merkezi veritabanı, CDR ve RAG vektörleri" },
+                { name: "nornia-redis + Loglar", badge: "DISK 1 • AOF/LOG", ports: ":6379", desc: "Canlı WS yayını, reload sinyali ve kotalı sistem logları" },
+                { name: "nornia-minio", badge: "DISK 2 • SADECE SES", ports: ":9000 / :9001", desc: "2× Asterisk'in ayrı kapasite diskindeki (/mnt/nornia-recordings) ortak ses kasası" }
               ]
             }
           ]
         }
       },
       {
-        heading: "2. Donanım & Kapasite Planlama Tablosu (Nornia Midgard)",
+        heading: "2. Donanım & Çift Disk Kapasite Planlama Tablosu (Nornia Midgard)",
         body:
-          "Kamailio + RTPEngine + 2×Asterisk mimarisi, çağrı yoğunluğu yüksek orta-büyük işletmeler ve 7/24 kesintisiz çağrı merkezleri için tasarlanmıştır.",
+          "Kamailio + RTPEngine + 2×Asterisk mimarisi, çağrı yoğunluğu yüksek orta-büyük işletmeler ve 7/24 kesintisiz çağrı merkezleri için tasarlanmıştır. Sistem/DB/Log trafiğini küçük hızlı **Disk 1 (NVMe)** üzerinde, tüm ses kayıt arşivini ise bağımsız **Disk 2 (`/mnt/nornia-recordings`)** üzerinde tutmak hem I/O darboğazını hem de disk dolması riskini tamamen ortadan kaldırır.",
         table: {
-          headers: ["Profil", "vCPU", "RAM", "Disk (NVMe/SSD)", "Eşzamanlı Çağrı", "Asterisk Failover Süresi"],
+          headers: ["Profil", "vCPU / RAM", "Disk 1 (OS / DB / Log • NVMe)", "Disk 2 (Sadece Ses Kayıtları)", "Eşzamanlı Çağrı", "Asterisk Failover"],
           rows: [
-            ["Minimum", "6 vCPU", "12 GB", "160 GB NVMe", "150–250 Çağrı", "< 5 saniye (OPTIONS)"],
-            ["Önerilen Üretim", "8–12 vCPU", "16–24 GB", "500 GB NVMe", "300–600 Çağrı", "< 5 saniye (OPTIONS)"],
-            ["Yüksek Yoğunluk", "16 vCPU", "32 GB", "1 TB NVMe RAID-10", "600–1.000 Çağrı", "< 5 saniye (OPTIONS)"]
+            ["Minimum", "6 vCPU / 12 GB", "100 GB NVMe", "500 GB SSD/HDD", "150–250 Çağrı", "< 5 sn (OPTIONS)"],
+            ["Önerilen Üretim", "8–12 vCPU / 16–24 GB", "160 GB NVMe", "1–2 TB SSD/HDD", "300–600 Çağrı", "< 5 sn (OPTIONS)"],
+            ["Yüksek Yoğunluk", "16 vCPU / 32 GB", "200 GB NVMe RAID-1", "2–4+ TB SAS/HDD / SAN LUN", "600–1.000 Çağrı", "< 5 sn (OPTIONS)"]
           ]
         }
       },
@@ -378,13 +394,14 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh \\
           "Canlı failover testi için `docker stop nornia-asterisk-1` çalıştırın; 5 saniye içinde Kamailio'nun düğümü `IP` (Inactive) işaretleyip tüm yeni çağrıları `nornia-asterisk-2` üzerinden geçirdiğini gözlemleyin."
         ],
         codeBlock: {
-          title: "Nornia Midgard — Kurulum, Kamailio Dispatcher Doğrulama ve ISO Üretimi",
-          code: `# 1. Nornia Midgard Tam SIP-HA Kurulumu
+          title: "Nornia Midgard — Kurulum (Çift Disk Dahil), Kamailio Dispatcher Doğrulama ve ISO Üretimi",
+          code: `# 1. Nornia Midgard Tam SIP-HA Kurulumu (2. Ses Kayıt Diski Otomatik veya --recordings-disk ile)
 cd /opt/ai-project
 sudo bash scripts/ha/install_nornia_midgard.sh \\
   --domain pbx.firma.com \\
   --ip 203.0.113.10 \\
-  --email bt@firma.com
+  --email bt@firma.com \\
+  --recordings-disk /dev/sdb          # Opsiyonel: boş 2. diski /mnt/nornia-recordings'a UUID ile bağlar
 
 # 2. Kamailio Dispatcher Havuz Durumunu Kontrol Et (Her 2 Asterisk AP olmalı)
 docker exec nornia-kamailio kamcmd dispatcher.list
@@ -452,12 +469,12 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh --edition midgard --version 3.12.0`
           "Lokasyon A'da `PG-A1 (Primary)` ile `PG-A2 (Sync Standby)` arasında sıfır veri kayıplı (RPO=0) senkron replikasyon çalışır. PG-A1 giderse 15 saniyede PG-A2 lider olur; Lokasyon A tamamen düşerse Lokasyon B'deki `PG-B1` devralır."
       },
       {
-        field: "Rol 3: minio (Lokasyon A + Lokasyon B)",
-        type: "Ayrıştırılmış File Server & S3 Geo-Replikasyon",
+        field: "Rol 3: minio (Lokasyon A + Lokasyon B — Çift Diskli)",
+        type: "Ayrıştırılmış File Server & S3 Geo-Replikasyon (Disk 1: OS/Log • Disk 2: Sadece Ses)",
         defaultVal: "--role minio",
         required: true,
         description:
-          "Tüm çağrı ses kayıtları, anonslar ve dışa aktarılan dosyalar Nornia ve Asterisk disklerinden ayrıştırılır. İki lokasyon arasında Active-Active S3 Bucket Replication ile anlık eşlenir."
+          "Tüm çağrı ses kayıtları Nornia ve Asterisk disklerinden tamamen ayrıştırılır. Her MinIO sunucusu çift diskli kurulur: küçük **Disk 1 (40–60 GB SSD)** yalnızca OS ve servis loglarını taşır; büyük **Disk 2 (`/mnt/nornia-recordings` — 1–4+ TB)** yalnızca ses kayıt dosyalarını barındırır ve iki lokasyon arasında Active-Active S3 Bucket Replication ile anlık eşlenir."
       },
       {
         field: "Rol 4: media (Harici Asterisk Havuzu)",
@@ -552,15 +569,15 @@ sudo bash scripts/ha/build_nornia_ha_iso.sh --edition midgard --version 3.12.0`
         body:
           "Nornia Odin, bütçe ve yedeklilik hedefine göre Minimal Kurumsal (7 sunucu) veya Tam Coğrafi Yedekli Enterprise (13 sunucu) profillerinde kurulabilir.",
         table: {
-          headers: ["Katman / Sunucu Rolü", "Adet (Minimal / Tam Geo)", "Sunucu Başına vCPU / RAM", "Disk", "Görev Özeti"],
+          headers: ["Katman / Sunucu Rolü", "Adet (Minimal / Tam Geo)", "Sunucu Başına vCPU / RAM", "Disk Mimarisi (OS/Log + Veri)", "Görev Özeti"],
           rows: [
-            ["Witness-C (Lokasyon C)", "1 / 1", "1 vCPU / 1–2 GB RAM", "20 GB SSD", "etcd + Redis Sentinel 3. hakem oyu"],
-            ["PostgreSQL Patroni (PG-A1, A2, B1)", "2 / 3", "4–8 vCPU / 8–16 GB RAM", "250 GB NVMe", "Intra-DC Sync (RPO=0) + Geo-Replica + PgBouncer"],
-            ["MinIO S3 File Server (A & B)", "1 / 2", "2–4 vCPU / 4–8 GB RAM", "1–4 TB SSD/HDD", "Ayrıştırılmış ses kayıt kasası + Geo Bucket Sync"],
-            ["Harici Asterisk Media Pool", "2 / 3", "4–8 vCPU / 8 GB RAM", "80 GB SSD", "SIP/RTP medya işleme + nornia_media_agent.py"],
-            ["Stateless Nornia App Pool", "2 / 3", "4–8 vCPU / 8–16 GB RAM", "80 GB SSD", "FastAPI + Next.js + AudioSocket AI + Redis"],
-            ["Edge Proxy (HAProxy+Kamailio+RTP)", "2 / 4", "4 vCPU / 4–8 GB RAM", "40 GB SSD", "Keepalived VIP, HTTPS, WSS :8089, SIP :5060"],
-            ["TOPLAM (Minimal Tek DC -> Tam Geo-DR)", "7 -> 13 Sunucu", "24–40 vCPU (Min) / 56–96 vCPU (Geo)", "1.5 TB -> 6+ TB", "1.000 – 5.000+ Eşzamanlı Çağrı Kapasitesi"]
+            ["Witness-C (Lokasyon C)", "1 / 1", "1 vCPU / 1–2 GB RAM", "20 GB SSD (Tek Disk)", "etcd + Redis Sentinel 3. hakem oyu"],
+            ["PostgreSQL Patroni (PG-A1, A2, B1)", "2 / 3", "4–8 vCPU / 8–16 GB RAM", "60 GB OS/Log + 200 GB NVMe Data", "Intra-DC Sync (RPO=0) + Geo-Replica + PgBouncer"],
+            ["MinIO S3 File Server (A & B)", "1 / 2", "2–4 vCPU / 4–8 GB RAM", "Disk 1: 40 GB OS/Log + Disk 2: 1–4+ TB Sadece Ses", "Çift diskli ses kayıt kasası (/mnt/nornia-recordings) + Geo Sync"],
+            ["Harici Asterisk Media Pool", "2 / 3", "4–8 vCPU / 8 GB RAM", "60 GB NVMe (Yalnızca OS/Log + Anlık Spool)", "SIP/RTP medya + nornia_media_agent.py (bitince S3'e taşır)"],
+            ["Stateless Nornia App Pool", "2 / 3", "4–8 vCPU / 8–16 GB RAM", "60 GB SSD (Yalnızca OS/Log • Stateless)", "FastAPI + Next.js + AudioSocket AI + Redis"],
+            ["Edge Proxy (HAProxy+Kamailio+RTP)", "2 / 4", "4 vCPU / 4–8 GB RAM", "40 GB SSD (Yalnızca OS/Log)", "Keepalived VIP, HTTPS, WSS :8089, SIP :5060"],
+            ["TOPLAM (Minimal Tek DC -> Tam Geo-DR)", "7 -> 13 Sunucu", "24–40 vCPU (Min) / 56–96 vCPU (Geo)", "Küçük NVMe (OS/DB/Log) + 1–8+ TB İzole Ses", "1.000 – 5.000+ Eşzamanlı Çağrı Kapasitesi"]
           ]
         }
       },
@@ -598,9 +615,10 @@ sudo bash scripts/ha/install_nornia_odin.sh --role postgres --site loc-b --pg-ro
   --node-name pg-b1 --node-ip 10.20.40.11 \\
   --etcd-endpoints "10.10.40.11:2379,10.10.40.12:2379,10.99.0.10:2379" --pg-pass "STRONG_PG"
 
-# --- ADIM 3: MINIO S3 FILE SERVER (Lokasyon A & B) ---
+# --- ADIM 3: MINIO S3 FILE SERVER (Lokasyon A & B — Disk 1: 40 GB OS/Log + Disk 2: 1-4 TB Sadece Ses) ---
 sudo bash scripts/ha/install_nornia_odin.sh --role minio --site loc-a \\
-  --node-ip 10.10.50.11 --minio-pass "STRONG_S3" --peer-minio "http://10.20.50.11:9000"
+  --node-ip 10.10.50.11 --minio-pass "STRONG_S3" --peer-minio "http://10.20.50.11:9000" \\
+  --recordings-disk /dev/sdb          # Opsiyonel: 2. ses kayıt diskini /mnt/nornia-recordings'a UUID ile bağlar
 
 # --- ADIM 4: AYRIŞTIRILMIŞ ASTERISK MEDYA HAVUZU (Media-A1 & A2) ---
 sudo bash scripts/ha/install_nornia_odin.sh --role media --site loc-a \\
@@ -659,8 +677,9 @@ sudo bash /opt/ai-project/scripts/ha/install_nornia_odin.sh \\
             ["Kurulum Topolojisi", "Tek Sunucu (8 Konteyner)", "Tek Sunucu (11 Konteyner)", "Çoklu Sunucu & 2+1 Veri Merkezi"],
             ["Uygulama (Backend / UI)", "2× Aktif-Aktif + HAProxy", "2× Aktif-Aktif + HAProxy", "Sınırsız Stateless Havuz"],
             ["SIP & WebRTC Edge", "HAProxy WSS + 1× Asterisk", "Kamailio + RTPEngine + 2× Asterisk", "Çift VIP Edge + Harici Asterisk Havuzu"],
-            ["Veritabanı (PostgreSQL)", "Tek PG 16 + pgvector", "Tek PG 16 + pgvector", "Çift İçi-DC Patroni (RPO=0) + Geo-DR"],
-            ["Ses Kayıtları (File Server)", "Yerel MinIO S3", "Yerel MinIO S3", "Ayrıştırılmış MinIO Geo-S3 Replikasyon"],
+            ["Veritabanı (PostgreSQL)", "Tek PG 16 + pgvector (Disk 1 NVMe)", "Tek PG 16 + pgvector (Disk 1 NVMe)", "Çift İçi-DC Patroni (RPO=0) + Geo-DR"],
+            ["Disk Mimarisi & Ses İzolasyonu", "Çift Disk: Disk 1 (80–160 GB OS/DB/Log) + Disk 2 (Sadece Ses)", "Çift Disk: Disk 1 (100–200 GB OS/DB/Log) + Disk 2 (Sadece Ses)", "Küçük NVMe (App/Media/Edge) + Çift Diskli MinIO Geo-S3 Sunucuları"],
+            ["Ses Kayıtları (File Server)", "İzole MinIO S3 (Disk 2 • /mnt/nornia-recordings)", "İzole MinIO S3 (Disk 2 • /mnt/nornia-recordings)", "Ayrıştırılmış MinIO Geo-S3 Active-Active Replikasyon"],
             ["Zero-Downtime Güncelleme", "Evet (Uygulama + UI)", "Evet (Uygulama + UI + Asterisk)", "Evet (Tüm Katmanlar + DC Bakımı)"],
             ["Coğrafi Yedeklilik (Geo-DR)", "Hayır (Tek Sunucu)", "Hayır (Tek Sunucu)", "Evet (Tam Veri Merkezi Yedekliliği)"],
             ["Air-Gapped Bootable ISO", "Evet (nornia-spark-ha.iso)", "Evet (nornia-midgard-ha.iso)", "Evet (nornia-odin-ha.iso)"],
