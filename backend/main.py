@@ -26447,7 +26447,19 @@ async def auth_login_endpoint(request: Request, response: Response, payload: Aut
         print(f"[Auth LDAP Warning]: {_ldap_exc}")
 
     # 1. Match against real users (SystemUser + settings.json)
-    for u in all_users:
+    # When logging in by email/extension (not literal 'admin'), prioritize real subscriber users
+    # (with numeric extension) ahead of the built-in system 'admin' account if both share the same email.
+    if lower_u != "admin":
+        def _is_builtin_sys_admin_login(u_obj: Dict[str, Any]) -> bool:
+            u_id_s = str(u_obj.get("id") or "").strip().lower()
+            u_un_s = str(u_obj.get("username") or "").strip().lower()
+            u_ext_s = str(u_obj.get("extension") or "").strip()
+            return (u_id_s == "admin" or u_un_s == "admin") and not u_ext_s.isdigit()
+        ordered_auth_users = sorted(all_users, key=lambda u_obj: 1 if _is_builtin_sys_admin_login(u_obj) else 0)
+    else:
+        ordered_auth_users = all_users
+
+    for u in ordered_auth_users:
         if password_ok:
             break
         cands = {
