@@ -8178,9 +8178,25 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
     outbound_rules = settings_db.get("outbound_rules", [])
     u_list = users_list if users_list is not None else settings_db.get("users", [])
     caller_str = str(caller_ext or "").strip()
-    caller_candidates = [x for x in (caller_str, str(orig_caller or "").strip()) if x]
     caller_user = next((u for u in u_list if str(u.get("extension") or "").strip() == caller_str), None)
     caller_uid = str(caller_user.get("id") or "") if caller_user else ""
+    caller_candidates = []
+    for _cc_raw in (caller_str, str(orig_caller or "").strip()):
+        if _cc_raw and _cc_raw not in caller_candidates:
+            caller_candidates.append(_cc_raw)
+    if caller_user:
+        for _ufk in ("outbound_caller_id", "caller_id", "did_number"):
+            _ufv = str(caller_user.get(_ufk) or "").strip()
+            if _ufv and _ufv not in caller_candidates:
+                caller_candidates.append(_ufv)
+        if caller_user.get("location_id"):
+            _u_loc_id = str(caller_user.get("location_id")).strip()
+            _u_loc = next((lc for lc in (settings_db.get("locations") or []) if isinstance(lc, dict) and str(lc.get("id") or "").strip() == _u_loc_id), None)
+            if _u_loc:
+                for _lfk in ("caller_id", "outbound_caller_id", "phone"):
+                    _lfv = str(_u_loc.get(_lfk) or "").strip()
+                    if _lfv and _lfv not in caller_candidates:
+                        caller_candidates.append(_lfv)
     uid_to_ext_map = {
         str(u.get("id") or "").strip(): str(u.get("extension") or "").strip()
         for u in u_list
@@ -8188,10 +8204,11 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
     }
     sub_groups_list = settings_db.get("subscriber_groups", []) or []
 
-    def _is_caller_allowed_in_rule(rule_obj: dict) -> bool:
+    def _is_caller_allowed_in_rule(rule_obj: dict) -> tuple:
+        """Returns (is_allowed: bool, is_explicit_user_match: bool)."""
         raw_allowed = rule_obj.get("allowed_users") or []
         if not raw_allowed or not caller_str or caller_str == "908503607390":
-            return True
+            return (True, False)
         allowed_tokens = set()
         for item in raw_allowed:
             tok = str(item or "").strip()
@@ -8212,17 +8229,20 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
             if tok in uid_to_ext_map:
                 allowed_tokens.add(uid_to_ext_map[tok])
         if not allowed_tokens:
-            return True
-        return caller_str in allowed_tokens or (bool(caller_uid) and caller_uid in allowed_tokens)
+            return (True, False)
+        matched = caller_str in allowed_tokens or (bool(caller_uid) and caller_uid in allowed_tokens)
+        return (matched, matched)
 
     def _is_catchall_pattern(pat_str: str) -> bool:
         p = str(pat_str or "").strip().upper()
         return p in ("", "X.", "_X.", ".", ".*", "*")
 
-    tier1_match = None  # Specific CID + Specific Pattern
-    tier2_match = None  # Specific CID + Catch-all Pattern
-    tier3_match = None  # Any CID + Specific Pattern
-    tier4_match = None  # Any CID + Catch-all Pattern
+    # Each tier prefers an explicit allowed_users match over a wildcard (all users) match
+    best_by_tier = {}
+
+    def _record_tier(tier_key: tuple, match_tuple: tuple):
+        if tier_key not in best_by_tier:
+            best_by_tier[tier_key] = match_tuple
 
     has_defined_patterns = False
     pattern_matched_any_rule = False
@@ -8236,7 +8256,8 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
         if not cid_ok:
             continue
 
-        caller_allowed_for_rule = _is_caller_allowed_in_rule(rule)
+        caller_allowed_for_rule, is_explicit_user = _is_caller_allowed_in_rule(rule)
+        user_rank = 0 if is_explicit_user else 1
         patterns = rule.get("patterns") or []
         non_empty_pats = []
         for pat_obj in patterns:
@@ -8248,10 +8269,8 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
             has_catchall_rule = True
             if caller_allowed_for_rule:
                 catchall_allowed_rule = True
-                if is_specific_cid and not tier2_match:
-                    tier2_match = (rule, None, "")
-                elif not is_specific_cid and not tier4_match:
-                    tier4_match = (rule, None, "")
+                base_tier = 2 if is_specific_cid else 4
+                _record_tier((base_tier, user_rank), (rule, None, ""))
             continue
 
         for pat_obj, pat_str in non_empty_pats:
@@ -8268,23 +8287,23 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
                         p_dict = pat_obj if isinstance(pat_obj, dict) else {"pattern": pat_str}
                         if is_ca_pat:
                             catchall_allowed_rule = True
-                            if is_specific_cid and not tier2_match:
-                                tier2_match = (rule, p_dict, fixed_pref)
-                            elif not is_specific_cid and not tier4_match:
-                                tier4_match = (rule, p_dict, fixed_pref)
+                            base_tier = 2 if is_specific_cid else 4
                         else:
-                            if is_specific_cid and not tier1_match:
-                                tier1_match = (rule, p_dict, fixed_pref)
-                            elif not is_specific_cid and not tier3_match:
-                                tier3_match = (rule, p_dict, fixed_pref)
+                            base_tier = 1 if is_specific_cid else 3
+                        _record_tier((base_tier, user_rank), (rule, p_dict, fixed_pref))
                         break
             except Exception:
                 pass
 
-    chosen = tier1_match or tier2_match or tier3_match or tier4_match
+    chosen = None
+    for _tk in sorted(best_by_tier.keys()):
+        chosen = best_by_tier[_tk]
+        break
     matched_rule = chosen[0] if chosen else None
     matched_pat_obj = chosen[1] if chosen else None
     matched_fixed_prefix = chosen[2] if chosen else ""
+    tier2_match = best_by_tier.get((2, 0)) or best_by_tier.get((2, 1))
+    tier4_match = best_by_tier.get((4, 0)) or best_by_tier.get((4, 1))
 
     # Fallback: if no rule matched at all and no specific CID blocked everything, pick first allowed non-CID-restricted rule
     if not matched_rule:
@@ -8292,7 +8311,8 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
             if rule.get("is_active", True) is False:
                 continue
             cid_ok, _ = _caller_id_matches_outbound_rule(caller_candidates, rule)
-            if not cid_ok or not _is_caller_allowed_in_rule(rule):
+            allowed_ok, _ = _is_caller_allowed_in_rule(rule)
+            if not cid_ok or not allowed_ok:
                 continue
             matched_rule = rule
             break
@@ -8810,7 +8830,8 @@ async def resolve_outbound_dial_endpoint(
             matched_loc = next((lc for lc in (settings_db.get("locations") or []) if isinstance(lc, dict) and str(lc.get("id") or "").strip() == loc_id_s), None)
             if matched_loc:
                 loc_cid = str(matched_loc.get("caller_id") or matched_loc.get("outbound_caller_id") or matched_loc.get("phone") or "").strip()
-        ext_callerid = str((user_obj.get("outbound_caller_id") or loc_cid or user_obj.get("caller_id") or user_obj.get("did_number") or t_did) if user_obj else t_did).strip()
+        user_explicit_cid = str((user_obj.get("outbound_caller_id") or loc_cid or user_obj.get("caller_id") or user_obj.get("did_number") or "") if user_obj else "").strip()
+        ext_callerid = user_explicit_cid or t_did
         rule_cid = str((matched_rule.get("caller_id") or matched_rule.get("outbound_caller_id") or t_did) if matched_rule else t_did).strip()
         orig_num = str(orig_caller or "").strip() or ext_number
         orig_nm = str(orig_name or "").strip() or ext_name
@@ -8845,6 +8866,8 @@ async def resolve_outbound_dial_endpoint(
             default_cid_num = ext_callerid
         elif matched_rule and (matched_rule.get("caller_id") or matched_rule.get("outbound_caller_id")):
             default_cid_num = rule_cid
+        elif user_explicit_cid:
+            default_cid_num = user_explicit_cid
         elif is_transit_call and len(re.sub(r"\D", "", orig_num)) >= 7:
             # Preserve exact CallerID / DID sent by the peer PBX on transit outbound calls
             default_cid_num = orig_num
