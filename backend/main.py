@@ -4246,6 +4246,12 @@ def run_pjsip_reload():
                 subprocess.run(["asterisk", "-rx", "sip reload"], capture_output=True, text=True, timeout=ast_timeout)
             except Exception:
                 pass
+        if os.path.isfile("/etc/asterisk/sccp_custom.conf") or os.path.isfile("/usr/lib/asterisk/modules/chan_sccp.so"):
+            try:
+                subprocess.run(["asterisk", "-rx", "module load chan_sccp.so"], capture_output=True, text=True, timeout=ast_timeout)
+                subprocess.run(["asterisk", "-rx", "sccp reload"], capture_output=True, text=True, timeout=ast_timeout)
+            except Exception:
+                pass
         subprocess.run(["asterisk", "-rx", "dialplan reload"], capture_output=True, text=True, timeout=ast_timeout)
         if res.returncode == 0:
             print("[Asterisk Config] HTTP/WSS, PJSIP (ve Register) ile Dialplan başarıyla yenilendi (host).")
@@ -5480,6 +5486,11 @@ trust_id_inbound={trust_id_in}
     db_sip_backfill_items = []
     chan_sip_blocks = []
     seen_csip_peers = set()
+    sccp_line_blocks = []
+    seen_sccp_lines = set()
+    sccp_device_blocks = []
+    seen_sccp_devices = set()
+    all_desk_cfgs_for_sccp = settings_db.get("user_deskphone_configs", {}) if isinstance(settings_db.get("user_deskphone_configs"), dict) else {}
     for u in users_list:
         is_act = u.get("is_active") if "is_active" in u else True
         if not is_act:
@@ -5585,6 +5596,95 @@ remove_existing=yes
             except Exception:
                 dev_max_c = 2
             dev_driver = str(dev.get("sip_driver") or "pjsip").strip().lower()
+            if dev_driver in ("sccp", "chan_sccp", "cisco_sccp"):
+                from backend.services.autoprovision_service import normalize_mac_address as _norm_sccp_mac
+                _, sccp_mac_hex = _norm_sccp_mac(dev.get("mac") or "")
+                sccp_ext = cid_ext_val or dev_su
+                if sccp_ext and sccp_ext not in seen_sccp_lines:
+                    seen_sccp_lines.add(sccp_ext)
+                    sccp_pg_lines = f"namedcallgroup = {pg_names}\nnamedpickupgroup = {pg_names}\n" if pg_names else ""
+                    sccp_line_blocks.append(
+                        f"; --- CISCO SCCP LINE: {name} ({sccp_ext}) ---\n"
+                        f"[{sccp_ext}]\n"
+                        f"type = line\n"
+                        f"label = {name[:24]}\n"
+                        f"description = Line {sccp_ext}\n"
+                        f"mailbox = {sccp_ext}@default\n"
+                        f"cid_name = {name}\n"
+                        f"cid_num = {sccp_ext}\n"
+                        f"accountcode = {sccp_ext}\n"
+                        f"directed_pickup = on\n"
+                        f"directed_pickup_context = webrtc_agents\n"
+                        f"pickup_modeanswer = yes\n"
+                        f"context = webrtc_agents\n"
+                        f"incominglimit = 5\n"
+                        f"transfer = on\n"
+                        f"vmnum = *97\n"
+                        f"musicclass = default\n"
+                        f"language = tr\n"
+                        f"echocancel = on\n"
+                        f"silencesuppression = off\n"
+                        f"dnd = reject\n"
+                        f"{sccp_pg_lines}"
+                    )
+                if sccp_mac_hex:
+                    sep_id = f"SEP{sccp_mac_hex.upper()}"
+                    if sep_id not in seen_sccp_devices:
+                        seen_sccp_devices.add(sep_id)
+                        raw_m = str(dev.get("model") or "7960").strip()
+                        m_digs = re.search(r"(\d{4})", raw_m)
+                        sccp_devtype = m_digs.group(1) if m_digs else "7960"
+                        dev_dss_list = dev.get("dss_keys") if isinstance(dev.get("dss_keys"), list) else []
+                        if not dev_dss_list and sccp_ext and isinstance(all_desk_cfgs_for_sccp.get(sccp_ext), dict):
+                            dev_dss_list = all_desk_cfgs_for_sccp[sccp_ext].get("dss_keys") or []
+                        btn_lines = [f"button = line, {sccp_ext}"]
+                        for dk in dev_dss_list[:20]:
+                            if not isinstance(dk, dict):
+                                continue
+                            dk_idx = int(dk.get("key_index") or 1)
+                            dk_type = str(dk.get("type") or "none").strip().lower()
+                            if dk_idx == 1 and dk_type == "line":
+                                continue
+                            dk_lbl = re.sub(r"[,;\r\n]+", " ", str(dk.get("label") or "")).strip()[:20]
+                            dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(dk.get("value") or "")).strip()
+                            if dk_type == "blf" and dk_val:
+                                btn_lines.append(f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents")
+                            elif dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
+                                eff_dv = dk_val or "*97"
+                                btn_lines.append(f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}")
+                            elif dk_type == "none":
+                                btn_lines.append("button = empty")
+                        dev_exp_list = dev.get("expansion_modules") if isinstance(dev.get("expansion_modules"), list) else []
+                        addon_line = ""
+                        if dev_exp_list and sccp_devtype.startswith("79"):
+                            addon_line = "addon = 7914\n"
+                        sccp_btns_txt = "\n".join(btn_lines)
+                        sccp_device_blocks.append(
+                            f"; --- CISCO SCCP DEVICE: {_safe_cid_label(dev.get('name') or sep_id, sep_id)} ({sccp_ext}) ---\n"
+                            f"[{sep_id}]\n"
+                            f"type = device\n"
+                            f"description = {sccp_ext}\n"
+                            f"devicetype = {sccp_devtype}\n"
+                            f"{addon_line}"
+                            f"keepalive = 60\n"
+                            f"transfer = on\n"
+                            f"park = on\n"
+                            f"cfwdall = on\n"
+                            f"cfwdbusy = on\n"
+                            f"cfwdnoanswer = on\n"
+                            f"deny = 0.0.0.0/0.0.0.0\n"
+                            f"permit = 0.0.0.0/0.0.0.0\n"
+                            f"dndFeature = on\n"
+                            f"nat = auto\n"
+                            f"directrtp = off\n"
+                            f"earlyrtp = progress\n"
+                            f"private = on\n"
+                            f"mwilamp = on\n"
+                            f"mwioncall = off\n"
+                            f"callhistory_answered_elsewhere = Ignore\n"
+                            f"{sccp_btns_txt}\n"
+                        )
+                continue
             if dev_driver in ("chan_sip", "sip", "cisco_sip"):
                 csip_dtmf = "rfc2833" if dev_dtmf == "rfc4733" else dev_dtmf
                 csip_tr_raw = str(dev.get("transport") or "TCP").strip().upper()
@@ -5817,6 +5917,93 @@ localnet=10.200.0.0/16
         except Exception as e_csip:
             print(f"[Asterisk Config] sip_custom.conf yazılamadı: {e_csip}")
 
+    # Auto-sync chan_sccp (Cisco Skinny / SCCP on TCP Port 2000)
+    sccp_custom_content = (
+        "; ==========================================\n"
+        "; DINAMIK OLARAK OLUSTURULAN chan_sccp (CISCO SKINNY / SCCP - PORT 2000)\n"
+        "; ==========================================\n\n"
+        + "\n".join(sccp_line_blocks)
+        + ("\n" if sccp_line_blocks and sccp_device_blocks else "")
+        + "\n".join(sccp_device_blocks)
+    )
+    try:
+        local_sccp_custom = os.path.join(config_dir, "sccp_custom.conf")
+        with open(local_sccp_custom, "w", encoding="utf-8") as fsccp_l:
+            fsccp_l.write(sccp_custom_content)
+    except Exception:
+        pass
+    if os.path.exists(etc_dir):
+        try:
+            etc_sccp_custom = os.path.join(etc_dir, "sccp_custom.conf")
+            with open(etc_sccp_custom, "w", encoding="utf-8") as fsccp:
+                fsccp.write(sccp_custom_content)
+            try:
+                os.chmod(etc_sccp_custom, 0o644)
+            except Exception:
+                pass
+            if sccp_device_blocks or os.path.isfile("/usr/lib/asterisk/modules/chan_sccp.so"):
+                sccp_main_path = os.path.join(etc_dir, "sccp.conf")
+                clean_sccp_main = """; ==========================================
+; Asterisk chan_sccp Main Configuration (Cisco Skinny / SCCP — Port 2000)
+; ==========================================
+[general]
+debug = none
+servername = Nornia
+keepalive = 60
+context = webrtc_agents
+dateformat = D.M.Y
+bindaddr = 0.0.0.0
+port = 2000
+disallow = all
+allow = alaw
+allow = ulaw
+allow = g729
+firstdigittimeout = 16
+digittimeout = 8
+autoanswer_ring_time = 1
+autoanswer_tone = Zip
+remotehangup_tone = Zip
+transfer = on
+transfer_tone = 0
+transfer_on_hangup = off
+dnd_tone = 0x0
+callwaiting_tone = Call Waiting Tone
+musicclass = default
+language = tr
+deny = 0.0.0.0/0.0.0.0
+permit = 0.0.0.0/0.0.0.0
+localnet = 10.0.0.0/255.0.0.0
+localnet = 172.16.0.0/255.240.0.0
+localnet = 192.168.0.0/255.255.0.0
+dndFeature = on
+sccp_tos = 0x68
+sccp_cos = 4
+audio_tos = 0xB8
+audio_cos = 6
+video_tos = 0x88
+video_cos = 5
+echocancel = on
+silencesuppression = off
+private = on
+callanswerorder = oldestfirst
+pickup_modeanswer = on
+nat = auto
+directrtp = off
+earlyrtp = progress
+hotline_enabled = no
+
+#include /etc/asterisk/sccp_custom.conf
+"""
+                with open(sccp_main_path, "w", encoding="utf-8") as fsccp_m:
+                    fsccp_m.write(clean_sccp_main)
+                try:
+                    os.chmod(sccp_main_path, 0o644)
+                except Exception:
+                    pass
+                print(f"[Asterisk Config] chan_sccp (Port 2000, {len(sccp_line_blocks)} hat, {len(sccp_device_blocks)} Cisco SCCP cihaz) güncellendi.")
+        except Exception as e_sccp:
+            print(f"[Asterisk Config] sccp_custom.conf yazılamadı: {e_sccp}")
+
     # Auto-sync /etc/asterisk/http.conf for WebRTC WebSocket port 8088 & WSS port 8089
     http_content = """; ==========================================
 ; Asterisk HTTP/WebSocket (WSS) Konfigürasyonu
@@ -5844,8 +6031,143 @@ session_keep_alive=15000
 
     if background_tasks:
         background_tasks.add_task(run_pjsip_reload)
+        background_tasks.add_task(sync_static_tftp_root_files)
     else:
         run_pjsip_reload()
+        try:
+            sync_static_tftp_root_files()
+        except Exception:
+            pass
+
+
+def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Atomically mirrors Cisco & IP-phone provisioning files (`dialplan.xml`, `XMLDefault.cnf.xml`,
+    `SEP<MAC>.cnf.xml`, `<mac>.cfg`, `cfg<mac>.xml`) into `/srv/tftp` so native C-level `tftpd-hpa`
+    can serve 2,000+ simultaneous Cisco boot requests on UDP/69 with zero Python bottleneck.
+    Skips disk writes when file content bytes are unchanged.
+    """
+    tftp_dir = str(custom_tftp_dir or os.environ.get("TFTP_ROOT_DIR") or "/srv/tftp").strip()
+    if not tftp_dir or not os.path.isdir(tftp_dir) or not os.access(tftp_dir, os.W_OK):
+        return {"synced": False, "reason": "tftp_dir_unavailable", "tftp_dir": tftp_dir, "written": 0, "skipped": 0}
+
+    from backend.services.autoprovision_service import (
+        generate_cisco_dialplan_xml,
+        generate_cisco_xml_default,
+        generate_provisioning_config,
+        normalize_user_sip_devices,
+        normalize_mac_address,
+        resolve_pbx_sip_server_host,
+    )
+
+    def _atomic_write_if_changed(target_path: str, content_str: str) -> bool:
+        data_b = content_str.encode("utf-8")
+        try:
+            if os.path.isfile(target_path):
+                with open(target_path, "rb") as f_cur:
+                    if f_cur.read() == data_b:
+                        return False
+        except Exception:
+            pass
+        tmp_path = f"{target_path}.tmp.{os.getpid()}"
+        with open(tmp_path, "wb") as f_out:
+            f_out.write(data_b)
+        try:
+            os.chmod(tmp_path, 0o644)
+        except Exception:
+            pass
+        os.replace(tmp_path, target_path)
+        return True
+
+    written = 0
+    skipped = 0
+    try:
+        pbx_host = resolve_pbx_sip_server_host(settings_db, mode="wan") or resolve_pbx_sip_server_host(settings_db, mode="lan")
+        # 1. Core Cisco auxiliary boot files
+        for aux_name, aux_body in (
+            ("dialplan.xml", generate_cisco_dialplan_xml()),
+            ("XMLDefault.cnf.xml", generate_cisco_xml_default(pbx_host=pbx_host, sip_port=5160)),
+        ):
+            if _atomic_write_if_changed(os.path.join(tftp_dir, aux_name), aux_body):
+                written += 1
+            else:
+                skipped += 1
+
+        # 2. All active subscriber devices with a bound MAC address
+        users_all = settings_db.get("users", []) or []
+        ap_all = settings_db.get("autoprovision", []) or []
+        desk_cfgs_all = settings_db.get("user_deskphone_configs", {}) or {}
+        ext_name_map = {
+            str(u.get("extension") or "").strip(): str(u.get("full_name") or u.get("username") or "").strip()
+            for u in users_all
+            if isinstance(u, dict) and str(u.get("extension") or "").strip()
+        }
+        for u in users_all:
+            if not isinstance(u, dict) or u.get("is_active") is False:
+                continue
+            ext_s = str(u.get("extension") or "").strip()
+            full_n = str(u.get("full_name") or u.get("username") or ext_s).strip()
+            u_devs = normalize_user_sip_devices(u, ap_all, desk_cfgs_all)
+            used_csip_ext = False
+            for d in u_devs:
+                if not isinstance(d, dict) or d.get("is_active") is False:
+                    continue
+                if str(d.get("device_type") or "").strip().lower() in ("web_phone", "virtual_subscriber"):
+                    continue
+                mac_c, mac_hex = normalize_mac_address(d.get("mac") or "")
+                if not mac_hex:
+                    continue
+                d_drv = str(d.get("sip_driver") or "pjsip").strip().lower()
+                d_su = str(d.get("sip_username") or "").strip()
+                d_pwd = str(d.get("sip_password") or "").strip()
+                d_brand = str(d.get("brand") or ("Cisco" if d_drv in ("sccp", "chan_sccp", "cisco_sccp", "chan_sip", "sip", "cisco_sip") else "")).strip()
+                d_model = str(d.get("model") or "").strip()
+                d_conn_mode = str(d.get("connection_mode") or "wan").strip().lower()
+                dev_pbx_host = resolve_pbx_sip_server_host(settings_db, mode=d_conn_mode) or pbx_host
+                pb_base = f"http://{dev_pbx_host}:8000/api/phonebook" if dev_pbx_host else ""
+                csip_pid = ""
+                if d_drv in ("chan_sip", "sip", "cisco_sip"):
+                    csip_pid = ext_s if (ext_s and not used_csip_ext) else d_su
+                    used_csip_ext = True
+                try:
+                    cfg_txt, _, sug_fname = generate_provisioning_config(
+                        brand=d_brand or "Cisco",
+                        model=d_model or "7960",
+                        mac_colon=mac_c,
+                        ext=ext_s,
+                        sip_username=d_su,
+                        sip_password=d_pwd,
+                        full_name=full_n,
+                        pbx_host=dev_pbx_host,
+                        transport=str(d.get("transport") or "TCP"),
+                        dss_keys=d.get("dss_keys") or [],
+                        soft_keys=d.get("soft_keys") or [],
+                        language=str(d.get("language") or "Turkish"),
+                        timezone=str(d.get("timezone") or "+3"),
+                        ntp_server=str(d.get("ntp_server") or "162.159.200.1"),
+                        auto_answer=bool(d.get("auto_answer", False)),
+                        phonebook_base_url=pb_base,
+                        connection_mode=d_conn_mode,
+                        expansion_modules=d.get("expansion_modules") or [],
+                        phone_prefs=d.get("phone_prefs") or {},
+                        ext_name_map=ext_name_map,
+                        sip_driver=d_drv,
+                        chan_sip_peer_id=csip_pid,
+                    )
+                    if sug_fname and cfg_txt:
+                        safe_fn = os.path.basename(sug_fname)
+                        if _atomic_write_if_changed(os.path.join(tftp_dir, safe_fn), cfg_txt):
+                            written += 1
+                        else:
+                            skipped += 1
+                except Exception:
+                    continue
+        if written > 0:
+            print(f"[TFTP Sync] {tftp_dir}: {written} dosya güncellendi, {skipped} dosya değişmedi.")
+        return {"synced": True, "tftp_dir": tftp_dir, "written": written, "skipped": skipped}
+    except Exception as e_tftp:
+        print(f"[TFTP Sync] Uyarı: {e_tftp}")
+        return {"synced": False, "error": str(e_tftp), "tftp_dir": tftp_dir, "written": written, "skipped": skipped}
 
 def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
     queues_list = []
@@ -6341,7 +6663,10 @@ same => n,Hangup()
                 continue
             hd_su = str(hd.get("sip_username") or "").strip()
             hd_drv = str(hd.get("sip_driver") or "pjsip").strip().lower()
-            if hd_drv in ("chan_sip", "sip", "cisco_sip"):
+            if hd_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                if h_ext and f"SCCP/{h_ext}" not in hint_targets:
+                    hint_targets.append(f"SCCP/{h_ext}")
+            elif hd_drv in ("chan_sip", "sip", "cisco_sip"):
                 csip_h_id = h_ext if (h_ext and not used_csip_ext_hint) else hd_su
                 used_csip_ext_hint = True
                 if csip_h_id and f"SIP/{csip_h_id}" not in hint_targets:
@@ -7013,7 +7338,7 @@ same => n,GotoIf($["${{MP_LIST}}" = "" | "${{MP_LIST}}" = "NONE"]?mp_ret)
 same => n,Set(MP_IDX=1)
 same => n(mp_loop),Set(MP_EP=${{CUT(MP_LIST,&,${{MP_IDX}})}})
 same => n,GotoIf($["${{MP_EP}}" = ""]?mp_done)
-same => n,GotoIf($["${{MP_EP:0:4}}" = "SIP/"]?mp_sip_fb:mp_pjsip_fb)
+same => n,GotoIf($["${{MP_EP:0:4}}" = "SIP/" | "${{MP_EP:0:5}}" = "SCCP/"]?mp_sip_fb:mp_pjsip_fb)
 same => n(mp_sip_fb),GotoIf($["${{MP_FB}}" = ""]?mp_sfb_first:mp_sfb_append)
 same => n(mp_sfb_first),Set(MP_FB=${{MP_EP}})
 same => n,Goto(mp_sip_chk)
@@ -15486,12 +15811,13 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
                 and "3pcc" not in str(model_val or "").lower()
                 and "spa" not in str(model_val or "").lower()
             )
-            _eff_new_drv = (
-                "chan_sip"
-                if (_req_drv_raw in ("chan_sip", "sip", "cisco_sip") or (not _req_drv_raw and _is_cisco_ent_new))
-                else "pjsip"
-            )
-            _eff_new_tr = "TCP" if (conn_mode == "wan" or _eff_new_drv == "chan_sip") else "UDP"
+            if _req_drv_raw in ("sccp", "chan_sccp", "cisco_sccp"):
+                _eff_new_drv = "sccp"
+            elif _req_drv_raw in ("chan_sip", "sip", "cisco_sip") or (not _req_drv_raw and _is_cisco_ent_new):
+                _eff_new_drv = "chan_sip"
+            else:
+                _eff_new_drv = "pjsip"
+            _eff_new_tr = "TCP" if (conn_mode == "wan" or _eff_new_drv in ("chan_sip", "sccp")) else "UDP"
             target_sd = {
                 "id": new_id,
                 "name": new_dev_name or f"{brand_val} {model_val} (#{phys_count + 1})",
@@ -15578,7 +15904,16 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
                     "cisco" in str(brand_val or "").lower()
                     and not any(tok in str(model_val or "").lower() for tok in ("mpp", "3pcc", "spa"))
                 )
-                if _is_cisco_ent_bind:
+                _bind_req_drv = str(payload.get("sip_driver") or "").strip().lower()
+                _bind_cur_drv = str(target_sd.get("sip_driver") or "").strip().lower()
+                if _bind_req_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                    target_sd["sip_driver"] = "sccp"
+                    target_sd["transport"] = "TCP"
+                elif _bind_req_drv in ("chan_sip", "sip", "cisco_sip"):
+                    target_sd["sip_driver"] = "chan_sip"
+                    if conn_mode == "wan" or str(target_sd.get("transport") or "").upper() not in ("TCP", "UDP"):
+                        target_sd["transport"] = "TCP"
+                elif _is_cisco_ent_bind and _bind_cur_drv not in ("sccp", "chan_sccp", "cisco_sccp"):
                     target_sd["sip_driver"] = "chan_sip"
                     if conn_mode == "wan" or str(target_sd.get("transport") or "").upper() not in ("TCP", "UDP"):
                         target_sd["transport"] = "TCP"
@@ -16681,15 +17016,29 @@ def _inspect_deskphone_live_status(dev: dict) -> dict:
     from backend.services.autoprovision_service import (
         inspect_asterisk_pjsip_endpoint,
         inspect_asterisk_chan_sip_peer,
+        inspect_asterisk_sccp_device,
+        normalize_mac_address,
     )
     from backend.services.ami_manager import registered_endpoints
 
     su = str(dev.get("sip_username") or "").strip()
     drv = str(dev.get("sip_driver") or "pjsip").strip().lower()
+    is_sccp = drv in ("sccp", "chan_sccp", "cisco_sccp")
     is_csip = drv in ("chan_sip", "sip", "cisco_sip")
     ext_s = str(dev.get("extension") or "").strip()
     csip_peer_id = _resolve_chan_sip_peer_id_for_device(dev, ext_s) if is_csip else ""
-    if is_csip:
+    if is_sccp:
+        _, sccp_mhex = normalize_mac_address(dev.get("mac") or "")
+        sep_name = f"SEP{sccp_mhex.upper()}" if sccp_mhex else ""
+        insp = inspect_asterisk_sccp_device(sep_name) if sep_name else {"online": False, "parsed": {}}
+        sccp_sep_key = f"SCCP/{sep_name}" if sep_name else ""
+        sccp_ext_key = f"SCCP/{ext_s}" if ext_s else ""
+        ami_ip = (
+            (registered_endpoints.get_ip(sccp_sep_key) if sccp_sep_key else "")
+            or (registered_endpoints.get_ip(sccp_ext_key) if sccp_ext_key else "")
+        )
+        ami_online = bool((sccp_sep_key and sccp_sep_key in registered_endpoints) or (sccp_ext_key and sccp_ext_key in registered_endpoints))
+    elif is_csip:
         insp = inspect_asterisk_chan_sip_peer(csip_peer_id or su) if (csip_peer_id or su) else {"online": False, "parsed": {}}
         csip_key = f"SIP/{csip_peer_id}" if csip_peer_id else ""
         ami_ip = (
@@ -17287,14 +17636,20 @@ async def inspect_user_sip_device_endpoint(
     su_s = re.sub(r"[^a-zA-Z0-9_.-]", "", str(sip_username or "").strip())
     matched_u, matched_dev = _find_user_and_sip_device(ext_s, su_s)
     dev_drv_s = str((matched_dev or {}).get("sip_driver") or "pjsip").strip().lower()
+    is_sccp_dev = dev_drv_s in ("sccp", "chan_sccp", "cisco_sccp")
     is_csip_dev = dev_drv_s in ("chan_sip", "sip", "cisco_sip")
     csip_peer_id = _resolve_chan_sip_peer_id_for_device(matched_dev or {}, ext_s, (matched_u or {}).get("sip_devices") or []) if is_csip_dev else ""
-    if is_csip_dev:
+    _, sccp_insp_mhex = normalize_mac_address((matched_dev or {}).get("mac") or "") if is_sccp_dev else ("", "")
+    sccp_sep_id = f"SEP{sccp_insp_mhex.upper()}" if sccp_insp_mhex else ""
+    if is_sccp_dev:
+        from backend.services.autoprovision_service import inspect_asterisk_sccp_device
+        ast_info = await asyncio.to_thread(inspect_asterisk_sccp_device, sccp_sep_id or su_s)
+    elif is_csip_dev:
         ast_info = await asyncio.to_thread(inspect_asterisk_chan_sip_peer, csip_peer_id or su_s)
     else:
         ast_info = await asyncio.to_thread(inspect_asterisk_pjsip_endpoint, su_s)
 
-    # Self-heal: if this active SIP device belongs to the user but is not yet loaded in Asterisk, regenerate & reload PJSIP/chan_sip automatically
+    # Self-heal: if this active SIP device belongs to the user but is not yet loaded in Asterisk, regenerate & reload PJSIP/chan_sip/chan_sccp automatically
     if (
         ast_info.get("cli_available")
         and not ast_info.get("exists")
@@ -17304,7 +17659,10 @@ async def inspect_user_sip_device_endpoint(
     ):
         try:
             await asyncio.to_thread(regenerate_pjsip_custom_conf)
-            if is_csip_dev:
+            if is_sccp_dev:
+                from backend.services.autoprovision_service import inspect_asterisk_sccp_device
+                ast_info = await asyncio.to_thread(inspect_asterisk_sccp_device, sccp_sep_id or su_s)
+            elif is_csip_dev:
                 ast_info = await asyncio.to_thread(inspect_asterisk_chan_sip_peer, csip_peer_id or su_s)
             else:
                 ast_info = await asyncio.to_thread(inspect_asterisk_pjsip_endpoint, su_s)
@@ -17313,15 +17671,21 @@ async def inspect_user_sip_device_endpoint(
 
     is_web_dev = str((matched_dev or {}).get("device_type") or "").strip().lower() == "web_phone"
     csip_reg_key = f"SIP/{csip_peer_id}" if (is_csip_dev and csip_peer_id) else ""
+    sccp_reg_key = f"SCCP/{sccp_sep_id}" if (is_sccp_dev and sccp_sep_id) else ""
+    sccp_ext_reg_key = f"SCCP/{ext_s}" if (is_sccp_dev and ext_s) else ""
     ami_ip = (
         registered_endpoints.get_ip(su_s)
         or (registered_endpoints.get_ip(csip_reg_key) if csip_reg_key else "")
+        or (registered_endpoints.get_ip(sccp_reg_key) if sccp_reg_key else "")
+        or (registered_endpoints.get_ip(sccp_ext_reg_key) if sccp_ext_reg_key else "")
         or (registered_endpoints.get_ip(ext_s) if is_web_dev and ext_s else "")
         or ""
     )
     ami_online = bool(
         (su_s and su_s in registered_endpoints)
         or (csip_reg_key and csip_reg_key in registered_endpoints)
+        or (sccp_reg_key and sccp_reg_key in registered_endpoints)
+        or (sccp_ext_reg_key and sccp_ext_reg_key in registered_endpoints)
         or (is_web_dev and ext_s and ext_s in registered_endpoints)
     )
 
@@ -17334,7 +17698,7 @@ async def inspect_user_sip_device_endpoint(
     if ami_ip == "10.200.0.1" and dev_saved_ip not in ("", "10.200.0.1"):
         ami_ip = ""
     live_ip = parsed_ip_val or ami_ip or dev_saved_ip or ""
-    live_port = parsed.get("port") or (("8089" if is_web_dev else ("5160" if is_csip_dev else "5060")) if live_ip else "")
+    live_port = parsed.get("port") or (("8089" if is_web_dev else ("2000" if is_sccp_dev else ("5160" if is_csip_dev else "5060"))) if live_ip else "")
 
     pickup_groups_all = settings_db.get("call_pickup_groups", [])
     user_pickup_labels = []
@@ -20984,7 +21348,9 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
         )
         if allowed_by_prof:
             d_drv = str(sdev.get("sip_driver") or "pjsip").strip().lower()
-            if d_drv in ("chan_sip", "sip", "cisco_sip"):
+            if d_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                ep_entry = f"SCCP/{ext_str}"
+            elif d_drv in ("chan_sip", "sip", "cisco_sip"):
                 csip_r_id = ext_str if (ext_str and not used_csip_ext_ring) else d_su
                 used_csip_ext_ring = True
                 ep_entry = f"SIP/{csip_r_id}"
@@ -21003,12 +21369,12 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
     if fmt_clean == "list":
         all_eps = ([web_ep] if web_ep else []) + active_sip_eps
         if caller_channel and len(all_eps) > 1:
-            m_cc = re.match(r"^(?:PJSIP|SIP|IAX2)/([^-\;@/]+)", str(caller_channel or "").strip(), re.IGNORECASE)
+            m_cc = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", str(caller_channel or "").strip(), re.IGNORECASE)
             if m_cc:
                 c_ep_low = m_cc.group(1).strip().lower()
                 filtered_eps = [
                     ep_x for ep_x in all_eps
-                    if ep_x.lower() != c_ep_low and ep_x.lower() != f"sip/{c_ep_low}"
+                    if ep_x.lower() != c_ep_low and ep_x.lower() != f"sip/{c_ep_low}" and ep_x.lower() != f"sccp/{c_ep_low}"
                 ]
                 if filtered_eps:
                     all_eps = filtered_eps
@@ -26813,7 +27179,7 @@ def _resolve_call_device_info_from_channel(channel_str: str = "", ext_hint: str 
     ch_s = str(channel_str or "").strip()
     if not ch_s:
         return None
-    m_ch = re.match(r"^(?:PJSIP|SIP|IAX2)/([^-\;@/]+)", ch_s, re.IGNORECASE)
+    m_ch = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", ch_s, re.IGNORECASE)
     if not m_ch:
         return None
     ep_name = m_ch.group(1).strip()
@@ -26825,6 +27191,7 @@ def _resolve_call_device_info_from_channel(channel_str: str = "", ext_hint: str 
 
     ep_low = ep_name.lower()
     is_legacy_sip_chan = ch_s.upper().startswith("SIP/")
+    is_sccp_chan = ch_s.upper().startswith("SCCP/")
     matched_dev = None
     matched_ext = str(ext_hint or "").strip()
     for u in (settings_db.get("users", []) or []):
@@ -26837,11 +27204,20 @@ def _resolve_call_device_info_from_channel(channel_str: str = "", ext_hint: str 
                 continue
             d_su = str(d.get("sip_username") or "").strip().lower()
             d_drv = str(d.get("sip_driver") or "pjsip").strip().lower()
-            if (d_su and d_su == ep_low) or (
-                is_legacy_sip_chan
-                and d_drv in ("chan_sip", "sip", "cisco_sip")
-                and u_ext_str
-                and u_ext_str.lower() == ep_low
+            if (
+                (d_su and d_su == ep_low)
+                or (
+                    is_legacy_sip_chan
+                    and d_drv in ("chan_sip", "sip", "cisco_sip")
+                    and u_ext_str
+                    and u_ext_str.lower() == ep_low
+                )
+                or (
+                    is_sccp_chan
+                    and d_drv in ("sccp", "chan_sccp", "cisco_sccp")
+                    and u_ext_str
+                    and u_ext_str.lower() == ep_low
+                )
             ):
                 matched_dev = d
                 matched_ext = u_ext_str or matched_ext
@@ -26850,7 +27226,8 @@ def _resolve_call_device_info_from_channel(channel_str: str = "", ext_hint: str 
             break
 
     meta = (
-        (registered_endpoints.get_meta(f"SIP/{ep_name}") if is_legacy_sip_chan and ep_name else None)
+        (registered_endpoints.get_meta(f"SCCP/{ep_name}") if is_sccp_chan and ep_name else None)
+        or (registered_endpoints.get_meta(f"SIP/{ep_name}") if is_legacy_sip_chan and ep_name else None)
         or (registered_endpoints.get_meta(ep_name) if ep_name else None)
         or {}
     )
@@ -27724,7 +28101,11 @@ def _collect_call_flip_target_endpoints(
         if not d_su or d_su == ext_str or d_su.lower() in hijacked_by_other:
             continue
         d_drv = str(sdev.get("sip_driver") or "pjsip").strip().lower()
-        if d_drv in ("chan_sip", "sip", "cisco_sip"):
+        if d_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+            if src_ep_low and ext_str.lower() == src_ep_low:
+                continue
+            ep_entry = f"SCCP/{ext_str}"
+        elif d_drv in ("chan_sip", "sip", "cisco_sip"):
             csip_f_id = ext_str if (ext_str and not used_csip_ext_flip) else d_su
             used_csip_ext_flip = True
             if src_ep_low and csip_f_id.lower() == src_ep_low:
@@ -44446,11 +44827,21 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                     })
             else:
                 from backend.services.ami_manager import format_sip_device_brand_model
+                from backend.services.autoprovision_service import normalize_mac_address as _norm_sccp_mac_u
                 d_su = str(d_item.get("sip_username") or "").strip()
                 d_drv = str(d_item.get("sip_driver") or "pjsip").strip().lower()
+                is_sccp = d_drv in ("sccp", "chan_sccp", "cisco_sccp")
                 is_csip = d_drv in ("chan_sip", "sip", "cisco_sip")
                 csip_key = ""
-                if is_csip:
+                sccp_sep_key = ""
+                sccp_ext_key = ""
+                if is_sccp:
+                    _, _smhex = _norm_sccp_mac_u(d_item.get("mac") or "")
+                    if _smhex:
+                        sccp_sep_key = f"SCCP/SEP{_smhex.upper()}"
+                    if ext:
+                        sccp_ext_key = f"SCCP/{ext}"
+                elif is_csip:
                     csip_peer_id = ext if (ext and not seen_user_csip_ext) else d_su
                     seen_user_csip_ext = True
                     if csip_peer_id:
@@ -44460,11 +44851,15 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                     and (
                         (d_su and d_su in registered_endpoints)
                         or (csip_key and csip_key in registered_endpoints)
+                        or (sccp_sep_key and sccp_sep_key in registered_endpoints)
+                        or (sccp_ext_key and sccp_ext_key in registered_endpoints)
                     )
                 )
                 ami_ip_raw = (
                     (registered_endpoints.get_ip(d_su) if d_su else "")
                     or (registered_endpoints.get_ip(csip_key) if csip_key else "")
+                    or (registered_endpoints.get_ip(sccp_sep_key) if sccp_sep_key else "")
+                    or (registered_endpoints.get_ip(sccp_ext_key) if sccp_ext_key else "")
                 )
                 cfg_ip_raw = str(d_item.get("ip") or "").strip()
                 if ami_ip_raw in ("", "10.200.0.1") and cfg_ip_raw not in ("", "10.200.0.1"):
@@ -44474,6 +44869,8 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                 d_meta = (
                     (registered_endpoints.get_meta(d_su, ip=d_live_ip) if d_su else None)
                     or (registered_endpoints.get_meta(csip_key, ip=d_live_ip) if csip_key else None)
+                    or (registered_endpoints.get_meta(sccp_sep_key, ip=d_live_ip) if sccp_sep_key else None)
+                    or (registered_endpoints.get_meta(sccp_ext_key, ip=d_live_ip) if sccp_ext_key else None)
                     or {}
                 )
                 d_ua = str(d_meta.get("user_agent") or "").strip()

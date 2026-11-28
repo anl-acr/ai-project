@@ -1053,6 +1053,11 @@ qualify_frequency=30
         seen_sip_eps = set()
         chan_sip_blocks_s = []
         seen_csip_peers_s = set()
+        sccp_line_blocks_s = []
+        seen_sccp_lines_s = set()
+        sccp_device_blocks_s = []
+        seen_sccp_devices_s = set()
+        all_desk_cfgs_s = sdata.get("user_deskphone_configs", {}) if isinstance(sdata.get("user_deskphone_configs"), dict) else {}
         if not has_1000_in_users:
             seen_sip_eps.add("1000")
             seen_sip_eps.add(resolve_user_webphone_sip_username("1000", "").lower())
@@ -1199,6 +1204,92 @@ remove_existing=yes
                 if d_dtmf not in ("rfc4733", "info", "inband"):
                     d_dtmf = "rfc4733"
                 d_driver = str(dev_obj.get("sip_driver") or "pjsip").strip().lower()
+                if d_driver in ("sccp", "chan_sccp", "cisco_sccp"):
+                    sccp_mac_clean = re.sub(r"[^0-9A-Fa-f]", "", str(dev_obj.get("mac") or ""))
+                    sccp_ext_s = ext or d_su
+                    if sccp_ext_s and sccp_ext_s not in seen_sccp_lines_s:
+                        seen_sccp_lines_s.add(sccp_ext_s)
+                        sccp_pg_s = f"namedcallgroup = {pg_names_s}\nnamedpickupgroup = {pg_names_s}\n" if pg_names_s else ""
+                        sccp_line_blocks_s.append(
+                            f"; --- CISCO SCCP LINE: {safe_nm} ({sccp_ext_s}) ---\n"
+                            f"[{sccp_ext_s}]\n"
+                            f"type = line\n"
+                            f"label = {safe_nm[:24]}\n"
+                            f"description = Line {sccp_ext_s}\n"
+                            f"mailbox = {sccp_ext_s}@default\n"
+                            f"cid_name = {safe_nm}\n"
+                            f"cid_num = {sccp_ext_s}\n"
+                            f"accountcode = {sccp_ext_s}\n"
+                            f"directed_pickup = on\n"
+                            f"directed_pickup_context = webrtc_agents\n"
+                            f"pickup_modeanswer = yes\n"
+                            f"context = webrtc_agents\n"
+                            f"incominglimit = 5\n"
+                            f"transfer = on\n"
+                            f"vmnum = *97\n"
+                            f"musicclass = default\n"
+                            f"language = tr\n"
+                            f"echocancel = on\n"
+                            f"silencesuppression = off\n"
+                            f"dnd = reject\n"
+                            f"{sccp_pg_s}"
+                        )
+                    if len(sccp_mac_clean) == 12:
+                        sep_id_s = f"SEP{sccp_mac_clean.upper()}"
+                        if sep_id_s not in seen_sccp_devices_s:
+                            seen_sccp_devices_s.add(sep_id_s)
+                            raw_ms = str(dev_obj.get("model") or "7960").strip()
+                            m_ds = re.search(r"(\d{4})", raw_ms)
+                            sccp_dt_s = m_ds.group(1) if m_ds else "7960"
+                            dss_s = dev_obj.get("dss_keys") if isinstance(dev_obj.get("dss_keys"), list) else []
+                            if not dss_s and sccp_ext_s and isinstance(all_desk_cfgs_s.get(sccp_ext_s), dict):
+                                dss_s = all_desk_cfgs_s[sccp_ext_s].get("dss_keys") or []
+                            btn_ls = [f"button = line, {sccp_ext_s}"]
+                            for dk in dss_s[:20]:
+                                if not isinstance(dk, dict):
+                                    continue
+                                dk_idx = int(dk.get("key_index") or 1)
+                                dk_type = str(dk.get("type") or "none").strip().lower()
+                                if dk_idx == 1 and dk_type == "line":
+                                    continue
+                                dk_lbl = re.sub(r"[,;\r\n]+", " ", str(dk.get("label") or "")).strip()[:20]
+                                dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(dk.get("value") or "")).strip()
+                                if dk_type == "blf" and dk_val:
+                                    btn_ls.append(f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents")
+                                elif dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
+                                    eff_dv = dk_val or "*97"
+                                    btn_ls.append(f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}")
+                                elif dk_type == "none":
+                                    btn_ls.append("button = empty")
+                            exp_ls = dev_obj.get("expansion_modules") if isinstance(dev_obj.get("expansion_modules"), list) else []
+                            addon_ls = "addon = 7914\n" if (exp_ls and sccp_dt_s.startswith("79")) else ""
+                            sccp_device_blocks_s.append(
+                                f"; --- CISCO SCCP DEVICE: {d_label} ({sccp_ext_s}) ---\n"
+                                f"[{sep_id_s}]\n"
+                                f"type = device\n"
+                                f"description = {sccp_ext_s}\n"
+                                f"devicetype = {sccp_dt_s}\n"
+                                f"{addon_ls}"
+                                f"keepalive = 60\n"
+                                f"transfer = on\n"
+                                f"park = on\n"
+                                f"cfwdall = on\n"
+                                f"cfwdbusy = on\n"
+                                f"cfwdnoanswer = on\n"
+                                f"deny = 0.0.0.0/0.0.0.0\n"
+                                f"permit = 0.0.0.0/0.0.0.0\n"
+                                f"dndFeature = on\n"
+                                f"nat = auto\n"
+                                f"directrtp = off\n"
+                                f"earlyrtp = progress\n"
+                                f"private = on\n"
+                                f"mwilamp = on\n"
+                                f"mwioncall = off\n"
+                                f"callhistory_answered_elsewhere = Ignore\n"
+                                + "\n".join(btn_ls)
+                                + "\n"
+                            )
+                    continue
                 if d_driver in ("chan_sip", "sip", "cisco_sip"):
                     csip_dtmf_s = "rfc2833" if d_dtmf == "rfc4733" else d_dtmf
                     csip_tr_raw_s = str(dev_obj.get("transport") or "TCP").strip().upper()
@@ -1422,6 +1513,83 @@ localnet=10.200.0.0/16
             except Exception as e_cs_s:
                 print(f"[Sync Script] chan_sip yazma uyarısı: {e_cs_s}")
 
+            # Sync chan_sccp (Cisco Skinny / SCCP on Port 2000)
+            sccp_custom_s_content = (
+                "; ==========================================\n"
+                "; DINAMIK OLARAK OLUSTURULAN chan_sccp (CISCO SKINNY / SCCP - PORT 2000)\n"
+                "; ==========================================\n\n"
+                + "\n".join(sccp_line_blocks_s)
+                + ("\n" if sccp_line_blocks_s and sccp_device_blocks_s else "")
+                + "\n".join(sccp_device_blocks_s)
+            )
+            try:
+                local_sccp_c = os.path.join(os.path.dirname(BASE_DIR), "asterisk_config", "sccp_custom.conf")
+                with open(local_sccp_c, "w", encoding="utf-8") as lsccpf:
+                    lsccpf.write(sccp_custom_s_content)
+            except Exception:
+                pass
+            try:
+                with open("/etc/asterisk/sccp_custom.conf", "w", encoding="utf-8") as esccpf:
+                    esccpf.write(sccp_custom_s_content)
+                os.chmod("/etc/asterisk/sccp_custom.conf", 0o644)
+                if sccp_device_blocks_s or os.path.isfile("/usr/lib/asterisk/modules/chan_sccp.so"):
+                    with open("/etc/asterisk/sccp.conf", "w", encoding="utf-8") as esccpm:
+                        esccpm.write("""; ==========================================
+; Asterisk chan_sccp Main Configuration (Cisco Skinny / SCCP — Port 2000)
+; ==========================================
+[general]
+debug = none
+servername = Nornia
+keepalive = 60
+context = webrtc_agents
+dateformat = D.M.Y
+bindaddr = 0.0.0.0
+port = 2000
+disallow = all
+allow = alaw
+allow = ulaw
+allow = g729
+firstdigittimeout = 16
+digittimeout = 8
+autoanswer_ring_time = 1
+autoanswer_tone = Zip
+remotehangup_tone = Zip
+transfer = on
+transfer_tone = 0
+transfer_on_hangup = off
+dnd_tone = 0x0
+callwaiting_tone = Call Waiting Tone
+musicclass = default
+language = tr
+deny = 0.0.0.0/0.0.0.0
+permit = 0.0.0.0/0.0.0.0
+localnet = 10.0.0.0/255.0.0.0
+localnet = 172.16.0.0/255.240.0.0
+localnet = 192.168.0.0/255.255.0.0
+dndFeature = on
+sccp_tos = 0x68
+sccp_cos = 4
+audio_tos = 0xB8
+audio_cos = 6
+video_tos = 0x88
+video_cos = 5
+echocancel = on
+silencesuppression = off
+private = on
+callanswerorder = oldestfirst
+pickup_modeanswer = on
+nat = auto
+directrtp = off
+earlyrtp = progress
+hotline_enabled = no
+
+#include /etc/asterisk/sccp_custom.conf
+""")
+                    os.chmod("/etc/asterisk/sccp.conf", 0o644)
+                    print(f"[Sync Script] chan_sccp (Port 2000, {len(sccp_line_blocks_s)} hat, {len(sccp_device_blocks_s)} Cisco SCCP cihaz) güncellendi.")
+            except Exception as e_sccp_s:
+                print(f"[Sync Script] chan_sccp yazma uyarısı: {e_sccp_s}")
+
         ast_reload_timeout = 10.0 if os.path.exists("/etc/asterisk") else 2.0
         subprocess.run(["asterisk", "-rx", "module reload res_pjsip_notify.so"], check=False, timeout=ast_reload_timeout)
         subprocess.run(["asterisk", "-rx", "pjsip reload"], check=False, timeout=ast_reload_timeout)
@@ -1429,6 +1597,9 @@ localnet=10.200.0.0/16
         if chan_sip_blocks_s:
             subprocess.run(["asterisk", "-rx", "module load chan_sip.so"], check=False, timeout=ast_reload_timeout)
             subprocess.run(["asterisk", "-rx", "sip reload"], check=False, timeout=ast_reload_timeout)
+        if sccp_device_blocks_s or os.path.isfile("/usr/lib/asterisk/modules/chan_sccp.so"):
+            subprocess.run(["asterisk", "-rx", "module load chan_sccp.so"], check=False, timeout=ast_reload_timeout)
+            subprocess.run(["asterisk", "-rx", "sccp reload"], check=False, timeout=ast_reload_timeout)
         print("[Sync Script] Asterisk PJSIP başarıyla yenilendi (pjsip reload & register).")
     except Exception as e_pjsip:
         print(f"[Sync Script] PJSIP oluşturma hatası: {e_pjsip}")
@@ -1597,9 +1768,13 @@ same => n,Hangup()
                         continue
                     h_su = str(hd.get("sip_username") or "").strip()
                     h_drv = str(hd.get("sip_driver") or "pjsip").strip().lower()
-                    h_tech = "SIP" if h_drv in ("chan_sip", "sip", "cisco_sip") else "PJSIP"
-                    if h_su and h_su != h_ext and not h_su.isdigit() and f"{h_tech}/{h_su}" not in hint_eps_s:
-                        hint_eps_s.append(f"{h_tech}/{h_su}")
+                    if h_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                        if h_ext and f"SCCP/{h_ext}" not in hint_eps_s:
+                            hint_eps_s.append(f"SCCP/{h_ext}")
+                    else:
+                        h_tech = "SIP" if h_drv in ("chan_sip", "sip", "cisco_sip") else "PJSIP"
+                        if h_su and h_su != h_ext and not h_su.isdigit() and f"{h_tech}/{h_su}" not in hint_eps_s:
+                            hint_eps_s.append(f"{h_tech}/{h_su}")
             if not has_h_web:
                 def_w_h = resolve_user_webphone_sip_username(h_ext, "")
                 hint_eps_s.insert(0, f"PJSIP/{def_w_h}")
@@ -2394,7 +2569,7 @@ same => n,GotoIf($["${MP_LIST}" = "" | "${MP_LIST}" = "NONE"]?mp_ret)
 same => n,Set(MP_IDX=1)
 same => n(mp_loop),Set(MP_EP=${CUT(MP_LIST,&,${MP_IDX})})
 same => n,GotoIf($["${MP_EP}" = ""]?mp_done)
-same => n,GotoIf($["${MP_EP:0:4}" = "SIP/"]?mp_sip_fb:mp_pjsip_fb)
+same => n,GotoIf($["${MP_EP:0:4}" = "SIP/" | "${MP_EP:0:5}" = "SCCP/"]?mp_sip_fb:mp_pjsip_fb)
 same => n(mp_sip_fb),GotoIf($["${MP_FB}" = ""]?mp_sfb_first:mp_sfb_append)
 same => n(mp_sfb_first),Set(MP_FB=${MP_EP})
 same => n,Goto(mp_sip_chk)

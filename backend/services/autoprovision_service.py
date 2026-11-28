@@ -183,19 +183,24 @@ PHONE_MODEL_CATALOG: List[Dict[str, Any]] = [
     {"brand": "Fanvil", "model": "V65", "label": "Fanvil V65 (10 Tuş × 4 Sayfa = 40 DSS • V-Serisi)", "screen": "color", "layout": "split", "dss_per_page": 10, "dss_pages": 4, "max_dss": 40, "soft_keys": 4, "expansion_model": "Fanvil-E20", "max_expansions": 4},
     # --- CISCO ---
     {"brand": "Cisco", "model": "3905", "label": "Cisco IP Phone 3905 (1 Hat • Monokrom SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 0, "dss_pages": 0, "max_dss": 0, "soft_keys": 0, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "6921", "label": "Cisco IP Phone 6921 (2 Hat • SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "6941", "label": "Cisco IP Phone 6941 (4 Hat • SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "6945", "label": "Cisco IP Phone 6945 (4 Hat • Gigabit SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7811", "label": "Cisco IP Phone 7811 (1 Hat • Monokrom)", "screen": "mono", "layout": "left_only", "dss_per_page": 1, "dss_pages": 1, "max_dss": 1, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7821", "label": "Cisco IP Phone 7821 (2 Hat • Monokrom)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7841", "label": "Cisco IP Phone 7841 (4 Hat • Monokrom Gigabit)", "screen": "mono", "layout": "left_only", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7861", "label": "Cisco IP Phone 7861 (16 Hat/BLF • Monokrom)", "screen": "mono", "layout": "split", "dss_per_page": 16, "dss_pages": 1, "max_dss": 16, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7940", "label": "Cisco IP Phone 7940 (2 Hat • Klasik Enterprise)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7941", "label": "Cisco IP Phone 7941 (2 Hat • Monokrom)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7942", "label": "Cisco IP Phone 7942G (2 Hat • Wideband)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7945", "label": "Cisco IP Phone 7945G (2 Hat • Renkli Gigabit)", "screen": "color", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7960", "label": "Cisco IP Phone 7960 (6 Hat • Klasik Enterprise)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7961", "label": "Cisco IP Phone 7961G (6 Hat • Monokrom)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7962", "label": "Cisco IP Phone 7962G (6 Hat • Wideband)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7965", "label": "Cisco IP Phone 7965G (6 Hat • Renkli Gigabit)", "screen": "color", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7975", "label": "Cisco IP Phone 7975G (8 Hat • Renkli Dokunmatik)", "screen": "color", "layout": "left_only", "dss_per_page": 8, "dss_pages": 1, "max_dss": 8, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7911", "label": "Cisco IP Phone 7911G (1 Hat • SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 1, "dss_pages": 1, "max_dss": 1, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7940", "label": "Cisco IP Phone 7940 (2 Hat • Klasik Enterprise SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7941", "label": "Cisco IP Phone 7941 (2 Hat • Monokrom SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7942", "label": "Cisco IP Phone 7942G (2 Hat • Wideband SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7945", "label": "Cisco IP Phone 7945G (2 Hat • Renkli Gigabit SCCP/SIP)", "screen": "color", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7960", "label": "Cisco IP Phone 7960 (6 Hat • Klasik Enterprise SCCP/SIP • 7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7961", "label": "Cisco IP Phone 7961G (6 Hat • Monokrom SCCP/SIP • 7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7962", "label": "Cisco IP Phone 7962G (6 Hat • Wideband SCCP/SIP • 7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7965", "label": "Cisco IP Phone 7965G (6 Hat • Renkli Gigabit SCCP/SIP • 7914)", "screen": "color", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7970", "label": "Cisco IP Phone 7970G (8 Hat • Renkli Dokunmatik SCCP/SIP)", "screen": "color", "layout": "left_only", "dss_per_page": 8, "dss_pages": 1, "max_dss": 8, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7975", "label": "Cisco IP Phone 7975G (8 Hat • Renkli Dokunmatik SCCP/SIP)", "screen": "color", "layout": "left_only", "dss_per_page": 8, "dss_pages": 1, "max_dss": 8, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
     {"brand": "Cisco", "model": "8811", "label": "Cisco IP Phone 8811 (10 Tuş • Monokrom)", "screen": "mono", "layout": "split", "dss_per_page": 10, "dss_pages": 1, "max_dss": 10, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "8841", "label": "Cisco IP Phone 8841 (10 Tuş • Renkli 5\" LCD)", "screen": "color", "layout": "split", "dss_per_page": 10, "dss_pages": 1, "max_dss": 10, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "8845", "label": "Cisco IP Phone 8845 (10 Tuş • Renkli Video)", "screen": "color", "layout": "split", "dss_per_page": 10, "dss_pages": 1, "max_dss": 10, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
@@ -976,9 +981,16 @@ def normalize_user_sip_devices(
             dev_remote = False
         else:
             raw_drv = str(dev.get("sip_driver") or "pjsip").strip().lower()
-            dev_driver = "chan_sip" if raw_drv in ("chan_sip", "sip", "cisco_sip") else "pjsip"
+            if raw_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                dev_driver = "sccp"
+            elif raw_drv in ("chan_sip", "sip", "cisco_sip"):
+                dev_driver = "chan_sip"
+            else:
+                dev_driver = "pjsip"
             dev_remote = bool(dev.get("remote_access", False))
-            if dev_driver == "pjsip" and dev_remote:
+            if dev_driver == "sccp":
+                dev_tr = "TCP"
+            elif dev_driver == "pjsip" and dev_remote:
                 dev_tr = "TCP"
             else:
                 dev_tr = str(dev.get("transport") or ("TCP" if dev_driver == "chan_sip" else "UDP")).strip().upper()
@@ -1001,6 +1013,7 @@ def normalize_user_sip_devices(
         dev_model = str(dev.get("model") or (matched_ap.get("model") if matched_ap else "") or "").strip()
         if (
             dev_type not in ("web_phone", "virtual_subscriber")
+            and dev_driver == "pjsip"
             and "cisco" in dev_brand.lower()
             and not any(tok in dev_model.lower() for tok in ("mpp", "3pcc", "spa"))
         ):
@@ -1912,6 +1925,125 @@ def inspect_asterisk_chan_sip_peer(peer_name: str) -> Dict[str, Any]:
         return {"exists": False, "endpoint": ep, "online": False, "contacts": [], "parsed": parsed, "cli_available": False, "contact_raw": "", "raw": str(e), "driver": "chan_sip"}
 
 
+def inspect_asterisk_sccp_device(mac_or_sep: str) -> Dict[str, Any]:
+    """Runs `asterisk -rx 'sccp show device SEP<MAC>'` for Cisco Skinny / chan_sccp devices."""
+    raw_in = str(mac_or_sep or "").strip()
+    if raw_in.upper().startswith("SEP"):
+        sep_name = re.sub(r"[^A-Za-z0-9_.-]", "", raw_in.upper())
+    else:
+        _, m_hex = normalize_mac_address(raw_in)
+        sep_name = f"SEP{m_hex.upper()}" if m_hex else re.sub(r"[^A-Za-z0-9_.-]", "", raw_in.upper())
+
+    parsed: Dict[str, Any] = {
+        "ip_address": "",
+        "port": "2000",
+        "rtt_ms": "",
+        "user_agent": "",
+        "device_state": "",
+        "context": "webrtc_agents",
+        "transport": "SCCP/TCP",
+        "allow": "alaw,ulaw,g729",
+        "dtmf_mode": "skinny",
+        "callerid": "",
+        "named_call_group": "",
+        "named_pickup_group": "",
+        "max_contacts": "1",
+    }
+    if not sep_name:
+        return {"exists": False, "endpoint": "", "online": False, "contacts": [], "parsed": parsed, "cli_available": False, "contact_raw": "", "raw": "SCCP cihaz MAC/SEP adı boş.", "driver": "sccp"}
+
+    def _run_ast_cli(cmd_str: str, timeout_s: float = 2.5) -> Tuple[bool, str]:
+        try:
+            proc = subprocess.run(
+                ["asterisk", "-rx", cmd_str],
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                check=False,
+            )
+            return True, (proc.stdout or proc.stderr or "").strip()
+        except FileNotFoundError:
+            try:
+                proc_d = subprocess.run(
+                    ["docker", "exec", "ai_pbx_asterisk", "asterisk", "-rx", cmd_str],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_s,
+                    check=False,
+                )
+                if proc_d.returncode == 0 or (proc_d.stdout or "").strip():
+                    return True, (proc_d.stdout or proc_d.stderr or "").strip()
+            except Exception:
+                pass
+            return False, ""
+
+    try:
+        cli_ok, raw = _run_ast_cli(f"sccp show device {sep_name}", 2.5)
+        if not cli_ok:
+            return {
+                "exists": False,
+                "endpoint": sep_name,
+                "online": False,
+                "contacts": [],
+                "parsed": parsed,
+                "cli_available": False,
+                "contact_raw": "",
+                "raw": f'Asterisk CLI bu makinede kurulu değil (`asterisk -rx "sccp show device {sep_name}"`).',
+                "driver": "sccp",
+            }
+        raw_low = (raw or "").lower()
+        exists = bool(raw) and ("can't find device" not in raw_low) and ("not found" not in raw_low) and ("no such command" not in raw_low)
+        online = False
+        contacts: List[str] = []
+        reg_state = ""
+
+        for line in raw.splitlines():
+            ls = line.strip()
+            if ":" not in ls:
+                continue
+            k_raw, _, v_raw = ls.partition(":")
+            k_low = k_raw.strip().lower()
+            v_clean = v_raw.strip()
+            if not v_clean:
+                continue
+            if "registration state" in k_low or k_low == "status":
+                reg_state = v_clean
+                if "ok" in v_clean.lower() or "registered" in v_clean.lower():
+                    online = True
+                    parsed["device_state"] = "Not in use"
+                else:
+                    parsed["device_state"] = v_clean
+            elif k_low in ("ip-address", "ip address", "ipaddress", "address"):
+                m_ip = re.search(r"((?:\d{1,3}\.){3}\d{1,3})(?::(\d+))?", v_clean)
+                if m_ip and m_ip.group(1) not in ("0.0.0.0", "127.0.0.1"):
+                    parsed["ip_address"] = m_ip.group(1)
+                    if m_ip.group(2):
+                        parsed["port"] = m_ip.group(2)
+                    contacts.append(f"SCCP: {sep_name}@{m_ip.group(1)}:{parsed['port']}")
+            elif "config phone type" in k_low or "skinny phone type" in k_low or "device type" in k_low:
+                if not parsed["user_agent"] or "skinny" in k_low:
+                    parsed["user_agent"] = f"Cisco SCCP ({v_clean})"
+            elif "firmware" in k_low or "image version" in k_low:
+                if v_clean and v_clean.lower() not in ("none", "n/a", "-"):
+                    parsed["user_agent"] = f"{parsed['user_agent']} {v_clean}".strip()
+            elif "codecs" in k_low or "audio capabilities" in k_low:
+                parsed["allow"] = v_clean
+
+        return {
+            "exists": exists,
+            "endpoint": sep_name,
+            "online": online,
+            "contacts": contacts,
+            "parsed": parsed,
+            "cli_available": True,
+            "contact_raw": reg_state,
+            "raw": raw,
+            "driver": "sccp",
+        }
+    except Exception as e:
+        return {"exists": False, "endpoint": sep_name, "online": False, "contacts": [], "parsed": parsed, "cli_available": False, "contact_raw": "", "raw": str(e), "driver": "sccp"}
+
+
 def generate_yealink_common_boot_cfg(settings_db: Optional[dict] = None) -> str:
     """Common Yealink boot/model config (y0000000000xx.cfg) requested prior to <mac>.cfg."""
     lang_v = "Turkish"
@@ -2219,8 +2351,9 @@ def generate_provisioning_config(
     mac_norm, mac_hex = normalize_mac_address(mac_colon)
     tr_up = str(transport or "UDP").strip().upper()
     drv_low = str(sip_driver or "pjsip").strip().lower()
+    is_sccp = drv_low in ("sccp", "chan_sccp", "cisco_sccp")
     is_chan_sip = drv_low in ("chan_sip", "sip", "cisco_sip")
-    sip_port = 5160 if is_chan_sip else (5061 if tr_up == "TLS" else 5060)
+    sip_port = 2000 if is_sccp else (5160 if is_chan_sip else (5061 if tr_up == "TLS" else 5060))
     pb_base = str(phonebook_base_url or f"http://{pbx_host}:8000/api/phonebook").rstrip("/")
     pb_list = [p for p in (phonebooks or []) if isinstance(p, dict) and p.get("id") and p.get("name")]
 
@@ -2320,6 +2453,7 @@ def generate_provisioning_config(
     _model_low_g = str(model or "").strip().lower()
     _is_cisco_ent_req = (
         (_req_fn_low_g.startswith("sep") and _req_fn_low_g.endswith(".cnf.xml"))
+        or is_sccp
         or (
             "cisco" in _brand_low_g
             and not any(tok in _model_low_g for tok in ("mpp", "3pcc", "spa"))
@@ -2950,13 +3084,14 @@ def generate_provisioning_config(
         fname = f"{mac_hex}.cfg" if mac_hex else f"fanvil_{ext_s}.cfg"
         return "\n".join(fv_lines) + "\n", "text/plain; charset=utf-8", fname
 
-    # --- CISCO ENTERPRISE (SEP<MAC>.cnf.xml: CP-7821/7841/7861/8811/8841/8851/79xx) & MPP/3PCC (spa<mac>.xml) ---
-    if "cisco" in b_low:
+    # --- CISCO ENTERPRISE (SEP<MAC>.cnf.xml: SCCP Port 2000 & SIP/UseCallManager Port 5160) & MPP/3PCC (spa<mac>.xml) ---
+    if "cisco" in b_low or is_sccp:
         req_fn_low = str(requested_filename or "").strip().lower()
         model_low = str(model or "").strip().lower()
         is_cp3905 = ("3905" in model_low or "3911" in model_low)
         is_sep_enterprise = (
-            (req_fn_low.startswith("sep") and req_fn_low.endswith(".cnf.xml"))
+            is_sccp
+            or (req_fn_low.startswith("sep") and req_fn_low.endswith(".cnf.xml"))
             or (
                 not req_fn_low.startswith("spa")
                 and "3pcc" not in model_low
@@ -2965,12 +3100,138 @@ def generate_provisioning_config(
                 and (
                     is_chan_sip
                     or int(sip_port or 5060) == 5160
-                    or any(m in model_low for m in ("3905", "3911", "7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7975", "8941", "8945", "8961"))
+                    or any(m in model_low for m in ("3905", "3911", "6921", "6941", "6945", "7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861", "7906", "7911", "7931", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7970", "7971", "7975", "8941", "8945", "8961"))
                 )
             )
         )
 
         if is_sep_enterprise:
+            mac_upper = mac_hex.upper() if mac_hex else f"{ext_s}"
+            cisco_dir_url = (
+                f"{pb_base}/{ext_s or 'all'}/cisco.xml"
+                if (not is_cp3905 and pb_base)
+                else ""
+            )
+            _tz_s = str(timezone or "+3").strip()
+            _cisco_tz_map = {
+                "+3": "Saudi Arabia Standard Time",
+                "3": "Saudi Arabia Standard Time",
+                "0": "GMT Standard/Daylight Time",
+                "+0": "GMT Standard/Daylight Time",
+                "+1": "Central Europe Standard/Daylight Time",
+                "+2": "E. Europe Standard/Daylight Time",
+                "+4": "Arabian Standard Time",
+                "+5": "West Asia Standard Time",
+                "+8": "China Standard Time",
+                "+9": "Tokyo Standard Time",
+                "-5": "Eastern Standard/Daylight Time",
+                "-8": "Pacific Standard/Daylight Time",
+            }
+            cisco_tz_name = _cisco_tz_map.get(_tz_s, "Saudi Arabia Standard Time")
+            cisco_date_tpl = "D/M/YA" if str(prefs.get("time_format") or "24") == "12" else "D/M/Y"
+            _raw_ntp = str(ntp_server or "").strip()
+            if re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", _raw_ntp):
+                cisco_ntp_ip = _raw_ntp
+            else:
+                cisco_ntp_ip = "162.159.200.1"
+                if _raw_ntp and _raw_ntp.lower() not in ("pool.ntp.org", "tr.pool.ntp.org"):
+                    try:
+                        import socket as _sock_ntp
+                        _res_ip = _sock_ntp.gethostbyname(_raw_ntp)
+                        if re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", _res_ip or ""):
+                            cisco_ntp_ip = _res_ip
+                    except Exception:
+                        pass
+
+            # --- CISCO SCCP (Skinny / chan_sccp — TCP Port 2000) ---
+            if is_sccp:
+                _sccp_load_tag = ""
+                for _fw_l in fw_cisco_lines:
+                    _m_load = re.search(r"<loadInformation>([^<]+)</loadInformation>", str(_fw_l or ""), re.IGNORECASE)
+                    if _m_load and _m_load.group(1).strip():
+                        _sccp_load_tag = f"\n  <loadInformation>{html.escape(_m_load.group(1).strip())}</loadInformation>"
+                        break
+                _sccp_backup_member = ""
+                if failover_pbx_host and failover_pbx_host.strip() and failover_pbx_host.strip() != pbx_host:
+                    _sccp_backup_member = f"""
+        <member priority="1">
+          <callManager>
+            <ports>
+              <ethernetPhonePort>2000</ethernetPhonePort>
+            </ports>
+            <processNodeName>{html.escape(failover_pbx_host.strip())}</processNodeName>
+          </callManager>
+        </member>"""
+                _sccp_locale_name = "turkish_turkey" if eff_language.lower().startswith("turk") else "english_united_states"
+                _sccp_lang_code = "tr" if eff_language.lower().startswith("turk") else "en"
+                sccp_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nornia PBX Cisco SCCP Auto-Provisioning ({html.escape(model or 'Cisco SCCP')}) | Ext: {html.escape(ext_s)} | Port: 2000 -->
+<device>
+  <deviceProtocol>SCCP</deviceProtocol>
+  <devicePool>
+    <dateTimeSetting>
+      <dateTemplate>{cisco_date_tpl}</dateTemplate>
+      <timeZone>{cisco_tz_name}</timeZone>
+      <ntps>
+        <ntp>
+          <name>{html.escape(cisco_ntp_ip)}</name>
+          <ntpMode>Unicast</ntpMode>
+        </ntp>
+      </ntps>
+    </dateTimeSetting>
+    <callManagerGroup>
+      <members>
+        <member priority="0">
+          <callManager>
+            <ports>
+              <ethernetPhonePort>2000</ethernetPhonePort>
+            </ports>
+            <processNodeName>{html.escape(pbx_host)}</processNodeName>
+          </callManager>
+        </member>{_sccp_backup_member}
+      </members>
+    </callManagerGroup>
+  </devicePool>
+  <versionStamp>{{Jan 01 2005 00:00:00}}</versionStamp>{_sccp_load_tag}
+  <vendorConfig>
+    <disableSpeaker>false</disableSpeaker>
+    <disableSpeakerAndHeadset>false</disableSpeakerAndHeadset>
+    <settingsAccess>1</settingsAccess>
+    <voiceVlanAccess>0</voiceVlanAccess>
+    <videoCapability>1</videoCapability>
+    <ciscoCamera>1</ciscoCamera>
+    <hideVideoByDefault>0</hideVideoByDefault>
+    <autoSelectLineEnable>0</autoSelectLineEnable>
+    <sshAccess>0</sshAccess>
+    <sshPort>22</sshPort>
+    <webAccess>0</webAccess>
+    <daysDisplayNotActive></daysDisplayNotActive>
+    <displayOnTime>00:00</displayOnTime>
+    <displayOnDuration>00:00</displayOnDuration>
+    <displayIdleTimeout>00:00</displayIdleTimeout>
+    <spanToPCPort>1</spanToPCPort>
+    <loggingDisplay>1</loggingDisplay>
+    <loadServer></loadServer>
+  </vendorConfig>
+  <userLocale>
+    <name>{_sccp_locale_name}</name>
+    <langCode>{_sccp_lang_code}</langCode>
+  </userLocale>
+  <networkLocale></networkLocale>
+  <idleTimeout>0</idleTimeout>
+  <authenticationURL></authenticationURL>
+  <directoryURL>{html.escape(cisco_dir_url)}</directoryURL>
+  <idleURL></idleURL>
+  <informationURL></informationURL>
+  <messagesURL></messagesURL>
+  <proxyServerURL></proxyServerURL>
+  <aaaURL></aaaURL>
+  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>
+</device>
+"""
+                fname = f"SEP{mac_upper}.cnf.xml"
+                return sccp_xml, "application/xml; charset=utf-8", fname
+
             # Transport: 1=TCP, 2=UDP, 3=TLS.
             # On chan_sip (5160 UseCallManager), TCP (1) is standard for 78xx/79xx/88xx/89xx (BLF/Softkey/Conf).
             # CP-3905 defaults to UDP (2) on PJSIP (5060), and follows transport (TCP/UDP) on chan_sip (5160).
@@ -3018,7 +3279,6 @@ def generate_provisioning_config(
                         btn_idx += 1
 
             extra_lines_xml = "\n".join(sep_lines)
-            mac_upper = mac_hex.upper() if mac_hex else f"{ext_s}"
             def _cisco_lcd_clean(raw_txt: str) -> str:
                 s_val = str(raw_txt or "").strip()
                 if not is_cp3905:
@@ -3042,47 +3302,6 @@ def generate_provisioning_config(
                 str(chan_sip_peer_id or "").strip()
                 or (ext_s if (is_chan_sip and ext_s) else sip_u)
             )
-            cisco_dir_url = (
-                f"{pb_base}/{ext_s or 'all'}/cisco.xml"
-                if (not is_cp3905 and pb_base)
-                else ""
-            )
-            # Cisco CUCM / CP-3905 (incl. 9.2.1) strict <dateTimeSetting> rules:
-            # 1) Exact CUCM timezone string for permanent UTC+3 (no DST) is 'Saudi Arabia Standard Time'
-            #    ('Turkey Standard Time' and 'Arab Standard Time' are NOT in Cisco CUCM's built-in table -> fallback to UTC+0!).
-            # 2) Do NOT include <olsonTimeZone> on CP-3905 9.2.1 (unknown XML tag causes parser to drop entire <dateTimeSetting> block!).
-            # 3) <dateTemplate>D/M/Y</dateTemplate> is universally accepted 24-hour Day/Month/Year format.
-            # 4) <ntp><name> should be a numeric IPv4 address (CP-3905 9.2.1 often ignores DNS hostnames in <ntp>).
-            _tz_s = str(timezone or "+3").strip()
-            _cisco_tz_map = {
-                "+3": "Saudi Arabia Standard Time",
-                "3": "Saudi Arabia Standard Time",
-                "0": "GMT Standard/Daylight Time",
-                "+0": "GMT Standard/Daylight Time",
-                "+1": "Central Europe Standard/Daylight Time",
-                "+2": "E. Europe Standard/Daylight Time",
-                "+4": "Arabian Standard Time",
-                "+5": "West Asia Standard Time",
-                "+8": "China Standard Time",
-                "+9": "Tokyo Standard Time",
-                "-5": "Eastern Standard/Daylight Time",
-                "-8": "Pacific Standard/Daylight Time",
-            }
-            cisco_tz_name = _cisco_tz_map.get(_tz_s, "Saudi Arabia Standard Time")
-            cisco_date_tpl = "D/M/YA" if str(prefs.get("time_format") or "24") == "12" else "D/M/Y"
-            _raw_ntp = str(ntp_server or "").strip()
-            if re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", _raw_ntp):
-                cisco_ntp_ip = _raw_ntp
-            else:
-                cisco_ntp_ip = "162.159.200.1"
-                if _raw_ntp and _raw_ntp.lower() not in ("pool.ntp.org", "tr.pool.ntp.org"):
-                    try:
-                        import socket as _sock_ntp
-                        _res_ip = _sock_ntp.gethostbyname(_raw_ntp)
-                        if re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", _res_ip or ""):
-                            cisco_ntp_ip = _res_ip
-                    except Exception:
-                        pass
             sep_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!-- Nornia PBX Cisco Enterprise Auto-Provisioning ({html.escape(model)}) | Ext: {html.escape(ext_s)} | Mode: {html.escape(str(connection_mode or 'lan').upper())} -->
 <device>

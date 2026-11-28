@@ -50,12 +50,28 @@ sed -i '/#include "asterisk\/module.h"/a \void InitMP3Constants(void);' addons/f
 CFLAGS="-DENABLE_SRTP_AES_GCM -DENABLE_SRTP_AES_256" ./configure --with-pjproject-bundled
 
 # 3. Derleme ve Yükleme
-echo "[3/6] Asterisk derleniyor ve yükleniyor (Bu işlem birkaç dakika sürebilir)..."
+echo "[3/7] Asterisk derleniyor ve yükleniyor (Bu işlem birkaç dakika sürebilir)..."
 make -j$(nproc)
 make install
+make install-headers
 make samples
 make config
 ldconfig
+
+# 3b. Cisco SCCP (chan-sccp 4.3.5) Derleme ve Kurulumu
+echo "[3b/7] Cisco SCCP (chan-sccp 4.3.5) indiriliyor ve derleniyor..."
+cd "$WORK_DIR"
+if wget -q --show-progress http://setup.saphira.com.tr/cisco/chan-sccp-4-3-5.zip -O chan-sccp-4-3-5.zip; then
+  rm -rf chan-sccp-4.3.5
+  unzip -qo chan-sccp-4-3-5.zip
+  if [ -d "$WORK_DIR/chan-sccp-4.3.5" ]; then
+    cd "$WORK_DIR/chan-sccp-4.3.5"
+    ./configure && make -j$(nproc) && make install && ldconfig || echo "[UYARI] chan_sccp derlemesinde hata oluştu, devam ediliyor."
+  fi
+else
+  echo "[UYARI] chan-sccp-4-3-5.zip indirilemedi, SCCP modülü atlandı."
+fi
+cd "$WORK_DIR/asterisk-18.11.3"
 
 # 4. Sistem Kullanıcısı ve İzinlerin Yapılandırılması
 echo "[4/6] Asterisk sistem kullanıcısı ve izinleri ayarlanıyor..."
@@ -153,7 +169,7 @@ noload => res_ari_events.so
 noload => cdr_pgsql.so
 noload => cdr_custom.so
 noload => chan_phone.so
-noload => chan_sip.so
+; noload => chan_sip.so ; Cisco UseCallManager BLF (Port 5160) için etkin
 noload => cel_sqlite3_custom.so
 noload => cel_tds.so
 noload => res_adsi.so
@@ -336,26 +352,105 @@ shared_lastcall = yes
 #include /etc/asterisk/queues_custom.conf
 EOM
 
+# /etc/asterisk/sccp.conf (Cisco SCCP / chan_sccp — Port 2000)
+cat <<EOM > /etc/asterisk/sccp.conf
+[general]
+debug = none
+servername = Nornia
+keepalive = 60
+context = webrtc_agents
+dateformat = D.M.Y
+bindaddr = 0.0.0.0
+port = 2000
+disallow = all
+allow = alaw
+allow = ulaw
+allow = g729
+firstdigittimeout = 16
+digittimeout = 8
+autoanswer_ring_time = 1
+autoanswer_tone = Zip
+remotehangup_tone = Zip
+transfer = on
+transfer_tone = 0
+transfer_on_hangup = off
+dnd_tone = 0x0
+callwaiting_tone = Call Waiting Tone
+musicclass = default
+language = tr
+deny = 0.0.0.0/0.0.0.0
+permit = 0.0.0.0/0.0.0.0
+localnet = 10.0.0.0/8
+localnet = 172.16.0.0/12
+localnet = 192.168.0.0/16
+dndFeature = on
+sccp_tos = 0x68
+sccp_cos = 4
+audio_tos = 0xB8
+audio_cos = 6
+video_tos = 0x88
+video_cos = 5
+echocancel = on
+silencesuppression = off
+private = on
+callanswerorder = oldestfirst
+pickup_modeanswer = on
+nat = auto
+directrtp = off
+earlyrtp = progress
+
+#include /etc/asterisk/sccp_custom.conf
+EOM
+
 # Boş Özel Konfigürasyon Dosyalarının Oluşturulması (Backend Buraya Veri Yazacak)
 touch /etc/asterisk/pjsip_custom.conf
+touch /etc/asterisk/sip_custom.conf
+touch /etc/asterisk/sccp_custom.conf
 touch /etc/asterisk/extensions_custom.conf
 touch /etc/asterisk/queues_custom.conf
+
+# Yüksek Performanslı TFTP Sunucusu (tftpd-hpa — 2.000+ Cisco IP Telefon Boot için)
+echo "[6/7] tftpd-hpa (/srv/tftp) ve 2.000+ abone kernel limitleri yapılandırılıyor..."
+apt-get install -y tftpd-hpa || true
+mkdir -p /srv/tftp
+chmod -R 775 /srv/tftp
+if [ -f /etc/default/tftpd-hpa ]; then
+  cat <<EOM > /etc/default/tftpd-hpa
+TFTP_USERNAME="tftp"
+TFTP_DIRECTORY="/srv/tftp"
+TFTP_ADDRESS="0.0.0.0:69"
+TFTP_OPTIONS="--secure"
+EOM
+  systemctl enable tftpd-hpa || true
+  systemctl restart tftpd-hpa || true
+fi
+
+# 2.000+ Eşzamanlı TCP/UDP IP Telefon için Kernel & Dosya Limiti Tuning
+cat <<EOM > /etc/sysctl.d/99-nornia-pbx.conf
+fs.file-max = 262144
+net.core.somaxconn = 8192
+net.core.netdev_max_backlog = 16384
+net.ipv4.ip_local_port_range = 10000 65000
+EOM
+sysctl --system >/dev/null 2>&1 || true
 
 # Çalışma Dizinlerinin Oluşturulması ve İzinlerin Güncellenmesi
 mkdir -p /var/run/asterisk /var/log/asterisk /var/spool/asterisk /var/lib/asterisk /etc/asterisk/keys
 chown -R asterisk:asterisk /etc/asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/run/asterisk /tmp/asterisk_build
 chmod -R 775 /etc/asterisk /var/run/asterisk
 
-# Systemd Servis Dosyasının Oluşturulması
+# Systemd Servis Dosyasının Oluşturulması (2.000+ Eşzamanlı Abone LimitNOFILE=65536)
 cat <<EOM > /etc/systemd/system/asterisk.service
 [Unit]
-Description=Asterisk PBX Engine
+Description=Asterisk PBX Engine (PJSIP + chan_sip + chan_sccp)
 After=network.target
 
 [Service]
 Type=forking
 User=asterisk
 Group=asterisk
+LimitNOFILE=65536
+LimitNPROC=32768
 ExecStart=/usr/sbin/asterisk -U asterisk -G asterisk
 ExecReload=/usr/sbin/asterisk -rx 'module reload'
 ExecStop=/usr/sbin/asterisk -rx 'core stop now'
@@ -367,7 +462,7 @@ WantedBy=multi-user.target
 EOM
 
 # 7. Servisi Yeniden Başlatma
-echo "[6/6] Asterisk servisi daemon-reload ve restart ediliyor..."
+echo "[7/7] Asterisk servisi daemon-reload ve restart ediliyor..."
 pkill -9 -f asterisk || true
 sleep 1
 systemctl daemon-reload

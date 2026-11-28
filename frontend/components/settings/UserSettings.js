@@ -103,8 +103,9 @@ const SIP_PHONE_MODELS = {
   Fanvil: ["X3S", "X3SP", "X3U", "X4U", "X5U", "X6U", "X7", "X7C", "X210", "V62", "V64", "V65"],
   Cisco: [
     "3905",
+    "6921", "6941", "6945",
     "7811", "7821", "7841", "7861",
-    "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7975",
+    "7911", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7970", "7975",
     "8811", "8841", "8845", "8851", "8861",
     "8941", "8945", "8961"
   ],
@@ -115,6 +116,13 @@ function isCiscoEnterprisePhone(brand, model) {
   const b = String(brand || "").toLowerCase();
   const m = String(model || "").toLowerCase();
   return b.includes("cisco") && !m.includes("mpp") && !m.includes("3pcc") && !m.includes("spa");
+}
+
+function normalizeSipDriverValue(raw) {
+  const v = String(raw || "pjsip").trim().toLowerCase();
+  if (v === "sccp" || v === "chan_sccp" || v === "cisco_sccp") return "sccp";
+  if (v === "chan_sip" || v === "sip" || v === "cisco_sip") return "chan_sip";
+  return "pjsip";
 }
 
 const AVAILABLE_SIP_CODECS = [
@@ -1307,8 +1315,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       max_activations: isWebPhone
         ? (overrides.max_activations ? Math.max(1, Math.min(10, Number(overrides.max_activations))) : 5)
         : (overrides.max_activations ? Math.max(1, Math.min(5, Number(overrides.max_activations))) : 1),
-      sip_driver: isWebPhone || isVirtualSub ? "pjsip" : (overrides.sip_driver === "chan_sip" ? "chan_sip" : "pjsip"),
-      transport: isWebPhone ? "WSS" : (overrides.remote_access ? "TCP" : (overrides.sip_driver === "chan_sip" ? (overrides.transport || "TCP") : (overrides.transport || "UDP"))),
+      sip_driver: isWebPhone || isVirtualSub ? "pjsip" : normalizeSipDriverValue(overrides.sip_driver),
+      transport: isWebPhone ? "WSS" : (overrides.remote_access || normalizeSipDriverValue(overrides.sip_driver) === "sccp" ? "TCP" : (normalizeSipDriverValue(overrides.sip_driver) === "chan_sip" ? (overrides.transport || "TCP") : (overrides.transport || "UDP"))),
       remote_access: isWebPhone || isVirtualSub ? false : Boolean(overrides.remote_access),
       is_active: isWebPhone ? Object.values(clientAccessObj).some(Boolean) : baseActive,
       ...(isWebPhone ? { client_access: clientAccessObj, client_statuses: overrides.client_statuses || null } : {}),
@@ -1731,7 +1739,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       }
 
       const isCiscoLockedDraft = !isWeb && isCiscoEnterprisePhone(sipDeviceDraft.brand, sipDeviceDraft.model);
-      const effDraftDriver = isWeb ? "pjsip" : (isCiscoLockedDraft || sipDeviceDraft.sip_driver === "chan_sip" ? "chan_sip" : "pjsip");
+      const rawDraftDrv = normalizeSipDriverValue(sipDeviceDraft.sip_driver);
+      const effDraftDriver = isWeb ? "pjsip" : (isCiscoLockedDraft ? (rawDraftDrv === "sccp" ? "sccp" : "chan_sip") : rawDraftDrv);
       normalizedItem = {
         ...sipDeviceDraft,
         name: (sipDeviceDraft.name || "").trim() || (isWeb ? "Web Telefonu" : "SIP Cihazı"),
@@ -1743,7 +1752,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         remote_access: isWeb ? false : Boolean(sipDeviceDraft.remote_access),
         transport: isWeb
           ? "WSS"
-          : sipDeviceDraft.remote_access
+          : (sipDeviceDraft.remote_access || effDraftDriver === "sccp")
           ? "TCP"
           : effDraftDriver === "chan_sip"
           ? (sipDeviceDraft.transport === "UDP" ? "UDP" : "TCP")
@@ -1828,9 +1837,10 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setInspectActionMsg(null);
     try {
       const isCiscoLockedSave = isCiscoEnterprisePhone(inspectDraft.brand, inspectDraft.model);
+      const rawInspectDrv = normalizeSipDriverValue(inspectDraft.sip_driver);
       const cleanedDraft = {
         ...inspectDraft,
-        sip_driver: isCiscoLockedSave ? "chan_sip" : (inspectDraft.sip_driver === "chan_sip" ? "chan_sip" : "pjsip"),
+        sip_driver: isCiscoLockedSave ? (rawInspectDrv === "sccp" ? "sccp" : "chan_sip") : rawInspectDrv,
         mac: formatMacAddress(inspectDraft.mac || ""),
         ip: String(inspectDraft.ip || "").trim(),
         codecs: Array.isArray(inspectDraft.codecs) && inspectDraft.codecs.length > 0 ? inspectDraft.codecs : ["g722", "alaw", "ulaw"]
@@ -10014,40 +10024,39 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
                   {!isWebPhoneDraft && (() => {
                     const isCiscoLocked = isCiscoEnterprisePhone(sipDeviceDraft.brand, sipDeviceDraft.model);
-                    const effDrv = isCiscoLocked ? "chan_sip" : (sipDeviceDraft.sip_driver === "chan_sip" ? "chan_sip" : "pjsip");
+                    const rawDrv = normalizeSipDriverValue(sipDeviceDraft.sip_driver);
+                    const effDrv = isCiscoLocked ? (rawDrv === "sccp" ? "sccp" : "chan_sip") : rawDrv;
                     return (
                     <div>
-                      <label htmlFor="sip-dev-driver" className={`block text-[10px] font-bold uppercase tracking-wider mb-1.5 ${isCiscoLocked ? "text-slate-400 dark:text-slate-500" : "text-slate-500 dark:text-slate-400"}`}>
-                        SIP Motoru (Sürücü){isCiscoLocked ? " — Cisco Otomatik Kilitli" : ""}
+                      <label htmlFor="sip-dev-driver" className="block text-[10px] font-bold uppercase tracking-wider mb-1.5 text-slate-500 dark:text-slate-400">
+                        SIP / Protokol Motoru (Sürücü){isCiscoLocked ? " — Cisco Enterprise" : ""}
                       </label>
                       <select
                         id="sip-dev-driver"
                         name="sip_driver"
-                        disabled={isCiscoLocked}
                         value={effDrv}
                         onChange={(e) => {
-                          if (isCiscoLocked) return;
-                          const nextDrv = e.target.value === "chan_sip" ? "chan_sip" : "pjsip";
+                          const nextDrv = normalizeSipDriverValue(e.target.value);
                           setSipDeviceDraft((prev) => ({
                             ...prev,
                             sip_driver: nextDrv,
-                            transport: prev.remote_access ? "TCP" : (nextDrv === "chan_sip" ? "TCP" : (prev.transport || "UDP"))
+                            transport: (prev.remote_access || nextDrv === "sccp") ? "TCP" : (nextDrv === "chan_sip" ? "TCP" : (prev.transport || "UDP"))
                           }));
                         }}
-                        className={`w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none ${
-                          isCiscoLocked
-                            ? "bg-slate-100/80 dark:bg-slate-900/70 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-65"
-                            : "bg-slate-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100"
-                        }`}
+                        className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
                       >
-                        <option value="pjsip">PJSIP</option>
+                        {!isCiscoLocked && <option value="pjsip">PJSIP (5060 — Standart)</option>}
                         <option value="chan_sip">SIP (5160 — Cisco UseCallManager)</option>
+                        <option value="sccp">Cisco SCCP (2000 — Skinny / chan_sccp)</option>
                       </select>
                       {effDrv === "chan_sip" && (
-                        <p className={`mt-1 text-[10px] font-medium ${isCiscoLocked ? "text-slate-400 dark:text-slate-500" : "text-indigo-600 dark:text-indigo-400"}`}>
-                          {isCiscoLocked
-                            ? "Cisco Enterprise cihazlarda BLF, Softkey ve Konferans uyumluluğu için SIP (5160) motoru kilitlidir."
-                            : "Cisco Enterprise (78xx/79xx/88xx/89xx) BLF & UseCallManager aktif — Yerel: <santral-ip>:5160 (TCP) • Uzak: <alt-alan>.nornia.com.tr:5160 (TCP)."}
+                        <p className="mt-1 text-[10px] font-medium text-indigo-600 dark:text-indigo-400">
+                          Cisco Enterprise SIP (78xx/79xx/88xx/89xx) BLF &amp; UseCallManager — Port 5160 (TCP/UDP).
+                        </p>
+                      )}
+                      {effDrv === "sccp" && (
+                        <p className="mt-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                          Cisco Skinny (chan_sccp) aktif — TCP Port 2000 &bull; SEP&lt;MAC&gt;.cnf.xml + /srv/tftp otomatik senkronize edilir.
                         </p>
                       )}
                     </div>
@@ -10082,6 +10091,15 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                           type="text"
                           readOnly
                           value="WSS / WebRTC (DTLS-SRTP - 8089)"
+                          className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900 text-slate-600 dark:text-slate-300 cursor-not-allowed focus:outline-none"
+                        />
+                      ) : normalizeSipDriverValue(sipDeviceDraft.sip_driver) === "sccp" ? (
+                        <input
+                          id="sip-dev-transport"
+                          name="transport"
+                          type="text"
+                          readOnly
+                          value="TCP (Cisco SCCP / Skinny — Port 2000)"
                           className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900 text-slate-600 dark:text-slate-300 cursor-not-allowed focus:outline-none"
                         />
                       ) : sipDeviceDraft.sip_driver === "chan_sip" ? (
@@ -10514,7 +10532,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                       mac: formatted,
                                       brand: nextBrand,
                                       model: nextModel,
-                                      ...(ciscoAuto ? { sip_driver: "chan_sip", transport: prev.transport === "UDP" ? "UDP" : "TCP" } : {}),
+                                      ...(ciscoAuto && normalizeSipDriverValue(prev.sip_driver) !== "sccp" ? { sip_driver: "chan_sip", transport: prev.transport === "UDP" ? "UDP" : "TCP" } : {}),
                                     };
                                   });
                                 }}
@@ -10538,7 +10556,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                     brand: newBrand,
                                     model: firstModel,
                                     manual_model_selected: Boolean(newBrand),
-                                    ...(ciscoAuto ? { sip_driver: "chan_sip", transport: prev.transport === "UDP" ? "UDP" : "TCP" } : {}),
+                                    ...(ciscoAuto && normalizeSipDriverValue(prev.sip_driver) !== "sccp" ? { sip_driver: "chan_sip", transport: prev.transport === "UDP" ? "UDP" : "TCP" } : {}),
                                   }));
                                 }}
                                 className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
@@ -10603,38 +10621,34 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
                             {(() => {
                               const isCiscoLockedInspect = isCiscoEnterprisePhone(inspectDraft.brand, inspectDraft.model);
-                              const effInspectDrv = isCiscoLockedInspect ? "chan_sip" : (inspectDraft.sip_driver === "chan_sip" ? "chan_sip" : "pjsip");
+                              const rawInspDrv = normalizeSipDriverValue(inspectDraft.sip_driver);
+                              const effInspectDrv = isCiscoLockedInspect ? (rawInspDrv === "sccp" ? "sccp" : "chan_sip") : rawInspDrv;
                               return (
                                 <>
                                   <div>
-                                    <label htmlFor="inspect-sip-driver-select" className={`block text-[10px] font-bold uppercase tracking-wider mb-1.5 ${isCiscoLockedInspect ? "text-slate-400 dark:text-slate-500" : "text-slate-500"}`}>
-                                      SIP Motoru (Port){isCiscoLockedInspect ? " • Kilitli" : ""}
+                                    <label htmlFor="inspect-sip-driver-select" className="block text-[10px] font-bold uppercase tracking-wider mb-1.5 text-slate-500">
+                                      Protokol Motoru (Port){isCiscoLockedInspect ? " • Cisco Enterprise" : ""}
                                     </label>
                                     <select
                                       id="inspect-sip-driver-select"
-                                      disabled={isCiscoLockedInspect}
                                       value={effInspectDrv}
                                       onChange={(e) => {
-                                        if (isCiscoLockedInspect) return;
-                                        const nextDrv = e.target.value === "chan_sip" ? "chan_sip" : "pjsip";
+                                        const nextDrv = normalizeSipDriverValue(e.target.value);
                                         setInspectDraft((prev) => ({
                                           ...prev,
                                           sip_driver: nextDrv,
-                                          transport: nextDrv === "chan_sip" ? "TCP" : (prev.transport || "UDP")
+                                          transport: (nextDrv === "chan_sip" || nextDrv === "sccp") ? "TCP" : (prev.transport || "UDP")
                                         }));
                                       }}
-                                      className={`w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none ${
-                                        isCiscoLockedInspect
-                                          ? "bg-slate-100/80 dark:bg-slate-900/70 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-65"
-                                          : "bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100"
-                                      }`}
+                                      className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
                                     >
-                                      <option value="pjsip">PJSIP (5060 — Standart)</option>
+                                      {!isCiscoLockedInspect && <option value="pjsip">PJSIP (5060 — Standart)</option>}
                                       <option value="chan_sip">SIP (5160 — Cisco BLF/UseCallManager)</option>
+                                      <option value="sccp">Cisco SCCP (2000 — Skinny / chan_sccp)</option>
                                     </select>
-                                    {isCiscoLockedInspect && (
-                                      <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
-                                        Cisco cihazlarda SIP (5160) zorunludur.
+                                    {effInspectDrv === "sccp" && (
+                                      <p className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-400">
+                                        Cisco SCCP (TCP 2000) — SEP&lt;MAC&gt;.cnf.xml + sccp_custom.conf otomatik üretilir.
                                       </p>
                                     )}
                                   </div>
@@ -10643,16 +10657,26 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                     <label htmlFor="inspect-transport-select" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                                       Taşıma (Transport)
                                     </label>
-                                    <select
-                                      id="inspect-transport-select"
-                                      value={inspectDraft.transport || (effInspectDrv === "chan_sip" ? "TCP" : "UDP")}
-                                      onChange={(e) => setInspectDraft((prev) => ({ ...prev, transport: e.target.value }))}
-                                      className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
-                                    >
-                                      <option value="TCP">TCP (Cisco / Tünel Önerilen)</option>
-                                      <option value="UDP">UDP (Standart)</option>
-                                      {effInspectDrv !== "chan_sip" && <option value="TLS">TLS (5061 Şifreli)</option>}
-                                    </select>
+                                    {effInspectDrv === "sccp" ? (
+                                      <input
+                                        id="inspect-transport-select"
+                                        type="text"
+                                        readOnly
+                                        value="TCP (Cisco SCCP — Port 2000)"
+                                        className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 text-slate-500 dark:text-slate-400 cursor-not-allowed focus:outline-none"
+                                      />
+                                    ) : (
+                                      <select
+                                        id="inspect-transport-select"
+                                        value={inspectDraft.transport || (effInspectDrv === "chan_sip" ? "TCP" : "UDP")}
+                                        onChange={(e) => setInspectDraft((prev) => ({ ...prev, transport: e.target.value }))}
+                                        className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
+                                      >
+                                        <option value="TCP">TCP (Cisco / Tünel Önerilen)</option>
+                                        <option value="UDP">UDP (Standart)</option>
+                                        {effInspectDrv !== "chan_sip" && <option value="TLS">TLS (5061 Şifreli)</option>}
+                                      </select>
+                                    )}
                                   </div>
                                 </>
                               );
@@ -10710,7 +10734,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                       Aynı Lokasyon (LAN — Tünelsiz / Local IP)
                                     </span>
                                     <span className="font-mono text-slate-500 dark:text-slate-400">
-                                      SIP: {inspectLiveInfo.provisioning.local_ip}:{inspectDraft.sip_driver === "chan_sip" ? "5160" : "5060"}
+                                      {normalizeSipDriverValue(inspectDraft.sip_driver) === "sccp" ? "SCCP" : "SIP"}: {inspectLiveInfo.provisioning.local_ip}:{normalizeSipDriverValue(inspectDraft.sip_driver) === "sccp" ? "2000" : (inspectDraft.sip_driver === "chan_sip" ? "5160" : "5060")}
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2">
@@ -10740,7 +10764,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                       Farklı Lokasyon / Uzak Şube (WAN)
                                     </span>
                                     <span className="font-mono text-slate-500 dark:text-slate-400">
-                                      SIP: {inspectLiveInfo.provisioning.wan_sip_host}:{inspectDraft.sip_driver === "chan_sip" ? "5160" : "5060"}
+                                      {normalizeSipDriverValue(inspectDraft.sip_driver) === "sccp" ? "SCCP" : "SIP"}: {inspectLiveInfo.provisioning.wan_sip_host}:{normalizeSipDriverValue(inspectDraft.sip_driver) === "sccp" ? "2000" : (inspectDraft.sip_driver === "chan_sip" ? "5160" : "5060")}
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2">

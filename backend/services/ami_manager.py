@@ -267,7 +267,7 @@ def _extract_chan_sip_peer_live_info(ast_bin: str, peer_name: str, fallback_ip: 
 def _extract_ext_from_channel(chan_name: str) -> str:
     import re
     ch = str(chan_name or "").strip()
-    m = re.match(r"^(?:PJSIP|SIP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
+    m = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
     if not m:
         return ""
     return _resolve_sip_peer_to_ext(m.group(1).strip())
@@ -334,7 +334,7 @@ def classify_hangup_channel(chan_name: str, caller_num: str = "", callee_num: st
         return ""
     if ch.lower().startswith("audiosocket/"):
         return "ai"
-    m = re.match(r"^(?:PJSIP|SIP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
+    m = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
     if not m:
         return ""
     peer = m.group(1).strip()
@@ -1507,6 +1507,30 @@ def _sync_asterisk_cli_contacts_sync():
                     if p_off and p_off.lower() != "name":
                         for ck in _resolve_chan_sip_peer_keys(p_off):
                             registered_endpoints.discard(ck)
+    except Exception:
+        pass
+
+    # Also check Cisco Skinny / chan_sccp devices via CLI if chan_sccp.so is loaded
+    try:
+        r_sccp = subprocess.run([ast_bin, "-rx", "sccp show devices"], capture_output=True, text=True, timeout=1.5)
+        if r_sccp.returncode == 0 and r_sccp.stdout and "No such command" not in r_sccp.stdout:
+            for ln in r_sccp.stdout.splitlines():
+                m_sep = re.search(r"\b(SEP[0-9A-Fa-f]{12})\b", ln)
+                if not m_sep:
+                    continue
+                sep_id = m_sep.group(1).upper()
+                sccp_sep_key = f"SCCP/{sep_id}"
+                # Extract description (usually extension number) from first column `| <descr>  <ip/--> ...`
+                m_desc = re.match(r"^\s*\|?\s*([A-Za-z0-9_.-]+)\s+", ln)
+                sccp_desc = m_desc.group(1).strip() if m_desc else ""
+                m_ip_ok = re.search(r"((?:\d{1,3}\.){3}\d{1,3})(?::\d+)?\s+" + re.escape(sep_id) + r"\s+(OK|Registered)\b", ln, re.IGNORECASE)
+                if m_ip_ok:
+                    s_ip = m_ip_ok.group(1).strip()
+                    registered_endpoints.add(sccp_sep_key, s_ip, user_agent="Cisco/chan_sccp")
+                    if sccp_desc and sccp_desc.isdigit():
+                        registered_endpoints.add(f"SCCP/{sccp_desc}", s_ip, user_agent="Cisco/chan_sccp")
+                else:
+                    registered_endpoints.discard(sccp_sep_key)
     except Exception:
         pass
 
