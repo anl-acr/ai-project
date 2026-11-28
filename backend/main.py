@@ -5839,6 +5839,34 @@ mailboxes={cid_ext_val}@default
         except Exception as e_bf:
             print(f"[Asterisk Config] SIP devices DB backfill notice: {e_bf}")
 
+    def _extract_pjsip_transport_signature(raw_conf: str) -> str:
+        """Extracts normalized [transport-*] section lines so we detect bind/IP changes that require Asterisk core restart."""
+        sig_lines = []
+        in_tr = False
+        for ln in (raw_conf or "").splitlines():
+            s = ln.strip()
+            if not s or s.startswith(";"):
+                continue
+            if s.startswith("[") and s.endswith("]"):
+                in_tr = s.lower().startswith("[transport-")
+                if in_tr:
+                    sig_lines.append(s.lower())
+            elif in_tr:
+                sig_lines.append(s)
+        return "\n".join(sig_lines)
+
+    prev_transport_sig = ""
+    etc_dir = "/etc/asterisk"
+    etc_pjsip_existing = os.path.join(etc_dir, "pjsip_custom.conf")
+    if os.path.isfile(etc_pjsip_existing):
+        try:
+            with open(etc_pjsip_existing, "r", encoding="utf-8") as _f_old:
+                prev_transport_sig = _extract_pjsip_transport_signature(_f_old.read())
+        except Exception:
+            pass
+    new_transport_sig = _extract_pjsip_transport_signature(conf_content)
+    pjsip_transports_changed = bool(prev_transport_sig and prev_transport_sig != new_transport_sig)
+
     config_dir = ASTERISK_CONFIG_DIR
     os.makedirs(config_dir, exist_ok=True)
     config_path = os.path.join(config_dir, "pjsip_custom.conf")
@@ -5846,7 +5874,6 @@ mailboxes={cid_ext_val}@default
         f.write(conf_content)
     print(f"[Asterisk Config] pjsip_custom.conf yeniden uretildi: {config_path}")
 
-    etc_dir = "/etc/asterisk"
     if os.path.exists(etc_dir):
         try:
             pjsip_main = os.path.join(etc_dir, "pjsip.conf")
@@ -6075,8 +6102,32 @@ session_keep_alive=15000
         except Exception as e:
             print(f"[Asterisk Config] /etc/asterisk/http.conf güncellenemedi: {e}")
 
+    def _restart_asterisk_for_transport_change():
+        """PJSIP type=transport bind addresses cannot be hot-reloaded; gracefully restart Asterisk when transports change."""
+        try:
+            import subprocess as _sp_tr
+            print("[Asterisk Config] PJSIP transport/bind değişikliği algılandı — Asterisk 'core restart when convenient' tetikleniyor...")
+            res = _sp_tr.run(
+                ["asterisk", "-rx", "core restart when convenient"],
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+            )
+            if res.returncode != 0:
+                _sp_tr.run(
+                    ["docker", "exec", "ai_pbx_asterisk", "asterisk", "-rx", "core restart when convenient"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3.0,
+                )
+        except Exception as _e_tr:
+            print(f"[Asterisk Config] Transport restart uyarısı: {_e_tr}")
+
     if background_tasks:
-        background_tasks.add_task(run_pjsip_reload)
+        if pjsip_transports_changed:
+            background_tasks.add_task(_restart_asterisk_for_transport_change)
+        else:
+            background_tasks.add_task(run_pjsip_reload)
         background_tasks.add_task(sync_static_tftp_root_files)
     else:
         run_pjsip_reload()
