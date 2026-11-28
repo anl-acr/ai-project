@@ -136,6 +136,12 @@ import {
 import {
   getSavedNoiseSuppressionMode,
   saveNoiseSuppressionMode,
+  getSavedNoiseGateThreshold,
+  saveNoiseGateThreshold,
+  getNoiseGatePresetLabel,
+  DEFAULT_NOISE_GATE_DB,
+  MIN_NOISE_GATE_DB,
+  MAX_NOISE_GATE_DB,
   createMicLoopbackTester
 } from "../utils/noiseSuppressionEngine";
 import { useTheme, setThemeColor } from "../utils/theme";
@@ -1130,6 +1136,8 @@ export default function Home() {
 
   // AI Noise Suppression & Live Mic Loopback Tester states
   const [noiseSuppressionMode, setNoiseSuppressionMode] = useState("ai");
+  const [noiseGateDb, setNoiseGateDb] = useState(DEFAULT_NOISE_GATE_DB);
+  const noiseGateSliderId = React.useId();
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [micTestLevels, setMicTestLevels] = useState({ inputLevel: 0, outputLevel: 0 });
   const [micTestError, setMicTestError] = useState("");
@@ -1167,7 +1175,7 @@ export default function Home() {
     setMicTestLevels({ inputLevel: 0, outputLevel: 0 });
   };
 
-  const startMicLoopbackTest = async (overrideMode = null, overrideMic = null, overrideSpk = null) => {
+  const startMicLoopbackTest = async (overrideMode = null, overrideMic = null, overrideSpk = null, overrideGateDb = null) => {
     stopMicLoopbackTest();
     setMicTestError("");
     try {
@@ -1175,6 +1183,7 @@ export default function Home() {
         micDeviceId: overrideMic !== null ? overrideMic : selectedMic,
         speakerDeviceId: overrideSpk !== null ? overrideSpk : selectedSpeaker,
         mode: overrideMode !== null ? overrideMode : noiseSuppressionMode,
+        gateThresholdDb: overrideGateDb !== null ? overrideGateDb : noiseGateDb,
         onLevels: (levels) => setMicTestLevels(levels)
       });
       micTesterRef.current = tester;
@@ -2421,6 +2430,7 @@ export default function Home() {
       return;
     }
     setNoiseSuppressionMode(getSavedNoiseSuppressionMode());
+    setNoiseGateDb(getSavedNoiseGateThreshold());
     setRingtoneVolume(getSavedRingtoneVolume());
     setDesktopPrefs(getDesktopPrefs());
     refreshHardwareAudioDevices();
@@ -2629,6 +2639,10 @@ export default function Home() {
               if (nextCpp.noiseSuppressionMode) {
                 const nm = saveNoiseSuppressionMode(nextCpp.noiseSuppressionMode);
                 setNoiseSuppressionMode(nm);
+              }
+              if (typeof nextCpp.noiseGateDb === "number") {
+                const ng = saveNoiseGateThreshold(nextCpp.noiseGateDb);
+                setNoiseGateDb(ng);
               }
               if (nextCpp.desktopPrefs && typeof nextCpp.desktopPrefs === "object") {
                 setDesktopPrefs((dpPrev) => ({ ...(dpPrev || {}), ...nextCpp.desktopPrefs }));
@@ -2890,6 +2904,10 @@ export default function Home() {
       if (hydratedPanelPrefs?.noiseSuppressionMode) {
         const nm = saveNoiseSuppressionMode(hydratedPanelPrefs.noiseSuppressionMode);
         setNoiseSuppressionMode(nm);
+      }
+      if (typeof hydratedPanelPrefs?.noiseGateDb === "number") {
+        const ng = saveNoiseGateThreshold(hydratedPanelPrefs.noiseGateDb);
+        setNoiseGateDb(ng);
       }
       if (hydratedPanelPrefs?.desktopPrefs && typeof hydratedPanelPrefs.desktopPrefs === "object") {
         const nativeDp = isNativeElectron() ? getDesktopPrefs() : null;
@@ -10009,6 +10027,92 @@ export default function Home() {
                     })}
                   </div>
 
+                  {/* Per-Headset Calibration: Side-Chatter Noise Gate Threshold Slider */}
+                  {noiseSuppressionMode === "ai" && (
+                    <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label
+                          htmlFor={noiseGateSliderId}
+                          className="text-[10px] font-extrabold text-slate-700 dark:text-slate-200"
+                        >
+                          Yan Masa Ses Kesici Eşiği (Kulaklık Kalibrasyonu)
+                        </label>
+                        <span className={`px-2 py-0.5 rounded-lg text-[9px] font-extrabold ${lightBg} ${text} border ${borderLight}`}>
+                          {noiseGateDb} dB • {getNoiseGatePresetLabel(noiseGateDb)}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { db: -48, label: "Yumuşak (-48 dB)" },
+                          { db: -38, label: "Dengeli (-38 dB)" },
+                          { db: -30, label: "Agresif (-30 dB)" }
+                        ].map((preset) => {
+                          const isPresetActive = noiseGateDb === preset.db;
+                          return (
+                            <button
+                              key={preset.db}
+                              type="button"
+                              onClick={() => {
+                                setNoiseGateDb(preset.db);
+                                if (isTestingMic) {
+                                  startMicLoopbackTest("ai", selectedMic, selectedSpeaker, preset.db);
+                                }
+                              }}
+                              className={`px-2 py-1 rounded-lg border text-[9px] font-bold transition cursor-pointer ${
+                                isPresetActive
+                                  ? `${bg} text-white border-transparent shadow-sm`
+                                  : "bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="space-y-1">
+                        <input
+                          id={noiseGateSliderId}
+                          type="range"
+                          min={MIN_NOISE_GATE_DB}
+                          max={MAX_NOISE_GATE_DB}
+                          step={1}
+                          value={noiseGateDb}
+                          aria-valuetext={`${noiseGateDb} desibel, ${getNoiseGatePresetLabel(noiseGateDb)}`}
+                          onChange={(e) => setNoiseGateDb(Number(e.target.value))}
+                          onMouseUp={(e) => {
+                            const val = Number(e.currentTarget.value);
+                            if (isTestingMic) {
+                              startMicLoopbackTest("ai", selectedMic, selectedSpeaker, val);
+                            }
+                          }}
+                          onTouchEnd={(e) => {
+                            const val = Number(e.currentTarget.value);
+                            if (isTestingMic) {
+                              startMicLoopbackTest("ai", selectedMic, selectedSpeaker, val);
+                            }
+                          }}
+                          onKeyUp={(e) => {
+                            const val = Number(e.currentTarget.value);
+                            if (isTestingMic) {
+                              startMicLoopbackTest("ai", selectedMic, selectedSpeaker, val);
+                            }
+                          }}
+                          className="w-full h-2 rounded-lg cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2"
+                        />
+                        <div className="flex items-center justify-between text-[9px] text-slate-400 dark:text-slate-500 font-semibold">
+                          <span>{MIN_NOISE_GATE_DB} dB (Daha Hassas)</span>
+                          <span>{MAX_NOISE_GATE_DB} dB (Daha Sert Kesim)</span>
+                        </div>
+                      </div>
+
+                      <p className="text-[9px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Kendi kulaklığınızla aşağıdaki <strong>Mikrofonu Test Et</strong> butonuna basıp eşiği canlı ayarlayın: yan masa sesi geçiyorsa sağa (Agresif), kendi kelime başlarınız kesiliyorsa sola (Yumuşak) çekip kaydedin.
+                      </p>
+                    </div>
+                  )}
+
                   {/* Interactive Loopback Microphone Test */}
                   <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -11303,8 +11407,14 @@ export default function Home() {
                         if (ringSpkObj?.label) localStorage.setItem("selected_ringtone_speaker_label", ringSpkObj.label);
 
                         const savedNoise = saveNoiseSuppressionMode(noiseSuppressionMode);
+                        const savedGateDb = saveNoiseGateThreshold(noiseGateDb);
                         setNoiseSuppressionMode(savedNoise);
-                        window.dispatchEvent(new CustomEvent("NOISE_MODE_UPDATED", { detail: { mode: savedNoise, silent: true } }));
+                        setNoiseGateDb(savedGateDb);
+                        window.dispatchEvent(
+                          new CustomEvent("NOISE_MODE_UPDATED", {
+                            detail: { mode: savedNoise, gateThresholdDb: savedGateDb, force: true, silent: true }
+                          })
+                        );
                         window.dispatchEvent(new CustomEvent("AUDIO_DEVICES_UPDATED"));
 
                         if (desktopPrefs && typeof desktopPrefs === "object") {
@@ -11347,6 +11457,7 @@ export default function Home() {
                           ringtone: agentRingtone,
                           ringtoneVolume,
                           noiseSuppressionMode: savedNoise,
+                          noiseGateDb: savedGateDb,
                           desktopPrefs,
                           profilesMeta: {
                             active_profile: agentActiveProfile || "available",

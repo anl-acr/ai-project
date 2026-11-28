@@ -2,13 +2,51 @@
 // Uses RNNoise Neural Network (WASM + SIMD) + Hysteresis Noise Gate + 85Hz Rumble Filter via AudioWorklet
 
 const STORAGE_KEY = "webphone_noise_mode";
+const GATE_STORAGE_KEY = "webphone_noise_gate_db";
 export const VALID_NOISE_MODES = ["ai", "standard", "off"];
+export const DEFAULT_NOISE_GATE_DB = -38;
+export const MIN_NOISE_GATE_DB = -54;
+export const MAX_NOISE_GATE_DB = -22;
 
 let cachedRnnoiseModulePromise = null;
 let cachedRnnoiseWasmPromise = null;
 
 // Track active processed streams/tracks so we can always release hardware mic & WASM memory cleanly
 const activePipelinesByTrackId = new Map();
+
+export function clampNoiseGateThreshold(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return DEFAULT_NOISE_GATE_DB;
+  return Math.round(Math.max(MIN_NOISE_GATE_DB, Math.min(MAX_NOISE_GATE_DB, num)));
+}
+
+export function getSavedNoiseGateThreshold() {
+  if (typeof window === "undefined") return DEFAULT_NOISE_GATE_DB;
+  try {
+    const raw = localStorage.getItem(GATE_STORAGE_KEY);
+    if (raw !== null && raw !== "") {
+      return clampNoiseGateThreshold(raw);
+    }
+  } catch (e) {}
+  return DEFAULT_NOISE_GATE_DB;
+}
+
+export function saveNoiseGateThreshold(dbVal) {
+  const safeDb = clampNoiseGateThreshold(dbVal);
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(GATE_STORAGE_KEY, String(safeDb));
+    } catch (e) {}
+  }
+  return safeDb;
+}
+
+export function getNoiseGatePresetLabel(dbVal) {
+  const safeDb = clampNoiseGateThreshold(dbVal);
+  if (safeDb <= -46) return "Yumuşak (Sessiz Ortam)";
+  if (safeDb <= -35) return "Dengeli (Önerilen Ofis)";
+  return "Agresif (Gürültülü / Yan Masa)";
+}
 
 export function getSavedNoiseSuppressionMode() {
   if (typeof window === "undefined") return "ai";
@@ -175,11 +213,16 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
     });
 
     // 3. Call-Center Adjacent-Desk Chatter Hysteresis Noise Gate
-    // Calibrated with Chrome AGC=false so distant coworker speech (-46..-40 dBFS) stays muted
-    // while the agent's near-field headset voice (-28..-12 dBFS) opens cleanly with 220ms word-tail hold.
+    // Calibrated with Chrome AGC=false so distant coworker speech stays muted
+    // while the agent's near-field headset voice opens cleanly with 220ms word-tail hold.
+    const gateOpenDb =
+      options.gateThresholdDb !== undefined && options.gateThresholdDb !== null
+        ? clampNoiseGateThreshold(options.gateThresholdDb)
+        : getSavedNoiseGateThreshold();
+    const gateCloseDb = Math.max(-62, gateOpenDb - 6);
     noiseGateNode = new NoiseGateWorkletNode(audioCtx, {
-      openThreshold: -38,
-      closeThreshold: -44,
+      openThreshold: gateOpenDb,
+      closeThreshold: gateCloseDb,
       holdMs: 220,
       maxChannels: 1
     });
@@ -419,6 +462,7 @@ export async function createMicLoopbackTester({
   micDeviceId = "",
   speakerDeviceId = "",
   mode = "ai",
+  gateThresholdDb = null,
   onLevels = null
 }) {
   if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia) {
@@ -444,7 +488,8 @@ export async function createMicLoopbackTester({
     if (mode === "ai") {
       processedStream = await processMicrophoneStream(rawStream, "ai", {
         enableMeters: true,
-        isLoopbackTest: true
+        isLoopbackTest: true,
+        ...(gateThresholdDb !== null && gateThresholdDb !== undefined ? { gateThresholdDb } : {})
       });
     }
 

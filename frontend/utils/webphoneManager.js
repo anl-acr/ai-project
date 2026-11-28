@@ -113,7 +113,11 @@ class WebphoneManager {
     };
     const handleNoiseModeEvent = (e) => {
       const requested = e?.detail?.mode || getSavedNoiseSuppressionMode();
-      this.setNoiseSuppressionMode(requested, { silent: Boolean(e?.detail?.silent), fromEvent: true });
+      this.setNoiseSuppressionMode(requested, {
+        silent: Boolean(e?.detail?.silent),
+        fromEvent: true,
+        force: Boolean(e?.detail?.force)
+      });
     };
     const handleActiveMohUpdated = () => {
       this.cachedMohArrayBuffer = null;
