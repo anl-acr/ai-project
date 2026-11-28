@@ -4117,9 +4117,16 @@ async def get_system_overview(request: Request):
     nat_cfg = current.get("nat") if isinstance(current.get("nat"), dict) else DEFAULT_SETTINGS.get("nat", {})
     wan_ip, wan_mask = _split_cidr((secondary_if or {}).get("primary_cidr"))
 
+    _raw_dev_name = str((matched or {}).get("name") or "").strip()
+    _fallback_comp_name = str(current.get("company_name") or "").strip()
+    if (not _raw_dev_name or _raw_dev_name.lower() in ("nornia", "nornia-pbx", "ana müşteri", "ana müşteri (varsayılan)")) and _fallback_comp_name:
+        _resolved_dev_name = _fallback_comp_name
+    else:
+        _resolved_dev_name = _raw_dev_name or _fallback_comp_name or socket.gethostname()
+
     return {
         "device": {
-            "device_name": (matched or {}).get("name") or socket.gethostname(),
+            "device_name": _resolved_dev_name,
             "hostname": socket.gethostname(),
             "product_model": "Nornia Enterprise AI PBX",
             "serial_number": hw_info.get("system_serial_number") or "-",

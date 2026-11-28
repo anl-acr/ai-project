@@ -277,6 +277,16 @@ async def send_single_telemetry_heartbeat(override_tenants: list = None) -> bool
                         target_t["serial_number"] = remote_sn
                         settings_changed = True
 
+                    remote_company = str(t_res.get("company_name") or "").strip()
+                    if remote_company and remote_company.lower() not in ("nornia", "nornia-pbx", "ana müşteri", "ana müşteri (varsayılan)"):
+                        if str(target_t.get("name") or "").strip() != remote_company:
+                            target_t["name"] = remote_company
+                            settings_changed = True
+                        if str(target_t.get("id") or "") in ("tenant-default", "default") or len(tenants) == 1:
+                            if str(current_settings.get("company_name") or "").strip() != remote_company:
+                                current_settings["company_name"] = remote_company
+                                settings_changed = True
+
                     # Central SSH Master Switch Enforcement
                     if "remote_ssh_enabled" in t_res and t_res.get("remote_ssh_enabled") is not None:
                         try:

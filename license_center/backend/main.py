@@ -2535,6 +2535,8 @@ async def create_client(payload: ClientCreateSchema, request: Request, db: Async
 
     quotas_with_sn = dict(payload.custom_quotas or {})
     quotas_with_sn["tenant_serial_number"] = t_sn
+    if payload.company_name and payload.company_name.strip():
+        quotas_with_sn["company_name"] = payload.company_name.strip()
     cq_json = json.dumps(quotas_with_sn)
     gen_key = generate_signed_license_key(t_code, exp_date, hw_id, custom_quotas=quotas_with_sn)
 
@@ -2595,15 +2597,20 @@ async def update_client(client_id: int, payload: ClientCreateSchema, request: Re
     if payload.custom_quotas is not None:
         client.custom_quotas = json.dumps(payload.custom_quotas) if payload.custom_quotas else None
 
-    parsed_quotas = None
+    parsed_quotas = {}
     if client.custom_quotas:
         try:
-            parsed_quotas = json.loads(client.custom_quotas)
+            loaded_q = json.loads(client.custom_quotas)
+            if isinstance(loaded_q, dict):
+                parsed_quotas = loaded_q
         except Exception:
             pass
+    if client.company_name and client.company_name.strip():
+        parsed_quotas["company_name"] = client.company_name.strip()
+        client.custom_quotas = json.dumps(parsed_quotas)
 
     hw_id = client.hardware_id or "UNBOUND"
-    gen_key = generate_signed_license_key(client.tenant_code, client.license_expires_at, hw_id, custom_quotas=parsed_quotas)
+    gen_key = generate_signed_license_key(client.tenant_code, client.license_expires_at, hw_id, custom_quotas=parsed_quotas or None)
     client.current_license_key = gen_key
 
     await db.commit()
@@ -4675,6 +4682,7 @@ async def receive_heartbeat(payload: HeartbeatSchema, request: Request, db: Asyn
 
         tenants_response.append({
             "tenant_code": t_code,
+            "company_name": client.company_name or "",
             "serial_number": client.tenant_serial_number,
             "tenant_serial_number": client.tenant_serial_number,
             "system_serial_number": client.system_serial_number,
