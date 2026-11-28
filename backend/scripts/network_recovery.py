@@ -49,6 +49,37 @@ def _run_cmd(cmd: List[str], timeout: float = 5.0) -> subprocess.CompletedProces
         return cp
 
 
+PROTECTED_INTERFACE_PREFIXES = (
+    "wg",
+    "docker",
+    "veth",
+    "br-",
+    "virbr",
+    "tun",
+    "tap",
+    "tailscale",
+    "cni",
+    "flannel",
+    "kube",
+    "dummy",
+    "sit",
+    "gre",
+    "ip6tnl",
+)
+
+
+def is_protected_system_interface(ifname: str, link_type: str = "") -> bool:
+    """Returns True for loopback, WireGuard (wg-nornia), VPN tunnels, and container virtual NICs."""
+    name = str(ifname or "").strip().lower()
+    if not name or name in ("lo", "lo0", "wg-nornia"):
+        return True
+    if name.startswith(PROTECTED_INTERFACE_PREFIXES):
+        return True
+    if str(link_type or "").strip().lower() == "none":
+        return True
+    return False
+
+
 def get_live_interfaces() -> List[Dict[str, Any]]:
     """Reads live network interfaces on Linux (ip -j) or macOS (ifconfig) fallback."""
     sys_name = platform.system().lower()
@@ -72,11 +103,20 @@ def get_live_interfaces() -> List[Dict[str, Any]]:
             addr_list = json.loads(res_addr.stdout or "[]")
             for item in addr_list:
                 ifname = str(item.get("ifname") or "")
-                if not ifname or ifname == "lo" or ifname.startswith(("docker", "veth", "br-", "virbr")):
+                link_type = str(item.get("link_type") or "")
+                if is_protected_system_interface(ifname, link_type=link_type):
                     continue
-                flags = item.get("flags") or []
+                flags = [str(f).upper() for f in (item.get("flags") or [])]
                 operstate = str(item.get("operstate") or "").upper()
-                is_up = "UP" in flags or operstate == "UP"
+                admin_up = "UP" in flags
+                has_carrier = ("LOWER_UP" in flags) or (operstate == "UP" and "NO-CARRIER" not in flags)
+                is_up = admin_up and has_carrier
+                if is_up:
+                    link_status = "up"
+                elif not admin_up:
+                    link_status = "unconfigured"
+                else:
+                    link_status = "no_carrier"
                 mac = str(item.get("address") or "")
                 mtu = int(item.get("mtu") or 1500)
                 ipv4_list = []
@@ -96,6 +136,9 @@ def get_live_interfaces() -> List[Dict[str, Any]]:
                     "mac": mac,
                     "mtu": mtu,
                     "is_up": is_up,
+                    "admin_up": admin_up,
+                    "has_carrier": has_carrier,
+                    "link_status": link_status,
                     "operstate": "UP" if is_up else (operstate or "DOWN"),
                     "mode": "dhcp" if dynamic_flag else "static",
                     "primary_cidr": primary_cidr,
@@ -225,6 +268,11 @@ def apply_interface_config_os(
     mtu: int = 1500,
 ) -> Dict[str, Any]:
     """Applies interface configuration on Linux (Netplan / iproute2) and updates Nornia settings."""
+    if is_protected_system_interface(ifname):
+        return {
+            "ok": False,
+            "error": f"Sistem tünel/sanal arayüzü ({ifname}) koruma altındadır; hiçbir kullanıcı müdahale edemez.",
+        }
     secondary_cidrs = [c.strip() for c in (secondary_cidrs or []) if c and str(c).strip()]
     dns_servers = [d.strip() for d in (dns_servers or []) if d and str(d).strip()]
 
@@ -304,6 +352,7 @@ def apply_interface_config_os(
             if gateway:
                 _run_cmd(["ip", "route", "replace", "default", "via", gateway, "dev", ifname])
         elif mode == "dhcp":
+            _run_cmd(["ip", "link", "set", "dev", ifname, "mtu", str(mtu or 1500), "up"])
             _run_cmd(["dhclient", "-r", ifname], timeout=4.0)
             _run_cmd(["dhclient", ifname], timeout=6.0)
 

@@ -378,6 +378,13 @@ async def update_network_interface_settings(request: Request, payload: Dict[str,
     if not ifname:
         raise HTTPException(status_code=400, detail="Ağ arayüzü (interface) adı belirtilmedi.")
 
+    from backend.scripts.network_recovery import is_protected_system_interface
+    if is_protected_system_interface(ifname):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Sistem tünel/sanal arayüzü ({ifname}) koruma altındadır ve yönetici dahil hiçbir kullanıcı tarafından değiştirilemez.",
+        )
+
     # Security Layer 2: Active Call Guard
     active_cnt = len(active_channels)
     if active_cnt > 0 and not force_active_calls:

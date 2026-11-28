@@ -110,20 +110,38 @@ export default function ServerNetworkSettingsPanel({
     }, 5500);
   };
 
-  const fetchNetworkStatus = useCallback(async (showSpinner = false) => {
+  const isProtectedTunnelIf = (name) => {
+    const n = String(name || "").trim().toLowerCase();
+    return (
+      !n ||
+      n === "lo" ||
+      n === "wg-nornia" ||
+      n.startsWith("wg") ||
+      n.startsWith("docker") ||
+      n.startsWith("veth") ||
+      n.startsWith("br-") ||
+      n.startsWith("virbr") ||
+      n.startsWith("tun") ||
+      n.startsWith("tap") ||
+      n.startsWith("tailscale")
+    );
+  };
+
+  const fetchNetworkStatus = useCallback(async (showSpinner = false, interfacesOnly = false) => {
     if (showSpinner) setLoading(true);
     try {
       const res = await tenantFetch(`${API_BASE}/api/settings/network/status`);
       if (res.ok) {
         const data = await res.json();
         setOsPlatform(data.os_platform || "Linux");
-        const ifList = Array.isArray(data.interfaces) ? data.interfaces : [];
+        const rawList = Array.isArray(data.interfaces) ? data.interfaces : [];
+        const ifList = rawList.filter((x) => !isProtectedTunnelIf(x?.name));
         setInterfaces(ifList);
         if (ifList.length > 0) {
           setSelectedIfaceName((prev) => {
             const targetName = prev && ifList.some((x) => x.name === prev) ? prev : ifList[0].name;
             const found = ifList.find((x) => x.name === targetName) || ifList[0];
-            if (!prev) {
+            if (!prev || prev !== targetName) {
               setIfaceDraft({
                 interface: found.name,
                 mode: found.mode || "static",
@@ -137,21 +155,23 @@ export default function ServerNetworkSettingsPanel({
             return targetName;
           });
         }
-        setHostname(data.hostname || "");
-        const dList = Array.isArray(data.dns_servers) ? data.dns_servers : [];
-        setDns1(dList[0] || "8.8.8.8");
-        setDns2(dList[1] || "1.1.1.1");
-        setDns3(dList[2] || "");
-        setSearchDomain(data.search_domain || "");
-        setHostsList(Array.isArray(data.hosts) ? data.hosts : []);
-        setRoutes(Array.isArray(data.routes) ? data.routes : []);
-        setTrunkPolicyRoutes(Array.isArray(data.trunk_policy_routes) ? data.trunk_policy_routes : []);
-        setBackups(Array.isArray(data.backups) ? data.backups : []);
         setPendingRollback(data.pending_rollback || null);
         setActiveCallsCount(Number(data.active_calls_count || 0));
-        setUser2faEnabled(Boolean(data.user_2fa_enabled));
-        if (data.console_rescue_commands) {
-          setConsoleCmds(data.console_rescue_commands);
+        if (!interfacesOnly) {
+          setHostname(data.hostname || "");
+          const dList = Array.isArray(data.dns_servers) ? data.dns_servers : [];
+          setDns1(dList[0] || "8.8.8.8");
+          setDns2(dList[1] || "1.1.1.1");
+          setDns3(dList[2] || "");
+          setSearchDomain(data.search_domain || "");
+          setHostsList(Array.isArray(data.hosts) ? data.hosts : []);
+          setRoutes(Array.isArray(data.routes) ? data.routes : []);
+          setTrunkPolicyRoutes(Array.isArray(data.trunk_policy_routes) ? data.trunk_policy_routes : []);
+          setBackups(Array.isArray(data.backups) ? data.backups : []);
+          setUser2faEnabled(Boolean(data.user_2fa_enabled));
+          if (data.console_rescue_commands) {
+            setConsoleCmds(data.console_rescue_commands);
+          }
         }
       }
     } catch (e) {
@@ -164,6 +184,15 @@ export default function ServerNetworkSettingsPanel({
   useEffect(() => {
     fetchNetworkStatus(true);
   }, [fetchNetworkStatus]);
+
+  // Auto-refresh live NIC link states every 10 seconds without clobbering form edits
+  useEffect(() => {
+    if (activeTab !== "interfaces") return;
+    const poll = setInterval(() => {
+      fetchNetworkStatus(false, true);
+    }, 10000);
+    return () => clearInterval(poll);
+  }, [activeTab, fetchNetworkStatus]);
 
   // Countdown timer when pending_rollback is active
   useEffect(() => {
@@ -513,7 +542,11 @@ export default function ServerNetworkSettingsPanel({
                     <div className="flex items-center gap-2">
                       <span
                         className={`h-2.5 w-2.5 rounded-full ${
-                          ifc.is_up ? "bg-emerald-500" : "bg-rose-500"
+                          ifc.is_up
+                            ? "bg-emerald-500"
+                            : ifc.link_status === "unconfigured"
+                            ? "bg-amber-500"
+                            : "bg-rose-500"
                         }`}
                       />
                       <span className="text-sm font-black text-slate-900 dark:text-white font-mono">
@@ -524,12 +557,23 @@ export default function ServerNetworkSettingsPanel({
                       className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
                         ifc.is_up
                           ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : ifc.link_status === "unconfigured"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                           : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                       }`}
                     >
-                      {ifc.is_up ? "BAĞLI (UP)" : "KOPUK (DOWN)"}
+                      {ifc.is_up
+                        ? "BAĞLI (UP)"
+                        : ifc.link_status === "unconfigured"
+                        ? "PASİF (IP YOK)"
+                        : "KABLO KOPUK"}
                     </span>
                   </div>
+                  {ifc.link_status === "unconfigured" && (
+                    <p className="mt-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                      Yeni ağ kartı algılandı — IP veya DHCP uygulandığında otomatik açılır.
+                    </p>
+                  )}
                   <div className="mt-2 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                     <div>
                       IPv4:{" "}
