@@ -475,7 +475,7 @@ def sync_asterisk_rtp_turn_config(ras_cfg: Optional[Dict[str, Any]] = None):
         "rtpstart=10000\n"
         "rtpend=20000\n"
         "icesupport=yes\n"
-        "stunaddr=stun.l.google.com:19302\n"
+        "; stunaddr intentionally omitted to avoid 9s call setup timeout on firewalled /30 networks\n"
         f"{turn_lines}"
     )
     try:

@@ -372,7 +372,7 @@ cat <<'EOF' > /etc/asterisk/rtp.conf
 rtpstart=10000
 rtpend=20000
 icesupport=yes
-stunaddr=stun.l.google.com:19302
+; stunaddr intentionally omitted to prevent 9s call setup delay on firewalled /30 datacenter trunks
 EOF
 
 cat <<'EOF' > /etc/asterisk/pjsip.conf

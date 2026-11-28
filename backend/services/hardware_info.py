@@ -125,6 +125,15 @@ def get_system_hardware_fingerprint() -> dict:
 get_hardware_fingerprint = get_system_hardware_fingerprint
 
 
+def get_hardware_id() -> str:
+    """Convenience helper returning the canonical HW-XXXX-XXXX identifier."""
+    try:
+        info = get_system_hardware_fingerprint()
+        return str((info or {}).get("hardware_id") or "").strip().upper()
+    except Exception:
+        return ""
+
+
 if __name__ == "__main__":
     info = get_system_hardware_fingerprint()
     print(f"Sunucu Donanım Kimliği (Hardware ID): {info['hardware_id']}")

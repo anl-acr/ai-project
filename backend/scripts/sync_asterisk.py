@@ -198,7 +198,7 @@ session_keep_alive=15000
 rtpstart=10000
 rtpend=20000
 icesupport=yes
-stunaddr=stun.l.google.com:19302
+; stunaddr intentionally omitted: synchronous external STUN probes add 9s call setup delay on firewalled /30 datacenter trunks
 {turn_lines_sync}"""
     if os.path.exists("/etc/asterisk"):
         try:
