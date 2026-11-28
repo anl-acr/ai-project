@@ -76,7 +76,12 @@ export default function AcdQueuesPanel({ backendHost }) {
       let usersList = [];
       if (usersRes.ok) {
         const rawUsers = await usersRes.json();
-        usersList = Array.isArray(rawUsers) ? rawUsers : (rawUsers?.users || []);
+        usersList = (Array.isArray(rawUsers) ? rawUsers : (rawUsers?.users || [])).filter((u) => {
+          const ext = String(u?.extension || "").trim();
+          const uid = String(u?.id || "").trim().toLowerCase();
+          const uname = String(u?.username || "").trim().toLowerCase();
+          return /^\d+$/.test(ext) && ext !== "9999" && uid !== "admin" && uid !== "9999" && uname !== "admin";
+        });
       }
       setAllUsers(usersList);
 

@@ -388,10 +388,19 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   };
 
   useEffect(() => {
-    // Fetch Real System Users & Extensions
+    // Fetch Real System Users & Extensions (exclude non-subscriber built-in admin)
     fetch(`${API_BASE}/api/settings/users?tenant_id=all`)
       .then(res => res.json())
-      .then(data => { if (Array.isArray(data)) setSystemUsers(data); })
+      .then(data => {
+        if (Array.isArray(data)) {
+          setSystemUsers(data.filter((u) => {
+            const ext = String(u?.extension || "").trim();
+            const uid = String(u?.id || "").trim().toLowerCase();
+            const uname = String(u?.username || "").trim().toLowerCase();
+            return /^\d+$/.test(ext) && ext !== "9999" && uid !== "admin" && uid !== "9999" && uname !== "admin";
+          }));
+        }
+      })
       .catch(err => console.error("Users fetch error:", err));
 
     // Fetch Real ACD Queues

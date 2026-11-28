@@ -237,7 +237,16 @@ export default function CallPickupGroupsPanel({ backendHost }) {
       ]);
 
       if (resGroups.ok) setGroups(await resGroups.json());
-      if (resUsers.ok) setUsers(await resUsers.json());
+      if (resUsers.ok) {
+        const rawU = await resUsers.json();
+        const uArr = Array.isArray(rawU) ? rawU : (rawU?.users || []);
+        setUsers(uArr.filter((u) => {
+          const ext = String(u?.extension || "").trim();
+          const uid = String(u?.id || "").trim().toLowerCase();
+          const uname = String(u?.username || "").trim().toLowerCase();
+          return /^\d+$/.test(ext) && ext !== "9999" && uid !== "admin" && uid !== "9999" && uname !== "admin";
+        }));
+      }
       if (resSubGroups.ok) setSubscriberGroups(await resSubGroups.json());
 
       setLoading(false);

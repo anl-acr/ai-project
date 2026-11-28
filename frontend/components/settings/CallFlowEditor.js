@@ -216,11 +216,18 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
       })
       .catch((err) => console.error("[CallFlow] AI Agents load error:", err));
 
-    // Fetch System Users (Extensions)
+    // Fetch System Users (Callable numeric extensions only; exclude built-in system admin)
     fetch(`${API_BASE}/api/settings/users?tenant_id=all`)
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) setSystemUsers(data);
+        if (Array.isArray(data)) {
+          setSystemUsers(data.filter((u) => {
+            const ext = String(u?.extension || "").trim();
+            const uid = String(u?.id || "").trim().toLowerCase();
+            const uname = String(u?.username || "").trim().toLowerCase();
+            return /^\d+$/.test(ext) && ext !== "9999" && uid !== "admin" && uid !== "9999" && uname !== "admin";
+          }));
+        }
       })
       .catch((err) => console.error("[CallFlow] System users load error:", err));
 

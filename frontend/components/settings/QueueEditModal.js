@@ -212,7 +212,12 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           const res = await tenantFetch(`${API_BASE}/api/settings/users`);
           if (res.ok) {
             const data = await res.json();
-            const list = Array.isArray(data) ? data : (data?.users || []);
+            const list = (Array.isArray(data) ? data : (data?.users || [])).filter((u) => {
+              const ext = String(u?.extension || "").trim();
+              const uid = String(u?.id || "").trim().toLowerCase();
+              const uname = String(u?.username || "").trim().toLowerCase();
+              return /^\d+$/.test(ext) && ext !== "9999" && uid !== "admin" && uid !== "9999" && uname !== "admin";
+            });
             setAllUsers(list);
           }
         } catch (err) {
