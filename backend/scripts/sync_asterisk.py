@@ -722,6 +722,10 @@ from_domain={op_domain_s}
             media_bind_s = ""
             identify_hdr_s = ""
             identify_extra_s = ""
+            t_type = str(t.get("trunk_type") or "register").lower()
+            if t_type == "ip":
+                t_type = "peer"
+
             if lb_s:
                 l_ip_s = lb_s["local_ip"]
                 media_bind_s = f"media_address={l_ip_s}\nbind_rtp_to_media_address=yes\n"
@@ -747,23 +751,49 @@ from_domain={op_domain_s}
                     if sn_s and sn_s != host and sn_s != f"{host}/32":
                         identify_extra_s += f"match={sn_s}\n"
             elif use_tunnel_proxy_s:
-                identify_extra_s += "match=10.200.0.1\n"
-                tp_hp_s = []
-                if did:
-                    tp_hp_s.append(did.replace("+", r"\+"))
-                if username and username != did:
-                    tp_hp_s.append(username.replace("+", r"\+"))
-                if tp_hp_s:
-                    identify_hdr_s = (
-                        f"[{name}-identify-hdr]\n"
-                        f"type=identify\n"
-                        f"endpoint={name}\n"
-                        f"match_header=To: /({'|'.join(tp_hp_s)})/\n\n"
-                    )
+                if t_type == "peer":
+                    peer_ips_s = []
+                    raw_ph_s = [str(host or "").strip()]
+                    sh_ex_ips = str(sh.get("extra_match_ips") or "").strip()
+                    if sh_ex_ips:
+                        raw_ph_s.extend([x.strip() for x in re.split(r"[,;\s\n]+", sh_ex_ips) if x.strip()])
+                    for ph_s in raw_ph_s:
+                        if not ph_s:
+                            continue
+                        if re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", ph_s):
+                            if ph_s not in peer_ips_s:
+                                peer_ips_s.append(ph_s)
+                        else:
+                            try:
+                                import socket as _sock_ps
+                                _rip_s = _sock_ps.gethostbyname(ph_s)
+                                if _rip_s and _rip_s not in peer_ips_s:
+                                    peer_ips_s.append(_rip_s)
+                            except Exception:
+                                pass
+                    if peer_ips_s:
+                        xreal_re_s = "|".join(ip_x.replace(".", r"\.") for ip_x in peer_ips_s)
+                        identify_hdr_s = (
+                            f"[{name}-identify-xrealip]\n"
+                            f"type=identify\n"
+                            f"endpoint={name}\n"
+                            f"match_header=X-Real-IP: /^({xreal_re_s})$/\n\n"
+                        )
+                else:
+                    identify_extra_s += "match=10.200.0.1\n"
+                    tp_hp_s = []
+                    if did:
+                        tp_hp_s.append(did.replace("+", r"\+"))
+                    if username and username != did:
+                        tp_hp_s.append(username.replace("+", r"\+"))
+                    if tp_hp_s:
+                        identify_hdr_s = (
+                            f"[{name}-identify-hdr]\n"
+                            f"type=identify\n"
+                            f"endpoint={name}\n"
+                            f"match_header=To: /({'|'.join(tp_hp_s)})/\n\n"
+                        )
 
-            t_type = str(t.get("trunk_type") or "register").lower()
-            if t_type == "ip":
-                t_type = "peer"
             allow_codecs = _norm_codecs(t)
             realm = str(sh.get("realm") or "").strip()
             in_caller_hdr = str(sh.get("inbound_caller_header") or "default").strip()

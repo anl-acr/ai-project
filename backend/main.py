@@ -5164,6 +5164,10 @@ qualify_frequency=30
         tunnel_proxy_line = "outbound_proxy=sip:10.200.0.1:5060\\;lr\n" if use_tunnel_proxy else ""
         tunnel_reg_line_opts = f"line=yes\nendpoint={name}\n" if use_tunnel_proxy else ""
 
+        t_type = str(t.get("trunk_type") or "register").lower()
+        if t_type == "ip":
+            t_type = "peer"
+
         media_bind_lines = ""
         identify_hdr_block = ""
         identify_extra_matches = ""
@@ -5193,23 +5197,50 @@ qualify_frequency=30
                 if snet and snet != host and snet != f"{host}/32":
                     identify_extra_matches += f"match={snet}\n"
         elif use_tunnel_proxy:
-            identify_extra_matches += "match=10.200.0.1\n"
-            tp_patterns = []
-            if did:
-                tp_patterns.append(did.replace("+", r"\+"))
-            if username and username != did:
-                tp_patterns.append(username.replace("+", r"\+"))
-            if tp_patterns:
-                identify_hdr_block = (
-                    f"[{name}-identify-hdr]\n"
-                    f"type=identify\n"
-                    f"endpoint={name}\n"
-                    f"match_header=To: /({'|'.join(tp_patterns)})/\n\n"
-                )
-
-        t_type = str(t.get("trunk_type") or "register").lower()
-        if t_type == "ip":
-            t_type = "peer"
+            if t_type == "peer":
+                # Security: Peer trunks have no SIP auth. Never match blind 10.200.0.1!
+                # Instead, match Kamailio's tamper-proof X-Real-IP header (Kamailio strips any client X-Real-IP and stamps real $si).
+                peer_ips = []
+                raw_peer_hosts = [str(host or "").strip()]
+                sh_extra_ips = str(sip_hdrs.get("extra_match_ips") or "").strip()
+                if sh_extra_ips:
+                    raw_peer_hosts.extend([x.strip() for x in re.split(r"[,;\s\n]+", sh_extra_ips) if x.strip()])
+                for ph in raw_peer_hosts:
+                    if not ph:
+                        continue
+                    if re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", ph):
+                        if ph not in peer_ips:
+                            peer_ips.append(ph)
+                    else:
+                        try:
+                            import socket as _sock_peer
+                            _rip = _sock_peer.gethostbyname(ph)
+                            if _rip and _rip not in peer_ips:
+                                peer_ips.append(_rip)
+                        except Exception:
+                            pass
+                if peer_ips:
+                    xreal_regex = "|".join(ip_s.replace(".", r"\.") for ip_s in peer_ips)
+                    identify_hdr_block = (
+                        f"[{name}-identify-xrealip]\n"
+                        f"type=identify\n"
+                        f"endpoint={name}\n"
+                        f"match_header=X-Real-IP: /^({xreal_regex})$/\n\n"
+                    )
+            else:
+                identify_extra_matches += "match=10.200.0.1\n"
+                tp_patterns = []
+                if did:
+                    tp_patterns.append(did.replace("+", r"\+"))
+                if username and username != did:
+                    tp_patterns.append(username.replace("+", r"\+"))
+                if tp_patterns:
+                    identify_hdr_block = (
+                        f"[{name}-identify-hdr]\n"
+                        f"type=identify\n"
+                        f"endpoint={name}\n"
+                        f"match_header=To: /({'|'.join(tp_patterns)})/\n\n"
+                    )
 
         allow_codecs = _normalize_trunk_codecs(t)
 
