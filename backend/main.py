@@ -26326,7 +26326,7 @@ def _persist_rehashed_password(user_obj: Dict[str, Any], hashed_pw: str) -> None
             if (
                 (uid_s and str(du.get("id") or "") == uid_s)
                 or (ext_s and str(du.get("extension") or "") == ext_s)
-                or (email_s and str(du.get("email") or "").strip().lower() == email_s)
+                or (not uid_s and not ext_s and email_s and str(du.get("email") or "").strip().lower() == email_s)
             ):
                 du["password"] = hashed_pw
         save_settings(settings_db)
@@ -26447,17 +26447,38 @@ async def auth_login_endpoint(request: Request, response: Response, payload: Aut
         print(f"[Auth LDAP Warning]: {_ldap_exc}")
 
     # 1. Match against real users (SystemUser + settings.json)
-    # When logging in by email/extension (not literal 'admin'), prioritize real subscriber users
-    # (with numeric extension) ahead of the built-in system 'admin' account if both share the same email.
-    if lower_u != "admin":
-        def _is_builtin_sys_admin_login(u_obj: Dict[str, Any]) -> bool:
-            u_id_s = str(u_obj.get("id") or "").strip().lower()
-            u_un_s = str(u_obj.get("username") or "").strip().lower()
-            u_ext_s = str(u_obj.get("extension") or "").strip()
-            return (u_id_s == "admin" or u_un_s == "admin") and not u_ext_s.isdigit()
-        ordered_auth_users = sorted(all_users, key=lambda u_obj: 1 if _is_builtin_sys_admin_login(u_obj) else 0)
-    else:
-        ordered_auth_users = all_users
+    # Built-in system admin created during /setup has id=1, extension="admin" (non-numeric) and NO username column in PostgreSQL.
+    # When logging in by email/extension/name (anything other than literal 'admin'), ALWAYS try real subscribers
+    # with a numeric extension BEFORE the built-in system admin account even if both share the same email address.
+    def _is_builtin_sys_admin_login(u_obj: Dict[str, Any]) -> bool:
+        u_id_s = str(u_obj.get("id") or "").strip().lower()
+        u_un_s = str(u_obj.get("username") or "").strip().lower()
+        u_ext_s = str(u_obj.get("extension") or "").strip()
+        u_ext_l = u_ext_s.lower()
+        u_role_l = str(u_obj.get("role") or "").strip().lower()
+        is_numeric_ext = u_ext_s.isdigit() and u_ext_s != "9999"
+        if is_numeric_ext:
+            return False
+        return (
+            u_ext_l in ("admin", "superadmin", "system", "")
+            or u_id_s in ("admin", "9999")
+            or u_un_s == "admin"
+            or u_role_l == "admin"
+        )
+
+    def _auth_candidate_sort_key(u_obj: Dict[str, Any]) -> tuple:
+        u_ext_s = str(u_obj.get("extension") or "").strip()
+        is_numeric_ext = u_ext_s.isdigit() and u_ext_s != "9999"
+        is_builtin = _is_builtin_sys_admin_login(u_obj)
+        if lower_u == "admin":
+            return (0 if is_builtin else 1, 0 if not is_numeric_ext else 1)
+        if is_numeric_ext and not is_builtin:
+            return (0, 0)
+        if not is_builtin:
+            return (1, 0)
+        return (2, 0)
+
+    ordered_auth_users = sorted(all_users, key=_auth_candidate_sort_key)
 
     for u in ordered_auth_users:
         if password_ok:
@@ -52295,7 +52316,11 @@ async def get_webrtc_config(request: Request, db: AsyncSession = Depends(get_db)
             request.query_params.get("client_type") or request.headers.get("X-Client-Type") or "",
             request.headers.get("user-agent") or "",
         )
-        if current_user:
+        if not agent_ext or not agent_ext.isdigit():
+            web_enabled = False
+            client_disabled_reason = "Bu kullanıcıya tanımlı dahili numara bulunmamaktadır."
+            raw_sip_pwd = ""
+        elif current_user:
             norm_w_devs = normalize_user_sip_devices(
                 current_user,
                 settings_db.get("autoprovision", []),

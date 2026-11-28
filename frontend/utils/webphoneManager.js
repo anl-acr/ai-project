@@ -321,9 +321,11 @@ class WebphoneManager {
     const curUser = this.state.currentUser;
     const savedUserId =
       sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id") || "";
+    const curExtStr = String(curUser?.extension || "").trim();
+    const hasNumericExt = /^\d+$/.test(curExtStr);
     const isSuperAdminWithoutExt =
-      (curUser?.username === "admin" || curUser?.id === "admin" || (!curUser && savedUserId === "admin")) &&
-      !curUser?.extension &&
+      (curUser?.username === "admin" || curUser?.id === "admin" || curExtStr.toLowerCase() === "admin" || (!curUser && savedUserId === "admin")) &&
+      !hasNumericExt &&
       !this.state.webrtcConfig?.agentExtension;
 
     const items = [];
@@ -928,9 +930,11 @@ class WebphoneManager {
     if (currentUser) this.state.currentUser = currentUser;
 
     const savedUserId = sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id") || "";
+    const curExtStr = String(currentUser?.extension || "").trim();
+    const hasNumericExt = /^\d+$/.test(curExtStr);
     const isSuperAdmin =
-      (currentUser?.username === "admin" || currentUser?.id === "admin" || (!currentUser && savedUserId === "admin")) &&
-      !currentUser?.extension;
+      (currentUser?.username === "admin" || currentUser?.id === "admin" || curExtStr.toLowerCase() === "admin" || (!currentUser && savedUserId === "admin")) &&
+      !hasNumericExt;
 
     if (isSuperAdmin) {
       this.setState({ isLoadingConfig: false });
