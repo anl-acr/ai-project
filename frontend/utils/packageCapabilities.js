@@ -24,6 +24,7 @@ export const CALL_CENTER_REPORT_FEATURES = [
   "reports_queue",
   "reports_queue_sla",
   "reports_missed",
+  "reports_traffic_load",
   "reports_survey",
   "reports_fcr",
   "reports_repeat_callers",

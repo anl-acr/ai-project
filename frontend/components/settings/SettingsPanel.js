@@ -1053,7 +1053,16 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
               <LicenseSettingsPanel backendHost={backendHost} />
             )}
             {activeSubTab === "email-notifications" && (
-              <EmailNotificationsPanel backendHost={backendHost} />
+              <EmailNotificationsPanel
+                backendHost={backendHost}
+                hasWhatsAppLicense={
+                  (typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true") ||
+                  !Array.isArray(licensedFeatures) ||
+                  licensedFeatures.includes("*") ||
+                  licensedFeatures.includes("omnichannel") ||
+                  licensedFeatures.includes("channels")
+                }
+              />
             )}
             {activeSubTab === "restore-points" && (
               <RestorePointsPanel backendHost={backendHost} />

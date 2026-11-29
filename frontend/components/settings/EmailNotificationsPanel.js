@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 
 const DEFAULT_EVENTS_META = [
   {
@@ -126,7 +127,7 @@ const DEFAULT_EVENTS_META = [
   }
 ];
 
-export default function EmailNotificationsPanel({ backendHost = "localhost:8000" }) {
+export default function EmailNotificationsPanel({ backendHost = "localhost:8000", hasWhatsAppLicense = true }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
 
   const [loading, setLoading] = useState(true);
@@ -137,6 +138,8 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
   const [showClearModal, setShowClearModal] = useState(false);
   const [showSmtpPass, setShowSmtpPass] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("Tümü");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(10);
 
   // Permissions
   const [canWrite, setCanWrite] = useState(true);
@@ -464,7 +467,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
     return (
       <div className="p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex items-center justify-center gap-3 text-slate-500 dark:text-slate-400 text-sm">
         <RefreshCw size={18} className="animate-spin" />
-        <span>E-Mail ve WhatsApp bildirim ayarları yükleniyor...</span>
+        <span>{hasWhatsAppLicense ? "E-Mail ve WhatsApp bildirim ayarları yükleniyor..." : "E-Mail bildirim ayarları yükleniyor..."}</span>
       </div>
     );
   }
@@ -481,7 +484,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  E-Mail & WhatsApp Sistem Bildirimleri
+                  {hasWhatsAppLicense ? "E-Mail & WhatsApp Sistem Bildirimleri" : "E-Mail Sistem Bildirimleri"}
                 </h3>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
@@ -494,7 +497,9 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Santral dış hat kopmaları, eş zamanlı kanal doluluğu, AI STT/TTS/LLM kota veya bağlantı sorunları, lisans işlemleri ve sunucu sağlık uyarılarını belirlediğiniz E-Posta adreslerine ve WhatsApp numaralarına anında iletin.
+                {hasWhatsAppLicense
+                  ? "Santral dış hat kopmaları, eş zamanlı kanal doluluğu, AI STT/TTS/LLM kota veya bağlantı sorunları, lisans işlemleri ve sunucu sağlık uyarılarını belirlediğiniz E-Posta adreslerine ve WhatsApp numaralarına anında iletin."
+                  : "Santral dış hat kopmaları, eş zamanlı kanal doluluğu, lisans işlemleri ve sunucu sağlık uyarılarını belirlediğiniz E-Posta adreslerine anında iletin."}
               </p>
             </div>
           </div>
@@ -552,8 +557,8 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
         )}
       </div>
 
-      {/* Recipient Channels Grid (E-Mail & WhatsApp) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Recipient Channels Grid (E-Mail & optional WhatsApp) */}
+      <div className={`grid grid-cols-1 ${hasWhatsAppLicense ? "lg:grid-cols-2" : ""} gap-6`}>
         {/* E-Mail Channel Configuration */}
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm flex flex-col justify-between space-y-4">
           <div className="space-y-4">
@@ -705,6 +710,39 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                   </div>
                 </div>
               )}
+
+              {!hasWhatsAppLicense && (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Clock size={16} className="text-amber-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Tekrarlayan Uyarı Koruma Süresi (Anti-Spam)
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Aynı olay için art arda bildirim gönderilmesini sınırlar
+                      </div>
+                    </div>
+                  </div>
+                  <select
+                    disabled={!canWrite}
+                    value={config.cooldown_minutes}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        cooldown_minutes: parseInt(e.target.value, 10)
+                      })
+                    }
+                    className="px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white shrink-0"
+                  >
+                    <option value={1}>1 Dakika</option>
+                    <option value={5}>5 Dakika (Önerilen)</option>
+                    <option value={15}>15 Dakika</option>
+                    <option value={30}>30 Dakika</option>
+                    <option value={60}>60 Dakika</option>
+                  </select>
+                </div>
+              )}
             </div>
           </div>
 
@@ -724,7 +762,8 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
           </div>
         </div>
 
-        {/* WhatsApp Channel Configuration */}
+        {/* WhatsApp Channel Configuration (Only when WhatsApp/Omnichannel is licensed) */}
+        {hasWhatsAppLicense && (
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -823,6 +862,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
             </button>
           </div>
         </div>
+        )}
       </div>
 
       {/* Event Matrix Card */}
@@ -1015,7 +1055,9 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
               <span>Son Gönderilen Bildirim Geçmişi</span>
             </h4>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sistem tarafından E-Posta ve WhatsApp üzerinden tetiklenen son uyarı kayıtları
+              {hasWhatsAppLicense
+                ? "Sistem tarafından E-Posta ve WhatsApp üzerinden tetiklenen son uyarı kayıtları"
+                : "Sistem tarafından E-Posta üzerinden tetiklenen son uyarı kayıtları"}
             </p>
           </div>
 
@@ -1036,52 +1078,75 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
             <Info size={20} className="opacity-50" />
             <span>Henüz gönderilmiş bir sistem bildirimi bulunmuyor.</span>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
-                  <th className="py-2.5 px-3">Tarih / Saat</th>
-                  <th className="py-2.5 px-3">Olay Başlığı</th>
-                  <th className="py-2.5 px-3">Detay</th>
-                  <th className="py-2.5 px-3">İletilen Kanallar</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
-                {config.history.slice(0, 20).map((item, idx) => (
-                  <tr
-                    key={idx}
-                    className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
-                  >
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {item.timestamp}
-                    </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-200">
-                      {item.title}
-                    </td>
-                    <td className="py-2.5 px-3 text-[11px] text-slate-600 dark:text-slate-400 max-w-md truncate">
-                      {item.message}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        {(item.channels || []).includes("email") && (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                            E-Mail
-                          </span>
-                        )}
-                        {(item.channels || []).includes("whatsapp") && (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                            WhatsApp
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        ) : (() => {
+          const totalHistory = config.history.length;
+          const totalPages = Math.max(1, Math.ceil(totalHistory / historyPageSize));
+          const safePage = Math.min(historyPage, totalPages);
+          const pageRows = config.history.slice(
+            (safePage - 1) * historyPageSize,
+            safePage * historyPageSize
+          );
+          return (
+            <div className="space-y-3">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400 uppercase">
+                      <th className="py-2.5 px-3">Tarih / Saat</th>
+                      <th className="py-2.5 px-3">Olay Başlığı</th>
+                      <th className="py-2.5 px-3">Detay</th>
+                      <th className="py-2.5 px-3">İletilen Kanallar</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
+                    {pageRows.map((item, idx) => (
+                      <tr
+                        key={`${safePage}-${idx}`}
+                        className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30"
+                      >
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {item.timestamp}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-200">
+                          {item.title}
+                        </td>
+                        <td className="py-2.5 px-3 text-[11px] text-slate-600 dark:text-slate-400 max-w-md truncate" title={item.message}>
+                          {item.message}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            {(item.channels || []).includes("email") && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                E-Mail
+                              </span>
+                            )}
+                            {hasWhatsAppLicense && (item.channels || []).includes("whatsapp") && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                WhatsApp
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <TablePagination
+                currentPage={safePage}
+                totalItems={totalHistory}
+                pageSize={historyPageSize}
+                onPageChange={(p) => setHistoryPage(p)}
+                onPageSizeChange={(sz) => {
+                  setHistoryPageSize(sz);
+                  setHistoryPage(1);
+                }}
+                pageSizeOptions={[10, 25, 50]}
+                itemLabel="bildirim"
+              />
+            </div>
+          );
+        })()}
       </div>
 
       {/* Custom Delete Confirmation Modal */}

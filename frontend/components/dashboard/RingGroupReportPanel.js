@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { PhoneCall, CheckCircle, PhoneMissed, Clock, Users, Download, RefreshCw, Play } from "lucide-react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { PhoneCall, CheckCircle, PhoneMissed, Clock, Users, Download, RefreshCw, Play, Filter, X } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
@@ -12,20 +12,74 @@ function fmtDur(sec) {
 }
 
 export default function RingGroupReportPanel() {
-  const { bg, hover, text, border, lightBg } = useTheme();
+  const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl();
 
-  const today = new Date();
-  const weekAgo = new Date(today.getTime() - 7 * 86400000);
   const toIso = (d) => d.toISOString().slice(0, 10);
+  const defaultEnd = useMemo(() => toIso(new Date()), []);
+  const defaultStart = useMemo(() => toIso(new Date(Date.now() - 7 * 86400000)), []);
 
-  const [startDate, setStartDate] = useState(toIso(weekAgo));
-  const [endDate, setEndDate] = useState(toIso(today));
+  const [startDate, setStartDate] = useState(defaultStart);
+  const [endDate, setEndDate] = useState(defaultEnd);
   const [selectedGroup, setSelectedGroup] = useState("");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+
+  const [draftStart, setDraftStart] = useState(defaultStart);
+  const [draftEnd, setDraftEnd] = useState(defaultEnd);
+  const [draftGroup, setDraftGroup] = useState("");
+
   const [ringGroups, setRingGroups] = useState([]);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeSubTab, setActiveSubTab] = useState("groups"); // 'groups' | 'members' | 'calls'
+
+  const openFilterModal = () => {
+    setDraftStart(startDate);
+    setDraftEnd(endDate);
+    setDraftGroup(selectedGroup);
+    setIsFilterOpen(true);
+  };
+
+  const applyDraftPreset = (preset) => {
+    const now = new Date();
+    const end = toIso(now);
+    if (preset === "today") {
+      setDraftStart(end);
+      setDraftEnd(end);
+    } else if (preset === "yesterday") {
+      const y = new Date(now.getTime() - 86400000);
+      setDraftStart(toIso(y));
+      setDraftEnd(toIso(y));
+    } else if (preset === "7d") {
+      setDraftStart(toIso(new Date(now.getTime() - 7 * 86400000)));
+      setDraftEnd(end);
+    } else if (preset === "30d") {
+      setDraftStart(toIso(new Date(now.getTime() - 30 * 86400000)));
+      setDraftEnd(end);
+    } else if (preset === "month") {
+      setDraftStart(toIso(new Date(now.getFullYear(), now.getMonth(), 1)));
+      setDraftEnd(end);
+    }
+  };
+
+  const applyFilters = () => {
+    setStartDate(draftStart);
+    setEndDate(draftEnd);
+    setSelectedGroup(draftGroup);
+    setIsFilterOpen(false);
+  };
+
+  const resetFilters = () => {
+    setDraftStart(defaultStart);
+    setDraftEnd(defaultEnd);
+    setDraftGroup("");
+    setStartDate(defaultStart);
+    setEndDate(defaultEnd);
+    setSelectedGroup("");
+    setIsFilterOpen(false);
+  };
+
+  const hasActiveFilter = Boolean(startDate !== defaultStart || endDate !== defaultEnd || selectedGroup);
 
   const fetchReport = useCallback(async () => {
     setLoading(true);
@@ -92,60 +146,74 @@ export default function RingGroupReportPanel() {
 
   return (
     <div className="w-full space-y-5">
-      {/* Header & Filters */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-2xl ${lightBg} ${text} flex items-center justify-center border ${border}`}>
-            <PhoneCall size={20} />
+      {/* Header & Top-Right Filter Button */}
+      <div className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-2xl ${lightBg} ${text} flex items-center justify-center border ${borderLight}`}>
+              <PhoneCall size={20} />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Çalma Grubu Raporu</h2>
+              <p className="text-xs text-slate-500">
+                Çalma grupları bazında gelen, cevaplanan, kaçan çağrı ve üye dağılım analitiği.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Çalma Grubu Raporu</h2>
-            <p className="text-xs text-slate-500">
-              Çalma grupları bazında gelen, cevaplanan, kaçan çağrı ve üye dağılım analitiği.
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300">
+              {startDate} — {endDate}
+            </span>
+            <button
+              type="button"
+              onClick={fetchReport}
+              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> Yenile
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={!report}
+              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 font-bold cursor-pointer disabled:opacity-50"
+            >
+              <Download size={12} /> Excel
+            </button>
+            <button
+              type="button"
+              onClick={openFilterModal}
+              className={`flex items-center gap-1.5 text-[11px] px-3.5 py-1.5 rounded-xl border font-bold cursor-pointer transition-all duration-200 ${
+                hasActiveFilter
+                  ? `${bg} ${hover} text-white ${border} shadow-sm`
+                  : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
+              }`}
+            >
+              <Filter size={12} />
+              <span>Filtrele</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold"
-          />
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold"
-          />
-          <select
-            value={selectedGroup}
-            onChange={(e) => setSelectedGroup(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold"
-          >
-            <option value="">Tüm Çalma Grupları</option>
-            {ringGroups.map((rg) => (
-              <option key={rg.id || rg.extension} value={String(rg.extension)}>
-                {rg.extension} — {rg.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={fetchReport}
-            className={`px-3.5 py-1.5 rounded-xl ${bg} ${hover} text-white text-xs font-bold flex items-center gap-1.5`}
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Yenile
-          </button>
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5"
-          >
-            <Download size={13} /> Excel
-          </button>
-        </div>
+        {hasActiveFilter && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[11px]">
+            <span className={`uppercase tracking-wider text-[10px] font-extrabold mr-1 ${text}`}>
+              Aktif Filtreler:
+            </span>
+            {selectedGroup && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Çalma Grubu: {ringGroups.find((g) => String(g.extension) === String(selectedGroup))?.name || selectedGroup}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="ml-auto text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+            >
+              Filtreleri Temizle
+            </button>
+          </div>
+        )}
       </div>
 
       {/* KPI Summary Cards */}
@@ -361,6 +429,119 @@ export default function RingGroupReportPanel() {
           )}
         </div>
       </div>
+
+      {/* Detaylı Filtreleme Popup Modal */}
+      {isFilterOpen && (
+        <div
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => setIsFilterOpen(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto flex flex-col gap-5 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Filter size={16} className={text} />
+                <span>Detaylı Filtreleme</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen(false)}
+                className="p-1.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-xl transition cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+                  Hızlı Tarih Aralığı
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "today", label: "Bugün" },
+                    { id: "yesterday", label: "Dün" },
+                    { id: "7d", label: "Son 7 Gün" },
+                    { id: "30d", label: "Son 30 Gün" },
+                    { id: "month", label: "Bu Ay" }
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => applyDraftPreset(p.id)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Başlangıç Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={draftStart}
+                    onChange={(e) => setDraftStart(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Bitiş Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={draftEnd}
+                    onChange={(e) => setDraftEnd(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  Çalma Grubu
+                </label>
+                <select
+                  value={draftGroup}
+                  onChange={(e) => setDraftGroup(e.target.value)}
+                  className={`w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                >
+                  <option value="">Tüm Çalma Grupları</option>
+                  {ringGroups.map((rg) => (
+                    <option key={rg.id || rg.extension} value={String(rg.extension)}>
+                      {rg.extension} — {rg.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Filtreleri Temizle
+              </button>
+              <button
+                type="button"
+                onClick={applyFilters}
+                className={`px-5 py-2 rounded-xl ${bg} ${hover} text-white text-xs font-extrabold shadow-sm cursor-pointer`}
+              >
+                Filtreleri Uygula
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

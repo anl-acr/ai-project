@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   PhoneMissed,
   PhoneForwarded,
@@ -7,11 +7,14 @@ import {
   Clock,
   Download,
   RefreshCw,
-  Search
+  Search,
+  Filter,
+  X
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import TablePagination from "../ui/TablePagination";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -28,35 +31,88 @@ export default function DirectMissedReportPanel() {
   const API_BASE = getApiBaseUrl();
 
   const toIso = (d) => d.toISOString().slice(0, 10);
-  const today = new Date();
-  const weekAgo = new Date(today.getTime() - 7 * 86400000);
+  const defaultEnd = useMemo(() => toIso(new Date()), []);
+  const defaultStart = useMemo(() => toIso(new Date(Date.now() - 7 * 86400000)), []);
 
-  const [startDate, setStartDate] = useState(toIso(weekAgo));
-  const [endDate, setEndDate] = useState(toIso(today));
+  const [startDate, setStartDate] = useState(defaultStart);
+  const [endDate, setEndDate] = useState(defaultEnd);
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "pending" | "returned"
   const [targetExt, setTargetExt] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+
+  const [draftStart, setDraftStart] = useState(defaultStart);
+  const [draftEnd, setDraftEnd] = useState(defaultEnd);
+  const [draftStatus, setDraftStatus] = useState("all");
+  const [draftTarget, setDraftTarget] = useState("");
+  const [draftSearch, setDraftSearch] = useState("");
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const applyPreset = (preset) => {
+  const openFilterModal = () => {
+    setDraftStart(startDate);
+    setDraftEnd(endDate);
+    setDraftStatus(statusFilter);
+    setDraftTarget(targetExt);
+    setDraftSearch(searchQuery);
+    setIsFilterOpen(true);
+  };
+
+  const applyDraftPreset = (preset) => {
     const now = new Date();
     const end = toIso(now);
     if (preset === "today") {
-      setStartDate(end);
-      setEndDate(end);
+      setDraftStart(end);
+      setDraftEnd(end);
     } else if (preset === "yesterday") {
       const y = new Date(now.getTime() - 86400000);
-      setStartDate(toIso(y));
-      setEndDate(toIso(y));
+      setDraftStart(toIso(y));
+      setDraftEnd(toIso(y));
     } else if (preset === "7d") {
-      setStartDate(toIso(new Date(now.getTime() - 7 * 86400000)));
-      setEndDate(end);
+      setDraftStart(toIso(new Date(now.getTime() - 7 * 86400000)));
+      setDraftEnd(end);
     } else if (preset === "30d") {
-      setStartDate(toIso(new Date(now.getTime() - 30 * 86400000)));
-      setEndDate(end);
+      setDraftStart(toIso(new Date(now.getTime() - 30 * 86400000)));
+      setDraftEnd(end);
     }
   };
+
+  const applyFilters = () => {
+    setStartDate(draftStart);
+    setEndDate(draftEnd);
+    setStatusFilter(draftStatus);
+    setTargetExt(draftTarget);
+    setSearchQuery(draftSearch);
+    setPage(1);
+    setIsFilterOpen(false);
+  };
+
+  const resetFilters = () => {
+    setDraftStart(defaultStart);
+    setDraftEnd(defaultEnd);
+    setDraftStatus("all");
+    setDraftTarget("");
+    setDraftSearch("");
+    setStartDate(defaultStart);
+    setEndDate(defaultEnd);
+    setStatusFilter("all");
+    setTargetExt("");
+    setSearchQuery("");
+    setPage(1);
+    setIsFilterOpen(false);
+  };
+
+  const hasActiveFilter = Boolean(
+    startDate !== defaultStart ||
+      endDate !== defaultEnd ||
+      statusFilter !== "all" ||
+      targetExt ||
+      searchQuery.trim()
+  );
 
   const fetchReport = useCallback(async () => {
     setLoading(true);
@@ -118,108 +174,92 @@ export default function DirectMissedReportPanel() {
   };
   const byTarget = report?.by_target || [];
   const items = report?.items || [];
+  const safePage = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)));
+  const pagedItems = items.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <div className="w-full space-y-5">
-      {/* Header & Filters */}
-      <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm space-y-4`}>
+      {/* Header Bar with Standard Top-Right Filter Button */}
+      <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <PhoneMissed size={20} className={text} />
-              <span>Doğrudan Cevapsız Çağrı &amp; Geri Dönüş Takibi</span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Dahililere veya çalma gruplarına dış hattan gelip cevaplanamayan çağrılar ve 48 saat içindeki otomatik geri dönüş durumu.
-            </p>
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-2xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+              <PhoneMissed size={19} />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Doğrudan Cevapsız Çağrı &amp; Geri Dönüş Takibi
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Dahililere veya çalma gruplarına dış hattan gelip cevaplanamayan çağrılar ve 48 saat içindeki otomatik geri dönüş durumu.
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300">
+              {startDate} — {endDate}
+            </span>
             <button
               type="button"
               onClick={fetchReport}
-              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
               <span>Yenile</span>
             </button>
             <button
               type="button"
               onClick={handleExportExcel}
               disabled={!report}
-              className={`px-3.5 py-2 rounded-xl ${bg} ${hover} text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50`}
+              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 font-bold cursor-pointer disabled:opacity-50"
             >
-              <Download size={14} />
-              <span>Excel İndir</span>
+              <Download size={12} />
+              <span>Excel</span>
             </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-          {[
-            { id: "today", label: "Bugün" },
-            { id: "yesterday", label: "Dün" },
-            { id: "7d", label: "Son 7 Gün" },
-            { id: "30d", label: "Son 30 Gün" }
-          ].map((p) => (
             <button
-              key={p.id}
               type="button"
-              onClick={() => applyPreset(p.id)}
-              className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+              onClick={openFilterModal}
+              className={`flex items-center gap-1.5 text-[11px] px-3.5 py-1.5 rounded-xl border font-bold cursor-pointer transition-all duration-200 ${
+                hasActiveFilter
+                  ? `${bg} ${hover} text-white ${border} shadow-sm`
+                  : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
+              }`}
             >
-              {p.label}
+              <Filter size={12} />
+              <span>Filtrele</span>
             </button>
-          ))}
-
-          <div className="flex items-center gap-1.5 ml-auto flex-wrap">
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className={`px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-            />
-            <span className="text-xs text-slate-400">—</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className={`px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-            />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-            >
-              <option value="all">Tüm Cevapsızlar</option>
-              <option value="pending">Sadece Geri Dönülmemişler</option>
-              <option value="returned">Sadece Geri Dönülenler</option>
-            </select>
-            {byTarget.length > 0 && (
-              <select
-                value={targetExt}
-                onChange={(e) => setTargetExt(e.target.value)}
-                className={`px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-              >
-                <option value="">Tüm Hedefler</option>
-                {byTarget.map((t) => (
-                  <option key={t.target} value={t.target}>
-                    {t.label} ({t.pending} bekleyen)
-                  </option>
-                ))}
-              </select>
-            )}
-            <div className="relative">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Numara veya kişi ara..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={`pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring} w-44`}
-              />
-            </div>
           </div>
         </div>
+
+        {hasActiveFilter && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[11px]">
+            <span className={`uppercase tracking-wider text-[10px] font-extrabold mr-1 ${text}`}>
+              Aktif Filtreler:
+            </span>
+            {statusFilter !== "all" && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Durum: {statusFilter === "pending" ? "Geri Dönülmemişler" : "Geri Dönülenler"}
+              </span>
+            )}
+            {targetExt && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Hedef: {targetExt}
+              </span>
+            )}
+            {searchQuery.trim() && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Arama: &ldquo;{searchQuery.trim()}&rdquo;
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="ml-auto text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+            >
+              Filtreleri Temizle
+            </button>
+          </div>
+        )}
       </div>
 
       {/* KPI Strip */}
@@ -287,7 +327,10 @@ export default function DirectMissedReportPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setTargetExt("")}
+            onClick={() => {
+              setTargetExt("");
+              setPage(1);
+            }}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
               !targetExt
                 ? `${lightBg} ${text} ${border}`
@@ -300,7 +343,10 @@ export default function DirectMissedReportPanel() {
             <button
               key={t.target}
               type="button"
-              onClick={() => setTargetExt(targetExt === t.target ? "" : t.target)}
+              onClick={() => {
+                setTargetExt(targetExt === t.target ? "" : t.target);
+                setPage(1);
+              }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
                 targetExt === t.target
                   ? `${lightBg} ${text} ${border}`
@@ -323,82 +369,242 @@ export default function DirectMissedReportPanel() {
         {loading ? (
           <div className="p-12 text-center text-sm text-slate-400">Veriler yükleniyor...</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 dark:bg-slate-950/60 border-b border-slate-100 dark:border-slate-800 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                  <th className="px-4 py-3">Tarih / Saat</th>
-                  <th className="px-4 py-3">Arayan</th>
-                  <th className="px-4 py-3">Hedef (Dahili / Grup)</th>
-                  <th className="px-4 py-3">Çalma Süresi</th>
-                  <th className="px-4 py-3">Geri Dönüş Durumu</th>
-                  <th className="px-4 py-3">Geri Dönüş Detayı</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
-                {items.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
-                      Seçili kriterlere uygun doğrudan cevapsız çağrı bulunamadı.
-                    </td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/80 dark:bg-slate-950/60 border-b border-slate-100 dark:border-slate-800 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3">Tarih / Saat</th>
+                    <th className="px-4 py-3">Arayan</th>
+                    <th className="px-4 py-3">Hedef (Dahili / Grup)</th>
+                    <th className="px-4 py-3">Çalma Süresi</th>
+                    <th className="px-4 py-3">Geri Dönüş Durumu</th>
+                    <th className="px-4 py-3">Geri Dönüş Detayı</th>
                   </tr>
-                ) : (
-                  items.map((item, idx) => (
-                    <tr key={item.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="px-4 py-3 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {item.start_time}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="font-mono font-extrabold text-slate-900 dark:text-white">
-                          {item.caller_number}
-                        </div>
-                        {item.contact_name && (
-                          <div className="text-[11px] text-slate-500 font-semibold">{item.contact_name}</div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                        {item.target_label}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">
-                        {fmtDur(item.ring_duration_sec)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {item.callback_type === "outbound_callback" ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                            <CheckCircle size={12} /> Biz Geri Aradık
-                          </span>
-                        ) : item.callback_type === "inbound_reconnected" ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
-                            <CheckCircle size={12} /> Tekrar Ulaştı
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                            <AlertTriangle size={12} /> Geri Dönülmedi
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {item.callback_status === "returned" ? (
-                          <div>
-                            <div className="font-bold">
-                              {item.callback_by_name} ({item.callback_by_ext})
-                            </div>
-                            <div className="text-slate-400 font-mono">
-                              {item.callback_at} • +{fmtDur(item.callback_delay_sec)} sonra
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                  {pagedItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
+                        Seçili kriterlere uygun doğrudan cevapsız çağrı bulunamadı.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    pagedItems.map((item, idx) => (
+                      <tr key={item.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="px-4 py-3 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {item.start_time}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="font-mono font-extrabold text-slate-900 dark:text-white">
+                            {item.caller_number}
+                          </div>
+                          {item.contact_name && (
+                            <div className="text-[11px] text-slate-500 font-semibold">{item.contact_name}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          {item.target_label}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">
+                          {fmtDur(item.ring_duration_sec)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {item.callback_type === "outbound_callback" ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                              <CheckCircle size={12} /> Biz Geri Aradık
+                            </span>
+                          ) : item.callback_type === "inbound_reconnected" ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                              <CheckCircle size={12} /> Tekrar Ulaştı
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                              <AlertTriangle size={12} /> Geri Dönülmedi
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {item.callback_status === "returned" ? (
+                            <div>
+                              <div className="font-bold">
+                                {item.callback_by_name} ({item.callback_by_ext})
+                              </div>
+                              <div className="text-slate-400 font-mono">
+                                {item.callback_at} • +{fmtDur(item.callback_delay_sec)} sonra
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+              <TablePagination
+                currentPage={safePage}
+                totalItems={items.length}
+                pageSize={pageSize}
+                onPageChange={(p) => setPage(p)}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz);
+                  setPage(1);
+                }}
+                pageSizeOptions={[10, 25, 50, 100]}
+                itemLabel="cevapsız çağrı"
+              />
+            </div>
+          </>
         )}
       </div>
+
+      {/* Detaylı Filtreleme Popup Modal */}
+      {isFilterOpen && (
+        <div
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => setIsFilterOpen(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col gap-5 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Filter size={16} className={text} />
+                <span>Detaylı Filtreleme</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen(false)}
+                className="p-1.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-xl transition cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+                  Hızlı Tarih Aralığı
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "today", label: "Bugün" },
+                    { id: "yesterday", label: "Dün" },
+                    { id: "7d", label: "Son 7 Gün" },
+                    { id: "30d", label: "Son 30 Gün" }
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => applyDraftPreset(p.id)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Başlangıç Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={draftStart}
+                    onChange={(e) => setDraftStart(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Bitiş Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={draftEnd}
+                    onChange={(e) => setDraftEnd(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Geri Dönüş Durumu
+                  </label>
+                  <select
+                    value={draftStatus}
+                    onChange={(e) => setDraftStatus(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  >
+                    <option value="all">Tüm Cevapsızlar</option>
+                    <option value="pending">Sadece Geri Dönülmemişler</option>
+                    <option value="returned">Sadece Geri Dönülenler</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Hedef Dahili / Çalma Grubu
+                  </label>
+                  <select
+                    value={draftTarget}
+                    onChange={(e) => setDraftTarget(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  >
+                    <option value="">Tüm Hedefler</option>
+                    {byTarget.map((t) => (
+                      <option key={t.target} value={t.target}>
+                        {t.label} ({t.pending} bekleyen)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  Numara veya Kişi Ara
+                </label>
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Telefon numarası veya rehber adı..."
+                    value={draftSearch}
+                    onChange={(e) => setDraftSearch(e.target.value)}
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Filtreleri Temizle
+              </button>
+              <button
+                type="button"
+                onClick={applyFilters}
+                className={`px-5 py-2 rounded-xl ${bg} ${hover} text-white text-xs font-extrabold shadow-sm cursor-pointer`}
+              >
+                Filtreleri Uygula
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

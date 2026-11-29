@@ -164,6 +164,13 @@ def build_subscriber_summary_report(
         ext = str(u.get("extension") or "").strip()
         if not ext:
             continue
+        # Exclude non-callable system administrator accounts (e.g. "admin", "superadmin")
+        ext_low = ext.lower()
+        uname_low = str(u.get("username") or "").strip().lower()
+        if ext_low in ("admin", "superadmin", "root", "system") or uname_low == "admin" and not any(ch.isdigit() for ch in ext):
+            continue
+        if not any(ch.isdigit() for ch in ext):
+            continue
         name = str(u.get("name") or u.get("full_name") or f"Dahili {ext}").strip()
         dept = str(u.get("department") or u.get("location") or u.get("group") or "").strip()
         if dept:
