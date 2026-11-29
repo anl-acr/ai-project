@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { LogIn, LogOut, Coffee, ShieldAlert, UserCheck, Play, ChevronDown, ChevronUp, User, Clock, CheckCircle2, Tag, AlertTriangle, X, Send, Loader2, BellRing } from "lucide-react";
 import { webphoneManager } from "../../utils/webphoneManager";
 import { useTheme } from "../../utils/theme";
+import { tenantFetch } from "../../utils/apiHost";
 
 const DEFAULT_DISPOSITIONS = [
   "Satış Yapıldı",
@@ -25,6 +26,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [queues, setQueues] = useState([]);
+  const [queuesLoaded, setQueuesLoaded] = useState(false);
 
   const [showDropdown, setShowDropdown] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -87,9 +89,15 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
   const getAgentQueueConfig = (overrideQueues = null) => {
     const ext = String(currentUser?.extension || agentState?.extension || "").trim();
     const uid = String(currentUser?.id || agentState?.user_id || "").trim();
+    const matchedUserRecord = (Array.isArray(users) ? users : []).find(
+      (u) => (ext && String(u?.extension || "").trim() === ext) || (uid && String(u?.id || "").trim() === uid)
+    );
+    const resolvedUid = String(matchedUserRecord?.id || uid || "").trim();
+    const resolvedExt = String(matchedUserRecord?.extension || ext || "").trim();
     const sourceQueues = Array.isArray(overrideQueues) ? overrideQueues : queues;
     const safeQueues = Array.isArray(sourceQueues) ? sourceQueues : [];
     const myQueues = safeQueues.filter((q) => {
+      if (!q || q.is_active === false) return false;
       let members = q.queueMembers || q.members || [];
       if (typeof members === "string") {
         try {
@@ -101,16 +109,18 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       if (!Array.isArray(members)) return false;
       return members.some((m) => {
         if (m && typeof m === "object") {
+          if (m.is_ai) return false;
           const mExt = String(m.extension || "").trim();
           const mUid = String(m.user_id || "").trim();
           const mId = String(m.id || "").trim();
           return (
-            (ext && (mExt === ext || mUid === ext || mId === ext)) ||
+            (resolvedExt && (mExt === resolvedExt || mUid === resolvedExt || mId === resolvedExt)) ||
+            (resolvedUid && (mUid === resolvedUid || mExt === resolvedUid || mId === resolvedUid)) ||
             (uid && (mUid === uid || mExt === uid || mId === uid))
           );
         }
         const mStr = String(m || "").trim();
-        return (ext && mStr === ext) || (uid && mStr === uid);
+        return (resolvedExt && mStr === resolvedExt) || (resolvedUid && mStr === resolvedUid) || (uid && mStr === uid);
       });
     });
 
@@ -364,8 +374,8 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
     try {
       const ts = Date.now();
       const [resBreaks, resQueues] = await Promise.all([
-        fetch(`${API_BASE}/api/settings/breaks?_t=${ts}`, { cache: "no-store" }),
-        fetch(`${API_BASE}/api/settings/queues?_t=${ts}`, { cache: "no-store" })
+        tenantFetch(`${API_BASE}/api/settings/breaks?_t=${ts}`, { cache: "no-store" }),
+        tenantFetch(`${API_BASE}/api/settings/queues?_t=${ts}`, { cache: "no-store" })
       ]);
       if (resBreaks.ok) {
         const dataBreaks = await resBreaks.json();
@@ -375,6 +385,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
         const dataQueues = await resQueues.json();
         const qList = Array.isArray(dataQueues) ? dataQueues : (dataQueues?.queues || []);
         setQueues(qList);
+        setQueuesLoaded(true);
         return qList;
       }
     } catch (err) {
@@ -387,10 +398,10 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
     try {
       const ts = Date.now();
       const [resUsers, resRoles, resBreaks, resQueues] = await Promise.all([
-        fetch(`${API_BASE}/api/settings/users?_t=${ts}`, { cache: "no-store" }),
-        fetch(`${API_BASE}/api/settings/roles?_t=${ts}`, { cache: "no-store" }),
-        fetch(`${API_BASE}/api/settings/breaks?_t=${ts}`, { cache: "no-store" }),
-        fetch(`${API_BASE}/api/settings/queues?_t=${ts}`, { cache: "no-store" })
+        tenantFetch(`${API_BASE}/api/settings/users?_t=${ts}`, { cache: "no-store" }),
+        tenantFetch(`${API_BASE}/api/settings/roles?_t=${ts}`, { cache: "no-store" }),
+        tenantFetch(`${API_BASE}/api/settings/breaks?_t=${ts}`, { cache: "no-store" }),
+        tenantFetch(`${API_BASE}/api/settings/queues?_t=${ts}`, { cache: "no-store" })
       ]);
       if (resUsers.ok) {
         const dataUsers = await resUsers.json();
@@ -410,6 +421,8 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       }
     } catch (err) {
       console.error("Agent verileri yüklenemedi:", err);
+    } finally {
+      setQueuesLoaded(true);
     }
   };
 
@@ -934,9 +947,15 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
     );
   };
 
+  // Kullanıcı herhangi bir aktif çağrı kuyruğuna dahil değilse Oturum / Mola / Çıkış butonunu gösterme
+  const isMemberOfAnyQueue = getAgentQueueConfig().isQueueMember;
+  if (!queuesLoaded || !isMemberOfAnyQueue) {
+    return null;
+  }
+
   if (headerBar) {
     return (
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="shrink-0 pl-2 border-l border-slate-200/80 dark:border-slate-800 flex items-center gap-2">
         {/* Status Indicator Badge (Only shown when logged in) */}
         {agentState.is_logged_in && (
           <span className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-extrabold uppercase border ${statusDisplay.badgeClass}`}>
@@ -1167,6 +1186,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
   }
 
   return (
+    <div className={compact ? "mt-4 pt-3 border-t border-slate-100 dark:border-slate-800" : ""}>
     <div
       className={`${
         compact
@@ -1539,6 +1559,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
 
         </div>
       )}
+    </div>
     </div>
   );
 }

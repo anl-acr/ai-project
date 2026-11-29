@@ -1087,15 +1087,13 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         })}
       </div>
 
-      <div className="shrink-0 pl-2 border-l border-slate-200/80 dark:border-slate-800">
-        <AgentSessionCard
-          backendHost={backendHost}
-          currentUser={currentUser}
-          activeCallId={activeCallId}
-          headerBar={true}
-          isVisible={isVisible}
-        />
-      </div>
+      <AgentSessionCard
+        backendHost={backendHost}
+        currentUser={currentUser}
+        activeCallId={activeCallId}
+        headerBar={true}
+        isVisible={isVisible}
+      />
     </div>
   );
 
@@ -1175,16 +1173,14 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             })}
           </div>
 
-          {/* Agent Session & Break Status Card placed below Sohbet */}
-          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <AgentSessionCard
-              backendHost={backendHost}
-              currentUser={currentUser}
-              activeCallId={activeCallId}
-              compact={true}
-              isVisible={isVisible}
-            />
-          </div>
+          {/* Agent Session & Break Status Card placed below Sohbet (only shown if user is in a queue) */}
+          <AgentSessionCard
+            backendHost={backendHost}
+            currentUser={currentUser}
+            activeCallId={activeCallId}
+            compact={true}
+            isVisible={isVisible}
+          />
         </div>
       )}
 
