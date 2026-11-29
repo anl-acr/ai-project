@@ -177,6 +177,9 @@ class Contact(Base):
     phone_number = Column(String, nullable=False, index=True)
     email = Column(String, nullable=True, index=True)
     voiceprint = Column(Text, nullable=True)
+    is_vip = Column(Boolean, default=False)
+    vip_priority = Column(Integer, default=10)
+    vip_assigned_extension = Column(String, nullable=True)
 
 
 class CannedResponse(Base):

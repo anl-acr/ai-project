@@ -2806,36 +2806,64 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                 call_eval = evaluate_explicit_route_override(override_cfg.get("type"), override_cfg.get("target"))
             else:
                 call_eval = evaluate_call_flow_action(did)
-                # Sticky Agent Routing (Son Görüştüğü Temsilciye Otomatik Bağlama)
+                # VIP Contact Priority & Dedicated Agent Routing (Sistem Rehberi VIP)
+                vip_direct_routed = False
                 try:
-                    from backend.main import resolve_sticky_agent_for_caller, add_system_log
-                    sticky_match = await resolve_sticky_agent_for_caller(
-                        call_id=call_id,
-                        caller_num=caller_num,
-                        did=did,
-                        tenant_id=call_tenant_id,
-                        normal_eval=call_eval,
-                    )
-                    if sticky_match and sticky_match.get("extension"):
-                        st_ext = str(sticky_match["extension"]).strip()
-                        st_name = str(sticky_match.get("agent_name") or f"Dahili {st_ext}")
-                        st_mins = sticky_match.get("minutes_ago", 0)
-                        st_win = sticky_match.get("window_minutes", 60)
-                        print(f"[Sticky Agent Routing] Call {call_id}: {caller_num} -> {st_ext} ({st_name}) [Son görüşme: {st_mins} dk önce / Pencere: {st_win} dk]")
+                    from backend.main import resolve_vip_contact_by_phone, add_system_log
+                    vip_contact = await resolve_vip_contact_by_phone(caller_num, tenant_id=call_tenant_id)
+                    if vip_contact and vip_contact.get("is_vip"):
+                        v_name = str(vip_contact.get("name") or caller_num).strip()
+                        v_ext = str(vip_contact.get("vip_assigned_extension") or "").strip()
+                        v_prio = int(vip_contact.get("vip_priority") or 10)
+                        print(f"[VIP Priority Routing] Call {call_id}: VIP caller '{v_name}' ({caller_num}) detected (prio={v_prio}, assigned_ext={v_ext or '-'})")
                         add_system_log(
-                            "STICKY_ROUTING",
+                            "VIP_CALL",
                             "INFO",
-                            f"Son Görüştüğü Temsilciye Bağlandı: {caller_num} -> {st_name} ({st_ext}) [{st_mins} dk önce]",
+                            f"VIP Müşteri Araması: {v_name} ({caller_num}) — Kuyruk Önceliği: {v_prio}" + (f" -> Özel Temsilci: {v_ext}" if v_ext else ""),
                         )
-                        call_eval = {
-                            "action": "transfer",
-                            "target": st_ext,
-                            "is_queue": False,
-                            "is_external": False,
-                            "sticky_matched": True,
-                        }
-                except Exception as sticky_err:
-                    print(f"[Sticky Agent Routing Eval Warning] Call {call_id}: {sticky_err}")
+                        if v_ext and v_ext.isdigit():
+                            call_eval = {
+                                "action": "transfer",
+                                "target": v_ext,
+                                "is_queue": False,
+                                "is_external": False,
+                                "vip_matched": True,
+                            }
+                            vip_direct_routed = True
+                except Exception as vip_err:
+                    print(f"[VIP Contact Eval Warning] Call {call_id}: {vip_err}")
+
+                # Sticky Agent Routing (Son Görüştüğü Temsilciye Otomatik Bağlama)
+                if not vip_direct_routed:
+                    try:
+                        from backend.main import resolve_sticky_agent_for_caller, add_system_log
+                        sticky_match = await resolve_sticky_agent_for_caller(
+                            call_id=call_id,
+                            caller_num=caller_num,
+                            did=did,
+                            tenant_id=call_tenant_id,
+                            normal_eval=call_eval,
+                        )
+                        if sticky_match and sticky_match.get("extension"):
+                            st_ext = str(sticky_match["extension"]).strip()
+                            st_name = str(sticky_match.get("agent_name") or f"Dahili {st_ext}")
+                            st_mins = sticky_match.get("minutes_ago", 0)
+                            st_win = sticky_match.get("window_minutes", 60)
+                            print(f"[Sticky Agent Routing] Call {call_id}: {caller_num} -> {st_ext} ({st_name}) [Son görüşme: {st_mins} dk önce / Pencere: {st_win} dk]")
+                            add_system_log(
+                                "STICKY_ROUTING",
+                                "INFO",
+                                f"Son Görüştüğü Temsilciye Bağlandı: {caller_num} -> {st_name} ({st_ext}) [{st_mins} dk önce]",
+                            )
+                            call_eval = {
+                                "action": "transfer",
+                                "target": st_ext,
+                                "is_queue": False,
+                                "is_external": False,
+                                "sticky_matched": True,
+                            }
+                    except Exception as sticky_err:
+                        print(f"[Sticky Agent Routing Eval Warning] Call {call_id}: {sticky_err}")
         except Exception as eval_err:
             print(f"[AudioSocket CallFlow Eval Error] Call {call_id} (DID={did}): {eval_err}")
             traceback.print_exc()

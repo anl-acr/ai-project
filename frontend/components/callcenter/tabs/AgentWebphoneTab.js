@@ -35,7 +35,8 @@ import {
   ShieldCheck,
   ShieldAlert,
   Volume2,
-  Loader2
+  Loader2,
+  Crown
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
@@ -1944,6 +1945,12 @@ export default function AgentWebphoneTab({
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${lightBg} ${text} ${borderLight}`}
                           >
                             Kuyruk: {queueName}
+                          </span>
+                        )}
+                        {(matchedContact?.is_vip || String(remoteDisplayName || "").toUpperCase().includes("[VIP]")) && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/50 shadow-sm">
+                            <Crown size={11} />
+                            <span>VIP Müşteri</span>
                           </span>
                         )}
                         {callStatus === "Ringing" &&

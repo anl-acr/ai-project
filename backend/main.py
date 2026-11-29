@@ -814,6 +814,11 @@ class CallMonitoringPrefixSchema(BaseModel):
 class EmergencyNumbersSchema(BaseModel):
     numbers: List[str] = ["112", "110", "155", "156", "177", "185", "186", "187"]
     preferred_trunk: str = ""
+    alert_enabled: Optional[bool] = False
+    alert_user_ids: Optional[List[str]] = []
+    alert_channels: Optional[List[str]] = ["screen", "email", "whatsapp"]
+    alert_extra_emails: Optional[str] = ""
+    alert_extra_whatsapp: Optional[str] = ""
 
 class PBXFeatureCodesSchema(BaseModel):
     voicemail_listen: str = "*97"
@@ -2632,6 +2637,9 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("hotdesk_config", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';"),
                     ("call_waiting", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;"),
                     ("missed_call_notify", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';"),
+                    ("contacts_is_vip", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_vip BOOLEAN DEFAULT FALSE;"),
+                    ("contacts_vip_priority", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_priority INTEGER DEFAULT 10;"),
+                    ("contacts_vip_assigned_ext", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_assigned_extension VARCHAR;"),
                 ):
                     if existing_cols and col_name in existing_cols:
                         continue
@@ -6903,7 +6911,12 @@ same => n,Set(Q_MAX_WAIT=${{CUT(Q_PRE_RES,|,5)}})
 same => n,GotoIf($["${{Q_MODE}}" = "FALLBACK"]?q_exec_fallback)
 same => n(q_do_queue),Set(Q_DISP_NAME=${{CURL(http://{backend_host}/api/queues/resolve_display_name?queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&call_id=${{CALL_UUID}}&caller=${{URIENCODE(${{CALLERID(num)}})}})}})
 same => n,Set(ORIG_CID_LABEL=${{IF($["${{ORIG_CID_LABEL}}" != ""]?${{ORIG_CID_LABEL}}:${{IF($["${{CALLERID(name)}}" != "" & "${{CALLERID(name)}}" != "${{CALLERID(num)}}"]?${{CALLERID(name)}}:${{CALLERID(num)}})}})}})
-same => n,Set(CALLERID(name)=${{IF($["${{Q_DISP_NAME}}" != ""]?[${{Q_DISP_NAME}}] ${{ORIG_CID_LABEL}}:${{ORIG_CID_LABEL}})}})
+same => n,Set(VIP_Q_RES=${{CURL(http://{backend_host}/api/contacts/resolve_vip?caller=${{URIENCODE(${{CALLERID(num)}})}})}})
+same => n,GotoIf($["${{CUT(VIP_Q_RES,:,1)}}" != "VIP"]?q_after_vip)
+same => n,Set(QUEUE_PRIO=${{CUT(VIP_Q_RES,:,2)}})
+same => n,Set(VIP_Q_NAME=${{CUT(VIP_Q_RES,:,3)}})
+same => n,Set(ORIG_CID_LABEL=[VIP] ${{IF($["${{VIP_Q_NAME}}" != ""]?${{VIP_Q_NAME}}:${{ORIG_CID_LABEL}})}})
+same => n(q_after_vip),Set(CALLERID(name)=${{IF($["${{Q_DISP_NAME}}" != ""]?[${{Q_DISP_NAME}}] ${{ORIG_CID_LABEL}}:${{ORIG_CID_LABEL}})}})
 same => n,GotoIf($["${{Q_MAX_WAIT}}" != ""]?q_with_timeout:q_no_timeout)
 same => n(q_with_timeout),Queue(${{CUR_Q_EXT}},tTc,,,${{Q_MAX_WAIT}})
 same => n,Goto(q_after_queue)
@@ -8453,6 +8466,291 @@ async def check_emergency_endpoint(callee: str = ""):
     if is_configured_emergency_number(callee, settings_db):
         return "EMERGENCY"
     return "NORMAL"
+
+
+_active_emergency_alerts: List[dict] = []
+_emergency_alert_dedup: Dict[str, float] = {}
+
+
+async def trigger_emergency_call_alert(
+    call_id: str,
+    emergency_number: str,
+    caller_ext: str,
+    channel: str = "",
+    tenant_id: str = "tenant-default",
+    is_test: bool = False,
+) -> dict:
+    """
+    Dispatches instant Emergency Call Alerts (Live Screen Banner, Email, WhatsApp)
+    to all configured recipient users whenever an emergency number (e.g. 112) is dialed.
+    """
+    import time as _t_mod
+    from backend.services.pbx_enterprise_features import normalize_emergency_config
+
+    try:
+        pbx_cfg = settings_db.get("pbx", {}) if isinstance(settings_db.get("pbx"), dict) else {}
+        num_plan = pbx_cfg.get("numbering_plan", {}) if isinstance(pbx_cfg.get("numbering_plan"), dict) else {}
+        em_cfg = normalize_emergency_config(num_plan.get("emergency_numbers"))
+
+        if not is_test and not em_cfg.get("alert_enabled"):
+            add_system_log(
+                "EMERGENCY_CALL",
+                "WARNING",
+                f"Acil durum araması başlatıldı: Dahili {caller_ext} -> {emergency_number} (Anlık alarm bildirimi pasif)",
+            )
+            return {"status": "skipped", "reason": "alert_disabled"}
+
+        now_ts = _t_mod.time()
+        if not is_test:
+            for k_old in [k for k, v in _emergency_alert_dedup.items() if now_ts - v > 120]:
+                _emergency_alert_dedup.pop(k_old, None)
+            dedup_k = f"{call_id}:{caller_ext}:{emergency_number}"
+            if dedup_k in _emergency_alert_dedup:
+                return {"status": "duplicate"}
+            _emergency_alert_dedup[dedup_k] = now_ts
+
+        # Gather all users for caller lookup + recipient lookup
+        all_users: List[dict] = []
+        seen_u = set()
+        try:
+            async with AsyncSessionLocal() as session:
+                res_u = await session.execute(select(SystemUser))
+                for db_u in res_u.scalars().all():
+                    ud = {c.name: getattr(db_u, c.name) for c in db_u.__table__.columns}
+                    k_u = str(ud.get("id") or ud.get("extension") or "")
+                    if k_u and k_u not in seen_u:
+                        seen_u.add(k_u)
+                        all_users.append(ud)
+        except Exception:
+            pass
+        for su in settings_db.get("users", []):
+            if not isinstance(su, dict):
+                continue
+            k_u = str(su.get("id") or su.get("extension") or "")
+            existing = next((x for x in all_users if str(x.get("id")) == str(su.get("id")) or (su.get("extension") and str(x.get("extension")) == str(su.get("extension")))), None)
+            if existing:
+                for mk in ("email", "gsm_number", "follow_me", "full_name", "location_id", "department_id"):
+                    if su.get(mk) and not existing.get(mk):
+                        existing[mk] = su.get(mk)
+            elif k_u:
+                all_users.append(dict(su))
+
+        # Resolve caller identity, location, and department
+        c_ext = str(caller_ext or "").strip()
+        caller_u = next((u for u in all_users if str(u.get("extension") or "").strip() == c_ext), None)
+        caller_name = str((caller_u or {}).get("full_name") or (f"Dahili {c_ext}" if c_ext else "Bilinmeyen Abone")).strip()
+        loc_id = str((caller_u or {}).get("location_id") or "").strip()
+        dept_id = str((caller_u or {}).get("department_id") or "").strip()
+
+        loc_name = ""
+        if loc_id:
+            for loc in settings_db.get("locations", []) or []:
+                if isinstance(loc, dict) and str(loc.get("id") or "") == loc_id:
+                    l_title = str(loc.get("name") or "").strip()
+                    l_addr = str(loc.get("address") or "").strip()
+                    loc_name = f"{l_title} ({l_addr})" if l_addr else l_title
+                    break
+        dept_name = ""
+        if dept_id:
+            for dep in settings_db.get("departments", []) or []:
+                if isinstance(dep, dict) and str(dep.get("id") or "") == dept_id:
+                    dept_name = str(dep.get("name") or "").strip()
+                    break
+
+        tr_now = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+        time_str = tr_now.strftime("%d.%m.%Y %H:%M:%S")
+
+        # Match selected recipient users
+        sel_tokens = {str(x).strip() for x in (em_cfg.get("alert_user_ids") or []) if str(x).strip()}
+        recipients: List[dict] = []
+        for u in all_users:
+            uid_s = str(u.get("id") if u.get("id") is not None else "").strip()
+            ext_s = str(u.get("extension") or "").strip()
+            if (uid_s and uid_s in sel_tokens) or (ext_s and ext_s in sel_tokens):
+                recipients.append(u)
+
+        channels = em_cfg.get("alert_channels") or ["screen", "email", "whatsapp"]
+        alert_id = f"emg-{int(now_ts * 1000)}-{uuid.uuid4().hex[:6]}"
+
+        # 1. Live Screen Alert Banner
+        if "screen" in channels:
+            # Prune old alerts (> 15 min)
+            _active_emergency_alerts[:] = [a for a in _active_emergency_alerts if now_ts - float(a.get("created_ts") or 0) < 900]
+            target_uids = [str(u.get("id")) for u in recipients if u.get("id") is not None]
+            target_exts = [str(u.get("extension")) for u in recipients if u.get("extension")]
+            _active_emergency_alerts.insert(
+                0,
+                {
+                    "id": alert_id,
+                    "call_id": str(call_id or ""),
+                    "emergency_number": str(emergency_number or "112"),
+                    "caller_ext": c_ext,
+                    "caller_name": caller_name,
+                    "location_name": loc_name or "Belirtilmemiş",
+                    "department_name": dept_name or "Belirtilmemiş",
+                    "time_str": time_str,
+                    "created_ts": now_ts,
+                    "target_user_ids": list(set(target_uids + list(sel_tokens))),
+                    "target_extensions": list(set(target_exts)),
+                    "acked_by": [],
+                    "is_test": bool(is_test),
+                },
+            )
+
+        # 2. Email Notifications
+        sent_email_count = 0
+        if "email" in channels:
+            email_targets = []
+            seen_em = set()
+            for u in recipients:
+                em = str(u.get("email") or "").strip()
+                if em and "@" in em and not em.lower().endswith("@localhost") and em.lower() not in seen_em:
+                    seen_em.add(em.lower())
+                    email_targets.append(em)
+            for extra_em in re.split(r"[,;\s]+", str(em_cfg.get("alert_extra_emails") or "")):
+                extra_em = extra_em.strip()
+                if extra_em and "@" in extra_em and extra_em.lower() not in seen_em:
+                    seen_em.add(extra_em.lower())
+                    email_targets.append(extra_em)
+            if email_targets:
+                try:
+                    from backend.services.email_service import send_email_message
+                    test_tag = "[TEST] " if is_test else ""
+                    subj = f"🚨 {test_tag}ACİL ARAMA ALARMI: Dahili {c_ext} ({caller_name}) -> {emergency_number}"
+                    body = (
+                        f"ACİL DURUM ARAMASI TESPİT EDİLDİ!\n\n"
+                        f"• Aranan Acil Numara: {emergency_number}\n"
+                        f"• Arayan Abone: {caller_name} (Dahili: {c_ext or '-'})\n"
+                        f"• Lokasyon / Bina: {loc_name or 'Belirtilmemiş'}\n"
+                        f"• Departman: {dept_name or 'Belirtilmemiş'}\n"
+                        f"• Tarih / Saat: {time_str}\n"
+                        f"{'• NOT: Bu bir test alarmıdır.\n' if is_test else ''}\n"
+                        f"Lütfen acil durum prosedürüne göre ilgili lokasyona yönlendirme yapınız.\n"
+                        f"— Nornia Kurumsal Santral Güvenlik Sistemi"
+                    )
+                    for to_addr in email_targets:
+                        res_e = await send_email_message(to_email=to_addr, subject=subj, body_text=body)
+                        if isinstance(res_e, dict) and res_e.get("status") == "success":
+                            sent_email_count += 1
+                except Exception as e_em:
+                    print(f"[Emergency Alert Email Warning]: {e_em}")
+
+        # 3. WhatsApp Notifications
+        sent_wa_count = 0
+        if "whatsapp" in channels:
+            wa_targets = []
+            seen_wa = set()
+            raw_wa_list = []
+            for u in recipients:
+                fm_u = u.get("follow_me") if isinstance(u.get("follow_me"), dict) else {}
+                raw_wa_list.append(str(u.get("gsm_number") or fm_u.get("mobile_number") or "").strip())
+            for extra_wa in re.split(r"[,;\n]+", str(em_cfg.get("alert_extra_whatsapp") or "")):
+                raw_wa_list.append(extra_wa.strip())
+            for raw_n in raw_wa_list:
+                d = re.sub(r"\D", "", raw_n)
+                if len(d) < 10:
+                    continue
+                if len(d) == 10 and d.startswith("5"):
+                    d = "90" + d
+                elif len(d) == 11 and d.startswith("05"):
+                    d = "90" + d[1:]
+                if d not in seen_wa:
+                    seen_wa.add(d)
+                    wa_targets.append(d)
+            if wa_targets:
+                try:
+                    from backend.services.whatsapp_service import send_whatsapp_message
+                    test_tag = "[TEST] " if is_test else ""
+                    wa_msg = (
+                        f"🚨 *{test_tag}ACİL ARAMA ALARMI ({emergency_number})*\n\n"
+                        f"*Arayan:* {caller_name} (Dahili {c_ext or '-'})\n"
+                        f"*Lokasyon:* {loc_name or 'Belirtilmemiş'}\n"
+                        f"*Departman:* {dept_name or 'Belirtilmemiş'}\n"
+                        f"*Saat:* {time_str}"
+                    )
+                    for wa_to in wa_targets:
+                        res_w = await send_whatsapp_message(to_phone=wa_to, text=wa_msg)
+                        if isinstance(res_w, dict) and res_w.get("status") == "success":
+                            sent_wa_count += 1
+                except Exception as e_wa:
+                    print(f"[Emergency Alert WhatsApp Warning]: {e_wa}")
+
+        add_system_log(
+            "EMERGENCY_CALL_ALERT",
+            "CRITICAL" if not is_test else "INFO",
+            f"{'[TEST] ' if is_test else ''}ACİL ARAMA ALARMI: {caller_name} ({c_ext}) -> {emergency_number} | Lokasyon: {loc_name or '-'} | {len(recipients)} kullanıcıya bildirildi (E-Posta:{sent_email_count}, WA:{sent_wa_count})",
+        )
+        return {
+            "status": "success",
+            "alert_id": alert_id,
+            "notified_users": len(recipients),
+            "emails_sent": sent_email_count,
+            "whatsapp_sent": sent_wa_count,
+        }
+    except Exception as e_emg:
+        print(f"[Trigger Emergency Call Alert Error]: {e_emg}")
+        return {"status": "error", "message": str(e_emg)}
+
+
+@app.get("/api/alerts/emergency/active")
+async def get_active_emergency_alerts(user_id: Optional[str] = None, extension: Optional[str] = None, user_info: dict = Depends(get_user_info)):
+    import time as _t_mod
+    now_ts = _t_mod.time()
+    _active_emergency_alerts[:] = [a for a in _active_emergency_alerts if now_ts - float(a.get("created_ts") or 0) < 900]
+    uid_s = str(user_id or user_info.get("user_id") or "").strip()
+    ext_s = str(extension or user_info.get("extension") or "").strip()
+    if not uid_s and not ext_s:
+        return {"alerts": []}
+
+    matched = []
+    for a in _active_emergency_alerts:
+        acked = set(a.get("acked_by") or [])
+        if (uid_s and uid_s in acked) or (ext_s and ext_s in acked):
+            continue
+        t_uids = set(a.get("target_user_ids") or [])
+        t_exts = set(a.get("target_extensions") or [])
+        if (uid_s and uid_s in t_uids) or (ext_s and (ext_s in t_exts or ext_s in t_uids)):
+            matched.append(
+                {
+                    "id": a["id"],
+                    "emergency_number": a["emergency_number"],
+                    "caller_ext": a["caller_ext"],
+                    "caller_name": a["caller_name"],
+                    "location_name": a["location_name"],
+                    "department_name": a["department_name"],
+                    "time_str": a["time_str"],
+                    "is_test": a.get("is_test", False),
+                }
+            )
+    return {"alerts": matched}
+
+
+@app.post("/api/alerts/emergency/{alert_id}/ack")
+async def ack_emergency_alert(alert_id: str, payload: dict = Body(default={}), user_info: dict = Depends(get_user_info)):
+    uid_s = str(payload.get("user_id") or user_info.get("user_id") or "").strip()
+    ext_s = str(payload.get("extension") or user_info.get("extension") or "").strip()
+    for a in _active_emergency_alerts:
+        if a.get("id") == alert_id:
+            if uid_s and uid_s not in a["acked_by"]:
+                a["acked_by"].append(uid_s)
+            if ext_s and ext_s not in a["acked_by"]:
+                a["acked_by"].append(ext_s)
+            return {"status": "success"}
+    return {"status": "not_found"}
+
+
+@app.post("/api/settings/emergency-alert/test")
+async def test_emergency_alert_endpoint(payload: dict = Body(default={}), user_info: dict = Depends(get_user_info)):
+    caller_ext = str(payload.get("caller_ext") or user_info.get("extension") or "1000").strip()
+    em_num = str(payload.get("emergency_number") or "112").strip()
+    res = await trigger_emergency_call_alert(
+        call_id=f"test-{uuid.uuid4().hex[:8]}",
+        emergency_number=em_num,
+        caller_ext=caller_ext,
+        tenant_id=user_info.get("tenant_id") or "tenant-default",
+        is_test=True,
+    )
+    return res
 
 
 _callflow_outbound_overrides = {}
@@ -28128,6 +28426,20 @@ async def register_call_endpoint(
                 print(f"[Call Register Tenant Error]: {e_tenant}")
 
             # --- LİSANS SÜRESİ KONTROLÜ (Dışarıdan gelen tüm çağrılar & acil dışı çağrılar engellenir, acil durum numaraları serbest bırakılır) ---
+            if is_emergency_did:
+                try:
+                    import asyncio
+                    asyncio.create_task(
+                        trigger_emergency_call_alert(
+                            call_id=call_id,
+                            emergency_number=str(did),
+                            caller_ext=str(caller),
+                            channel=str(channel or ""),
+                            tenant_id=call_tenant,
+                        )
+                    )
+                except Exception as e_emg_trig:
+                    print(f"[Emergency Alert Trigger Warning]: {e_emg_trig}")
             if not is_emergency_did:
                 try:
                     from backend.services.license_service import is_tenant_license_hard_expired
@@ -34983,12 +35295,80 @@ class ContactSchema(BaseModel):
     last_name: str
     phone_number: str
     email: Optional[str] = None
+    is_vip: Optional[bool] = False
+    vip_priority: Optional[int] = 10
+    vip_assigned_extension: Optional[str] = None
 
 def normalize_phone_py(num: str) -> str:
     if not num:
         return ""
     cleaned = re.sub(r'\D', '', str(num))
     return cleaned[-10:] if len(cleaned) >= 10 else cleaned
+
+async def _ensure_contacts_vip_cols(session):
+    for ddl in (
+        "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_vip BOOLEAN DEFAULT FALSE;",
+        "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_priority INTEGER DEFAULT 10;",
+        "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_assigned_extension VARCHAR;",
+    ):
+        try:
+            await session.execute(text(ddl))
+            await session.commit()
+        except Exception:
+            try:
+                await session.rollback()
+            except Exception:
+                pass
+
+
+async def resolve_vip_contact_by_phone(caller_num: str, tenant_id: str = "tenant-default") -> Optional[dict]:
+    """Resolves whether a caller phone number belongs to a VIP contact (matched by last 10 digits)."""
+    phone_norm = normalize_phone_py(caller_num)
+    if not phone_norm or len(phone_norm) < 7:
+        return None
+    try:
+        async with AsyncSessionLocal() as session:
+            try:
+                res = await session.execute(select(Contact).where(Contact.is_vip == True))
+                vip_rows = res.scalars().all()
+            except Exception:
+                await _ensure_contacts_vip_cols(session)
+                res = await session.execute(select(Contact).where(Contact.is_vip == True))
+                vip_rows = res.scalars().all()
+            for c in vip_rows:
+                if normalize_phone_py(c.phone_number) == phone_norm:
+                    full_nm = f"{c.first_name or ''} {'' if c.last_name == '-' else (c.last_name or '')}".strip()
+                    return {
+                        "id": c.id,
+                        "name": full_nm or c.phone_number,
+                        "phone_number": c.phone_number,
+                        "is_vip": True,
+                        "vip_priority": max(1, min(100, int(getattr(c, "vip_priority", 10) or 10))),
+                        "vip_assigned_extension": str(getattr(c, "vip_assigned_extension", "") or "").strip(),
+                    }
+    except Exception:
+        pass
+    for c in settings_db.get("contacts", []) or []:
+        if isinstance(c, dict) and bool(c.get("is_vip")) and normalize_phone_py(c.get("phone_number", "")) == phone_norm:
+            full_nm = f"{c.get('first_name') or ''} {'' if c.get('last_name') == '-' else (c.get('last_name') or '')}".strip()
+            return {
+                "id": c.get("id"),
+                "name": full_nm or c.get("phone_number"),
+                "phone_number": c.get("phone_number"),
+                "is_vip": True,
+                "vip_priority": max(1, min(100, int(c.get("vip_priority") or 10))),
+                "vip_assigned_extension": str(c.get("vip_assigned_extension") or "").strip(),
+            }
+    return None
+
+
+@app.get("/api/contacts/resolve_vip", response_class=PlainTextResponse)
+async def resolve_vip_contact_endpoint(caller: str = ""):
+    vip_obj = await resolve_vip_contact_by_phone(caller)
+    if vip_obj and vip_obj.get("is_vip"):
+        safe_name = re.sub(r"[:|\r\n]+", " ", str(vip_obj.get("name") or "")).strip()[:40]
+        return f"VIP:{int(vip_obj.get('vip_priority') or 10)}:{safe_name}"
+    return "NORMAL"
 
 @app.get("/api/contacts")
 async def list_contacts(q: Optional[str] = None, user_info: dict = Depends(get_user_info)):
@@ -35045,7 +35425,10 @@ async def list_contacts(q: Optional[str] = None, user_info: dict = Depends(get_u
                     "phone_number": c.phone_number,
                     "email": c.email,
                     "tenant_id": getattr(c, "tenant_id", "tenant-default"),
-                    "voiceprint": c.voiceprint
+                    "voiceprint": c.voiceprint,
+                    "is_vip": bool(getattr(c, "is_vip", False)),
+                    "vip_priority": int(getattr(c, "vip_priority", 10) or 10),
+                    "vip_assigned_extension": str(getattr(c, "vip_assigned_extension", "") or ""),
                 }
                 for c in contacts
             ]
@@ -35080,11 +35463,17 @@ async def create_contact(payload: ContactSchema):
                     c_name = f"{existing_c.first_name} {existing_c.last_name}".strip() or "Rehber Kaydı"
                     raise HTTPException(status_code=400, detail=f"Bu e-posta adresine ait '{c_name}' isimli bir kayıt zaten mevcut.")
 
+            vip_flag = bool(payload.is_vip)
+            vip_prio = max(1, min(100, int(payload.vip_priority or 10)))
+            vip_ext = str(payload.vip_assigned_extension or "").strip() or None
             db_contact = Contact(
                 first_name=payload.first_name.strip(),
                 last_name=payload.last_name.strip(),
                 phone_number=phone_clean,
-                email=payload.email.strip() if payload.email else None
+                email=payload.email.strip() if payload.email else None,
+                is_vip=vip_flag,
+                vip_priority=vip_prio,
+                vip_assigned_extension=vip_ext,
             )
             session.add(db_contact)
             await session.commit()
@@ -35095,7 +35484,10 @@ async def create_contact(payload: ContactSchema):
                 "first_name": db_contact.first_name,
                 "last_name": db_contact.last_name,
                 "phone_number": db_contact.phone_number,
-                "email": db_contact.email
+                "email": db_contact.email,
+                "is_vip": bool(db_contact.is_vip),
+                "vip_priority": int(db_contact.vip_priority or 10),
+                "vip_assigned_extension": str(db_contact.vip_assigned_extension or ""),
             }
 
             current_contacts = settings_db.setdefault("contacts", [])
@@ -35137,17 +35529,26 @@ async def update_contact(contact_id: int, payload: ContactSchema):
                             c_name = f"{existing_c.first_name} {existing_c.last_name}".strip() or "Rehber Kaydı"
                             raise HTTPException(status_code=400, detail=f"Bu e-posta adresine ait '{c_name}' isimli başka bir kayıt zaten mevcut.")
 
+                vip_flag = bool(payload.is_vip)
+                vip_prio = max(1, min(100, int(payload.vip_priority or 10)))
+                vip_ext = str(payload.vip_assigned_extension or "").strip() or None
                 db_contact.first_name = payload.first_name.strip()
                 db_contact.last_name = payload.last_name.strip()
                 db_contact.phone_number = phone_clean
                 db_contact.email = payload.email.strip() if payload.email else None
+                db_contact.is_vip = vip_flag
+                db_contact.vip_priority = vip_prio
+                db_contact.vip_assigned_extension = vip_ext
                 await session.commit()
                 updated = {
                     "id": db_contact.id,
                     "first_name": db_contact.first_name,
                     "last_name": db_contact.last_name,
                     "phone_number": db_contact.phone_number,
-                    "email": db_contact.email
+                    "email": db_contact.email,
+                    "is_vip": bool(db_contact.is_vip),
+                    "vip_priority": int(db_contact.vip_priority or 10),
+                    "vip_assigned_extension": str(db_contact.vip_assigned_extension or ""),
                 }
     except HTTPException:
         raise
@@ -35163,7 +35564,10 @@ async def update_contact(contact_id: int, payload: ContactSchema):
                 "first_name": payload.first_name,
                 "last_name": payload.last_name,
                 "phone_number": payload.phone_number,
-                "email": payload.email
+                "email": payload.email,
+                "is_vip": bool(payload.is_vip),
+                "vip_priority": max(1, min(100, int(payload.vip_priority or 10))),
+                "vip_assigned_extension": str(payload.vip_assigned_extension or "").strip(),
             }
             found = True
             if not updated:
@@ -35214,7 +35618,10 @@ async def lookup_contact(phone: Optional[str] = None, email: Optional[str] = Non
                             "first_name": contact.first_name,
                             "last_name": contact.last_name,
                             "phone_number": contact.phone_number,
-                            "email": contact.email
+                            "email": contact.email,
+                            "is_vip": bool(getattr(contact, "is_vip", False)),
+                            "vip_priority": int(getattr(contact, "vip_priority", 10) or 10),
+                            "vip_assigned_extension": str(getattr(contact, "vip_assigned_extension", "") or ""),
                         }
             if email:
                 stmt = select(Contact).where(Contact.email.ilike(email))

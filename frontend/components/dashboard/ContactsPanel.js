@@ -20,6 +20,7 @@ import {
   Smartphone,
   Copy,
   Check,
+  Crown,
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
@@ -474,6 +475,10 @@ export default function ContactsPanel({ backendHost }) {
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [isVip, setIsVip] = useState(false);
+  const [vipPriority, setVipPriority] = useState(10);
+  const [vipAssignedExt, setVipAssignedExt] = useState("");
+  const [vipOnlyFilter, setVipOnlyFilter] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
 
   // Phonebook Group Modal States
@@ -609,12 +614,18 @@ export default function ContactsPanel({ backendHost }) {
       setLastName(contact.last_name);
       setPhone(contact.phone_number);
       setEmail(contact.email || "");
+      setIsVip(Boolean(contact.is_vip));
+      setVipPriority(Number(contact.vip_priority) || 10);
+      setVipAssignedExt(String(contact.vip_assigned_extension || ""));
     } else {
       setEditingContact(null);
       setFirstName("");
       setLastName("");
       setPhone("");
       setEmail("");
+      setIsVip(false);
+      setVipPriority(10);
+      setVipAssignedExt("");
     }
     setErrorMsg("");
     setShowFormModal(true);
@@ -650,6 +661,9 @@ export default function ContactsPanel({ backendHost }) {
       last_name: lastName.trim(),
       phone_number: phoneClean,
       email: email.trim() || null,
+      is_vip: Boolean(isVip),
+      vip_priority: isVip ? Math.max(1, Math.min(100, Number(vipPriority) || 10)) : 10,
+      vip_assigned_extension: isVip ? String(vipAssignedExt || "").trim() : "",
     };
 
     setLoading(true);
@@ -949,10 +963,18 @@ export default function ContactsPanel({ backendHost }) {
 
   const [contactsPage, setContactsPage] = useState(1);
   const [contactsPageSize, setContactsPageSize] = useState(25);
-  const paginatedContacts = contacts.slice(
+  const vipContactsCount = (contacts || []).filter((c) => Boolean(c.is_vip)).length;
+  const displayedContacts = vipOnlyFilter
+    ? (contacts || []).filter((c) => Boolean(c.is_vip))
+    : contacts || [];
+  const paginatedContacts = displayedContacts.slice(
     (contactsPage - 1) * contactsPageSize,
     contactsPage * contactsPageSize
   );
+  const numericSubscribers = (users || []).filter((u) => {
+    const ext = String(u?.extension || "").trim();
+    return /^\d+$/.test(ext) && ext !== "9999" && u?.is_active !== false;
+  });
 
   const [pbPage, setPbPage] = useState(1);
   const [pbPageSize, setPbPageSize] = useState(25);
@@ -982,7 +1004,23 @@ export default function ContactsPanel({ backendHost }) {
 
           {/* Search Bar + Action Buttons depending on Active SubTab */}
           {activeSubTab === "contacts" ? (
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setVipOnlyFilter((prev) => !prev);
+                  setContactsPage(1);
+                }}
+                title="Sadece VIP Müşterileri Filtrele"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  vipOnlyFilter
+                    ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                    : "bg-amber-50/70 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/50 hover:bg-amber-100/80"
+                }`}
+              >
+                <Crown size={13} />
+                <span>VIP ({vipContactsCount})</span>
+              </button>
               <div className="relative">
                 <input
                   type="text"
@@ -1129,7 +1167,21 @@ export default function ContactsPanel({ backendHost }) {
                 paginatedContacts.map((contact) => (
                   <tr key={contact.id} className="hover:bg-slate-50/40 dark:hover:bg-slate-850/20 transition">
                     <td className="p-4 text-xs font-bold text-slate-850 dark:text-slate-200">
-                      {contact.first_name} {contact.last_name}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span>{contact.first_name} {contact.last_name}</span>
+                        {contact.is_vip && (
+                          <span
+                            title={`VIP Müşteri • Kuyruk Önceliği: ${contact.vip_priority || 10}${contact.vip_assigned_extension ? ` • Özel Temsilci: ${contact.vip_assigned_extension}` : ""}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-300/70 dark:border-amber-500/40"
+                          >
+                            <Crown size={10} />
+                            <span>VIP</span>
+                            {contact.vip_assigned_extension && (
+                              <span className="font-mono opacity-80">→ {contact.vip_assigned_extension}</span>
+                            )}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="p-4 text-xs font-mono text-slate-550 dark:text-slate-400">
                       {contact.phone_number}
@@ -1178,11 +1230,11 @@ export default function ContactsPanel({ backendHost }) {
             </tbody>
           </table>
 
-          {contacts.length > 0 && (
+          {displayedContacts.length > 0 && (
             <div className="mt-4">
               <TablePagination
                 currentPage={contactsPage}
-                totalItems={contacts.length}
+                totalItems={displayedContacts.length}
                 pageSize={contactsPageSize}
                 onPageChange={setContactsPage}
                 onPageSizeChange={(sz) => {
@@ -1481,6 +1533,74 @@ export default function ContactsPanel({ backendHost }) {
                     className="pl-9 pr-3 py-2 w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-primary font-mono"
                   />
                 </div>
+              </div>
+
+              {/* VIP Müşteri Önceliklendirme */}
+              <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${isVip ? "border-amber-400/80 bg-amber-50/50 dark:border-amber-500/50 dark:bg-amber-950/20" : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className={`p-1.5 rounded-lg ${isVip ? "bg-amber-500 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                      <Crown size={14} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-white">VIP Müşteri</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Kuyrukta en öne alır, ekranda [VIP] rozeti gösterir.
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsVip((prev) => !prev)}
+                    className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      isVip ? "bg-amber-500" : "bg-slate-300 dark:bg-slate-700"
+                    }`}
+                    aria-pressed={isVip}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                        isVip ? "translate-x-5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {isVip && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-amber-200/60 dark:border-amber-800/40">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                        Kuyruk Önceliği
+                      </label>
+                      <select
+                        value={vipPriority}
+                        onChange={(e) => setVipPriority(Number(e.target.value))}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none"
+                      >
+                        <option value={5}>Yüksek (5)</option>
+                        <option value={10}>Çok Yüksek — VIP (10)</option>
+                        <option value={20}>Kritik VIP (20)</option>
+                        <option value={50}>Yönetim Kurulu / En Üst (50)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                        Özel Temsilci (Opsiyonel)
+                      </label>
+                      <select
+                        value={vipAssignedExt}
+                        onChange={(e) => setVipAssignedExt(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none"
+                      >
+                        <option value="">Yok (Kuyrukta En Öne Al)</option>
+                        {numericSubscribers.map((u) => (
+                          <option key={u.id || u.extension} value={String(u.extension)}>
+                            {u.extension} — {u.full_name || `Dahili ${u.extension}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-850">

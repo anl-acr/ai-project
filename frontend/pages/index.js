@@ -1124,6 +1124,7 @@ export default function Home() {
     include_internal: true,
     include_external: true
   });
+  const [liveEmergencyAlerts, setLiveEmergencyAlerts] = useState([]);
   const [fwdBusyType, setFwdBusyType] = useState("internal");
   const [fwdBusyTarget, setFwdBusyTarget] = useState("");
 
@@ -3931,6 +3932,33 @@ export default function Home() {
     return () => window.removeEventListener("keydown", handleEscMenus);
   }, [pinOverflowOpen, profileDropdownOpen]);
 
+  // Live Emergency Call Alert Polling (MUST run before early returns!)
+  useEffect(() => {
+    if (!isLoggedIn || !currentUser || !backendHost) {
+      setLiveEmergencyAlerts([]);
+      return;
+    }
+    let cancelled = false;
+    const pollEmergencyAlerts = async () => {
+      try {
+        const proto = typeof window !== "undefined" && window.location.protocol === "https:" ? "https:" : "http:";
+        const uid = encodeURIComponent(String(currentUser.id ?? ""));
+        const ext = encodeURIComponent(String(currentUser.extension ?? ""));
+        const res = await fetch(`${proto}//${backendHost}/api/alerts/emergency/active?user_id=${uid}&extension=${ext}`);
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setLiveEmergencyAlerts(Array.isArray(data?.alerts) ? data.alerts : []);
+        }
+      } catch (e) {}
+    };
+    pollEmergencyAlerts();
+    const timer = setInterval(pollEmergencyAlerts, 10000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isLoggedIn, currentUser?.id, currentUser?.extension, backendHost]);
+
   // Desktop Mode strict workspace guard & System Tray synchronization (MUST run before early returns!)
   useEffect(() => {
     if (!isLoggedIn || !isDesktopMode) return;
@@ -4220,6 +4248,21 @@ export default function Home() {
     });
   };
 
+  const handleAckEmergencyAlert = async (alertId) => {
+    setLiveEmergencyAlerts((prev) => prev.filter((a) => a.id !== alertId));
+    try {
+      const proto = typeof window !== "undefined" && window.location.protocol === "https:" ? "https:" : "http:";
+      await fetch(`${proto}//${backendHost}/api/alerts/emergency/${encodeURIComponent(alertId)}/ack`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: String(currentUser?.id ?? ""),
+          extension: String(currentUser?.extension ?? "")
+        })
+      });
+    } catch (e) {}
+  };
+
   const isCurrentViewPinnedAsLanding = Boolean(
     activeTab === "call-center"
       ? (isAgentOnlyUser || callPanelPrefs?.defaultLandingTab === "call-center") &&
@@ -4236,6 +4279,48 @@ export default function Home() {
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="alternate icon" href="/favicon.ico" sizes="32x32" />
       </Head>
+
+      {/* Live Emergency Call Alert Banner (112 / Acil Numara Anlık Alarmı) */}
+      {liveEmergencyAlerts.length > 0 && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[250] w-[94vw] max-w-2xl space-y-2 pointer-events-auto">
+          {liveEmergencyAlerts.map((al) => (
+            <div
+              key={al.id}
+              className="p-4 rounded-2xl bg-rose-600 text-white shadow-2xl border-2 border-rose-300/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in slide-in-from-top-3 duration-200"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="p-2 rounded-xl bg-white/20 shrink-0 animate-pulse">
+                  <AlertTriangle size={20} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-black uppercase tracking-wider">
+                      {al.is_test ? "[TEST] ACİL ARAMA ALARMI" : "ACİL ARAMA ALARMI"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white text-rose-700 text-[11px] font-mono font-black">
+                      {al.emergency_number}
+                    </span>
+                    <span className="text-[10px] text-rose-100 font-semibold">{al.time_str}</span>
+                  </div>
+                  <div className="text-sm font-extrabold mt-0.5">
+                    {al.caller_name} {al.caller_ext ? `(Dahili ${al.caller_ext})` : ""}
+                  </div>
+                  <div className="text-[11px] text-rose-100 mt-0.5">
+                    Lokasyon: <strong>{al.location_name}</strong> • Departman: <strong>{al.department_name}</strong>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleAckEmergencyAlert(al.id)}
+                className="px-3.5 py-2 rounded-xl bg-white text-rose-700 hover:bg-rose-50 text-xs font-black shrink-0 shadow cursor-pointer transition"
+              >
+                Okundu / Kapat
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Sidebar Navigation */}
       {!isDesktopMode && !isEditingCallFlow && !isWallboardOnlyUser && !(activeTab === "call-center" && (isAgentOnlyUser || isAgentFullScreenMode)) && (

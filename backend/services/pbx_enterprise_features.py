@@ -52,9 +52,30 @@ def normalize_emergency_config(raw: Any) -> Dict[str, Any]:
     elif raw_nums is None:
         nums = list(DEFAULT_EMERGENCY_NUMBERS)
     pref_trunk = str(raw.get("preferred_trunk") or "").strip()
+    raw_u_ids = raw.get("alert_user_ids")
+    alert_u_ids: List[str] = []
+    if isinstance(raw_u_ids, list):
+        for uid in raw_u_ids:
+            us = str(uid or "").strip()
+            if us and us not in alert_u_ids:
+                alert_u_ids.append(us)
+    raw_chs = raw.get("alert_channels")
+    alert_chs: List[str] = []
+    if isinstance(raw_chs, list):
+        for ch in raw_chs:
+            cl = str(ch or "").strip().lower()
+            if cl in ("screen", "email", "whatsapp") and cl not in alert_chs:
+                alert_chs.append(cl)
+    if not alert_chs:
+        alert_chs = ["screen", "email", "whatsapp"]
     return {
         "numbers": nums,
         "preferred_trunk": pref_trunk,
+        "alert_enabled": bool(raw.get("alert_enabled", False)),
+        "alert_user_ids": alert_u_ids,
+        "alert_channels": alert_chs,
+        "alert_extra_emails": str(raw.get("alert_extra_emails") or "").strip(),
+        "alert_extra_whatsapp": str(raw.get("alert_extra_whatsapp") or "").strip(),
     }
 
 

@@ -9,7 +9,13 @@ import {
   Plus,
   X,
   Siren,
-  Sliders
+  Sliders,
+  BellRing,
+  Mail,
+  Smartphone,
+  Monitor,
+  Search,
+  Users
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 
@@ -52,12 +58,21 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
     call_monitoring: { ...DEFAULT_MONITORING_PREFIXES },
     emergency_numbers: {
       numbers: [...DEFAULT_EMERGENCY_NUMBERS],
-      preferred_trunk: ""
+      preferred_trunk: "",
+      alert_enabled: false,
+      alert_user_ids: [],
+      alert_channels: ["screen", "email", "whatsapp"],
+      alert_extra_emails: "",
+      alert_extra_whatsapp: ""
     },
     pbx_features: { ...DEFAULT_FEATURE_CODES }
   });
 
   const [trunks, setTrunks] = useState([]);
+  const [usersList, setUsersList] = useState([]);
+  const [alertUserSearch, setAlertUserSearch] = useState("");
+  const [testingAlert, setTestingAlert] = useState(false);
+  const [testAlertMsg, setTestAlertMsg] = useState("");
   const [newEmergencyNum, setNewEmergencyNum] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -71,15 +86,24 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
       fetch(`${API_BASE}/api/settings/numbering-plan`).then((res) => (res.ok ? res.json() : {})),
       fetch(`${API_BASE}/api/settings/trunks`)
         .then((res) => (res.ok ? res.json() : []))
+        .catch(() => []),
+      fetch(`${API_BASE}/api/settings/users`)
+        .then((res) => (res.ok ? res.json() : []))
         .catch(() => [])
     ])
-      .then(([data, trunkData]) => {
+      .then(([data, trunkData, usersData]) => {
         const trunkList = Array.isArray(trunkData)
           ? trunkData
           : Array.isArray(trunkData?.trunks)
           ? trunkData.trunks
           : [];
         setTrunks(trunkList);
+        const rawUsers = Array.isArray(usersData)
+          ? usersData
+          : Array.isArray(usersData?.users)
+          ? usersData.users
+          : [];
+        setUsersList(rawUsers.filter((u) => u && u.is_active !== false));
 
         if (data && Object.keys(data).length > 0) {
           const rawEmgNums = Array.isArray(data.emergency_numbers?.numbers)
@@ -108,7 +132,16 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
             },
             emergency_numbers: {
               numbers: rawEmgNums.map((n) => String(n).trim()).filter(Boolean),
-              preferred_trunk: String(data.emergency_numbers?.preferred_trunk || "")
+              preferred_trunk: String(data.emergency_numbers?.preferred_trunk || ""),
+              alert_enabled: Boolean(data.emergency_numbers?.alert_enabled),
+              alert_user_ids: Array.isArray(data.emergency_numbers?.alert_user_ids)
+                ? data.emergency_numbers.alert_user_ids.map((x) => String(x))
+                : [],
+              alert_channels: Array.isArray(data.emergency_numbers?.alert_channels) && data.emergency_numbers.alert_channels.length > 0
+                ? data.emergency_numbers.alert_channels
+                : ["screen", "email", "whatsapp"],
+              alert_extra_emails: String(data.emergency_numbers?.alert_extra_emails || ""),
+              alert_extra_whatsapp: String(data.emergency_numbers?.alert_extra_whatsapp || "")
             },
             pbx_features: {
               voicemail_listen:
@@ -236,6 +269,49 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
         preferred_trunk: trunkVal
       }
     }));
+  };
+
+  const updateEmergencyAlertField = (patch) => {
+    setPlan((prev) => ({
+      ...prev,
+      emergency_numbers: {
+        ...(prev.emergency_numbers || { numbers: [...DEFAULT_EMERGENCY_NUMBERS], preferred_trunk: "" }),
+        ...patch
+      }
+    }));
+  };
+
+  const toggleEmergencyAlertUser = (uidStr) => {
+    const cur = Array.isArray(plan.emergency_numbers?.alert_user_ids) ? plan.emergency_numbers.alert_user_ids : [];
+    const next = cur.includes(uidStr) ? cur.filter((x) => x !== uidStr) : [...cur, uidStr];
+    updateEmergencyAlertField({ alert_user_ids: next });
+  };
+
+  const toggleEmergencyAlertChannel = (chId) => {
+    const cur = Array.isArray(plan.emergency_numbers?.alert_channels) ? plan.emergency_numbers.alert_channels : ["screen", "email", "whatsapp"];
+    const next = cur.includes(chId) ? (cur.length > 1 ? cur.filter((x) => x !== chId) : cur) : [...cur, chId];
+    updateEmergencyAlertField({ alert_channels: next });
+  };
+
+  const handleSendTestEmergencyAlert = async () => {
+    setTestingAlert(true);
+    setTestAlertMsg("");
+    try {
+      const res = await fetch(`${API_BASE}/api/settings/emergency-alert/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emergency_number: (plan.emergency_numbers?.numbers || ["112"])[0] || "112" })
+      });
+      if (res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setTestAlertMsg(`Test alarmı gönderildi (${d.notified_users || 0} kullanıcı, ${d.emails_sent || 0} E-Posta, ${d.whatsapp_sent || 0} WhatsApp).`);
+        setTimeout(() => setTestAlertMsg(""), 5000);
+      }
+    } catch (e) {
+      setTestAlertMsg("Test alarmı gönderilemedi.");
+    } finally {
+      setTestingAlert(false);
+    }
   };
 
   const validateOverlaps = () => {
@@ -571,6 +647,208 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
                 })}
               </select>
             </div>
+          </div>
+
+          {/* Acil Arama Anlık Alarmı (112 Emergency Alert) */}
+          <div className={`mt-5 pt-5 border-t border-slate-100 dark:border-slate-800 space-y-4`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className={`p-2 rounded-xl shrink-0 ${plan.emergency_numbers?.alert_enabled ? "bg-rose-500/15 text-rose-600 dark:text-rose-400" : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
+                  <BellRing size={17} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h5 className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      Acil Arama Anlık Alarmı (Güvenlik / İdari İşler Bildirimi)
+                    </h5>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${plan.emergency_numbers?.alert_enabled ? "bg-rose-500 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                      {plan.emergency_numbers?.alert_enabled ? "Aktif" : "Pasif"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    Herhangi bir dahili yukarıdaki acil numaralardan birini aradığında seçili kullanıcılara arayan kişi, dahili, lokasyon ve departman bilgisi anında iletilir.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => updateEmergencyAlertField({ alert_enabled: !plan.emergency_numbers?.alert_enabled })}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  plan.emergency_numbers?.alert_enabled ? bg : "bg-slate-300 dark:bg-slate-700"
+                }`}
+                aria-pressed={Boolean(plan.emergency_numbers?.alert_enabled)}
+                title="Acil Arama Anlık Alarmını Aç/Kapat"
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    plan.emergency_numbers?.alert_enabled ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {plan.emergency_numbers?.alert_enabled && (
+              <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 space-y-4 animate-in fade-in duration-200">
+                {/* Bildirim Kanalları */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-1">Alarm Kanalları:</span>
+                    {[
+                      { id: "screen", label: "Canlı Ekran Alarmı", Icon: Monitor },
+                      { id: "email", label: "E-Posta", Icon: Mail },
+                      { id: "whatsapp", label: "WhatsApp", Icon: Smartphone }
+                    ].map(({ id, label, Icon }) => {
+                      const activeCh = (plan.emergency_numbers?.alert_channels || ["screen", "email", "whatsapp"]).includes(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => toggleEmergencyAlertChannel(id)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            activeCh
+                              ? `${bg} text-white border-transparent shadow-sm`
+                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                          }`}
+                        >
+                          <Icon size={13} />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={testingAlert}
+                    onClick={handleSendTestEmergencyAlert}
+                    className="px-3 py-1.5 rounded-xl text-[11px] font-bold border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/50 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {testingAlert ? "Gönderiliyor..." : "Test Alarmı Gönder"}
+                  </button>
+                </div>
+
+                {testAlertMsg && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                    {testAlertMsg}
+                  </div>
+                )}
+
+                {/* Bildirim Gidecek Kullanıcılar */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                      <Users size={13} className={text} />
+                      <span>Bildirim Alacak Kullanıcılar ({(plan.emergency_numbers?.alert_user_ids || []).length} seçili)</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="relative">
+                        <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={alertUserSearch}
+                          onChange={(e) => setAlertUserSearch(e.target.value)}
+                          placeholder="Kullanıcı ara..."
+                          className="pl-7 pr-2.5 py-1 text-[11px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none w-44"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateEmergencyAlertField({ alert_user_ids: usersList.map((u) => String(u.id ?? u.extension)) })}
+                        className="text-[10px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                      >
+                        Tümünü Seç
+                      </button>
+                      <span className="text-slate-300">|</span>
+                      <button
+                        type="button"
+                        onClick={() => updateEmergencyAlertField({ alert_user_ids: [] })}
+                        className="text-[10px] font-bold text-rose-500 hover:underline cursor-pointer"
+                      >
+                        Temizle
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    {usersList
+                      .filter((u) => {
+                        if (!alertUserSearch.trim()) return true;
+                        const q = alertUserSearch.toLowerCase();
+                        return (
+                          String(u.full_name || "").toLowerCase().includes(q) ||
+                          String(u.extension || "").toLowerCase().includes(q) ||
+                          String(u.email || "").toLowerCase().includes(q)
+                        );
+                      })
+                      .map((u) => {
+                        const uidKey = String(u.id ?? u.extension);
+                        const checked = (plan.emergency_numbers?.alert_user_ids || []).includes(uidKey) ||
+                          (u.extension && (plan.emergency_numbers?.alert_user_ids || []).includes(String(u.extension)));
+                        return (
+                          <label
+                            key={uidKey}
+                            className={`flex items-center gap-2.5 p-2 rounded-xl border cursor-pointer transition-all text-xs ${
+                              checked
+                                ? `${border} ${lightBg}`
+                                : "border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(checked)}
+                              onChange={() => toggleEmergencyAlertUser(uidKey)}
+                              className="rounded border-slate-300 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-slate-800 dark:text-white truncate">
+                                {u.full_name || `Dahili ${u.extension}`}
+                              </div>
+                              <div className="text-[10px] text-slate-500 truncate flex items-center gap-1.5">
+                                {u.extension && <span className="font-mono font-semibold">#{u.extension}</span>}
+                                {u.email && !String(u.email).endsWith("@localhost") && <span>• {u.email}</span>}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    {usersList.length === 0 && (
+                      <div className="col-span-full text-center py-4 text-[11px] text-slate-400">
+                        Kullanıcı bulunamadı.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Harici Ek Alıcılar */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      Ek E-Posta Alıcıları (Opsiyonel, virgülle ayırın)
+                    </label>
+                    <input
+                      type="text"
+                      value={plan.emergency_numbers?.alert_extra_emails || ""}
+                      onChange={(e) => updateEmergencyAlertField({ alert_extra_emails: e.target.value })}
+                      placeholder="guvenlik@sirket.com, isg@sirket.com"
+                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                      Ek WhatsApp Numaraları (Opsiyonel, virgülle ayırın)
+                    </label>
+                    <input
+                      type="text"
+                      value={plan.emergency_numbers?.alert_extra_whatsapp || ""}
+                      onChange={(e) => updateEmergencyAlertField({ alert_extra_whatsapp: e.target.value })}
+                      placeholder="0532 000 00 00, 0533 000 00 00"
+                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
