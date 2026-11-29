@@ -219,133 +219,133 @@ export const LANDING_SCREEN_CATALOG = [
     group: "Çağrı Raporları & Analiz",
     label: "Çağrı Rapor Panosu",
     shortLabel: "Rapor Panosu",
-    perms: ["reports", "reports_pano", "reports_"]
+    perms: ["reports", "reports_pano"]
   },
   {
     id: "reports-cdr",
     group: "Çağrı Raporları & Analiz",
     label: "CDR Çağrı Kayıtları",
     shortLabel: "CDR",
-    perms: ["reports", "reports_cdr", "reports_"]
+    perms: ["reports", "reports_cdr"]
   },
   {
     id: "reports-audio",
     group: "Çağrı Raporları & Analiz",
     label: "Ses Kayıtları",
     shortLabel: "Ses Kaydı",
-    perms: ["reports", "reports_audio", "reports_"]
+    perms: ["reports", "reports_audio"]
   },
   {
     id: "reports-transcripts",
     group: "Çağrı Raporları & Analiz",
     label: "Çağrı Transkripti",
     shortLabel: "Transkript",
-    perms: ["reports", "reports_transcripts", "reports_"]
+    perms: ["reports", "reports_transcripts"]
   },
   {
     id: "reports-sentiment",
     group: "Çağrı Raporları & Analiz",
     label: "Duygu Analizi",
     shortLabel: "Duygu Analizi",
-    perms: ["reports", "reports_sentiment", "reports_"]
+    perms: ["reports", "reports_sentiment"]
   },
   {
     id: "reports-intent",
     group: "Çağrı Raporları & Analiz",
     label: "Niyet Raporu",
     shortLabel: "Niyet Raporu",
-    perms: ["reports", "reports_intent", "reports_"]
+    perms: ["reports", "reports_intent"]
   },
   {
     id: "reports-qa",
     group: "Çağrı Raporları & Analiz",
     label: "Kalite Değerlendirmeleri",
     shortLabel: "Kalite (QA)",
-    perms: ["reports", "reports_qa", "reports_"]
+    perms: ["reports", "reports_qa"]
   },
   {
     id: "reports-notes",
     group: "Çağrı Raporları & Analiz",
     label: "Temsilci Notları",
     shortLabel: "Temsilci Notları",
-    perms: ["reports", "reports_notes", "reports_"]
+    perms: ["reports", "reports_notes"]
   },
   {
     id: "reports-perf",
     group: "Çağrı Raporları & Analiz",
     label: "Temsilci Performans & KPI",
     shortLabel: "Temsilci Perf.",
-    perms: ["reports", "reports_perf", "reports_"]
+    perms: ["reports", "reports_perf"]
   },
   {
     id: "reports-queue",
     group: "Çağrı Raporları & Analiz",
     label: "Kuyruk / Bekleme Analitiği",
     shortLabel: "Kuyruk Analitik",
-    perms: ["reports", "reports_queue", "reports_"]
+    perms: ["reports", "reports_queue"]
   },
   {
     id: "reports-survey",
     group: "Çağrı Raporları & Analiz",
     label: "Anket Raporları",
     shortLabel: "Anketler",
-    perms: ["reports", "reports_survey", "reports_"]
+    perms: ["reports", "reports_survey"]
   },
   {
     id: "reports-sentiment-heat",
     group: "Çağrı Raporları & Analiz",
     label: "Duygu Durumu Isı Haritası",
     shortLabel: "Duygu Haritası",
-    perms: ["reports", "reports_sentiment_heat", "reports_"]
+    perms: ["reports", "reports_sentiment_heat"]
   },
   {
     id: "reports-wordcloud",
     group: "Çağrı Raporları & Analiz",
     label: "Kelime Bulutu & Trendler",
     shortLabel: "Kelime Bulutu",
-    perms: ["reports", "reports_wordcloud", "reports_"]
+    perms: ["reports", "reports_wordcloud"]
   },
   {
     id: "reports-fcr",
     group: "Çağrı Raporları & Analiz",
     label: "İlk Aramada Çözüm (FCR)",
     shortLabel: "FCR",
-    perms: ["reports", "reports_fcr", "reports_"]
+    perms: ["reports", "reports_fcr"]
   },
   {
     id: "reports-roi",
     group: "Çağrı Raporları & Analiz",
     label: "AI vs. İnsan ROI Paneli",
     shortLabel: "ROI Paneli",
-    perms: ["reports", "reports_roi", "reports_"]
+    perms: ["reports", "reports_roi"]
   },
   {
     id: "reports-missed",
     group: "Çağrı Raporları & Analiz",
     label: "Kaçan Çağrı Analizi",
     shortLabel: "Kaçan Çağrı",
-    perms: ["reports", "reports_missed", "reports_"]
+    perms: ["reports", "reports_missed"]
   },
   {
     id: "reports-agent-status-timeline",
     group: "Çağrı Raporları & Analiz",
     label: "Temsilci Kronolojisi",
     shortLabel: "Kronoloji",
-    perms: ["reports", "reports_agent_status_timeline", "reports_"]
+    perms: ["reports", "agent_timeline", "reports_agent_status_timeline"]
   },
   {
     id: "reports-traffic-load",
     group: "Çağrı Raporları & Analiz",
     label: "Yoğunluk Raporu",
     shortLabel: "Yoğunluk",
-    perms: ["reports", "reports_traffic_load", "reports_"]
+    perms: ["reports", "reports_traffic_load"]
   },
   {
     id: "reports-trunk",
     group: "Çağrı Raporları & Analiz",
     label: "Hat Kapasite Raporu",
     shortLabel: "Hat Kapasite",
-    perms: ["reports", "reports_trunk", "reports_"]
+    perms: ["reports", "reports_trunk"]
   },
   {
     id: "reports-did",
@@ -373,49 +373,49 @@ export const LANDING_SCREEN_CATALOG = [
     group: "Çağrı Raporları & Analiz",
     label: "IVR Terk Oranı",
     shortLabel: "IVR Terk",
-    perms: ["reports", "reports_ivr_drop", "reports_"]
+    perms: ["reports", "reports_ivr_drop"]
   },
   {
     id: "reports-transfer-hold",
     group: "Çağrı Raporları & Analiz",
     label: "Aktarma & Bekletme",
     shortLabel: "Aktarma/Bekletme",
-    perms: ["reports", "reports_transfer_hold", "reports_"]
+    perms: ["reports", "reports_transfer_hold"]
   },
   {
     id: "reports-ab-testing",
     group: "Çağrı Raporları & Analiz",
     label: "Verimlilik Karşılaştırması",
     shortLabel: "Verimlilik A/B",
-    perms: ["reports", "reports_ab_testing", "reports_"]
+    perms: ["reports", "reports_ab_testing"]
   },
   {
     id: "reports-friction",
     group: "Çağrı Raporları & Analiz",
     label: "Müşteri Çile Noktaları",
     shortLabel: "Çile Noktaları",
-    perms: ["reports", "reports_friction", "reports_"]
+    perms: ["reports", "reports_friction"]
   },
   {
     id: "reports-compliance",
     group: "Çağrı Raporları & Analiz",
     label: "Senaryo Sadakati Raporu",
     shortLabel: "Senaryo Sadakati",
-    perms: ["reports", "reports_compliance", "reports_"]
+    perms: ["reports", "reports_compliance"]
   },
   {
     id: "reports-silence",
     group: "Çağrı Raporları & Analiz",
     label: "Sessizlik & Söz Kesme",
     shortLabel: "Sessizlik/Kesme",
-    perms: ["reports", "reports_silence", "reports_"]
+    perms: ["reports", "reports_silence"]
   },
   {
     id: "reports-ceo-summary",
     group: "Çağrı Raporları & Analiz",
     label: "CEO Özet Raporu",
     shortLabel: "CEO Özeti",
-    perms: ["reports", "reports_ceo_summary", "reports_"]
+    perms: ["reports", "reports_ceo_summary"]
   },
   {
     id: "reports-breaks-attendance",
@@ -657,39 +657,127 @@ export function classifyRoleScope(roleCode, rolePermissions) {
   return { isAdmin: false, isWallboardOnly, isAgentOnly };
 }
 
+const LANDING_SCREEN_LICENSE_MAP = {
+  dashboard: "dashboard",
+  wallboard: "wallboard",
+  "call-center": "call_panel",
+  omnichannel: "omnichannel",
+  "api-budgets": "api_budgets",
+  "ai-config-assistant": "ai_config_assistant",
+  "ai-agents": "ai_agents",
+  "rag-kb": "rag_kb",
+  "rule-editor": "rule_editor",
+  users: "users",
+  announcements: "announcements",
+  "acd-queues": "acd_queues",
+  "auto-provision": "autoprovision",
+  "outbound-rules": "outbound_rules",
+  "inbound-rules": "inbound_rules",
+  "call-pickup-groups": "call_pickup_groups",
+  "subscriber-groups": "subscriber_groups",
+  contacts: "contacts",
+  trunks: "trunks",
+  conferences: "conferences",
+  "speed-dial": "speed_dials",
+  blacklist: "blacklist",
+  "scheduled-reports": "scheduled_reports",
+  "call-flow": "call_flow",
+  "work-hours": "work_hours",
+  dialer: "dialer",
+  calendar: "calendar",
+  "reports-agent-status-timeline": "agent_timeline",
+  "system-status": "system_status",
+  "event-logs": "logs",
+  troubleshooting: "troubleshooting",
+  security: "security",
+  changelog: "system_version"
+};
+
+const PROVIDER_INFRA_LANDING_FEATURES = new Set([
+  "ras_settings",
+  "server_ssh",
+  "server_network",
+  "nat",
+  "tenants",
+  "sip_debugger",
+  "troubleshooting"
+]);
+
+export function isLandingScreenLicensed(item, licenseStatus = null, isNorniaRoot = false) {
+  if (!item || !item.id) return false;
+  if (isNorniaRoot) return true;
+  if (!licenseStatus || typeof licenseStatus !== "object") return true;
+  if (item.id === "settings") return true;
+
+  const featId =
+    LANDING_SCREEN_LICENSE_MAP[item.id] ||
+    (String(item.id).startsWith("reports-") ? String(item.id).replace(/-/g, "_") : String(item.id).replace(/-/g, "_"));
+
+  const hideInfra = Boolean(licenseStatus.hide_provider_infra_from_customer_admin);
+  if (hideInfra && PROVIDER_INFRA_LANDING_FEATURES.has(featId)) return false;
+
+  const af = licenseStatus.allowed_features;
+  if (!Array.isArray(af) || af.length === 0 || af.includes("*")) return true;
+  if (featId === "system_version") return true;
+  if (featId === "rag_kb") return af.includes("rag_kb") || af.includes("rag");
+  if (featId === "rule_editor") return af.includes("rule_editor") || af.includes("rules");
+  if (featId === "logs") return af.includes("logs") || af.includes("event_logs");
+  if (featId.startsWith("reports_") && (af.includes("reports_all") || af.includes("reports"))) return true;
+  return af.includes(featId);
+}
+
+export function isAgentSubTabLicensed(subTab, licenseStatus = null, isNorniaRoot = false) {
+  if (!subTab || !subTab.id) return false;
+  if (isNorniaRoot) return true;
+  if (!licenseStatus || typeof licenseStatus !== "object") return true;
+  const subs = licenseStatus.allowed_sub_features;
+  if (!Array.isArray(subs) || subs.length === 0 || subs.includes("*")) return true;
+  if (subTab.id === "voicemail") return subs.includes("voicemail");
+  if (subTab.id === "chat") return subs.includes("internal_chat");
+  if (subTab.id === "deskphone") return subs.includes("deskphone_blf");
+  return true;
+}
+
 export function getAllowedLandingScreensForRole(roleCode, rolePermissions, options = {}) {
   const desktopMode = Boolean(options?.desktopMode);
+  const licenseStatus = options?.licenseStatus || null;
+  const isNorniaRoot = Boolean(
+    options?.isNorniaRoot ??
+      (typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true")
+  );
   const { isAdmin, isWallboardOnly, isAgentOnly } = classifyRoleScope(roleCode, rolePermissions);
+
+  const licensedCatalog = LANDING_SCREEN_CATALOG.filter((item) =>
+    isLandingScreenLicensed(item, licenseStatus, isNorniaRoot)
+  );
+  const baseCatalog = licensedCatalog.length > 0 ? licensedCatalog : LANDING_SCREEN_CATALOG.filter((s) => s.id === "call-center");
 
   let allowed = [];
   if (isAdmin) {
-    allowed = [...LANDING_SCREEN_CATALOG];
+    allowed = [...baseCatalog];
   } else if (Array.isArray(rolePermissions) && rolePermissions.length > 0) {
     const perms = rolePermissions;
-    allowed = LANDING_SCREEN_CATALOG.filter((item) => {
+    allowed = baseCatalog.filter((item) => {
       if (item.adminOnly) return false;
       if (Array.isArray(item.perms) && item.perms.some((pref) => checkHasPerm(perms, pref))) {
-        return true;
-      }
-      if (item.allowGeneralSupervisor && !isAgentOnly && !isWallboardOnly) {
         return true;
       }
       return false;
     });
     if (allowed.length === 0) {
       if (isWallboardOnly) {
-        allowed = LANDING_SCREEN_CATALOG.filter((s) => s.id === "wallboard");
+        allowed = baseCatalog.filter((s) => s.id === "wallboard");
       } else {
-        allowed = LANDING_SCREEN_CATALOG.filter((s) => s.id === "call-center");
+        allowed = baseCatalog.filter((s) => s.id === "call-center");
       }
     }
   } else if (isWallboardOnly) {
-    allowed = LANDING_SCREEN_CATALOG.filter((s) => s.id === "wallboard");
+    allowed = baseCatalog.filter((s) => s.id === "wallboard");
   } else if (isAgentOnly) {
-    allowed = LANDING_SCREEN_CATALOG.filter((s) => s.id === "call-center");
+    allowed = baseCatalog.filter((s) => s.id === "call-center");
   } else {
-    allowed = LANDING_SCREEN_CATALOG.filter(
-      (s) => !s.adminOnly && (s.id === "dashboard" || s.id === "call-center" || s.allowGeneralSupervisor)
+    allowed = baseCatalog.filter(
+      (s) => !s.adminOnly && (s.id === "dashboard" || s.id === "call-center" || s.id === "wallboard")
     );
   }
 
@@ -697,7 +785,7 @@ export function getAllowedLandingScreensForRole(roleCode, rolePermissions, optio
     const desktopScreens = allowed.filter((s) => s.desktopAllowed);
     return desktopScreens.length > 0
       ? desktopScreens
-      : LANDING_SCREEN_CATALOG.filter((s) => s.id === "call-center");
+      : baseCatalog.filter((s) => s.id === "call-center");
   }
 
   return allowed;
@@ -709,14 +797,22 @@ export function isLandingTabAllowedForRole(tabId, roleCode, rolePermissions, opt
   return allowedList.some((s) => s.id === tabId);
 }
 
-export function getAllowedAgentSubTabsForRole(roleCode, rolePermissions) {
+export function getAllowedAgentSubTabsForRole(roleCode, rolePermissions, options = {}) {
+  const licenseStatus = options?.licenseStatus || null;
+  const isNorniaRoot = Boolean(
+    options?.isNorniaRoot ??
+      (typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true")
+  );
+  const licensedSubTabs = CALL_PANEL_SUBTABS_CATALOG.filter((t) =>
+    isAgentSubTabLicensed(t, licenseStatus, isNorniaRoot)
+  );
   const roleLower = String(roleCode || "").toLowerCase().trim();
-  if (roleLower === "admin") return [...CALL_PANEL_SUBTABS_CATALOG];
+  if (roleLower === "admin") return licensedSubTabs.length > 0 ? licensedSubTabs : [CALL_PANEL_SUBTABS_CATALOG[0]];
   const perms = Array.isArray(rolePermissions) ? rolePermissions : [];
   const hasConfiguredTabs = perms.some((p) => String(p || "").startsWith("call_panel:tab_"));
-  if (!hasConfiguredTabs) return [...CALL_PANEL_SUBTABS_CATALOG];
-  const allowed = CALL_PANEL_SUBTABS_CATALOG.filter((t) => perms.includes(t.perm));
-  return allowed.length > 0 ? allowed : [CALL_PANEL_SUBTABS_CATALOG[0]];
+  if (!hasConfiguredTabs) return licensedSubTabs.length > 0 ? licensedSubTabs : [CALL_PANEL_SUBTABS_CATALOG[0]];
+  const allowed = licensedSubTabs.filter((t) => perms.includes(t.perm));
+  return allowed.length > 0 ? allowed : [licensedSubTabs[0] || CALL_PANEL_SUBTABS_CATALOG[0]];
 }
 
 export function getLandingScreenLabel(tabId) {
@@ -804,9 +900,12 @@ export function resolveUserLandingTab({
   rolePermissions,
   explicitUrlTab = null,
   isFreshLogin = false,
-  desktopMode = false
+  desktopMode = false,
+  licenseStatus = null,
+  isNorniaRoot = false
 }) {
-  const allowedScreens = getAllowedLandingScreensForRole(roleCode, rolePermissions, { desktopMode });
+  const opts = { desktopMode, licenseStatus, isNorniaRoot };
+  const allowedScreens = getAllowedLandingScreensForRole(roleCode, rolePermissions, opts);
   if (allowedScreens.length === 1) {
     return allowedScreens[0].id;
   }
@@ -815,7 +914,7 @@ export function resolveUserLandingTab({
   if (
     !isFreshLogin &&
     explicitUrlTab &&
-    isLandingTabAllowedForRole(explicitUrlTab, roleCode, rolePermissions, { desktopMode })
+    isLandingTabAllowedForRole(explicitUrlTab, roleCode, rolePermissions, opts)
   ) {
     return explicitUrlTab;
   }
@@ -827,36 +926,35 @@ export function resolveUserLandingTab({
 
   if (rawPref === "last_visited") {
     const lastTab = getLastVisitedTab(user, panelPrefs);
-    if (lastTab && isLandingTabAllowedForRole(lastTab, roleCode, rolePermissions, { desktopMode })) {
+    if (lastTab && isLandingTabAllowedForRole(lastTab, roleCode, rolePermissions, opts)) {
       return lastTab;
     }
   } else if (rawPref && rawPref !== "auto") {
-    if (isLandingTabAllowedForRole(rawPref, roleCode, rolePermissions, { desktopMode })) {
+    if (isLandingTabAllowedForRole(rawPref, roleCode, rolePermissions, opts)) {
       return rawPref;
     }
   }
 
   // 3. Role-based smart fallback ("auto")
   if (desktopMode) {
-    if (isLandingTabAllowedForRole("call-center", roleCode, rolePermissions, { desktopMode: true })) {
+    if (isLandingTabAllowedForRole("call-center", roleCode, rolePermissions, { ...opts, desktopMode: true })) {
       return "call-center";
     }
     return allowedScreens[0]?.id || "call-center";
   }
 
-  const { isAdmin } = classifyRoleScope(roleCode, rolePermissions);
   const roleLower = String(roleCode || "").toLowerCase().trim();
-  if (roleLower === "agent" && isLandingTabAllowedForRole("call-center", roleCode, rolePermissions)) {
+  if (roleLower === "agent" && isLandingTabAllowedForRole("call-center", roleCode, rolePermissions, opts)) {
     return "call-center";
   }
-  if (isAdmin || isLandingTabAllowedForRole("dashboard", roleCode, rolePermissions)) {
+  if (isLandingTabAllowedForRole("dashboard", roleCode, rolePermissions, opts)) {
     return "dashboard";
   }
   const fallbackPriority = ["wallboard", "call-center", "omnichannel", "reports-pano", "users", "contacts"];
   for (const candidate of fallbackPriority) {
-    if (isLandingTabAllowedForRole(candidate, roleCode, rolePermissions)) {
+    if (isLandingTabAllowedForRole(candidate, roleCode, rolePermissions, opts)) {
       return candidate;
     }
   }
-  return allowedScreens[0]?.id || "dashboard";
+  return allowedScreens[0]?.id || "call-center";
 }

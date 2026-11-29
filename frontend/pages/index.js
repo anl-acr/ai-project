@@ -3072,7 +3072,9 @@ export default function Home() {
             roleCode: "admin",
             rolePermissions: ["*"],
             explicitUrlTab,
-            isFreshLogin
+            isFreshLogin,
+            licenseStatus: licData,
+            isNorniaRoot: isProviderRootSession(currentUserData)
           });
           setActiveTab(adminTargetTab);
         }
@@ -3206,7 +3208,9 @@ export default function Home() {
             roleCode: userRoleLower,
             rolePermissions: permsList,
             explicitUrlTab,
-            isFreshLogin
+            isFreshLogin,
+            licenseStatus: licData,
+            isNorniaRoot: isProviderRootSession(currentUserData)
           });
           setActiveTab(resolvedRoleTab);
         }
@@ -6278,6 +6282,7 @@ export default function Home() {
               backendHost={backendHost}
               currentUser={currentUser}
               userPermissions={currentUser?.role === "admin" ? ["*"] : currentRolePermissions}
+              licenseStatus={licenseStatus}
             />
           )}
 
@@ -6792,17 +6797,23 @@ export default function Home() {
                       />
                     )}
 
-                    {/* Başlangıç Ekranı Sekmesi (Yetkiye Göre Tüm Ekran Seçenekleri) */}
+                    {/* Başlangıç Ekranı Sekmesi (Yetkiye ve Lisansa Göre Ekran Seçenekleri) */}
                     {activeModalTab === "landing" && (() => {
                       const effectiveRoleCode = isAdminRole ? "admin" : String(currentUser?.role || "agent");
+                      const landingOpts = {
+                        desktopMode: isDesktopMode,
+                        licenseStatus,
+                        isNorniaRoot
+                      };
                       const allowedLandingList = getAllowedLandingScreensForRole(
                         effectiveRoleCode,
                         isAdminRole ? ["*"] : currentRolePermissions,
-                        { desktopMode: isDesktopMode }
+                        landingOpts
                       );
                       const allowedSubTabList = getAllowedAgentSubTabsForRole(
                         effectiveRoleCode,
-                        isAdminRole ? ["*"] : currentRolePermissions
+                        isAdminRole ? ["*"] : currentRolePermissions,
+                        landingOpts
                       );
                       const selectedLanding = String(callPanelPrefs?.defaultLandingTab || "auto");
                       const selectedSubTab = String(callPanelPrefs?.defaultAgentSubTab || "auto");

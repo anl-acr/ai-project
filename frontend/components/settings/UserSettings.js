@@ -166,7 +166,7 @@ const detectBrandByMac = (macStr) => {
   return null;
 };
 
-export default function UserSettings({ backendHost = "localhost:8000", currentUser, userPermissions }) {
+export default function UserSettings({ backendHost = "localhost:8000", currentUser, userPermissions, licenseStatus = null }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const isAdmin = currentUser?.role === "admin";
   const resolvedRolePerms = Array.isArray(userPermissions)
@@ -177,6 +177,12 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   const canWrite = isAdmin || !resolvedRolePerms || resolvedRolePerms.includes("*") || resolvedRolePerms.includes("users:write");
   const [users, setUsers] = useState([]);
   const [tenants, setTenants] = useState(DEFAULT_TENANT_LIST);
+  const [localLicenseStatus, setLocalLicenseStatus] = useState(licenseStatus);
+  useEffect(() => {
+    if (licenseStatus) setLocalLicenseStatus(licenseStatus);
+  }, [licenseStatus]);
+  const effectiveLicenseStatus = licenseStatus || localLicenseStatus;
+  const isNorniaRoot = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
   const hasMultipleTenants = Array.isArray(tenants) && tenants.length > 1;
   const hasTenantAssignPerm =
     isAdmin ||
@@ -2847,7 +2853,10 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     const sanitizedLandingTab =
       defaultLandingTab === "auto" ||
       defaultLandingTab === "last_visited" ||
-      isLandingTabAllowedForRole(defaultLandingTab, role, matchedSaveRole?.permissions)
+      isLandingTabAllowedForRole(defaultLandingTab, role, matchedSaveRole?.permissions, {
+        licenseStatus: effectiveLicenseStatus,
+        isNorniaRoot
+      })
         ? defaultLandingTab
         : "auto";
 
@@ -4470,8 +4479,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                     );
                                     const rolePerms = selectedRoleObj?.permissions || [];
                                     const { isWallboardOnly, isAgentOnly } = classifyRoleScope(role, rolePerms);
-                                    const allowedScreens = getAllowedLandingScreensForRole(role, rolePerms);
-                                    const allowedSubTabs = getAllowedAgentSubTabsForRole(role, rolePerms);
+                                    const landingOpts = { licenseStatus: effectiveLicenseStatus, isNorniaRoot };
+                                    const allowedScreens = getAllowedLandingScreensForRole(role, rolePerms, landingOpts);
+                                    const allowedSubTabs = getAllowedAgentSubTabsForRole(role, rolePerms, landingOpts);
                                     const screenGroups = Array.from(new Set(allowedScreens.map((s) => s.group)));
                                     const effectiveLandingVal =
                                         defaultLandingTab === "auto" ||
@@ -6894,7 +6904,10 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                 });
                             };
 
-                            const allowedTopbarScreens = getAllowedLandingScreensForRole(role, rolePerms);
+                            const allowedTopbarScreens = getAllowedLandingScreensForRole(role, rolePerms, {
+                                licenseStatus: effectiveLicenseStatus,
+                                isNorniaRoot
+                            });
 
                             return (
                                 <div className="space-y-5 animate-in fade-in duration-300">
