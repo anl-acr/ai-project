@@ -3381,6 +3381,8 @@ SCHEDULE_REPORT_TYPES_LABELS: Dict[str, str] = {
     "reports_perf": "Temsilci Performans & KPI",
     "reports_queue": "Kuyruk / Bekleme Analitiği",
     "reports_ring_group": "Çalma Grubu Raporu",
+    "reports_subscriber_summary": "Abone Çağrı Özeti & Pasif Dahililer",
+    "reports_direct_missed": "Doğrudan Cevapsız & Geri Dönüş",
     "reports_survey": "Anket Raporları",
     "reports_sentiment_heat": "Duygu Durumu Isı Haritası",
     "reports_wordcloud": "Kelime Bulutu & Trendler",
@@ -3773,6 +3775,33 @@ async def _build_scheduled_report_bundle(
                 code,
                 f"Çalma Grubu Çağrısı: {rg_sum.get('total_calls', 0)} | Cevaplanan: {rg_sum.get('answered_calls', 0)} (%{rg_sum.get('answer_rate_pct', 0)}) | Cevapsız: {rg_sum.get('missed_calls', 0)} | Ort. Bekleme: {rg_sum.get('avg_wait_sec', 0)} sn",
                 f"Çalma Grubu Çağrısı: <b>{rg_sum.get('total_calls', 0)}</b> | Cevaplanan: <b>{rg_sum.get('answered_calls', 0)} (%{rg_sum.get('answer_rate_pct', 0)})</b> | Cevapsız: <b>{rg_sum.get('missed_calls', 0)}</b> | Ort. Bekleme: <b>{rg_sum.get('avg_wait_sec', 0)} sn</b>",
+            )
+        elif code == "reports_subscriber_summary":
+            from backend.services.pbx_reports_service import build_subscriber_summary_report
+            sub_rep = build_subscriber_summary_report(
+                calls=calls,
+                users=settings_db.get("users", []) or [],
+            )
+            ss = sub_rep.get("summary") or {}
+            _add_module_row(
+                code,
+                f"Toplam Abone: {ss.get('total_subscribers', 0)} (Aktif: {ss.get('active_subscribers', 0)}, Pasif: {ss.get('passive_subscribers', 0)}) | Gelen: {ss.get('inbound_total', 0)} | Giden: {ss.get('outbound_total', 0)} | Dahili: {ss.get('internal_total', 0)}",
+                f"Abone: <b>{ss.get('total_subscribers', 0)}</b> (Aktif: <b>{ss.get('active_subscribers', 0)}</b>, Pasif: <b>{ss.get('passive_subscribers', 0)}</b>) | Gelen: <b>{ss.get('inbound_total', 0)}</b> | Giden: <b>{ss.get('outbound_total', 0)}</b> | Dahili: <b>{ss.get('internal_total', 0)}</b>",
+            )
+        elif code == "reports_direct_missed":
+            from backend.services.pbx_reports_service import build_direct_missed_report
+            dm_rep = build_direct_missed_report(
+                calls=calls,
+                users=settings_db.get("users", []) or [],
+                ring_groups=settings_db.get("ring_groups", []) or [],
+                queues=settings_db.get("queues", []) or [],
+                contacts=settings_db.get("contacts", []) or [],
+            )
+            ds = dm_rep.get("summary") or {}
+            _add_module_row(
+                code,
+                f"Doğrudan Cevapsız: {ds.get('total_missed', 0)} | Geri Dönülen: {ds.get('returned_count', 0)} (%{ds.get('return_rate_pct', 0)}) | Bekleyen: {ds.get('pending_count', 0)}",
+                f"Doğrudan Cevapsız: <b>{ds.get('total_missed', 0)}</b> | Geri Dönülen: <b>{ds.get('returned_count', 0)} (%{ds.get('return_rate_pct', 0)})</b> | Bekleyen: <b>{ds.get('pending_count', 0)}</b>",
             )
         elif code == "reports_survey":
             scored = [int(s.score) for s in surveys if s.score is not None]

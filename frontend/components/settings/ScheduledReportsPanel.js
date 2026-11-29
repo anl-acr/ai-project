@@ -36,6 +36,8 @@ const DEFAULT_REPORT_MODULES = {
   reports_perf: "Temsilci Performans & KPI",
   reports_queue: "Kuyruk / Bekleme Analitiği",
   reports_ring_group: "Çalma Grubu Raporu",
+  reports_subscriber_summary: "Abone Çağrı Özeti & Pasif Dahililer",
+  reports_direct_missed: "Doğrudan Cevapsız & Geri Dönüş",
   reports_survey: "Anket Raporları",
   reports_sentiment_heat: "Duygu Durumu Isı Haritası",
   reports_wordcloud: "Kelime Bulutu & Trendler",

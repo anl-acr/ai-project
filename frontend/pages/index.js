@@ -254,6 +254,8 @@ const AnnouncementsPanel = dynamicPanel(() => import("../components/settings/Ann
 const AcdQueuesPanel = dynamicPanel(() => import("../components/settings/AcdQueuesPanel"));
 const RingGroupsPanel = dynamicPanel(() => import("../components/settings/RingGroupsPanel"));
 const RingGroupReportPanel = dynamicPanel(() => import("../components/dashboard/RingGroupReportPanel"));
+const SubscriberSummaryReportPanel = dynamicPanel(() => import("../components/dashboard/SubscriberSummaryReportPanel"));
+const DirectMissedReportPanel = dynamicPanel(() => import("../components/dashboard/DirectMissedReportPanel"));
 const AutoprovisionPanel = dynamicPanel(() => import("../components/settings/AutoprovisionPanel"));
 const OutboundRulesPanel = dynamicPanel(() => import("../components/settings/OutboundRulesPanel"));
 const InboundRulesPanel = dynamicPanel(() => import("../components/settings/InboundRulesPanel"));
@@ -3067,10 +3069,10 @@ export default function Home() {
             licAllowedList.includes("trunks")
           );
         }
-        if (modId === "reports_ring_group") {
-          if (licAllowedList.includes("-reports_ring_group")) return false;
+        if (["reports_ring_group", "reports_subscriber_summary", "reports_direct_missed"].includes(modId)) {
+          if (licAllowedList.includes(`-${modId}`)) return false;
           return (
-            licAllowedList.includes("reports_ring_group") ||
+            licAllowedList.includes(modId) ||
             licAllowedList.includes("reports_cdr") ||
             licAllowedList.includes("reports_pano") ||
             licAllowedList.includes("reports_all") ||
@@ -3693,6 +3695,8 @@ export default function Home() {
       "reports-perf": "Raporlar: Temsilci Performans",
       "reports-queue": "Raporlar: Kuyruk & Bekleme Analitiği",
       "reports-ring-group": "Raporlar: Çalma Grubu Raporu",
+      "reports-subscriber-summary": "Raporlar: Abone Çağrı Özeti & Pasif Dahililer",
+      "reports-direct-missed": "Raporlar: Doğrudan Cevapsız & Geri Dönüş",
       "reports-survey": "Raporlar: Anket Raporları (CSAT/NPS)",
       "reports-sentiment-heat": "Raporlar: Duygu Durumu Isı Haritası",
       "reports-wordcloud": "Raporlar: Kelime Bulutu & Trendler",
@@ -4065,9 +4069,9 @@ export default function Home() {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }
-    if (featId === "reports_ring_group") {
-      if (af.includes("-reports_ring_group")) return false;
-      return af.includes("reports_ring_group") || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
+    if (["reports_ring_group", "reports_subscriber_summary", "reports_direct_missed"].includes(featId)) {
+      if (af.includes(`-${featId}`)) return false;
+      return af.includes(featId) || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
     }
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (af.includes("reports_all") || af.includes("reports"))) return true;
     return af.includes(featId);
@@ -5091,6 +5095,8 @@ export default function Home() {
               // 5A. Santral (PBX) Raporları — Starter+
               { tab: "reports-pano", feat: "reports_pano", bucket: "pbx", label: "Pano", Icon: Monitor },
               { tab: "reports-cdr", feat: "reports_cdr", bucket: "pbx", label: "CDR", Icon: FileText },
+              { tab: "reports-subscriber-summary", feat: "reports_subscriber_summary", bucket: "pbx", label: "Abone Çağrı Özeti", title: "Raporlar: Abone Çağrı Özeti & Pasif Dahililer", Icon: Users },
+              { tab: "reports-direct-missed", feat: "reports_direct_missed", bucket: "pbx", label: "Doğrudan Cevapsız", title: "Raporlar: Doğrudan Cevapsız & Geri Dönüş Takibi", Icon: PhoneOff },
               { tab: "reports-audio", feat: "reports_audio", bucket: "pbx", label: "Ses Kayıtları", Icon: Volume2 },
               { tab: "reports-ring-group", feat: "reports_ring_group", bucket: "pbx", label: "Çalma Grubu Raporu", Icon: PhoneCall },
               { tab: "reports-traffic-load", feat: "reports_traffic_load", bucket: "pbx", label: "Yoğunluk Raporu", Icon: Calendar },
@@ -6079,7 +6085,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "conferences", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "conferences", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -6279,6 +6285,14 @@ export default function Home() {
 
           {activeTab === "reports-ring-group" && (
             <RingGroupReportPanel />
+          )}
+
+          {activeTab === "reports-subscriber-summary" && (
+            <SubscriberSummaryReportPanel />
+          )}
+
+          {activeTab === "reports-direct-missed" && (
+            <DirectMissedReportPanel />
           )}
 
           {activeTab === "reports-survey" && (

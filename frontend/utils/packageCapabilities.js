@@ -108,7 +108,9 @@ const LEGACY_PBX_AUTO_COMPAT = new Set([
 ]);
 
 const LEGACY_PBX_REPORT_AUTO_COMPAT = new Set([
-  "reports_ring_group"
+  "reports_ring_group",
+  "reports_subscriber_summary",
+  "reports_direct_missed"
 ]);
 
 export function getAllowedFeatures(licenseStatus) {

@@ -1912,7 +1912,7 @@ DEFAULT_SETTINGS = {
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
                 "reports_sentiment:access", "reports_qa:access", "reports_notes:access", "reports_perf:access",
-                "reports_queue:access", "reports_ring_group:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
+                "reports_queue:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
                 "reports_roi:access", "reports_missed:access", "reports_traffic_load:access", "reports_trunk:access",
                 "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                 "reports_ivr_drop:access", "reports_transfer_hold:access", "reports_ab_testing:access",
@@ -2005,7 +2005,7 @@ DEFAULT_SETTINGS = {
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
                 "reports_sentiment:access", "reports_qa:access", "reports_notes:access", "reports_perf:access",
-                "reports_queue:access", "reports_ring_group:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
+                "reports_queue:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
                 "reports_roi:access", "reports_missed:access", "reports_traffic_load:access", "reports_trunk:access",
                 "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                 "reports_ivr_drop:access", "reports_transfer_hold:access", "reports_ab_testing:access",
@@ -3142,7 +3142,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
@@ -3165,7 +3165,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
@@ -27423,8 +27423,10 @@ async def get_license_status(request: Request):
                 if compat_feat not in allowed_features and f"-{compat_feat}" not in allowed_features:
                     allowed_features.append(compat_feat)
         has_core_reports = any(k in allowed_features for k in ("reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
-        if has_core_reports and "reports_ring_group" not in allowed_features and "-reports_ring_group" not in allowed_features:
-            allowed_features.append("reports_ring_group")
+        if has_core_reports:
+            for compat_rep in ("reports_ring_group", "reports_subscriber_summary", "reports_direct_missed"):
+                if compat_rep not in allowed_features and f"-{compat_rep}" not in allowed_features:
+                    allowed_features.append(compat_rep)
 
     _af_is_all = (not allowed_features) or ("*" in allowed_features)
     _cc_keys = ("acd_queues", "breaks", "wallboard", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
@@ -61433,6 +61435,154 @@ async def get_ring_groups_report_endpoint(
         ring_groups=rgs,
         users_list=users_list,
         filter_group=str(ring_group or "").strip(),
+    )
+
+
+@app.get("/api/reports/subscriber-summary")
+async def get_subscriber_summary_report_endpoint(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    department: Optional[str] = "",
+    direction: Optional[str] = "all",
+    search: Optional[str] = "",
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Starter IP PBX: Per-subscriber call counts & durations + Passive Subscribers & Device Status."""
+    from backend.services.pbx_reports_service import build_subscriber_summary_report
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+
+    def _parse_d(raw_d: Optional[str], end_of_day: bool = False) -> datetime.datetime:
+        if raw_d:
+            s = str(raw_d).strip()[:10]
+            try:
+                dt = datetime.datetime.strptime(s, "%Y-%m-%d")
+                if end_of_day:
+                    dt = dt.replace(hour=23, minute=59, second=59)
+                return dt - datetime.timedelta(hours=3)
+            except Exception:
+                pass
+        base = now_tr.replace(hour=23, minute=59, second=59) if end_of_day else (now_tr - datetime.timedelta(days=30)).replace(hour=0, minute=0, second=0)
+        return base - datetime.timedelta(hours=3)
+
+    start_utc = _parse_d(start_date, end_of_day=False)
+    end_utc = _parse_d(end_date, end_of_day=True)
+
+    stmt = select(Call).where(Call.start_time >= start_utc, Call.start_time <= end_utc).order_by(Call.start_time.desc())
+    if not is_global_tenant(target_tenant):
+        if is_default_tenant(target_tenant):
+            stmt = stmt.where(or_(Call.tenant_id == "tenant-default", Call.tenant_id.is_(None)))
+        else:
+            stmt = stmt.where(Call.tenant_id == target_tenant)
+    stmt = stmt.limit(20000)
+    res = await db.execute(stmt)
+    calls_rows = res.scalars().all()
+
+    # Scope subscribers & contacts to active tenant
+    all_users = settings_db.get("users", []) or []
+    tenant_users = [
+        u for u in all_users
+        if isinstance(u, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(u.get("tenant_id"), target_tenant))
+    ]
+    all_contacts = settings_db.get("contacts", []) or []
+    tenant_contacts = [
+        c for c in all_contacts
+        if isinstance(c, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(c.get("tenant_id"), target_tenant))
+    ]
+
+    reg_endpoints = {}
+    try:
+        ami = get_ami_manager()
+        if ami and isinstance(getattr(ami, "registered_endpoints", None), dict):
+            reg_endpoints = dict(ami.registered_endpoints)
+    except Exception:
+        reg_endpoints = {}
+
+    return build_subscriber_summary_report(
+        calls=calls_rows,
+        users=tenant_users,
+        registered_endpoints=reg_endpoints,
+        department=str(department or ""),
+        direction=str(direction or "all"),
+        search=str(search or ""),
+        contacts=tenant_contacts,
+    )
+
+
+@app.get("/api/reports/direct-missed")
+async def get_direct_missed_report_endpoint(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    status_filter: Optional[str] = "all",
+    target_ext: Optional[str] = "",
+    search: Optional[str] = "",
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Starter IP PBX: Direct (non-queue) Missed External Calls & Automatic 48h Callback Detection."""
+    from backend.services.pbx_reports_service import build_direct_missed_report
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+
+    def _parse_d(raw_d: Optional[str], end_of_day: bool = False) -> datetime.datetime:
+        if raw_d:
+            s = str(raw_d).strip()[:10]
+            try:
+                dt = datetime.datetime.strptime(s, "%Y-%m-%d")
+                if end_of_day:
+                    dt = dt.replace(hour=23, minute=59, second=59)
+                return dt - datetime.timedelta(hours=3)
+            except Exception:
+                pass
+        base = now_tr.replace(hour=23, minute=59, second=59) if end_of_day else (now_tr - datetime.timedelta(days=7)).replace(hour=0, minute=0, second=0)
+        return base - datetime.timedelta(hours=3)
+
+    start_utc = _parse_d(start_date, end_of_day=False)
+    end_utc = _parse_d(end_date, end_of_day=True)
+    # Fetch +48h window so callbacks right after end_date are still detected
+    callback_window_end = end_utc + datetime.timedelta(hours=48)
+
+    stmt = select(Call).where(Call.start_time >= start_utc, Call.start_time <= callback_window_end).order_by(Call.start_time.desc())
+    if not is_global_tenant(target_tenant):
+        if is_default_tenant(target_tenant):
+            stmt = stmt.where(or_(Call.tenant_id == "tenant-default", Call.tenant_id.is_(None)))
+        else:
+            stmt = stmt.where(Call.tenant_id == target_tenant)
+    stmt = stmt.limit(20000)
+    res = await db.execute(stmt)
+    calls_rows = res.scalars().all()
+
+    all_users = settings_db.get("users", []) or []
+    tenant_users = [
+        u for u in all_users
+        if isinstance(u, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(u.get("tenant_id"), target_tenant))
+    ]
+    rgs = await _load_ring_groups_for_tenant(target_tenant, db=db)
+    all_queues = settings_db.get("queues", []) or []
+    tenant_queues = [
+        q for q in all_queues
+        if isinstance(q, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(q.get("tenant_id"), target_tenant))
+    ]
+    all_contacts = settings_db.get("contacts", []) or []
+    tenant_contacts = [
+        c for c in all_contacts
+        if isinstance(c, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(c.get("tenant_id"), target_tenant))
+    ]
+
+    return build_direct_missed_report(
+        calls=calls_rows,
+        users=tenant_users,
+        ring_groups=rgs,
+        queues=tenant_queues,
+        contacts=tenant_contacts,
+        start_utc=start_utc,
+        end_utc=end_utc,
+        status_filter=str(status_filter or "all"),
+        target_ext=str(target_ext or ""),
+        search=str(search or ""),
     )
 
 

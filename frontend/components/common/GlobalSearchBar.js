@@ -698,6 +698,26 @@ export default function GlobalSearchBar({
         run: () => navigateTo("reports-ring-group")
       },
       {
+        id: "menu-reports-subscriber-summary",
+        category: "menu",
+        groupLabel: "Raporlar & Analitik",
+        title: "Abone Çağrı Özeti & Pasif Dahililer",
+        subtitle: "Dahili bazlı gelen/giden/dahili çağrı adetleri ve hiç kullanılmayan dahililer",
+        keywords: "abone çağrı özeti adet dahili pasif kullanım rapor",
+        icon: Users,
+        run: () => navigateTo("reports-subscriber-summary")
+      },
+      {
+        id: "menu-reports-direct-missed",
+        category: "menu",
+        groupLabel: "Raporlar & Analitik",
+        title: "Doğrudan Cevapsız & Geri Dönüş",
+        subtitle: "Kuyruk dışı cevapsız çağrılar ve 48 saat otomatik geri dönüş takibi",
+        keywords: "cevapsız doğrudan geri dönüş callback pbx rapor",
+        icon: PhoneCall,
+        run: () => navigateTo("reports-direct-missed")
+      },
+      {
         id: "menu-reports-queue",
         category: "menu",
         groupLabel: "Raporlar & Analitik",

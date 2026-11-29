@@ -98,6 +98,8 @@ export const REPORT_FEATURE_IDS = [
   "reports_perf",
   "reports_queue",
   "reports_ring_group",
+  "reports_subscriber_summary",
+  "reports_direct_missed",
   "reports_survey",
   "reports_sentiment_heat",
   "reports_wordcloud",
@@ -196,6 +198,8 @@ const SYSTEM_FEATURES = [
   { id: "reports_perf", name: "Temsilci Performans & KPI", icon: Activity, type: "access", color: "emerald" },
   { id: "reports_queue", name: "Kuyruk & Bekleme Analitiği", icon: Users, type: "access", color: "emerald" },
   { id: "reports_ring_group", name: "Çalma Grubu Raporu", icon: PhoneCall, type: "access", color: "emerald" },
+  { id: "reports_subscriber_summary", name: "Abone Çağrı Özeti & Pasif Dahililer", icon: Users, type: "access", color: "sky" },
+  { id: "reports_direct_missed", name: "Doğrudan Cevapsız & Geri Dönüş", icon: PhoneCall, type: "access", color: "rose" },
   { id: "reports_survey", name: "Anket Raporları", icon: Sparkles, type: "access", color: "amber" },
   { id: "reports_sentiment_heat", name: "Duygu Durumu Isı Haritası", icon: Activity, type: "access", color: "emerald" },
   { id: "reports_wordcloud", name: "Kelime Bulutu & Trendler", icon: MessageSquare, type: "access", color: "emerald" },
@@ -456,10 +460,10 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         licensedFeatures.includes("trunks")
       );
     }
-    if (featId === "reports_ring_group") {
-      if (licensedFeatures.includes("-reports_ring_group")) return false;
+    if (["reports_ring_group", "reports_subscriber_summary", "reports_direct_missed"].includes(featId)) {
+      if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
-        licensedFeatures.includes("reports_ring_group") ||
+        licensedFeatures.includes(featId) ||
         licensedFeatures.includes("reports_cdr") ||
         licensedFeatures.includes("reports_pano") ||
         licensedFeatures.includes("reports_all") ||

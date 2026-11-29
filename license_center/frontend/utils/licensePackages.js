@@ -104,10 +104,12 @@ export const SANTRAL_MODULE_CATEGORIES = [
   },
   {
     id: "reports_basic",
-    title: "5A. Raporlama — Temel & Gelişmiş Santral (17 Rapor)",
+    title: "5A. Raporlama — Temel & Gelişmiş Santral (19 Rapor)",
     items: [
       { id: "reports_pano", label: "Rapor Panosu" },
       { id: "reports_cdr", label: "CDR Çağrı Kayıtları" },
+      { id: "reports_subscriber_summary", label: "Abone Çağrı Özeti & Pasif Dahililer" },
+      { id: "reports_direct_missed", label: "Doğrudan Cevapsız & Geri Dönüş" },
       { id: "reports_audio", label: "Ses Kayıtları" },
       { id: "reports_traffic_load", label: "Yoğunluk Raporu" },
       { id: "reports_trunk", label: "Hat Kapasite Raporu" },
@@ -234,8 +236,8 @@ const STARTER_MODULES = [
   "numbering_plan", "autoprovision", "autoprovision_templates", "bulk_config", "realtime_calls",
   // 2. Temel Web Telefon & Zamanlanmış Raporlar
   "call_panel", "scheduled_reports",
-  // 5A. Temel & Gelişmiş Santral Raporları (17)
-  "reports_pano", "reports_cdr", "reports_audio",
+  // 5A. Temel & Gelişmiş Santral Raporları (19)
+  "reports_pano", "reports_cdr", "reports_subscriber_summary", "reports_direct_missed", "reports_audio",
   "reports_traffic_load", "reports_trunk", "reports_did", "reports_trunk_minutes",
   "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group",
   "reports_blacklist_security", "reports_ivr_drop", "reports_transfer_hold",
