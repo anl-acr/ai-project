@@ -1110,7 +1110,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         })}
       </div>
 
-      {panelPermissions.hasQueueModLicensed && (
+      {callPanelPerms.hasQueueModLicensed && (
         <AgentSessionCard
           backendHost={backendHost}
           currentUser={currentUser}
@@ -1199,7 +1199,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
           </div>
 
           {/* Agent Session & Break Status Card placed below Sohbet (only shown if ACD queues licensed & user is in a queue) */}
-          {panelPermissions.hasQueueModLicensed && (
+          {callPanelPerms.hasQueueModLicensed && (
             <AgentSessionCard
               backendHost={backendHost}
               currentUser={currentUser}
@@ -1276,7 +1276,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         </div>
         {activeTab !== "webphone" && (
           <div key={activeTab} className="w-full h-full aida-panel-enter">
-            {activeTab === "dashboard" && <AgentDashboardTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} showBreaks={panelPermissions.hasQueueModLicensed} />}
+            {activeTab === "dashboard" && <AgentDashboardTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} showBreaks={callPanelPerms.hasQueueModLicensed} />}
             {activeTab === "agents" && <AgentQueuePeersTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
             {activeTab === "speeddial" && <AgentSpeedDialTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
             {activeTab === "missed" && <AgentMissedCallsTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
