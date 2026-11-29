@@ -12267,6 +12267,7 @@ export default function Home() {
             isOpen={isSystemInfoOpen}
             onClose={() => setIsSystemInfoOpen(false)}
             backendHost={backendHost}
+            licenseStatus={licenseStatus}
             onOpenLicenseModal={() => {
               setIsSystemInfoOpen(false);
               setIsLicenseModalOpen(true);

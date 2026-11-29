@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
+import { hasAIModule } from "../../utils/packageCapabilities";
 
 function formatDateTR(isoStr) {
   if (!isoStr || isoStr === "unlimited") return "Süresiz";
@@ -51,7 +52,7 @@ function formatTRNow(dateObj) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${days[d.getDay()]}`;
 }
 
-export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLicenseModal }) {
+export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLicenseModal, licenseStatus = null }) {
   const { bg, hover, text, border, lightBg, borderLight } = useTheme();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -309,27 +310,36 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
                 </div>
 
                 {/* Mini Capacity Bars */}
-                <div className="grid grid-cols-3 gap-2 pt-1">
-                  <CapacityMiniBar
-                    icon={Users}
-                    label="İç Hat"
-                    used={lic.used_users}
-                    max={lic.max_users}
-                  />
-                  <CapacityMiniBar
-                    icon={PhoneCall}
-                    label="Çağrı"
-                    used={lic.used_channels}
-                    max={lic.max_concurrent_calls}
-                    extraText={lic.tolerance_concurrent_calls > 0 ? `+${lic.tolerance_concurrent_calls}` : ""}
-                  />
-                  <CapacityMiniBar
-                    icon={Bot}
-                    label="AI Ajan"
-                    used={lic.used_ai_agents}
-                    max={lic.max_ai_agents}
-                  />
-                </div>
+                {(() => {
+                  const showAiCapacity = licenseStatus
+                    ? hasAIModule(licenseStatus)
+                    : !["starter", "professional"].includes(String(lic.plan_tier || "").toLowerCase());
+                  return (
+                    <div className={`grid ${showAiCapacity ? "grid-cols-3" : "grid-cols-2"} gap-2 pt-1`}>
+                      <CapacityMiniBar
+                        icon={Users}
+                        label="İç Hat"
+                        used={lic.used_users}
+                        max={lic.max_users}
+                      />
+                      <CapacityMiniBar
+                        icon={PhoneCall}
+                        label="Çağrı"
+                        used={lic.used_channels}
+                        max={lic.max_concurrent_calls}
+                        extraText={lic.tolerance_concurrent_calls > 0 ? `+${lic.tolerance_concurrent_calls}` : ""}
+                      />
+                      {showAiCapacity && (
+                        <CapacityMiniBar
+                          icon={Bot}
+                          label="AI Ajan"
+                          used={lic.used_ai_agents}
+                          max={lic.max_ai_agents}
+                        />
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {onOpenLicenseModal && (
                   <button
