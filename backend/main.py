@@ -3367,9 +3367,12 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                         new_perms.append(cp_p)
 
             # Auto assign all system permissions to admin and superadmin roles
+            # (preserve explicit call_panel:* tab/sub-feature choices made by admin in Role Settings!)
             if r.get("role_code") in ["admin", "superadmin"]:
                 admin_defaults = DEFAULT_SETTINGS["roles"][0]["permissions"]
                 for p in admin_defaults:
+                    if has_call_panel_subs and p.startswith("call_panel:") and p != "call_panel:access":
+                        continue
                     if p not in new_perms:
                         new_perms.append(p)
             elif r.get("role_code") == "supervisor":
@@ -48292,7 +48295,18 @@ async def new_get_roles_endpoint(db: AsyncSession = Depends(get_db)):
                 d = {c.name: getattr(r, c.name) for c in r.__table__.columns}
                 perms_list = list(d.get("permissions") or [])
                 if d.get("role_code") in ["admin", "superadmin"]:
-                    perms_list = list(set(perms_list + admin_defaults))
+                    has_cp_subs = any(
+                        str(p).startswith("call_panel:tab_")
+                        or str(p).startswith("call_panel:webphone_")
+                        or str(p).startswith("call_panel:agents_")
+                        for p in perms_list
+                    )
+                    missing_admin_perms = [
+                        p for p in admin_defaults
+                        if p not in perms_list
+                        and not (has_cp_subs and str(p).startswith("call_panel:") and p != "call_panel:access")
+                    ]
+                    perms_list = perms_list + missing_admin_perms
                 elif d.get("role_code") == "supervisor":
                     if not any(str(p).startswith("supervisor") for p in perms_list):
                         perms_list = list(set(perms_list + sup_Required))
@@ -48352,8 +48366,10 @@ async def new_save_roles_endpoint(payload: Union[List[RoleSchema], RoleSchema], 
 
                 target_role.role_code = code
                 target_role.name = data.get("name")
-                target_role.permissions = data.get("permissions", [])
-                target_role.allowed_breaks = data.get("allowed_breaks", [])
+                target_role.permissions = list(data.get("permissions") or [])
+                target_role.allowed_breaks = list(data.get("allowed_breaks") or [])
+                flag_modified(target_role, "permissions")
+                flag_modified(target_role, "allowed_breaks")
                 payload_role_ids.add(target_role.id)
                 if role_diff or is_single:
                     changes.append({

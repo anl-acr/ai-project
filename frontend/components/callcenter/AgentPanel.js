@@ -28,6 +28,7 @@ const AgentDeskphoneTab = dynamic(() => import("./tabs/AgentDeskphoneTab"), { ss
 import AgentSessionCard from "../phone/AgentSessionCard";
 import { useTheme, normalizeUiTemplate } from "../../utils/theme";
 import { webphoneManager } from "../../utils/webphoneManager";
+import { tenantFetch } from "../../utils/apiHost";
 import {
   getLastVisitedAgentSubTab,
   saveLastVisitedAgentSubTab
@@ -586,7 +587,8 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
           (typeof window !== "undefined" && (sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id"))) ||
           currentUser?.id ||
           "admin";
-        const res = await fetch(`${protocol}//${host}/api/settings/roles`, {
+        const res = await tenantFetch(`${protocol}//${host}/api/settings/roles?_t=${Date.now()}`, {
+          cache: "no-store",
           headers: { "X-User-ID": String(uid) }
         });
         if (!res.ok) return;
@@ -672,6 +674,13 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
 
     const isNorniaRoot = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
     const licSubs = licenseStatus?.allowed_sub_features;
+    const licAllowedFeats = licenseStatus?.allowed_features;
+    const hasQueueModLicensed =
+      isNorniaRoot ||
+      !Array.isArray(licAllowedFeats) ||
+      licAllowedFeats.length === 0 ||
+      licAllowedFeats.includes("*") ||
+      licAllowedFeats.includes("acd_queues");
     const isSubLicensed = (subId) => {
       if (isNorniaRoot || !subId) return true;
       if (!Array.isArray(licSubs) || licSubs.includes("*")) return true;
@@ -710,6 +719,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
     const canVoiceDictation = isRoleAdmin || checkWebphoneFeature("call_panel:voice_dictation");
 
     const checkTabWithLicense = (permCode) => {
+      if (!hasQueueModLicensed && (permCode === "call_panel:tab_agents" || permCode === "call_panel:tab_missed")) return false;
       if (permCode === "call_panel:tab_voicemail" && !isSubLicensed("voicemail")) return false;
       if (permCode === "call_panel:tab_chat" && !isSubLicensed("internal_chat")) return false;
       if (permCode === "call_panel:tab_deskphone" && !isSubLicensed("deskphone_blf")) return false;
