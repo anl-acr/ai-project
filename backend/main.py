@@ -27414,15 +27414,27 @@ async def get_license_status(request: Request):
         allowed_features = embedded_q.get("allowed_features") if isinstance(embedded_q.get("allowed_features"), list) else ["*"]
     else:
         allowed_features = list(allowed_features)
-    # Core PBX backward-compatibility: existing licenses issued before `ring_groups` / `reports_ring_group`
-    # automatically receive Ring Groups when basic PBX modules are licensed (unless explicitly opted out).
+    # Core PBX backward-compatibility: existing licenses issued before newly registered core PBX modules
+    # automatically receive them when basic PBX modules are licensed (unless explicitly opted out via "-<id>").
     if allowed_features and "*" not in allowed_features:
         has_core_pbx = any(k in allowed_features for k in ("users", "trunks", "inbound_rules", "pbx", "subscriber_groups"))
-        if has_core_pbx and "ring_groups" not in allowed_features and "-ring_groups" not in allowed_features:
-            allowed_features.append("ring_groups")
+        if has_core_pbx:
+            for compat_feat in ("ring_groups", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
+                if compat_feat not in allowed_features and f"-{compat_feat}" not in allowed_features:
+                    allowed_features.append(compat_feat)
         has_core_reports = any(k in allowed_features for k in ("reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
         if has_core_reports and "reports_ring_group" not in allowed_features and "-reports_ring_group" not in allowed_features:
             allowed_features.append("reports_ring_group")
+
+    _af_is_all = (not allowed_features) or ("*" in allowed_features)
+    _cc_keys = ("acd_queues", "breaks", "wallboard", "realtime_calls", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
+    _ai_keys = ("dashboard", "ai_agents", "rag_kb", "rule_editor", "ai_config_assistant", "live_translator", "lang_detect", "emotion_management", "crisis_alerts", "ai_whisper", "qa", "voice_biometrics", "ai_providers", "ai_task_routing", "api_budgets", "roi_settings")
+    license_capabilities = {
+        "pbx": True,
+        "call_center": _af_is_all or any(k in allowed_features for k in _cc_keys),
+        "ai": _af_is_all or any(k in allowed_features for k in _ai_keys),
+        "omnichannel": _af_is_all or ("omnichannel" in allowed_features),
+    }
 
     allowed_sub_features = matched.get("allowed_sub_features")
     if not isinstance(allowed_sub_features, list):
@@ -27488,6 +27500,7 @@ async def get_license_status(request: Request):
         "allowed_llm_providers": allowed_llm,
         "allowed_features": allowed_features,
         "allowed_sub_features": allowed_sub_features,
+        "capabilities": license_capabilities,
         "unlicensed_module_mode": unlicensed_module_mode,
         "hide_provider_infra_from_customer_admin": hide_provider_infra,
         "enforced_retention_days": enforced_retention_days,

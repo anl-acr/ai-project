@@ -56,6 +56,7 @@ export default function RingGroupEditModal({
   allRingGroups = [],
   API_BASE,
   hasQueuesLicense = true,
+  hasAiLicense = true,
 }) {
   const { bg, hover, text, border, ring, lightBg } = useTheme();
   const [activeTab, setActiveTab] = useState("general");
@@ -776,7 +777,9 @@ export default function RingGroupEditModal({
                           <option value="voicemail">Sesli Mesaja (Voicemail) Yönlendir</option>
                           <option value="announcement">Anons Çal</option>
                           <option value="call_flow">Arama Akışına (IVR) Yönlendir</option>
-                          <option value="ai_agent">AI Asistana Aktar</option>
+                          {(hasAiLicense || formData.max_wait_destination_type === "ai_agent") && (
+                            <option value="ai_agent">AI Asistana Aktar</option>
+                          )}
                           <option value="external">Dış Numara / GSM'e Yönlendir</option>
                         </select>
                       </div>

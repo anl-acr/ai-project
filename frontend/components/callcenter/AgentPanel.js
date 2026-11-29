@@ -681,6 +681,14 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       licAllowedFeats.length === 0 ||
       licAllowedFeats.includes("*") ||
       licAllowedFeats.includes("acd_queues");
+    const hasAiModLicensed =
+      isNorniaRoot ||
+      !Array.isArray(licAllowedFeats) ||
+      licAllowedFeats.length === 0 ||
+      licAllowedFeats.includes("*") ||
+      ["ai_agents", "dashboard", "ai_providers", "qa", "live_translator", "ai_whisper", "reports_transcripts"].some((k) =>
+        licAllowedFeats.includes(k)
+      );
     const isSubLicensed = (subId) => {
       if (isNorniaRoot || !subId) return true;
       if (!Array.isArray(licSubs) || licSubs.includes("*")) return true;
@@ -697,9 +705,11 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         (perms.includes("live_translator:access") || perms.includes("live_translator"))
     );
     const canLiveTranslate =
+      hasAiModLicensed &&
       isSubLicensed("live_translation") &&
       (isRoleAdmin || Boolean(perms && perms.includes("call_panel:live_translation")) || hasLegacyTranslatorOnly);
     const canVoiceInterpret =
+      hasAiModLicensed &&
       isSubLicensed("voice_interpreter") &&
       (isRoleAdmin || Boolean(perms && perms.includes("call_panel:voice_interpreter")) || hasLegacyTranslatorOnly);
     const canCtiScreenPop =
@@ -713,10 +723,11 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       isSubLicensed("pause_recording") &&
       (isRoleAdmin || Boolean(perms && perms.includes("call_panel:pause_recording")));
     const canAiNoteAssistant =
+      hasAiModLicensed &&
       isSubLicensed("ai_note_assistant") &&
       (isRoleAdmin || checkWebphoneFeature("call_panel:ai_note_assistant"));
-    const canNoiseSuppression = isRoleAdmin || checkWebphoneFeature("call_panel:noise_suppression");
-    const canVoiceDictation = isRoleAdmin || checkWebphoneFeature("call_panel:voice_dictation");
+    const canNoiseSuppression = hasAiModLicensed && (isRoleAdmin || checkWebphoneFeature("call_panel:noise_suppression"));
+    const canVoiceDictation = hasAiModLicensed && (isRoleAdmin || checkWebphoneFeature("call_panel:voice_dictation"));
 
     const checkTabWithLicense = (permCode) => {
       if (!hasQueueModLicensed && (permCode === "call_panel:tab_agents" || permCode === "call_panel:tab_missed")) return false;
@@ -728,8 +739,10 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
 
     return {
       rawPermissions: perms || [],
+      hasQueueModLicensed,
+      hasAiModLicensed,
       canListenRecords: checkWebphoneFeature("call_panel:listen_records"),
-      canViewTranscripts: checkWebphoneFeature("call_panel:view_transcripts"),
+      canViewTranscripts: hasAiModLicensed && checkWebphoneFeature("call_panel:view_transcripts"),
       canSaveContact: checkWebphoneFeature("call_panel:webphone_save_contact"),
       canTransfer: checkWebphoneFeature("call_panel:webphone_transfer"),
       canConference: checkWebphoneFeature("call_panel:webphone_conference"),
@@ -1097,13 +1110,15 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         })}
       </div>
 
-      <AgentSessionCard
-        backendHost={backendHost}
-        currentUser={currentUser}
-        activeCallId={activeCallId}
-        headerBar={true}
-        isVisible={isVisible}
-      />
+      {panelPermissions.hasQueueModLicensed && (
+        <AgentSessionCard
+          backendHost={backendHost}
+          currentUser={currentUser}
+          activeCallId={activeCallId}
+          headerBar={true}
+          isVisible={isVisible}
+        />
+      )}
     </div>
   );
 
@@ -1183,14 +1198,16 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             })}
           </div>
 
-          {/* Agent Session & Break Status Card placed below Sohbet (only shown if user is in a queue) */}
-          <AgentSessionCard
-            backendHost={backendHost}
-            currentUser={currentUser}
-            activeCallId={activeCallId}
-            compact={true}
-            isVisible={isVisible}
-          />
+          {/* Agent Session & Break Status Card placed below Sohbet (only shown if ACD queues licensed & user is in a queue) */}
+          {panelPermissions.hasQueueModLicensed && (
+            <AgentSessionCard
+              backendHost={backendHost}
+              currentUser={currentUser}
+              activeCallId={activeCallId}
+              compact={true}
+              isVisible={isVisible}
+            />
+          )}
         </div>
       )}
 
@@ -1259,7 +1276,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         </div>
         {activeTab !== "webphone" && (
           <div key={activeTab} className="w-full h-full aida-panel-enter">
-            {activeTab === "dashboard" && <AgentDashboardTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "dashboard" && <AgentDashboardTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} showBreaks={panelPermissions.hasQueueModLicensed} />}
             {activeTab === "agents" && <AgentQueuePeersTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
             {activeTab === "speeddial" && <AgentSpeedDialTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
             {activeTab === "missed" && <AgentMissedCallsTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}

@@ -36,7 +36,7 @@ import {
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
 
-export default function CallFlowEditor({ backendHost = "localhost:8000", onEditStateChange, onOpenWorkHours, hasQueuesLicense = true }) {
+export default function CallFlowEditor({ backendHost = "localhost:8000", onEditStateChange, onOpenWorkHours, hasQueuesLicense = true, hasAiLicense = true, hasOmnichannelLicense = true }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight, colorCode } = useTheme();
   const [viewMode, setViewMode] = useState("list"); // list, edit
   const [workflows, setWorkflows] = useState([]);
@@ -1395,6 +1395,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
               >
                 + Dinamik TTS
               </button>
+              {hasOmnichannelLicense && (
               <button 
                 onClick={() => addNode("whatsapp_notify")}
                 className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold rounded-lg transition cursor-pointer"
@@ -1402,18 +1403,21 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
               >
                 + WhatsApp
               </button>
+              )}
               <button 
                 onClick={() => addNode("timerule")}
                 className="px-2.5 py-1 bg-primary hover:bg-primary text-white text-[10px] font-extrabold rounded-lg transition cursor-pointer"
               >
                 + Senaryo
               </button>
+              {hasAiLicense && (
               <button 
                 onClick={() => addNode("ai_agent")}
                 className="px-2.5 py-1 bg-primary hover:bg-primary text-white text-[10px] font-extrabold rounded-lg transition cursor-pointer"
               >
                 + AI Agent
               </button>
+              )}
               <button 
                 onClick={() => addNode("hangup")}
                 className="px-2.5 py-1 bg-primary hover:bg-primary text-white text-[10px] font-extrabold rounded-lg transition cursor-pointer"

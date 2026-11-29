@@ -14,7 +14,7 @@ const STRATEGY_BADGE_MAP = {
   random: "Rastgele",
 };
 
-export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense = true }) {
+export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense = true, hasAiLicense = true }) {
   const { bg, text, border, lightBg } = useTheme();
   const API_BASE = getApiBaseUrl();
 
@@ -296,6 +296,7 @@ export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense
         allRingGroups={ringGroups}
         API_BASE={API_BASE}
         hasQueuesLicense={hasQueuesLicense}
+        hasAiLicense={hasAiLicense}
       />
 
       <ConfirmDeleteModal

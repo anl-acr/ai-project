@@ -444,12 +444,12 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
   const isFeatureAllowedByLicense = (featId) => {
     if (isNorniaRootSession) return true;
     if (hideProviderInfra && PROVIDER_INFRA_FEATURE_IDS.includes(featId)) return false;
-    if (featId === "server_control" || featId === "phone_firmware") return true;
+    if (featId === "phone_firmware" || featId === "system_version" || featId === "tenant_license") return true;
     if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
-    if (featId === "ring_groups") {
-      if (licensedFeatures.includes("-ring_groups")) return false;
+    if (["ring_groups", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+      if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
-        licensedFeatures.includes("ring_groups") ||
+        licensedFeatures.includes(featId) ||
         licensedFeatures.includes("users") ||
         licensedFeatures.includes("pbx") ||
         licensedFeatures.includes("inbound_rules") ||
@@ -474,6 +474,17 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
 
   const isSubFeatureAllowedByLicense = (subId) => {
     if (isNorniaRootSession) return true;
+    // Queue-only tabs require ACD Queues (Call Center) license
+    if (subId === "call_panel:tab_agents" || subId === "call_panel:tab_missed") {
+      if (!isFeatureAllowedByLicense("acd_queues")) return false;
+    }
+    // AI-powered WebPhone tools require AI module license
+    if (subId === "call_panel:noise_suppression" || subId === "call_panel:voice_dictation") {
+      const hasAnyAi = ["ai_agents", "dashboard", "ai_providers", "qa", "live_translator", "ai_whisper"].some((k) =>
+        isFeatureAllowedByLicense(k)
+      );
+      if (!hasAnyAi) return false;
+    }
     if (!Array.isArray(licensedSubFeatures) || licensedSubFeatures.includes("*")) return true;
     const mapSubKey = {
       "call_panel:live_translation": "live_translation",
@@ -481,6 +492,10 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       "call_panel:ai_note_assistant": "ai_note_assistant",
       "call_panel:pause_recording": "pause_recording",
       "call_panel:cti_screen_pop": "cti_screen_pop",
+      "call_panel:mask_number": "mask_number",
+      "call_panel:tab_voicemail": "voicemail",
+      "call_panel:tab_chat": "internal_chat",
+      "call_panel:tab_deskphone": "deskphone_blf",
       "call_monitor:listen": "call_monitor",
       "call_monitor:whisper": "call_monitor",
       "call_monitor:barge": "call_monitor",
@@ -598,71 +613,89 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
   const ROLE_MODAL_CATEGORIES = [
     {
       id: "operations",
-      name: "Operasyon ve İzleme",
+      name: isFeatureAllowedByLicense("acd_queues") ? "İletişim & Temsilci Paneli" : "İletişim & Web Telefon",
       icon: Activity,
-      items: ["dashboard", "wallboard", "realtime_calls", "supervisor", "call_monitor", "call_panel", "cti_integration", "customer_360", "callback_tasks", "crisis_alerts", "live_translator", "omnichannel", "api_budgets"]
+      items: ["call_panel", "omnichannel", "cti_integration", "customer_360", "live_translator"]
     },
     {
-      id: "supervisor_ops",
-      name: "Supervizor İşlemleri",
+      id: "call_center",
+      name: "Çağrı Merkezi & Süpervizör",
       icon: Shield,
-      items: ["supervisor", "call_monitor", "wallboard", "realtime_calls", "crisis_alerts"]
+      items: [
+        "wallboard",
+        "realtime_calls",
+        "acd_queues",
+        "supervisor",
+        "call_monitor",
+        "callback_tasks",
+        "smart_callback",
+        "omnichannel_csat",
+        "dialer",
+        "calendar",
+        "breaks",
+        "canned_responses"
+      ]
     },
     {
       id: "ai",
-      name: "Yapay Zeka & Bilgi",
+      name: "Yapay Zeka (AI)",
       icon: Bot,
-      items: ["ai_agents", "ai_config_assistant", "rag_kb", "rule_editor", "ai_task_routing"]
+      items: [
+        "dashboard",
+        "ai_config_assistant",
+        "ai_agents",
+        "rag_kb",
+        "rule_editor",
+        "api_budgets",
+        "crisis_alerts",
+        "ai_providers",
+        "ai_task_routing",
+        "qa",
+        "lang_detect",
+        "emotion_management",
+        "ai_whisper",
+        "voice_biometrics",
+        "roi_settings"
+      ]
     },
     {
       id: "pbx_menu",
-      name: "Santral",
+      name: "IP Santral (PBX)",
       icon: PhoneCall,
       items: [
         "users",
         "user_tenant_assign",
-        "cti_integration",
-        "announcements",
         "ring_groups",
-        "acd_queues",
+        "call_flow",
+        "work_hours",
+        "inbound_rules",
+        "outbound_rules",
+        "trunks",
+        "announcements",
         "autoprovision",
         "phone_firmware",
-        "outbound_rules",
-        "inbound_rules",
+        "autoprovision_templates",
+        "bulk_config",
         "call_pickup_groups",
         "subscriber_groups",
-        "bulk_config",
-        "contacts",
-        "trunks",
         "conferences",
+        "contacts",
         "speed_dials",
         "blacklist",
-        "scheduled_reports",
-        "hotel_pms",
-        "omnichannel_csat"
+        "locations",
+        "numbering_plan",
+        "hotel_pms"
       ]
     },
     {
-      id: "routing",
-      name: "Çağrı & Yönlendirme",
-      icon: GitBranch,
-      items: ["call_flow", "work_hours", "dialer", "calendar"]
-    },
-    {
       id: "reports",
-      name: "Çağrı Raporları & Analiz",
+      name: "Raporlar & Analiz",
       icon: FileText,
-      items: REPORT_FEATURE_IDS
-    },
-    {
-      id: "management",
-      name: "Yönetim & Ayarlar",
-      icon: Terminal,
-      items: ["system_status", "logs", "troubleshooting", "security"]
+      items: ["scheduled_reports", ...REPORT_FEATURE_IDS]
     },
     {
       id: "system_settings",
-      name: "Sistem Ayarları",
+      name: "Sistem, Altyapı & Güvenlik",
       icon: Server,
       items: [
         "pbx",
@@ -672,34 +705,25 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "federation_multisite",
         "server_ssh",
         "nat",
-        "qa",
-        "locations",
-        "numbering_plan",
-        "lang_detect",
-        "emotion_management",
-        "ai_whisper",
-        "voice_biometrics",
-        "channels",
-        "breaks",
+        "ssl",
         "roles",
         "kvkk_consent",
-        "canned_responses",
+        "datetime_settings",
+        "email_notifications",
+        "system_status",
+        "logs",
+        "troubleshooting",
+        "security",
+        "backup_restore",
+        "restore_points",
+        "recording_retention",
+        "channels",
         "crm_integrations",
         "active_directory",
         "universal_api",
         "api_management",
-        "autoprovision_templates",
-        "roi_settings",
-        "ssl",
-        "backup_restore",
-        "recording_retention",
-        "ai_providers",
-        "ai_task_routing",
         "tenants",
         "tenant_license",
-        "email_notifications",
-        "restore_points",
-        "datetime_settings",
         "system_version"
       ]
     },
@@ -709,7 +733,10 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       icon: Coffee,
       items: []
     }
-  ].filter((cat) => cat.id === "breaks" || cat.items.some((id) => isFeatureAllowedByLicense(id)));
+  ].filter((cat) => {
+    if (cat.id === "breaks") return isFeatureAllowedByLicense("breaks");
+    return cat.items.some((id) => isFeatureAllowedByLicense(id));
+  });
 
   const getCategoryPermissionCodes = (cat) => {
     if (!cat || cat.id === "breaks") return [];
@@ -757,7 +784,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     setRoleName("");
     setSelectedPermissions([]);
     setSelectedBreaks(breaks.map(b => b.id)); // Default allow all breaks
-    setActiveModalTab("operations");
+    setActiveModalTab(ROLE_MODAL_CATEGORIES[0]?.id || "operations");
     setShowModal(true);
   };
 
@@ -775,7 +802,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     const initialPerms = normalizeRolePermissionsList(rawPerms);
     setSelectedPermissions(initialPerms);
     setSelectedBreaks(r.allowed_breaks || []);
-    setActiveModalTab("operations");
+    setActiveModalTab(ROLE_MODAL_CATEGORIES[0]?.id || "operations");
     setShowModal(true);
   };
 

@@ -3,7 +3,7 @@ import { Coffee, Clock, Play } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { AnimatedNumber } from "../../../utils/uiMotion";
 
-export default function AgentDashboardTab({ backendHost, currentUser }) {
+export default function AgentDashboardTab({ backendHost, currentUser, showBreaks = true }) {
   const { text, borderLight } = useTheme();
   const [stats, setStats] = useState({
     inbound: 0,
@@ -178,8 +178,8 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
     <div className="w-full h-full bg-slate-50 dark:bg-slate-900/50 p-6 overflow-y-auto">
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-slate-800 dark:text-white">Performans Panosu</h2>
-          {activeBreak && (
+          <h2 className="text-xl font-bold text-slate-800 dark:text-white">{showBreaks ? "Performans Panosu" : "Çağrı Özeti"}</h2>
+          {showBreaks && activeBreak && (
             <div className="flex items-center gap-3 px-4 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 shadow-sm">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping" />
               <div className="text-xs">
@@ -203,7 +203,7 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
         </div>
 
         {/* Top Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 aida-stagger-grid">
+        <div className={`grid grid-cols-2 ${showBreaks ? "md:grid-cols-4" : "md:grid-cols-3"} gap-4 aida-stagger-grid`}>
           <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm text-center`}>
             <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Gelen Çağrı</p>
             <p className={`text-3xl font-bold ${text} mt-2`}>
@@ -216,6 +216,7 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
               <AnimatedNumber value={stats.outbound || 0} />
             </p>
           </div>
+          {showBreaks && (
           <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm text-center`}>
             <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Toplam Mola Süresi</p>
             <p className={`text-2xl font-bold ${text} mt-2`}>
@@ -225,6 +226,7 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
               {formatClockDuration(liveTotalBreakSeconds)}
             </p>
           </div>
+          )}
           <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm text-center`}>
             <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Cevapsız</p>
             <p className={`text-3xl font-bold ${text} mt-2`}>
@@ -234,7 +236,7 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
         </div>
 
         {/* Graphs Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 aida-stagger-grid">
+        <div className={`grid grid-cols-1 ${showBreaks ? "md:grid-cols-2" : ""} gap-6 aida-stagger-grid`}>
           
           {/* Çağrı Dağılımı Grafiği */}
           <div className={`p-6 bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm flex flex-col justify-center space-y-6`}>
@@ -264,6 +266,7 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
           </div>
 
           {/* Mola Dağılımı & Kullanım Süreleri Grafiği */}
+          {showBreaks && (
           <div className={`p-6 bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm flex flex-col justify-center space-y-4`}>
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-slate-700 dark:text-slate-300">Mola Dağılımı & Süreler</h3>
@@ -324,10 +327,12 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
               <div className="py-6 text-center text-slate-500 text-sm">Henüz mola kullanılmadı.</div>
             )}
           </div>
+          )}
 
         </div>
 
         {/* Bugünkü Mola Hareketleri */}
+        {showBreaks && (
         <div className={`p-6 bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm space-y-4`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -374,6 +379,7 @@ export default function AgentDashboardTab({ backendHost, currentUser }) {
             <div className="py-4 text-center text-slate-500 text-sm">Bugün kayıtlı mola hareketi bulunmuyor.</div>
           )}
         </div>
+        )}
 
       </div>
     </div>

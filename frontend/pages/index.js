@@ -21,6 +21,12 @@ import {
   applyDomLanguagePass,
   SUPPORTED_LANGUAGES
 } from "../utils/i18n";
+import {
+  getCallPanelDisplayName,
+  getFeatureRequiredTierBadge,
+  CALL_CENTER_REPORT_FEATURES,
+  AI_REPORT_FEATURES
+} from "../utils/packageCapabilities";
 
 import { 
   Bot, 
@@ -487,6 +493,7 @@ export default function Home() {
   const [draggedPanelTabIdx, setDraggedPanelTabIdx] = useState(null);
   const [openCategories, setOpenCategories] = useState({
     operations: true,
+    callCenterGroup: true,
     ai: true,
     pbxGroup: true,
     routing: true,
@@ -3645,7 +3652,7 @@ export default function Home() {
       "dashboard": "Gerçek Zamanlı AI Pano",
       "wallboard": "Canlı İzleme Paneli (Wallboard)",
       "realtime-calls": "Gerçek Zamanlı Çağrı İzleme",
-      "call-center": "Temsilci Çağrı Paneli",
+      "call-center": getCallPanelDisplayName(licenseStatus),
       "omnichannel": "Ortak Gelen Kutusu (Omnichannel)",
       "api-budgets": "API Bütçe ve Tüketim",
       "ai-config-assistant": "AI Konfigürasyon Asistanı",
@@ -4054,9 +4061,9 @@ export default function Home() {
     if (featId === "event_logs") return af.includes("logs") || af.includes("event_logs");
     if (featId === "budget") return af.includes("api_budgets");
     if (featId === "system_settings") return true;
-    if (featId === "ring_groups") {
-      if (af.includes("-ring_groups")) return false;
-      return af.includes("ring_groups") || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
+    if (["ring_groups", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+      if (af.includes(`-${featId}`)) return false;
+      return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }
     if (featId === "reports_ring_group") {
       if (af.includes("-reports_ring_group")) return false;
@@ -4065,6 +4072,25 @@ export default function Home() {
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (af.includes("reports_all") || af.includes("reports"))) return true;
     return af.includes(featId);
   };
+
+  const renderTierLockBadge = (featId) => {
+    if (isFeatureLicensed(featId) || isSidebarCollapsed) return null;
+    const tier = getFeatureRequiredTierBadge(featId) || "Pro";
+    const isEnt = tier === "Enterprise";
+    return (
+      <span
+        className={`ml-auto text-[9px] px-1.5 py-0.5 rounded font-extrabold ${
+          isEnt
+            ? "bg-purple-500/15 text-purple-600 dark:text-purple-400"
+            : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+        }`}
+      >
+        🔒 {isEnt ? "Ent" : "Pro"}
+      </span>
+    );
+  };
+
+  const callPanelMenuLabel = getCallPanelDisplayName(licenseStatus);
 
   const isFeatureVisibleInMenu = (featId) => {
     if (isFeatureLicensed(featId)) return true;
@@ -4144,7 +4170,7 @@ export default function Home() {
     { id: "dashboard", group: "Operasyon & Canlı Ekranlar", label: "Gerçek Zamanlı AI Pano", shortLabel: "AI Pano", icon: Activity, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("dashboard") },
     { id: "wallboard", group: "Operasyon & Canlı Ekranlar", label: "Canlı İzleme Paneli (Wallboard)", shortLabel: "Wallboard", icon: Monitor, allowed: hasPermPrefix("wallboard") },
     { id: "realtime-calls", group: "Operasyon & Canlı Ekranlar", label: "Gerçek Zamanlı Çağrı İzleme", shortLabel: "Canlı Çağrılar", icon: PhoneCall, allowed: hasPermPrefix("realtime_calls", "wallboard", "supervisor") },
-    { id: "call-center", group: "Operasyon & Canlı Ekranlar", label: "Temsilci Çağrı Paneli", shortLabel: "Çağrı Paneli", icon: Phone, allowed: isAgentOnlyUser || hasPermPrefix("call_panel") },
+    { id: "call-center", group: "Operasyon & Canlı Ekranlar", label: callPanelMenuLabel, shortLabel: callPanelMenuLabel === "Web Telefon" ? "Web Telefon" : "Çağrı Paneli", icon: Phone, allowed: isAgentOnlyUser || hasPermPrefix("call_panel") },
     { id: "omnichannel", group: "Operasyon & Canlı Ekranlar", label: "Ortak Gelen Kutusu (Omnichannel)", shortLabel: "Omnichannel", icon: MessageSquare, allowed: hasOmnichannelPermission },
     { id: "contacts", group: "Operasyon & Canlı Ekranlar", label: "Rehber Yönetimi", shortLabel: "Rehber", icon: BookOpen, allowed: hasContactsPermission },
     { id: "calendar", group: "Operasyon & Canlı Ekranlar", label: "Randevu Takvimi", shortLabel: "Takvim", icon: Calendar, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && isFeatureVisibleInMenu("calendar") },
@@ -4453,30 +4479,222 @@ export default function Home() {
         </div>
 
         <nav ref={sidebarNavRef} className={`flex-1 ${isSidebarCollapsed ? "space-y-2" : "space-y-4"} select-none transition-all duration-300`}>
-          {/* Group 1: Operasyon & İzleme */}
+          {/* Group 1: İletişim (Web Telefon / Temsilci Paneli & Ortak Gelen Kutusu) */}
+          {(() => {
+            const showCallPanelBtn = isFeatureVisibleInMenu("call_panel") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "call_panel" || p.startsWith("call_panel:"))));
+            const showOmniBtn = Boolean(hasOmnichannelPermission);
+            if (!showCallPanelBtn && !showOmniBtn) return null;
+            return (
+              <div className="aida-sidebar-group flex flex-col gap-1">
+                {!isSidebarCollapsed ? (
+                  <button
+                    type="button"
+                    aria-expanded={Boolean(openCategories.operations)}
+                    onClick={() => toggleCategory("operations")}
+                    className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
+                  >
+                    <span>İletişim</span>
+                    <ChevronDown
+                      size={12}
+                      className={`transform shrink-0 ${
+                        openCategories.operations ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                      }`}
+                    />
+                  </button>
+                ) : (
+                  <div className="w-8 mx-auto border-t border-slate-100 dark:border-slate-800/80 my-1" />
+                )}
+
+                <div
+                  data-open={isSidebarCollapsed || openCategories.operations ? "true" : "false"}
+                  {...(!isSidebarCollapsed && !openCategories.operations ? { inert: "" } : {})}
+                  className="aida-sidebar-group-body space-y-1"
+                >
+                  {showCallPanelBtn && (
+                    <button
+                      onClick={() => setActiveTab("call-center")}
+                      aria-current={activeTab === "call-center" ? "page" : undefined}
+                      title={callPanelMenuLabel}
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "call-center" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <Phone size={16} className={`shrink-0 ${activeTab === "call-center" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>{callPanelMenuLabel}</span>
+                    </button>
+                  )}
+
+                  {showOmniBtn && (
+                    <button
+                      onClick={() => setActiveTab("omnichannel")}
+                      aria-current={activeTab === "omnichannel" ? "page" : undefined}
+                      title="Ortak Gelen Kutusu"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "omnichannel" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <MessageSquare size={16} className={`shrink-0 ${activeTab === "omnichannel" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Ortak Gelen Kutusu</span>
+                      {renderTierLockBadge("omnichannel")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Group 2: Çağrı Merkezi (Professional & Üzeri) */}
+          {(() => {
+            const showWallboard = isFeatureVisibleInMenu("wallboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "wallboard" || p.startsWith("wallboard:"))));
+            const showRealtimeCalls = isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "realtime_calls" || p.startsWith("realtime_calls:") || p === "wallboard" || p.startsWith("wallboard:") || p.startsWith("supervisor:"))));
+            const showQueues = Boolean(hasQueuesPermission);
+            const showDialer = isFeatureVisibleInMenu("dialer") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dialer" || p.startsWith("dialer:"))));
+            const showCalendar = isFeatureVisibleInMenu("calendar") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "calendar" || p.startsWith("calendar:"))));
+            if (!showWallboard && !showRealtimeCalls && !showQueues && !showDialer && !showCalendar) return null;
+            return (
+              <div className="aida-sidebar-group flex flex-col gap-1">
+                {!isSidebarCollapsed ? (
+                  <button
+                    type="button"
+                    aria-expanded={Boolean(openCategories.callCenterGroup)}
+                    onClick={() => toggleCategory("callCenterGroup")}
+                    className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Çağrı Merkezi</span>
+                    <ChevronDown
+                      size={12}
+                      className={`transform shrink-0 ${
+                        openCategories.callCenterGroup ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                      }`}
+                    />
+                  </button>
+                ) : (
+                  <div className="w-8 mx-auto border-t border-slate-100 dark:border-slate-800/80 my-1" />
+                )}
+
+                <div
+                  data-open={isSidebarCollapsed || openCategories.callCenterGroup ? "true" : "false"}
+                  {...(!isSidebarCollapsed && !openCategories.callCenterGroup ? { inert: "" } : {})}
+                  className="aida-sidebar-group-body space-y-1"
+                >
+                  {showWallboard && (
+                    <button
+                      onClick={() => setActiveTab("wallboard")}
+                      aria-current={activeTab === "wallboard" ? "page" : undefined}
+                      title="Canlı İzleme Paneli"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "wallboard" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <Monitor size={16} className={`shrink-0 ${activeTab === "wallboard" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı İzleme Paneli</span>
+                      {renderTierLockBadge("wallboard")}
+                    </button>
+                  )}
+
+                  {showRealtimeCalls && (
+                    <button
+                      onClick={() => setActiveTab("realtime-calls")}
+                      aria-current={activeTab === "realtime-calls" ? "page" : undefined}
+                      title="Gerçek Zamanlı Çağrı İzleme"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "realtime-calls" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <PhoneCall size={16} className={`shrink-0 ${activeTab === "realtime-calls" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı Çağrı İzleme</span>
+                      {renderTierLockBadge("realtime_calls")}
+                    </button>
+                  )}
+
+                  {showQueues && (
+                    <button
+                      onClick={() => setActiveTab("acd-queues")}
+                      aria-current={activeTab === "acd-queues" ? "page" : undefined}
+                      title="ACD Kuyruk"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "acd-queues" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <Users size={16} className={`shrink-0 ${activeTab === "acd-queues" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>ACD Kuyruk</span>
+                      {renderTierLockBadge("acd_queues")}
+                    </button>
+                  )}
+
+                  {showDialer && (
+                    <button
+                      onClick={() => setActiveTab("dialer")}
+                      aria-current={activeTab === "dialer" ? "page" : undefined}
+                      title="Dış Arama (Dialer)"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "dialer" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <PhoneCall size={16} className={`shrink-0 ${activeTab === "dialer" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Dış Arama (Dialer)</span>
+                      {renderTierLockBadge("dialer")}
+                    </button>
+                  )}
+
+                  {showCalendar && (
+                    <button
+                      onClick={() => setActiveTab("calendar")}
+                      aria-current={activeTab === "calendar" ? "page" : undefined}
+                      title="Randevu Takvimi"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "calendar" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <Calendar size={16} className={`shrink-0 ${activeTab === "calendar" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Randevu Takvimi</span>
+                      {renderTierLockBadge("calendar")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Group 3: Yapay Zeka (Enterprise / AI Suite) */}
+          {["dashboard", "ai_config_assistant", "ai_agents", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dashboard" || p.startsWith("dashboard:") || p.startsWith("ai_agents:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
           <div className="aida-sidebar-group flex flex-col gap-1">
             {!isSidebarCollapsed ? (
               <button
                 type="button"
-                aria-expanded={Boolean(openCategories.operations)}
-                onClick={() => toggleCategory("operations")}
-                className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
+                aria-expanded={Boolean(openCategories.ai)}
+                onClick={() => toggleCategory("ai")}
+                className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-550 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
               >
-                <span>Operasyon & İzleme</span>
+                <span>Yapay Zeka (AI)</span>
                 <ChevronDown
                   size={12}
                   className={`transform shrink-0 ${
-                    openCategories.operations ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                    openCategories.ai ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
                   }`}
                 />
               </button>
             ) : (
               <div className="w-8 mx-auto border-t border-slate-100 dark:border-slate-800/80 my-1" />
             )}
-            
+
             <div
-              data-open={isSidebarCollapsed || openCategories.operations ? "true" : "false"}
-              {...(!isSidebarCollapsed && !openCategories.operations ? { inert: "" } : {})}
+              data-open={isSidebarCollapsed || openCategories.ai ? "true" : "false"}
+              {...(!isSidebarCollapsed && !openCategories.ai ? { inert: "" } : {})}
               className="aida-sidebar-group-body space-y-1"
             >
               {isFeatureVisibleInMenu("dashboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dashboard" || p.startsWith("dashboard:")))) && (
@@ -4492,123 +4710,10 @@ export default function Home() {
                 >
                   <Activity size={16} className={`shrink-0 ${activeTab === "dashboard" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Gerçek Zamanlı AI Pano</span>
-                  {!isFeatureLicensed("dashboard") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
+                  {renderTierLockBadge("dashboard")}
                 </button>
               )}
 
-              {isFeatureVisibleInMenu("wallboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "wallboard" || p.startsWith("wallboard:")))) && (
-                <button
-                  onClick={() => setActiveTab("wallboard")}
-                  aria-current={activeTab === "wallboard" ? "page" : undefined}
-                  title="Canlı İzleme Paneli"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "wallboard" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Monitor size={16} className={`shrink-0 ${activeTab === "wallboard" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı İzleme Paneli</span>
-                  {!isFeatureLicensed("wallboard") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
-                </button>
-              )}
-
-              {isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "realtime_calls" || p.startsWith("realtime_calls:") || p === "wallboard" || p.startsWith("wallboard:") || p.startsWith("supervisor:")))) && (
-                <button
-                  onClick={() => setActiveTab("realtime-calls")}
-                  aria-current={activeTab === "realtime-calls" ? "page" : undefined}
-                  title="Gerçek Zamanlı Çağrı İzleme"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "realtime-calls" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <PhoneCall size={16} className={`shrink-0 ${activeTab === "realtime-calls" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı Çağrı İzleme</span>
-                  {!isFeatureLicensed("realtime_calls") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
-                </button>
-              )}
-
-              {isFeatureVisibleInMenu("call_panel") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "call_panel" || p.startsWith("call_panel:")))) && (
-                <button
-                  onClick={() => setActiveTab("call-center")}
-                  aria-current={activeTab === "call-center" ? "page" : undefined}
-                  title="Temsilci Çağrı Paneli"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "call-center" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Phone size={16} className={`shrink-0 ${activeTab === "call-center" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Temsilci Çağrı Paneli</span>
-                </button>
-              )}
-
-              {hasOmnichannelPermission && (
-                <button
-                  onClick={() => setActiveTab("omnichannel")}
-                  aria-current={activeTab === "omnichannel" ? "page" : undefined}
-                  title="Ortak Gelen Kutusu"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "omnichannel" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <MessageSquare size={16} className={`shrink-0 ${activeTab === "omnichannel" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Ortak Gelen Kutusu</span>
-                  {!isFeatureLicensed("omnichannel") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
-                </button>
-              )}
-
-              {isFeatureVisibleInMenu("api_budgets") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
-                <button
-                  onClick={() => setActiveTab("api-budgets")}
-                  aria-current={activeTab === "api-budgets" ? "page" : undefined}
-                  title="API Bütçe ve Tüketim"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "api-budgets" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Database size={16} className={`shrink-0 ${activeTab === "api-budgets" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>API Bütçe ve Tüketim</span>
-                  {!isFeatureLicensed("api_budgets") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Group 2: Yapay Zeka & Bilgi */}
-          {["ai_config_assistant", "ai_agents", "rag_kb", "rule_editor"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:")))) && (
-          <div className="aida-sidebar-group flex flex-col gap-1">
-            {!isSidebarCollapsed ? (
-              <button
-                type="button"
-                aria-expanded={Boolean(openCategories.ai)}
-                onClick={() => toggleCategory("ai")}
-                className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-550 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
-              >
-                <span>Yapay Zeka & Bilgi</span>
-                <ChevronDown
-                  size={12}
-                  className={`transform shrink-0 ${
-                    openCategories.ai ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
-                  }`}
-                />
-              </button>
-            ) : (
-              <div className="w-8 mx-auto border-t border-slate-100 dark:border-slate-800/80 my-1" />
-            )}
-            
-            <div
-              data-open={isSidebarCollapsed || openCategories.ai ? "true" : "false"}
-              {...(!isSidebarCollapsed && !openCategories.ai ? { inert: "" } : {})}
-              className="aida-sidebar-group-body space-y-1"
-            >
               {isFeatureVisibleInMenu("ai_config_assistant") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_config_assistant:")))) && (
                 <button
                   onClick={() => setActiveTab("ai-config-assistant")}
@@ -4622,7 +4727,7 @@ export default function Home() {
                 >
                   <Sparkles size={16} className={`shrink-0 ${activeTab === "ai-config-assistant" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>AI Konfigürasyon Asistanı</span>
-                  {!isFeatureLicensed("ai_config_assistant") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
+                  {renderTierLockBadge("ai_config_assistant")}
                 </button>
               )}
 
@@ -4639,7 +4744,7 @@ export default function Home() {
                 >
                   <Bot size={16} className={`shrink-0 ${activeTab === "ai-agents" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>AI Temsilcileri</span>
-                  {!isFeatureLicensed("ai_agents") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
+                  {renderTierLockBadge("ai_agents")}
                 </button>
               )}
 
@@ -4656,7 +4761,7 @@ export default function Home() {
                 >
                   <Database size={16} className={`shrink-0 ${activeTab === "rag-kb" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Bilgi Bankası (RAG)</span>
-                  {!isFeatureLicensed("rag_kb") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
+                  {renderTierLockBadge("rag_kb")}
                 </button>
               )}
 
@@ -4673,14 +4778,31 @@ export default function Home() {
                 >
                   <Sliders size={16} className={`shrink-0 ${activeTab === "rule-editor" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Kural & Senaryo Editörü</span>
-                  {!isFeatureLicensed("rule_editor") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
+                  {renderTierLockBadge("rule_editor")}
+                </button>
+              )}
+
+              {isFeatureVisibleInMenu("api_budgets") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
+                <button
+                  onClick={() => setActiveTab("api-budgets")}
+                  aria-current={activeTab === "api-budgets" ? "page" : undefined}
+                  title="API Bütçe ve Tüketim"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "api-budgets" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <Database size={16} className={`shrink-0 ${activeTab === "api-budgets" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>API Bütçe ve Tüketim</span>
+                  {renderTierLockBadge("api_budgets")}
                 </button>
               )}
             </div>
           </div>
           )}
 
-          {/* Group 2.5: Santral */}
+          {/* Group 4: IP Santral (PBX — Starter & Üzeri) */}
           <div className="aida-sidebar-group flex flex-col gap-1">
             {!isSidebarCollapsed ? (
               <button
@@ -4689,7 +4811,7 @@ export default function Home() {
                 onClick={() => toggleCategory("pbxGroup")}
                 className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-550 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
               >
-                <span>Santral</span>
+                <span>IP Santral (PBX)</span>
                 <ChevronDown
                   size={12}
                   className={`transform shrink-0 ${
@@ -4700,7 +4822,7 @@ export default function Home() {
             ) : (
               <div className="w-8 mx-auto border-t border-slate-100 dark:border-slate-800/80 my-1" />
             )}
-            
+
             <div
               data-open={isSidebarCollapsed || openCategories.pbxGroup ? "true" : "false"}
               {...(!isSidebarCollapsed && !openCategories.pbxGroup ? { inert: "" } : {})}
@@ -4722,22 +4844,6 @@ export default function Home() {
                 </button>
               )}
 
-              {hasAnnouncementsPermission && (
-                <button
-                  onClick={() => setActiveTab("announcements")}
-                  aria-current={activeTab === "announcements" ? "page" : undefined}
-                  title="Anons Yönetimi"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "announcements" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Volume2 size={16} className={`shrink-0 ${activeTab === "announcements" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Anons Yönetimi</span>
-                </button>
-              )}
-
               {hasRingGroupsPermission && (
                 <button
                   onClick={() => setActiveTab("ring-groups")}
@@ -4754,35 +4860,51 @@ export default function Home() {
                 </button>
               )}
 
-              {hasQueuesPermission && (
+              {isFeatureVisibleInMenu("call_flow") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "call_flow" || p.startsWith("call_flow:")))) && (
                 <button
-                  onClick={() => setActiveTab("acd-queues")}
-                  aria-current={activeTab === "acd-queues" ? "page" : undefined}
-                  title="ACD Kuyruk"
+                  onClick={() => setActiveTab("call-flow")}
+                  aria-current={activeTab === "call-flow" ? "page" : undefined}
+                  title="Arama Akış Yönetimi"
                   className={`w-full flex items-center ${
                     isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
                   } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "acd-queues" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                    activeTab === "call-flow" ? sidebarActiveItemCls : sidebarInactiveItemCls
                   }`}
                 >
-                  <Users size={16} className={`shrink-0 ${activeTab === "acd-queues" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>ACD Kuyruk</span>
+                  <GitBranch size={16} className={`shrink-0 ${activeTab === "call-flow" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Arama Akış Yönetimi</span>
                 </button>
               )}
 
-              {hasAutoprovisionPermission && (
+              {hasWorkHoursPermission && (
                 <button
-                  onClick={() => setActiveTab("auto-provision")}
-                  aria-current={activeTab === "auto-provision" ? "page" : undefined}
-                  title="Oto Provizyon"
+                  onClick={() => setActiveTab("work-hours")}
+                  aria-current={activeTab === "work-hours" ? "page" : undefined}
+                  title="Mesai Saatleri & Resmi Tatiller"
                   className={`w-full flex items-center ${
                     isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
                   } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "auto-provision" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                    activeTab === "work-hours" ? sidebarActiveItemCls : sidebarInactiveItemCls
                   }`}
                 >
-                  <Cpu size={16} className={`shrink-0 ${activeTab === "auto-provision" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Oto Provizyon</span>
+                  <Clock size={16} className={`shrink-0 ${activeTab === "work-hours" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Mesai & Resmi Tatiller</span>
+                </button>
+              )}
+
+              {hasInboundRulesPermission && (
+                <button
+                  onClick={() => setActiveTab("inbound-rules")}
+                  aria-current={activeTab === "inbound-rules" ? "page" : undefined}
+                  title="Gelen Arama Kuralı"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "inbound-rules" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <Phone size={16} className={`shrink-0 ${activeTab === "inbound-rules" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Gelen Arama Kuralı</span>
                 </button>
               )}
 
@@ -4802,19 +4924,67 @@ export default function Home() {
                 </button>
               )}
 
-              {hasInboundRulesPermission && (
+              {hasTrunksPermission && (
                 <button
-                  onClick={() => setActiveTab("inbound-rules")}
-                  aria-current={activeTab === "inbound-rules" ? "page" : undefined}
-                  title="Gelen Arama Kuralı"
+                  onClick={() => setActiveTab("trunks")}
+                  aria-current={activeTab === "trunks" ? "page" : undefined}
+                  title="Dış Hat Tanımı"
                   className={`w-full flex items-center ${
                     isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
                   } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "inbound-rules" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                    activeTab === "trunks" ? sidebarActiveItemCls : sidebarInactiveItemCls
                   }`}
                 >
-                  <Phone size={16} className={`shrink-0 ${activeTab === "inbound-rules" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Gelen Arama Kuralı</span>
+                  <Cable size={16} className={`shrink-0 ${activeTab === "trunks" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Dış Hat Tanımı</span>
+                </button>
+              )}
+
+              {hasAnnouncementsPermission && (
+                <button
+                  onClick={() => setActiveTab("announcements")}
+                  aria-current={activeTab === "announcements" ? "page" : undefined}
+                  title="Anons Yönetimi"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "announcements" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <Volume2 size={16} className={`shrink-0 ${activeTab === "announcements" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Anons Yönetimi</span>
+                </button>
+              )}
+
+              {hasAutoprovisionPermission && (
+                <button
+                  onClick={() => setActiveTab("auto-provision")}
+                  aria-current={activeTab === "auto-provision" ? "page" : undefined}
+                  title="Oto Provizyon"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "auto-provision" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <Cpu size={16} className={`shrink-0 ${activeTab === "auto-provision" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Oto Provizyon</span>
+                </button>
+              )}
+
+              {(isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) && isFeatureVisibleInMenu("bulk_config") && (
+                <button
+                  onClick={() => setActiveTab("bulk-config")}
+                  aria-current={activeTab === "bulk-config" ? "page" : undefined}
+                  title="Toplu Konfigürasyon Merkezi"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "bulk-config" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <Sliders size={16} className={`shrink-0 ${activeTab === "bulk-config" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Toplu Konfigürasyon</span>
                 </button>
               )}
 
@@ -4850,19 +5020,19 @@ export default function Home() {
                 </button>
               )}
 
-              {(isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) && (
+              {hasConferencesPermission && (
                 <button
-                  onClick={() => setActiveTab("bulk-config")}
-                  aria-current={activeTab === "bulk-config" ? "page" : undefined}
-                  title="Toplu Konfigürasyon Merkezi"
+                  onClick={() => setActiveTab("conferences")}
+                  aria-current={activeTab === "conferences" ? "page" : undefined}
+                  title="Konferans"
                   className={`w-full flex items-center ${
                     isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
                   } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "bulk-config" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                    activeTab === "conferences" ? sidebarActiveItemCls : sidebarInactiveItemCls
                   }`}
                 >
-                  <Sliders size={16} className={`shrink-0 ${activeTab === "bulk-config" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Toplu Konfigürasyon</span>
+                  <Users size={16} className={`shrink-0 ${activeTab === "conferences" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Konferans</span>
                 </button>
               )}
 
@@ -4879,38 +5049,6 @@ export default function Home() {
                 >
                   <BookOpen size={16} className={`shrink-0 ${activeTab === "contacts" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Rehber</span>
-                </button>
-              )}
-
-              {hasTrunksPermission && (
-                <button
-                  onClick={() => setActiveTab("trunks")}
-                  aria-current={activeTab === "trunks" ? "page" : undefined}
-                  title="Dış Hat Tanımı"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "trunks" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Cable size={16} className={`shrink-0 ${activeTab === "trunks" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Dış Hat Tanımı</span>
-                </button>
-              )}
-
-              {hasConferencesPermission && (
-                <button
-                  onClick={() => setActiveTab("conferences")}
-                  aria-current={activeTab === "conferences" ? "page" : undefined}
-                  title="Konferans"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "conferences" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Users size={16} className={`shrink-0 ${activeTab === "conferences" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Konferans</span>
                 </button>
               )}
 
@@ -4945,183 +5083,84 @@ export default function Home() {
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Numara Engelleme</span>
                 </button>
               )}
-
-              {hasScheduledReportsPermission && (
-                <button
-                  onClick={() => setActiveTab("scheduled-reports")}
-                  aria-current={activeTab === "scheduled-reports" ? "page" : undefined}
-                  title="Zamanlanmış Raporlar"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "scheduled-reports" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Calendar size={16} className={`shrink-0 ${activeTab === "scheduled-reports" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Zamanlanmış Raporlar</span>
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Group 3: Çağrı & Yönlendirme */}
-          <div className="aida-sidebar-group flex flex-col gap-1">
-            {!isSidebarCollapsed ? (
-              <button
-                type="button"
-                aria-expanded={Boolean(openCategories.routing)}
-                onClick={() => toggleCategory("routing")}
-                className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-550 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
-              >
-                <span>Çağrı & Yönlendirme</span>
-                <ChevronDown
-                  size={12}
-                  className={`transform shrink-0 ${
-                    openCategories.routing ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
-                  }`}
-                />
-              </button>
-            ) : (
-              <div className="w-8 mx-auto border-t border-slate-100 dark:border-slate-800/80 my-1" />
-            )}
-            
-            <div
-              data-open={isSidebarCollapsed || openCategories.routing ? "true" : "false"}
-              {...(!isSidebarCollapsed && !openCategories.routing ? { inert: "" } : {})}
-              className="aida-sidebar-group-body space-y-1"
-            >
-              {isFeatureVisibleInMenu("call_flow") && (
-              <button
-                onClick={() => setActiveTab("call-flow")}
-                aria-current={activeTab === "call-flow" ? "page" : undefined}
-                title="Arama Akış Yönetimi"
-                className={`w-full flex items-center ${
-                  isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                  activeTab === "call-flow" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                }`}
-              >
-                <GitBranch size={16} className={`shrink-0 ${activeTab === "call-flow" ? text : ""}`} />
-                <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Arama Akış Yönetimi</span>
-                {!isFeatureLicensed("call_flow") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
-              </button>
-              )}
-
-              {hasWorkHoursPermission && (
-                <button
-                  onClick={() => setActiveTab("work-hours")}
-                  aria-current={activeTab === "work-hours" ? "page" : undefined}
-                  title="Mesai Saatleri & Resmi Tatiller"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "work-hours" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Clock size={16} className={`shrink-0 ${activeTab === "work-hours" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Mesai & Resmi Tatiller</span>
-                </button>
-              )}
-
-              {isFeatureVisibleInMenu("dialer") && (
-              <button
-                onClick={() => setActiveTab("dialer")}
-                aria-current={activeTab === "dialer" ? "page" : undefined}
-                title="Dış Arama (Dialer)"
-                className={`w-full flex items-center ${
-                  isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                  activeTab === "dialer" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                }`}
-              >
-                <PhoneCall size={16} className={`shrink-0 ${activeTab === "dialer" ? text : ""}`} />
-                <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Dış Arama (Dialer)</span>
-                {!isFeatureLicensed("dialer") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
-              </button>
-              )}
-
-              {isFeatureVisibleInMenu("calendar") && (
-              <button
-                onClick={() => setActiveTab("calendar")}
-                aria-current={activeTab === "calendar" ? "page" : undefined}
-                title="Randevu Takvimi"
-                className={`w-full flex items-center ${
-                  isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                  activeTab === "calendar" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                }`}
-              >
-                <Calendar size={16} className={`shrink-0 ${activeTab === "calendar" ? text : ""}`} />
-                <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Randevu Takvimi</span>
-                {!isFeatureLicensed("calendar") && !isSidebarCollapsed && <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>}
-              </button>
-              )}
-            </div>
-          </div>
-
-          {/* Group 4: Çağrı Raporları & Analiz */}
-          {hasReportsPermission && (() => {
+          {/* Group 5: Raporlar & Analiz (Paket Modüllerine Göre Gruplu) */}
+          {(hasReportsPermission || hasScheduledReportsPermission) && (() => {
             const allReportMenuItems = [
-              { tab: "reports-custom-builder", feat: "reports_custom_builder", label: "Özel Rapor Tasarımcısı", title: "Raporlar: Özel Rapor Tasarımcısı & AI Rapor Üretici", Icon: Sparkles },
-              { tab: "reports-pano", feat: "reports_pano", label: "Pano", Icon: Monitor },
-              { tab: "reports-cdr", feat: "reports_cdr", label: "CDR", Icon: FileText },
-              { tab: "reports-audio", feat: "reports_audio", label: "Ses Kayıtları", Icon: Volume2 },
-              { tab: "reports-transcripts", feat: "reports_transcripts", label: "Çağrı Transkripti", Icon: MessageSquare },
-              { tab: "reports-sentiment", feat: "reports_sentiment", label: "Duygu Analizi", Icon: Sparkles },
-              { tab: "reports-intent", feat: "reports_intent", label: "Niyet Raporu", Icon: Layers },
-              { tab: "reports-qa", feat: "reports_qa", label: "Kalite Değerlendirmeleri", Icon: Award },
-              { tab: "reports-notes", feat: "reports_notes", label: "Temsilci Notları", Icon: ClipboardList },
-              { tab: "reports-perf", feat: "reports_perf", label: "Temsilci Performans & KPI", Icon: Award },
-              { tab: "reports-queue", feat: "reports_queue", label: "Kuyruk / Bekleme Analitiği", Icon: Users },
-              { tab: "reports-ring-group", feat: "reports_ring_group", label: "Çalma Grubu Raporu", Icon: PhoneCall },
-              { tab: "reports-survey", feat: "reports_survey", label: "Anket Raporları", Icon: Sparkles },
-              { tab: "reports-sentiment-heat", feat: "reports_sentiment_heat", label: "Duygu Durumu Isı Haritası", Icon: Activity },
-              { tab: "reports-wordcloud", feat: "reports_wordcloud", label: "Kelime Bulutu & Trendler", Icon: MessageSquare },
-              { tab: "reports-fcr", feat: "reports_fcr", label: "İlk Aramada Çözüm (FCR)", Icon: CheckCircle },
-              { tab: "reports-roi", feat: "reports_roi", label: "AI vs. İnsan ROI Paneli", Icon: TrendingUp },
-              { tab: "reports-missed", feat: "reports_missed", label: "Kaçan Çağrı Analizi", Icon: PhoneOff },
-              { tab: "reports-agent-status-timeline", feat: "agent_timeline", label: "Temsilci Kronolojisi", Icon: Clock },
-              { tab: "reports-traffic-load", feat: "reports_traffic_load", label: "Yoğunluk Raporu", Icon: Calendar },
-              { tab: "reports-trunk", feat: "reports_trunk", label: "Hat Kapasite Raporu", Icon: Cpu },
-              { tab: "reports-did", feat: "reports_did", label: "DID Raporu", Icon: Hash },
-              { tab: "reports-trunk-minutes", feat: "reports_trunk_minutes", label: "Operatör Dakika & Paket", title: "Raporlar: Operatör Dakika & Paket Raporu", Icon: Clock },
-              { tab: "reports-invalid-calls", feat: "reports_invalid_calls", label: "Hatalı & Eşleşmeyen Çağrı", title: "Raporlar: Hatalı & Eşleşmeyen Çağrı Raporu", Icon: AlertTriangle },
-              { tab: "reports-ivr-drop", feat: "reports_ivr_drop", label: "IVR Terk Oranı", Icon: Shuffle },
-              { tab: "reports-transfer-hold", feat: "reports_transfer_hold", label: "Aktarma & Bekletme", Icon: PhoneForwarded },
-              { tab: "reports-ab-testing", feat: "reports_ab_testing", label: "Verimlilik Karşılaştırması", Icon: Layers },
-              { tab: "reports-friction", feat: "reports_friction", label: "Müşteri Çile Noktaları", Icon: Frown },
-              { tab: "reports-compliance", feat: "reports_compliance", label: "Senaryo Sadakati Raporu", Icon: ShieldCheck },
-              { tab: "reports-silence", feat: "reports_silence", label: "Sessizlik & Söz Kesme", Icon: MicOff },
-              { tab: "reports-ceo-summary", feat: "reports_ceo_summary", label: "CEO Özet Raporu", Icon: Crown },
-              { tab: "reports-breaks-attendance", feat: "reports_breaks_attendance", label: "Mola & Puantaj Raporu", Icon: Coffee },
-              { tab: "reports-omnichannel", feat: "reports_omnichannel", label: "Omnichannel Kanal & SLA", Icon: MessageSquare },
-              { tab: "reports-disposition", feat: "reports_disposition", label: "Çağrı Sonuç Kodları", Icon: Tag },
-              { tab: "reports-dialer-callback", feat: "reports_dialer_callback", label: "Kampanya & Geri Arama", Icon: PhoneOutgoing },
-              { tab: "reports-queue-sla", feat: "reports_queue_sla", label: "Kuyruk SLA & Hız Dilimleri", Icon: Target },
-              { tab: "reports-repeat-callers", feat: "reports_repeat_callers", label: "Tekrar Eden Arayanlar", Icon: Repeat },
-              { tab: "reports-dept-pickup", feat: "reports_dept_pickup", label: "Departman & Çağrı Toplama", Icon: Building2 },
-              { tab: "reports-voip-quality", feat: "reports_voip_quality", label: "VoIP & Ses Kalitesi (MOS)", Icon: Wifi },
-              { tab: "reports-forwarding-gsm", feat: "reports_forwarding_gsm", label: "Yönlendirme (Follow-Me / GSM)", Icon: PhoneForwarded },
-              { tab: "reports-supervisor-audit", feat: "reports_supervisor_audit", label: "Süpervizör Dinleme & Müdahale", Icon: Eye },
-              { tab: "reports-blacklist-security", feat: "reports_blacklist_security", label: "Engellenen Çağrı & İhlal", Icon: ShieldAlert },
-              { tab: "reports-ai-appointments-rag", feat: "reports_ai_appointments_rag", label: "AI Randevu & Bilgi Bankası", Icon: Bot },
-              { tab: "reports-voicemail", feat: "reports_voicemail", label: "Sesli Posta (Voicemail)", Icon: Mail },
-              { tab: "reports-conferences", feat: "reports_conferences", label: "Konferans Odası Kullanımı", Icon: Users }
+              // 5A. Santral (PBX) Raporları — Starter+
+              { tab: "reports-pano", feat: "reports_pano", bucket: "pbx", label: "Pano", Icon: Monitor },
+              { tab: "reports-cdr", feat: "reports_cdr", bucket: "pbx", label: "CDR", Icon: FileText },
+              { tab: "reports-audio", feat: "reports_audio", bucket: "pbx", label: "Ses Kayıtları", Icon: Volume2 },
+              { tab: "reports-ring-group", feat: "reports_ring_group", bucket: "pbx", label: "Çalma Grubu Raporu", Icon: PhoneCall },
+              { tab: "reports-missed", feat: "reports_missed", bucket: "pbx", label: "Kaçan Çağrı Analizi", Icon: PhoneOff },
+              { tab: "reports-traffic-load", feat: "reports_traffic_load", bucket: "pbx", label: "Yoğunluk Raporu", Icon: Calendar },
+              { tab: "reports-trunk", feat: "reports_trunk", bucket: "pbx", label: "Hat Kapasite Raporu", Icon: Cpu },
+              { tab: "reports-did", feat: "reports_did", bucket: "pbx", label: "DID Raporu", Icon: Hash },
+              { tab: "reports-trunk-minutes", feat: "reports_trunk_minutes", bucket: "pbx", label: "Operatör Dakika & Paket", title: "Raporlar: Operatör Dakika & Paket Raporu", Icon: Clock },
+              { tab: "reports-invalid-calls", feat: "reports_invalid_calls", bucket: "pbx", label: "Hatalı & Eşleşmeyen Çağrı", title: "Raporlar: Hatalı & Eşleşmeyen Çağrı Raporu", Icon: AlertTriangle },
+              { tab: "reports-ivr-drop", feat: "reports_ivr_drop", bucket: "pbx", label: "IVR Terk Oranı", Icon: Shuffle },
+              { tab: "reports-transfer-hold", feat: "reports_transfer_hold", bucket: "pbx", label: "Aktarma & Bekletme", Icon: PhoneForwarded },
+              { tab: "reports-dept-pickup", feat: "reports_dept_pickup", bucket: "pbx", label: "Departman & Çağrı Toplama", Icon: Building2 },
+              { tab: "reports-forwarding-gsm", feat: "reports_forwarding_gsm", bucket: "pbx", label: "Yönlendirme (Follow-Me / GSM)", Icon: PhoneForwarded },
+              { tab: "reports-voip-quality", feat: "reports_voip_quality", bucket: "pbx", label: "VoIP & Ses Kalitesi (MOS)", Icon: Wifi },
+              { tab: "reports-voicemail", feat: "reports_voicemail", bucket: "pbx", label: "Sesli Posta (Voicemail)", Icon: Mail },
+              { tab: "reports-conferences", feat: "reports_conferences", bucket: "pbx", label: "Konferans Odası Kullanımı", Icon: Users },
+              { tab: "reports-blacklist-security", feat: "reports_blacklist_security", bucket: "pbx", label: "Engellenen Çağrı & İhlal", Icon: ShieldAlert },
+              // 5B. Çağrı Merkezi Raporları — Professional+
+              { tab: "reports-queue", feat: "reports_queue", bucket: "cc", label: "Kuyruk / Bekleme Analitiği", Icon: Users },
+              { tab: "reports-queue-sla", feat: "reports_queue_sla", bucket: "cc", label: "Kuyruk SLA & Hız Dilimleri", Icon: Target },
+              { tab: "reports-perf", feat: "reports_perf", bucket: "cc", label: "Temsilci Performans & KPI", Icon: Award },
+              { tab: "reports-agent-status-timeline", feat: "agent_timeline", bucket: "cc", label: "Temsilci Kronolojisi", Icon: Clock },
+              { tab: "reports-breaks-attendance", feat: "reports_breaks_attendance", bucket: "cc", label: "Mola & Puantaj Raporu", Icon: Coffee },
+              { tab: "reports-notes", feat: "reports_notes", bucket: "cc", label: "Temsilci Notları", Icon: ClipboardList },
+              { tab: "reports-disposition", feat: "reports_disposition", bucket: "cc", label: "Çağrı Sonuç Kodları", Icon: Tag },
+              { tab: "reports-survey", feat: "reports_survey", bucket: "cc", label: "Anket Raporları", Icon: Sparkles },
+              { tab: "reports-fcr", feat: "reports_fcr", bucket: "cc", label: "İlk Aramada Çözüm (FCR)", Icon: CheckCircle },
+              { tab: "reports-repeat-callers", feat: "reports_repeat_callers", bucket: "cc", label: "Tekrar Eden Arayanlar", Icon: Repeat },
+              { tab: "reports-supervisor-audit", feat: "reports_supervisor_audit", bucket: "cc", label: "Süpervizör Dinleme & Müdahale", Icon: Eye },
+              { tab: "reports-omnichannel", feat: "reports_omnichannel", bucket: "cc", label: "Omnichannel Kanal & SLA", Icon: MessageSquare },
+              { tab: "reports-dialer-callback", feat: "reports_dialer_callback", bucket: "cc", label: "Kampanya & Geri Arama", Icon: PhoneOutgoing },
+              // 5C. Yapay Zeka & Üst Yönetim Raporları — Enterprise+
+              { tab: "reports-custom-builder", feat: "reports_custom_builder", bucket: "ai", label: "Özel Rapor Tasarımcısı", title: "Raporlar: Özel Rapor Tasarımcısı & AI Rapor Üretici", Icon: Sparkles },
+              { tab: "reports-transcripts", feat: "reports_transcripts", bucket: "ai", label: "Çağrı Transkripti", Icon: MessageSquare },
+              { tab: "reports-sentiment", feat: "reports_sentiment", bucket: "ai", label: "Duygu Analizi", Icon: Sparkles },
+              { tab: "reports-sentiment-heat", feat: "reports_sentiment_heat", bucket: "ai", label: "Duygu Durumu Isı Haritası", Icon: Activity },
+              { tab: "reports-intent", feat: "reports_intent", bucket: "ai", label: "Niyet Raporu", Icon: Layers },
+              { tab: "reports-qa", feat: "reports_qa", bucket: "ai", label: "Kalite Değerlendirmeleri", Icon: Award },
+              { tab: "reports-wordcloud", feat: "reports_wordcloud", bucket: "ai", label: "Kelime Bulutu & Trendler", Icon: MessageSquare },
+              { tab: "reports-friction", feat: "reports_friction", bucket: "ai", label: "Müşteri Çile Noktaları", Icon: Frown },
+              { tab: "reports-compliance", feat: "reports_compliance", bucket: "ai", label: "Senaryo Sadakati Raporu", Icon: ShieldCheck },
+              { tab: "reports-silence", feat: "reports_silence", bucket: "ai", label: "Sessizlik & Söz Kesme", Icon: MicOff },
+              { tab: "reports-roi", feat: "reports_roi", bucket: "ai", label: "AI vs. İnsan ROI Paneli", Icon: TrendingUp },
+              { tab: "reports-ceo-summary", feat: "reports_ceo_summary", bucket: "ai", label: "CEO Özet Raporu", Icon: Crown },
+              { tab: "reports-ai-appointments-rag", feat: "reports_ai_appointments_rag", bucket: "ai", label: "AI Randevu & Bilgi Bankası", Icon: Bot },
+              { tab: "reports-ab-testing", feat: "reports_ab_testing", bucket: "ai", label: "Verimlilik Karşılaştırması", Icon: Layers }
             ];
 
-            const visibleReportItems = allReportMenuItems.filter(({ feat }) => {
-              if (!isFeatureVisibleInMenu(feat)) return false;
-              if (currentUser?.role === "admin" || !Array.isArray(currentRolePermissions)) return true;
-              return currentRolePermissions.some(
-                (p) =>
-                  p === feat ||
-                  p.startsWith(`${feat}:`) ||
-                  p === "reports:access" ||
-                  p === "reports"
-              );
-            });
+            const visibleReportItems = hasReportsPermission
+              ? allReportMenuItems.filter(({ feat }) => {
+                  if (!isFeatureVisibleInMenu(feat)) return false;
+                  if (currentUser?.role === "admin" || !Array.isArray(currentRolePermissions)) return true;
+                  return currentRolePermissions.some(
+                    (p) =>
+                      p === feat ||
+                      p.startsWith(`${feat}:`) ||
+                      p === "reports:access" ||
+                      p === "reports"
+                  );
+                })
+              : [];
 
-            if (visibleReportItems.length === 0) return null;
+            if (visibleReportItems.length === 0 && !hasScheduledReportsPermission) return null;
+
+            const reportBuckets = [
+              { key: "pbx", title: "Santral Raporları", items: visibleReportItems.filter((r) => r.bucket === "pbx") },
+              { key: "cc", title: "Çağrı Merkezi Raporları", items: visibleReportItems.filter((r) => r.bucket === "cc") },
+              { key: "ai", title: "Yapay Zeka & Analitik", items: visibleReportItems.filter((r) => r.bucket === "ai") }
+            ].filter((b) => b.items.length > 0);
+            const showBucketHeaders = reportBuckets.length > 1;
 
             return (
               <div className="aida-sidebar-group flex flex-col gap-1">
@@ -5130,9 +5169,9 @@ export default function Home() {
                     type="button"
                     aria-expanded={Boolean(openCategories.reportsGroup)}
                     onClick={() => toggleCategory("reportsGroup")}
-                    className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-555 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
+                    className="aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-550 hover:text-slate-600 dark:hover:text-slate-300 tracking-wider uppercase cursor-pointer whitespace-nowrap"
                   >
-                    <span>Çağrı Raporları & Analiz</span>
+                    <span>Raporlar & Analiz</span>
                     <ChevronDown
                       size={12}
                       className={`transform shrink-0 ${
@@ -5149,24 +5188,47 @@ export default function Home() {
                   {...(!isSidebarCollapsed && !openCategories.reportsGroup ? { inert: "" } : {})}
                   className={`aida-sidebar-group-body aida-sidebar-group-body--scroll space-y-1 scrollbar-thin ${isSidebarCollapsed ? "pr-0" : "pr-1.5"}`}
                 >
-                  {visibleReportItems.map(({ tab, feat, label, title, Icon }) => (
+                  {hasScheduledReportsPermission && (
                     <button
-                      key={tab}
-                      onClick={() => setActiveTab(tab)}
-                      aria-current={activeTab === tab ? "page" : undefined}
-                      title={title || `Raporlar: ${label}`}
+                      onClick={() => setActiveTab("scheduled-reports")}
+                      aria-current={activeTab === "scheduled-reports" ? "page" : undefined}
+                      title="Zamanlanmış Raporlar"
                       className={`w-full flex items-center ${
                         isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
                       } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                        activeTab === tab ? sidebarActiveItemCls : sidebarInactiveItemCls
+                        activeTab === "scheduled-reports" ? sidebarActiveItemCls : sidebarInactiveItemCls
                       }`}
                     >
-                      <Icon size={16} className={`shrink-0 ${activeTab === tab ? text : ""}`} />
-                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 truncate ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>{label}</span>
-                      {!isFeatureLicensed(feat) && !isSidebarCollapsed && (
-                        <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold">🔒 Pro</span>
-                      )}
+                      <Calendar size={16} className={`shrink-0 ${activeTab === "scheduled-reports" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 truncate ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Zamanlanmış Raporlar</span>
                     </button>
+                  )}
+
+                  {reportBuckets.map((bucket) => (
+                    <React.Fragment key={bucket.key}>
+                      {showBucketHeaders && !isSidebarCollapsed && (
+                        <div className="px-2.5 pt-2 pb-0.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          {bucket.title}
+                        </div>
+                      )}
+                      {bucket.items.map(({ tab, feat, label, title, Icon }) => (
+                        <button
+                          key={tab}
+                          onClick={() => setActiveTab(tab)}
+                          aria-current={activeTab === tab ? "page" : undefined}
+                          title={title || `Raporlar: ${label}`}
+                          className={`w-full flex items-center ${
+                            isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                          } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                            activeTab === tab ? sidebarActiveItemCls : sidebarInactiveItemCls
+                          }`}
+                        >
+                          <Icon size={16} className={`shrink-0 ${activeTab === tab ? text : ""}`} />
+                          <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 truncate ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>{label}</span>
+                          {renderTierLockBadge(feat)}
+                        </button>
+                      ))}
+                    </React.Fragment>
                   ))}
                 </div>
               </div>
@@ -6116,7 +6178,8 @@ export default function Home() {
           {activeTab === "ring-groups" && (
             <RingGroupsPanel
               userPermissions={isAdminRole ? ["*"] : currentRolePermissions}
-              hasQueuesLicense={isFeatureVisibleInMenu("acd_queues")}
+              hasQueuesLicense={isFeatureLicensed("acd_queues")}
+              hasAiLicense={isFeatureLicensed("ai_agents")}
             />
           )}
 
@@ -6330,7 +6393,9 @@ export default function Home() {
 
           {activeTab === "call-flow" && (
             <CallFlowEditor
-              hasQueuesLicense={isFeatureVisibleInMenu("acd_queues")}
+              hasQueuesLicense={isFeatureLicensed("acd_queues")}
+              hasAiLicense={isFeatureLicensed("ai_agents")}
+              hasOmnichannelLicense={isFeatureLicensed("omnichannel")}
               backendHost={backendHost}
               onEditStateChange={setIsEditingCallFlow}
               onOpenWorkHours={() => {

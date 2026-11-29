@@ -49,7 +49,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
     id: "operations",
     title: "2. Çağrı Merkezi, Süpervizör & Operasyon",
     items: [
-      { id: "call_panel", label: "Temsilci Çağrı Paneli (WebPhone)" },
+      { id: "call_panel", label: "Web Telefon / Temsilci Çağrı Paneli" },
       { id: "acd_queues", label: "ACD Kuyruk Yönetimi" },
       { id: "breaks", label: "Mola Tanımları & Durum Takibi" },
       { id: "wallboard", label: "Canlı İzleme Paneli (Wallboard)" },
@@ -58,6 +58,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "call_monitor", label: "Dinleme / Sufle / Araya Girme" },
       { id: "callback_tasks", label: "Geri Arama Planlayıcı" },
       { id: "smart_callback", label: "Akıllı Geri Arama (Smart Callback)" },
+      { id: "omnichannel_csat", label: "Çağrı Sonu Memnuniyet Anketi (CSAT/NPS)" },
       { id: "dialer", label: "Dış Arama Kampanyası (Auto-Dialer)" },
       { id: "calendar", label: "Randevu Takvimi" },
       { id: "scheduled_reports", label: "Zamanlanmış Otomatik Raporlar" }
@@ -65,7 +66,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
   },
   {
     id: "omnichannel_crm",
-    title: "3. Omnichannel, CRM & Entegrasyonlar",
+    title: "3. Omnichannel, CRM, Otel & Entegrasyonlar",
     items: [
       { id: "omnichannel", label: "Ortak Gelen Kutusu (Omnichannel)" },
       { id: "channels", label: "Kanal Entegrasyonları" },
@@ -75,7 +76,8 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "crm_integrations", label: "Hazır CRM Marketi (Zoho/HubSpot/SF/Bitrix)" },
       { id: "active_directory", label: "Active Directory (LDAP & Entra ID SSO)" },
       { id: "universal_api", label: "Evrensel API Sihirbazı (Webhook)" },
-      { id: "api_management", label: "Kurumsal Dış API & Token Yönetimi" }
+      { id: "api_management", label: "Kurumsal Dış API & Token Yönetimi" },
+      { id: "hotel_pms", label: "Otel PMS Entegrasyonu" }
     ]
   },
   {
@@ -102,7 +104,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
   },
   {
     id: "reports_basic",
-    title: "5A. Raporlama — Temel Santral (12 Rapor)",
+    title: "5A. Raporlama — Temel & Gelişmiş Santral (18 Rapor)",
     items: [
       { id: "reports_pano", label: "Rapor Panosu" },
       { id: "reports_cdr", label: "CDR Çağrı Kayıtları" },
@@ -116,12 +118,17 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "reports_voicemail", label: "Sesli Posta Raporu" },
       { id: "reports_conferences", label: "Konferans Odası Kullanım Raporu" },
       { id: "reports_ring_group", label: "Çalma Grubu Raporu" },
-      { id: "reports_blacklist_security", label: "Engellenen Çağrı & İhlal Raporu" }
+      { id: "reports_blacklist_security", label: "Engellenen Çağrı & İhlal Raporu" },
+      { id: "reports_ivr_drop", label: "IVR Terk Oranı & Tuşlama" },
+      { id: "reports_transfer_hold", label: "Aktarma & Bekletme Raporu" },
+      { id: "reports_dept_pickup", label: "Departman & Çağrı Toplama" },
+      { id: "reports_forwarding_gsm", label: "Çağrı Yönlendirme (Follow-Me / GSM)" },
+      { id: "reports_voip_quality", label: "VoIP & Ses Kalitesi (MOS)" }
     ]
   },
   {
     id: "reports_callcenter",
-    title: "5B. Raporlama — Çağrı Merkezi & Kuyruk (17 Rapor)",
+    title: "5B. Raporlama — Çağrı Merkezi & Kuyruk (13 Rapor)",
     items: [
       { id: "reports_perf", label: "Temsilci Performans & KPI" },
       { id: "agent_timeline", label: "Temsilci Kronolojisi (Zaman Çizelgesi)" },
@@ -132,19 +139,15 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "reports_queue_sla", label: "Kuyruk SLA & Hız Dilimleri" },
       { id: "reports_survey", label: "Çağrı Sonu Anket Raporları" },
       { id: "reports_fcr", label: "İlk Aramada Çözüm (FCR)" },
-      { id: "reports_ivr_drop", label: "IVR Terk Oranı" },
-      { id: "reports_transfer_hold", label: "Aktarma & Bekletme Raporu" },
       { id: "reports_repeat_callers", label: "Tekrar Eden Arayanlar" },
-      { id: "reports_dept_pickup", label: "Departman & Çağrı Toplama" },
-      { id: "reports_forwarding_gsm", label: "Çağrı Yönlendirme (Follow-Me / GSM)" },
       { id: "reports_supervisor_audit", label: "Süpervizör Dinleme & Müdahale" },
       { id: "reports_omnichannel", label: "Omnichannel Kanal & SLA" },
-      { id: "reports_voip_quality", label: "VoIP & Ses Kalitesi (MOS)" }
+      { id: "reports_dialer_callback", label: "Kampanya (Dialer) & Geri Arama" }
     ]
   },
   {
     id: "reports_ai",
-    title: "5C. Raporlama — AI, Dialer & Üst Yönetim (15 Rapor)",
+    title: "5C. Raporlama — Yapay Zeka & Üst Yönetim (14 Rapor)",
     items: [
       { id: "reports_custom_builder", label: "Özel Rapor Tasarımcısı & AI Rapor" },
       { id: "reports_transcripts", label: "Çağrı Transkriptleri (STT)" },
@@ -159,7 +162,6 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "reports_roi", label: "AI vs İnsan ROI Paneli" },
       { id: "reports_ceo_summary", label: "CEO Özet Raporu" },
       { id: "reports_ai_appointments_rag", label: "AI Randevu & Bilgi Bankası (RAG)" },
-      { id: "reports_dialer_callback", label: "Kampanya (Dialer) & Geri Arama" },
       { id: "reports_ab_testing", label: "Verimlilik Karşılaştırması (A/B)" }
     ]
   },
@@ -169,10 +171,14 @@ export const SANTRAL_MODULE_CATEGORIES = [
     items: [
       { id: "pbx", label: "Santral Entegrasyonu (Asterisk/PJSIP)" },
       { id: "server_network", label: "Sunucu Ağ (Network) & IP/Rota" },
+      { id: "server_control", label: "Sunucu Kontrol & Servis Yönetimi" },
       { id: "nat", label: "NAT ve Dış IP Ayarları" },
       { id: "ras_settings", label: "Nornia Connect (Bulut Köprüsü)" },
+      { id: "federation_multisite", label: "Çoklu Şube Federasyonu (Multi-Site)" },
       { id: "ssl", label: "SSL Sertifikaları" },
       { id: "roles", label: "Roller & Granüler Yetki Yönetimi" },
+      { id: "kvkk_consent", label: "KVKK Aydınlatma & Onay Yönetimi" },
+      { id: "datetime_settings", label: "Tarih, Saat & Zaman Dilimi" },
       { id: "email_notifications", label: "E-Mail Bildirimleri (SMTP)" },
       { id: "system_status", label: "Sistem Panosu & Sağlık" },
       { id: "logs", label: "Olay Günlükleri (Audit Logs)" },
@@ -181,8 +187,8 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "restore_points", label: "Geri Yükleme Noktası" },
       { id: "recording_retention", label: "Kayıt & Saklama Sistemi (Retention)" },
       { id: "troubleshooting", label: "Sorun İnceleme (SIP Debugger / sngrep)" },
-      { id: "tenants", label: "Çoklu Müşteri (Multi-Tenant)" },
-      { id: "server_ssh", label: "Sunucu Web SSH Terminali" }
+      { id: "server_ssh", label: "Sunucu Web SSH Terminali" },
+      { id: "tenants", label: "Çoklu Müşteri (Multi-Tenant)" }
     ]
   }
 ];
@@ -221,48 +227,50 @@ export const ALL_LLM_IDS = LLM_PROVIDER_LIST.map((p) => p.id);
 
 // Tier feature lists aligned 1:1 with the approved Nornia PBX Package Matrix
 const STARTER_MODULES = [
-  // 1. Temel IP Santral (16/18)
+  // 1. Temel & Kurumsal IP Santral (19/19)
   "users", "trunks", "inbound_rules", "outbound_rules", "announcements",
   "call_flow", "work_hours", "contacts", "speed_dials", "blacklist",
   "call_pickup_groups", "ring_groups", "subscriber_groups", "conferences", "locations",
-  "numbering_plan", "autoprovision",
-  // 2. Temel WebPhone
-  "call_panel",
-  // 5A. Temel Santral Raporları (13)
+  "numbering_plan", "autoprovision", "autoprovision_templates", "bulk_config",
+  // 2. Temel Web Telefon & Zamanlanmış Raporlar
+  "call_panel", "scheduled_reports",
+  // 5A. Temel & Gelişmiş Santral Raporları (18)
   "reports_pano", "reports_cdr", "reports_audio", "reports_missed",
   "reports_traffic_load", "reports_trunk", "reports_did", "reports_trunk_minutes",
-  "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group", "reports_blacklist_security",
-  // 6. Altyapı & Güvenlik (13)
-  "pbx", "server_network", "nat", "ras_settings", "ssl", "roles",
+  "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group",
+  "reports_blacklist_security", "reports_ivr_drop", "reports_transfer_hold",
+  "reports_dept_pickup", "reports_forwarding_gsm", "reports_voip_quality",
+  // 6. Altyapı, Teşhis & Güvenlik (19 — Web SSH & SIP Debugger dahil)
+  "pbx", "server_network", "server_control", "nat", "ras_settings",
+  "federation_multisite", "ssl", "roles", "kvkk_consent", "datetime_settings",
   "email_notifications", "system_status", "logs", "security",
-  "backup_restore", "restore_points", "recording_retention"
+  "backup_restore", "restore_points", "recording_retention",
+  "troubleshooting", "server_ssh"
 ];
 
-const STARTER_SUBS = ["voicemail", "follow_me", "mobile_apps"];
+const STARTER_SUBS = [
+  "voicemail", "follow_me", "mobile_apps",
+  "deskphone_blf", "hotdesking", "boss_secretary", "multi_device", "internal_chat"
+];
 
 const PROFESSIONAL_MODULES = [
   ...STARTER_MODULES,
-  // 1. Ek PBX
-  "autoprovision_templates", "bulk_config",
-  // 2. Çağrı Merkezi & Süpervizör
+  // 2. Çağrı Merkezi, Süpervizör & Kampanya (Dialer dahil)
   "acd_queues", "breaks", "wallboard", "realtime_calls", "supervisor",
-  "call_monitor", "callback_tasks", "smart_callback", "calendar", "scheduled_reports",
+  "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat",
+  "dialer", "calendar",
   // 3. Omnichannel & CTI
   "omnichannel", "channels", "canned_responses", "cti_integration", "customer_360",
-  // 5B. Çağrı Merkezi & Kuyruk Raporları (17)
+  // 5B. Çağrı Merkezi, Kuyruk & Kampanya Raporları (13)
   "reports_perf", "agent_timeline", "reports_breaks_attendance", "reports_notes",
   "reports_disposition", "reports_queue", "reports_queue_sla", "reports_survey",
-  "reports_fcr", "reports_ivr_drop", "reports_transfer_hold", "reports_repeat_callers",
-  "reports_dept_pickup", "reports_forwarding_gsm", "reports_supervisor_audit",
-  "reports_omnichannel", "reports_voip_quality",
-  // 6. Teşhis
-  "troubleshooting"
+  "reports_fcr", "reports_repeat_callers", "reports_supervisor_audit",
+  "reports_omnichannel", "reports_dialer_callback"
 ];
 
 const PROFESSIONAL_SUBS = [
   ...STARTER_SUBS,
-  "internal_chat", "deskphone_blf", "boss_secretary", "hotdesking",
-  "multi_device", "mask_number", "pause_recording", "cti_screen_pop",
+  "mask_number", "pause_recording", "cti_screen_pop",
   "call_monitor", "whatsapp", "email"
 ];
 
@@ -271,7 +279,7 @@ export const DEFAULT_PACKAGE_TEMPLATES = {
     tier_key: "starter",
     name: "Starter / Başlangıç Paket",
     shortName: "Starter",
-    tagline: "Temel Kurumsal IP Santral, WebPhone, IVR ve 12 Temel Rapor",
+    tagline: "Kurumsal IP Santral (PBX), Web Telefon, Çalma Grupları, Hot-Desking, Web SSH & 18 Santral Raporu",
     badgeClass: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
     allowed_features: STARTER_MODULES,
     allowed_sub_features: STARTER_SUBS,
@@ -286,7 +294,7 @@ export const DEFAULT_PACKAGE_TEMPLATES = {
     tier_key: "professional",
     name: "Professional Paket",
     shortName: "Professional",
-    tagline: "Çağrı Merkezi, ACD Kuyruk, Wallboard, Süpervizör, WhatsApp/E-Posta, CTI & 29 Rapor",
+    tagline: "IP Santral + Çağrı Merkezi (ACD Kuyruk, Wallboard, Süpervizör, Dialer, Anket), WhatsApp/E-Posta, CTI & 31 Rapor",
     badgeClass: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30",
     allowed_features: PROFESSIONAL_MODULES,
     allowed_sub_features: PROFESSIONAL_SUBS,
@@ -301,7 +309,7 @@ export const DEFAULT_PACKAGE_TEMPLATES = {
     tier_key: "enterprise",
     name: "Enterprise / Kurumsal Özel",
     shortName: "Enterprise",
-    tagline: "Tüm Yapay Zeka (AI) Suite, Auto-Dialer, Tüm Kanallar, CRM/AD/API, 44 Rapor & Çoklu Kiracı",
+    tagline: "Tüm Yapay Zeka (AI) Suite, Otel PMS, Tüm Kanallar, CRM/AD/API, Çoklu Kiracı & 45 Rapor",
     badgeClass: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30",
     allowed_features: [...ALL_SANTRAL_MODULE_IDS],
     allowed_sub_features: [...ALL_SUB_FEATURE_IDS],

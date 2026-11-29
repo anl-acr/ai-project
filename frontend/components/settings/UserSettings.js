@@ -13,6 +13,7 @@ import {
   applyDocumentUiTemplate
 } from "../../utils/theme";
 import { normalizeUiMotionMode, applyDocumentMotionMode } from "../../utils/uiMotion";
+import { hasQueueModule, hasAIModule } from "../../utils/packageCapabilities";
 import { resolveEffectiveDarkMode, applyDocumentDarkClass } from "../../utils/themeSchedule";
 import { playRingtoneSound, stopRingtoneSound, setSavedRingtoneVolume } from "../../utils/audioHelper";
 import {
@@ -189,6 +190,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   }, [licenseStatus]);
   const effectiveLicenseStatus = licenseStatus || localLicenseStatus;
   const isNorniaRoot = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
+  const hasQueuesModLicensed = isNorniaRoot || hasQueueModule(effectiveLicenseStatus);
+  const hasAiModLicensed = isNorniaRoot || hasAIModule(effectiveLicenseStatus);
   const hasMultipleTenants = Array.isArray(tenants) && tenants.length > 1;
   const hasTenantAssignPerm =
     isAdmin ||
@@ -5546,7 +5549,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             </div>
                                         </div>
 
-                                        {/* 5. Akıllı Mobil Aktarım (AI GSM) */}
+                                        {/* 5. Akıllı Mobil Aktarım (AI GSM) — Yalnızca AI Modülü Lisanslıysa */}
+                                        {hasAiModLicensed && (
                                         <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800">
                                             <div className={`p-4 bg-white dark:bg-slate-900 rounded-xl border transition-all space-y-3 ${mobileTransferEnabled ? border : "border-slate-200/80 dark:border-slate-800"}`}>
                                                 <div className="flex items-center justify-between gap-3">
@@ -5598,6 +5602,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 </div>
                                             </div>
                                         </div>
+                                        )}
                                     </div>
                                 </div>
                             );
@@ -6513,18 +6518,19 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             </div>
                                         </div>
 
-                                        {/* AI Gürültü Engelleme */}
+                                        {/* Mikrofon Gürültü Engelleme */}
                                         <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
                                             <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                                                Yapay Zeka (AI) Mikrofon Gürültü Engelleme
+                                                {hasAiModLicensed ? "Yapay Zeka (AI) Mikrofon Gürültü Engelleme" : "Mikrofon Gürültü Engelleme"}
                                             </label>
-                                            <div className="grid grid-cols-3 gap-2">
+                                            <div className={`grid ${hasAiModLicensed ? "grid-cols-3" : "grid-cols-2"} gap-2`}>
                                                 {[
-                                                    { id: "ai", title: "Yapay Zeka (AI)", desc: "RNNoise + Yan Ses Kesici" },
+                                                    ...(hasAiModLicensed ? [{ id: "ai", title: "Yapay Zeka (AI)", desc: "RNNoise + Yan Ses Kesici" }] : []),
                                                     { id: "standard", title: "Standart", desc: "Tarayıcı Filtresi" },
                                                     { id: "off", title: "Kapalı", desc: "Ham Mikrofon" }
                                                 ].map((opt) => {
-                                                    const active = (userCallPanelPrefs?.noiseSuppressionMode || "ai") === opt.id;
+                                                    const currentMode = userCallPanelPrefs?.noiseSuppressionMode || (hasAiModLicensed ? "ai" : "standard");
+                                                    const active = currentMode === opt.id;
                                                     return (
                                                         <button
                                                             key={opt.id}
@@ -7252,7 +7258,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 </div>
                                             </div>
 
-                                            {/* Temsilciler Sekmesi Kutucuk Boyutu, Sıralama & Durum/Mola Renkleri */}
+                                            {/* Temsilciler Sekmesi Kutucuk Boyutu, Sıralama & Durum/Mola Renkleri — Yalnızca Çağrı Merkezi Lisanslıysa */}
+                                            {hasQueuesModLicensed && (
                                             <CallPanelAgentsAppearanceSettings
                                                 backendHost={backendHost}
                                                 currentUserId={editingUser?.id || extension || "admin"}
@@ -7261,6 +7268,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 draftLayout={userWallboardLayout}
                                                 onDraftLayoutChange={setUserWallboardLayout}
                                             />
+                                            )}
 
                                             {/* Temsilci Çağrı Paneli Seçenek Sıralaması */}
                                             <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-3">
@@ -7945,6 +7953,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             <Users size={13} />
                                             <span>Yönetebileceği Temsilciler ({selectedUsersList.length})</span>
                                         </button>
+                                        {hasQueuesModLicensed && (
                                         <button
                                             type="button"
                                             aria-pressed={supFilterView === "queues"}
@@ -7958,6 +7967,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             <PhoneCall size={13} />
                                             <span>Yönetebileceği Çağrı Kuyrukları ({selectedQueuesList.length})</span>
                                         </button>
+                                        )}
                                     </div>
 
                                     {/* GÖRÜNÜM 1: YÖNETEBİLECEĞİ TEMSİLCİLER (ÇİFT SÜTUN AKTARIM) */}

@@ -698,9 +698,18 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
     const isSubTabLicensed = (subId) => {
       if (isNorniaRoot) return true;
       if (enforceHideProviderInfra && providerInfraSubTabs.includes(subId)) return false;
-      if (["roles", "kvkk-consent", "federation-multisite", "datetime-settings", "license", "version", "server-control"].includes(subId)) return true;
+      if (["roles", "license", "version"].includes(subId)) return true;
       if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
       const mappedFeat = subTabToFeatureMap[subId] || subId;
+      if (licensedFeatures.includes(`-${mappedFeat}`)) return false;
+      if (["kvkk_consent", "federation_multisite", "datetime_settings", "server_control"].includes(mappedFeat)) {
+        return (
+          licensedFeatures.includes(mappedFeat) ||
+          licensedFeatures.includes("users") ||
+          licensedFeatures.includes("pbx") ||
+          licensedFeatures.includes("trunks")
+        );
+      }
       return licensedFeatures.includes(mappedFeat);
     };
 

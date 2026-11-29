@@ -739,6 +739,13 @@ export function isAgentSubTabLicensed(subTab, licenseStatus = null, isNorniaRoot
   if (!subTab || !subTab.id) return false;
   if (isNorniaRoot) return true;
   if (!licenseStatus || typeof licenseStatus !== "object") return true;
+  // Queue-only tabs (Temsilciler & Kayıp Çağrı) require Call Center / ACD Queues license
+  const af = licenseStatus.allowed_features;
+  if (Array.isArray(af) && af.length > 0 && !af.includes("*")) {
+    if ((subTab.id === "agents" || subTab.id === "missed") && !af.includes("acd_queues")) {
+      return false;
+    }
+  }
   const subs = licenseStatus.allowed_sub_features;
   if (!Array.isArray(subs) || subs.length === 0 || subs.includes("*")) return true;
   if (subTab.id === "voicemail") return subs.includes("voicemail");
@@ -816,9 +823,11 @@ export function getAllowedAgentSubTabsForRole(roleCode, rolePermissions, options
     isAgentSubTabLicensed(t, licenseStatus, isNorniaRoot)
   );
   const roleLower = String(roleCode || "").toLowerCase().trim();
-  if (roleLower === "admin") return licensedSubTabs.length > 0 ? licensedSubTabs : [CALL_PANEL_SUBTABS_CATALOG[0]];
   const perms = Array.isArray(rolePermissions) ? rolePermissions : [];
   const hasConfiguredTabs = perms.some((p) => String(p || "").startsWith("call_panel:tab_"));
+  if (roleLower === "admin" && !hasConfiguredTabs) {
+    return licensedSubTabs.length > 0 ? licensedSubTabs : [CALL_PANEL_SUBTABS_CATALOG[0]];
+  }
   if (!hasConfiguredTabs) return licensedSubTabs.length > 0 ? licensedSubTabs : [CALL_PANEL_SUBTABS_CATALOG[0]];
   const allowed = licensedSubTabs.filter((t) => perms.includes(t.perm));
   return allowed.length > 0 ? allowed : [licensedSubTabs[0] || CALL_PANEL_SUBTABS_CATALOG[0]];
@@ -959,7 +968,10 @@ export function resolveUserLandingTab({
   if (isLandingTabAllowedForRole("dashboard", roleCode, rolePermissions, opts)) {
     return "dashboard";
   }
-  const fallbackPriority = ["wallboard", "call-center", "omnichannel", "reports-pano", "users", "contacts"];
+  const fallbackPriority =
+    roleLower === "admin"
+      ? ["wallboard", "reports-pano", "users", "call-center", "omnichannel", "contacts"]
+      : ["wallboard", "call-center", "omnichannel", "reports-pano", "users", "contacts"];
   for (const candidate of fallbackPriority) {
     if (isLandingTabAllowedForRole(candidate, roleCode, rolePermissions, opts)) {
       return candidate;
