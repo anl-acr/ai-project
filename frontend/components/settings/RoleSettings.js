@@ -443,7 +443,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     if (hideProviderInfra && PROVIDER_INFRA_FEATURE_IDS.includes(featId)) return false;
     if (featId === "server_control" || featId === "phone_firmware") return true;
     if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
-    if (featId.startsWith("reports_") && (licensedFeatures.includes("reports_all") || licensedFeatures.includes("reports"))) {
+    if ((featId.startsWith("reports_") || featId === "agent_timeline") && (licensedFeatures.includes("reports_all") || licensedFeatures.includes("reports"))) {
       return true;
     }
     return licensedFeatures.includes(featId);

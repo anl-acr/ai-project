@@ -496,6 +496,7 @@ function DualListBox({
 
 export default function ScheduledReportsPanel({
   backendHost,
+  licenseStatus = null,
   canWrite = true,
   canDelete = true
 }) {
@@ -586,14 +587,27 @@ export default function ScheduledReportsPanel({
     };
   }, [isModalOpen]);
 
+  const isReportCodeLicensed = (code) => {
+    const isNorniaRoot = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
+    if (isNorniaRoot) return true;
+    const af = licenseStatus?.allowed_features;
+    if (!Array.isArray(af) || af.length === 0 || af.includes("*")) return true;
+    if (af.includes("reports_all") || af.includes("reports")) return true;
+    const strCode = String(code || "").trim();
+    if (strCode.startsWith("custom:")) return af.includes("reports_custom_builder");
+    return af.includes(strCode);
+  };
+
   const reportModuleItems = useMemo(
     () =>
-      Object.entries(reportTypesMap).map(([code, label], idx) => ({
-        id: code,
-        orderNo: idx + 1,
-        name: label
-      })),
-    [reportTypesMap]
+      Object.entries(reportTypesMap)
+        .filter(([code]) => isReportCodeLicensed(code))
+        .map(([code, label], idx) => ({
+          id: code,
+          orderNo: idx + 1,
+          name: label
+        })),
+    [reportTypesMap, licenseStatus]
   );
 
   const selectedUsersPreview = useMemo(() => {
@@ -614,7 +628,12 @@ export default function ScheduledReportsPanel({
 
   const openCreateModal = () => {
     if (!canWrite) return;
-    setFormData({ ...EMPTY_FORM });
+    const allowedDefaults = EMPTY_FORM.report_types.filter((c) => isReportCodeLicensed(c));
+    const fallbackFirst = reportModuleItems.length > 0 ? [reportModuleItems[0].id] : [];
+    setFormData({
+      ...EMPTY_FORM,
+      report_types: allowedDefaults.length > 0 ? allowedDefaults : fallbackFirst
+    });
     setIsModalOpen(true);
   };
 
