@@ -3050,6 +3050,26 @@ export default function Home() {
 
       const isModAllowedByLicense = (modId) => {
         if (isNorniaRoot || licTeaserMode || licAllowedList.includes("*")) return true;
+        if (modId === "ring_groups") {
+          if (licAllowedList.includes("-ring_groups")) return false;
+          return (
+            licAllowedList.includes("ring_groups") ||
+            licAllowedList.includes("users") ||
+            licAllowedList.includes("pbx") ||
+            licAllowedList.includes("inbound_rules") ||
+            licAllowedList.includes("trunks")
+          );
+        }
+        if (modId === "reports_ring_group") {
+          if (licAllowedList.includes("-reports_ring_group")) return false;
+          return (
+            licAllowedList.includes("reports_ring_group") ||
+            licAllowedList.includes("reports_cdr") ||
+            licAllowedList.includes("reports_pano") ||
+            licAllowedList.includes("reports_all") ||
+            licAllowedList.includes("reports")
+          );
+        }
         if (modId === "reports") {
           return (
             licAllowedList.includes("reports_all") ||
@@ -4034,6 +4054,14 @@ export default function Home() {
     if (featId === "event_logs") return af.includes("logs") || af.includes("event_logs");
     if (featId === "budget") return af.includes("api_budgets");
     if (featId === "system_settings") return true;
+    if (featId === "ring_groups") {
+      if (af.includes("-ring_groups")) return false;
+      return af.includes("ring_groups") || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
+    }
+    if (featId === "reports_ring_group") {
+      if (af.includes("-reports_ring_group")) return false;
+      return af.includes("reports_ring_group") || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
+    }
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (af.includes("reports_all") || af.includes("reports"))) return true;
     return af.includes(featId);
   };

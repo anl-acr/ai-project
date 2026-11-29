@@ -27409,6 +27409,17 @@ async def get_license_status(request: Request):
     allowed_features = matched.get("allowed_features")
     if not isinstance(allowed_features, list):
         allowed_features = embedded_q.get("allowed_features") if isinstance(embedded_q.get("allowed_features"), list) else ["*"]
+    else:
+        allowed_features = list(allowed_features)
+    # Core PBX backward-compatibility: existing licenses issued before `ring_groups` / `reports_ring_group`
+    # automatically receive Ring Groups when basic PBX modules are licensed (unless explicitly opted out).
+    if allowed_features and "*" not in allowed_features:
+        has_core_pbx = any(k in allowed_features for k in ("users", "trunks", "inbound_rules", "pbx", "subscriber_groups"))
+        if has_core_pbx and "ring_groups" not in allowed_features and "-ring_groups" not in allowed_features:
+            allowed_features.append("ring_groups")
+        has_core_reports = any(k in allowed_features for k in ("reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
+        if has_core_reports and "reports_ring_group" not in allowed_features and "-reports_ring_group" not in allowed_features:
+            allowed_features.append("reports_ring_group")
 
     allowed_sub_features = matched.get("allowed_sub_features")
     if not isinstance(allowed_sub_features, list):

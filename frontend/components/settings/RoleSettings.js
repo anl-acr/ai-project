@@ -446,6 +446,26 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     if (hideProviderInfra && PROVIDER_INFRA_FEATURE_IDS.includes(featId)) return false;
     if (featId === "server_control" || featId === "phone_firmware") return true;
     if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
+    if (featId === "ring_groups") {
+      if (licensedFeatures.includes("-ring_groups")) return false;
+      return (
+        licensedFeatures.includes("ring_groups") ||
+        licensedFeatures.includes("users") ||
+        licensedFeatures.includes("pbx") ||
+        licensedFeatures.includes("inbound_rules") ||
+        licensedFeatures.includes("trunks")
+      );
+    }
+    if (featId === "reports_ring_group") {
+      if (licensedFeatures.includes("-reports_ring_group")) return false;
+      return (
+        licensedFeatures.includes("reports_ring_group") ||
+        licensedFeatures.includes("reports_cdr") ||
+        licensedFeatures.includes("reports_pano") ||
+        licensedFeatures.includes("reports_all") ||
+        licensedFeatures.includes("reports")
+      );
+    }
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (licensedFeatures.includes("reports_all") || licensedFeatures.includes("reports"))) {
       return true;
     }
