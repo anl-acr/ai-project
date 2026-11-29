@@ -5745,27 +5745,70 @@ remove_existing=yes
                         dev_dss_list = dev.get("dss_keys") if isinstance(dev.get("dss_keys"), list) else []
                         if not dev_dss_list and sccp_ext and isinstance(all_desk_cfgs_for_sccp.get(sccp_ext), dict):
                             dev_dss_list = all_desk_cfgs_for_sccp[sccp_ext].get("dss_keys") or []
-                        btn_lines = [f"button = line, {sccp_ext}"]
-                        for dk in dev_dss_list[:20]:
-                            if not isinstance(dk, dict):
-                                continue
-                            dk_idx = int(dk.get("key_index") or 1)
-                            dk_type = str(dk.get("type") or "none").strip().lower()
-                            if dk_idx == 1 and dk_type == "line":
-                                continue
-                            dk_lbl = re.sub(r"[,;\r\n]+", " ", str(dk.get("label") or "")).strip()[:20]
-                            dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(dk.get("value") or "")).strip()
-                            if dk_type == "blf" and dk_val:
-                                btn_lines.append(f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents")
-                            elif dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
-                                eff_dv = dk_val or "*97"
-                                btn_lines.append(f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}")
-                            elif dk_type == "none":
-                                btn_lines.append("button = empty")
                         dev_exp_list = dev.get("expansion_modules") if isinstance(dev.get("expansion_modules"), list) else []
-                        addon_line = ""
+                        if not dev_exp_list and sccp_ext and isinstance(all_desk_cfgs_for_sccp.get(sccp_ext), dict):
+                            dev_exp_list = all_desk_cfgs_for_sccp[sccp_ext].get("expansion_modules") or []
+
+                        _sccp_slots_map = {
+                            "7911": 1,
+                            "6921": 2, "7940": 2, "7941": 2, "7942": 2, "7945": 2,
+                            "6941": 4, "6945": 4, "8941": 4, "8945": 4,
+                            "8961": 5,
+                            "7925": 6, "7960": 6, "7961": 6, "7962": 6, "7965": 6,
+                            "7970": 8, "7975": 8,
+                        }
+                        sccp_phone_slots = _sccp_slots_map.get(sccp_devtype, 6)
+
+                        def _fmt_sccp_btn(k_obj: dict) -> str:
+                            dk_type = str(k_obj.get("type") or "none").strip().lower()
+                            dk_lbl = re.sub(r"[,;\r\n]+", " ", str(k_obj.get("label") or "")).strip()[:20]
+                            dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(k_obj.get("value") or "")).strip()
+                            if dk_type == "blf" and dk_val:
+                                return f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents"
+                            if dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
+                                eff_dv = dk_val or "*97"
+                                return f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}"
+                            return "button = empty"
+
+                        dss_by_slot = {
+                            int(dk.get("key_index") or 0): dk
+                            for dk in dev_dss_list
+                            if isinstance(dk, dict) and int(dk.get("key_index") or 0) >= 2
+                        }
+                        btn_lines = [f"button = line, {sccp_ext}"]
+                        if dev_exp_list:
+                            # Pad all remaining phone buttons so Expansion Module 1 Key 1 aligns to exact sidecar slot #1
+                            for slot_i in range(2, sccp_phone_slots + 1):
+                                btn_lines.append(_fmt_sccp_btn(dss_by_slot[slot_i]) if slot_i in dss_by_slot else "button = empty")
+                        else:
+                            for slot_i in sorted(dss_by_slot.keys()):
+                                if slot_i <= sccp_phone_slots:
+                                    btn_lines.append(_fmt_sccp_btn(dss_by_slot[slot_i]))
+
+                        addon_lines = []
                         if dev_exp_list and sccp_devtype.startswith("79"):
-                            addon_line = "addon = 7914\n"
+                            for exp_mod in dev_exp_list[:2]:
+                                if not isinstance(exp_mod, dict):
+                                    continue
+                                em_raw = str(exp_mod.get("model") or "").upper()
+                                if "7916" in em_raw:
+                                    em_code, em_total = "7916", 24
+                                elif "7914" in em_raw:
+                                    em_code, em_total = "7914", 14
+                                elif "7915" in em_raw or sccp_devtype in ("7962", "7965", "7975"):
+                                    em_code, em_total = "7915", 24
+                                else:
+                                    em_code, em_total = "7914", 14
+                                addon_lines.append(f"addon = {em_code}")
+                                em_keys_by_i = {
+                                    int(ek.get("key_index") or 0): ek
+                                    for ek in (exp_mod.get("keys") or [])
+                                    if isinstance(ek, dict) and 1 <= int(ek.get("key_index") or 0) <= em_total
+                                }
+                                for ek_i in range(1, em_total + 1):
+                                    btn_lines.append(_fmt_sccp_btn(em_keys_by_i[ek_i]) if ek_i in em_keys_by_i else "button = empty")
+                        addon_line = ("\n".join(addon_lines) + "\n") if addon_lines else ""
+                        sccp_keepalive = 30 if sccp_devtype in ("7925", "7921", "7926") else 60
                         sccp_btns_txt = "\n".join(btn_lines)
                         sccp_device_blocks.append(
                             f"; --- CISCO SCCP DEVICE: {_safe_cid_label(dev.get('name') or sep_id, sep_id)} ({sccp_ext}) ---\n"
@@ -5774,7 +5817,7 @@ remove_existing=yes
                             f"description = {sccp_ext}\n"
                             f"devicetype = {sccp_devtype}\n"
                             f"{addon_line}"
-                            f"keepalive = 60\n"
+                            f"keepalive = {sccp_keepalive}\n"
                             f"transfer = on\n"
                             f"park = on\n"
                             f"cfwdall = on\n"
@@ -6093,6 +6136,7 @@ disallow = all
 allow = alaw
 allow = ulaw
 allow = g729
+allow = g722
 firstdigittimeout = 16
 digittimeout = 8
 autoanswer_ring_time = 1

@@ -103,7 +103,7 @@ const SIP_PHONE_MODELS = {
     "3905",
     "6921", "6941", "6945",
     "7811", "7821", "7841", "7861",
-    "7911", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7970", "7975",
+    "7911", "7925", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7970", "7975",
     "8811", "8841", "8845", "8851", "8861",
     "8941", "8945", "8961"
   ],
@@ -114,6 +114,12 @@ function isCiscoEnterprisePhone(brand, model) {
   const b = String(brand || "").toLowerCase();
   const m = String(model || "").toLowerCase();
   return b.includes("cisco") && !m.includes("mpp") && !m.includes("3pcc") && !m.includes("spa");
+}
+
+function isCiscoSccpOnlyPhone(brand, model) {
+  const b = String(brand || "").toLowerCase();
+  const m = String(model || "").toLowerCase();
+  return b.includes("cisco") && (m.includes("7925") || m.includes("7921") || m.includes("7926"));
 }
 
 function normalizeSipDriverValue(raw) {
@@ -1765,8 +1771,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       }
 
       const isCiscoLockedDraft = !isWeb && isCiscoEnterprisePhone(sipDeviceDraft.brand, sipDeviceDraft.model);
+      const isSccpOnlyDraft = !isWeb && isCiscoSccpOnlyPhone(sipDeviceDraft.brand, sipDeviceDraft.model);
       const rawDraftDrv = normalizeSipDriverValue(sipDeviceDraft.sip_driver);
-      const effDraftDriver = isWeb ? "pjsip" : (isCiscoLockedDraft ? (rawDraftDrv === "sccp" ? "sccp" : "chan_sip") : rawDraftDrv);
+      const effDraftDriver = isWeb ? "pjsip" : (isSccpOnlyDraft ? "sccp" : (isCiscoLockedDraft ? (rawDraftDrv === "sccp" ? "sccp" : "chan_sip") : rawDraftDrv));
       normalizedItem = {
         ...sipDeviceDraft,
         name: (sipDeviceDraft.name || "").trim() || (isWeb ? "Web Telefonu" : "SIP Cihazı"),
@@ -1863,10 +1870,11 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setInspectActionMsg(null);
     try {
       const isCiscoLockedSave = isCiscoEnterprisePhone(inspectDraft.brand, inspectDraft.model);
+      const isSccpOnlySave = isCiscoSccpOnlyPhone(inspectDraft.brand, inspectDraft.model);
       const rawInspectDrv = normalizeSipDriverValue(inspectDraft.sip_driver);
       const cleanedDraft = {
         ...inspectDraft,
-        sip_driver: isCiscoLockedSave ? (rawInspectDrv === "sccp" ? "sccp" : "chan_sip") : rawInspectDrv,
+        sip_driver: isSccpOnlySave ? "sccp" : (isCiscoLockedSave ? (rawInspectDrv === "sccp" ? "sccp" : "chan_sip") : rawInspectDrv),
         mac: formatMacAddress(inspectDraft.mac || ""),
         ip: String(inspectDraft.ip || "").trim(),
         codecs: Array.isArray(inspectDraft.codecs) && inspectDraft.codecs.length > 0 ? inspectDraft.codecs : ["g722", "alaw", "ulaw"]
@@ -10255,17 +10263,19 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
                   {!isWebPhoneDraft && (() => {
                     const isCiscoLocked = isCiscoEnterprisePhone(sipDeviceDraft.brand, sipDeviceDraft.model);
+                    const isSccpOnly = isCiscoSccpOnlyPhone(sipDeviceDraft.brand, sipDeviceDraft.model);
                     const rawDrv = normalizeSipDriverValue(sipDeviceDraft.sip_driver);
-                    const effDrv = isCiscoLocked ? (rawDrv === "sccp" ? "sccp" : "chan_sip") : rawDrv;
+                    const effDrv = isSccpOnly ? "sccp" : (isCiscoLocked ? (rawDrv === "sccp" ? "sccp" : "chan_sip") : rawDrv);
                     return (
                     <div>
                       <label htmlFor="sip-dev-driver" className="block text-[10px] font-bold uppercase tracking-wider mb-1.5 text-slate-500 dark:text-slate-400">
-                        SIP / Protokol Motoru (Sürücü){isCiscoLocked ? " — Cisco Enterprise" : ""}
+                        SIP / Protokol Motoru (Sürücü){isSccpOnly ? " — Sadece Cisco SCCP (Wi-Fi)" : (isCiscoLocked ? " — Cisco Enterprise" : "")}
                       </label>
                       <select
                         id="sip-dev-driver"
                         name="sip_driver"
                         value={effDrv}
+                        disabled={isSccpOnly}
                         onChange={(e) => {
                           const nextDrv = normalizeSipDriverValue(e.target.value);
                           setSipDeviceDraft((prev) => ({
@@ -10274,18 +10284,23 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                             transport: (prev.remote_access || nextDrv === "sccp") ? "TCP" : (nextDrv === "chan_sip" ? "TCP" : (prev.transport || "UDP"))
                           }));
                         }}
-                        className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
+                        className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none disabled:opacity-75"
                       >
                         {!isCiscoLocked && <option value="pjsip">PJSIP (5060 — Standart)</option>}
-                        <option value="chan_sip">SIP (5160 — Cisco UseCallManager)</option>
+                        {!isSccpOnly && <option value="chan_sip">SIP (5160 — Cisco UseCallManager)</option>}
                         <option value="sccp">Cisco SCCP (2000 — Skinny / chan_sccp)</option>
                       </select>
-                      {effDrv === "chan_sip" && (
-                        <p className="mt-1 text-[10px] font-medium text-indigo-600 dark:text-indigo-400">
-                          Cisco Enterprise SIP (78xx/79xx/88xx/89xx) BLF &amp; UseCallManager — Port 5160 (TCP/UDP).
+                      {isSccpOnly && (
+                        <p className="mt-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                          Cisco 7925G (Wi-Fi) yalnızca Cisco SCCP (TCP Port 2000) destekler — keepalive=30 sn ve SEP&lt;MAC&gt;.cnf.xml otomatik uygulanır.
                         </p>
                       )}
-                      {effDrv === "sccp" && (
+                      {!isSccpOnly && effDrv === "chan_sip" && (
+                        <p className="mt-1 text-[10px] font-medium text-indigo-600 dark:text-indigo-400">
+                          Cisco Enterprise SIP (69xx/78xx/79xx/88xx/89xx) BLF &amp; UseCallManager — Port 5160 (TCP/UDP).
+                        </p>
+                      )}
+                      {!isSccpOnly && effDrv === "sccp" && (
                         <p className="mt-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
                           Cisco Skinny (chan_sccp) aktif — TCP Port 2000 &bull; SEP&lt;MAC&gt;.cnf.xml + /srv/tftp otomatik senkronize edilir.
                         </p>
@@ -10852,8 +10867,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
                             {(() => {
                               const isCiscoLockedInspect = isCiscoEnterprisePhone(inspectDraft.brand, inspectDraft.model);
+                              const isSccpOnlyInspect = isCiscoSccpOnlyPhone(inspectDraft.brand, inspectDraft.model);
                               const rawInspDrv = normalizeSipDriverValue(inspectDraft.sip_driver);
-                              const effInspectDrv = isCiscoLockedInspect ? (rawInspDrv === "sccp" ? "sccp" : "chan_sip") : rawInspDrv;
+                              const effInspectDrv = isSccpOnlyInspect ? "sccp" : (isCiscoLockedInspect ? (rawInspDrv === "sccp" ? "sccp" : "chan_sip") : rawInspDrv);
                               return (
                                 <>
                                   <div>

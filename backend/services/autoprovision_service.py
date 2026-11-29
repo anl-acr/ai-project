@@ -46,8 +46,9 @@ SUPPORTED_PHONE_MODELS: Dict[str, List[str]] = {
     ],
     "Cisco": [
         "3905",
+        "6921", "6941", "6945",
         "7811", "7821", "7841", "7861",
-        "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7975",
+        "7911", "7925", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7970", "7975",
         "8811", "8841", "8845", "8851", "8861",
         "8941", "8945", "8961",
     ],
@@ -102,6 +103,36 @@ EXPANSION_MODULE_CATALOG: Dict[str, Dict[str, Any]] = {
         "pages": 2,
         "total_keys": 40,
         "max_chain": 4,
+        "screen": "mono",
+    },
+    "CP-7915": {
+        "id": "CP-7915",
+        "brand": "Cisco",
+        "name": "Cisco CP-7915 Grayscale Expansion Module (12×2 = 24 Tuş)",
+        "keys_per_page": 12,
+        "pages": 2,
+        "total_keys": 24,
+        "max_chain": 2,
+        "screen": "mono",
+    },
+    "CP-7916": {
+        "id": "CP-7916",
+        "brand": "Cisco",
+        "name": "Cisco CP-7916 Color Expansion Module (12×2 = 24 Tuş)",
+        "keys_per_page": 12,
+        "pages": 2,
+        "total_keys": 24,
+        "max_chain": 2,
+        "screen": "color",
+    },
+    "CP-7914": {
+        "id": "CP-7914",
+        "brand": "Cisco",
+        "name": "Cisco CP-7914 Expansion Module (14 Tuş)",
+        "keys_per_page": 14,
+        "pages": 1,
+        "total_keys": 14,
+        "max_chain": 2,
         "screen": "mono",
     },
     "CP-8800-KEM": {
@@ -191,16 +222,17 @@ PHONE_MODEL_CATALOG: List[Dict[str, Any]] = [
     {"brand": "Cisco", "model": "7841", "label": "Cisco IP Phone 7841 (4 Hat • Monokrom Gigabit)", "screen": "mono", "layout": "left_only", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7861", "label": "Cisco IP Phone 7861 (16 Hat/BLF • Monokrom)", "screen": "mono", "layout": "split", "dss_per_page": 16, "dss_pages": 1, "max_dss": 16, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7911", "label": "Cisco IP Phone 7911G (1 Hat • SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 1, "dss_pages": 1, "max_dss": 1, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7925", "label": "Cisco Wireless IP Phone 7925G (6 Hat • Wi-Fi • SCCP)", "screen": "color", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 2, "expansion_model": None, "max_expansions": 0, "sccp_only": True},
     {"brand": "Cisco", "model": "7940", "label": "Cisco IP Phone 7940 (2 Hat • Klasik Enterprise SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7941", "label": "Cisco IP Phone 7941 (2 Hat • Monokrom SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7942", "label": "Cisco IP Phone 7942G (2 Hat • Wideband SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7945", "label": "Cisco IP Phone 7945G (2 Hat • Renkli Gigabit SCCP/SIP)", "screen": "color", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7960", "label": "Cisco IP Phone 7960 (6 Hat • Klasik Enterprise SCCP/SIP • 7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
-    {"brand": "Cisco", "model": "7961", "label": "Cisco IP Phone 7961G (6 Hat • Monokrom SCCP/SIP • 7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
-    {"brand": "Cisco", "model": "7962", "label": "Cisco IP Phone 7962G (6 Hat • Wideband SCCP/SIP • 7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
-    {"brand": "Cisco", "model": "7965", "label": "Cisco IP Phone 7965G (6 Hat • Renkli Gigabit SCCP/SIP • 7914)", "screen": "color", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
-    {"brand": "Cisco", "model": "7970", "label": "Cisco IP Phone 7970G (8 Hat • Renkli Dokunmatik SCCP/SIP)", "screen": "color", "layout": "left_only", "dss_per_page": 8, "dss_pages": 1, "max_dss": 8, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
-    {"brand": "Cisco", "model": "7975", "label": "Cisco IP Phone 7975G (8 Hat • Renkli Dokunmatik SCCP/SIP)", "screen": "color", "layout": "left_only", "dss_per_page": 8, "dss_pages": 1, "max_dss": 8, "soft_keys": 4, "expansion_model": "CP-8800-KEM", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7960", "label": "Cisco IP Phone 7960 (6 Hat • Klasik Enterprise SCCP/SIP • CP-7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-7914", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7961", "label": "Cisco IP Phone 7961G (6 Hat • Monokrom SCCP/SIP • CP-7914)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-7914", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7962", "label": "Cisco IP Phone 7962G (6 Hat • Wideband SCCP/SIP • CP-7915)", "screen": "mono", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-7915", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7965", "label": "Cisco IP Phone 7965G (6 Hat • Renkli Gigabit SCCP/SIP • CP-7915/7916)", "screen": "color", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 4, "expansion_model": "CP-7915", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7970", "label": "Cisco IP Phone 7970G (8 Hat • Renkli Dokunmatik SCCP/SIP • CP-7914)", "screen": "color", "layout": "left_only", "dss_per_page": 8, "dss_pages": 1, "max_dss": 8, "soft_keys": 4, "expansion_model": "CP-7914", "max_expansions": 2},
+    {"brand": "Cisco", "model": "7975", "label": "Cisco IP Phone 7975G (8 Hat • Renkli Dokunmatik SCCP/SIP • CP-7915/7916)", "screen": "color", "layout": "left_only", "dss_per_page": 8, "dss_pages": 1, "max_dss": 8, "soft_keys": 4, "expansion_model": "CP-7915", "max_expansions": 2},
     {"brand": "Cisco", "model": "8811", "label": "Cisco IP Phone 8811 (10 Tuş • Monokrom)", "screen": "mono", "layout": "split", "dss_per_page": 10, "dss_pages": 1, "max_dss": 10, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "8841", "label": "Cisco IP Phone 8841 (10 Tuş • Renkli 5\" LCD)", "screen": "color", "layout": "split", "dss_per_page": 10, "dss_pages": 1, "max_dss": 10, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "8845", "label": "Cisco IP Phone 8845 (10 Tuş • Renkli Video)", "screen": "color", "layout": "split", "dss_per_page": 10, "dss_pages": 1, "max_dss": 10, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
@@ -981,7 +1013,11 @@ def normalize_user_sip_devices(
             dev_remote = False
         else:
             raw_drv = str(dev.get("sip_driver") or "pjsip").strip().lower()
-            if raw_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+            raw_mod_l = str(dev.get("model") or "").strip().lower()
+            raw_br_l = str(dev.get("brand") or "").strip().lower()
+            if "cisco" in raw_br_l and any(w in raw_mod_l for w in ("7925", "7921", "7926")):
+                dev_driver = "sccp"
+            elif raw_drv in ("sccp", "chan_sccp", "cisco_sccp"):
                 dev_driver = "sccp"
             elif raw_drv in ("chan_sip", "sip", "cisco_sip"):
                 dev_driver = "chan_sip"
@@ -3100,7 +3136,7 @@ def generate_provisioning_config(
                 and (
                     is_chan_sip
                     or int(sip_port or 5060) == 5160
-                    or any(m in model_low for m in ("3905", "3911", "6921", "6941", "6945", "7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861", "7906", "7911", "7931", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7970", "7971", "7975", "8941", "8945", "8961"))
+                    or any(m in model_low for m in ("3905", "3911", "6921", "6941", "6945", "6961", "7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861", "7906", "7911", "7921", "7925", "7926", "7931", "7940", "7941", "7942", "7945", "7960", "7961", "7962", "7965", "7970", "7971", "7975", "8941", "8945", "8961"))
                 )
             )
         )
@@ -3164,6 +3200,50 @@ def generate_provisioning_config(
         </member>"""
                 _sccp_locale_name = "turkish_turkey" if eff_language.lower().startswith("turk") else "english_united_states"
                 _sccp_lang_code = "tr" if eff_language.lower().startswith("turk") else "en"
+                _sccp_addons_xml = ""
+                if exp_list_raw:
+                    _addon_entries = []
+                    for _em_i, _em_obj in enumerate(exp_list_raw[:2], start=1):
+                        _em_mod = str(_em_obj.get("model") or "").upper()
+                        _addon_entries.append(
+                            f'    <addOnModule idx="{_em_i}">\n'
+                            f'      <loadInformation></loadInformation>\n'
+                            f'    </addOnModule>'
+                        )
+                    _sccp_addons_xml = "\n  <addOnModules>\n" + "\n".join(_addon_entries) + "\n  </addOnModules>"
+                _is_wireless_7925 = any(w in model_low for w in ("7925", "7921", "7926"))
+                _sccp_vendor_cfg = (
+                    """  <vendorConfig>
+    <disableSpeaker>false</disableSpeaker>
+    <disableSpeakerAndHeadset>false</disableSpeakerAndHeadset>
+    <settingsAccess>1</settingsAccess>
+    <autoSelectLineEnable>0</autoSelectLineEnable>
+    <webAccess>0</webAccess>
+    <loggingDisplay>1</loggingDisplay>
+    <loadServer></loadServer>
+  </vendorConfig>"""
+                    if _is_wireless_7925
+                    else """  <vendorConfig>
+    <disableSpeaker>false</disableSpeaker>
+    <disableSpeakerAndHeadset>false</disableSpeakerAndHeadset>
+    <settingsAccess>1</settingsAccess>
+    <voiceVlanAccess>0</voiceVlanAccess>
+    <videoCapability>1</videoCapability>
+    <ciscoCamera>1</ciscoCamera>
+    <hideVideoByDefault>0</hideVideoByDefault>
+    <autoSelectLineEnable>0</autoSelectLineEnable>
+    <sshAccess>0</sshAccess>
+    <sshPort>22</sshPort>
+    <webAccess>0</webAccess>
+    <daysDisplayNotActive></daysDisplayNotActive>
+    <displayOnTime>00:00</displayOnTime>
+    <displayOnDuration>00:00</displayOnDuration>
+    <displayIdleTimeout>00:00</displayIdleTimeout>
+    <spanToPCPort>1</spanToPCPort>
+    <loggingDisplay>1</loggingDisplay>
+    <loadServer></loadServer>
+  </vendorConfig>"""
+                )
                 sccp_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!-- Nornia PBX Cisco SCCP Auto-Provisioning ({html.escape(model or 'Cisco SCCP')}) | Ext: {html.escape(ext_s)} | Port: 2000 -->
 <device>
@@ -3192,27 +3272,8 @@ def generate_provisioning_config(
       </members>
     </callManagerGroup>
   </devicePool>
-  <versionStamp>{{Jan 01 2005 00:00:00}}</versionStamp>{_sccp_load_tag}
-  <vendorConfig>
-    <disableSpeaker>false</disableSpeaker>
-    <disableSpeakerAndHeadset>false</disableSpeakerAndHeadset>
-    <settingsAccess>1</settingsAccess>
-    <voiceVlanAccess>0</voiceVlanAccess>
-    <videoCapability>1</videoCapability>
-    <ciscoCamera>1</ciscoCamera>
-    <hideVideoByDefault>0</hideVideoByDefault>
-    <autoSelectLineEnable>0</autoSelectLineEnable>
-    <sshAccess>0</sshAccess>
-    <sshPort>22</sshPort>
-    <webAccess>0</webAccess>
-    <daysDisplayNotActive></daysDisplayNotActive>
-    <displayOnTime>00:00</displayOnTime>
-    <displayOnDuration>00:00</displayOnDuration>
-    <displayIdleTimeout>00:00</displayIdleTimeout>
-    <spanToPCPort>1</spanToPCPort>
-    <loggingDisplay>1</loggingDisplay>
-    <loadServer></loadServer>
-  </vendorConfig>
+  <versionStamp>{{Jan 01 2005 00:00:00}}</versionStamp>{_sccp_load_tag}{_sccp_addons_xml}
+{_sccp_vendor_cfg}
   <userLocale>
     <name>{_sccp_locale_name}</name>
     <langCode>{_sccp_lang_code}</langCode>
@@ -3249,16 +3310,13 @@ def generate_provisioning_config(
             nat_flag = "true" if is_wan_mode else "false"
             sep_lines: List[str] = []
             if not is_cp3905:
-                btn_idx = 2
-                for k in dss_list[:10]:
-                    ktype = str(k.get("type") or "none")
-                    klbl = html.escape(str(k.get("label") or ""))
-                    kval = html.escape(str(k.get("value") or ""))
-                    if int(k.get("key_index") or 1) == 1 and ktype == "line":
-                        continue
+                def _append_cisco_sip_key(btn_num: int, k_obj: dict):
+                    ktype = str(k_obj.get("type") or "none").strip().lower()
+                    klbl = html.escape(str(k_obj.get("label") or ""))
+                    kval = html.escape(str(k_obj.get("value") or ""))
                     if ktype == "blf" and kval:
                         sep_lines.append(
-                            f'      <line button="{btn_idx}">\n'
+                            f'      <line button="{btn_num}">\n'
                             f'        <featureID>21</featureID>\n'
                             f'        <featureLabel>{klbl or kval}</featureLabel>\n'
                             f'        <speedDialNumber>{kval}</speedDialNumber>\n'
@@ -3266,19 +3324,42 @@ def generate_provisioning_config(
                             f'        <featureOptionMask>1</featureOptionMask>\n'
                             f'      </line>'
                         )
-                        btn_idx += 1
                     elif ktype in ("speed_dial", "park", "intercom", "voicemail", "forward") and (kval or ktype == "voicemail"):
                         eff_v = kval or "*97"
                         sep_lines.append(
-                            f'      <line button="{btn_idx}">\n'
+                            f'      <line button="{btn_num}">\n'
                             f'        <featureID>2</featureID>\n'
                             f'        <featureLabel>{klbl or eff_v}</featureLabel>\n'
                             f'        <speedDialNumber>{eff_v}</speedDialNumber>\n'
                             f'      </line>'
                         )
-                        btn_idx += 1
+
+                for k in dss_list:
+                    k_idx = int(k.get("key_index") or 1)
+                    if k_idx <= 1:
+                        continue
+                    _append_cisco_sip_key(k_idx, k)
+
+                # Append CP-7915 / CP-7916 / CP-7914 / CP-8800-KEM expansion module keys starting right after phone's physical buttons
+                exp_btn_offset = max_dss_for_model
+                for em_obj in exp_list_raw[:3]:
+                    em_spec = EXPANSION_MODULE_CATALOG.get(str(em_obj.get("model") or ""), {})
+                    em_total = int(em_spec.get("total_keys") or 24)
+                    em_keys = resolve_dynamic_key_labels(em_obj.get("keys") or [], ext_name_map)
+                    for ek in em_keys:
+                        ek_i = int(ek.get("key_index") or 0)
+                        if 1 <= ek_i <= em_total:
+                            _append_cisco_sip_key(exp_btn_offset + ek_i, ek)
+                    exp_btn_offset += em_total
 
             extra_lines_xml = "\n".join(sep_lines)
+            _sip_addons_xml = ""
+            if exp_list_raw and not is_cp3905:
+                _sip_addon_items = [
+                    f'    <addOnModule idx="{_i}">\n      <loadInformation></loadInformation>\n    </addOnModule>'
+                    for _i, _ in enumerate(exp_list_raw[:3], start=1)
+                ]
+                _sip_addons_xml = "\n  <addOnModules>\n" + "\n".join(_sip_addon_items) + "\n  </addOnModules>"
             def _cisco_lcd_clean(raw_txt: str) -> str:
                 s_val = str(raw_txt or "").strip()
                 if not is_cp3905:
@@ -3455,7 +3536,7 @@ def generate_provisioning_config(
   <directoryURL>{html.escape(cisco_dir_url)}</directoryURL>
   <networkLocale></networkLocale>
   <capfAuthMode>0</capfAuthMode>
-  <transportLayerProtocol>{cisco_tr_code}</transportLayerProtocol>
+  <transportLayerProtocol>{cisco_tr_code}</transportLayerProtocol>{_sip_addons_xml}
 </device>
 """
             fname = f"SEP{mac_upper}.cnf.xml"

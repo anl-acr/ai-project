@@ -1282,25 +1282,69 @@ remove_existing=yes
                             dss_s = dev_obj.get("dss_keys") if isinstance(dev_obj.get("dss_keys"), list) else []
                             if not dss_s and sccp_ext_s and isinstance(all_desk_cfgs_s.get(sccp_ext_s), dict):
                                 dss_s = all_desk_cfgs_s[sccp_ext_s].get("dss_keys") or []
-                            btn_ls = [f"button = line, {sccp_ext_s}"]
-                            for dk in dss_s[:20]:
-                                if not isinstance(dk, dict):
-                                    continue
-                                dk_idx = int(dk.get("key_index") or 1)
-                                dk_type = str(dk.get("type") or "none").strip().lower()
-                                if dk_idx == 1 and dk_type == "line":
-                                    continue
-                                dk_lbl = re.sub(r"[,;\r\n]+", " ", str(dk.get("label") or "")).strip()[:20]
-                                dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(dk.get("value") or "")).strip()
-                                if dk_type == "blf" and dk_val:
-                                    btn_ls.append(f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents")
-                                elif dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
-                                    eff_dv = dk_val or "*97"
-                                    btn_ls.append(f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}")
-                                elif dk_type == "none":
-                                    btn_ls.append("button = empty")
                             exp_ls = dev_obj.get("expansion_modules") if isinstance(dev_obj.get("expansion_modules"), list) else []
-                            addon_ls = "addon = 7914\n" if (exp_ls and sccp_dt_s.startswith("79")) else ""
+                            if not exp_ls and sccp_ext_s and isinstance(all_desk_cfgs_s.get(sccp_ext_s), dict):
+                                exp_ls = all_desk_cfgs_s[sccp_ext_s].get("expansion_modules") or []
+
+                            _slots_s_map = {
+                                "7911": 1,
+                                "6921": 2, "7940": 2, "7941": 2, "7942": 2, "7945": 2,
+                                "6941": 4, "6945": 4, "8941": 4, "8945": 4,
+                                "8961": 5,
+                                "7925": 6, "7960": 6, "7961": 6, "7962": 6, "7965": 6,
+                                "7970": 8, "7975": 8,
+                            }
+                            sccp_slots_s = _slots_s_map.get(sccp_dt_s, 6)
+
+                            def _fmt_btn_s(k_obj: dict) -> str:
+                                dk_type = str(k_obj.get("type") or "none").strip().lower()
+                                dk_lbl = re.sub(r"[,;\r\n]+", " ", str(k_obj.get("label") or "")).strip()[:20]
+                                dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(k_obj.get("value") or "")).strip()
+                                if dk_type == "blf" and dk_val:
+                                    return f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents"
+                                if dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
+                                    eff_dv = dk_val or "*97"
+                                    return f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}"
+                                return "button = empty"
+
+                            dss_by_slot_s = {
+                                int(dk.get("key_index") or 0): dk
+                                for dk in dss_s
+                                if isinstance(dk, dict) and int(dk.get("key_index") or 0) >= 2
+                            }
+                            btn_ls = [f"button = line, {sccp_ext_s}"]
+                            if exp_ls:
+                                for sl_i in range(2, sccp_slots_s + 1):
+                                    btn_ls.append(_fmt_btn_s(dss_by_slot_s[sl_i]) if sl_i in dss_by_slot_s else "button = empty")
+                            else:
+                                for sl_i in sorted(dss_by_slot_s.keys()):
+                                    if sl_i <= sccp_slots_s:
+                                        btn_ls.append(_fmt_btn_s(dss_by_slot_s[sl_i]))
+
+                            addon_s_list = []
+                            if exp_ls and sccp_dt_s.startswith("79"):
+                                for em_s in exp_ls[:2]:
+                                    if not isinstance(em_s, dict):
+                                        continue
+                                    em_m_u = str(em_s.get("model") or "").upper()
+                                    if "7916" in em_m_u:
+                                        em_c_s, em_t_s = "7916", 24
+                                    elif "7914" in em_m_u:
+                                        em_c_s, em_t_s = "7914", 14
+                                    elif "7915" in em_m_u or sccp_dt_s in ("7962", "7965", "7975"):
+                                        em_c_s, em_t_s = "7915", 24
+                                    else:
+                                        em_c_s, em_t_s = "7914", 14
+                                    addon_s_list.append(f"addon = {em_c_s}")
+                                    em_k_map = {
+                                        int(ek.get("key_index") or 0): ek
+                                        for ek in (em_s.get("keys") or [])
+                                        if isinstance(ek, dict) and 1 <= int(ek.get("key_index") or 0) <= em_t_s
+                                    }
+                                    for ek_i in range(1, em_t_s + 1):
+                                        btn_ls.append(_fmt_btn_s(em_k_map[ek_i]) if ek_i in em_k_map else "button = empty")
+                            addon_ls = ("\n".join(addon_s_list) + "\n") if addon_s_list else ""
+                            sccp_ka_s = 30 if sccp_dt_s in ("7925", "7921", "7926") else 60
                             sccp_device_blocks_s.append(
                                 f"; --- CISCO SCCP DEVICE: {d_label} ({sccp_ext_s}) ---\n"
                                 f"[{sep_id_s}]\n"
@@ -1308,7 +1352,7 @@ remove_existing=yes
                                 f"description = {sccp_ext_s}\n"
                                 f"devicetype = {sccp_dt_s}\n"
                                 f"{addon_ls}"
-                                f"keepalive = 60\n"
+                                f"keepalive = {sccp_ka_s}\n"
                                 f"transfer = on\n"
                                 f"park = on\n"
                                 f"cfwdall = on\n"
@@ -1587,6 +1631,7 @@ disallow = all
 allow = alaw
 allow = ulaw
 allow = g729
+allow = g722
 firstdigittimeout = 16
 digittimeout = 8
 autoanswer_ring_time = 1
@@ -1625,6 +1670,19 @@ hotline_enabled = no
 """)
                     os.chmod("/etc/asterisk/sccp.conf", 0o644)
                     print(f"[Sync Script] chan_sccp (Port 2000, {len(sccp_line_blocks_s)} hat, {len(sccp_device_blocks_s)} Cisco SCCP cihaz) güncellendi.")
+                    # Ensure systemd LimitNOFILE=65536 for high-density SCCP/SIP deployments (750+ phones + 250+ concurrent RTP)
+                    try:
+                        if os.path.isdir("/etc/systemd/system"):
+                            lim_dir = "/etc/systemd/system/asterisk.service.d"
+                            lim_file = os.path.join(lim_dir, "nornia-limits.conf")
+                            if not os.path.isfile(lim_file):
+                                os.makedirs(lim_dir, exist_ok=True)
+                                with open(lim_file, "w", encoding="utf-8") as lf:
+                                    lf.write("[Service]\nLimitNOFILE=65536\nTasksMax=infinity\n")
+                                subprocess.run(["systemctl", "daemon-reload"], check=False, timeout=5.0)
+                                print("[Sync Script] Asterisk systemd LimitNOFILE=65536 uygulandı.")
+                    except Exception:
+                        pass
             except Exception as e_sccp_s:
                 print(f"[Sync Script] chan_sccp yazma uyarısı: {e_sccp_s}")
 
