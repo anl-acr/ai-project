@@ -40,7 +40,7 @@ const DEFAULT_EVENTS_META = [
   {
     key: "concurrent_channels_full",
     title: "Eş Zamanlı Çağrı Kanalı Dolduğunda veya Tolerans Kanalı Devreye Girdiğinde",
-    description: "Lisansınızda tanımlı eş zamanlı çağrı kanalı (AI Agent + Otomatik Arama Dialer + Kullanıcı) tam kapasiteye ulaştığında, +Tolerans Eş Zamanlı Çağrı Kanalı devreye girdiğinde veya çağrı reddedildiğinde E-Posta / WhatsApp ile uyarır.",
+    description: "Lisansınızda tanımlı eş zamanlı çağrı kanalı tam kapasiteye ulaştığında, +Tolerans Eş Zamanlı Çağrı Kanalı devreye girdiğinde veya çağrı reddedildiğinde anında bildirim gönderir.",
     category: "Kapasite & Çağrı",
     severity: "critical",
     icon: PhoneCall
@@ -127,7 +127,7 @@ const DEFAULT_EVENTS_META = [
   }
 ];
 
-export default function EmailNotificationsPanel({ backendHost = "localhost:8000", hasWhatsAppLicense = true }) {
+export default function EmailNotificationsPanel({ backendHost = "localhost:8000", hasWhatsAppLicense = true, hasAiLicense = true }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
 
   const [loading, setLoading] = useState(true);
@@ -288,7 +288,9 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
       if (res.ok && data.status === "success") {
         setStatusMsg({
           type: "success",
-          text: "E-Mail ve WhatsApp bildirim tercihleri başarıyla kaydedildi."
+          text: hasWhatsAppLicense
+            ? "E-Mail ve WhatsApp bildirim tercihleri başarıyla kaydedildi."
+            : "E-Mail bildirim tercihleri başarıyla kaydedildi."
         });
         if (data.settings) {
           setConfig((prev) => ({
@@ -435,9 +437,13 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
     });
   };
 
-  const categories = ["Tümü", ...Array.from(new Set(DEFAULT_EVENTS_META.map((e) => e.category)))];
+  const availableEventsMeta = DEFAULT_EVENTS_META.filter(
+    (meta) => hasAiLicense || meta.category !== "Yapay Zeka (AI)"
+  );
 
-  const filteredEvents = DEFAULT_EVENTS_META.filter(
+  const categories = ["Tümü", ...Array.from(new Set(availableEventsMeta.map((e) => e.category)))];
+
+  const filteredEvents = availableEventsMeta.filter(
     (meta) => selectedCategory === "Tümü" || meta.category === selectedCategory
   );
 
@@ -874,7 +880,9 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
               <span>Kritik Sistem İşlemleri ve Bildirim İzinleri</span>
             </h4>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Hangi kritik olaylarda E-Posta ve/veya WhatsApp mesajı gönderileceğini aşağıdan seçebilirsiniz.
+              {hasWhatsAppLicense
+                ? "Hangi kritik olaylarda E-Posta ve/veya WhatsApp mesajı gönderileceğini aşağıdan seçebilirsiniz."
+                : "Hangi kritik olaylarda E-Posta bildirimi gönderileceğini aşağıdan seçebilirsiniz."}
             </p>
           </div>
 
@@ -888,18 +896,20 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
               >
                 Tüm E-Mail'leri Seç
               </button>
-              <button
-                type="button"
-                onClick={() => bulkToggleChannel("whatsapp", true)}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all"
-              >
-                Tüm WhatsApp'ları Seç
-              </button>
+              {hasWhatsAppLicense && (
+                <button
+                  type="button"
+                  onClick={() => bulkToggleChannel("whatsapp", true)}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all"
+                >
+                  Tüm WhatsApp'ları Seç
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   bulkToggleChannel("email", false);
-                  bulkToggleChannel("whatsapp", false);
+                  if (hasWhatsAppLicense) bulkToggleChannel("whatsapp", false);
                 }}
                 className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
               >
@@ -1006,7 +1016,8 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                     <span className="text-[11px] font-bold">E-Mail</span>
                   </label>
 
-                  {/* WhatsApp Checkbox */}
+                  {/* WhatsApp Checkbox — Yalnızca WhatsApp / Omnichannel Lisanslıysa */}
+                  {hasWhatsAppLicense && (
                   <label
                     className={`flex items-center gap-1.5 cursor-pointer select-none px-3 py-1.5 rounded-xl border transition-all ${
                       ev.enabled && ev.whatsapp
@@ -1026,6 +1037,7 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                     <MessageSquare size={13} />
                     <span className="text-[11px] font-bold">WhatsApp</span>
                   </label>
+                  )}
                 </div>
               </div>
             );
@@ -1155,7 +1167,11 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
         onClose={() => setShowClearModal(false)}
         onConfirm={handleClearHistory}
         title="Bildirim Geçmişini Temizle"
-        message="Gönderilen tüm E-Posta ve WhatsApp sistem bildirim geçmişini silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
+        message={
+          hasWhatsAppLicense
+            ? "Gönderilen tüm E-Posta ve WhatsApp sistem bildirim geçmişini silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
+            : "Gönderilen tüm E-Posta sistem bildirim geçmişini silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
+        }
       />
     </div>
   );

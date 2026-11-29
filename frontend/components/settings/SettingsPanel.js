@@ -1062,6 +1062,14 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
                   licensedFeatures.includes("omnichannel") ||
                   licensedFeatures.includes("channels")
                 }
+                hasAiLicense={
+                  (typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true") ||
+                  !Array.isArray(licensedFeatures) ||
+                  licensedFeatures.includes("*") ||
+                  ["ai_agents", "dashboard", "ai_providers", "qa", "live_translator", "ai_whisper"].some((k) =>
+                    licensedFeatures.includes(k)
+                  )
+                }
               />
             )}
             {activeSubTab === "restore-points" && (
