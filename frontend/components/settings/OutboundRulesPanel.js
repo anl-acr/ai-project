@@ -335,6 +335,63 @@ export default function OutboundRulesPanel({ backendHost }) {
     }))
   ];
 
+  // Map subscribers/groups already assigned to ANOTHER outbound rule (1 subscriber = 1 outbound rule)
+  const assignedInOtherRuleMap = React.useMemo(() => {
+    const map = new Map();
+    const curRuleId = selectedRule ? String(selectedRule.id) : "";
+    (rules || []).forEach((r) => {
+      if (!r || (curRuleId && String(r.id) === curRuleId)) return;
+      const rName = r.name || "Diğer Kural";
+      (r.allowed_users || []).forEach((rawVal) => {
+        const sVal = String(rawVal || "").trim();
+        if (!sVal) return;
+        if (sVal.startsWith("group_")) {
+          map.set(sVal, rName);
+          const gId = sVal.replace("group_", "");
+          const grp = (subscriberGroups || []).find((g) => String(g.id) === gId);
+          if (grp) {
+            getGroupMemberUserIds(grp, users).forEach((mUid) => {
+              map.set(String(mUid), rName);
+            });
+          }
+        } else {
+          const matchedU = (users || []).find(
+            (u) => String(u.id) === sVal || String(u.extension) === sVal
+          );
+          map.set(matchedU ? String(matchedU.id) : sVal, rName);
+        }
+      });
+    });
+    return map;
+  }, [rules, selectedRule, users, subscriberGroups]);
+
+  // Exclude subscribers/groups already assigned in another outbound rule from the "Müsait" list,
+  // while still keeping any item currently in formData.allowed_users visible on the "Seçili" side so legacy duplicates can be removed.
+  const selectableUserAndGroupItems = React.useMemo(() => {
+    const curSelectedSet = new Set((formData.allowed_users || []).map((x) => String(x)));
+    return userAndGroupItems.filter((item) => {
+      const idStr = String(item.id);
+      if (curSelectedSet.has(idStr)) return true;
+      if (assignedInOtherRuleMap.has(idStr)) return false;
+      if (item.isSubscriberGroup && Array.isArray(item.memberUserIds) && item.memberUserIds.length > 0) {
+        const hasAssignedMember = item.memberUserIds.some((uid) => assignedInOtherRuleMap.has(String(uid)));
+        if (hasAssignedMember) return false;
+      }
+      return true;
+    });
+  }, [userAndGroupItems, formData.allowed_users, assignedInOtherRuleMap]);
+
+  const hiddenOtherRuleUsersSummary = React.useMemo(() => {
+    const curSelectedSet = new Set((formData.allowed_users || []).map((x) => String(x)));
+    return (users || [])
+      .filter((u) => assignedInOtherRuleMap.has(String(u.id)) && !curSelectedSet.has(String(u.id)))
+      .map((u) => ({
+        ext: u.extension || String(u.id),
+        name: u.full_name || "",
+        ruleName: assignedInOtherRuleMap.get(String(u.id))
+      }));
+  }, [users, assignedInOtherRuleMap, formData.allowed_users]);
+
   const handleAllowedUsersChange = (newSelectedIds) => {
     const prevIds = formData.allowed_users || [];
     const addedIds = newSelectedIds.filter(id => !prevIds.some(pid => String(pid) === String(id)));
@@ -345,15 +402,20 @@ export default function OutboundRulesPanel({ backendHost }) {
       return;
     }
 
-    let updatedIds = [...newSelectedIds];
+    let updatedIds = newSelectedIds.filter((id) => {
+      const idStr = String(id);
+      const wasAlreadySelected = prevIds.some((pid) => String(pid) === idStr);
+      if (wasAlreadySelected) return true;
+      return !assignedInOtherRuleMap.has(idStr);
+    });
 
-    // Eklenen abone grubu varsa içindeki kullanıcıları da seçili listesine ekle
+    // Eklenen abone grubu varsa içindeki başka kurala atanmamış kullanıcıları da seçili listesine ekle
     addedIds.forEach(addedId => {
       if (String(addedId).startsWith("group_")) {
         const grpItem = userAndGroupItems.find(item => String(item.id) === String(addedId));
         if (grpItem && Array.isArray(grpItem.memberUserIds)) {
           grpItem.memberUserIds.forEach(uid => {
-            if (!updatedIds.some(x => String(x) === String(uid))) {
+            if (!assignedInOtherRuleMap.has(String(uid)) && !updatedIds.some(x => String(x) === String(uid))) {
               updatedIds.push(uid);
             }
           });
@@ -1261,7 +1323,7 @@ export default function OutboundRulesPanel({ backendHost }) {
               <div className="space-y-4">
                 <DualListBox 
                   title="İç Hat / İç Hat Grubu"
-                  availableItems={userAndGroupItems}
+                  availableItems={selectableUserAndGroupItems}
                   selectedIds={formData.allowed_users}
                   onChangeSelectedIds={handleAllowedUsersChange}
                   columns={["İç Hat No / Grup", "Görünen İsim"]}
@@ -1285,11 +1347,28 @@ export default function OutboundRulesPanel({ backendHost }) {
                     ) : (
                       <>
                         <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.extension || "-"}</td>
-                        <td className="p-2 text-slate-500">{item.full_name}</td>
+                        <td className="p-2 text-slate-500">
+                          <span>{item.full_name}</span>
+                          {assignedInOtherRuleMap.has(String(item.id)) && (
+                            <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                              Çakışma: {assignedInOtherRuleMap.get(String(item.id))}
+                            </span>
+                          )}
+                        </td>
                       </>
                     )
                   )}
                 />
+                {hiddenOtherRuleUsersSummary.length > 0 && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-xl px-3.5 py-2 leading-relaxed">
+                    <span className="font-bold text-slate-700 dark:text-slate-300">1 dahili yalnızca 1 giden arama kuralında bulunabilir.</span>{" "}
+                    Başka kurala atanmış {hiddenOtherRuleUsersSummary.length} dahili gizlendi:{" "}
+                    <span className="font-mono text-[10.5px]">
+                      {hiddenOtherRuleUsersSummary.slice(0, 6).map((u) => `${u.ext} (${u.ruleName})`).join(", ")}
+                      {hiddenOtherRuleUsersSummary.length > 6 ? ` +${hiddenOtherRuleUsersSummary.length - 6} dahili` : ""}
+                    </span>
+                  </p>
+                )}
               </div>
 
               {/* Giden Arama Parolası (PIN) & Güvenlik Section */}

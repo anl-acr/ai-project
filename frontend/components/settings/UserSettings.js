@@ -2736,24 +2736,32 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   const syncUserAssociations = async (userId, isDelete = false) => {
     try {
       if (Array.isArray(outboundRules)) {
+        // Process removals FIRST, then addition with reassign_from_other_rules so 1-subscriber-per-rule backend guard succeeds seamlessly
+        const ruleUpdates = [];
         for (let rule of outboundRules) {
-          const wasInRule = rule.allowed_users && rule.allowed_users.includes(userId);
-          const isInRule = !isDelete && selectedOutboundRules.includes(rule.id);
-          
+          const wasInRule = Array.isArray(rule.allowed_users) && rule.allowed_users.some((id) => String(id) === String(userId));
+          const isInRule = !isDelete && selectedOutboundRules.some((rid) => String(rid) === String(rule.id));
           if (wasInRule !== isInRule) {
-            let newAllowed = [...(rule.allowed_users || [])];
-            if (isInRule) newAllowed.push(userId);
-            else newAllowed = newAllowed.filter(id => id !== userId);
-            
-            await safeFetch(`/api/settings/outbound_rules`, {
-              method: "POST",
-              headers: { 
-                "Content-Type": "application/json",
-                "X-User-ID": localStorage.getItem("current_user_id") || "admin"
-              },
-              body: JSON.stringify({ ...rule, allowed_users: newAllowed })
-            });
+            ruleUpdates.push({ rule, isInRule });
           }
+        }
+        ruleUpdates.sort((a, b) => Number(a.isInRule) - Number(b.isInRule));
+        for (const { rule, isInRule } of ruleUpdates) {
+          let newAllowed = [...(rule.allowed_users || [])];
+          if (isInRule) newAllowed.push(userId);
+          else newAllowed = newAllowed.filter((id) => String(id) !== String(userId));
+          await safeFetch(`/api/settings/outbound_rules`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-User-ID": localStorage.getItem("current_user_id") || "admin"
+            },
+            body: JSON.stringify({
+              ...rule,
+              allowed_users: newAllowed,
+              ...(isInRule ? { reassign_from_other_rules: true } : {})
+            })
+          });
         }
       }
 

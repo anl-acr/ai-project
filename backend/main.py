@@ -20070,8 +20070,88 @@ async def save_outbound_rule(request: Request, user_info: dict = Depends(get_use
 
     if "outbound_rules" not in settings_db:
         settings_db["outbound_rules"] = []
-    
+
     rule_id = payload.get("id")
+    reassign_from_other_rules = bool(payload.pop("reassign_from_other_rules", False))
+
+    # Enforce strict 1-subscriber-per-outbound-rule invariant within the same tenant
+    incoming_allowed = payload.get("allowed_users") or []
+    if isinstance(incoming_allowed, list) and len(incoming_allowed) > 0:
+        all_users_map = {
+            str(u.get("id")): u
+            for u in (settings_db.get("users") or [])
+            if isinstance(u, dict) and u.get("id") is not None
+        }
+        all_users_by_ext = {
+            str(u.get("extension") or "").strip(): u
+            for u in (settings_db.get("users") or [])
+            if isinstance(u, dict) and str(u.get("extension") or "").strip()
+        }
+
+        def _canonical_sub_key(raw_val) -> str:
+            sv = str(raw_val or "").strip()
+            if not sv or sv.startswith("group_"):
+                return sv
+            u_m = all_users_map.get(sv) or all_users_by_ext.get(sv)
+            if u_m and u_m.get("id") is not None:
+                return str(u_m.get("id"))
+            return sv
+
+        incoming_user_keys = {
+            _canonical_sub_key(x)
+            for x in incoming_allowed
+            if str(x or "").strip() and not str(x or "").strip().startswith("group_")
+        }
+        incoming_group_keys = {
+            str(x or "").strip()
+            for x in incoming_allowed
+            if str(x or "").strip().startswith("group_")
+        }
+
+        conflicts = []
+        for other_r in settings_db["outbound_rules"]:
+            if not isinstance(other_r, dict):
+                continue
+            if rule_id and str(other_r.get("id") or "") == str(rule_id):
+                continue
+            other_tid = other_r.get("tenant_id") or "tenant-default"
+            if target_tenant not in ("all", "global") and other_tid != target_tenant:
+                continue
+            other_allowed = _expand_subscriber_groups_in_allowed_users(other_r.get("allowed_users") or [])
+            other_u_keys = {
+                _canonical_sub_key(x)
+                for x in other_allowed
+                if str(x or "").strip() and not str(x or "").strip().startswith("group_")
+            }
+            other_g_keys = {
+                str(x or "").strip()
+                for x in (other_r.get("allowed_users") or [])
+                if str(x or "").strip().startswith("group_")
+            }
+            overlap_u = incoming_user_keys & other_u_keys
+            overlap_g = incoming_group_keys & other_g_keys
+            if overlap_u or overlap_g:
+                if reassign_from_other_rules:
+                    # Cleanly move user(s) from previous rule when changed via UserSettings single-rule selector
+                    other_r["allowed_users"] = [
+                        x for x in (other_r.get("allowed_users") or [])
+                        if _canonical_sub_key(x) not in incoming_user_keys and str(x or "").strip() not in incoming_group_keys
+                    ]
+                else:
+                    other_name = str(other_r.get("name") or other_r.get("id") or "Diğer Kural")
+                    for ck in sorted(overlap_u):
+                        u_obj = all_users_map.get(ck) or all_users_by_ext.get(ck)
+                        lbl = f"{u_obj.get('extension')} ({u_obj.get('full_name') or ''})".strip() if u_obj else ck
+                        conflicts.append(f"{lbl} → '{other_name}'")
+                    if not overlap_u and overlap_g:
+                        conflicts.append(f"Seçili abone grubu → '{other_name}'")
+
+        if conflicts:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Bir dahili aynı anda yalnızca 1 giden arama kuralında bulunabilir. Zaten başka kurala atanmış: {', '.join(conflicts[:5])}",
+            )
+
     if not rule_id:
         payload["id"] = str(uuid.uuid4())
         settings_db["outbound_rules"].append(payload)
