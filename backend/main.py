@@ -27419,7 +27419,7 @@ async def get_license_status(request: Request):
     if allowed_features and "*" not in allowed_features:
         has_core_pbx = any(k in allowed_features for k in ("users", "trunks", "inbound_rules", "pbx", "subscriber_groups"))
         if has_core_pbx:
-            for compat_feat in ("ring_groups", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
+            for compat_feat in ("ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
                 if compat_feat not in allowed_features and f"-{compat_feat}" not in allowed_features:
                     allowed_features.append(compat_feat)
         has_core_reports = any(k in allowed_features for k in ("reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
@@ -27427,7 +27427,7 @@ async def get_license_status(request: Request):
             allowed_features.append("reports_ring_group")
 
     _af_is_all = (not allowed_features) or ("*" in allowed_features)
-    _cc_keys = ("acd_queues", "breaks", "wallboard", "realtime_calls", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
+    _cc_keys = ("acd_queues", "breaks", "wallboard", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
     _ai_keys = ("dashboard", "ai_agents", "rag_kb", "rule_editor", "ai_config_assistant", "live_translator", "lang_detect", "emotion_management", "crisis_alerts", "ai_whisper", "qa", "voice_biometrics", "ai_providers", "ai_task_routing", "api_budgets", "roi_settings")
     license_capabilities = {
         "pbx": True,

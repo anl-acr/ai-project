@@ -136,6 +136,7 @@ export default function RealtimeCallMonitorPanel({
   backendHost = "localhost:8000",
   currentUser = null,
   userPermissions = ["*"],
+  canMonitorAudio = true,
 }) {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
 
@@ -883,36 +884,40 @@ export default function RealtimeCallMonitorPanel({
                   <div className="flex items-center gap-1.5 shrink-0">
                     {canIntervene && (
                       <>
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => handleSpyAction(call, "listen")}
-                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
-                          title="Gizli Dinle (Spy)"
-                        >
-                          <Headphones size={12} />
-                          <span>Dinle</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => handleSpyAction(call, "whisper")}
-                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1 transition-colors cursor-pointer"
-                          title="Temsilciye Fısılda / Sufle Ver (Whisper)"
-                        >
-                          <Mic size={12} />
-                          <span>Fısılda</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => handleSpyAction(call, "barge")}
-                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 flex items-center gap-1 transition-colors cursor-pointer"
-                          title="Araya Gir / Konferansa Katıl (Barge)"
-                        >
-                          <Volume2 size={12} />
-                          <span>Araya Gir</span>
-                        </button>
+                        {canMonitorAudio && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => handleSpyAction(call, "listen")}
+                              className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
+                              title="Gizli Dinle (Spy)"
+                            >
+                              <Headphones size={12} />
+                              <span>Dinle</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => handleSpyAction(call, "whisper")}
+                              className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1 transition-colors cursor-pointer"
+                              title="Temsilciye Fısılda / Sufle Ver (Whisper)"
+                            >
+                              <Mic size={12} />
+                              <span>Fısılda</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => handleSpyAction(call, "barge")}
+                              className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 flex items-center gap-1 transition-colors cursor-pointer"
+                              title="Araya Gir / Konferansa Katıl (Barge)"
+                            >
+                              <Volume2 size={12} />
+                              <span>Araya Gir</span>
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           disabled={actionBusy}
@@ -1032,22 +1037,26 @@ export default function RealtimeCallMonitorPanel({
                         <div className="inline-flex items-center gap-1.5">
                           {canIntervene && (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => handleSpyAction(call, "listen")}
-                                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                                title="Gizli Dinle"
-                              >
-                                Dinle
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSpyAction(call, "whisper")}
-                                className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-[11px] font-bold text-amber-700 dark:text-amber-300 cursor-pointer"
-                                title="Fısılda"
-                              >
-                                Fısılda
-                              </button>
+                              {canMonitorAudio && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSpyAction(call, "listen")}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                                    title="Gizli Dinle"
+                                  >
+                                    Dinle
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSpyAction(call, "whisper")}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-[11px] font-bold text-amber-700 dark:text-amber-300 cursor-pointer"
+                                    title="Fısılda"
+                                  >
+                                    Fısılda
+                                  </button>
+                                </>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setHangupConfirmCall(call)}
@@ -1143,34 +1152,38 @@ export default function RealtimeCallMonitorPanel({
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                     Canlı Süpervizör Müdahalesi
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => handleSpyAction(selectedCall, "listen")}
-                      className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-400 text-xs font-extrabold text-slate-800 dark:text-white flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Headphones size={15} className={text} />
-                      <span>Gizli Dinle</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => handleSpyAction(selectedCall, "whisper")}
-                      className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 text-xs font-extrabold text-amber-700 dark:text-amber-300 flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Mic size={15} />
-                      <span>Sesli Fısılda</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => handleSpyAction(selectedCall, "barge")}
-                      className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 hover:bg-indigo-500/20 text-xs font-extrabold text-indigo-700 dark:text-indigo-300 flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Volume2 size={15} />
-                      <span>Araya Gir</span>
-                    </button>
+                  <div className={`grid ${canMonitorAudio ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1"} gap-2`}>
+                    {canMonitorAudio && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => handleSpyAction(selectedCall, "listen")}
+                          className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-400 text-xs font-extrabold text-slate-800 dark:text-white flex flex-col items-center gap-1 cursor-pointer"
+                        >
+                          <Headphones size={15} className={text} />
+                          <span>Gizli Dinle</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => handleSpyAction(selectedCall, "whisper")}
+                          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 text-xs font-extrabold text-amber-700 dark:text-amber-300 flex flex-col items-center gap-1 cursor-pointer"
+                        >
+                          <Mic size={15} />
+                          <span>Sesli Fısılda</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => handleSpyAction(selectedCall, "barge")}
+                          className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 hover:bg-indigo-500/20 text-xs font-extrabold text-indigo-700 dark:text-indigo-300 flex flex-col items-center gap-1 cursor-pointer"
+                        >
+                          <Volume2 size={15} />
+                          <span>Araya Gir</span>
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       disabled={actionBusy}

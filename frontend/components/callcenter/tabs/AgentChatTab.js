@@ -16,7 +16,7 @@ const MIN_AGENT_SIDEBAR_WIDTH = 270;
 const MAX_AGENT_SIDEBAR_WIDTH = 660;
 const MIN_AGENT_THREAD_WIDTH = 340;
 
-export default function AgentChatTab({ backendHost, currentUser, isVisible = true, openPeerRequest = null, onPeerOpened }) {
+export default function AgentChatTab({ backendHost, currentUser, isVisible = true, allowCustomerChat = true, openPeerRequest = null, onPeerOpened }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
 
   // Resizable Conversation List Sidebar State
@@ -100,7 +100,13 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
   };
 
   // Primary Tab State: "customer" (Müşteri Sohbetleri) | "internal" (İç Yazışma)
-  const [chatTab, setChatTab] = useState("customer");
+  const [chatTab, setChatTab] = useState(allowCustomerChat ? "customer" : "internal");
+  useEffect(() => {
+    if (!allowCustomerChat && chatTab === "customer") {
+      setChatTab("internal");
+      setActiveChatId(null);
+    }
+  }, [allowCustomerChat, chatTab]);
   
   // Customer Sub-filter State: "assigned" (Bana Atananlar) | "all" (Tüm Sohbetler)
   const [customerFilter, setCustomerFilter] = useState("assigned");
@@ -320,6 +326,10 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
 
   // Fetch Omnichannel Customer Sessions from Backend
   const fetchCustomerSessions = async (showSpinner = false) => {
+    if (!allowCustomerChat) {
+      setApiCustomerSessions([]);
+      return;
+    }
     if (showSpinner) setLoading(prev => ({ ...prev, sessions: true }));
     try {
       const res = await fetch(`${API_BASE}/api/omnichannel/chats`);
@@ -936,7 +946,7 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2.5">
             <MessageSquare size={22} className="text-rose-500" />
-            Takım İçi Sohbet ve Bana Atananlar
+            {allowCustomerChat ? "Takım İçi Sohbet ve Bana Atananlar" : "Dahili Ekip Sohbeti"}
           </h2>
         </div>
         
@@ -950,6 +960,7 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
           <div className="w-[var(--agent-sidebar-w)] shrink-0 flex flex-col bg-slate-50/30 dark:bg-slate-900/20">
             {/* Nav Tabs */}
             <div className={`p-5 border-b ${borderLight} space-y-3.5`}>
+              {allowCustomerChat && (
               <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-slate-800/90 p-1.5 rounded-2xl">
                 <button
                   onClick={() => { setChatTab("customer"); setIsNewChatModalOpen(false); setActiveChatId(null); }}
@@ -986,9 +997,10 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
                   )}
                 </button>
               </div>
+              )}
 
               {/* Sub-filter Selector for Customer Chats */}
-              {chatTab === "customer" && (
+              {allowCustomerChat && chatTab === "customer" && (
                 <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1.5 rounded-2xl text-[11px] font-bold">
                   <button
                     onClick={() => setCustomerFilter("assigned")}

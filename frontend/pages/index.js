@@ -4061,7 +4061,7 @@ export default function Home() {
     if (featId === "event_logs") return af.includes("logs") || af.includes("event_logs");
     if (featId === "budget") return af.includes("api_budgets");
     if (featId === "system_settings") return true;
-    if (["ring_groups", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }
@@ -4479,11 +4479,12 @@ export default function Home() {
         </div>
 
         <nav ref={sidebarNavRef} className={`flex-1 ${isSidebarCollapsed ? "space-y-2" : "space-y-4"} select-none transition-all duration-300`}>
-          {/* Group 1: İletişim (Web Telefon / Temsilci Paneli & Ortak Gelen Kutusu) */}
+          {/* Group 1: İletişim (Web Telefon / Temsilci Paneli, Canlı Çağrı İzleme & Ortak Gelen Kutusu) */}
           {(() => {
             const showCallPanelBtn = isFeatureVisibleInMenu("call_panel") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "call_panel" || p.startsWith("call_panel:"))));
+            const showRealtimeCallsBtn = isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "realtime_calls" || p.startsWith("realtime_calls:") || p === "wallboard" || p.startsWith("wallboard:") || p.startsWith("supervisor:"))));
             const showOmniBtn = Boolean(hasOmnichannelPermission);
-            if (!showCallPanelBtn && !showOmniBtn) return null;
+            if (!showCallPanelBtn && !showRealtimeCallsBtn && !showOmniBtn) return null;
             return (
               <div className="aida-sidebar-group flex flex-col gap-1">
                 {!isSidebarCollapsed ? (
@@ -4526,6 +4527,22 @@ export default function Home() {
                     </button>
                   )}
 
+                  {showRealtimeCallsBtn && (
+                    <button
+                      onClick={() => setActiveTab("realtime-calls")}
+                      aria-current={activeTab === "realtime-calls" ? "page" : undefined}
+                      title="Gerçek Zamanlı Çağrı İzleme"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "realtime-calls" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <PhoneCall size={16} className={`shrink-0 ${activeTab === "realtime-calls" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı Çağrı İzleme</span>
+                    </button>
+                  )}
+
                   {showOmniBtn && (
                     <button
                       onClick={() => setActiveTab("omnichannel")}
@@ -4550,11 +4567,10 @@ export default function Home() {
           {/* Group 2: Çağrı Merkezi (Professional & Üzeri) */}
           {(() => {
             const showWallboard = isFeatureVisibleInMenu("wallboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "wallboard" || p.startsWith("wallboard:"))));
-            const showRealtimeCalls = isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "realtime_calls" || p.startsWith("realtime_calls:") || p === "wallboard" || p.startsWith("wallboard:") || p.startsWith("supervisor:"))));
             const showQueues = Boolean(hasQueuesPermission);
             const showDialer = isFeatureVisibleInMenu("dialer") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dialer" || p.startsWith("dialer:"))));
             const showCalendar = isFeatureVisibleInMenu("calendar") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "calendar" || p.startsWith("calendar:"))));
-            if (!showWallboard && !showRealtimeCalls && !showQueues && !showDialer && !showCalendar) return null;
+            if (!showWallboard && !showQueues && !showDialer && !showCalendar) return null;
             return (
               <div className="aida-sidebar-group flex flex-col gap-1">
                 {!isSidebarCollapsed ? (
@@ -4595,23 +4611,6 @@ export default function Home() {
                       <Monitor size={16} className={`shrink-0 ${activeTab === "wallboard" ? text : ""}`} />
                       <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı İzleme Paneli</span>
                       {renderTierLockBadge("wallboard")}
-                    </button>
-                  )}
-
-                  {showRealtimeCalls && (
-                    <button
-                      onClick={() => setActiveTab("realtime-calls")}
-                      aria-current={activeTab === "realtime-calls" ? "page" : undefined}
-                      title="Gerçek Zamanlı Çağrı İzleme"
-                      className={`w-full flex items-center ${
-                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                        activeTab === "realtime-calls" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                      }`}
-                    >
-                      <PhoneCall size={16} className={`shrink-0 ${activeTab === "realtime-calls" ? text : ""}`} />
-                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı Çağrı İzleme</span>
-                      {renderTierLockBadge("realtime_calls")}
                     </button>
                   )}
 
@@ -5094,7 +5093,6 @@ export default function Home() {
               { tab: "reports-cdr", feat: "reports_cdr", bucket: "pbx", label: "CDR", Icon: FileText },
               { tab: "reports-audio", feat: "reports_audio", bucket: "pbx", label: "Ses Kayıtları", Icon: Volume2 },
               { tab: "reports-ring-group", feat: "reports_ring_group", bucket: "pbx", label: "Çalma Grubu Raporu", Icon: PhoneCall },
-              { tab: "reports-missed", feat: "reports_missed", bucket: "pbx", label: "Kaçan Çağrı Analizi", Icon: PhoneOff },
               { tab: "reports-traffic-load", feat: "reports_traffic_load", bucket: "pbx", label: "Yoğunluk Raporu", Icon: Calendar },
               { tab: "reports-trunk", feat: "reports_trunk", bucket: "pbx", label: "Hat Kapasite Raporu", Icon: Cpu },
               { tab: "reports-did", feat: "reports_did", bucket: "pbx", label: "DID Raporu", Icon: Hash },
@@ -5111,6 +5109,7 @@ export default function Home() {
               // 5B. Çağrı Merkezi Raporları — Professional+
               { tab: "reports-queue", feat: "reports_queue", bucket: "cc", label: "Kuyruk / Bekleme Analitiği", Icon: Users },
               { tab: "reports-queue-sla", feat: "reports_queue_sla", bucket: "cc", label: "Kuyruk SLA & Hız Dilimleri", Icon: Target },
+              { tab: "reports-missed", feat: "reports_missed", bucket: "cc", label: "Kaçan Çağrı Analizi", Icon: PhoneOff },
               { tab: "reports-perf", feat: "reports_perf", bucket: "cc", label: "Temsilci Performans & KPI", Icon: Award },
               { tab: "reports-agent-status-timeline", feat: "agent_timeline", bucket: "cc", label: "Temsilci Kronolojisi", Icon: Clock },
               { tab: "reports-breaks-attendance", feat: "reports_breaks_attendance", bucket: "cc", label: "Mola & Puantaj Raporu", Icon: Coffee },
@@ -6462,6 +6461,7 @@ export default function Home() {
               backendHost={backendHost}
               currentUser={currentUser}
               userPermissions={currentUser?.role === "admin" ? ["*"] : currentRolePermissions}
+              canMonitorAudio={isFeatureLicensed("call_monitor")}
             />
           )}
 

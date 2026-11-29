@@ -7,7 +7,6 @@ export const CALL_CENTER_CORE_FEATURES = [
   "acd_queues",
   "breaks",
   "wallboard",
-  "realtime_calls",
   "supervisor",
   "call_monitor",
   "callback_tasks",
@@ -24,6 +23,7 @@ export const CALL_CENTER_REPORT_FEATURES = [
   "reports_disposition",
   "reports_queue",
   "reports_queue_sla",
+  "reports_missed",
   "reports_survey",
   "reports_fcr",
   "reports_repeat_callers",
@@ -100,6 +100,7 @@ export const PRO_ONLY_FEATURES = new Set([
 // unless explicitly excluded via "-<id>"
 const LEGACY_PBX_AUTO_COMPAT = new Set([
   "ring_groups",
+  "realtime_calls",
   "server_control",
   "federation_multisite",
   "kvkk_consent",

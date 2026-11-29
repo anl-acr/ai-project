@@ -446,7 +446,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     if (hideProviderInfra && PROVIDER_INFRA_FEATURE_IDS.includes(featId)) return false;
     if (featId === "phone_firmware" || featId === "system_version" || featId === "tenant_license") return true;
     if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
-    if (["ring_groups", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
         licensedFeatures.includes(featId) ||
@@ -474,13 +474,21 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
 
   const isSubFeatureAllowedByLicense = (subId) => {
     if (isNorniaRootSession) return true;
-    // Queue-only tabs require ACD Queues (Call Center) license
-    if (subId === "call_panel:tab_agents" || subId === "call_panel:tab_missed") {
+    // Queue-only tabs & Temsilciler Sekmesi sub-perms require ACD Queues (Call Center) license
+    if (
+      subId === "call_panel:tab_agents" ||
+      subId === "call_panel:tab_missed" ||
+      String(subId || "").startsWith("call_panel:agents_")
+    ) {
       if (!isFeatureAllowedByLicense("acd_queues")) return false;
     }
-    // AI-powered WebPhone tools require AI module license
-    if (subId === "call_panel:noise_suppression" || subId === "call_panel:voice_dictation") {
-      const hasAnyAi = ["ai_agents", "dashboard", "ai_providers", "qa", "live_translator", "ai_whisper"].some((k) =>
+    // AI-powered WebPhone tools & Transcript viewer require AI / Transcripts module license
+    if (
+      subId === "call_panel:noise_suppression" ||
+      subId === "call_panel:voice_dictation" ||
+      subId === "call_panel:view_transcripts"
+    ) {
+      const hasAnyAi = ["reports_transcripts", "ai_agents", "dashboard", "ai_providers", "qa", "live_translator", "ai_whisper"].some((k) =>
         isFeatureAllowedByLicense(k)
       );
       if (!hasAnyAi) return false;
@@ -493,6 +501,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       "call_panel:pause_recording": "pause_recording",
       "call_panel:cti_screen_pop": "cti_screen_pop",
       "call_panel:mask_number": "mask_number",
+      "call_panel:webphone_mask_number": "mask_number",
       "call_panel:tab_voicemail": "voicemail",
       "call_panel:tab_chat": "internal_chat",
       "call_panel:tab_deskphone": "deskphone_blf",
@@ -615,7 +624,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       id: "operations",
       name: isFeatureAllowedByLicense("acd_queues") ? "İletişim & Temsilci Paneli" : "İletişim & Web Telefon",
       icon: Activity,
-      items: ["call_panel", "omnichannel", "cti_integration", "customer_360", "live_translator"]
+      items: ["call_panel", "realtime_calls", "omnichannel", "cti_integration", "customer_360", "live_translator"]
     },
     {
       id: "call_center",
@@ -623,7 +632,6 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       icon: Shield,
       items: [
         "wallboard",
-        "realtime_calls",
         "acd_queues",
         "supervisor",
         "call_monitor",
@@ -1704,10 +1712,15 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                                   </div>
                                 )}
 
-                                {/* Nested Sub-Options for Temsilci Çağrı Paneli (call_panel) */}
+                                {/* Nested Sub-Options for Web Telefon / Temsilci Çağrı Paneli (call_panel) */}
                                 {feat.id === "call_panel" && hasAccessSelected && (
                                   <div className="mt-1 pt-3.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-4">
-                                    {CALL_PANEL_SUB_GROUPS.map((subGroup) => (
+                                    {CALL_PANEL_SUB_GROUPS.map((subGroup) => {
+                                      const visibleSubItems = subGroup.items.filter((subItem) =>
+                                        isSubFeatureAllowedByLicense(subItem.id)
+                                      );
+                                      if (visibleSubItems.length === 0) return null;
+                                      return (
                                       <div key={subGroup.id} className="space-y-2">
                                         <div className="flex items-center justify-between">
                                           <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
@@ -1715,7 +1728,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                                           </span>
                                         </div>
                                         <div className="flex flex-wrap gap-2">
-                                          {subGroup.items.filter((subItem) => isSubFeatureAllowedByLicense(subItem.id)).map((subItem) => {
+                                          {visibleSubItems.map((subItem) => {
                                             const isSubSelected = selectedPermissions.includes(subItem.id);
                                             return (
                                               <button
@@ -1752,7 +1765,8 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                                           })}
                                         </div>
                                       </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>

@@ -42,7 +42,8 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "numbering_plan", label: "Numara Planı" },
       { id: "autoprovision", label: "Oto Provizyon (IP Telefon)" },
       { id: "autoprovision_templates", label: "Otoprovizyon Şablonları (Özel)" },
-      { id: "bulk_config", label: "Toplu Konfigürasyon Merkezi" }
+      { id: "bulk_config", label: "Toplu Konfigürasyon Merkezi" },
+      { id: "realtime_calls", label: "Gerçek Zamanlı Çağrı İzleme" }
     ]
   },
   {
@@ -53,7 +54,6 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "acd_queues", label: "ACD Kuyruk Yönetimi" },
       { id: "breaks", label: "Mola Tanımları & Durum Takibi" },
       { id: "wallboard", label: "Canlı İzleme Paneli (Wallboard)" },
-      { id: "realtime_calls", label: "Gerçek Zamanlı Çağrı İzleme" },
       { id: "supervisor", label: "Süpervizör İşlemleri (Durum/Logout)" },
       { id: "call_monitor", label: "Dinleme / Sufle / Araya Girme" },
       { id: "callback_tasks", label: "Geri Arama Planlayıcı" },
@@ -104,12 +104,11 @@ export const SANTRAL_MODULE_CATEGORIES = [
   },
   {
     id: "reports_basic",
-    title: "5A. Raporlama — Temel & Gelişmiş Santral (18 Rapor)",
+    title: "5A. Raporlama — Temel & Gelişmiş Santral (17 Rapor)",
     items: [
       { id: "reports_pano", label: "Rapor Panosu" },
       { id: "reports_cdr", label: "CDR Çağrı Kayıtları" },
       { id: "reports_audio", label: "Ses Kayıtları" },
-      { id: "reports_missed", label: "Kaçan Çağrı Analizi" },
       { id: "reports_traffic_load", label: "Yoğunluk Raporu" },
       { id: "reports_trunk", label: "Hat Kapasite Raporu" },
       { id: "reports_did", label: "DID Raporu" },
@@ -128,7 +127,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
   },
   {
     id: "reports_callcenter",
-    title: "5B. Raporlama — Çağrı Merkezi & Kuyruk (13 Rapor)",
+    title: "5B. Raporlama — Çağrı Merkezi & Kuyruk (14 Rapor)",
     items: [
       { id: "reports_perf", label: "Temsilci Performans & KPI" },
       { id: "agent_timeline", label: "Temsilci Kronolojisi (Zaman Çizelgesi)" },
@@ -137,6 +136,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "reports_disposition", label: "Çağrı Sonuç Kodları" },
       { id: "reports_queue", label: "Kuyruk & Bekleme Analitiği" },
       { id: "reports_queue_sla", label: "Kuyruk SLA & Hız Dilimleri" },
+      { id: "reports_missed", label: "Kaçan Çağrı Analizi" },
       { id: "reports_survey", label: "Çağrı Sonu Anket Raporları" },
       { id: "reports_fcr", label: "İlk Aramada Çözüm (FCR)" },
       { id: "reports_repeat_callers", label: "Tekrar Eden Arayanlar" },
@@ -227,15 +227,15 @@ export const ALL_LLM_IDS = LLM_PROVIDER_LIST.map((p) => p.id);
 
 // Tier feature lists aligned 1:1 with the approved Nornia PBX Package Matrix
 const STARTER_MODULES = [
-  // 1. Temel & Kurumsal IP Santral (19/19)
+  // 1. Temel & Kurumsal IP Santral (20/20 — Canlı Çağrı İzleme dahil)
   "users", "trunks", "inbound_rules", "outbound_rules", "announcements",
   "call_flow", "work_hours", "contacts", "speed_dials", "blacklist",
   "call_pickup_groups", "ring_groups", "subscriber_groups", "conferences", "locations",
-  "numbering_plan", "autoprovision", "autoprovision_templates", "bulk_config",
+  "numbering_plan", "autoprovision", "autoprovision_templates", "bulk_config", "realtime_calls",
   // 2. Temel Web Telefon & Zamanlanmış Raporlar
   "call_panel", "scheduled_reports",
-  // 5A. Temel & Gelişmiş Santral Raporları (18)
-  "reports_pano", "reports_cdr", "reports_audio", "reports_missed",
+  // 5A. Temel & Gelişmiş Santral Raporları (17)
+  "reports_pano", "reports_cdr", "reports_audio",
   "reports_traffic_load", "reports_trunk", "reports_did", "reports_trunk_minutes",
   "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group",
   "reports_blacklist_security", "reports_ivr_drop", "reports_transfer_hold",
@@ -256,14 +256,14 @@ const STARTER_SUBS = [
 const PROFESSIONAL_MODULES = [
   ...STARTER_MODULES,
   // 2. Çağrı Merkezi, Süpervizör & Kampanya (Dialer dahil)
-  "acd_queues", "breaks", "wallboard", "realtime_calls", "supervisor",
+  "acd_queues", "breaks", "wallboard", "supervisor",
   "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat",
   "dialer", "calendar",
   // 3. Omnichannel & CTI
   "omnichannel", "channels", "canned_responses", "cti_integration", "customer_360",
-  // 5B. Çağrı Merkezi, Kuyruk & Kampanya Raporları (13)
+  // 5B. Çağrı Merkezi, Kuyruk & Kampanya Raporları (14 — Kaçan Çağrı Analizi dahil)
   "reports_perf", "agent_timeline", "reports_breaks_attendance", "reports_notes",
-  "reports_disposition", "reports_queue", "reports_queue_sla", "reports_survey",
+  "reports_disposition", "reports_queue", "reports_queue_sla", "reports_missed", "reports_survey",
   "reports_fcr", "reports_repeat_callers", "reports_supervisor_audit",
   "reports_omnichannel", "reports_dialer_callback"
 ];

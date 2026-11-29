@@ -689,6 +689,12 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       ["ai_agents", "dashboard", "ai_providers", "qa", "live_translator", "ai_whisper", "reports_transcripts"].some((k) =>
         licAllowedFeats.includes(k)
       );
+    const hasOmnichannelLicensed =
+      isNorniaRoot ||
+      !Array.isArray(licAllowedFeats) ||
+      licAllowedFeats.length === 0 ||
+      licAllowedFeats.includes("*") ||
+      licAllowedFeats.includes("omnichannel");
     const isSubLicensed = (subId) => {
       if (isNorniaRoot || !subId) return true;
       if (!Array.isArray(licSubs) || licSubs.includes("*")) return true;
@@ -741,6 +747,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       rawPermissions: perms || [],
       hasQueueModLicensed,
       hasAiModLicensed,
+      hasOmnichannelLicensed,
       canListenRecords: checkWebphoneFeature("call_panel:listen_records"),
       canViewTranscripts: hasAiModLicensed && checkWebphoneFeature("call_panel:view_transcripts"),
       canSaveContact: checkWebphoneFeature("call_panel:webphone_save_contact"),
@@ -1298,6 +1305,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
                 callPanelPerms={callPanelPerms}
                 panelPrefs={panelPrefs}
                 isVisible={Boolean(isVisible && activeTab === "chat")}
+                allowCustomerChat={callPanelPerms.hasOmnichannelLicensed}
                 openPeerRequest={openInternalPeerReq}
                 onPeerOpened={() => setOpenInternalPeerReq(null)}
               />
