@@ -1205,6 +1205,7 @@ class UserSchema(BaseModel):
     voicemail_pin: Optional[str] = None
     voicemail_to_email: Optional[bool] = False
     recording_active: Optional[bool] = True
+    call_waiting: Optional[bool] = True
     transport: Optional[str] = "UDP"
     active_sessions: Optional[List[Any]] = []
     location_id: Optional[Union[str, int]] = None
@@ -2591,6 +2592,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("sip_devices", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS sip_devices JSON DEFAULT '[]';"),
                     ("boss_secretary", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';"),
                     ("hotdesk_config", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';"),
+                    ("call_waiting", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;"),
                 ):
                     if existing_cols and col_name in existing_cols:
                         continue
@@ -5676,6 +5678,7 @@ remove_existing=yes
                         f"pickup_modeanswer = yes\n"
                         f"context = webrtc_agents\n"
                         f"incominglimit = 5\n"
+                        f"busytrigger = 5\n"
                         f"transfer = on\n"
                         f"vmnum = *97\n"
                         f"musicclass = default\n"
@@ -7281,16 +7284,28 @@ same => n,Set(FWD_PRE=${{CURL(http://{backend_host}/api/subscriber/resolve_forwa
 same => n,Set(FWD_STATUS=${{CUT(FWD_PRE,:,1)}})
 same => n,Set(FWD_TARGET=${{CUT(FWD_PRE,:,2)}})
 same => n,Set(FWD_TIMEOUT=${{CUT(FWD_PRE,:,3)}})
+same => n,Set(FWD_CW=${{CUT(FWD_PRE,:,4)}})
+same => n,Set(FWD_CW=${{IF($["${{FWD_CW}}"="0"]?0:1)}})
 same => n,Set(DIAL_TIMEOUT=${{IF($[${{ISNULL(${{FWD_TIMEOUT}})}} | "${{FWD_TIMEOUT}}"=""]?30:${{FWD_TIMEOUT}})}})
 same => n,GotoIf($["${{FWD_STATUS}}"="LOOP"]?fwd_loop_blocked)
 same => n,GotoIf($["${{FWD_STATUS}}"="ALLOW"]?forward_call:dial_pjsip)
 
-; 2. PJSIP Dahili Arama (WebPhone + Tüm Aktif SIP Cihazları Eşzamanlı)
+; 2. PJSIP Dahili Arama (WebPhone + Tüm Aktif SIP Cihazları Eşzamanlı + 2. Çağrı / Meşgul Anonsu)
 same => n(dial_pjsip),Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&caller_channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
 same => n,GotoIf($["${{AG_EP_LIST}}" = "NONE" | "${{AG_EP_LIST}}" = ""]?after_dial_pjsip)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?after_dial_pjsip)
-same => n,NoOp(PJSIP Dahiliye Arama Yapiliyor [WebPhone + SIP Cihazlari]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s)
+same => n,GotoIf($["${{SUB_ANY_BUSY}}" != "1"]?dial_pjsip_normal)
+same => n,GotoIf($["${{FWD_CW}}" = "0"]?dial_pjsip_cw_disabled)
+same => n,NoOp(2. CAGRI AKTIF [MESGUL ANONSU + ESZAMANLI CALDIRMA]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s)
+same => n,Progress()
+same => n,GotoIf($[${{STAT(e,/var/lib/asterisk/moh/nornia_busy_cw/01_busy_cw.wav)}}]?dial_pjsip_cw_moh:dial_pjsip_normal)
+same => n(dial_pjsip_cw_moh),Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgm(nornia_busy_cw))
+same => n,Goto(after_dial_pjsip)
+same => n(dial_pjsip_cw_disabled),NoOp(2. CAGRI KAPALI - ABONE MESGUL: ${{EXTEN}} -> Direkt Mesgul Anonsu / Yonlendirme)
+same => n,Set(DIALSTATUS=BUSY)
+same => n,Goto(after_dial_pjsip)
+same => n(dial_pjsip_normal),NoOp(PJSIP Dahiliye Arama Yapiliyor [WebPhone + SIP Cihazlari]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s)
 same => n,Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTg)
 same => n(after_dial_pjsip),NoOp(PJSIP Arama Sonucu: ${{DIALSTATUS}})
 same => n,GotoIf($["${{DIALSTATUS}}"="ANSWER"]?end_call)
@@ -7443,6 +7458,7 @@ exten => s,1,Set(MP_LIST=${{ARG1}})
 same => n,Set(MULTI_DIAL_STR=)
 same => n,Set(MP_CONTACTS=)
 same => n,Set(MP_FB=)
+same => n,Set(SUB_ANY_BUSY=0)
 same => n,GotoIf($["${{MP_LIST}}" = "" | "${{MP_LIST}}" = "NONE"]?mp_ret)
 same => n,Set(MP_IDX=1)
 same => n(mp_loop),Set(MP_EP=${{CUT(MP_LIST,&,${{MP_IDX}})}})
@@ -7453,7 +7469,9 @@ same => n(mp_sfb_first),Set(MP_FB=${{MP_EP}})
 same => n,Goto(mp_sip_chk)
 same => n(mp_sfb_append),Set(MP_FB=${{MP_FB}}&${{MP_EP}})
 same => n(mp_sip_chk),Set(MP_SIP_ST=${{DEVICE_STATE(${{MP_EP}})}})
-same => n,GotoIf($["${{MP_SIP_ST}}" = "UNAVAILABLE" | "${{MP_SIP_ST}}" = "INVALID"]?mp_next)
+same => n,GotoIf($["${{MP_SIP_ST}}" = "INUSE" | "${{MP_SIP_ST}}" = "BUSY" | "${{MP_SIP_ST}}" = "RINGINUSE" | "${{MP_SIP_ST}}" = "ONHOLD"]?mp_sip_mark_busy:mp_sip_after_busy)
+same => n(mp_sip_mark_busy),Set(SUB_ANY_BUSY=1)
+same => n(mp_sip_after_busy),GotoIf($["${{MP_SIP_ST}}" = "UNAVAILABLE" | "${{MP_SIP_ST}}" = "INVALID"]?mp_next)
 same => n,Set(MP_CUR_C=${{MP_EP}})
 same => n,Goto(mp_c_add)
 same => n(mp_pjsip_fb),GotoIf($["${{MP_FB}}" = ""]?mp_fb_first:mp_fb_append)
@@ -7464,7 +7482,10 @@ same => n(mp_chk_type),Set(MP_AT_PART=${{CUT(MP_EP,@,2)}})
 same => n,GotoIf($["${{MP_AT_PART}}" != ""]?mp_trunk_ep:mp_chk_c)
 same => n(mp_trunk_ep),Set(MP_CUR_C=PJSIP/${{MP_EP}})
 same => n,Goto(mp_c_add)
-same => n(mp_chk_c),Set(MP_RAW_C=${{PJSIP_DIAL_CONTACTS(${{MP_EP}})}})
+same => n(mp_chk_c),Set(MP_PJ_ST=${{DEVICE_STATE(PJSIP/${{MP_EP}})}})
+same => n,GotoIf($["${{MP_PJ_ST}}" = "INUSE" | "${{MP_PJ_ST}}" = "BUSY" | "${{MP_PJ_ST}}" = "RINGINUSE" | "${{MP_PJ_ST}}" = "ONHOLD"]?mp_pj_mark_busy:mp_pj_after_busy)
+same => n(mp_pj_mark_busy),Set(SUB_ANY_BUSY=1)
+same => n(mp_pj_after_busy),Set(MP_RAW_C=${{PJSIP_DIAL_CONTACTS(${{MP_EP}})}})
 same => n,GotoIf($["${{MP_RAW_C}}" = ""]?mp_next)
 same => n,Set(MP_C_SECOND=${{CUT(MP_RAW_C,&,2)}})
 same => n,GotoIf($["${{MP_C_SECOND}}" != ""]?mp_use_multi_c:mp_use_single_ep)
@@ -8004,6 +8025,10 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                             os.chmod(dst_wav, 0o644)
     except Exception as e_snd:
         print(f"[Asterisk Config] Turkce ses dosyalari kopyalanamadi: {e_snd}")
+    try:
+        _sync_busy_call_waiting_moh()
+    except Exception as e_cw_moh:
+        print(f"[Asterisk Config] 2. Cagri mesgul anons MOH olusturulamadi: {e_cw_moh}")
 
     etc_dir = "/etc/asterisk"
     if os.path.exists(etc_dir):
@@ -13480,6 +13505,7 @@ class ProfileUpdateSchema(BaseModel):
     cti_config: Optional[dict] = None
     boss_secretary: Optional[dict] = None
     hotdesk_config: Optional[dict] = None
+    call_waiting: Optional[bool] = None
 
 @app.post("/api/agent/profile/{user_id}")
 async def update_agent_profile_endpoint(user_id: Union[int, str], payload: ProfileUpdateSchema):
@@ -13623,6 +13649,8 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
         user["forwarding_busy"] = payload.forwarding_busy
     if payload.forwarding_no_answer is not None:
         user["forwarding_no_answer"] = payload.forwarding_no_answer
+    if payload.call_waiting is not None:
+        user["call_waiting"] = bool(payload.call_waiting)
 
     touched_profiles = payload.active_profile is not None or payload.profiles is not None
     if payload.active_profile is not None:
@@ -13893,6 +13921,8 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
                 if payload.forwarding_no_answer is not None:
                     target_db_u.forwarding_no_answer = payload.forwarding_no_answer
                     flag_modified(target_db_u, "forwarding_no_answer")
+                if payload.call_waiting is not None:
+                    target_db_u.call_waiting = bool(payload.call_waiting)
                 if payload.active_profile is not None:
                     target_db_u.active_profile = user["active_profile"]
                 if payload.profiles is not None:
@@ -13943,6 +13973,8 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_panel_prefs JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                    "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ui_language VARCHAR DEFAULT 'tr';",
                 ):
                     try:
@@ -14420,6 +14452,11 @@ def _convert_and_sync_announcement_wav(src_filepath: str, ann_id: str) -> str:
             os.remove(tmp_wav)
         except Exception:
             pass
+    if str(ann_id or "").strip() == "tr_abone_mesgul":
+        try:
+            _sync_busy_call_waiting_moh()
+        except Exception as e_cw_sync:
+            print(f"[Busy CW MOH Sync Warning]: {e_cw_sync}")
     return wav_filepath
 
 
@@ -14431,7 +14468,7 @@ BUILTIN_SYSTEM_ANNOUNCEMENTS = [
         "original_filename": "tr_abone_mesgul.wav",
         "type": "system",
         "system_key": "busy",
-        "description": "Dahili abone görüşmedeyken arayana dinletilen varsayılan sistem anonsu.",
+        "description": "Dahili abone görüşmedeyken (hem 2. Çağrı bekleme anonsunda 10 sn arayla hem de 2. Çağrı kapalıyken direkt meşgul durumunda) arayana dinletilen sistem anonsu.",
         "is_builtin": True,
     },
     {
@@ -14615,12 +14652,16 @@ def _sync_active_moh_to_asterisk(active_moh_id: Optional[str] = None) -> str:
             try:
                 moh_conf = (
                     "; ==========================================\n"
-                    "; AIDA PBX Music on Hold (Bekleme Müziği)\n"
+                    "; Nornia PBX Music on Hold (Bekleme Müziği & 2. Çağrı Meşgul Anonsu)\n"
                     "; ==========================================\n"
                     "[general]\n\n"
                     "[default]\n"
                     "mode=files\n"
                     "directory=/var/lib/asterisk/moh\n"
+                    "sort=alpha\n\n"
+                    "[nornia_busy_cw]\n"
+                    "mode=files\n"
+                    "directory=/var/lib/asterisk/moh/nornia_busy_cw\n"
                     "sort=alpha\n"
                 )
                 with open("/etc/asterisk/musiconhold.conf", "w", encoding="utf-8") as mf:
@@ -14629,6 +14670,138 @@ def _sync_active_moh_to_asterisk(active_moh_id: Optional[str] = None) -> str:
             except Exception:
                 pass
     return valid_fp or ""
+
+
+def _sync_busy_call_waiting_moh(ringback_seconds: int = 10) -> str:
+    """
+    Builds the composite 8kHz mono PCM WAV for Asterisk MOH class [nornia_busy_cw]:
+      [tr_abone_mesgul.wav] + [0.35s silence] + [10s standard Turkish ringback tone (450Hz, 1s ON / 4s OFF x 2)]
+    Asterisk plays mode=files from sample 0 for each channel, so callers hear:
+      0s: "Aradığınız abone şu anda meşgul" -> 10s standard ringback tone -> repeats while target rings!
+    Automatically rebuilt whenever `tr_abone_mesgul` is updated or reset in Anons Yönetimi.
+    """
+    import math
+    import struct
+    import subprocess
+    import wave
+
+    candidates = [
+        "/var/spool/asterisk/monitor/tr_abone_mesgul.wav",
+        os.path.join(PROJECT_ROOT, "uploads", "announcements", "tr_abone_mesgul.wav"),
+        os.path.join("uploads", "announcements", "tr_abone_mesgul.wav"),
+        os.path.join(ASTERISK_CONFIG_DIR, "sounds_tr", "tr_abone_mesgul.wav"),
+    ]
+    src_wav = next((p for p in candidates if os.path.exists(p) and os.path.getsize(p) > 44), "")
+    if not src_wav:
+        return ""
+
+    sample_rate = 8000
+    ann_samples = []
+    try:
+        with wave.open(src_wav, "rb") as wf_in:
+            in_rate = wf_in.getframerate()
+            in_ch = wf_in.getnchannels()
+            in_width = wf_in.getsampwidth()
+            raw_frames = wf_in.readframes(wf_in.getnframes())
+        if in_width == 2 and in_rate > 0 and len(raw_frames) >= 2:
+            total_short = len(raw_frames) // 2
+            samples = struct.unpack(f"<{total_short}h", raw_frames[: total_short * 2])
+            if in_ch > 1:
+                samples = samples[0::in_ch]
+            if in_rate != sample_rate and len(samples) > 1:
+                ratio = float(in_rate) / float(sample_rate)
+                out_len = max(1, int(len(samples) / ratio))
+                samples = [samples[min(len(samples) - 1, int(i * ratio))] for i in range(out_len)]
+            ann_samples = list(samples)
+    except Exception as e_read:
+        print(f"[Busy CW MOH] Source WAV read warning ({src_wav}): {e_read}")
+        return ""
+
+    if not ann_samples:
+        return ""
+
+    # 0.35s clean silence after announcement
+    pause_samples = [0] * int(sample_rate * 0.35)
+
+    # Standard Turkish / ETSI ringback tone: 450Hz, 1.0s ON / 4.0s OFF repeated to cover ringback_seconds (10s = 2 cycles)
+    tone_samples = []
+    amp = 7500.0
+    fade_len = int(sample_rate * 0.015)  # 15ms smooth fade-in/out to prevent clicks
+    total_tone_samples = int(sample_rate * max(5, int(ringback_seconds)))
+    cycle_len = int(sample_rate * 5.0)  # 1s ON + 4s OFF
+    on_len = int(sample_rate * 1.0)
+    two_pi_f = 2.0 * math.pi * 450.0 / float(sample_rate)
+
+    for idx in range(total_tone_samples):
+        pos = idx % cycle_len
+        if pos < on_len:
+            env = 1.0
+            if pos < fade_len:
+                env = pos / float(fade_len)
+            elif pos > on_len - fade_len:
+                env = (on_len - pos) / float(fade_len)
+            val = int(amp * env * math.sin(two_pi_f * pos))
+            tone_samples.append(val)
+        else:
+            tone_samples.append(0)
+
+    combined = ann_samples + pause_samples + tone_samples
+    pcm_bytes = struct.pack(f"<{len(combined)}h", *combined)
+
+    out_path = ""
+    target_moh_dirs = []
+    for base_moh in ["/var/lib/asterisk/moh", "/usr/share/asterisk/moh"]:
+        if os.path.exists(os.path.dirname(base_moh)):
+            target_moh_dirs.append(os.path.join(base_moh, "nornia_busy_cw"))
+    # Always write a local copy under asterisk_config/sounds_tr for diagnostics/sync
+    local_cw_dir = os.path.join(ASTERISK_CONFIG_DIR, "sounds_tr", "nornia_busy_cw")
+    target_moh_dirs.append(local_cw_dir)
+
+    for cw_dir in target_moh_dirs:
+        try:
+            os.makedirs(cw_dir, exist_ok=True)
+            dst_file = os.path.join(cw_dir, "01_busy_cw.wav")
+            with wave.open(dst_file, "wb") as wf_out:
+                wf_out.setnchannels(1)
+                wf_out.setsampwidth(2)
+                wf_out.setframerate(sample_rate)
+                wf_out.writeframes(pcm_bytes)
+            os.chmod(dst_file, 0o644)
+            if cw_dir.startswith("/var/lib/asterisk/moh"):
+                out_path = dst_file
+            elif not out_path:
+                out_path = dst_file
+        except Exception as e_cw_w:
+            print(f"[Busy CW MOH] Write warning ({cw_dir}): {e_cw_w}")
+
+    if os.path.exists("/etc/asterisk"):
+        try:
+            moh_conf_path = "/etc/asterisk/musiconhold.conf"
+            existing_moh = ""
+            if os.path.exists(moh_conf_path):
+                with open(moh_conf_path, "r", encoding="utf-8", errors="ignore") as mf_r:
+                    existing_moh = mf_r.read()
+            if "[nornia_busy_cw]" not in existing_moh:
+                moh_conf = (
+                    "; ==========================================\n"
+                    "; Nornia PBX Music on Hold (Bekleme Müziği & 2. Çağrı Meşgul Anonsu)\n"
+                    "; ==========================================\n"
+                    "[general]\n\n"
+                    "[default]\n"
+                    "mode=files\n"
+                    "directory=/var/lib/asterisk/moh\n"
+                    "sort=alpha\n\n"
+                    "[nornia_busy_cw]\n"
+                    "mode=files\n"
+                    "directory=/var/lib/asterisk/moh/nornia_busy_cw\n"
+                    "sort=alpha\n"
+                )
+                with open(moh_conf_path, "w", encoding="utf-8") as mf_w:
+                    mf_w.write(moh_conf)
+            subprocess.run(["asterisk", "-rx", "moh reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0)
+        except Exception:
+            pass
+    return out_path
 
 
 def _normalize_announcement_type(raw_type: Optional[str]) -> str:
@@ -15490,6 +15663,11 @@ async def delete_announcement(announcement_id: str):
                         shutil.copy2(factory_backup, active_wav)
                         if os.path.exists("/var/spool/asterisk/monitor"):
                             shutil.copy2(factory_backup, os.path.join("/var/spool/asterisk/monitor", f"{clean_ann_id}.wav"))
+                    except Exception:
+                        pass
+                if clean_ann_id == "tr_abone_mesgul":
+                    try:
+                        _sync_busy_call_waiting_moh()
                     except Exception:
                         pass
             settings_db["announcements"].remove(ann)
@@ -22130,13 +22308,15 @@ async def resolve_subscriber_forwarding(
                 log_fwd_action("Çevrimdışı Sesli Posta", "Sesli Posta")
                 return Response(content=f"ALLOW:VOICEMAIL:{no_ans_timeout}", media_type="text/plain")
 
-        # Return default timeout for Dial execution
-        return Response(content=f"DENY:NONE:{no_ans_timeout}", media_type="text/plain")
+        # Return default timeout and Call Waiting (2. Çağrı) flag for Dial execution
+        cw_val = user_dict.get("call_waiting")
+        cw_flag = 0 if (cw_val is False or str(cw_val).strip().lower() in ("false", "0")) else 1
+        return Response(content=f"DENY:NONE:{no_ans_timeout}:{cw_flag}", media_type="text/plain")
 
     except Exception as e:
         print(f"[Resolve Forwarding Error]: {e}")
 
-    return Response(content="DENY:NONE:30", media_type="text/plain")
+    return Response(content="DENY:NONE:30:1", media_type="text/plain")
 
 
 class CancelForwardingSchema(BaseModel):
@@ -41740,6 +41920,8 @@ def _sync_user_2fa_to_db(user_dict: dict, explicit_methods_map: Optional[Dict[st
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_panel_prefs JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                    "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ui_language VARCHAR DEFAULT 'tr';",
                 ):
                     try:
@@ -43966,6 +44148,7 @@ async def startup_event():
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS sip_devices JSON DEFAULT '[]';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS max_channels INTEGER DEFAULT 30;",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS codecs JSON DEFAULT '[\"alaw\", \"ulaw\", \"g722\", \"g729\"]';",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS call_limit_enabled BOOLEAN DEFAULT FALSE;",
@@ -44833,6 +45016,10 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                 u["boss_secretary"] = disk_u.get("boss_secretary")
             if not u.get("hotdesk_config") and disk_u.get("hotdesk_config"):
                 u["hotdesk_config"] = disk_u.get("hotdesk_config")
+            if u.get("call_waiting") is None and disk_u.get("call_waiting") is not None:
+                u["call_waiting"] = bool(disk_u.get("call_waiting"))
+        if u.get("call_waiting") is None:
+            u["call_waiting"] = True
         curr_tf_meta = (u.get("call_panel_prefs") or {}).get("twoFactorMeta") if isinstance(u.get("call_panel_prefs"), dict) else None
         if isinstance(curr_tf_meta, dict):
             meta_ts = _norm_2fa_ts(curr_tf_meta.get("updatedTs"))
@@ -45624,6 +45811,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS outbound_quarantined BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE system_users ALTER COLUMN avatar TYPE TEXT;",
             ):
                 try:

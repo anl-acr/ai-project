@@ -1115,6 +1115,7 @@ export default function Home() {
   const [fwdAlwaysTarget, setFwdAlwaysTarget] = useState("");
 
   const [fwdBusyActive, setFwdBusyActive] = useState(false);
+  const [userCallWaiting, setUserCallWaiting] = useState(true);
   const [fwdBusyType, setFwdBusyType] = useState("internal");
   const [fwdBusyTarget, setFwdBusyTarget] = useState("");
 
@@ -1804,6 +1805,7 @@ export default function Home() {
     setFwdBusyActive(currentUser.forwarding_busy?.active || false);
     setFwdBusyType(currentUser.forwarding_busy?.type || "internal");
     setFwdBusyTarget(currentUser.forwarding_busy?.target || "");
+    setUserCallWaiting(currentUser.call_waiting !== false);
 
     setFwdNoAnswerActive(currentUser.forwarding_no_answer?.active || false);
     setFwdNoAnswerType(currentUser.forwarding_no_answer?.type || "internal");
@@ -1920,6 +1922,9 @@ export default function Home() {
             setFwdBusyActive(Boolean(freshU.forwarding_busy.active));
             setFwdBusyType(freshU.forwarding_busy.type || "internal");
             setFwdBusyTarget(freshU.forwarding_busy.target || "");
+          }
+          if (typeof freshU.call_waiting === "boolean") {
+            setUserCallWaiting(freshU.call_waiting);
           }
           if (freshU.forwarding_no_answer && typeof freshU.forwarding_no_answer === "object") {
             setFwdNoAnswerActive(Boolean(freshU.forwarding_no_answer.active));
@@ -8247,6 +8252,38 @@ export default function Home() {
                         </div>
                       </div>
 
+                      {/* 2. Çağrı (Çağrı Bekletme) Self-Service Toggle */}
+                      <div className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${userCallWaiting ? `${border} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40"}`}>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                              2. Çağrı (Çağrı Bekletme & Meşgul Anonsu)
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${userCallWaiting ? `${bg} text-white` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                              {userCallWaiting ? "Aktif" : "Pasif"}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            Açıkken başka görüşmedeyseniz arayana &ldquo;Aradığınız abone şu anda meşgul&rdquo; anonsu (ve 10 sn arayla standart çalma tonu) dinletilirken tüm cihazlarınıza 2. çağrı düşer. Kapalıyken doğrudan meşgul anonsu çalıp kapanır.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setUserCallWaiting((prev) => !prev)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                            userCallWaiting ? bg : "bg-slate-300 dark:bg-slate-700"
+                          }`}
+                          aria-pressed={userCallWaiting}
+                          title="2. Çağrı (Çağrı Bekletme) Aç/Kapat"
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              userCallWaiting ? "translate-x-6" : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                      </div>
+
                       {/* 4 Profile Selector Cards */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {agentProfiles.map((prof) => {
@@ -11202,6 +11239,7 @@ export default function Home() {
                                 forwarding_always: { active: Boolean(saveAlways.active && saveAlways.target), type: saveAlways.type || "internal", target: String(saveAlways.target || "").trim() },
                                 forwarding_busy: { active: Boolean(saveBusy.active && saveBusy.target), type: saveBusy.type || "internal", target: String(saveBusy.target || "").trim() },
                                 forwarding_no_answer: { active: Boolean(saveNoAns.active && saveNoAns.target), type: saveNoAns.type || "internal", target: String(saveNoAns.target || "").trim(), timeout: saveRingTimeout },
+                                call_waiting: Boolean(userCallWaiting),
                                 active_profile: agentActiveProfile,
                                 profiles: sanitizedAgentProfiles,
                                 hotdesk_config: normalizedSelfHotdesk,
@@ -11272,6 +11310,7 @@ export default function Home() {
                                 two_factor_active_methods: resolvedProfActiveMethods,
                                 two_factor_multi_mode: resolvedProfMultiMode,
                                 gsm_number: cleanedGsmNumber,
+                                call_waiting: Boolean(userCallWaiting),
                                 avatar: agentAvatar,
                                 call_panel_prefs: {
                                   ...(data.user?.call_panel_prefs && typeof data.user.call_panel_prefs === "object" ? data.user.call_panel_prefs : {}),

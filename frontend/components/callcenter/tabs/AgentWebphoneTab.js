@@ -1837,13 +1837,16 @@ export default function AgentWebphoneTab({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {lines.map((line) => {
                         const isSelected = line.id === activeLineId;
+                        const isWaitingRing = line.callStatus === "Ringing";
                         const { name, num, qName } = resolveLineLabel(line);
                         return (
                           <div
                             key={line.id}
                             onClick={() => webphoneManager.switchLine(line.id)}
                             className={`cursor-pointer p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
-                              isSelected
+                              isWaitingRing
+                                ? "border-amber-400 bg-amber-50/70 dark:border-amber-500/70 dark:bg-amber-950/30 shadow-sm"
+                                : isSelected
                                 ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20"
                                 : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
                             }`}
@@ -1852,6 +1855,11 @@ export default function AgentWebphoneTab({
                               <span className="text-[10px] font-extrabold text-slate-500">
                                 Hat {line.lineNumber}
                               </span>
+                              {isWaitingRing && (
+                                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-amber-500 text-white animate-pulse">
+                                  2. Çağrı
+                                </span>
+                              )}
                               {qName && (
                                 <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold ${lightBg} ${text} border ${borderLight}`}>
                                   {qName}
@@ -1861,16 +1869,33 @@ export default function AgentWebphoneTab({
                                 {name ? `${name} (${num})` : num}
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleHangup(line.id);
-                              }}
-                              className="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center"
-                            >
-                              <PhoneOff size={13} />
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isWaitingRing && (
+                                <button
+                                  type="button"
+                                  title="Aktif görüşmeyi beklet ve 2. çağrıyı cevapla"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    webphoneManager.answerCall(line.id);
+                                  }}
+                                  className="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold flex items-center gap-1 shadow-sm"
+                                >
+                                  <Phone size={12} />
+                                  <span>Cevapla</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title={isWaitingRing ? "2. Çağrıyı Reddet" : "Hattı Kapat"}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleHangup(line.id);
+                                }}
+                                className="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center"
+                              >
+                                <PhoneOff size={13} />
+                              </button>
+                            </div>
                           </div>
                         );
                       })}

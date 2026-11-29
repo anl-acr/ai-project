@@ -1262,6 +1262,7 @@ remove_existing=yes
                             f"pickup_modeanswer = yes\n"
                             f"context = webrtc_agents\n"
                             f"incominglimit = 5\n"
+                            f"busytrigger = 5\n"
                             f"transfer = on\n"
                             f"vmnum = *97\n"
                             f"musicclass = default\n"
@@ -2440,16 +2441,28 @@ same => n,Set(FWD_PRE=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_forwar
 same => n,Set(FWD_STATUS=${CUT(FWD_PRE,:,1)})
 same => n,Set(FWD_TARGET=${CUT(FWD_PRE,:,2)})
 same => n,Set(FWD_TIMEOUT=${CUT(FWD_PRE,:,3)})
+same => n,Set(FWD_CW=${CUT(FWD_PRE,:,4)})
+same => n,Set(FWD_CW=${IF($["${FWD_CW}"="0"]?0:1)})
 same => n,Set(DIAL_TIMEOUT=${IF($[${ISNULL(${FWD_TIMEOUT})} | "${FWD_TIMEOUT}"=""]?30:${FWD_TIMEOUT})})
 same => n,GotoIf($["${FWD_STATUS}"="LOOP"]?fwd_loop_blocked)
 same => n,GotoIf($["${FWD_STATUS}"="ALLOW"]?forward_call:dial_pjsip)
 
-; 2. PJSIP Dahili Arama (WebPhone + Tüm Aktif SIP Cihazları Eşzamanlı)
+; 2. PJSIP Dahili Arama (WebPhone + Tüm Aktif SIP Cihazları Eşzamanlı + 2. Çağrı / Meşgul Anonsu)
 same => n(dial_pjsip),Set(AG_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${EXTEN}&format=list&caller_channel=${URIENCODE(${CHANNEL(name)})})})
 same => n,GotoIf($["${AG_EP_LIST}" = "NONE" | "${AG_EP_LIST}" = ""]?after_dial_pjsip)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${AG_EP_LIST}))
 same => n,GotoIf($["${MULTI_DIAL_STR}" = ""]?after_dial_pjsip)
-same => n,NoOp(PJSIP Dahiliye Arama Yapiliyor [Coklu SIP Cihazi]: ${MULTI_DIAL_STR} Timeout=${DIAL_TIMEOUT}s)
+same => n,GotoIf($["${SUB_ANY_BUSY}" != "1"]?dial_pjsip_normal)
+same => n,GotoIf($["${FWD_CW}" = "0"]?dial_pjsip_cw_disabled)
+same => n,NoOp(2. CAGRI AKTIF [MESGUL ANONSU + ESZAMANLI CALDIRMA]: ${MULTI_DIAL_STR} Timeout=${DIAL_TIMEOUT}s)
+same => n,Progress()
+same => n,GotoIf($[${STAT(e,/var/lib/asterisk/moh/nornia_busy_cw/01_busy_cw.wav)}]?dial_pjsip_cw_moh:dial_pjsip_normal)
+same => n(dial_pjsip_cw_moh),Dial(${MULTI_DIAL_STR},${DIAL_TIMEOUT},tTgm(nornia_busy_cw))
+same => n,Goto(after_dial_pjsip)
+same => n(dial_pjsip_cw_disabled),NoOp(2. CAGRI KAPALI - ABONE MESGUL: ${EXTEN} -> Direkt Mesgul Anonsu / Yonlendirme)
+same => n,Set(DIALSTATUS=BUSY)
+same => n,Goto(after_dial_pjsip)
+same => n(dial_pjsip_normal),NoOp(PJSIP Dahiliye Arama Yapiliyor [Coklu SIP Cihazi]: ${MULTI_DIAL_STR} Timeout=${DIAL_TIMEOUT}s)
 same => n,Dial(${MULTI_DIAL_STR},${DIAL_TIMEOUT},tTg)
 same => n(after_dial_pjsip),NoOp(PJSIP Arama Sonucu: ${DIALSTATUS})
 same => n,GotoIf($["${DIALSTATUS}"="ANSWER"]?end_call)
@@ -2602,6 +2615,7 @@ exten => s,1,Set(MP_LIST=${ARG1})
 same => n,Set(MULTI_DIAL_STR=)
 same => n,Set(MP_CONTACTS=)
 same => n,Set(MP_FB=)
+same => n,Set(SUB_ANY_BUSY=0)
 same => n,GotoIf($["${MP_LIST}" = "" | "${MP_LIST}" = "NONE"]?mp_ret)
 same => n,Set(MP_IDX=1)
 same => n(mp_loop),Set(MP_EP=${CUT(MP_LIST,&,${MP_IDX})})
@@ -2612,7 +2626,9 @@ same => n(mp_sfb_first),Set(MP_FB=${MP_EP})
 same => n,Goto(mp_sip_chk)
 same => n(mp_sfb_append),Set(MP_FB=${MP_FB}&${MP_EP})
 same => n(mp_sip_chk),Set(MP_SIP_ST=${DEVICE_STATE(${MP_EP})})
-same => n,GotoIf($["${MP_SIP_ST}" = "UNAVAILABLE" | "${MP_SIP_ST}" = "INVALID"]?mp_next)
+same => n,GotoIf($["${MP_SIP_ST}" = "INUSE" | "${MP_SIP_ST}" = "BUSY" | "${MP_SIP_ST}" = "RINGINUSE" | "${MP_SIP_ST}" = "ONHOLD"]?mp_sip_mark_busy:mp_sip_after_busy)
+same => n(mp_sip_mark_busy),Set(SUB_ANY_BUSY=1)
+same => n(mp_sip_after_busy),GotoIf($["${MP_SIP_ST}" = "UNAVAILABLE" | "${MP_SIP_ST}" = "INVALID"]?mp_next)
 same => n,Set(MP_CUR_C=${MP_EP})
 same => n,Goto(mp_c_add)
 same => n(mp_pjsip_fb),GotoIf($["${MP_FB}" = ""]?mp_fb_first:mp_fb_append)
@@ -2623,7 +2639,10 @@ same => n(mp_chk_type),Set(MP_AT_PART=${CUT(MP_EP,@,2)})
 same => n,GotoIf($["${MP_AT_PART}" != ""]?mp_trunk_ep:mp_chk_c)
 same => n(mp_trunk_ep),Set(MP_CUR_C=PJSIP/${MP_EP})
 same => n,Goto(mp_c_add)
-same => n(mp_chk_c),Set(MP_RAW_C=${PJSIP_DIAL_CONTACTS(${MP_EP})})
+same => n(mp_chk_c),Set(MP_PJ_ST=${DEVICE_STATE(PJSIP/${MP_EP})})
+same => n,GotoIf($["${MP_PJ_ST}" = "INUSE" | "${MP_PJ_ST}" = "BUSY" | "${MP_PJ_ST}" = "RINGINUSE" | "${MP_PJ_ST}" = "ONHOLD"]?mp_pj_mark_busy:mp_pj_after_busy)
+same => n(mp_pj_mark_busy),Set(SUB_ANY_BUSY=1)
+same => n(mp_pj_after_busy),Set(MP_RAW_C=${PJSIP_DIAL_CONTACTS(${MP_EP})})
 same => n,GotoIf($["${MP_RAW_C}" = ""]?mp_next)
 same => n,Set(MP_C_SECOND=${CUT(MP_RAW_C,&,2)})
 same => n,GotoIf($["${MP_C_SECOND}" != ""]?mp_use_multi_c:mp_use_single_ep)
@@ -3165,14 +3184,70 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                         os.chmod(dst_moh, 0o644)
                     except Exception:
                         pass
+                # Build [nornia_busy_cw] composite WAV: tr_abone_mesgul.wav + 0.35s silence + 10s Turkish ringback (450Hz 1s ON / 4s OFF x 2)
+                try:
+                    import math
+                    import struct
+                    import wave
+                    busy_src_cands = [
+                        "/var/spool/asterisk/monitor/tr_abone_mesgul.wav",
+                        os.path.join(PROJECT_ROOT, "uploads", "announcements", "tr_abone_mesgul.wav"),
+                        os.path.join(PROJECT_ROOT, "asterisk_config", "sounds_tr", "tr_abone_mesgul.wav"),
+                    ]
+                    busy_src = next((p for p in busy_src_cands if os.path.exists(p) and os.path.getsize(p) > 44), "")
+                    if busy_src:
+                        sr = 8000
+                        with wave.open(busy_src, "rb") as wf_b:
+                            b_rate, b_ch, b_w = wf_b.getframerate(), wf_b.getnchannels(), wf_b.getsampwidth()
+                            b_raw = wf_b.readframes(wf_b.getnframes())
+                        if b_w == 2 and b_rate > 0 and len(b_raw) >= 2:
+                            b_cnt = len(b_raw) // 2
+                            b_samps = struct.unpack(f"<{b_cnt}h", b_raw[: b_cnt * 2])
+                            if b_ch > 1:
+                                b_samps = b_samps[0::b_ch]
+                            if b_rate != sr and len(b_samps) > 1:
+                                b_rat = float(b_rate) / float(sr)
+                                b_olen = max(1, int(len(b_samps) / b_rat))
+                                b_samps = [b_samps[min(len(b_samps) - 1, int(i * b_rat))] for i in range(b_olen)]
+                            b_comb = list(b_samps) + ([0] * int(sr * 0.35))
+                            fade_n = int(sr * 0.015)
+                            cyc_n = int(sr * 5.0)
+                            on_n = int(sr * 1.0)
+                            w_f = 2.0 * math.pi * 450.0 / float(sr)
+                            for idx_t in range(int(sr * 10)):
+                                pos_t = idx_t % cyc_n
+                                if pos_t < on_n:
+                                    env_t = (pos_t / float(fade_n)) if pos_t < fade_n else (((on_n - pos_t) / float(fade_n)) if pos_t > on_n - fade_n else 1.0)
+                                    b_comb.append(int(7500.0 * env_t * math.sin(w_f * pos_t)))
+                                else:
+                                    b_comb.append(0)
+                            b_pcm = struct.pack(f"<{len(b_comb)}h", *b_comb)
+                            for base_m in ["/var/lib/asterisk/moh", "/usr/share/asterisk/moh"]:
+                                if os.path.exists(os.path.dirname(base_m)):
+                                    cw_m_dir = os.path.join(base_m, "nornia_busy_cw")
+                                    os.makedirs(cw_m_dir, exist_ok=True)
+                                    cw_m_file = os.path.join(cw_m_dir, "01_busy_cw.wav")
+                                    with wave.open(cw_m_file, "wb") as wf_o:
+                                        wf_o.setnchannels(1)
+                                        wf_o.setsampwidth(2)
+                                        wf_o.setframerate(sr)
+                                        wf_o.writeframes(b_pcm)
+                                    os.chmod(cw_m_file, 0o644)
+                except Exception as e_cw_sync:
+                    print(f"[Sync Script] 2. Çağrı meşgul anons MOH uyarısı: {e_cw_sync}")
+
                 moh_conf = (
                     "; ==========================================\n"
-                    "; AIDA PBX Music on Hold (Bekleme Müziği)\n"
+                    "; Nornia PBX Music on Hold (Bekleme Müziği & 2. Çağrı Meşgul Anonsu)\n"
                     "; ==========================================\n"
                     "[general]\n\n"
                     "[default]\n"
                     "mode=files\n"
                     "directory=/var/lib/asterisk/moh\n"
+                    "sort=alpha\n\n"
+                    "[nornia_busy_cw]\n"
+                    "mode=files\n"
+                    "directory=/var/lib/asterisk/moh/nornia_busy_cw\n"
                     "sort=alpha\n"
                 )
                 try:

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Edit2, X, User, Mail, Phone, Shield, Check, CheckCircle, ToggleLeft, ToggleRight, Search, Copy, RefreshCw, KeyRound, PhoneCall, Settings, Image as ImageIcon, Monitor, Smartphone, AlertTriangle, PhoneOutgoing, Users, Forward, Mic, MicOff, Download, Upload, Building2, Eye, EyeOff, Cable, ExternalLink, Database, Play, LayoutGrid, ChevronRight, Lock, Unlock, Terminal, Wifi, Cpu, ArrowUp, ArrowDown, Power, Sparkles, Layers, Sliders, Palette, Sun, Moon, Clock, Volume2, Square, BellRing, BellOff, GripVertical, RotateCcw, List, PanelTop, Keyboard, Pin, FileCode } from "lucide-react";
+import { Plus, Trash2, Edit2, X, User, Mail, Phone, PhoneIncoming, Shield, Check, CheckCircle, ToggleLeft, ToggleRight, Search, Copy, RefreshCw, KeyRound, PhoneCall, Settings, Image as ImageIcon, Monitor, Smartphone, AlertTriangle, PhoneOutgoing, Users, Forward, Mic, MicOff, Download, Upload, Building2, Eye, EyeOff, Cable, ExternalLink, Database, Play, LayoutGrid, ChevronRight, Lock, Unlock, Terminal, Wifi, Cpu, ArrowUp, ArrowDown, Power, Sparkles, Layers, Sliders, Palette, Sun, Moon, Clock, Volume2, Square, BellRing, BellOff, GripVertical, RotateCcw, List, PanelTop, Keyboard, Pin, FileCode } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import {
@@ -454,6 +454,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
   // Feature Fields
   const [recordingActive, setRecordingActive] = useState(true);
+  const [callWaiting, setCallWaiting] = useState(true);
   const [transport, setTransport] = useState("UDP");
   const [bossSecretary, setBossSecretary] = useState({
     enabled: false,
@@ -2334,7 +2335,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setVoicemailActive(false); setVoicemailAnnouncement(ANNOUNCEMENTS[0]);
     setVoicemailPin(""); setVoicemailToEmail(false);
 
-    setRecordingActive(true); setTransport("UDP");
+    setRecordingActive(true); setCallWaiting(true); setTransport("UDP");
     setTwoFactorEnabled(false);
     setTwoFactorMethod("google_auth");
     setTwoFactorActiveMethods(["google_auth"]);
@@ -2564,6 +2565,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setVoicemailToEmail(u.voicemail_to_email || false);
 
     setRecordingActive(u.recording_active || false);
+    setCallWaiting(u.call_waiting !== false);
     setTransport(u.transport || "UDP");
     const tfMeta = u?.call_panel_prefs?.twoFactorMeta && typeof u.call_panel_prefs.twoFactorMeta === "object"
       ? u.call_panel_prefs.twoFactorMeta
@@ -3001,6 +3003,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       voicemail_pin: voicemailPin,
       voicemail_to_email: voicemailToEmail,
       recording_active: recordingActive,
+      call_waiting: callWaiting,
       transport: primarySipDev?.transport || transport || "UDP",
       two_factor_enabled: twoFactorEnabled,
       two_factor_method: primarySave2faMethod,
@@ -5567,6 +5570,31 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                         </div>
                                         <button type="button" onClick={() => setRecordingActive(!recordingActive)} className="text-slate-400 hover:text-slate-700 transition-colors shrink-0 ml-3">
                                             {recordingActive ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* 2. ÇAĞRI (ÇAĞRI BEKLETME & MEŞGUL ANONSU) */}
+                                <div className={`p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border transition-all ${callWaiting ? border : "border-slate-100 dark:border-slate-800"}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-start gap-3">
+                                            <div className={`p-2 rounded-lg shrink-0 mt-0.5 ${callWaiting ? (lightBg + " " + text) : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                                                <PhoneIncoming size={18} />
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <h5 className="text-sm font-bold text-slate-800 dark:text-white">2. Çağrı (Çağrı Bekletme)</h5>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${callWaiting ? `${lightBg} ${text} border ${border}` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                                        {callWaiting ? "Aktif" : "Pasif"}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                                    Açıkken abone başka bir görüşmedeyse arayana &ldquo;Aradığınız abone şu anda meşgul&rdquo; anonsu (ardından standart çalma tonu ve 10 sn arayla tekrar) dinletilir; aynı anda Web, Desktop, Mobil ve Masa Telefonuna 2. çağrı düşer. Kapalıyken doğrudan meşgul anonsu çalıp kapanır (veya varsa meşgul yönlendirmesi çalışır).
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button type="button" onClick={() => setCallWaiting(!callWaiting)} className="text-slate-400 hover:text-slate-700 transition-colors shrink-0 ml-3">
+                                            {callWaiting ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
                                         </button>
                                     </div>
                                 </div>

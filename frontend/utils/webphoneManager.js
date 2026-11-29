@@ -1,6 +1,8 @@
 import {
   playRingtoneSound,
   stopRingtoneSound,
+  playCallWaitingBeep,
+  stopCallWaitingBeep,
   playRingbackTone,
   stopRingbackTone,
   resolveAudioDeviceId
@@ -2646,10 +2648,16 @@ class WebphoneManager {
           this.answerCall(lineId);
         }, 120);
       } else {
-        const selectedRingtone = localStorage.getItem("ringtone") || "classic";
-        const ringtoneSpeaker = localStorage.getItem("selected_ringtone_speaker") || null;
-        const ringtoneSpeakerLabel = localStorage.getItem("selected_ringtone_speaker_label") || null;
-        playRingtoneSound(selectedRingtone, ringtoneSpeaker, ringtoneSpeakerLabel);
+        if (hasInCall) {
+          const activeSpk = localStorage.getItem("selected_speaker") || null;
+          const activeSpkLabel = localStorage.getItem("selected_speaker_label") || null;
+          playCallWaitingBeep(activeSpk, activeSpkLabel);
+        } else {
+          const selectedRingtone = localStorage.getItem("ringtone") || "classic";
+          const ringtoneSpeaker = localStorage.getItem("selected_ringtone_speaker") || null;
+          const ringtoneSpeakerLabel = localStorage.getItem("selected_ringtone_speaker_label") || null;
+          playRingtoneSound(selectedRingtone, ringtoneSpeaker, ringtoneSpeakerLabel);
+        }
         this.triggerIncomingDesktopNotification(lineObj, myExt);
         this.fetchCtiCustomerLookup(lineObj);
         this.triggerCtiScreenPop(lineObj, "on_ring", false);

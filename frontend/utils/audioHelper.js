@@ -428,8 +428,77 @@ export const playRingtoneSound = async (type = "classic", sinkId = null, sinkLab
   } catch (e) {}
 };
 
+let callWaitingAudioCtx = null;
+let callWaitingInterval = null;
+let callWaitingPlayToken = 0;
+
+export const stopCallWaitingBeep = () => {
+  callWaitingPlayToken++;
+  if (callWaitingInterval) {
+    clearInterval(callWaitingInterval);
+    callWaitingInterval = null;
+  }
+  if (callWaitingAudioCtx) {
+    try {
+      callWaitingAudioCtx.close();
+    } catch (e) {}
+    callWaitingAudioCtx = null;
+  }
+};
+
+export const playCallWaitingBeep = async (sinkId = null, sinkLabel = null) => {
+  stopCallWaitingBeep();
+  if (typeof window === "undefined") return;
+
+  const currentToken = ++callWaitingPlayToken;
+  const AudioContextCls = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextCls) return;
+
+  try {
+    const savedSinkId = sinkId || localStorage.getItem("selected_speaker") || "";
+    const savedSinkLabel = sinkLabel || localStorage.getItem("selected_speaker_label") || "";
+    const resolvedSinkId = await resolveAudioDeviceId("audiooutput", savedSinkId, savedSinkLabel);
+    if (currentToken !== callWaitingPlayToken) return;
+
+    callWaitingAudioCtx = new AudioContextCls();
+    if (callWaitingAudioCtx.state === "suspended") {
+      await callWaitingAudioCtx.resume().catch(() => {});
+    }
+    if (currentToken !== callWaitingPlayToken) {
+      stopCallWaitingBeep();
+      return;
+    }
+    if (resolvedSinkId && typeof callWaitingAudioCtx.setSinkId === "function") {
+      await callWaitingAudioCtx.setSinkId(resolvedSinkId === "default" ? "" : resolvedSinkId).catch(() => {});
+    }
+
+    const triggerDoubleBeep = () => {
+      if (!callWaitingAudioCtx || callWaitingAudioCtx.state === "closed") return;
+      const now = callWaitingAudioCtx.currentTime;
+      [0, 0.24].forEach((offset) => {
+        const osc = callWaitingAudioCtx.createOscillator();
+        const gain = callWaitingAudioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(440, now + offset);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.linearRampToValueAtTime(0.075, now + offset + 0.015);
+        gain.gain.setValueAtTime(0.075, now + offset + 0.13);
+        gain.gain.linearRampToValueAtTime(0.0001, now + offset + 0.16);
+        osc.connect(gain);
+        gain.connect(callWaitingAudioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.17);
+      });
+    };
+
+    triggerDoubleBeep();
+    callWaitingInterval = setInterval(triggerDoubleBeep, 4500);
+  } catch (e) {}
+};
+
 export const stopRingtoneSound = () => {
   ringtonePlayToken++;
+  stopCallWaitingBeep();
   if (ringtoneAudioEl) {
     try {
       ringtoneAudioEl.pause();
