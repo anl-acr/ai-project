@@ -4211,11 +4211,20 @@ async def get_system_overview(request: Request):
     else:
         _resolved_dev_name = _raw_dev_name or _fallback_comp_name or socket.gethostname()
 
+    _tier_model_map = {
+        "starter": "Nornia Starter IP PBX",
+        "professional": "Nornia Professional PBX",
+        "enterprise": "Nornia Enterprise AI PBX",
+        "unlimited": "Nornia Enterprise AI PBX",
+        "trial": "Nornia AI PBX (Trial)",
+    }
+    _resolved_product_model = _tier_model_map.get(str(plan_tier or "").strip().lower(), "Nornia IP PBX")
+
     return {
         "device": {
             "device_name": _resolved_dev_name,
             "hostname": socket.gethostname(),
-            "product_model": "Nornia Enterprise AI PBX",
+            "product_model": _resolved_product_model,
             "serial_number": hw_info.get("system_serial_number") or "-",
             "tenant_serial_number": (matched or {}).get("serial_number") or "-",
             "hardware_id": hw_info.get("hardware_id") or "-",

@@ -209,7 +209,7 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
                 Sistem, Ağ & Lisans Bilgileri
               </h3>
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                {dev.device_name || "Nornia Enterprise AI PBX"}
+                {dev.device_name || dev.product_model || "Nornia IP PBX"}
                 {dev.firmware_version ? ` • ${dev.firmware_version}` : ""}
               </p>
             </div>
