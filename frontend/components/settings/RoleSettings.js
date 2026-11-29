@@ -52,6 +52,8 @@ export const CALL_PANEL_SUB_GROUPS = [
       { id: "call_panel:webphone_conference", name: "Konferans" },
       { id: "call_panel:webphone_reject", name: "Çağrı Reddi" },
       { id: "call_panel:call_flip", name: "Cihaz Değiştir / Çağrıyı Diğer Cihaza Al (Call Flip - *11)" },
+      { id: "call_panel:noise_suppression", name: "AI Gürültü Engelleme Kontrolü (Canlı AI / Standart / Ham Ses)" },
+      { id: "call_panel:voice_dictation", name: "Sesli Not Dikte Etme (Mikrofonla Çağrı Notu Yazdırma)" },
       { id: "call_panel:cti_screen_pop", name: "CTI & CRM Müşteri Ekranı Otomatik Açma (Screen Pop - 2. Sekme)" },
       { id: "call_panel:ai_note_assistant", name: "AI Otomatik Çağrı Notu & Sonuç Kodu Önerisi (Görüşme İçi & ACW)" },
       { id: "call_panel:live_translation", name: "Anlık Konuşma Metni Çevirisi (İngilizce/Yabancı Dil → Türkçe Metin)" },
@@ -155,6 +157,7 @@ const SYSTEM_FEATURES = [
 
   // 3. Santral
   { id: "users", name: "Kullanıcılar", icon: User, type: "crud", color: "blue" },
+  { id: "user_tenant_assign", name: "Kullanıcı Müşteri (Tenant) Ataması (Çoklu Müşteri Modunda)", icon: Building2, type: "access", color: "rose" },
   { id: "announcements", name: "Anons Yönetimi", icon: Volume2, type: "crud", color: "pink" },
   { id: "acd_queues", name: "ACD Kuyruk", icon: Users, type: "crud", color: "blue" },
   { id: "autoprovision", name: "Oto Provizyon", icon: Smartphone, type: "crud", color: "indigo" },
@@ -574,13 +577,13 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       id: "operations",
       name: "Operasyon ve İzleme",
       icon: Activity,
-      items: ["dashboard", "wallboard", "realtime_calls", "supervisor", "call_monitor", "call_panel", "cti_integration", "live_translator", "omnichannel", "api_budgets"]
+      items: ["dashboard", "wallboard", "realtime_calls", "supervisor", "call_monitor", "call_panel", "cti_integration", "customer_360", "callback_tasks", "crisis_alerts", "live_translator", "omnichannel", "api_budgets"]
     },
     {
       id: "supervisor_ops",
       name: "Supervizor İşlemleri",
       icon: Shield,
-      items: ["supervisor", "call_monitor", "wallboard", "realtime_calls"]
+      items: ["supervisor", "call_monitor", "wallboard", "realtime_calls", "crisis_alerts"]
     },
     {
       id: "ai",
@@ -594,6 +597,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       icon: PhoneCall,
       items: [
         "users",
+        "user_tenant_assign",
         "cti_integration",
         "announcements",
         "acd_queues",
@@ -609,7 +613,9 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "conferences",
         "speed_dials",
         "blacklist",
-        "scheduled_reports"
+        "scheduled_reports",
+        "hotel_pms",
+        "omnichannel_csat"
       ]
     },
     {
@@ -639,6 +645,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "server_network",
         "server_control",
         "ras_settings",
+        "federation_multisite",
         "server_ssh",
         "nat",
         "qa",
@@ -651,6 +658,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "channels",
         "breaks",
         "roles",
+        "kvkk_consent",
         "canned_responses",
         "crm_integrations",
         "active_directory",

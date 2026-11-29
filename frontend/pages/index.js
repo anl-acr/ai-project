@@ -6274,7 +6274,11 @@ export default function Home() {
           )}
 
           {activeTab === "users" && (
-            <UserSettings backendHost={backendHost} currentUser={currentUser} />
+            <UserSettings
+              backendHost={backendHost}
+              currentUser={currentUser}
+              userPermissions={currentUser?.role === "admin" ? ["*"] : currentRolePermissions}
+            />
           )}
 
           {activeTab === "trunks" && (
@@ -9957,7 +9961,7 @@ export default function Home() {
                 </div>
 
                 {/* AI Noise Suppression & Live Microphone Loopback Tester */}
-                <div className={`p-4 bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-3 ${activeModalTab === "hardware" ? "block" : "hidden"}`}>
+                <div className={`p-4 bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-3 ${activeModalTab === "hardware" && (isAdminRole || !Array.isArray(currentRolePermissions) || currentRolePermissions.includes("call_panel:noise_suppression")) ? "block" : "hidden"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Sparkles size={15} className={text} />

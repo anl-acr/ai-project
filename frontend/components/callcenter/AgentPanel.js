@@ -625,6 +625,12 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             "call_panel:webphone_conference",
             "call_panel:webphone_reject",
             "call_panel:webphone_mask_number",
+            "call_panel:call_flip",
+            "call_panel:noise_suppression",
+            "call_panel:voice_dictation",
+            "call_panel:live_translation",
+            "call_panel:voice_interpreter",
+            "call_panel:pause_recording",
             "call_panel:cti_screen_pop",
             "call_panel:ai_note_assistant"
           ].includes(p)
@@ -673,24 +679,20 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
     };
 
     const isRoleAdmin = String(currentUser?.role || "").toLowerCase() === "admin";
+    const hasExplicitTranslatorSubs = Boolean(
+      perms && (perms.includes("call_panel:live_translation") || perms.includes("call_panel:voice_interpreter"))
+    );
+    const hasLegacyTranslatorOnly = Boolean(
+      perms &&
+        !hasExplicitTranslatorSubs &&
+        (perms.includes("live_translator:access") || perms.includes("live_translator"))
+    );
     const canLiveTranslate =
       isSubLicensed("live_translation") &&
-      (isRoleAdmin ||
-        Boolean(
-          perms &&
-            (perms.includes("call_panel:live_translation") ||
-              perms.includes("live_translator:access") ||
-              perms.includes("live_translator"))
-        ));
+      (isRoleAdmin || Boolean(perms && perms.includes("call_panel:live_translation")) || hasLegacyTranslatorOnly);
     const canVoiceInterpret =
       isSubLicensed("voice_interpreter") &&
-      (isRoleAdmin ||
-        Boolean(
-          perms &&
-            (perms.includes("call_panel:voice_interpreter") ||
-              perms.includes("live_translator:access") ||
-              perms.includes("live_translator"))
-        ));
+      (isRoleAdmin || Boolean(perms && perms.includes("call_panel:voice_interpreter")) || hasLegacyTranslatorOnly);
     const canCtiScreenPop =
       isSubLicensed("cti_screen_pop") &&
       (isRoleAdmin ||
@@ -704,6 +706,8 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
     const canAiNoteAssistant =
       isSubLicensed("ai_note_assistant") &&
       (isRoleAdmin || checkWebphoneFeature("call_panel:ai_note_assistant"));
+    const canNoiseSuppression = isRoleAdmin || checkWebphoneFeature("call_panel:noise_suppression");
+    const canVoiceDictation = isRoleAdmin || checkWebphoneFeature("call_panel:voice_dictation");
 
     const checkTabWithLicense = (permCode) => {
       if (permCode === "call_panel:tab_voicemail" && !isSubLicensed("voicemail")) return false;
@@ -720,7 +724,9 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       canTransfer: checkWebphoneFeature("call_panel:webphone_transfer"),
       canConference: checkWebphoneFeature("call_panel:webphone_conference"),
       canRejectCall: checkWebphoneFeature("call_panel:webphone_reject"),
-      canCallFlip: isRoleAdmin || !perms || perms.includes("call_panel:call_flip"),
+      canCallFlip: isRoleAdmin || checkWebphoneFeature("call_panel:call_flip"),
+      canNoiseSuppression,
+      canVoiceDictation,
       canCtiScreenPop,
       canAiNoteAssistant,
       canLiveTranslate,

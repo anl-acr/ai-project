@@ -1822,8 +1822,8 @@ DEFAULT_SETTINGS = {
                 "call_monitor:listen", "call_monitor:whisper", "call_monitor:barge",
                 "call_panel:tab_dashboard", "call_panel:tab_webphone", "call_panel:tab_deskphone", "call_panel:tab_agents", "call_panel:tab_speeddial",
                 "call_panel:tab_missed", "call_panel:tab_directory", "call_panel:tab_history", "call_panel:tab_voicemail", "call_panel:tab_chat",
-                "call_panel:webphone_save_contact", "call_panel:webphone_transfer", "call_panel:webphone_conference", "call_panel:webphone_reject", "call_panel:pause_recording", "call_panel:call_flip",
-                "call_panel:cti_screen_pop", "call_panel:ai_note_assistant", "cti_integration:read", "cti_integration:write",
+                "call_panel:webphone_save_contact", "call_panel:webphone_transfer", "call_panel:webphone_conference", "call_panel:webphone_reject", "call_panel:pause_recording", "call_panel:call_flip", "call_panel:noise_suppression", "call_panel:voice_dictation",
+                "call_panel:cti_screen_pop", "call_panel:ai_note_assistant", "cti_integration:read", "cti_integration:write", "user_tenant_assign:access",
                 "call_panel:agents_status", "call_panel:agents_duration", "call_panel:agents_call_counts", "call_panel:agents_login_logout",
                 # Yapay Zeka & Bilgi
                 "ai_agents:read", "ai_agents:write", "ai_agents:delete", "ai_agents:access",
@@ -1928,8 +1928,8 @@ DEFAULT_SETTINGS = {
                 "call_monitor:listen", "call_monitor:whisper", "call_monitor:barge",
                 "call_panel:tab_dashboard", "call_panel:tab_webphone", "call_panel:tab_deskphone", "call_panel:tab_agents", "call_panel:tab_speeddial",
                 "call_panel:tab_missed", "call_panel:tab_directory", "call_panel:tab_history", "call_panel:tab_voicemail", "call_panel:tab_chat",
-                "call_panel:webphone_save_contact", "call_panel:webphone_transfer", "call_panel:webphone_conference", "call_panel:webphone_reject", "call_panel:pause_recording", "call_panel:call_flip",
-                "call_panel:cti_screen_pop", "call_panel:ai_note_assistant", "cti_integration:read", "cti_integration:write",
+                "call_panel:webphone_save_contact", "call_panel:webphone_transfer", "call_panel:webphone_conference", "call_panel:webphone_reject", "call_panel:pause_recording", "call_panel:call_flip", "call_panel:noise_suppression", "call_panel:voice_dictation",
+                "call_panel:cti_screen_pop", "call_panel:ai_note_assistant", "cti_integration:read", "cti_integration:write", "user_tenant_assign:access",
                 "call_panel:agents_status", "call_panel:agents_duration", "call_panel:agents_call_counts", "call_panel:agents_login_logout",
                 "ai_agents:read", "ai_agents:write", "ai_agent_scenarios:read", "ai_agent_scenarios:write",
                 "rag_kb:read", "rag_kb:write", "rule_editor:read", "rule_editor:write",
@@ -1999,7 +1999,7 @@ DEFAULT_SETTINGS = {
                 "dashboard:access", "call_panel:access", "omnichannel:access",
                 "call_panel:tab_dashboard", "call_panel:tab_webphone", "call_panel:tab_agents", "call_panel:tab_speeddial",
                 "call_panel:tab_missed", "call_panel:tab_directory", "call_panel:tab_history", "call_panel:tab_voicemail", "call_panel:tab_chat",
-                "call_panel:listen_records", "call_panel:view_transcripts", "call_panel:webphone_save_contact", "call_panel:webphone_transfer", "call_panel:webphone_conference", "call_panel:webphone_reject", "call_panel:call_flip",
+                "call_panel:listen_records", "call_panel:view_transcripts", "call_panel:webphone_save_contact", "call_panel:webphone_transfer", "call_panel:webphone_conference", "call_panel:webphone_reject", "call_panel:call_flip", "call_panel:noise_suppression", "call_panel:voice_dictation",
                 "call_panel:ai_note_assistant",
                 "call_panel:agents_status", "call_panel:agents_duration", "call_panel:agents_call_counts", "call_panel:agents_login_logout",
                 "contacts:read", "contacts:write",
@@ -3013,6 +3013,16 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 # One-time migration: enable Call Flip (*11 / Cihaz Degistir) on existing call_panel roles
                 if not db.get("_migrated_call_flip_perm") and "call_panel:call_flip" not in new_perms:
                     new_perms.append("call_panel:call_flip")
+                # One-time migration: enable Noise Suppression & Voice Dictation on existing call_panel roles
+                if not db.get("_migrated_webphone_audio_perms"):
+                    if "call_panel:noise_suppression" not in new_perms:
+                        new_perms.append("call_panel:noise_suppression")
+                    if "call_panel:voice_dictation" not in new_perms:
+                        new_perms.append("call_panel:voice_dictation")
+
+            if r.get("role_code") == "admin" and not db.get("_migrated_user_tenant_assign_perm"):
+                if "user_tenant_assign:access" not in new_perms:
+                    new_perms.append("user_tenant_assign:access")
 
             if "sip_debugger:access" in new_perms and "troubleshooting:access" not in new_perms:
                 new_perms.append("troubleshooting:access")
@@ -3307,6 +3317,8 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 
             r["permissions"] = list(set(new_perms))
         db["_migrated_call_flip_perm"] = True
+        db["_migrated_webphone_audio_perms"] = True
+        db["_migrated_user_tenant_assign_perm"] = True
 
         # Persist migrated role permissions back to PostgreSQL SystemRole table
         try:

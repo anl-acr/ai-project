@@ -58,9 +58,7 @@ import {
 export { DEFAULT_USER_PROFILES, RING_DEVICES_METADATA, normalizeUserProfiles };
 
 const DEFAULT_TENANT_LIST = [
-  { id: "tenant-default", name: "Ana Müşteri (Varsayılan)" },
-  { id: "tenant-test-teknoloji", name: "Test Teknoloji" },
-  { id: "tenant-nolto", name: "Nolto" }
+  { id: "tenant-default", name: "Ana Müşteri (Varsayılan)" }
 ];
 
 const ANNOUNCEMENTS = [
@@ -168,12 +166,25 @@ const detectBrandByMac = (macStr) => {
   return null;
 };
 
-export default function UserSettings({ backendHost = "localhost:8000", currentUser }) {
+export default function UserSettings({ backendHost = "localhost:8000", currentUser, userPermissions }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const isAdmin = currentUser?.role === "admin";
-  const canWrite = isAdmin || !Array.isArray(currentUser?.permissions) || currentUser.permissions.includes("users:write");
+  const resolvedRolePerms = Array.isArray(userPermissions)
+    ? userPermissions
+    : Array.isArray(currentUser?.permissions)
+      ? currentUser.permissions
+      : null;
+  const canWrite = isAdmin || !resolvedRolePerms || resolvedRolePerms.includes("*") || resolvedRolePerms.includes("users:write");
   const [users, setUsers] = useState([]);
   const [tenants, setTenants] = useState(DEFAULT_TENANT_LIST);
+  const hasMultipleTenants = Array.isArray(tenants) && tenants.length > 1;
+  const hasTenantAssignPerm =
+    isAdmin ||
+    (Array.isArray(resolvedRolePerms) &&
+      (resolvedRolePerms.includes("*") ||
+        resolvedRolePerms.includes("user_tenant_assign:access") ||
+        resolvedRolePerms.includes("tenants:write")));
+  const showTenantUi = hasMultipleTenants && hasTenantAssignPerm;
   const [userTenantId, setUserTenantId] = useState("tenant-default");
   const [loading, setLoading] = useState(false);
   const [dndToggleBusy, setDndToggleBusy] = useState(false);
@@ -3620,7 +3631,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
               <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xl z-30 flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-150">
                 <h4 className="font-bold text-[9px] text-slate-400 dark:text-slate-555 uppercase tracking-wider mb-1 px-1">Görünür Sütunlar</h4>
                 {Object.keys(columnLabels).map((key) => {
-                  if (key === "tenant" && !isAdmin) return null;
+                  if (key === "tenant" && !showTenantUi) return null;
                   return (
                     <label key={key} className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-350 cursor-pointer select-none hover:bg-slate-50 dark:hover:bg-slate-800/50 p-1.5 rounded-lg transition-colors">
                       <input 
@@ -3788,7 +3799,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
               {visibleColumns.pickupGroup && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Çağrı Toplama Grubu</div>}
               {visibleColumns.location && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Lokasyon</div>}
               {visibleColumns.department && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Departman</div>}
-              {visibleColumns.tenant !== false && isAdmin && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Müşteri / Tenant</div>}
+              {visibleColumns.tenant !== false && showTenantUi && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Müşteri / Tenant</div>}
             </div>
             <div className="w-24 text-right shrink-0">İşlem</div>
           </div>
@@ -4114,7 +4125,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                     </div>
                   )}
 
-                  {visibleColumns.tenant !== false && isAdmin && (
+                  {visibleColumns.tenant !== false && showTenantUi && (
                     <div className="min-w-0 text-[10px] truncate" style={{ flex: '2 2 0%' }}>
                       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg font-extrabold bg-rose-50 dark:bg-rose-950/40 text-rose-500 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 truncate max-w-[130px]" title={tenants.find(t => t.id === u.tenant_id || t.code === u.tenant_id)?.name || u.tenant_name || (u.tenant_id === "tenant-nolto" ? "Nolto" : "Ana Müşteri")}>
                         <Building2 size={11} className="shrink-0" />
@@ -4350,7 +4361,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                 Rapor & Yönetim Filtresi
                             </button>
                         )}
-                        {isAdmin && (
+                        {showTenantUi && (
                             <button
                                 type="button"
                                 onClick={() => setActiveTab("tenant_select")}
@@ -7494,8 +7505,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                             );
                         })()}
 
-                        {/* TAB 5: MÜŞTERİ / TENANT (ADMIN ONLY) */}
-                        {activeTab === "tenant_select" && isAdmin && (
+                        {/* TAB 5: MÜŞTERİ / TENANT (MULTI-TENANT & ROLE PERMISSION) */}
+                        {activeTab === "tenant_select" && showTenantUi && (
                             <div className="space-y-6 animate-in fade-in duration-300">
                                 <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
                                     <h4 className="text-sm font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">

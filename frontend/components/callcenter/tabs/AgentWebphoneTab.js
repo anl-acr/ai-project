@@ -68,11 +68,13 @@ export default function AgentWebphoneTab({
   const canConference = callPanelPerms.canConference !== false;
   const canRejectCall = callPanelPerms.canRejectCall !== false;
   const canCtiScreenPop = callPanelPerms.canCtiScreenPop !== false;
-  const canLiveTranslate = Boolean(callPanelPerms.canLiveTranslate || callPanelPerms.canViewTranscripts !== false);
+  const canLiveTranslate = Boolean(callPanelPerms.canLiveTranslate);
   const canVoiceInterpret = Boolean(callPanelPerms.canVoiceInterpret);
   const canPauseRecording = Boolean(callPanelPerms.canPauseRecording);
   const canCallFlip = callPanelPerms.canCallFlip !== false;
   const canAiNoteAssistant = callPanelPerms.canAiNoteAssistant !== false;
+  const canNoiseSuppression = callPanelPerms.canNoiseSuppression !== false;
+  const canVoiceDictation = callPanelPerms.canVoiceDictation !== false;
   const hasAnyTranslatorPerm = canLiveTranslate || canVoiceInterpret;
   const maskPhoneNumbers = Boolean(callPanelPerms.maskPhoneNumbers);
   const userCtiConfig = webphoneManager.resolveUserCtiConfig();
@@ -1039,27 +1041,29 @@ export default function AgentWebphoneTab({
                   </span>
                 </button>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={cycleNoiseMode}
-                    title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Değiştirmek için tıklayın)`}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wide transition-all ${
-                      noiseSuppressionMode === "ai"
-                        ? `${lightBg} ${text} ${borderLight}`
-                        : noiseSuppressionMode === "standard"
-                        ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
-                        : "bg-slate-50 border-slate-200/70 text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
-                    }`}
-                  >
-                    <Sparkles size={10} />
-                    <span>
-                      {noiseSuppressionMode === "ai"
-                        ? "AI Ses"
-                        : noiseSuppressionMode === "standard"
-                        ? "Standart"
-                        : "Ham Ses"}
-                    </span>
-                  </button>
+                  {canNoiseSuppression && (
+                    <button
+                      type="button"
+                      onClick={cycleNoiseMode}
+                      title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Değiştirmek için tıklayın)`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wide transition-all ${
+                        noiseSuppressionMode === "ai"
+                          ? `${lightBg} ${text} ${borderLight}`
+                          : noiseSuppressionMode === "standard"
+                          ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
+                          : "bg-slate-50 border-slate-200/70 text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
+                      }`}
+                    >
+                      <Sparkles size={10} />
+                      <span>
+                        {noiseSuppressionMode === "ai"
+                          ? "AI Ses"
+                          : noiseSuppressionMode === "standard"
+                          ? "Standart"
+                          : "Ham Ses"}
+                      </span>
+                    </button>
+                  )}
                   {dialNumber && (
                     <button
                       type="button"
@@ -2061,20 +2065,22 @@ export default function AgentWebphoneTab({
                           {isOnHold ? <Play size={18} /> : <Pause size={18} />}
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={cycleNoiseMode}
-                          title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Çağrıda Canlı Değiştir)`}
-                          className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                            noiseSuppressionMode === "ai"
-                              ? `${lightBg} ${text} ${borderLight}`
-                              : noiseSuppressionMode === "standard"
-                              ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                              : "bg-slate-50 border-slate-200 text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
-                          }`}
-                        >
-                          <Sparkles size={18} />
-                        </button>
+                        {canNoiseSuppression && (
+                          <button
+                            type="button"
+                            onClick={cycleNoiseMode}
+                            title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Çağrıda Canlı Değiştir)`}
+                            className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
+                              noiseSuppressionMode === "ai"
+                                ? `${lightBg} ${text} ${borderLight}`
+                                : noiseSuppressionMode === "standard"
+                                ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
+                                : "bg-slate-50 border-slate-200 text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
+                            }`}
+                          >
+                            <Sparkles size={18} />
+                          </button>
+                        )}
 
                         {callStatus === "InCall" && canPauseRecording && (
                           <button
@@ -2557,18 +2563,20 @@ export default function AgentWebphoneTab({
                         placeholder="Görüşme ile ilgili kısa not ekleyin veya mikrofonla dikte edin..."
                         className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none"
                       />
-                      <button
-                        type="button"
-                        onClick={toggleNoteDictation}
-                        title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
-                        className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                          isDictatingNote
-                            ? "bg-rose-600 text-white animate-pulse shadow-xs"
-                            : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
-                        }`}
-                      >
-                        {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
-                      </button>
+                      {canVoiceDictation && (
+                        <button
+                          type="button"
+                          onClick={toggleNoteDictation}
+                          title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
+                          className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                            isDictatingNote
+                              ? "bg-rose-600 text-white animate-pulse shadow-xs"
+                              : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
+                          }`}
+                        >
+                          {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
+                        </button>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -2589,7 +2597,7 @@ export default function AgentWebphoneTab({
                     backendHost={backendHost}
                     callId={activeCallId}
                     callStatus={callStatus}
-                    canLiveTranslate={canLiveTranslate || canAiNoteAssistant}
+                    canLiveTranslate={canLiveTranslate}
                     canVoiceInterpret={canVoiceInterpret}
                     isActiveInstance={Boolean(isWebphoneScreenActive)}
                     onClose={() => setIsTranslatorOpen(false)}
