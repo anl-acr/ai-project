@@ -196,9 +196,9 @@ export default function LoginPage() {
     }
   };
 
-  const complete2FALogin = (userId, rememberMe) => {
-    const storeId = String(userId);
-    const pendingU = pending2faUserRef.current || undefined;
+  const complete2FALogin = (userId, rememberMe, verifiedUser = null) => {
+    const storeId = String(verifiedUser?.id ?? userId);
+    const pendingU = verifiedUser || pending2faUserRef.current || undefined;
     persistAuthenticatedSession(storeId, rememberMe, pendingU, typeof pendingU?.is_provider_root === "boolean" ? pendingU.is_provider_root : null);
     handleLoginSuccess();
   };

@@ -134,14 +134,14 @@ def verify_totp_code(
 def build_otpauth_uri(
     secret: str,
     account_name: str,
-    issuer: str = "AIDA",
+    issuer: str = "Nornia",
     method: str = "google_auth"
 ) -> str:
     """
     Builds standard otpauth://totp/Issuer:Account URI compatible with both
     Google Authenticator and Microsoft Authenticator (iOS & Android).
     """
-    clean_issuer = str(issuer or "AIDA").replace(":", "").strip() or "AIDA"
+    clean_issuer = str(issuer or "Nornia").replace(":", "").strip() or "Nornia"
     clean_account = str(account_name or "user").replace(":", "").strip() or "user"
     clean_secret = "".join(ch for ch in str(secret or "").upper() if ch in BASE32_ALPHABET)
     enc_issuer = urllib.parse.quote(clean_issuer, safe="")
@@ -568,10 +568,10 @@ async def send_2fa_email_otp(
     tr_now = (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M:%S")
     minutes_valid = max(1, ttl_seconds // 60)
 
-    subject = f"🔐 [AIDA] İki Faktörlü Doğrulama (2FA) Kodunuz: {otp_code}"
+    subject = f"🔐 [Nornia] İki Faktörlü Doğrulama (2FA) Kodunuz: {otp_code}"
     plain_body = (
         f"Merhaba {user_name or 'Kullanıcı'},\n\n"
-        f"AIDA sistemine giriş için tek kullanımlık 2FA doğrulama kodunuz:\n\n"
+        f"Nornia sistemine giriş için tek kullanımlık 2FA doğrulama kodunuz:\n\n"
         f"    {otp_code}\n\n"
         f"Bu kod {minutes_valid} dakika ({ttl_seconds} saniye) boyunca geçerlidir.\n"
         f"Tarih/Saat: {tr_now}\n\n"
@@ -582,11 +582,11 @@ async def send_2fa_email_otp(
       <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px; color: #0f172a;">
         <div style="max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);">
           <div style="background: linear-gradient(135deg, #e11d48, #be123c); color: #ffffff; padding: 18px 24px; font-weight: 800; font-size: 16px;">
-            🔐 AIDA İki Faktörlü Doğrulama (2FA)
+            🔐 Nornia İki Faktörlü Doğrulama (2FA)
           </div>
           <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
             <p style="margin-top: 0; color: #334155;">Merhaba <strong>{user_name or 'Kullanıcı'}</strong>,</p>
-            <p style="color: #475569;">AIDA platformuna güvenli giriş yapabilmek için aşağıdaki 6 haneli doğrulama kodunu kullanabilirsiniz:</p>
+            <p style="color: #475569;">Nornia platformuna güvenli giriş yapabilmek için aşağıdaki 6 haneli doğrulama kodunu kullanabilirsiniz:</p>
             <div style="background: #f1f5f9; border: 2px dashed #cbd5e1; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0;">
               <span style="font-family: 'Courier New', monospace; font-size: 32px; font-weight: 900; letter-spacing: 8px; color: #0f172a;">{otp_code}</span>
             </div>
@@ -705,7 +705,7 @@ def format_whatsapp_2fa_message(user_name: str, otp_code: str, ttl_seconds: int 
     """Formats the WhatsApp 2FA verification message."""
     minutes_valid = max(1, ttl_seconds // 60)
     return (
-        f"🔐 *AIDA İki Faktörlü Doğrulama (2FA)*\n\n"
+        f"🔐 *Nornia İki Faktörlü Doğrulama (2FA)*\n\n"
         f"Merhaba *{user_name or 'Kullanıcı'}*,\n"
         f"Sisteme güvenli giriş için tek kullanımlık doğrulama kodunuz:\n\n"
         f"👉 *{otp_code}*\n\n"

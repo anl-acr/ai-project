@@ -297,6 +297,7 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
         const curDk = localDeviceKey || getDeviceKeySync();
         const res = await fetch(resolveApiUrl("/api/auth/verify_2fa"), {
           method: "POST",
+          credentials: "include",
           headers: {
             "Content-Type": "application/json",
             ...(curDk ? { "X-Device-Key": curDk } : {})
@@ -330,7 +331,7 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
             activate2faMethodStage(twoFactorUserId, nextMethod, updatedMethodsMap, twoFactorEmail, stageDoneMsg);
           } else {
             saveRememberedCredentials(username, password, rememberMe);
-            onComplete2FA(twoFactorUserId, rememberMe);
+            onComplete2FA(twoFactorUserId, rememberMe, data.user || null);
           }
         } else {
           setTwoFactorError(data.detail || "Geçersiz veya süresi dolmuş 2FA doğrulama kodu.");

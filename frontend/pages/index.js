@@ -3344,8 +3344,21 @@ export default function Home() {
     }
   };
 
-  const complete2FALogin = async (userId, rememberMe) => {
-    let foundUser = systemUsers.find(u => String(u.id) === String(userId) || String(u.extension) === String(userId));
+  const complete2FALogin = async (userId, rememberMe, verifiedUser = null) => {
+    let foundUser =
+      (verifiedUser && typeof verifiedUser === "object" ? verifiedUser : null) ||
+      systemUsers.find(u => String(u.id) === String(userId) || String(u.extension) === String(userId));
+    if (!foundUser) {
+      // Pre-login systemUsers is empty (401 before auth); resolve authenticated user directly from /api/auth/me
+      try {
+        const protocol = window.location.protocol === "https:" ? "https:" : "http:";
+        const meRes = await fetch(`${protocol}//${backendHost}/api/auth/me`, { credentials: "include" });
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          if (meData?.user) foundUser = meData.user;
+        }
+      } catch (e) {}
+    }
     if (!foundUser && (String(userId) === "admin" || String(userId) === "9999" || String(userId) === "1")) {
       const adminDb =
         systemUsers.find(u => String(u.id) === "9999" || u.username === "admin" || u.email === "admin@localhost" || (!u.extension && u.role === "admin")) ||
@@ -3355,7 +3368,7 @@ export default function Home() {
     }
     if (foundUser) {
       const updatedUser = { ...foundUser, two_factor_enrolled: true };
-      const storeId = foundUser.role === "admin" && String(userId) === "admin" ? "admin" : foundUser.id.toString();
+      const storeId = foundUser.role === "admin" && String(userId) === "admin" ? "admin" : String(foundUser.id ?? userId);
       persistAuthenticatedSession(storeId, rememberMe, updatedUser);
       setIsAuthChecking(true);
       await checkRolePermissions(updatedUser);

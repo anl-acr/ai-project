@@ -41826,8 +41826,8 @@ async def setup_2fa(
     # Support preview/new user creation inside UserSettings modal before saving
     if str(user_id).strip().lower() in ["new", "preview", "temp", "0"]:
         active_secret = secret if (secret and not reset) else generate_totp_secret()
-        acct = str(email or "kullanici@aida.local").strip()
-        uri = build_otpauth_uri(active_secret, account_name=acct, issuer="AIDA", method=norm_method)
+        acct = str(email or "kullanici@nornia.local").strip()
+        uri = build_otpauth_uri(active_secret, account_name=acct, issuer="Nornia", method=norm_method)
         qr_svg = generate_qr_svg_data_uri(uri)
         return {
             "status": "success",
@@ -41904,7 +41904,7 @@ async def setup_2fa(
                 save_settings(settings_db)
 
     acct_label = str(email or user.get("email") or user.get("extension") or user.get("full_name") or user_id).strip()
-    uri = build_otpauth_uri(active_secret, account_name=acct_label, issuer="AIDA", method=norm_method) if active_secret else ""
+    uri = build_otpauth_uri(active_secret, account_name=acct_label, issuer="Nornia", method=norm_method) if active_secret else ""
     qr_svg = generate_qr_svg_data_uri(uri) if uri else ""
     fm_setup_raw = user.get("follow_me")
     if isinstance(fm_setup_raw, str) and fm_setup_raw.strip().startswith("{"):
@@ -42330,10 +42330,13 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
         create_session_token as _create_2fa_sess,
         set_session_cookie as _set_2fa_cookie,
         verify_2fa_challenge_token as _verify_2fa_chal,
+        sanitize_user_for_client as _sanitize_2fa_user,
     )
 
     def _issue_2fa_session_fields(u_obj: dict) -> dict:
-        if payload.secret:
+        # Only skip session issuance during in-panel test/enrollment (secret sent WITHOUT a login two_factor_token).
+        # During login-time first-enrollment, BOTH two_factor_token and secret are sent -> MUST issue session token & cookie!
+        if payload.secret and not payload.two_factor_token:
             return {}
         rem_flag = bool(payload.remember_me)
         existing_auth = getattr(request.state, "auth_user", None)
@@ -42356,7 +42359,13 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
             remember_me=rem_flag,
         )
         _set_2fa_cookie(response, tok, request, remember_me=rem_flag)
-        return {"access_token": tok, "token_type": "Bearer", "tenant_id": tid_s, "is_provider_root": is_root_2fa}
+        return {
+            "access_token": tok,
+            "token_type": "Bearer",
+            "tenant_id": tid_s,
+            "is_provider_root": is_root_2fa,
+            "user": _sanitize_2fa_user(u_obj, include_sip_password=False),
+        }
 
     uid_str = str(payload.user_id or "").strip()
     code = str(payload.code or "").strip()
