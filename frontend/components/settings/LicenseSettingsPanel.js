@@ -2,6 +2,12 @@ import React, { useState, useEffect } from "react";
 import { Shield, ShieldCheck, ShieldAlert, Key, Clock, Check, AlertTriangle, RefreshCw, Copy, Activity, User, PhoneCall, Cpu, Building2, HardDrive } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
+import {
+  hasCallCenterModule,
+  hasAIModule,
+  hasOmnichannelModule,
+  isFeatureAllowedByLicense
+} from "../../utils/packageCapabilities";
 
 export default function LicenseSettingsPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
@@ -305,161 +311,259 @@ export default function LicenseSettingsPanel({ backendHost }) {
         </form>
       </div>
 
-      {/* Usage Metrics */}
-      {licenseStatus?.limits && licenseStatus?.usage && (
-        <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div className="text-xs font-extrabold uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1.5">
-              <Activity size={16} className="text-rose-500" />
-              <span>Canlı Kullanım & Lisans Kotaları</span>
+      {/* Usage Metrics & Package-Aware Quotas */}
+      {licenseStatus?.limits && licenseStatus?.usage && (() => {
+        const isCcLicensed = hasCallCenterModule(licenseStatus);
+        const isAiLicensed = hasAIModule(licenseStatus);
+        const isOmniLicensed = hasOmnichannelModule(licenseStatus);
+        const isMultiTenantLicensed =
+          isFeatureAllowedByLicense(licenseStatus, "tenants") ||
+          Number(licenseStatus.limits?.max_tenants || 1) > 1;
+
+        const sttList = Array.isArray(licenseStatus.allowed_stt_providers)
+          ? licenseStatus.allowed_stt_providers
+          : Array.isArray(licenseStatus.limits?.allowed_stt_providers)
+            ? licenseStatus.limits.allowed_stt_providers
+            : [];
+        const ttsList = Array.isArray(licenseStatus.allowed_tts_providers)
+          ? licenseStatus.allowed_tts_providers
+          : Array.isArray(licenseStatus.limits?.allowed_tts_providers)
+            ? licenseStatus.limits.allowed_tts_providers
+            : [];
+        const llmList = Array.isArray(licenseStatus.allowed_llm_providers)
+          ? licenseStatus.allowed_llm_providers
+          : Array.isArray(licenseStatus.limits?.allowed_llm_providers)
+            ? licenseStatus.limits.allowed_llm_providers
+            : [];
+        const showAiEnginesCard = isAiLicensed && (sttList.length > 0 || ttsList.length > 0 || llmList.length > 0);
+
+        const visibleQuotaCount = 2 + (isAiLicensed ? 1 : 0) + (isMultiTenantLicensed ? 1 : 0);
+        const quotaGridCols =
+          visibleQuotaCount >= 4
+            ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-4"
+            : visibleQuotaCount === 3
+              ? "grid-cols-1 md:grid-cols-3"
+              : "grid-cols-1 md:grid-cols-2";
+
+        const channelSubtitle = isAiLicensed
+          ? "AI + Dialer + Dahili"
+          : isCcLicensed
+            ? "Kuyruk + Dialer + Dahili"
+            : "Dış Hat + Dahili";
+
+        const activePackageBadges = [
+          { label: "IP Santral (PBX)", active: true },
+          { label: isCcLicensed ? "Temsilci Çağrı Paneli" : "Web Telefon", active: isFeatureAllowedByLicense(licenseStatus, "call_panel") },
+          { label: "Çalma Grupları", active: isFeatureAllowedByLicense(licenseStatus, "ring_groups") },
+          { label: "Canlı Çağrı İzleme", active: isFeatureAllowedByLicense(licenseStatus, "realtime_calls") },
+          { label: "Oto Provizyon & Hot-Desking", active: isFeatureAllowedByLicense(licenseStatus, "autoprovision") },
+          { label: "Santral Raporları", active: isFeatureAllowedByLicense(licenseStatus, "reports_cdr") },
+          { label: "SIP Debugger & Web SSH", active: isFeatureAllowedByLicense(licenseStatus, "troubleshooting") || isFeatureAllowedByLicense(licenseStatus, "server_ssh") },
+          { label: "Çağrı Merkezi & ACD Kuyruk", active: isCcLicensed },
+          { label: "Dış Arama (Dialer)", active: isFeatureAllowedByLicense(licenseStatus, "dialer") },
+          { label: "Omnichannel (WhatsApp / Kanallar)", active: isOmniLicensed },
+          { label: "Yapay Zeka (AI) Suite", active: isAiLicensed },
+          { label: "Otel PMS", active: isFeatureAllowedByLicense(licenseStatus, "hotel_pms") },
+          { label: "Çoklu Müşteri (Multi-Tenant)", active: isMultiTenantLicensed }
+        ].filter((b) => b.active);
+
+        return (
+          <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="text-xs font-extrabold uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1.5">
+                <Activity size={16} className={text} />
+                <span>Canlı Kullanım & Lisans Kotaları</span>
+              </div>
+              <span className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase ${lightBg} ${text} border ${borderLight}`}>
+                {licenseStatus.plan_label || "Starter Paket"}
+              </span>
             </div>
-            <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-              {licenseStatus.plan_label || "Professional Paket"}
-            </span>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Temsilci Kotası */}
-            {(() => {
-              const used = licenseStatus.usage.used_users || 0;
-              const max = licenseStatus.limits.max_users || 1;
-              const pct = Math.min(100, Math.round((used / max) * 100));
-              return (
-                <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
-                    <span className="flex items-center gap-1.5"><User size={14} className="text-rose-500" /> Temsilci Kotası</span>
-                    <span className="font-mono text-slate-900 dark:text-white font-extrabold">{used} / {max >= 999 ? "♾️" : max}</span>
+            <div className={`grid ${quotaGridCols} gap-4`}>
+              {/* Abone / Temsilci Kotası */}
+              {(() => {
+                const used = licenseStatus.usage.used_users || 0;
+                const max = licenseStatus.limits.max_users || 1;
+                const pct = max >= 999 ? 0 : Math.min(100, Math.round((used / max) * 100));
+                return (
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <span className="flex items-center gap-1.5">
+                        <User size={14} className={text} />
+                        {isCcLicensed ? "Temsilci & Abone Kotası" : "Abone / Dahili Kotası"}
+                      </span>
+                      <span className="font-mono text-slate-900 dark:text-white font-extrabold">
+                        {used} / {max >= 999 ? "♾️" : max}
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`}
+                        style={{ width: `${max >= 999 ? Math.min(100, used > 0 ? 12 : 0) : pct}%` }}
+                      />
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-400 text-right">
+                      {max >= 999 ? `${used} Aktif Abone (Limitsiz)` : `%${pct} Kullanıldı`}
+                    </div>
                   </div>
-                  <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="text-[11px] font-semibold text-slate-400 text-right">%{pct} Kullanıldı</div>
-                </div>
-              );
-            })()}
+                );
+              })()}
 
-            {/* Eş Zamanlı Çağrı Kanalı Kotası */}
-            {(() => {
-              const used = licenseStatus.usage.used_concurrent_calls ?? licenseStatus.usage.used_channels ?? 0;
-              const max = licenseStatus.max_concurrent_calls ?? licenseStatus.limits.max_concurrent_calls ?? licenseStatus.limits.channels ?? 4;
-              const tol = licenseStatus.tolerance_concurrent_calls ?? licenseStatus.limits.tolerance_concurrent_calls ?? 0;
-              const effMax = max + tol;
-              const pct = Math.min(100, Math.round((used / max) * 100));
-              const inTolerance = used > max && tol > 0;
-              return (
-                <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
-                    <span className="flex items-center gap-1.5" title="AI Agent + Otomatik Arama (Dialer) + Kullanıcı Gelen/Giden Çağrı Kanalı"><PhoneCall size={14} className="text-blue-500" /> Eş Zamanlı Çağrı Kanalı</span>
-                    <div className="flex items-center gap-1">
-                      <span className="font-mono text-slate-900 dark:text-white font-extrabold">{used} / {max >= 999 ? "♾️" : max}</span>
-                      <span
-                        className={`text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded-md border ${
-                          tol > 0
-                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
-                            : "bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700"
-                        }`}
-                        title={`Tolerans Eş Zamanlı Çağrı Kanalı: +${tol} Kanal (Toplam Efektif Kapasite: ${effMax} Kanal)`}
-                      >
-                        +{tol} Tolerans
+              {/* Eş Zamanlı Çağrı Kanalı Kotası */}
+              {(() => {
+                const used = licenseStatus.usage.used_concurrent_calls ?? licenseStatus.usage.used_channels ?? 0;
+                const max = licenseStatus.max_concurrent_calls ?? licenseStatus.limits.max_concurrent_calls ?? licenseStatus.limits.channels ?? 4;
+                const tol = licenseStatus.tolerance_concurrent_calls ?? licenseStatus.limits.tolerance_concurrent_calls ?? 0;
+                const effMax = max + tol;
+                const pct = max >= 999 ? 0 : Math.min(100, Math.round((used / max) * 100));
+                const inTolerance = used > max && tol > 0;
+                return (
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300 gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <PhoneCall size={14} className="text-blue-500 shrink-0" />
+                        <span>Eş Zamanlı Çağrı Kanalı</span>
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono text-slate-900 dark:text-white font-extrabold">
+                          {used} / {max >= 999 ? "♾️" : max}
+                        </span>
+                        {tol > 0 && (
+                          <span
+                            className="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded-md border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
+                            title={`Tolerans Eş Zamanlı Çağrı Kanalı: +${tol} Kanal (Toplam Efektif Kapasite: ${effMax} Kanal)`}
+                          >
+                            +{tol} Tolerans
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${inTolerance ? "bg-amber-500 animate-pulse" : pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-blue-500"}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                      <span>{channelSubtitle} {tol > 0 ? `(Tolerans: +${tol})` : ""}</span>
+                      <span className={inTolerance ? "text-amber-600 dark:text-amber-400 font-extrabold" : ""}>
+                        {inTolerance ? `⚡ Tolerans Devrede (${used}/${effMax})` : `%${pct} Aktif`}
                       </span>
                     </div>
                   </div>
-                  <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full transition-all ${inTolerance ? "bg-amber-500 animate-pulse" : pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-blue-500"}`} style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
-                    <span>AI + Dialer + Dahili {tol > 0 ? `(Tolerans: +${tol})` : "(Tolerans: 0)"}</span>
-                    <span className={inTolerance ? "text-amber-600 dark:text-amber-400 font-extrabold" : ""}>
-                      {inTolerance ? `⚡ Tolerans Devrede (${used}/${effMax})` : `%${pct} Aktif`}
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
+                );
+              })()}
 
-            {/* AI Asistan Slotu */}
-            {(() => {
-              const used = licenseStatus.usage.used_ai_agents || 0;
-              const max = licenseStatus.limits.max_ai_agents || 1;
-              const pct = Math.min(100, Math.round((used / max) * 100));
-              return (
-                <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
-                    <span className="flex items-center gap-1.5"><Cpu size={14} className="text-purple-500" /> AI Asistan Slotu</span>
-                    <span className="font-mono text-slate-900 dark:text-white font-extrabold">{used} / {max >= 999 ? "♾️" : max}</span>
+              {/* AI Asistan Slotu — Yalnızca AI Modülü Lisanslıysa */}
+              {isAiLicensed && (() => {
+                const used = licenseStatus.usage.used_ai_agents || 0;
+                const max = licenseStatus.limits.max_ai_agents || 1;
+                const pct = Math.min(100, Math.round((used / max) * 100));
+                return (
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <span className="flex items-center gap-1.5"><Cpu size={14} className="text-purple-500" /> AI Asistan Slotu</span>
+                      <span className="font-mono text-slate-900 dark:text-white font-extrabold">{used} / {max >= 999 ? "♾️" : max}</span>
+                    </div>
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-purple-500"}`} style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-400 text-right">%{pct} Kullanıldı</div>
                   </div>
-                  <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-purple-500"}`} style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="text-[11px] font-semibold text-slate-400 text-right">%{pct} Kullanıldı</div>
-                </div>
-              );
-            })()}
+                );
+              })()}
 
-            {/* Tenant Kotası */}
-            {(() => {
-              const used = licenseStatus.usage.used_tenants || 0;
-              const max = licenseStatus.limits.max_tenants || 1;
-              const pct = Math.min(100, Math.round((used / max) * 100));
-              return (
-                <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
-                    <span className="flex items-center gap-1.5"><Building2 size={14} className="text-amber-500" /> Tenant Kotası</span>
-                    <span className="font-mono text-slate-900 dark:text-white font-extrabold">{used} / {max >= 999 ? "♾️" : max}</span>
+              {/* Tenant Kotası — Yalnızca Multi-Tenant Lisanslıysa */}
+              {isMultiTenantLicensed && (() => {
+                const used = licenseStatus.usage.used_tenants || 0;
+                const max = licenseStatus.limits.max_tenants || 1;
+                const pct = Math.min(100, Math.round((used / max) * 100));
+                return (
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <span className="flex items-center gap-1.5"><Building2 size={14} className="text-amber-500" /> Tenant Kotası</span>
+                      <span className="font-mono text-slate-900 dark:text-white font-extrabold">{used} / {max >= 999 ? "♾️" : max}</span>
+                    </div>
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : "bg-amber-500"}`} style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-400 text-right">%{pct} Kullanıldı</div>
                   </div>
-                  <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-amber-500"}`} style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="text-[11px] font-semibold text-slate-400 text-right">%{pct} Kullanıldı</div>
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* Read-only Lisanslı AI Sağlayıcıları (STT / TTS / LLM) */}
-          <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1.5">
-                <Cpu size={14} className="text-indigo-500" />
-                Lisanslı Yapay Zeka Motorları (STT / TTS / LLM)
-              </span>
-              <span className="text-[10px] font-bold text-slate-400">Merkezi Lisans Sunucusu Tarafından Belirlenir</span>
+                );
+              })()}
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
-                <div className="text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">İzinli STT (Ses Tanıma)</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(licenseStatus.allowed_stt_providers || licenseStatus.limits?.allowed_stt_providers || ["google", "deepgram", "openai", "elevenlabs"]).map((p) => (
-                    <span key={p} className="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                      {p}
-                    </span>
-                  ))}
-                </div>
+
+            {/* Paketinizdeki Aktif Modüller & Kapsam */}
+            <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-emerald-500" />
+                  Paketinizdeki Aktif Modüller &amp; Kapsam
+                </span>
+                <span className="text-[10px] font-bold text-slate-400">
+                  {activePackageBadges.length} Modül Aktif
+                </span>
               </div>
-              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
-                <div className="text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">İzinli TTS (Seslendirme)</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(licenseStatus.allowed_tts_providers || licenseStatus.limits?.allowed_tts_providers || ["google", "elevenlabs", "openai"]).map((p) => (
-                    <span key={p} className="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                      {p}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
-                <div className="text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">İzinli LLM (Dil Modeli)</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(licenseStatus.allowed_llm_providers || licenseStatus.limits?.allowed_llm_providers || ["google", "elevenlabs", "openai", "anthropic", "groq"]).map((p) => (
-                    <span key={p} className="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                      {p}
-                    </span>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-2">
+                {activePackageBadges.map((item) => (
+                  <span
+                    key={item.label}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800 shadow-2xs"
+                  >
+                    <Check size={12} className="text-emerald-500 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                ))}
               </div>
             </div>
+
+            {/* Read-only Lisanslı AI Sağlayıcıları (Yalnızca AI Lisanslı ve Sağlayıcı Tanımlıysa) */}
+            {showAiEnginesCard && (
+              <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1.5">
+                    <Cpu size={14} className="text-indigo-500" />
+                    Lisanslı Yapay Zeka Motorları (STT / TTS / LLM)
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400">Merkezi Lisans Sunucusu Tarafından Belirlenir</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
+                    <div className="text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">İzinli STT (Ses Tanıma)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {sttList.length > 0 ? sttList.map((p) => (
+                        <span key={p} className="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                          {p}
+                        </span>
+                      )) : <span className="text-[11px] text-slate-400">—</span>}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
+                    <div className="text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">İzinli TTS (Seslendirme)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ttsList.length > 0 ? ttsList.map((p) => (
+                        <span key={p} className="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                          {p}
+                        </span>
+                      )) : <span className="text-[11px] text-slate-400">—</span>}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
+                    <div className="text-[10px] font-extrabold text-slate-400 uppercase mb-1.5">İzinli LLM (Dil Modeli)</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {llmList.length > 0 ? llmList.map((p) => (
+                        <span key={p} className="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          {p}
+                        </span>
+                      )) : <span className="text-[11px] text-slate-400">—</span>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
     </div>
   );
