@@ -436,7 +436,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   const [voicemailToEmail, setVoicemailToEmail] = useState(false);
 
   // Feature Fields
-  const [recordingActive, setRecordingActive] = useState(false);
+  const [recordingActive, setRecordingActive] = useState(true);
   const [transport, setTransport] = useState("UDP");
   const [bossSecretary, setBossSecretary] = useState({
     enabled: false,
@@ -1129,8 +1129,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
              if (d) department_id = d.id;
           }
 
-          const is_active = row["Aktif"] === "Evet";
-          const recording_active = row["Ses Kayıt"] === "Evet";
+          const is_active = row["Aktif"] !== "Hayır";
+          const recording_active = row["Ses Kayıt"] !== "Hayır";
 
           const payload = {
             full_name: row["Ad Soyad"] || "",
@@ -2317,7 +2317,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setVoicemailActive(false); setVoicemailAnnouncement(ANNOUNCEMENTS[0]);
     setVoicemailPin(""); setVoicemailToEmail(false);
 
-    setRecordingActive(false); setTransport("UDP");
+    setRecordingActive(true); setTransport("UDP");
     setTwoFactorEnabled(false);
     setTwoFactorMethod("google_auth");
     setTwoFactorActiveMethods(["google_auth"]);
@@ -4716,16 +4716,6 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             Sızma durumunda saldırganın aynı anda çoklu dış arama başlatmasını engeller.
                                         </p>
                                     </div>
-
-                                    <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between gap-4">
-                                        <div>
-                                            <h5 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">Ses Kayıt</h5>
-                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Bu kullanıcının tüm görüşmeleri kaydedilsin mi?</p>
-                                        </div>
-                                        <button type="button" onClick={() => setRecordingActive(!recordingActive)} className="text-slate-400 hover:text-slate-700 transition-colors shrink-0">
-                                            {recordingActive ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
-                                        </button>
-                                    </div>
                                 </div>
 
                                 {/* MULTI-DEVICE SECTION: SIP CİHAZLARI */}
@@ -5535,6 +5525,31 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                         {/* TAB 3: ÖZELLİKLER */}
                         {activeTab === "features" && (
                             <div className="space-y-6 animate-in fade-in duration-300">
+                                {/* SES KAYIT (CALL RECORDING) */}
+                                <div className={`p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border transition-all ${recordingActive ? border : "border-slate-100 dark:border-slate-800"}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-start gap-3">
+                                            <div className={`p-2 rounded-lg shrink-0 mt-0.5 ${recordingActive ? (lightBg + " " + text) : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                                                <Mic size={18} />
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <h5 className="text-sm font-bold text-slate-800 dark:text-white">Ses Kayıt</h5>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${recordingActive ? `${lightBg} ${text} border ${border}` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                                        {recordingActive ? "Aktif" : "Pasif"}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                                    Bu kullanıcının tüm gelen, giden ve dahili görüşmeleri otomatik olarak kaydedilsin mi?
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button type="button" onClick={() => setRecordingActive(!recordingActive)} className="text-slate-400 hover:text-slate-700 transition-colors shrink-0 ml-3">
+                                            {recordingActive ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
+                                        </button>
+                                    </div>
+                                </div>
+
                                 {/* SESLİ POSTA (VOICEMAIL) */}
                                 <div className={`p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border transition-all ${voicemailActive ? border : "border-slate-100 dark:border-slate-800"}`}>
                                     <div className="flex items-center justify-between">

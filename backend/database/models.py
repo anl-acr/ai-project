@@ -266,7 +266,7 @@ class SystemUser(Base):
     voicemail_announcement = Column(String, nullable=True)
     voicemail_pin = Column(String, nullable=True)
     voicemail_to_email = Column(Boolean, default=False)
-    recording_active = Column(Boolean, default=False)
+    recording_active = Column(Boolean, default=True)
     transport = Column(String, default="UDP")
     active_sessions = Column(JSON, default=list)
     location_id = Column(String, nullable=True)

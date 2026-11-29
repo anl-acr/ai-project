@@ -1204,7 +1204,7 @@ class UserSchema(BaseModel):
     voicemail_announcement: Optional[str] = None
     voicemail_pin: Optional[str] = None
     voicemail_to_email: Optional[bool] = False
-    recording_active: Optional[bool] = False
+    recording_active: Optional[bool] = True
     transport: Optional[str] = "UDP"
     active_sessions: Optional[List[Any]] = []
     location_id: Optional[Union[str, int]] = None
