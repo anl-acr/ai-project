@@ -1116,6 +1116,14 @@ export default function Home() {
 
   const [fwdBusyActive, setFwdBusyActive] = useState(false);
   const [userCallWaiting, setUserCallWaiting] = useState(true);
+  const [userMissedCallNotify, setUserMissedCallNotify] = useState({
+    enabled: false,
+    channels: ["email"],
+    email: "",
+    whatsapp_number: "",
+    include_internal: true,
+    include_external: true
+  });
   const [fwdBusyType, setFwdBusyType] = useState("internal");
   const [fwdBusyTarget, setFwdBusyTarget] = useState("");
 
@@ -1806,6 +1814,15 @@ export default function Home() {
     setFwdBusyType(currentUser.forwarding_busy?.type || "internal");
     setFwdBusyTarget(currentUser.forwarding_busy?.target || "");
     setUserCallWaiting(currentUser.call_waiting !== false);
+    const initMcn = currentUser.missed_call_notify && typeof currentUser.missed_call_notify === "object" ? currentUser.missed_call_notify : {};
+    setUserMissedCallNotify({
+      enabled: Boolean(initMcn.enabled),
+      channels: Array.isArray(initMcn.channels) && initMcn.channels.length > 0 ? initMcn.channels : ["email"],
+      email: String(initMcn.email || ""),
+      whatsapp_number: String(initMcn.whatsapp_number || ""),
+      include_internal: initMcn.include_internal !== false,
+      include_external: initMcn.include_external !== false
+    });
 
     setFwdNoAnswerActive(currentUser.forwarding_no_answer?.active || false);
     setFwdNoAnswerType(currentUser.forwarding_no_answer?.type || "internal");
@@ -1925,6 +1942,17 @@ export default function Home() {
           }
           if (typeof freshU.call_waiting === "boolean") {
             setUserCallWaiting(freshU.call_waiting);
+          }
+          if (freshU.missed_call_notify && typeof freshU.missed_call_notify === "object") {
+            const fmcn = freshU.missed_call_notify;
+            setUserMissedCallNotify({
+              enabled: Boolean(fmcn.enabled),
+              channels: Array.isArray(fmcn.channels) && fmcn.channels.length > 0 ? fmcn.channels : ["email"],
+              email: String(fmcn.email || ""),
+              whatsapp_number: String(fmcn.whatsapp_number || ""),
+              include_internal: fmcn.include_internal !== false,
+              include_external: fmcn.include_external !== false
+            });
           }
           if (freshU.forwarding_no_answer && typeof freshU.forwarding_no_answer === "object") {
             setFwdNoAnswerActive(Boolean(freshU.forwarding_no_answer.active));
@@ -8284,6 +8312,129 @@ export default function Home() {
                         </button>
                       </div>
 
+                      {/* Cevapsız Çağrı Bildirimi (E-Posta / WhatsApp) Self-Service Card */}
+                      <div className={`p-4 rounded-2xl border transition-all space-y-3 ${userMissedCallNotify.enabled ? `${border} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40"}`}>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                                Cevapsız Çağrı Bildirimi (E-Posta / WhatsApp)
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${userMissedCallNotify.enabled ? `${bg} text-white` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                {userMissedCallNotify.enabled ? "Aktif" : "Pasif"}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                              Size ulaşamayan cevapsız aramalar için seçtiğiniz kanallardan anlık &ldquo;Sizi Kim Aradı?&rdquo; bildirimi alın.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setUserMissedCallNotify((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                              userMissedCallNotify.enabled ? bg : "bg-slate-300 dark:bg-slate-700"
+                            }`}
+                            aria-pressed={userMissedCallNotify.enabled}
+                            title="Cevapsız Çağrı Bildirimi Aç/Kapat"
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                                userMissedCallNotify.enabled ? "translate-x-6" : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        {userMissedCallNotify.enabled && (
+                          <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 space-y-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-1">Bildirim Kanalı:</span>
+                              {[
+                                { id: "email", label: "E-Posta", Icon: Mail },
+                                { id: "whatsapp", label: "WhatsApp", Icon: Smartphone }
+                              ].map(({ id, label, Icon }) => {
+                                const isSel = (userMissedCallNotify.channels || []).includes(id);
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => {
+                                      setUserMissedCallNotify((prev) => {
+                                        const cur = Array.isArray(prev.channels) ? prev.channels : [];
+                                        const next = cur.includes(id)
+                                          ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur)
+                                          : [...cur, id];
+                                        return { ...prev, channels: next };
+                                      });
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                                      isSel
+                                        ? `${bg} text-white border-transparent shadow-sm`
+                                        : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                    }`}
+                                  >
+                                    <Icon size={13} />
+                                    <span>{label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {(userMissedCallNotify.channels || []).includes("email") && (
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                                    E-Posta Adresi (Boşsa Profil E-Postanız)
+                                  </label>
+                                  <input
+                                    type="email"
+                                    value={userMissedCallNotify.email || ""}
+                                    onChange={(e) => setUserMissedCallNotify((prev) => ({ ...prev, email: e.target.value }))}
+                                    placeholder={currentUser?.email || "ornek@sirket.com"}
+                                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
+                                  />
+                                </div>
+                              )}
+                              {(userMissedCallNotify.channels || []).includes("whatsapp") && (
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                                    WhatsApp Numarası (Boşsa GSM Numaranız)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={userMissedCallNotify.whatsapp_number || ""}
+                                    onChange={(e) => setUserMissedCallNotify((prev) => ({ ...prev, whatsapp_number: e.target.value }))}
+                                    placeholder={agentGsmNumber || currentUser?.gsm_number || "05XX XXX XX XX"}
+                                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none"
+                                  />
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300">
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={userMissedCallNotify.include_external !== false}
+                                  onChange={(e) => setUserMissedCallNotify((prev) => ({ ...prev, include_external: e.target.checked }))}
+                                  className="rounded border-slate-300"
+                                />
+                                <span>Dış hat aramalarında bildir</span>
+                              </label>
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={userMissedCallNotify.include_internal !== false}
+                                  onChange={(e) => setUserMissedCallNotify((prev) => ({ ...prev, include_internal: e.target.checked }))}
+                                  className="rounded border-slate-300"
+                                />
+                                <span>Dahili aramalarda bildir</span>
+                              </label>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       {/* 4 Profile Selector Cards */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {agentProfiles.map((prof) => {
@@ -11240,6 +11391,14 @@ export default function Home() {
                                 forwarding_busy: { active: Boolean(saveBusy.active && saveBusy.target), type: saveBusy.type || "internal", target: String(saveBusy.target || "").trim() },
                                 forwarding_no_answer: { active: Boolean(saveNoAns.active && saveNoAns.target), type: saveNoAns.type || "internal", target: String(saveNoAns.target || "").trim(), timeout: saveRingTimeout },
                                 call_waiting: Boolean(userCallWaiting),
+                                missed_call_notify: {
+                                  enabled: Boolean(userMissedCallNotify.enabled),
+                                  channels: Array.isArray(userMissedCallNotify.channels) && userMissedCallNotify.channels.length > 0 ? userMissedCallNotify.channels : ["email"],
+                                  email: String(userMissedCallNotify.email || "").trim(),
+                                  whatsapp_number: String(userMissedCallNotify.whatsapp_number || "").trim(),
+                                  include_internal: userMissedCallNotify.include_internal !== false,
+                                  include_external: userMissedCallNotify.include_external !== false
+                                },
                                 active_profile: agentActiveProfile,
                                 profiles: sanitizedAgentProfiles,
                                 hotdesk_config: normalizedSelfHotdesk,
@@ -11311,6 +11470,14 @@ export default function Home() {
                                 two_factor_multi_mode: resolvedProfMultiMode,
                                 gsm_number: cleanedGsmNumber,
                                 call_waiting: Boolean(userCallWaiting),
+                                missed_call_notify: {
+                                  enabled: Boolean(userMissedCallNotify.enabled),
+                                  channels: Array.isArray(userMissedCallNotify.channels) && userMissedCallNotify.channels.length > 0 ? userMissedCallNotify.channels : ["email"],
+                                  email: String(userMissedCallNotify.email || "").trim(),
+                                  whatsapp_number: String(userMissedCallNotify.whatsapp_number || "").trim(),
+                                  include_internal: userMissedCallNotify.include_internal !== false,
+                                  include_external: userMissedCallNotify.include_external !== false
+                                },
                                 avatar: agentAvatar,
                                 call_panel_prefs: {
                                   ...(data.user?.call_panel_prefs && typeof data.user.call_panel_prefs === "object" ? data.user.call_panel_prefs : {}),

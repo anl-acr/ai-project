@@ -268,6 +268,7 @@ class SystemUser(Base):
     voicemail_to_email = Column(Boolean, default=False)
     recording_active = Column(Boolean, default=True)
     call_waiting = Column(Boolean, default=True)
+    missed_call_notify = Column(JSON, default=dict)
     transport = Column(String, default="UDP")
     active_sessions = Column(JSON, default=list)
     location_id = Column(String, nullable=True)

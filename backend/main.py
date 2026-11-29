@@ -975,6 +975,42 @@ def generate_sip_username(length=8):
             any(c.isdigit() for c in uname)):
             return uname
 
+def _normalize_missed_call_notify(raw_val: Any) -> dict:
+    """Normalizes per-subscriber missed call notification settings (Email / WhatsApp)."""
+    obj = raw_val
+    if isinstance(obj, str):
+        s = obj.strip()
+        if s.startswith("{"):
+            try:
+                obj = json.loads(s)
+            except Exception:
+                obj = {}
+        else:
+            obj = {}
+    if not isinstance(obj, dict):
+        obj = {}
+    raw_ch = obj.get("channels")
+    if isinstance(raw_ch, str):
+        raw_ch = [c.strip().lower() for c in raw_ch.split(",") if c.strip()]
+    elif not isinstance(raw_ch, list):
+        raw_ch = ["email"]
+    clean_ch = []
+    for c in raw_ch:
+        cl = str(c or "").strip().lower()
+        if cl in ("email", "whatsapp") and cl not in clean_ch:
+            clean_ch.append(cl)
+    if not clean_ch:
+        clean_ch = ["email"]
+    return {
+        "enabled": bool(obj.get("enabled", False)),
+        "channels": clean_ch,
+        "email": str(obj.get("email") or "").strip(),
+        "whatsapp_number": str(obj.get("whatsapp_number") or "").strip(),
+        "include_internal": bool(obj.get("include_internal", True)),
+        "include_external": bool(obj.get("include_external", True)),
+    }
+
+
 def _normalize_profile_fwd_rule(raw_rule: Any) -> dict:
     if isinstance(raw_rule, str) and raw_rule.strip().startswith("{"):
         try:
@@ -1082,6 +1118,7 @@ def ensure_user_profiles(u: dict) -> dict:
     from backend.services.pbx_enterprise_features import normalize_boss_secretary_config, normalize_hotdesk_config
     u["boss_secretary"] = normalize_boss_secretary_config(u.get("boss_secretary"))
     u["hotdesk_config"] = normalize_hotdesk_config(u.get("hotdesk_config"))
+    u["missed_call_notify"] = _normalize_missed_call_notify(u.get("missed_call_notify"))
 
     raw_fm = u.get("follow_me")
     if isinstance(raw_fm, str):
@@ -1206,6 +1243,7 @@ class UserSchema(BaseModel):
     voicemail_to_email: Optional[bool] = False
     recording_active: Optional[bool] = True
     call_waiting: Optional[bool] = True
+    missed_call_notify: Optional[dict] = None
     transport: Optional[str] = "UDP"
     active_sessions: Optional[List[Any]] = []
     location_id: Optional[Union[str, int]] = None
@@ -2593,6 +2631,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("boss_secretary", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';"),
                     ("hotdesk_config", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';"),
                     ("call_waiting", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;"),
+                    ("missed_call_notify", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';"),
                 ):
                     if existing_cols and col_name in existing_cols:
                         continue
@@ -2719,7 +2758,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for u in db_users:
                     u_dict = {col.name: getattr(u, col.name) for col in SystemUser.__table__.columns}
                     du = disk_u_map.get(str(u_dict.get("id"))) or disk_ext_map.get(str(u_dict.get("extension") or ""))
-                    for jcol in ("cti_config", "call_panel_prefs", "wallboard_layout", "follow_me", "boss_secretary", "hotdesk_config", "forwarding_always", "forwarding_busy", "forwarding_no_answer"):
+                    for jcol in ("cti_config", "call_panel_prefs", "wallboard_layout", "follow_me", "boss_secretary", "hotdesk_config", "missed_call_notify", "forwarding_always", "forwarding_busy", "forwarding_no_answer"):
                         jval = u_dict.get(jcol)
                         if isinstance(jval, str) and jval.strip().startswith("{"):
                             try:
@@ -13506,6 +13545,7 @@ class ProfileUpdateSchema(BaseModel):
     boss_secretary: Optional[dict] = None
     hotdesk_config: Optional[dict] = None
     call_waiting: Optional[bool] = None
+    missed_call_notify: Optional[dict] = None
 
 @app.post("/api/agent/profile/{user_id}")
 async def update_agent_profile_endpoint(user_id: Union[int, str], payload: ProfileUpdateSchema):
@@ -13651,6 +13691,8 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
         user["forwarding_no_answer"] = payload.forwarding_no_answer
     if payload.call_waiting is not None:
         user["call_waiting"] = bool(payload.call_waiting)
+    if payload.missed_call_notify is not None and isinstance(payload.missed_call_notify, dict):
+        user["missed_call_notify"] = _normalize_missed_call_notify(payload.missed_call_notify)
 
     touched_profiles = payload.active_profile is not None or payload.profiles is not None
     if payload.active_profile is not None:
@@ -13923,6 +13965,9 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
                     flag_modified(target_db_u, "forwarding_no_answer")
                 if payload.call_waiting is not None:
                     target_db_u.call_waiting = bool(payload.call_waiting)
+                if payload.missed_call_notify is not None and isinstance(user.get("missed_call_notify"), dict):
+                    target_db_u.missed_call_notify = copy.deepcopy(user["missed_call_notify"])
+                    flag_modified(target_db_u, "missed_call_notify")
                 if payload.active_profile is not None:
                     target_db_u.active_profile = user["active_profile"]
                 if payload.profiles is not None:
@@ -13974,7 +14019,10 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                    "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ui_language VARCHAR DEFAULT 'tr';",
                 ):
                     try:
@@ -20418,6 +20466,246 @@ async def delete_inbound_rule(rule_id: str):
     settings_db["inbound_rules"] = [r for r in settings_db["inbound_rules"] if r.get("id") != rule_id]
     save_settings(settings_db)
     return {"status": "success", "inbound_rules": settings_db["inbound_rules"]}
+
+
+# ----------------------------------------------------
+# Sticky Agent Routing (Son Görüştüğü Temsilciye Otomatik Bağlama)
+# ----------------------------------------------------
+DEFAULT_STICKY_ROUTING_CONFIG = {
+    "enabled": False,
+    "window_minutes": 60,
+    "match_directions": "both",       # "both" | "inbound" | "outbound"
+    "skip_if_offline": True,
+    "skip_if_busy": False,
+    "skip_direct_did_rules": True,
+}
+
+
+def _normalize_sticky_routing_config(raw: Any) -> dict:
+    cfg = dict(DEFAULT_STICKY_ROUTING_CONFIG)
+    if isinstance(raw, dict):
+        cfg["enabled"] = bool(raw.get("enabled", False))
+        try:
+            wm = int(raw.get("window_minutes", 60))
+        except Exception:
+            wm = 60
+        cfg["window_minutes"] = max(1, min(43200, wm))
+        md = str(raw.get("match_directions") or "both").strip().lower()
+        cfg["match_directions"] = md if md in ("both", "inbound", "outbound") else "both"
+        cfg["skip_if_offline"] = bool(raw.get("skip_if_offline", True))
+        cfg["skip_if_busy"] = bool(raw.get("skip_if_busy", False))
+        cfg["skip_direct_did_rules"] = bool(raw.get("skip_direct_did_rules", True))
+    return cfg
+
+
+def get_sticky_routing_config(tenant_id: str = "tenant-default") -> dict:
+    t_key = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    by_t = settings_db.get("sticky_routing_by_tenant")
+    if isinstance(by_t, dict) and isinstance(by_t.get(t_key), dict):
+        return _normalize_sticky_routing_config(by_t[t_key])
+    if is_default_tenant(t_key) and isinstance(settings_db.get("sticky_routing"), dict):
+        return _normalize_sticky_routing_config(settings_db["sticky_routing"])
+    return dict(DEFAULT_STICKY_ROUTING_CONFIG)
+
+
+@app.get("/api/settings/sticky-routing")
+async def get_sticky_routing_endpoint(user_info: dict = Depends(get_user_info)):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return {"status": "success", "config": get_sticky_routing_config(target_tenant)}
+
+
+@app.post("/api/settings/sticky-routing")
+async def save_sticky_routing_endpoint(payload: dict = Body(...), user_info: dict = Depends(get_user_info)):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    clean_cfg = _normalize_sticky_routing_config(payload)
+    if not isinstance(settings_db.get("sticky_routing_by_tenant"), dict):
+        settings_db["sticky_routing_by_tenant"] = {}
+    settings_db["sticky_routing_by_tenant"][target_tenant] = clean_cfg
+    if is_default_tenant(target_tenant):
+        settings_db["sticky_routing"] = clean_cfg
+    save_settings(settings_db)
+    add_system_log(
+        "STICKY_ROUTING",
+        "INFO",
+        f"Son Görüştüğü Temsilciye Bağlama güncellendi: {'Aktif' if clean_cfg['enabled'] else 'Pasif'} ({clean_cfg['window_minutes']} dk)",
+    )
+    return {"status": "success", "config": clean_cfg}
+
+
+async def resolve_sticky_agent_for_caller(
+    call_id: str,
+    caller_num: str,
+    did: str = "",
+    tenant_id: str = "tenant-default",
+    normal_eval: Optional[dict] = None,
+) -> Optional[dict]:
+    """
+    Checks if Sticky Agent Routing is enabled for this tenant and whether the external caller
+    recently spoke with (or was called by) an active internal subscriber within `window_minutes`.
+    Returns {"extension", "agent_name", "minutes_ago", "matched_direction"} or None.
+    """
+    try:
+        cfg = get_sticky_routing_config(tenant_id)
+        if not cfg.get("enabled"):
+            return None
+
+        # Respect direct DID -> Extension inbound rules if configured
+        if cfg.get("skip_direct_did_rules", True) and isinstance(normal_eval, dict):
+            if (
+                normal_eval.get("action") == "transfer"
+                and not normal_eval.get("is_queue")
+                and not normal_eval.get("is_external")
+                and str(normal_eval.get("target") or "").strip().isdigit()
+            ):
+                return None
+
+        digits = re.sub(r"\D", "", str(caller_num or ""))
+        if len(digits) < 7:
+            return None
+        match_tail = digits[-10:] if len(digits) >= 10 else digits
+
+        # Build active internal numeric subscriber map (exclude built-in non-numeric admin)
+        active_users_by_ext: Dict[str, dict] = {}
+        try:
+            async with AsyncSessionLocal() as session:
+                u_res = await session.execute(select(SystemUser))
+                for db_u in u_res.scalars().all():
+                    ext_s = str(getattr(db_u, "extension", "") or "").strip()
+                    if not ext_s or not ext_s.isdigit() or len(ext_s) > 6:
+                        continue
+                    if getattr(db_u, "is_active", True) is False:
+                        continue
+                    active_users_by_ext[ext_s] = {
+                        c.name: getattr(db_u, c.name) for c in db_u.__table__.columns
+                    }
+        except Exception:
+            pass
+        for su in settings_db.get("users", []):
+            if not isinstance(su, dict):
+                continue
+            ext_s = str(su.get("extension") or "").strip()
+            if not ext_s or not ext_s.isdigit() or len(ext_s) > 6:
+                continue
+            if su.get("is_active") is False:
+                active_users_by_ext.pop(ext_s, None)
+                continue
+            if ext_s not in active_users_by_ext:
+                active_users_by_ext[ext_s] = dict(su)
+            else:
+                for mk in ("sip_devices", "sip_username", "full_name", "forwarding_always", "mobile_transfer_enabled"):
+                    if su.get(mk):
+                        active_users_by_ext[ext_s][mk] = su.get(mk)
+
+        if not active_users_by_ext:
+            return None
+
+        now_utc = datetime.datetime.utcnow()
+        window_mins = int(cfg.get("window_minutes") or 60)
+        cutoff_utc = now_utc - datetime.timedelta(minutes=window_mins)
+        match_dirs = str(cfg.get("match_directions") or "both").lower()
+
+        recent_calls = []
+        async with AsyncSessionLocal() as session:
+            q_stmt = (
+                select(Call)
+                .where(
+                    Call.id != str(call_id),
+                    Call.start_time >= cutoff_utc,
+                    or_(
+                        Call.caller_number.like(f"%{match_tail}"),
+                        Call.callee_number.like(f"%{match_tail}"),
+                    ),
+                )
+                .order_by(Call.start_time.desc())
+                .limit(25)
+            )
+            c_res = await session.execute(q_stmt)
+            recent_calls = c_res.scalars().all()
+
+        if not recent_calls:
+            return None
+
+        from backend.services.ami_manager import registered_endpoints
+        from backend.services.autoprovision_service import normalize_user_sip_devices as _norm_sticky_devs
+
+        def _is_agent_reachable(ext_code: str, u_obj: dict) -> bool:
+            if not cfg.get("skip_if_offline", True):
+                return True
+            if ext_code in registered_endpoints:
+                return True
+            fwd_a = u_obj.get("forwarding_always")
+            if isinstance(fwd_a, dict) and fwd_a.get("active") and fwd_a.get("target"):
+                return True
+            if bool(u_obj.get("mobile_transfer_enabled")) and str(u_obj.get("gsm_number") or "").strip():
+                return True
+            for d_item in _norm_sticky_devs(
+                u_obj,
+                settings_db.get("autoprovision", []),
+                settings_db.get("user_deskphone_configs", {}),
+            ):
+                if d_item.get("is_active") is False:
+                    continue
+                if str(d_item.get("device_type") or "").lower() == "virtual_subscriber" and d_item.get("trunk"):
+                    return True
+                d_su = str(d_item.get("sip_username") or "").strip()
+                if d_su and d_su in registered_endpoints:
+                    return True
+            return False
+
+        for c in recent_calls:
+            c_caller = str(c.caller_number or "").strip()
+            c_callee = str(c.callee_number or "").strip()
+            c_caller_d = re.sub(r"\D", "", c_caller)
+            c_callee_d = re.sub(r"\D", "", c_callee)
+            c_hsrc = str(c.hangup_source or "").strip()
+            c_status = str(c.status or "").strip().lower()
+            was_answered = bool(c.answered_at is not None or int(c.talk_duration or 0) > 0 or c_status == "completed")
+
+            candidate_ext = ""
+            matched_dir = ""
+
+            # Case 1: Outbound call from agent -> customer (customer calling back within window)
+            if match_dirs in ("both", "outbound") and c_callee_d.endswith(match_tail) and c_caller in active_users_by_ext:
+                candidate_ext = c_caller
+                matched_dir = "outbound"
+
+            # Case 2: Inbound call from customer -> answered by agent
+            elif match_dirs in ("both", "inbound") and c_caller_d.endswith(match_tail) and was_answered:
+                if c_callee in active_users_by_ext:
+                    candidate_ext = c_callee
+                    matched_dir = "inbound"
+                elif c_hsrc:
+                    m_ext = re.search(r"(?:direct|ext|agent|queue_agent):(\d{2,6})", c_hsrc)
+                    if m_ext and m_ext.group(1) in active_users_by_ext:
+                        candidate_ext = m_ext.group(1)
+                        matched_dir = "inbound"
+
+            if not candidate_ext:
+                continue
+
+            u_obj = active_users_by_ext.get(candidate_ext) or {}
+            if not _is_agent_reachable(candidate_ext, u_obj):
+                continue
+
+            if cfg.get("skip_if_busy", False):
+                try:
+                    live_st = get_live_extension_call_state(candidate_ext)
+                    if live_st in ("busy", "ringing"):
+                        continue
+                except Exception:
+                    pass
+
+            mins_ago = max(0, int((now_utc - (c.start_time or now_utc)).total_seconds() // 60))
+            return {
+                "extension": candidate_ext,
+                "agent_name": str(u_obj.get("full_name") or f"Dahili {candidate_ext}").strip(),
+                "minutes_ago": mins_ago,
+                "matched_direction": matched_dir,
+                "window_minutes": window_mins,
+            }
+    except Exception as e_st:
+        print(f"[Sticky Agent Routing Error]: {e_st}")
+    return None
 
 @app.get("/api/settings/call_pickup_groups")
 @app.get("/settings/call_pickup_groups")
@@ -29008,6 +29296,165 @@ async def get_my_active_flip_status(user_info: dict = Depends(get_user_info)):
     }
 
 
+_subscriber_missed_notify_dedup: Dict[str, float] = {}
+
+
+async def send_subscriber_missed_call_notification(
+    call_id: str,
+    extension: str,
+    caller_number: str,
+    status_label: str = "no_answer",
+    tenant_id: str = "tenant-default",
+):
+    """
+    Sends a missed call notification to the called internal subscriber via their chosen
+    channel(s) (Email and/or WhatsApp) if `missed_call_notify.enabled` is True.
+    """
+    import time as _t_mod
+    try:
+        ext_s = str(extension or "").strip()
+        caller_s = str(caller_number or "").strip()
+        if not ext_s or not caller_s or ext_s == caller_s:
+            return
+
+        # Deduplicate multi-device / repeated hangup triggers
+        now_ts = _t_mod.time()
+        for k_old in [k for k, v in _subscriber_missed_notify_dedup.items() if now_ts - v > 300]:
+            _subscriber_missed_notify_dedup.pop(k_old, None)
+        cid_key = f"cid:{call_id}:{ext_s}"
+        caller_digits = re.sub(r"\D", "", caller_s)
+        pair_key = f"pair:{ext_s}:{caller_digits[-10:] if len(caller_digits) >= 10 else caller_s}"
+        if cid_key in _subscriber_missed_notify_dedup:
+            return
+        if pair_key in _subscriber_missed_notify_dedup and (now_ts - _subscriber_missed_notify_dedup[pair_key]) < 45:
+            return
+
+        # Resolve target subscriber from DB + settings_db
+        user_obj = None
+        try:
+            async with AsyncSessionLocal() as session:
+                res_u = await session.execute(select(SystemUser).where(SystemUser.extension == ext_s))
+                db_u = res_u.scalars().first()
+                if db_u:
+                    user_obj = {c.name: getattr(db_u, c.name) for c in db_u.__table__.columns}
+        except Exception:
+            pass
+        for du in settings_db.get("users", []):
+            if isinstance(du, dict) and str(du.get("extension") or "").strip() == ext_s:
+                if not user_obj:
+                    user_obj = dict(du)
+                else:
+                    for mk in ("missed_call_notify", "email", "gsm_number", "follow_me", "full_name"):
+                        if du.get(mk) is not None and du.get(mk) != "":
+                            user_obj[mk] = du.get(mk)
+                break
+
+        if not user_obj or user_obj.get("is_active") is False:
+            return
+
+        cfg = _normalize_missed_call_notify(user_obj.get("missed_call_notify"))
+        if not cfg.get("enabled"):
+            return
+
+        is_internal_caller = caller_s.isdigit() and len(caller_s) <= 6
+        if is_internal_caller and not cfg.get("include_internal", True):
+            return
+        if not is_internal_caller and not cfg.get("include_external", True):
+            return
+
+        channels = cfg.get("channels") or []
+        if not channels:
+            return
+
+        # Mark dedup keys before sending
+        _subscriber_missed_notify_dedup[cid_key] = now_ts
+        _subscriber_missed_notify_dedup[pair_key] = now_ts
+
+        # Resolve caller name (internal directory first, then phonebook contacts)
+        caller_name = ""
+        if is_internal_caller:
+            for du in settings_db.get("users", []):
+                if isinstance(du, dict) and str(du.get("extension") or "").strip() == caller_s:
+                    caller_name = str(du.get("full_name") or "").strip()
+                    break
+        if not caller_name:
+            try:
+                caller_name = resolve_contact_name_by_phone(settings_db.get("contacts", []) or [], caller_s) or ""
+            except Exception:
+                caller_name = ""
+
+        caller_display = f"{caller_name} ({caller_s})" if caller_name else caller_s
+        sub_name = str(user_obj.get("full_name") or f"Dahili {ext_s}").strip()
+        tr_now = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+        time_str = tr_now.strftime("%d.%m.%Y %H:%M")
+        reason_tr = {
+            "busy": "Hat Meşgul",
+            "cancelled": "Arayan Kapattı",
+            "no_answer": "Cevapsız Arama",
+            "failed": "Ulaşılamadı",
+        }.get(str(status_label or "").lower(), "Cevapsız Arama")
+        call_type_tr = "Dahili Arama" if is_internal_caller else "Dış Hat Araması"
+
+        sent_channels = []
+
+        # 1. Email Notification
+        if "email" in channels:
+            target_email = str(cfg.get("email") or user_obj.get("email") or "").strip()
+            if target_email and "@" in target_email and not target_email.lower().endswith("@localhost"):
+                try:
+                    from backend.services.email_service import send_email_message
+                    subj = f"Cevapsız Arama Bildirimi: {caller_display}"
+                    body = (
+                        f"Merhaba {sub_name},\n\n"
+                        f"Dahili hattınıza ({ext_s}) ulaşamayan bir çağrı kaydedildi:\n\n"
+                        f"• Arayan: {caller_display}\n"
+                        f"• Arama Türü: {call_type_tr}\n"
+                        f"• Durum: {reason_tr}\n"
+                        f"• Tarih / Saat: {time_str}\n\n"
+                        f"Müsait olduğunuzda geri dönüş yapabilirsiniz.\n"
+                        f"— Nornia Kurumsal Santral"
+                    )
+                    em_res = await send_email_message(to_email=target_email, subject=subj, body_text=body)
+                    if isinstance(em_res, dict) and em_res.get("status") == "success":
+                        sent_channels.append(f"E-Posta ({target_email})")
+                except Exception as e_em:
+                    print(f"[Subscriber Missed Call Email Error] ext={ext_s}: {e_em}")
+
+        # 2. WhatsApp Notification
+        if "whatsapp" in channels:
+            fm_obj = user_obj.get("follow_me") if isinstance(user_obj.get("follow_me"), dict) else {}
+            target_wa = str(cfg.get("whatsapp_number") or user_obj.get("gsm_number") or fm_obj.get("mobile_number") or "").strip()
+            wa_digits = re.sub(r"\D", "", target_wa)
+            if len(wa_digits) >= 10:
+                if len(wa_digits) == 10 and wa_digits.startswith("5"):
+                    wa_digits = "90" + wa_digits
+                elif len(wa_digits) == 11 and wa_digits.startswith("05"):
+                    wa_digits = "90" + wa_digits[1:]
+                try:
+                    from backend.services.whatsapp_service import send_whatsapp_message
+                    wa_msg = (
+                        f"📞 *Cevapsız Arama Bildirimi (Dahili {ext_s})*\n\n"
+                        f"*Arayan:* {caller_display}\n"
+                        f"*Tür:* {call_type_tr}\n"
+                        f"*Durum:* {reason_tr}\n"
+                        f"*Saat:* {time_str}"
+                    )
+                    wa_res = await send_whatsapp_message(to_phone=wa_digits, text=wa_msg)
+                    if isinstance(wa_res, dict) and wa_res.get("status") == "success":
+                        sent_channels.append(f"WhatsApp (+{wa_digits})")
+                except Exception as e_wa:
+                    print(f"[Subscriber Missed Call WhatsApp Error] ext={ext_s}: {e_wa}")
+
+        if sent_channels:
+            add_system_log(
+                "MISSED_CALL_NOTIFY",
+                "INFO",
+                f"Cevapsız arama bildirimi gönderildi: Dahili {ext_s} <- {caller_display} ({', '.join(sent_channels)})",
+            )
+    except Exception as e_mc_all:
+        print(f"[Subscriber Missed Call Notify Error]: {e_mc_all}")
+
+
 @app.get("/api/calls/end")
 async def end_call_endpoint(
     call_id: str,
@@ -29285,6 +29732,28 @@ async def end_call_endpoint(
                     import asyncio
                     from backend.services.whatsapp_service import send_whatsapp_missed_call_autoresponder
                     asyncio.create_task(send_whatsapp_missed_call_autoresponder(caller_num))
+                # Trigger per-subscriber Missed Call Notification (Email / WhatsApp) if enabled by subscriber
+                try:
+                    target_sub_ext = ""
+                    raw_callee_mc = str(db_call.callee_number or "").strip()
+                    if raw_callee_mc.isdigit() and len(raw_callee_mc) <= 6:
+                        target_sub_ext = raw_callee_mc
+                    elif hangup_src_val.startswith("direct:"):
+                        cand_e = hangup_src_val.split(":", 1)[1].strip()
+                        if cand_e.isdigit() and len(cand_e) <= 6:
+                            target_sub_ext = cand_e
+                    if target_sub_ext and int(db_call.talk_duration or 0) == 0 and db_call.answered_at is None:
+                        asyncio.create_task(
+                            send_subscriber_missed_call_notification(
+                                call_id=call_id,
+                                extension=target_sub_ext,
+                                caller_number=caller_num,
+                                status_label=resolved_status,
+                                tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
+                            )
+                        )
+                except Exception as e_sub_mc:
+                    print(f"[Subscriber Missed Call Notify Trigger Warning]: {e_sub_mc}")
         # Hotel / PMS Outbound Call Accounting
         try:
             if (
@@ -41921,7 +42390,10 @@ def _sync_user_2fa_to_db(user_dict: dict, explicit_methods_map: Optional[Dict[st
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                    "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ui_language VARCHAR DEFAULT 'tr';",
                 ):
                     try:
@@ -44149,6 +44621,7 @@ async def startup_event():
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS max_channels INTEGER DEFAULT 30;",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS codecs JSON DEFAULT '[\"alaw\", \"ulaw\", \"g722\", \"g729\"]';",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS call_limit_enabled BOOLEAN DEFAULT FALSE;",
@@ -45018,8 +45491,11 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                 u["hotdesk_config"] = disk_u.get("hotdesk_config")
             if u.get("call_waiting") is None and disk_u.get("call_waiting") is not None:
                 u["call_waiting"] = bool(disk_u.get("call_waiting"))
+            if not u.get("missed_call_notify") and disk_u.get("missed_call_notify"):
+                u["missed_call_notify"] = disk_u.get("missed_call_notify")
         if u.get("call_waiting") is None:
             u["call_waiting"] = True
+        u["missed_call_notify"] = _normalize_missed_call_notify(u.get("missed_call_notify"))
         curr_tf_meta = (u.get("call_panel_prefs") or {}).get("twoFactorMeta") if isinstance(u.get("call_panel_prefs"), dict) else None
         if isinstance(curr_tf_meta, dict):
             meta_ts = _norm_2fa_ts(curr_tf_meta.get("updatedTs"))
@@ -45812,6 +46288,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS boss_secretary JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ALTER COLUMN avatar TYPE TEXT;",
             ):
                 try:
@@ -45897,6 +46374,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
         for idx, item in enumerate(items_list):
             raw_boss_sec_in = item.boss_secretary if hasattr(item, "boss_secretary") else (item.get("boss_secretary") if isinstance(item, dict) else None)
             raw_hotdesk_in = item.hotdesk_config if hasattr(item, "hotdesk_config") else (item.get("hotdesk_config") if isinstance(item, dict) else None)
+            raw_missed_notify_in = item.missed_call_notify if hasattr(item, "missed_call_notify") else (item.get("missed_call_notify") if isinstance(item, dict) else None)
             raw_profiles_in = item.profiles if hasattr(item, "profiles") else (item.get("profiles") if isinstance(item, dict) else None)
             data = item.model_dump()
             for loc_dep_k in ("location_id", "department_id"):
@@ -45939,6 +46417,11 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
             if raw_hotdesk_in is None:
                 prev_hd = (getattr(target_user, "hotdesk_config", None) if target_user else None) or prev_disk.get("hotdesk_config")
                 data["hotdesk_config"] = _norm_hd_save(prev_hd)
+            if raw_missed_notify_in is None:
+                prev_mcn = (getattr(target_user, "missed_call_notify", None) if target_user else None) or prev_disk.get("missed_call_notify")
+                data["missed_call_notify"] = _normalize_missed_call_notify(prev_mcn)
+            else:
+                data["missed_call_notify"] = _normalize_missed_call_notify(raw_missed_notify_in)
             methods_map_save = _extract_2fa_methods_map(target_user, prev_disk) if (target_user or prev_disk) else _extract_2fa_methods_map(data)
             prev_act_save, prev_mode_save = _extract_2fa_active_config(target_user, prev_disk) if (target_user or prev_disk) else _extract_2fa_active_config(data)
             raw_act_in_save = item.two_factor_active_methods if hasattr(item, "two_factor_active_methods") else (item.get("two_factor_active_methods") if isinstance(item, dict) else None)

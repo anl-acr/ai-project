@@ -455,6 +455,14 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   // Feature Fields
   const [recordingActive, setRecordingActive] = useState(true);
   const [callWaiting, setCallWaiting] = useState(true);
+  const [missedCallNotify, setMissedCallNotify] = useState({
+    enabled: false,
+    channels: ["email"],
+    email: "",
+    whatsapp_number: "",
+    include_internal: true,
+    include_external: true
+  });
   const [transport, setTransport] = useState("UDP");
   const [bossSecretary, setBossSecretary] = useState({
     enabled: false,
@@ -2336,6 +2344,14 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setVoicemailPin(""); setVoicemailToEmail(false);
 
     setRecordingActive(true); setCallWaiting(true); setTransport("UDP");
+    setMissedCallNotify({
+      enabled: false,
+      channels: ["email"],
+      email: "",
+      whatsapp_number: "",
+      include_internal: true,
+      include_external: true
+    });
     setTwoFactorEnabled(false);
     setTwoFactorMethod("google_auth");
     setTwoFactorActiveMethods(["google_auth"]);
@@ -2566,6 +2582,16 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
     setRecordingActive(u.recording_active || false);
     setCallWaiting(u.call_waiting !== false);
+    const rawMcn = u.missed_call_notify && typeof u.missed_call_notify === "object" ? u.missed_call_notify : {};
+    const mcnCh = Array.isArray(rawMcn.channels) && rawMcn.channels.length > 0 ? rawMcn.channels : ["email"];
+    setMissedCallNotify({
+      enabled: Boolean(rawMcn.enabled),
+      channels: mcnCh,
+      email: String(rawMcn.email || ""),
+      whatsapp_number: String(rawMcn.whatsapp_number || ""),
+      include_internal: rawMcn.include_internal !== false,
+      include_external: rawMcn.include_external !== false
+    });
     setTransport(u.transport || "UDP");
     const tfMeta = u?.call_panel_prefs?.twoFactorMeta && typeof u.call_panel_prefs.twoFactorMeta === "object"
       ? u.call_panel_prefs.twoFactorMeta
@@ -3004,6 +3030,14 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       voicemail_to_email: voicemailToEmail,
       recording_active: recordingActive,
       call_waiting: callWaiting,
+      missed_call_notify: {
+        enabled: Boolean(missedCallNotify.enabled),
+        channels: Array.isArray(missedCallNotify.channels) && missedCallNotify.channels.length > 0 ? missedCallNotify.channels : ["email"],
+        email: String(missedCallNotify.email || "").trim(),
+        whatsapp_number: String(missedCallNotify.whatsapp_number || "").trim(),
+        include_internal: missedCallNotify.include_internal !== false,
+        include_external: missedCallNotify.include_external !== false
+      },
       transport: primarySipDev?.transport || transport || "UDP",
       two_factor_enabled: twoFactorEnabled,
       two_factor_method: primarySave2faMethod,
@@ -5597,6 +5631,128 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             {callWaiting ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
                                         </button>
                                     </div>
+                                </div>
+
+                                {/* CEVAPSIZ ÇAĞRI BİLDİRİMİ (E-POSTA / WHATSAPP) */}
+                                <div className={`p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border transition-all ${missedCallNotify.enabled ? border : "border-slate-100 dark:border-slate-800"}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-start gap-3">
+                                            <div className={`p-2 rounded-lg shrink-0 mt-0.5 ${missedCallNotify.enabled ? (lightBg + " " + text) : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                                                <BellRing size={18} />
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <h5 className="text-sm font-bold text-slate-800 dark:text-white">Cevapsız Çağrı Bildirimi</h5>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${missedCallNotify.enabled ? `${lightBg} ${text} border ${border}` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                                        {missedCallNotify.enabled ? "Aktif" : "Pasif"}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                                    Kullanıcıya ulaşamayan (cevapsız / meşgul) çağrılar için seçilen kanallardan (E-Posta ve/veya WhatsApp) anlık bildirim gönderilir. Kullanıcı bu ayarı kendi profilinden de değiştirebilir.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setMissedCallNotify((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                                            className="text-slate-400 hover:text-slate-700 transition-colors shrink-0 ml-3"
+                                        >
+                                            {missedCallNotify.enabled ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
+                                        </button>
+                                    </div>
+
+                                    {missedCallNotify.enabled && (
+                                        <div className="mt-4 pt-4 border-t border-slate-200/70 dark:border-slate-800 space-y-3 animate-in fade-in duration-200">
+                                            <div>
+                                                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+                                                    Bildirim Kanalları
+                                                </label>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {[
+                                                        { id: "email", label: "E-Posta Bildirimi", Icon: Mail },
+                                                        { id: "whatsapp", label: "WhatsApp Bildirimi", Icon: Smartphone }
+                                                    ].map(({ id, label, Icon }) => {
+                                                        const activeCh = (missedCallNotify.channels || []).includes(id);
+                                                        return (
+                                                            <button
+                                                                key={id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setMissedCallNotify((prev) => {
+                                                                        const cur = Array.isArray(prev.channels) ? prev.channels : [];
+                                                                        const next = cur.includes(id)
+                                                                            ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur)
+                                                                            : [...cur, id];
+                                                                        return { ...prev, channels: next };
+                                                                    });
+                                                                }}
+                                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                                                                    activeCh
+                                                                        ? `${bg} text-white border-transparent shadow-sm`
+                                                                        : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                                                }`}
+                                                            >
+                                                                <Icon size={13} />
+                                                                <span>{label}</span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {(missedCallNotify.channels || []).includes("email") && (
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                                                            Bildirim E-Posta Adresi (Boşsa Kullanıcı E-Postası)
+                                                        </label>
+                                                        <input
+                                                            type="email"
+                                                            value={missedCallNotify.email || ""}
+                                                            onChange={(e) => setMissedCallNotify((prev) => ({ ...prev, email: e.target.value }))}
+                                                            placeholder={email || "ornek@sirket.com"}
+                                                            className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 focus:outline-none"
+                                                        />
+                                                    </div>
+                                                )}
+                                                {(missedCallNotify.channels || []).includes("whatsapp") && (
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                                                            Bildirim WhatsApp Numarası (Boşsa GSM Numarası)
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            value={missedCallNotify.whatsapp_number || ""}
+                                                            onChange={(e) => setMissedCallNotify((prev) => ({ ...prev, whatsapp_number: e.target.value }))}
+                                                            placeholder={followMeMobile || "05XX XXX XX XX"}
+                                                            className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 focus:outline-none"
+                                                        />
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300 pt-1">
+                                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={missedCallNotify.include_external !== false}
+                                                        onChange={(e) => setMissedCallNotify((prev) => ({ ...prev, include_external: e.target.checked }))}
+                                                        className="rounded border-slate-300"
+                                                    />
+                                                    <span>Dış hat aramalarında bildir</span>
+                                                </label>
+                                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={missedCallNotify.include_internal !== false}
+                                                        onChange={(e) => setMissedCallNotify((prev) => ({ ...prev, include_internal: e.target.checked }))}
+                                                        className="rounded border-slate-300"
+                                                    />
+                                                    <span>Dahili aramalarda bildir</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* SESLİ POSTA (VOICEMAIL) */}

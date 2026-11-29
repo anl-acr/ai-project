@@ -2743,12 +2743,16 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         
 
         # Enforce Blacklist / Blocked Status before routing to Extension or AI Agent
+        caller_num = ""
+        call_tenant_id = "tenant-default"
         try:
             import re
             from sqlalchemy import select
             async with AsyncSessionLocal() as session:
                 db_call = await session.get(Call, call_id)
                 caller_num = str(db_call.caller_number or "").strip() if db_call else ""
+                if db_call and getattr(db_call, "tenant_id", None):
+                    call_tenant_id = str(db_call.tenant_id)
                 is_blocked_call = bool(db_call and db_call.status in ("blocked", "rejected_limit"))
 
                 if not is_blocked_call and caller_num and caller_num != "Bilinmeyen Temsilci":
@@ -2802,6 +2806,36 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                 call_eval = evaluate_explicit_route_override(override_cfg.get("type"), override_cfg.get("target"))
             else:
                 call_eval = evaluate_call_flow_action(did)
+                # Sticky Agent Routing (Son Görüştüğü Temsilciye Otomatik Bağlama)
+                try:
+                    from backend.main import resolve_sticky_agent_for_caller, add_system_log
+                    sticky_match = await resolve_sticky_agent_for_caller(
+                        call_id=call_id,
+                        caller_num=caller_num,
+                        did=did,
+                        tenant_id=call_tenant_id,
+                        normal_eval=call_eval,
+                    )
+                    if sticky_match and sticky_match.get("extension"):
+                        st_ext = str(sticky_match["extension"]).strip()
+                        st_name = str(sticky_match.get("agent_name") or f"Dahili {st_ext}")
+                        st_mins = sticky_match.get("minutes_ago", 0)
+                        st_win = sticky_match.get("window_minutes", 60)
+                        print(f"[Sticky Agent Routing] Call {call_id}: {caller_num} -> {st_ext} ({st_name}) [Son görüşme: {st_mins} dk önce / Pencere: {st_win} dk]")
+                        add_system_log(
+                            "STICKY_ROUTING",
+                            "INFO",
+                            f"Son Görüştüğü Temsilciye Bağlandı: {caller_num} -> {st_name} ({st_ext}) [{st_mins} dk önce]",
+                        )
+                        call_eval = {
+                            "action": "transfer",
+                            "target": st_ext,
+                            "is_queue": False,
+                            "is_external": False,
+                            "sticky_matched": True,
+                        }
+                except Exception as sticky_err:
+                    print(f"[Sticky Agent Routing Eval Warning] Call {call_id}: {sticky_err}")
         except Exception as eval_err:
             print(f"[AudioSocket CallFlow Eval Error] Call {call_id} (DID={did}): {eval_err}")
             traceback.print_exc()
