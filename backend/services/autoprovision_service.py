@@ -2296,6 +2296,7 @@ def generate_cisco_dialplan_xml() -> str:
         '  <TEMPLATE MATCH="112" Timeout="0"/>\n'
         '  <TEMPLATE MATCH="155" Timeout="0"/>\n'
         '  <TEMPLATE MATCH="110" Timeout="0"/>\n'
+        '  <TEMPLATE MATCH="*75*" Timeout="3"/>\n'
         '  <TEMPLATE MATCH="*.." Timeout="1"/>\n'
         '  <TEMPLATE MATCH="**...." Timeout="1"/>\n'
         '  <TEMPLATE MATCH="0.........." Timeout="0"/>\n'

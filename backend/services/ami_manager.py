@@ -93,14 +93,39 @@ def _record_first_hangup(uniqueid: str, linkedid: str, channel: str, caller: str
         first_hangup_by_id[uid_s] = info
 
 
-def _resolve_sip_peer_to_ext(peer_name: str) -> str:
+def _resolve_sip_peer_to_ext(peer_name: str, channel_tech: str = "") -> str:
     """
-    Maps a PJSIP endpoint / AOR name (either numeric extension '1001' or user's SIP hardware username 'Ab8kP2x9')
-    to the subscriber's canonical extension ('1001'). Returns '' if peer is a trunk or unknown.
+    Maps a PJSIP / chan_sip / chan_sccp endpoint / AOR name (either numeric extension '1001' or user's SIP hardware username 'Ab8kP2x9')
+    to the subscriber's canonical extension ('1001'), honoring active Hot-Desk sessions FIRST.
+    Returns '' if peer is a trunk or unknown.
     """
     p = str(peer_name or "").strip()
     if not p:
         return ""
+    tech_up = str(channel_tech or "").strip().upper()
+    # 0. Active Hot-Desk session override FIRST (even when peer is numeric like SCCP/1000 or SIP/1000!)
+    try:
+        from backend.main import settings_db
+        hd_sessions = settings_db.get("hotdesk_sessions") or {}
+        if isinstance(hd_sessions, dict) and hd_sessions:
+            p_low = p.lower()
+            cand_keys = []
+            if tech_up in ("SCCP", "SIP"):
+                cand_keys.append(f"{tech_up.lower()}/{p_low}")
+            cand_keys.append(p_low)
+            for ck in cand_keys:
+                for hd_dev, hd_info in hd_sessions.items():
+                    if str(hd_dev or "").strip().lower() == ck and isinstance(hd_info, dict):
+                        if "/" not in ck and tech_up in ("SCCP", "SIP"):
+                            sess_drv = str(hd_info.get("device_driver") or "").strip().lower()
+                            exp_drv = "sccp" if tech_up == "SCCP" else "chan_sip"
+                            if sess_drv and sess_drv != exp_drv:
+                                continue
+                        hd_ext = str(hd_info.get("extension") or "").strip()
+                        if hd_ext:
+                            return hd_ext
+    except Exception:
+        pass
     if p.isdigit() and len(p) <= 6:
         return p
     if p.lower().endswith("_web") and p[:-4].isdigit() and len(p[:-4]) <= 6:
@@ -111,14 +136,6 @@ def _resolve_sip_peer_to_ext(peer_name: str) -> str:
         from backend.main import settings_db
         from backend.services.autoprovision_service import resolve_user_sip_username, resolve_user_webphone_sip_username
         p_low = p.lower()
-        # 0. Active Hot-Desk session override: if a physical phone is temporarily bound to an extension, map directly to that extension!
-        hd_sessions = settings_db.get("hotdesk_sessions") or {}
-        if isinstance(hd_sessions, dict):
-            for hd_dev, hd_info in hd_sessions.items():
-                if str(hd_dev or "").strip().lower() == p_low and isinstance(hd_info, dict):
-                    hd_ext = str(hd_info.get("extension") or "").strip()
-                    if hd_ext:
-                        return hd_ext
         if resolve_user_webphone_sip_username("1000", "").lower() == p_low or resolve_user_sip_username("1000", "").lower() == p_low:
             return "1000"
         for u in settings_db.get("users", []) or []:
@@ -267,14 +284,15 @@ def _extract_chan_sip_peer_live_info(ast_bin: str, peer_name: str, fallback_ip: 
 def _extract_ext_from_channel(chan_name: str) -> str:
     import re
     ch = str(chan_name or "").strip()
-    m = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
+    m = re.match(r"^(PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
     if not m:
         return ""
-    return _resolve_sip_peer_to_ext(m.group(1).strip())
+    return _resolve_sip_peer_to_ext(m.group(2).strip(), channel_tech=m.group(1).strip())
 
 
 def _get_ext_channel_prefixes(ext_s: str) -> list:
-    prefixes = [f"pjsip/{ext_s.lower()}-", f"sip/{ext_s.lower()}-"]
+    ext_low = ext_s.lower()
+    prefixes = [f"pjsip/{ext_low}-"]
     try:
         from backend.main import settings_db
         from backend.services.autoprovision_service import resolve_user_sip_username, resolve_user_webphone_sip_username
@@ -287,11 +305,19 @@ def _get_ext_channel_prefixes(ext_s: str) -> list:
                     continue
                 hd_ext = str(hd_info.get("extension") or "").strip()
                 if hd_ext == ext_s:
-                    for pfx_cand in (f"pjsip/{hd_dev_low}-", f"sip/{hd_dev_low}-"):
+                    if hd_dev_low.startswith(("sccp/", "sip/", "pjsip/")):
+                        pfx_cands = (f"{hd_dev_low}-",)
+                    else:
+                        pfx_cands = (f"pjsip/{hd_dev_low}-", f"sip/{hd_dev_low}-")
+                    for pfx_cand in pfx_cands:
                         if pfx_cand not in prefixes:
                             prefixes.append(pfx_cand)
                 elif hd_ext:
                     hijacked_elsewhere.add(hd_dev_low)
+        if f"sip/{ext_low}" not in hijacked_elsewhere and f"sip/{ext_low}-" not in prefixes:
+            prefixes.append(f"sip/{ext_low}-")
+        if f"sccp/{ext_low}" not in hijacked_elsewhere and f"sccp/{ext_low}-" not in prefixes:
+            prefixes.append(f"sccp/{ext_low}-")
         def_web_sip = resolve_user_webphone_sip_username(ext_s, "")
         if def_web_sip and f"pjsip/{def_web_sip.lower()}-" not in prefixes:
             prefixes.append(f"pjsip/{def_web_sip.lower()}-")
@@ -308,14 +334,17 @@ def _get_ext_channel_prefixes(ext_s: str) -> list:
                 for sdev in (u.get("sip_devices") or []):
                     if isinstance(sdev, dict):
                         d_su = str(sdev.get("sip_username") or "").strip().lower()
-                        if d_su and d_su in hijacked_elsewhere:
+                        if d_su and (d_su in hijacked_elsewhere or f"sip/{d_su}" in hijacked_elsewhere or f"sccp/{d_su}" in hijacked_elsewhere):
                             continue
                         if d_su and f"pjsip/{d_su}-" not in prefixes:
                             prefixes.append(f"pjsip/{d_su}-")
                             prefixes.append(f"sip/{d_su}-")
                 break
     except Exception:
-        pass
+        if f"sip/{ext_low}-" not in prefixes:
+            prefixes.append(f"sip/{ext_low}-")
+        if f"sccp/{ext_low}-" not in prefixes:
+            prefixes.append(f"sccp/{ext_low}-")
     return prefixes
 
 

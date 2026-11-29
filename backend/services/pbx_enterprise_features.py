@@ -218,29 +218,78 @@ def build_ordered_outbound_trunks(
 
 
 def extract_peer_from_channel(channel_name: str) -> str:
+    """
+    Extracts canonical Hot-Desk / physical device key from an Asterisk channel name:
+      - PJSIP/<peer>-00001 -> "<peer>" (backward-compatible PJSIP endpoint key)
+      - IAX2/<peer>-00001  -> "<peer>"
+      - SCCP/<line>-00001  -> "SCCP/<line>" (collision-free Cisco Skinny / chan_sccp key)
+      - SIP/<peer>-00001   -> "SIP/<peer>"  (collision-free Cisco / chan_sip key)
+    """
     ch = str(channel_name or "").strip()
     if not ch:
         return ""
-    m = re.match(r"^(?:PJSIP|SIP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
+    m = re.match(r"^(PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
+    if not m:
+        return ""
+    tech = m.group(1).strip().upper()
+    peer = m.group(2).strip()
+    if not peer:
+        return ""
+    if tech in ("SCCP", "SIP"):
+        return f"{tech}/{peer}"
+    return peer
+
+
+def extract_raw_peer_from_channel(channel_name: str) -> str:
+    """Returns bare endpoint/line token without technology prefix (e.g. '1000' from 'SCCP/1000-0001')."""
+    ch = str(channel_name or "").strip()
+    if not ch:
+        return ""
+    m = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", ch, re.IGNORECASE)
     return m.group(1).strip() if m else ""
 
 
+def get_hotdesk_device_driver(device_key: str) -> str:
+    k = str(device_key or "").strip().upper()
+    if k.startswith("SCCP/"):
+        return "sccp"
+    if k.startswith("SIP/"):
+        return "chan_sip"
+    return "pjsip"
+
+
 def resolve_hotdesk_session_for_channel(channel_name: str, settings_db: dict) -> Optional[Dict[str, Any]]:
-    peer = extract_peer_from_channel(channel_name)
-    if not peer:
+    peer_key = extract_peer_from_channel(channel_name)
+    if not peer_key:
         return None
     sessions = settings_db.get("hotdesk_sessions")
     if not isinstance(sessions, dict):
         return None
-    peer_low = peer.lower()
+    peer_low = peer_key.lower()
+    # 1. Exact canonical match first (e.g. "sccp/1000", "sip/1000", or "ab8kp2x9")
     for dev_key, sess in sessions.items():
         if str(dev_key or "").strip().lower() == peer_low and isinstance(sess, dict):
             if sess.get("extension"):
                 return sess
+    # 2. Backward-compatibility fallback for legacy unprefixed chan_sip keys only if driver matches
+    if "/" in peer_key:
+        tech_prefix, bare_peer = peer_key.split("/", 1)
+        bare_low = bare_peer.strip().lower()
+        expected_drv = "sccp" if tech_prefix.upper() == "SCCP" else "chan_sip"
+        for dev_key, sess in sessions.items():
+            if str(dev_key or "").strip().lower() == bare_low and isinstance(sess, dict):
+                sess_drv = str(sess.get("device_driver") or "").strip().lower()
+                if sess.get("extension") and sess_drv == expected_drv:
+                    return sess
     return None
 
 
-def cleanup_expired_midnight_hotdesk_sessions(settings_db: dict, save_fn=None, log_fn=None) -> List[Dict[str, Any]]:
+def cleanup_expired_midnight_hotdesk_sessions(
+    settings_db: dict,
+    save_fn=None,
+    log_fn=None,
+    on_logout_fn=None,
+) -> List[Dict[str, Any]]:
     """
     Removes any Hot-Desk sessions whose auto_logout_midnight is True and whose Turkish local start date
     is earlier than today's Turkish calendar date (00:00:00 Europe/Istanbul).
@@ -262,7 +311,9 @@ def cleanup_expired_midnight_hotdesk_sessions(settings_db: dict, save_fn=None, l
             sess["started_date_tr"] = today_tr
             continue
         if started_date < today_tr:
-            expired_items.append(dict(sess))
+            exp_copy = dict(sess)
+            exp_copy.setdefault("device_sip_username", str(dev_key).strip())
+            expired_items.append(exp_copy)
             sessions.pop(dev_key, None)
 
     if expired_items:
@@ -271,8 +322,13 @@ def cleanup_expired_midnight_hotdesk_sessions(settings_db: dict, save_fn=None, l
                 save_fn(settings_db)
             except Exception:
                 pass
-        if callable(log_fn):
-            for exp in expired_items:
+        for exp in expired_items:
+            if callable(on_logout_fn):
+                try:
+                    on_logout_fn(str(exp.get("device_sip_username") or ""), exp)
+                except Exception:
+                    pass
+            if callable(log_fn):
                 try:
                     log_fn(
                         "HOTDESK",

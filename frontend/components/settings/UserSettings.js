@@ -6001,11 +6001,21 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                                 className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800"
                                                             >
                                                                 <div>
-                                                                    <div className="text-xs font-extrabold text-slate-800 dark:text-white font-mono">
-                                                                        SIP Cihaz: {sess.device_sip_username}
+                                                                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-white font-mono">
+                                                                        <span>Cihaz: {sess.device_sip_username}</span>
+                                                                        {(sess.device_driver === "sccp" || String(sess.device_sip_username || "").startsWith("SCCP/")) && (
+                                                                            <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 text-[9px] font-sans font-bold">
+                                                                                Cisco SCCP
+                                                                            </span>
+                                                                        )}
+                                                                        {(sess.device_driver === "chan_sip" || String(sess.device_sip_username || "").startsWith("SIP/")) && (
+                                                                            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[9px] font-sans font-bold">
+                                                                                Cisco SIP
+                                                                            </span>
+                                                                        )}
                                                                     </div>
                                                                     <div className="text-[10px] text-slate-500 mt-0.5">
-                                                                        Giriş Zamanı: {sess.logged_in_at || "-"}
+                                                                        Giriş Zamanı: {sess.logged_in_at || sess.started_at || "-"}
                                                                     </div>
                                                                 </div>
                                                                 <button
@@ -6015,7 +6025,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                                         setHotdeskLogoutBusy(true);
                                                                         try {
                                                                             const res = await safeFetch(
-                                                                                `/api/hotdesk/sessions/${encodeURIComponent(sess.device_sip_username)}`,
+                                                                                `/api/hotdesk/sessions?device_key=${encodeURIComponent(sess.device_sip_username)}`,
                                                                                 { method: "DELETE" }
                                                                             );
                                                                             if (res.ok) {

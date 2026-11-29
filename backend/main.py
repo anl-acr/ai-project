@@ -21894,7 +21894,14 @@ async def check_outbound_call(
             if isinstance(hd_s_v, dict) and str(hd_s_v.get("extension") or "").strip() == caller_str:
                 allowed_dev_eps.add(str(hd_dev_k).strip().lower())
         chan_s = str(channel or "").strip().lower()
-        is_desk_endpoint_chan = any(chan_s.startswith(f"pjsip/{ep_l}-") for ep_l in allowed_dev_eps if ep_l)
+        is_desk_endpoint_chan = any(
+            (chan_s.startswith(f"{ep_l}-") if "/" in ep_l else (
+                chan_s.startswith(f"pjsip/{ep_l}-")
+                or chan_s.startswith(f"sip/{ep_l}-")
+                or chan_s.startswith(f"sccp/{ep_l}-")
+            ))
+            for ep_l in allowed_dev_eps if ep_l
+        )
         has_ip_phone = is_desk_endpoint_chan or bool(allowed_dev_eps)
         if not has_ip_phone:
             ap_list = settings_db.get("autoprovision", [])
@@ -22365,7 +22372,7 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
             continue
 
         d_su = str(sdev.get("sip_username") or "").strip()
-        if not d_su or d_su == ext_str or d_su.lower() in hijacked_by_other:
+        if not d_su or d_su == ext_str:
             continue
         allowed_by_prof = (
             ("desk_phone" in prof_devices and d_type in ("desk_phone", "dect"))
@@ -22381,6 +22388,8 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
                 ep_entry = f"SIP/{csip_r_id}"
             else:
                 ep_entry = d_su
+            if d_su.lower() in hijacked_by_other or ep_entry.lower() in hijacked_by_other:
+                continue
             if ep_entry not in active_sip_eps:
                 active_sip_eps.append(ep_entry)
 
@@ -22636,14 +22645,30 @@ async def resolve_subscriber_forwarding(
                         break
                 else:
                     f_su = str(f_dev.get("sip_username") or "").strip()
-                    if f_su and f_su in registered_endpoints:
+                    f_drv = str(f_dev.get("sip_driver") or "pjsip").strip().lower()
+                    f_cands = [f_su] if f_su else []
+                    if f_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                        f_cands.append(f"SCCP/{ext_str}")
+                    elif f_drv in ("chan_sip", "sip", "cisco_sip"):
+                        f_cands.append(f"SIP/{ext_str}")
+                        if f_su:
+                            f_cands.append(f"SIP/{f_su}")
+                    hd_fwd_chk = settings_db.get("hotdesk_sessions") if isinstance(settings_db.get("hotdesk_sessions"), dict) else {}
+                    f_hijacked = any(
+                        isinstance(hd_v, dict)
+                        and str(hd_v.get("extension") or "").strip() != ext_str
+                        and str(hd_k or "").strip().lower() in {c.lower() for c in f_cands if c}
+                        for hd_k, hd_v in hd_fwd_chk.items()
+                    )
+                    if not f_hijacked and any(c and c in registered_endpoints for c in f_cands):
                         is_registered = True
                         break
         if not is_registered:
             hd_fwd_map = settings_db.get("hotdesk_sessions") if isinstance(settings_db.get("hotdesk_sessions"), dict) else {}
             for hd_f_dev, hd_f_s in hd_fwd_map.items():
                 if isinstance(hd_f_s, dict) and str(hd_f_s.get("extension") or "").strip() == ext_str:
-                    if str(hd_f_dev).strip() in registered_endpoints:
+                    hd_f_str = str(hd_f_dev).strip()
+                    if hd_f_str and hd_f_str in registered_endpoints:
                         is_registered = True
                         break
 
@@ -23320,6 +23345,135 @@ async def _load_merged_user_by_ext(ext_str: str, db: Optional[AsyncSession] = No
     return u_dict
 
 
+def _to_cisco_lcd_ascii(raw_text: str, max_len: int = 44) -> str:
+    """Converts Turkish characters to clean ASCII for Cisco 69xx/79xx grayscale SCCP LCD status bars."""
+    tr_map = str.maketrans({
+        "ç": "c", "Ç": "C",
+        "ğ": "g", "Ğ": "G",
+        "ı": "i", "İ": "I",
+        "ö": "o", "Ö": "O",
+        "ş": "s", "Ş": "S",
+        "ü": "u", "Ü": "U",
+    })
+    cleaned = str(raw_text or "").translate(tr_map)
+    cleaned = re.sub(r'["\'`\\;\r\n\t]+', " ", cleaned)
+    cleaned = re.sub(r"[^ -~]", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:max_len]
+
+
+def _resolve_sccp_sep_ids_for_hotdesk_key(device_key: str) -> List[str]:
+    """Resolves Cisco SEP<MAC> device IDs bound to an SCCP line key like 'SCCP/1000'."""
+    k_str = str(device_key or "").strip()
+    if not k_str.upper().startswith("SCCP/"):
+        return []
+    line_id = k_str.split("/", 1)[1].strip()
+    if not line_id:
+        return []
+    if line_id.upper().startswith("SEP") and len(line_id) == 15:
+        return [line_id.upper()]
+
+    sep_ids: List[str] = []
+    # 1. Lookup from settings_db users -> sip_devices (Cisco SCCP driver)
+    try:
+        from backend.services.autoprovision_service import normalize_user_sip_devices, normalize_mac_address
+        for u in (settings_db.get("users", []) or []):
+            if not isinstance(u, dict):
+                continue
+            u_ext = str(u.get("extension") or "").strip()
+            devs = normalize_user_sip_devices(
+                u,
+                settings_db.get("autoprovision", []),
+                settings_db.get("user_deskphone_configs", {}),
+            )
+            for sdev in devs:
+                if not isinstance(sdev, dict) or sdev.get("is_active") is False:
+                    continue
+                drv = str(sdev.get("sip_driver") or "pjsip").strip().lower()
+                if drv not in ("sccp", "chan_sccp", "cisco_sccp"):
+                    continue
+                d_su = str(sdev.get("sip_username") or "").strip()
+                if u_ext == line_id or d_su == line_id:
+                    _, mac_hex = normalize_mac_address(sdev.get("mac") or "")
+                    if mac_hex:
+                        sep_nm = f"SEP{mac_hex.upper()}"
+                        if sep_nm not in sep_ids:
+                            sep_ids.append(sep_nm)
+    except Exception:
+        pass
+
+    # 2. Fallback scan of /etc/asterisk/sccp_custom.conf for `[SEP...]` bound to `button = line, <line_id>`
+    if not sep_ids:
+        try:
+            for cfg_p in (
+                "/etc/asterisk/sccp_custom.conf",
+                os.path.join(os.path.dirname(__file__), "asterisk_config", "sccp_custom.conf"),
+            ):
+                if not os.path.isfile(cfg_p):
+                    continue
+                with open(cfg_p, "r", encoding="utf-8", errors="ignore") as _fs:
+                    cur_sec = ""
+                    for ln in _fs:
+                        s_ln = ln.strip()
+                        if s_ln.startswith("[") and s_ln.endswith("]"):
+                            cur_sec = s_ln[1:-1].strip().upper()
+                        elif cur_sec.startswith("SEP"):
+                            if re.match(rf"(?i)^button\s*=\s*line\s*,\s*{re.escape(line_id)}\b", s_ln) or re.match(
+                                rf"(?i)^description\s*=\s*{re.escape(line_id)}$", s_ln
+                            ):
+                                if cur_sec not in sep_ids:
+                                    sep_ids.append(cur_sec)
+                if sep_ids:
+                    break
+        except Exception:
+            pass
+    return sep_ids
+
+
+def _push_sccp_hotdesk_screen_message(device_key: str, message: str, timeout: int = 0) -> None:
+    """
+    Non-blocking push of a status bar message to a Cisco Skinny/SCCP handset (`6941`, `7962G`, `7925G`)
+    using Asterisk `chan_sccp` CLI `sccp message device <SEP_ID> "<text>" [<timeout>]`.
+    timeout=0 keeps the message persistent on the Cisco status bar until logout.
+    """
+    if not str(device_key or "").strip().upper().startswith("SCCP/"):
+        return
+    sep_ids = _resolve_sccp_sep_ids_for_hotdesk_key(device_key)
+    if not sep_ids:
+        return
+    msg_safe = _to_cisco_lcd_ascii(message)
+    if not msg_safe:
+        return
+
+    def _worker():
+        import shutil
+        ast_bin = shutil.which("asterisk") or ("/usr/sbin/asterisk" if os.path.isfile("/usr/sbin/asterisk") else "")
+        if not ast_bin:
+            return
+        for sep_id in sep_ids:
+            if not re.match(r"^SEP[0-9A-F]{12}$", sep_id):
+                continue
+            try:
+                cmd_str = (
+                    f'sccp message device {sep_id} "{msg_safe}" {int(timeout)}'
+                    if int(timeout) > 0
+                    else f'sccp message device {sep_id} "{msg_safe}"'
+                )
+                subprocess.run([ast_bin, "-rx", cmd_str], capture_output=True, text=True, timeout=1.5)
+            except Exception:
+                pass
+
+    try:
+        threading.Thread(target=_worker, daemon=True).start()
+    except Exception:
+        pass
+
+
+def _on_hotdesk_midnight_logout_notify(dev_key: str, _sess: dict) -> None:
+    if str(dev_key or "").strip().upper().startswith("SCCP/"):
+        _push_sccp_hotdesk_screen_message(dev_key, "Hot-Desk Otomatik Cikis", timeout=4)
+
+
 async def _perform_hotdesk_login(
     device_peer: str,
     target_ext: str,
@@ -23327,7 +23481,11 @@ async def _perform_hotdesk_login(
     db: Optional[AsyncSession] = None,
     source_label: str = "Masa Telefonu",
 ) -> Tuple[bool, str]:
-    from backend.services.pbx_enterprise_features import normalize_hotdesk_config, get_tr_date_str
+    from backend.services.pbx_enterprise_features import (
+        normalize_hotdesk_config,
+        get_tr_date_str,
+        get_hotdesk_device_driver,
+    )
     peer_clean = str(device_peer or "").strip()
     ext_clean = re.sub(r"[^0-9]", "", str(target_ext or "").strip())
     pin_clean = re.sub(r"[^0-9]", "", str(pin_code or "").strip())
@@ -23352,26 +23510,41 @@ async def _perform_hotdesk_login(
     sessions = settings_db["hotdesk_sessions"]
 
     # Detach any previous desk session belonging to this extension or this physical peer (case-insensitive)
+    detached_sccp_keys: List[str] = []
     for old_k in list(sessions.keys()):
         old_s = sessions.get(old_k)
-        if str(old_k).strip().lower() == peer_clean.lower() or (
-            isinstance(old_s, dict) and str(old_s.get("extension") or "").strip() == ext_clean
-        ):
+        is_same_peer = str(old_k).strip().lower() == peer_clean.lower()
+        is_same_ext = isinstance(old_s, dict) and str(old_s.get("extension") or "").strip() == ext_clean
+        if is_same_peer or is_same_ext:
             sessions.pop(old_k, None)
+            if not is_same_peer and str(old_k).strip().upper().startswith("SCCP/"):
+                detached_sccp_keys.append(str(old_k).strip())
 
     now_utc = datetime.datetime.utcnow()
+    now_tr_str = (now_utc + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")
+    drv_name = get_hotdesk_device_driver(peer_clean)
     sess_entry = {
         "extension": ext_clean,
         "user_id": str(user_dict.get("id") or ""),
         "full_name": str(user_dict.get("full_name") or ext_clean),
         "device_sip_username": peer_clean,
+        "device_driver": drv_name,
         "auto_logout_midnight": bool(hd_cfg.get("auto_logout_midnight", True)),
         "started_at": now_utc.isoformat(),
+        "logged_in_at": now_tr_str,
         "started_date_tr": get_tr_date_str(now_utc),
         "source": source_label,
     }
     sessions[peer_clean] = sess_entry
     save_settings(settings_db)
+
+    # Clear previous Cisco SCCP desk display if user moved to a different desk
+    for old_sccp_k in detached_sccp_keys:
+        _push_sccp_hotdesk_screen_message(old_sccp_k, "Hot-Desk Tasindi", timeout=4)
+    # Push active user badge to Cisco SCCP phone status bar (persists until logout)
+    if drv_name == "sccp":
+        _push_sccp_hotdesk_screen_message(peer_clean, f"Hot-Desk: {sess_entry['full_name']} ({ext_clean})", timeout=0)
+
     add_system_log(
         "HOTDESK",
         "INFO",
@@ -23391,13 +23564,17 @@ def _perform_hotdesk_logout(
     peer_low = str(device_peer or "").strip().lower()
     ext_clean = str(extension or "").strip()
     removed = 0
+    removed_sccp_keys: List[str] = []
     for dev_k in list(sessions.keys()):
         sess = sessions.get(dev_k)
-        match_peer = bool(peer_low and str(dev_k).strip().lower() == peer_low)
+        dev_k_low = str(dev_k).strip().lower()
+        match_peer = bool(peer_low and dev_k_low == peer_low)
         match_ext = bool(ext_clean and isinstance(sess, dict) and str(sess.get("extension") or "").strip() == ext_clean)
         if match_peer or match_ext:
             removed_sess = sessions.pop(dev_k, None)
             removed += 1
+            if str(dev_k).strip().upper().startswith("SCCP/"):
+                removed_sccp_keys.append(str(dev_k).strip())
             if isinstance(removed_sess, dict):
                 add_system_log(
                     "HOTDESK",
@@ -23406,6 +23583,8 @@ def _perform_hotdesk_logout(
                 )
     if removed > 0:
         save_settings(settings_db)
+        for sccp_k in removed_sccp_keys:
+            _push_sccp_hotdesk_screen_message(sccp_k, "Hot-Desk Cikis Yapildi", timeout=4)
     return removed
 
 
@@ -29139,11 +29318,14 @@ def _collect_call_flip_target_endpoints(
       strips the initiating client contact) + rings all physical deskphones.
     """
     from backend.services.autoprovision_service import normalize_user_sip_devices
+    from backend.services.pbx_enterprise_features import extract_peer_from_channel
     src_ep = ""
+    src_hd_key_low = ""
     if source_channel:
-        m_ep = re.match(r"^(?:PJSIP|SIP|IAX2)/([^-\;@/]+)", str(source_channel).strip(), re.IGNORECASE)
+        m_ep = re.match(r"^(?:PJSIP|SIP|SCCP|IAX2)/([^-\;@/]+)", str(source_channel).strip(), re.IGNORECASE)
         if m_ep:
             src_ep = m_ep.group(1).strip()
+        src_hd_key_low = extract_peer_from_channel(source_channel).lower()
     src_ep_low = src_ep.lower()
 
     norm_devs = normalize_user_sip_devices(
@@ -29172,24 +29354,30 @@ def _collect_call_flip_target_endpoints(
             continue
         if d_type == "virtual_subscriber":
             continue
-        if not d_su or d_su == ext_str or d_su.lower() in hijacked_by_other:
+        if not d_su or d_su == ext_str:
             continue
         d_drv = str(sdev.get("sip_driver") or "pjsip").strip().lower()
         if d_drv in ("sccp", "chan_sccp", "cisco_sccp"):
-            if src_ep_low and ext_str.lower() == src_ep_low:
-                continue
             ep_entry = f"SCCP/{ext_str}"
+            if d_su.lower() in hijacked_by_other or ep_entry.lower() in hijacked_by_other:
+                continue
+            if (src_hd_key_low and ep_entry.lower() == src_hd_key_low) or (src_ep_low and ext_str.lower() == src_ep_low):
+                continue
         elif d_drv in ("chan_sip", "sip", "cisco_sip"):
             csip_f_id = ext_str if (ext_str and not used_csip_ext_flip) else d_su
             used_csip_ext_flip = True
-            if src_ep_low and csip_f_id.lower() == src_ep_low:
-                continue
             ep_entry = f"SIP/{csip_f_id}"
+            if d_su.lower() in hijacked_by_other or ep_entry.lower() in hijacked_by_other:
+                continue
+            if (src_hd_key_low and ep_entry.lower() == src_hd_key_low) or (src_ep_low and csip_f_id.lower() == src_ep_low):
+                continue
         else:
+            ep_entry = d_su
+            if d_su.lower() in hijacked_by_other:
+                continue
             if src_ep_low and d_su.lower() == src_ep_low:
                 # Exclude the exact physical phone that initiated Call Flip
                 continue
-            ep_entry = d_su
         if ep_entry not in other_eps:
             other_eps.append(ep_entry)
 
@@ -29197,7 +29385,14 @@ def _collect_call_flip_target_endpoints(
     for hd_dev, hd_obj in hd_sessions.items():
         if isinstance(hd_obj, dict) and str(hd_obj.get("extension") or "").strip() == ext_str:
             hd_clean = str(hd_dev or "").strip()
-            if hd_clean and hd_clean.lower() != src_ep_low and hd_clean != web_ep and hd_clean not in other_eps:
+            hd_low = hd_clean.lower()
+            if (
+                hd_clean
+                and hd_low != src_ep_low
+                and (not src_hd_key_low or hd_low != src_hd_key_low)
+                and hd_clean != web_ep
+                and hd_clean not in other_eps
+            ):
                 other_eps.append(hd_clean)
 
     # Decide whether to include web_ep:
@@ -40779,7 +40974,12 @@ async def resolve_hotdesk_channel_identity_endpoint(channel: str = ""):
         cleanup_expired_midnight_hotdesk_sessions,
         resolve_hotdesk_session_for_channel,
     )
-    cleanup_expired_midnight_hotdesk_sessions(settings_db, save_fn=save_settings, log_fn=add_system_log)
+    cleanup_expired_midnight_hotdesk_sessions(
+        settings_db,
+        save_fn=save_settings,
+        log_fn=add_system_log,
+        on_logout_fn=_on_hotdesk_midnight_logout_notify,
+    )
     raw_ch = urllib.parse.unquote(channel or "").strip()
     sess = resolve_hotdesk_session_for_channel(raw_ch, settings_db)
     if sess and sess.get("extension"):
@@ -40811,9 +41011,17 @@ async def list_hotdesk_sessions_endpoint(
     extension: Optional[str] = None,
     user_info: dict = Depends(get_user_info),
 ):
-    from backend.services.pbx_enterprise_features import cleanup_expired_midnight_hotdesk_sessions
+    from backend.services.pbx_enterprise_features import (
+        cleanup_expired_midnight_hotdesk_sessions,
+        get_hotdesk_device_driver,
+    )
     from backend.services.ami_manager import registered_endpoints
-    cleanup_expired_midnight_hotdesk_sessions(settings_db, save_fn=save_settings, log_fn=add_system_log)
+    cleanup_expired_midnight_hotdesk_sessions(
+        settings_db,
+        save_fn=save_settings,
+        log_fn=add_system_log,
+        on_logout_fn=_on_hotdesk_midnight_logout_notify,
+    )
     raw_map = settings_db.get("hotdesk_sessions")
     if not isinstance(raw_map, dict):
         return []
@@ -40826,21 +41034,49 @@ async def list_hotdesk_sessions_endpoint(
         if ext_filter and s_ext != ext_filter:
             continue
         dev_str = str(dev_peer).strip()
+        logged_at = str(sess.get("logged_in_at") or "").strip()
+        if not logged_at and sess.get("started_at"):
+            try:
+                dt_s = datetime.datetime.fromisoformat(str(sess.get("started_at")).replace("Z", ""))
+                logged_at = (dt_s + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")
+            except Exception:
+                logged_at = str(sess.get("started_at") or "")
         out.append({
             **sess,
             "device_sip_username": dev_str,
+            "device_driver": str(sess.get("device_driver") or get_hotdesk_device_driver(dev_str)),
+            "logged_in_at": logged_at,
             "is_online": bool(dev_str in registered_endpoints),
             "live_ip": registered_endpoints.get_ip(dev_str) or "",
         })
     return out
 
 
-@app.delete("/api/hotdesk/sessions/{session_key}")
+@app.delete("/api/hotdesk/sessions")
+async def logout_hotdesk_session_query_endpoint(
+    device_key: str = "",
+    extension: str = "",
+    user_info: dict = Depends(get_user_info),
+):
+    import urllib.parse
+    dk = urllib.parse.unquote(str(device_key or "")).strip()
+    ext_q = str(extension or "").strip()
+    if dk.startswith("ext:"):
+        removed = _perform_hotdesk_logout(extension=dk[4:].strip(), source_label="Web Arayüzü")
+    elif ext_q and not dk:
+        removed = _perform_hotdesk_logout(extension=ext_q, source_label="Web Arayüzü")
+    else:
+        removed = _perform_hotdesk_logout(device_peer=dk, source_label="Web Arayüzü")
+    return {"status": "success", "removed": removed}
+
+
+@app.delete("/api/hotdesk/sessions/{session_key:path}")
 async def logout_hotdesk_session_endpoint(
     session_key: str,
     user_info: dict = Depends(get_user_info),
 ):
-    key_clean = str(session_key or "").strip()
+    import urllib.parse
+    key_clean = urllib.parse.unquote(str(session_key or "")).strip()
     if key_clean.startswith("ext:"):
         removed = _perform_hotdesk_logout(extension=key_clean[4:].strip(), source_label="Web Arayüzü")
     else:
@@ -45308,7 +45544,12 @@ async def startup_event():
         from backend.services.pbx_enterprise_features import cleanup_expired_midnight_hotdesk_sessions
         while True:
             try:
-                cleanup_expired_midnight_hotdesk_sessions(settings_db, save_fn=save_settings, log_fn=add_system_log)
+                cleanup_expired_midnight_hotdesk_sessions(
+                    settings_db,
+                    save_fn=save_settings,
+                    log_fn=add_system_log,
+                    on_logout_fn=_on_hotdesk_midnight_logout_notify,
+                )
             except Exception as e_hd_clean:
                 print(f"[HotDesk Midnight Cleanup Warning]: {e_hd_clean}")
             await asyncio.sleep(20)
@@ -46329,6 +46570,12 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
             for hd_dev, hd_sess in hd_map.items():
                 if isinstance(hd_sess, dict) and str(hd_sess.get("extension") or "").strip() == ext:
                     hd_dev_str = str(hd_dev).strip()
+                    hd_drv = str(hd_sess.get("device_driver") or ("sccp" if hd_dev_str.upper().startswith("SCCP/") else ("chan_sip" if hd_dev_str.upper().startswith("SIP/") else "pjsip")))
+                    hd_type_lbl = (
+                        "Cisco SCCP Hot-Desk"
+                        if hd_drv == "sccp"
+                        else ("Cisco SIP Hot-Desk" if hd_drv == "chan_sip" else "Hot-Desk Masa Telefonu")
+                    )
                     hd_online = bool(hd_dev_str and hd_dev_str in registered_endpoints)
                     hd_ip = (registered_endpoints.get_ip(hd_dev_str) if hd_dev_str else "") or ""
                     if hd_online:
@@ -46338,14 +46585,23 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                         online_devices.append({
                             "name": f"Hot-Desk ({hd_dev_str})",
                             "device_type": "hotdesk",
-                            "type_label": "Hot-Desk Masa Telefonu",
+                            "type_label": hd_type_lbl,
                             "sip_username": hd_dev_str,
                             "ip": hd_ip,
                             "env": hd_dev_str,
                         })
+                    hd_logged_at = str(hd_sess.get("logged_in_at") or "").strip()
+                    if not hd_logged_at and hd_sess.get("started_at"):
+                        try:
+                            _dt_h = datetime.datetime.fromisoformat(str(hd_sess.get("started_at")).replace("Z", ""))
+                            hd_logged_at = (_dt_h + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")
+                        except Exception:
+                            hd_logged_at = str(hd_sess.get("started_at") or "")
                     user_hd_sessions.append({
                         **hd_sess,
                         "device_sip_username": hd_dev_str,
+                        "device_driver": hd_drv,
+                        "logged_in_at": hd_logged_at,
                         "is_online": hd_online,
                         "live_ip": hd_ip,
                     })
