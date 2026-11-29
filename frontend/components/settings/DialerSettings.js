@@ -395,7 +395,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                       {/* Route Destination */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md text-[10px] font-bold uppercase mr-1.5">
-                          {c.route_destination_type === "ai" ? "AI Asistan" : c.route_destination_type === "queue" ? "Kuyruk" : "Dahili"}
+                          {c.route_destination_type === "ai" ? "AI Asistan" : c.route_destination_type === "queue" ? "Kuyruk" : c.route_destination_type === "ring_group" ? "Çalma Grubu" : "Dahili"}
                         </span>
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                           {c.route_destination}
@@ -614,6 +614,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                   >
                     <option value="ai">Yapay Zeka Asistanı (AI)</option>
                     <option value="extension">Temsilci Dahili Numarası</option>
+                    <option value="ring_group">Çalma Grubu (Ring Group)</option>
                     <option value="queue">Kuyruk (ACD Queue)</option>
                   </select>
                 </div>

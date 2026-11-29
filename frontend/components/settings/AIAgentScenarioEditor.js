@@ -93,6 +93,7 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   // System Users and Queues for Transfer Node Selection
   const [systemUsers, setSystemUsers] = useState([]);
   const [systemQueues, setSystemQueues] = useState([]);
+  const [systemRingGroups, setSystemRingGroups] = useState([]);
   const [targetSearch, setTargetSearch] = useState("");
 
   // Dragging state for canvas nodes
@@ -408,6 +409,12 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
       .then(res => res.json())
       .then(data => { if (Array.isArray(data)) setSystemQueues(data); })
       .catch(err => console.error("Queues fetch error:", err));
+
+    // Fetch Real Ring Groups (Çalma Grupları)
+    fetch(`${API_BASE}/api/settings/ring-groups`)
+      .then(res => res.json())
+      .then(data => { if (Array.isArray(data)) setSystemRingGroups(data); })
+      .catch(err => console.error("RingGroups fetch error:", err));
   }, [API_BASE]);
 
   useEffect(() => {
@@ -657,6 +664,14 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
     return (
       (q.extension && String(q.extension).toLowerCase().includes(query)) ||
       (q.name && q.name.toLowerCase().includes(query))
+    );
+  });
+
+  const filteredRingGroups = systemRingGroups.filter(rg => {
+    const query = targetSearch.toLowerCase();
+    return (
+      (rg.extension && String(rg.extension).toLowerCase().includes(query)) ||
+      (rg.name && rg.name.toLowerCase().includes(query))
     );
   });
 
@@ -1054,7 +1069,7 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                         Hedef: {node.data?.target_name || node.data?.target || "Belirtilmedi"}
                       </p>
                       <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono border border-indigo-200/50 dark:border-indigo-900/40">
-                        {node.data?.target_type === "queue" ? "ACD Kuyruk" : node.data?.target_type === "custom" ? "Özel Numara" : "Dahili Temsilci"}
+                        {node.data?.target_type === "queue" ? "ACD Kuyruk" : node.data?.target_type === "ring_group" ? "Çalma Grubu" : node.data?.target_type === "custom" ? "Özel Numara" : "Dahili Temsilci"}
                       </span>
                     </div>
                   )}
@@ -1269,6 +1284,19 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
 
                       <button
                         type="button"
+                        onClick={() => setEditingNode(prev => ({ ...prev, data: { ...prev.data, target_type: "ring_group" } }))}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors ${
+                          editingNode.data?.target_type === "ring_group"
+                            ? "bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm"
+                            : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        }`}
+                      >
+                        <PhoneCall size={13} />
+                        <span>Çalma Grubu</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => setEditingNode(prev => ({ ...prev, data: { ...prev.data, target_type: "queue" } }))}
                         className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors ${
                           editingNode.data?.target_type === "queue"
@@ -1358,6 +1386,55 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                         })}
                         {filteredUsers.length === 0 && (
                           <p className="text-center py-3 text-slate-400 text-[11px] italic">Eşleşen dahili temsilci bulunamadı.</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {editingNode.data?.target_type === "ring_group" && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-slate-600 dark:text-slate-400 font-semibold">Çalma Grubu Seçimi</label>
+                        <span className="text-[10px] text-slate-400">{filteredRingGroups.length} Grup</span>
+                      </div>
+                      <div className="relative">
+                        <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                        <input
+                          type="text"
+                          value={targetSearch}
+                          onChange={(e) => setTargetSearch(e.target.value)}
+                          placeholder="Çalma grubu adı veya numarası ile ara..."
+                          className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                        />
+                      </div>
+                      <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+                        {filteredRingGroups.map((rg) => {
+                          const rgVal = String(rg.extension || rg.name);
+                          const rgLabel = `${rg.extension} - ${rg.name}`;
+                          const isSelected = editingNode.data?.target === rgVal;
+                          return (
+                            <div
+                              key={rg.id || rgVal}
+                              onClick={() => setEditingNode(prev => ({
+                                ...prev,
+                                data: { ...prev.data, target: rgVal, target_name: rgLabel }
+                              }))}
+                              className={`p-2 rounded-xl flex items-center justify-between cursor-pointer border transition-colors ${
+                                isSelected
+                                  ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-bold shadow-sm"
+                                  : "bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-800 dark:text-slate-200"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 truncate">
+                                <span className="font-mono font-bold text-xs bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 rounded">{rg.extension}</span>
+                                <span className="truncate">{rg.name}</span>
+                              </div>
+                              <span className="text-[10px] text-slate-400 uppercase">{rg.strategy || "ringall"}</span>
+                            </div>
+                          );
+                        })}
+                        {filteredRingGroups.length === 0 && (
+                          <p className="text-center py-3 text-slate-400 text-[11px] italic">Eşleşen çalma grubu bulunamadı.</p>
                         )}
                       </div>
                     </div>

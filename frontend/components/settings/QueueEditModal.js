@@ -78,6 +78,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
   const holdMusicClasses = ["default", "classical", "pop", "custom_holiday"];
   
   const [announcementsList, setAnnouncementsList] = useState([]);
+  const [ringGroupsList, setRingGroupsList] = useState([]);
   const [aiAgentsList, setAiAgentsList] = useState([]);
   const [callFlowsList, setCallFlowsList] = useState([]);
   const [trunksList, setTrunksList] = useState([]);
@@ -305,6 +306,19 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         }
       };
       fetchAnnouncements();
+
+      const fetchRingGroups = async () => {
+        try {
+          const res = await tenantFetch(`${API_BASE}/api/settings/ring-groups`);
+          if (res.ok) {
+            const data = await res.json();
+            setRingGroupsList(Array.isArray(data) ? data : []);
+          }
+        } catch (err) {
+          console.error("RingGroups fetch error:", err);
+        }
+      };
+      fetchRingGroups();
 
       // Fetch Trunks for Outbound Smart Callback
       const fetchTrunks = async () => {
@@ -616,6 +630,8 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       return allUsers.map(u => ({ id: String(u.extension || u.id), label: `${u.full_name} (Dahili: ${u.extension})` }));
     } else if (type === "queue") {
       return (allQueues || []).filter(q => !queueData || q.id !== queueData.id).map(q => ({ id: String(q.extension), label: `${q.name} (${q.extension})` }));
+    } else if (type === "ring_group") {
+      return (ringGroupsList || []).map(rg => ({ id: String(rg.extension), label: `${rg.name} (${rg.extension})` }));
     } else if (type === "call_flow") {
       return (callFlowsList || []).map(cf => ({ id: String(cf.id), label: cf.name || `Akış #${cf.id}` }));
     } else if (type === "ai_agent") {
@@ -1832,6 +1848,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               >
                 <option value="">İşlem Yok (Kapat)</option>
                 <option value="user">👤 Dahiliye Aktar</option>
+                <option value="ring_group">📞 Çalma Grubuna Aktar</option>
                 <option value="queue">👥 Başka Kuyruğa Aktar</option>
                 <option value="call_flow">🔀 Çağrı Akışına Aktar</option>
                 <option value="ai_agent">🤖 AI Temsilciye Aktar</option>
@@ -2780,6 +2797,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               >
                 <option value="">Hedef Tipi Seçiniz...</option>
                 <option value="user">👤 Kullanıcı / Dahili</option>
+                <option value="ring_group">📞 Çalma Grubuna Aktar</option>
                 <option value="queue">👥 Başka Bir Kuyruk</option>
                 <option value="call_flow">🔀 Arama Akışı (Call Flow)</option>
                 <option value="ai_agent">🤖 Yapay Zeka (AI) Temsilcisi</option>

@@ -35,7 +35,8 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "speed_dials", label: "Hızlı Arama (Speed Dial)" },
       { id: "blacklist", label: "Numara Engelleme (Blacklist)" },
       { id: "call_pickup_groups", label: "Çağrı Toplama Grupları (Pickup)" },
-      { id: "subscriber_groups", label: "Abone Grupları (Ring Groups)" },
+      { id: "ring_groups", label: "Çalma Grupları (Ring Groups)" },
+      { id: "subscriber_groups", label: "Abone Grupları (Arama Yetki Grupları)" },
       { id: "conferences", label: "Konferans Odaları" },
       { id: "locations", label: "Lokasyon ve Departmanlar" },
       { id: "numbering_plan", label: "Numara Planı" },
@@ -114,6 +115,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "reports_invalid_calls", label: "Hatalı & Eşleşmeyen Çağrı Raporu" },
       { id: "reports_voicemail", label: "Sesli Posta Raporu" },
       { id: "reports_conferences", label: "Konferans Odası Kullanım Raporu" },
+      { id: "reports_ring_group", label: "Çalma Grubu Raporu" },
       { id: "reports_blacklist_security", label: "Engellenen Çağrı & İhlal Raporu" }
     ]
   },
@@ -222,14 +224,14 @@ const STARTER_MODULES = [
   // 1. Temel IP Santral (16/18)
   "users", "trunks", "inbound_rules", "outbound_rules", "announcements",
   "call_flow", "work_hours", "contacts", "speed_dials", "blacklist",
-  "call_pickup_groups", "subscriber_groups", "conferences", "locations",
+  "call_pickup_groups", "ring_groups", "subscriber_groups", "conferences", "locations",
   "numbering_plan", "autoprovision",
   // 2. Temel WebPhone
   "call_panel",
-  // 5A. Temel Santral Raporları (12)
+  // 5A. Temel Santral Raporları (13)
   "reports_pano", "reports_cdr", "reports_audio", "reports_missed",
   "reports_traffic_load", "reports_trunk", "reports_did", "reports_trunk_minutes",
-  "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_blacklist_security",
+  "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group", "reports_blacklist_security",
   // 6. Altyapı & Güvenlik (13)
   "pbx", "server_network", "nat", "ras_settings", "ssl", "roles",
   "email_notifications", "system_status", "logs", "security",

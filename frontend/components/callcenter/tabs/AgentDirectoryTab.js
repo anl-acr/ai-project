@@ -3,6 +3,7 @@ import {
   Users,
   Search,
   Phone,
+  PhoneCall,
   PhoneForwarded,
   GitBranch,
   CheckCircle2,
@@ -193,16 +194,18 @@ export default function AgentDirectoryTab({ backendHost, currentUser, callPanelP
       if (showLoader) setLoading(true);
       const apiBase = getApiBaseUrl(backendHost);
 
-      const [usersRes, contactsRes, queuesRes, workflowsRes] = await Promise.all([
+      const [usersRes, contactsRes, queuesRes, rgRes, workflowsRes] = await Promise.all([
         fetch(`${apiBase}/api/settings/users`),
         fetch(`${apiBase}/api/contacts`),
         fetch(`${apiBase}/api/settings/queues`),
+        fetch(`${apiBase}/api/settings/ring-groups`).catch(() => null),
         fetch(`${apiBase}/api/settings/call-flow/workflows`)
       ]);
 
       const usersData = usersRes.ok ? await usersRes.json() : [];
       const contactsData = contactsRes.ok ? await contactsRes.json() : [];
       const queuesData = queuesRes.ok ? await queuesRes.json() : [];
+      const rgData = rgRes && rgRes.ok ? await rgRes.json() : [];
       const workflowsData = workflowsRes.ok ? await workflowsRes.json() : [];
 
       const formattedUsers = (Array.isArray(usersData) ? usersData : usersData?.users || []).map((u) => {
@@ -245,6 +248,15 @@ export default function AgentDirectoryTab({ backendHost, currentUser, callPanelP
         icon: <Users size={19} className="text-purple-500" />
       }));
 
+      const formattedRingGroups = (Array.isArray(rgData) ? rgData : rgData?.ring_groups || []).map((rg) => ({
+        id: `rg_${rg.id || rg.extension}`,
+        name: rg.name,
+        number: rg.extension,
+        subtitle: "Çalma Grubu",
+        type: "queue",
+        icon: <PhoneCall size={19} className="text-emerald-500" />
+      }));
+
       const formattedWorkflows = (Array.isArray(workflowsData) ? workflowsData : workflowsData?.workflows || []).map(
         (w) => ({
           id: `wf_${w.id}`,
@@ -256,7 +268,7 @@ export default function AgentDirectoryTab({ backendHost, currentUser, callPanelP
         })
       );
 
-      setDirectory([...formattedUsers, ...formattedQueues, ...formattedContacts, ...formattedWorkflows]);
+      setDirectory([...formattedUsers, ...formattedRingGroups, ...formattedQueues, ...formattedContacts, ...formattedWorkflows]);
     } catch (error) {
       console.error("Rehber yüklenirken hata oluştu:", error);
     } finally {

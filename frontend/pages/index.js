@@ -246,6 +246,8 @@ const UserSettings = dynamicPanel(() => import("../components/settings/UserSetti
 const PBXSettings = dynamicPanel(() => import("../components/settings/PBXSettings"));
 const AnnouncementsPanel = dynamicPanel(() => import("../components/settings/AnnouncementsPanel"));
 const AcdQueuesPanel = dynamicPanel(() => import("../components/settings/AcdQueuesPanel"));
+const RingGroupsPanel = dynamicPanel(() => import("../components/settings/RingGroupsPanel"));
+const RingGroupReportPanel = dynamicPanel(() => import("../components/dashboard/RingGroupReportPanel"));
 const AutoprovisionPanel = dynamicPanel(() => import("../components/settings/AutoprovisionPanel"));
 const OutboundRulesPanel = dynamicPanel(() => import("../components/settings/OutboundRulesPanel"));
 const InboundRulesPanel = dynamicPanel(() => import("../components/settings/InboundRulesPanel"));
@@ -449,6 +451,7 @@ export default function Home() {
   const [hasUsersPermission, setHasUsersPermission] = useState(false);
   const [hasAnnouncementsPermission, setHasAnnouncementsPermission] = useState(false);
   const [hasQueuesPermission, setHasQueuesPermission] = useState(false);
+  const [hasRingGroupsPermission, setHasRingGroupsPermission] = useState(false);
   const [hasAutoprovisionPermission, setHasAutoprovisionPermission] = useState(false);
   const [hasOutboundRulesPermission, setHasOutboundRulesPermission] = useState(false);
   const [hasInboundRulesPermission, setHasInboundRulesPermission] = useState(false);
@@ -3085,6 +3088,7 @@ export default function Home() {
         setHasUsersPermission(isModAllowedByLicense("users"));
         setHasAnnouncementsPermission(isModAllowedByLicense("announcements"));
         setHasQueuesPermission(isModAllowedByLicense("acd_queues"));
+        setHasRingGroupsPermission(isModAllowedByLicense("ring_groups"));
         setHasAutoprovisionPermission(isModAllowedByLicense("autoprovision"));
         setHasOutboundRulesPermission(isModAllowedByLicense("outbound_rules"));
         setHasInboundRulesPermission(isModAllowedByLicense("inbound_rules"));
@@ -3126,6 +3130,7 @@ export default function Home() {
         setHasUsersPermission(false);
         setHasAnnouncementsPermission(false);
         setHasQueuesPermission(false);
+        setHasRingGroupsPermission(false);
         setHasAutoprovisionPermission(false);
         setHasOutboundRulesPermission(false);
         setHasInboundRulesPermission(false);
@@ -3157,6 +3162,7 @@ export default function Home() {
         const canUsers = hasPerm('users');
         const canAnnouncements = hasPerm('announcements');
         const canQueues = hasPerm('acd_queues');
+        const canRingGroups = hasPerm('ring_groups');
         const canAutoprov = hasPerm('autoprovision');
         const canOutRules = hasPerm('outbound_rules');
         const canInRules = hasPerm('inbound_rules');
@@ -3176,6 +3182,7 @@ export default function Home() {
         setHasUsersPermission(canUsers);
         setHasAnnouncementsPermission(canAnnouncements);
         setHasQueuesPermission(canQueues);
+        setHasRingGroupsPermission(canRingGroups);
         setHasAutoprovisionPermission(canAutoprov);
         setHasOutboundRulesPermission(canOutRules);
         setHasInboundRulesPermission(canInRules);
@@ -3279,6 +3286,7 @@ export default function Home() {
           setHasUsersPermission(true);
           setHasAnnouncementsPermission(true);
           setHasQueuesPermission(true);
+          setHasRingGroupsPermission(true);
           setHasAutoprovisionPermission(true);
           setHasOutboundRulesPermission(true);
           setHasInboundRulesPermission(true);
@@ -3628,6 +3636,7 @@ export default function Home() {
       "users": "Kullanıcı Yönetimi",
       "announcements": "Anons Yönetimi",
       "acd-queues": "ACD Kuyruk Yönetimi",
+      "ring-groups": "Çalma Grupları",
       "auto-provision": "Oto Provizyon",
       "outbound-rules": "Giden Arama Kuralları",
       "inbound-rules": "Gelen Arama Kuralları",
@@ -3656,6 +3665,7 @@ export default function Home() {
       "reports-notes": "Raporlar: Temsilci Notları",
       "reports-perf": "Raporlar: Temsilci Performans",
       "reports-queue": "Raporlar: Kuyruk & Bekleme Analitiği",
+      "reports-ring-group": "Raporlar: Çalma Grubu Raporu",
       "reports-survey": "Raporlar: Anket Raporları (CSAT/NPS)",
       "reports-sentiment-heat": "Raporlar: Duygu Durumu Isı Haritası",
       "reports-wordcloud": "Raporlar: Kelime Bulutu & Trendler",
@@ -4051,6 +4061,7 @@ export default function Home() {
     users: "users",
     announcements: "announcements",
     "acd-queues": "acd_queues",
+    "ring-groups": "ring_groups",
     "auto-provision": "autoprovision",
     "outbound-rules": "outbound_rules",
     "inbound-rules": "inbound_rules",
@@ -4113,6 +4124,7 @@ export default function Home() {
 
     { id: "users", group: "Santral & Yönlendirme", label: "Kullanıcılar", shortLabel: "Kullanıcılar", icon: User, allowed: hasUsersPermission },
     { id: "bulk-config", group: "Santral & Yönlendirme", label: "Toplu Konfigürasyon Merkezi", shortLabel: "Toplu Ayar", icon: Sliders, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) },
+    { id: "ring-groups", group: "Santral & Yönlendirme", label: "Çalma Grupları", shortLabel: "Çalma Grubu", icon: PhoneCall, allowed: hasRingGroupsPermission },
     { id: "acd-queues", group: "Santral & Yönlendirme", label: "ACD Kuyruk Yönetimi", shortLabel: "Kuyruklar", icon: Users, allowed: hasQueuesPermission },
     { id: "call-flow", group: "Santral & Yönlendirme", label: "Arama Akış Yönetimi", shortLabel: "Akış Yönetimi", icon: GitBranch, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && isFeatureVisibleInMenu("call_flow") },
     { id: "inbound-rules", group: "Santral & Yönlendirme", label: "Gelen Arama Kuralı", shortLabel: "Gelen Kural", icon: Phone, allowed: hasInboundRulesPermission },
@@ -4698,6 +4710,22 @@ export default function Home() {
                 </button>
               )}
 
+              {hasRingGroupsPermission && (
+                <button
+                  onClick={() => setActiveTab("ring-groups")}
+                  aria-current={activeTab === "ring-groups" ? "page" : undefined}
+                  title="Çalma Grupları"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "ring-groups" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <PhoneCall size={16} className={`shrink-0 ${activeTab === "ring-groups" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Çalma Grupları</span>
+                </button>
+              )}
+
               {hasQueuesPermission && (
                 <button
                   onClick={() => setActiveTab("acd-queues")}
@@ -5017,6 +5045,7 @@ export default function Home() {
               { tab: "reports-notes", feat: "reports_notes", label: "Temsilci Notları", Icon: ClipboardList },
               { tab: "reports-perf", feat: "reports_perf", label: "Temsilci Performans & KPI", Icon: Award },
               { tab: "reports-queue", feat: "reports_queue", label: "Kuyruk / Bekleme Analitiği", Icon: Users },
+              { tab: "reports-ring-group", feat: "reports_ring_group", label: "Çalma Grubu Raporu", Icon: PhoneCall },
               { tab: "reports-survey", feat: "reports_survey", label: "Anket Raporları", Icon: Sparkles },
               { tab: "reports-sentiment-heat", feat: "reports_sentiment_heat", label: "Duygu Durumu Isı Haritası", Icon: Activity },
               { tab: "reports-wordcloud", feat: "reports_wordcloud", label: "Kelime Bulutu & Trendler", Icon: MessageSquare },
@@ -5961,7 +5990,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "conferences", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "conferences", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -6056,6 +6085,13 @@ export default function Home() {
             />
           )}
 
+          {activeTab === "ring-groups" && (
+            <RingGroupsPanel
+              userPermissions={isAdminRole ? ["*"] : currentRolePermissions}
+              hasQueuesLicense={isFeatureVisibleInMenu("acd_queues")}
+            />
+          )}
+
           {activeTab === "acd-queues" && (
             <AcdQueuesPanel backendHost={backendHost} />
           )}
@@ -6069,7 +6105,7 @@ export default function Home() {
           )}
 
           {activeTab === "inbound-rules" && (
-            <InboundRulesPanel backendHost={backendHost} />
+            <InboundRulesPanel backendHost={backendHost} hasQueuesLicense={isFeatureVisibleInMenu("acd_queues")} />
           )}
 
           {activeTab === "call-pickup-groups" && (
@@ -6149,6 +6185,10 @@ export default function Home() {
 
           {activeTab === "reports-queue" && (
             <ReportsPanel backendHost={backendHost} viewMode="queue" />
+          )}
+
+          {activeTab === "reports-ring-group" && (
+            <RingGroupReportPanel />
           )}
 
           {activeTab === "reports-survey" && (
@@ -6262,6 +6302,7 @@ export default function Home() {
 
           {activeTab === "call-flow" && (
             <CallFlowEditor
+              hasQueuesLicense={isFeatureVisibleInMenu("acd_queues")}
               backendHost={backendHost}
               onEditStateChange={setIsEditingCallFlow}
               onOpenWorkHours={() => {

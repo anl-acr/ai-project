@@ -724,7 +724,7 @@ def _describe_workflow_target_node(target_node: dict, settings: dict) -> tuple[s
         ag = next((a for a in ai_agents if str(a.get("id")) == val), None)
         ag_name = (ag.get("name") if ag else "") or title or "AI Asistan"
         return ("ai_agent", val, f"AI: {ag_name}")
-    if ntype in ("transfer", "extension", "user", "queue", "agent_transfer"):
+    if ntype in ("transfer", "extension", "user", "queue", "ring_group", "agent_transfer"):
         t_type = str(ef.get("transfer_type") or "").lower()
         if t_type == "call_flow":
             wfs = settings.get("workflows", [])
@@ -735,7 +735,16 @@ def _describe_workflow_target_node(target_node: dict, settings: dict) -> tuple[s
             t_id = str(ef.get("trunk_id") or "Otomatik Trunk")
             return ("api_dynamic", "{{api_numara}}", f"API Numarası ({t_id})")
         all_queues = settings.get("queues", [])
+        all_ring_groups = settings.get("ring_groups", [])
         all_users = settings.get("users", [])
+        rg_match = next(
+            (rg for rg in all_ring_groups if str(rg.get("extension")) == val or str(rg.get("id")) == val or str(rg.get("name")) == val),
+            None,
+        )
+        if ntype == "ring_group" or t_type == "ring_group" or rg_match:
+            rg_ext = str(rg_match.get("extension") or val) if rg_match else val
+            rg_name = str(rg_match.get("name") or "Çalma Grubu") if rg_match else "Çalma Grubu"
+            return ("ring_group", rg_ext, f"{rg_ext} - {rg_name}")
         q_match = next(
             (q for q in all_queues if str(q.get("extension")) == val or str(q.get("id")) == val or str(q.get("name")) == val),
             None,
@@ -762,9 +771,10 @@ def _resolve_terminal_workflow_node(node: dict, settings: dict, flow_vars: dict 
         return None
     ntype = str(node.get("type", "")).lower()
     all_queues = settings.get("queues", [])
+    all_ring_groups = settings.get("ring_groups", [])
     fv = flow_vars if isinstance(flow_vars, dict) else {}
 
-    if ntype in ["transfer", "extension", "user", "queue", "agent_transfer"]:
+    if ntype in ["transfer", "extension", "user", "queue", "ring_group", "agent_transfer"]:
         extra = node.get("extra_fields") if isinstance(node.get("extra_fields"), dict) else {}
         t_type = str(extra.get("transfer_type") or "").lower()
         raw_val = node.get("value") or node.get("target") or (node.get("data", {}).get("target") if isinstance(node.get("data"), dict) else None)
@@ -849,8 +859,22 @@ def _resolve_terminal_workflow_node(node: dict, settings: dict, flow_vars: dict 
                     "custom_cid": custom_cid,
                 }
 
-        # 4. Internal Extension or Queue Transfer
+        # 4. Internal Extension, Ring Group, or Queue Transfer
         if val:
+            rg_match = next(
+                (rg for rg in all_ring_groups if str(rg.get("extension")) == str(val) or str(rg.get("id")) == str(val) or str(rg.get("name")) == str(val)),
+                None,
+            )
+            if ntype == "ring_group" or t_type == "ring_group" or rg_match:
+                resolved_rg = str(rg_match.get("extension") or val) if rg_match else str(val)
+                return {
+                    "action": "transfer",
+                    "target": resolved_rg,
+                    "context": "webrtc_agents",
+                    "is_queue": False,
+                    "is_ring_group": True,
+                    "is_external": False,
+                }
             q_match = next(
                 (q for q in all_queues if str(q.get("extension")) == str(val) or str(q.get("id")) == str(val) or str(q.get("name")) == str(val)),
                 None,
@@ -863,6 +887,7 @@ def _resolve_terminal_workflow_node(node: dict, settings: dict, flow_vars: dict 
                 "target": resolved_target,
                 "context": "webrtc_agents",
                 "is_queue": is_q,
+                "is_ring_group": False,
                 "is_external": is_ext_num,
                 "trunk_id": str(extra.get("trunk_id") or "").strip(),
                 "prefix": str(extra.get("prefix") or "").strip(),
@@ -2065,6 +2090,14 @@ def evaluate_call_flow_action(did: str) -> dict:
         )
         q_ext = str(q_match.get("extension") or dest_id or "2000") if q_match else str(dest_id or "2000")
         return {"action": "transfer", "target": q_ext, "context": "webrtc_agents", "is_queue": True}
+    elif dest_type == "ring_group":
+        all_rgs = settings.get("ring_groups", [])
+        rg_match = next(
+            (rg for rg in all_rgs if str(rg.get("id")) == str(dest_id) or str(rg.get("extension")) == str(dest_id) or str(rg.get("name")) == str(dest_id)),
+            None
+        )
+        rg_ext = str(rg_match.get("extension") or dest_id or "") if rg_match else str(dest_id or "")
+        return {"action": "transfer", "target": rg_ext, "context": "webrtc_agents", "is_queue": False, "is_ring_group": True}
     elif dest_type == "hangup":
         return {"action": "hangup"}
     elif dest_type in ["ai", "ai_agent"]:
@@ -2913,7 +2946,8 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         if route_action == "transfer":
             target_ext = str(call_eval.get("target", "1000")).strip()
             is_queue_route = bool(call_eval.get("is_queue"))
-            is_ext_route = bool(call_eval.get("is_external")) or (not is_queue_route and len(re.sub(r"\D", "", target_ext)) >= 7)
+            is_rg_route = bool(call_eval.get("is_ring_group"))
+            is_ext_route = bool(call_eval.get("is_external")) or (not is_queue_route and not is_rg_route and len(re.sub(r"\D", "", target_ext)) >= 7)
             trunk_id_sel = str(call_eval.get("trunk_id") or "").strip()
             prefix_sel = str(call_eval.get("prefix") or "").strip()
             cid_mode_sel = str(call_eval.get("caller_id_mode") or "trunk_did").strip()
@@ -2956,11 +2990,15 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                         db_call.answered_at = None
                         if trunk_id_sel:
                             db_call.trunk_name = trunk_id_sel
-                        db_call.hangup_source = f"queue:{target_ext}" if is_queue_route else (f"callflow_external:{target_ext}" if is_ext_route else f"direct:{target_ext}")
+                        db_call.hangup_source = (
+                            f"ring_group:{target_ext}"
+                            if is_rg_route
+                            else (f"queue:{target_ext}" if is_queue_route else (f"callflow_external:{target_ext}" if is_ext_route else f"direct:{target_ext}"))
+                        )
                         await session.commit()
             except Exception as e_upd:
                 print(f"[Call Flow Route DB Update Warning]: {e_upd}")
-            if not is_queue_route and not is_ext_route and target_ext:
+            if not is_queue_route and not is_rg_route and not is_ext_route and target_ext:
                 try:
                     from backend.main import set_live_extension_call_state
                     set_live_extension_call_state(target_ext, "ringing", caller_number=caller_for_ring, call_id=call_id)

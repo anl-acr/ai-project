@@ -419,6 +419,7 @@ export default function EventLogsPanel({ backendHost }) {
     "reports-notes": "Raporlar: Temsilci Notları",
     "reports-perf": "Raporlar: Temsilci Performans",
     "reports-queue": "Raporlar: Kuyruk & Bekleme Analitiği",
+    "reports-ring-group": "Raporlar: Çalma Grubu Raporu",
     "reports-survey": "Raporlar: Anket Raporları (CSAT/NPS)",
     "reports-sentiment-heat": "Raporlar: Duygu Durumu Isı Haritası",
     "reports-wordcloud": "Raporlar: Kelime Bulutu & Trendler",

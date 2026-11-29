@@ -89,6 +89,13 @@ export const LANDING_SCREEN_CATALOG = [
     perms: ["announcements"]
   },
   {
+    id: "ring-groups",
+    group: "Santral",
+    label: "Çalma Grupları",
+    shortLabel: "Çalma Grubu",
+    perms: ["ring_groups"]
+  },
+  {
     id: "acd-queues",
     group: "Santral",
     label: "ACD Kuyruk Yönetimi",
@@ -616,6 +623,7 @@ export function classifyRoleScope(roleCode, rolePermissions) {
     "pbx",
     "api_budgets",
     "announcements",
+    "ring_groups",
     "acd_queues",
     "autoprovision",
     "outbound_rules",
@@ -669,6 +677,7 @@ const LANDING_SCREEN_LICENSE_MAP = {
   "rule-editor": "rule_editor",
   users: "users",
   announcements: "announcements",
+  "ring-groups": "ring_groups",
   "acd-queues": "acd_queues",
   "auto-provision": "autoprovision",
   "outbound-rules": "outbound_rules",

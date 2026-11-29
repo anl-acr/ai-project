@@ -48,7 +48,7 @@ def add_system_log(source: str, level: str, message: str):
 add_system_log("SYSTEM", "INFO", "FastAPI Sunucusu başlatıldı.")
 add_system_log("DATABASE", "INFO", "Veritabanı bağlantısı kuruldu.")
 from backend.database.config import get_db, Base, engine, AsyncSessionLocal
-from backend.database.models import Rule, Call, Transcript, Appointment, ChatSession, ChatMessage, Contact, CannedResponse, BlacklistItem, BlockWord, SystemUser, SystemRole, PBXQueue, Trunk, AIAgent, BreakType, AgentBreakLog, SystemSetting, EventLog, QueueSurveyResponse, VoipQualityLog, VoicemailMessage, UserConsentLog, BreakApprovalRequest, AgentSessionLog
+from backend.database.models import Rule, Call, Transcript, Appointment, ChatSession, ChatMessage, Contact, CannedResponse, BlacklistItem, BlockWord, SystemUser, SystemRole, PBXQueue, RingGroup, Trunk, AIAgent, BreakType, AgentBreakLog, SystemSetting, EventLog, QueueSurveyResponse, VoipQualityLog, VoicemailMessage, UserConsentLog, BreakApprovalRequest, AgentSessionLog
 from backend.services.agent_presence import get_agent_state
 from backend.services.rag_service import index_pdf_file, index_website_url, query_vector_search, index_manual_text, delete_indexed_source, get_genai_client
 from backend.services.license_service import verify_license_key, generate_license_key, generate_tenant_serial_number
@@ -391,6 +391,7 @@ async def auto_api_prefix_middleware(request: Request, call_next):
                 "/api/settings/users",
                 "/api/settings/roles",
                 "/api/settings/queues",
+                "/api/settings/ring-groups",
                 "/api/settings/trunks",
                 "/api/agent/status",
                 "/api/agent/chat",
@@ -1885,6 +1886,7 @@ DEFAULT_SETTINGS = {
                 "users:read", "users:write", "users:delete",
                 "announcements:read", "announcements:write", "announcements:delete",
                 "acd_queues:read", "acd_queues:write", "acd_queues:delete",
+                "ring_groups:read", "ring_groups:write", "ring_groups:delete",
                 "autoprovision:read", "autoprovision:write", "autoprovision:delete",
                 "phone_firmware:read", "phone_firmware:write", "phone_firmware:delete",
                 "autoprovision_templates:read", "autoprovision_templates:write", "autoprovision_templates:delete",
@@ -1910,7 +1912,7 @@ DEFAULT_SETTINGS = {
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
                 "reports_sentiment:access", "reports_qa:access", "reports_notes:access", "reports_perf:access",
-                "reports_queue:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
+                "reports_queue:access", "reports_ring_group:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
                 "reports_roi:access", "reports_missed:access", "reports_traffic_load:access", "reports_trunk:access",
                 "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                 "reports_ivr_drop:access", "reports_transfer_hold:access", "reports_ab_testing:access",
@@ -1984,6 +1986,7 @@ DEFAULT_SETTINGS = {
                 "users:read", "users:write",
                 "announcements:read", "announcements:write",
                 "acd_queues:read", "acd_queues:write",
+                "ring_groups:read", "ring_groups:write",
                 "outbound_rules:read", "inbound_rules:read",
                 "call_pickup_groups:read", "call_pickup_groups:write",
                 "subscriber_groups:read", "subscriber_groups:write",
@@ -2002,7 +2005,7 @@ DEFAULT_SETTINGS = {
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
                 "reports_sentiment:access", "reports_qa:access", "reports_notes:access", "reports_perf:access",
-                "reports_queue:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
+                "reports_queue:access", "reports_ring_group:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
                 "reports_roi:access", "reports_missed:access", "reports_traffic_load:access", "reports_trunk:access",
                 "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                 "reports_ivr_drop:access", "reports_transfer_hold:access", "reports_ab_testing:access",
@@ -2673,6 +2676,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     "internal_chat_messages",
                     "system_users",
                     "pbx_queues",
+                    "ring_groups",
                     "trunks",
                     "calls",
                     "transcripts",
@@ -2952,6 +2956,22 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 db["roles"] = roles_list
 
             try:
+                db_rgs = session.query(RingGroup).order_by(RingGroup.id).all()
+                if db_rgs:
+                    from backend.services.ring_group_service import normalize_ring_group_dict
+                    rg_list = []
+                    for rg_row in db_rgs:
+                        rg_raw = {col.name: getattr(rg_row, col.name) for col in RingGroup.__table__.columns}
+                        rg_list.append(normalize_ring_group_dict(rg_raw, users_list=db.get("users", [])))
+                    db["ring_groups"] = rg_list
+                elif "ring_groups" not in db or not isinstance(db.get("ring_groups"), list):
+                    db["ring_groups"] = []
+            except Exception as _rg_load_err:
+                if "ring_groups" not in db or not isinstance(db.get("ring_groups"), list):
+                    db["ring_groups"] = []
+                print(f"[RingGroups Load Warning]: {_rg_load_err}")
+
+            try:
                 from backend.database.models import Trunk as _TrunkModel
                 db_trunks_rows = session.query(_TrunkModel).order_by(_TrunkModel.id).all()
                 if db_trunks_rows:
@@ -3122,15 +3142,18 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
                     "reports_custom_builder:read", "reports_custom_builder:write",
-                    "ai_config_assistant:read", "ai_config_assistant:write"
+                    "ai_config_assistant:read", "ai_config_assistant:write",
+                    "ring_groups:read", "ring_groups:write"
                 ]:
                     if rep_perm not in new_perms:
                         new_perms.append(rep_perm)
+                if r.get("role_code") == "admin" and "ring_groups:delete" not in new_perms:
+                    new_perms.append("ring_groups:delete")
                 if r.get("role_code") == "admin" and "reports_custom_builder:delete" not in new_perms:
                     new_perms.append("reports_custom_builder:delete")
                 for sr_perm in ["scheduled_reports:read", "scheduled_reports:write"]:
@@ -3142,7 +3165,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
@@ -6982,6 +7005,7 @@ same => n(q_dispatch_act),GotoIf($["${{Q_ACT_TYPE}}" = "CONTINUE_QUEUE"]?q_cont_
 same => n,GotoIf($["${{Q_ACT_TYPE}}" = "HANGUP"]?q_fb_hangup)
 same => n,GotoIf($["${{Q_ACT_TYPE}}" = "VOICEMAIL"]?q_fb_voicemail)
 same => n,GotoIf($["${{Q_ACT_TYPE}}" = "QUEUE"]?q_fb_queue)
+same => n,GotoIf($["${{Q_ACT_TYPE}}" = "RINGGROUP"]?q_fb_ringgroup)
 same => n,GotoIf($["${{Q_ACT_TYPE}}" = "USER"]?q_fb_user)
 same => n,GotoIf($["${{Q_ACT_TYPE}}" = "GSM"]?q_fb_gsm)
 same => n,GotoIf($["${{Q_ACT_TYPE}}" = "AUDIOSOCKET"]?q_fb_audiosocket)
@@ -6993,6 +7017,9 @@ same => n,Goto(q_do_queue)
 same => n(q_fb_queue),GotoIf($["${{Q_ACT_TARGET}}" = ""]?q_fb_hangup)
 same => n,Set(CUR_Q_EXT=${{Q_ACT_TARGET}})
 same => n,Goto(q_eval_entry)
+same => n(q_fb_ringgroup),GotoIf($["${{Q_ACT_TARGET}}" = ""]?q_fb_hangup)
+same => n,Gosub(ring_group_router_sub,s,1(${{Q_ACT_TARGET}}))
+same => n,Goto(q_ret)
 same => n(q_fb_voicemail),Set(Q_VM_EXT=${{IF($["${{Q_ACT_TARGET}}" != ""]?${{Q_ACT_TARGET}}:${{CUR_Q_EXT}})}})
 same => n,Gosub(voicemail_record_sub,s,1(${{Q_VM_EXT}}))
 same => n,Set(DIALSTATUS=NOANSWER)
@@ -7028,6 +7055,152 @@ same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
 same => n(done_qsub_h),NoOp(Kuyruk Hangup tamamlandi)
+
+[ring_group_router_sub]
+exten => s,1,NoOp(Calma Grubu Yonlendirme Motoru Basladi: Grup=${{ARG1}}, CallID=${{CALL_UUID}}, RGChain=${{RG_CHAIN}}, RGDepth=${{RG_DEPTH}})
+same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
+same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(CUR_RG_EXT=${{ARG1}})
+same => n(rg_entry),Set(__RG_DEPTH=$[${{IF($["${{RG_DEPTH}}"=""]?0:${{RG_DEPTH}})}} + 1])
+same => n,GotoIf($[${{RG_DEPTH}} > 4]?rg_ret_noans)
+same => n,GotoIf($["${{RG_CHAIN}}" != "" & ${{REGEX("\\|${{CUR_RG_EXT}}\\|" ${{RG_CHAIN}})}} = 1]?rg_ret_noans)
+same => n,Set(__RG_CHAIN=${{IF($["${{RG_CHAIN}}"=""]?|${{CUR_RG_EXT}}|:${{RG_CHAIN}}${{CUR_RG_EXT}}|)}})
+same => n,Set(RG_PLAN=${{CURL(http://{backend_host}/api/ring-groups/plan?target=${{URIENCODE(${{CUR_RG_EXT}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&caller_name=${{URIENCODE(${{CALLERID(name)}})}})}})
+same => n,Set(RG_ST=${{CUT(RG_PLAN,|,1)}})
+same => n,GotoIf($["${{RG_ST}}" = "NONE" | "${{RG_ST}}" = ""]?rg_ret_noans)
+same => n,Set(RG_EXT=${{CUT(RG_PLAN,|,2)}})
+same => n,Set(RG_STRAT=${{CUT(RG_PLAN,|,3)}})
+same => n,Set(RG_RING_T=${{CUT(RG_PLAN,|,4)}})
+same => n,Set(RG_MAX_W=${{CUT(RG_PLAN,|,5)}})
+same => n,Set(RG_SHOW_NM=${{CUT(RG_PLAN,|,6)}})
+same => n,Set(RG_JOIN_ANN=${{CUT(RG_PLAN,|,7)}})
+same => n,Set(RG_MOH=${{CUT(RG_PLAN,|,8)}})
+same => n,Set(RG_PER_ANN=${{CUT(RG_PLAN,|,9)}})
+same => n,Set(RG_PER_INT=${{CUT(RG_PLAN,|,10)}})
+same => n,Set(RG_MEMBERS=${{CUT(RG_PLAN,|,11)}})
+same => n,Set(RG_SKIP_BUSY=${{CUT(RG_PLAN,|,12)}})
+same => n,Set(RG_FB_ANN=${{CUT(RG_PLAN,|,13)}})
+same => n,Set(RG_FB_TYPE=${{CUT(RG_PLAN,|,14)}})
+same => n,Set(RG_FB_TARGET=${{CUT(RG_PLAN,|,15)}})
+same => n,Set(RG_RING_T=${{IF($["${{RG_RING_T}}" = "" | "${{RG_RING_T}}" = "0"]?15:${{RG_RING_T}})}})
+same => n,Set(RG_MAX_W=${{IF($["${{RG_MAX_W}}" = ""]?60:${{RG_MAX_W}})}})
+same => n,Set(RG_PER_INT=${{IF($["${{RG_PER_INT}}" = "" | "${{RG_PER_INT}}" = "0"]?30:${{RG_PER_INT}})}})
+same => n,Set(RG_DIAL_OPTS=${{IF($["${{RG_MOH}}" = "" | "${{RG_MOH}}" = "ring"]?tTgr:tTgm(${{RG_MOH}}))}})
+same => n,Set(ORIG_CID_LABEL=${{IF($["${{ORIG_CID_LABEL}}" != ""]?${{ORIG_CID_LABEL}}:${{IF($["${{CALLERID(name)}}" != "" & "${{CALLERID(name)}}" != "${{CALLERID(num)}}"]?${{CALLERID(name)}}:${{CALLERID(num)}})}})}})
+same => n,Set(CALLERID(name)=${{IF($["${{RG_SHOW_NM}}" != ""]?[${{RG_SHOW_NM}}] ${{ORIG_CID_LABEL}}:${{ORIG_CID_LABEL}})}})
+same => n,GotoIf($["${{RG_JOIN_ANN}}" = ""]?rg_after_join)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${{RG_JOIN_ANN}})
+same => n(rg_after_join),GotoIf($["${{RG_ST}}" = "FAILOVER" | "${{RG_MEMBERS}}" = ""]?rg_exec_failover)
+same => n,Set(RG_START_EP=${{EPOCH}})
+same => n,Set(RG_LAST_PER_EP=${{EPOCH}})
+same => n,GotoIf($["${{RG_STRAT}}" = "ringall"]?rg_do_ringall:rg_do_seq_init)
+same => n(rg_do_ringall),Set(RG_ALL_EPS=${{CURL(http://{backend_host}/api/ring-groups/resolve_dial_list?members=${{URIENCODE(${{RG_MEMBERS}})}}&skip_busy=${{RG_SKIP_BUSY}})}})
+same => n,GotoIf($["${{RG_ALL_EPS}}" = "" | "${{RG_ALL_EPS}}" = "NONE"]?rg_exec_failover)
+same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{RG_ALL_EPS}}))
+same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?rg_exec_failover)
+same => n,Set(RG_ALL_DIAL=${{MULTI_DIAL_STR}})
+same => n,Set(RG_RA_CYCLE=0)
+same => n(rg_ra_loop),Set(RG_RA_CYCLE=$[${{RG_RA_CYCLE}} + 1])
+same => n,GotoIf($[${{RG_RA_CYCLE}} > 12]?rg_exec_failover)
+same => n,Set(RG_ELAPSED=$[${{EPOCH}} - ${{RG_START_EP}}])
+same => n,Set(RG_REM=${{IF($[${{RG_MAX_W}} > 0]?$[${{RG_MAX_W}} - ${{RG_ELAPSED}}]:${{RG_RING_T}})}})
+same => n,GotoIf($[${{RG_REM}} <= 0]?rg_exec_failover)
+same => n,Set(RG_STEP_T=${{IF($["${{RG_PER_ANN}}" != "" & ${{RG_PER_INT}} < ${{RG_REM}}]?${{RG_PER_INT}}:${{RG_REM}})}})
+same => n,Set(RG_STEP_T=${{IF($[${{RG_MAX_W}} = 0 & ${{RG_RING_T}} < ${{RG_STEP_T}}]?${{RG_RING_T}}:${{RG_STEP_T}})}})
+same => n,Dial(${{RG_ALL_DIAL}},${{RG_STEP_T}},${{RG_DIAL_OPTS}})
+same => n,GotoIf($["${{DIALSTATUS}}" = "ANSWER"]?rg_mark_ans_all)
+same => n,GotoIf($["${{RG_MAX_W}}" = "0"]?rg_exec_failover)
+same => n,Set(RG_ELAPSED=$[${{EPOCH}} - ${{RG_START_EP}}])
+same => n,GotoIf($[${{RG_ELAPSED}} >= ${{RG_MAX_W}}]?rg_exec_failover)
+same => n,GotoIf($["${{RG_PER_ANN}}" = ""]?rg_ra_loop)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${{RG_PER_ANN}})
+same => n,Goto(rg_ra_loop)
+same => n(rg_mark_ans_all),Set(RG_MRK=${{CURL(http://{backend_host}/api/ring-groups/mark_result?call_id=${{URIENCODE(${{CALL_UUID}})}}&rg_ext=${{URIENCODE(${{RG_EXT}})}}&status=answered&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(DIALSTATUS=ANSWER)
+same => n,Return()
+same => n(rg_do_seq_init),Set(RG_CYCLE=0)
+same => n(rg_seq_cycle),Set(RG_CYCLE=$[${{RG_CYCLE}} + 1])
+same => n,GotoIf($[${{RG_CYCLE}} > 4]?rg_exec_failover)
+same => n,Set(RG_M_IDX=1)
+same => n,Set(RG_ANY_TRIED=0)
+same => n(rg_seq_loop),Set(RG_CUR_MEM=${{CUT(RG_MEMBERS,\\,,${{RG_M_IDX}})}})
+same => n,GotoIf($["${{RG_CUR_MEM}}" = ""]?rg_seq_after_pass)
+same => n,Set(RG_ELAPSED=$[${{EPOCH}} - ${{RG_START_EP}}])
+same => n,GotoIf($[${{RG_MAX_W}} > 0 & ${{RG_ELAPSED}} >= ${{RG_MAX_W}}]?rg_exec_failover)
+same => n,GotoIf($["${{RG_PER_ANN}}" = "" | $[${{EPOCH}} - ${{RG_LAST_PER_EP}}] < ${{RG_PER_INT}}]?rg_seq_chk_mem)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${{RG_PER_ANN}})
+same => n,Set(RG_LAST_PER_EP=${{EPOCH}})
+same => n(rg_seq_chk_mem),Set(RG_MEM_EPS=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{URIENCODE(${{RG_CUR_MEM}})}}&format=list&caller_channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
+same => n,GotoIf($["${{RG_MEM_EPS}}" = "" | "${{RG_MEM_EPS}}" = "NONE"]?rg_seq_next)
+same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{RG_MEM_EPS}}))
+same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?rg_seq_next)
+same => n,GotoIf($["${{RG_SKIP_BUSY}}" = "1" & "${{SUB_ANY_BUSY}}" = "1"]?rg_seq_next)
+same => n,Set(RG_ANY_TRIED=1)
+same => n,Set(RG_ELAPSED=$[${{EPOCH}} - ${{RG_START_EP}}])
+same => n,Set(RG_REM=${{IF($[${{RG_MAX_W}} > 0]?$[${{RG_MAX_W}} - ${{RG_ELAPSED}}]:${{RG_RING_T}})}})
+same => n,GotoIf($[${{RG_REM}} <= 0]?rg_exec_failover)
+same => n,Set(RG_STEP_T=${{IF($[${{RG_RING_T}} < ${{RG_REM}}]?${{RG_RING_T}}:${{RG_REM}})}})
+same => n,NoOp(Calma Grubu [${{RG_EXT}}/${{RG_STRAT}}] Adim #${{RG_M_IDX}}: Dahili=${{RG_CUR_MEM}}, Cihaz=${{MULTI_DIAL_STR}}, Sure=${{RG_STEP_T}}s)
+same => n,Dial(${{MULTI_DIAL_STR}},${{RG_STEP_T}},${{RG_DIAL_OPTS}})
+same => n,GotoIf($["${{DIALSTATUS}}" = "ANSWER"]?rg_mark_ans_seq)
+same => n(rg_seq_next),Set(RG_M_IDX=$[${{RG_M_IDX}} + 1])
+same => n,Goto(rg_seq_loop)
+same => n(rg_seq_after_pass),GotoIf($["${{RG_ANY_TRIED}}" = "0" | "${{RG_MAX_W}}" = "0"]?rg_exec_failover)
+same => n,Set(RG_ELAPSED=$[${{EPOCH}} - ${{RG_START_EP}}])
+same => n,GotoIf($[${{RG_ELAPSED}} < ${{RG_MAX_W}}]?rg_seq_cycle:rg_exec_failover)
+same => n(rg_mark_ans_seq),Set(RG_MRK=${{CURL(http://{backend_host}/api/ring-groups/mark_result?call_id=${{URIENCODE(${{CALL_UUID}})}}&rg_ext=${{URIENCODE(${{RG_EXT}})}}&status=answered&agent_ext=${{URIENCODE(${{RG_CUR_MEM}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(DIALSTATUS=ANSWER)
+same => n,Return()
+same => n(rg_exec_failover),NoOp(Calma Grubu Cevapsiz/Sure Doldu [${{RG_EXT}}]: Ann=${{RG_FB_ANN}} Act=${{RG_FB_TYPE}} Target=${{RG_FB_TARGET}})
+same => n,Set(RG_MRK=${{CURL(http://{backend_host}/api/ring-groups/mark_result?call_id=${{URIENCODE(${{CALL_UUID}})}}&rg_ext=${{URIENCODE(${{RG_EXT}})}}&status=abandoned)}})
+same => n,GotoIf($["${{RG_FB_ANN}}" = ""]?rg_fb_dispatch)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${{RG_FB_ANN}})
+same => n(rg_fb_dispatch),GotoIf($["${{RG_FB_TYPE}}" = "USER"]?rg_fb_user)
+same => n,GotoIf($["${{RG_FB_TYPE}}" = "RINGGROUP"]?rg_fb_rg)
+same => n,GotoIf($["${{RG_FB_TYPE}}" = "QUEUE"]?rg_fb_queue)
+same => n,GotoIf($["${{RG_FB_TYPE}}" = "VOICEMAIL"]?rg_fb_vm)
+same => n,GotoIf($["${{RG_FB_TYPE}}" = "GSM"]?rg_fb_gsm)
+same => n,GotoIf($["${{RG_FB_TYPE}}" = "AUDIOSOCKET"]?rg_fb_ai)
+same => n,Goto(rg_ret_noans)
+same => n(rg_fb_user),GotoIf($["${{RG_FB_TARGET}}" = ""]?rg_ret_noans)
+same => n,Set(RG_FB_EPS=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{URIENCODE(${{RG_FB_TARGET}})}}&format=list)}})
+same => n,GotoIf($["${{RG_FB_EPS}}" != "" & "${{RG_FB_EPS}}" != "NONE"]?rg_fb_u_build)
+same => n,Set(RG_FB_EPS=${{RG_FB_TARGET}})
+same => n(rg_fb_u_build),Gosub(build_multi_pjsip_dial_sub,s,1(${{RG_FB_EPS}}))
+same => n,Set(RG_FB_D=${{IF($["${{MULTI_DIAL_STR}}" != ""]?${{MULTI_DIAL_STR}}:PJSIP/${{RG_FB_TARGET}})}})
+same => n,Dial(${{RG_FB_D}},30,tTg)
+same => n,Return()
+same => n(rg_fb_rg),GotoIf($["${{RG_FB_TARGET}}" = ""]?rg_ret_noans)
+same => n,Set(CUR_RG_EXT=${{RG_FB_TARGET}})
+same => n,Goto(rg_entry)
+same => n(rg_fb_queue),GotoIf($["${{RG_FB_TARGET}}" = ""]?rg_ret_noans)
+same => n,Gosub(queue_router_sub,s,1(${{RG_FB_TARGET}}))
+same => n,Return()
+same => n(rg_fb_vm),Set(RG_VM_EXT=${{IF($["${{RG_FB_TARGET}}" != ""]?${{RG_FB_TARGET}}:${{RG_EXT}})}})
+same => n,Gosub(voicemail_record_sub,s,1(${{RG_VM_EXT}}))
+same => n,Set(DIALSTATUS=NOANSWER)
+same => n,Return()
+same => n(rg_fb_gsm),GotoIf($["${{RG_FB_TARGET}}" = ""]?rg_ret_noans)
+same => n,Gosub(outbound_failover_dial_sub,s,1(${{RG_FB_TARGET}},${{RG_FB_TARGET}},45,0))
+same => n,Return()
+same => n(rg_fb_ai),Answer()
+same => n,AudioSocket(${{CALL_UUID}},{audiosocket_host})
+same => n,Hangup()
+same => n(rg_ret_noans),Set(DIALSTATUS=NOANSWER)
+same => n,Return()
+exten => h,1,NoOp(Calma Grubu Hangup: Call=${{CALL_UUID}}, Grup=${{RG_EXT}}, Status=${{DIALSTATUS}})
+same => n,StopMixMonitor()
+same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_rg_h)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n(done_rg_h),NoOp(Calma Grubu Hangup tamamlandi)
 
 [default]
 ; Operatörden gelen aramaları yakalamak için (Standart numara eşleşmesi)
@@ -7286,6 +7459,7 @@ same => n,GotoIf($["${{EM_CHK}}" = "EMERGENCY"]?emergency_route_ext)
 same => n,Set(SPEC_TARGET=${{CURL(http://{backend_host}/api/conferences/resolve_dial?exten=${{URIENCODE(${{EXTEN}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}})}})
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "CONF"]?conf_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "QUEUE"]?queue_route_ext)
+same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "RINGGROUP"]?ringgroup_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "SPEEDDIAL"]?speeddial_route_ext)
 same => n,GotoIf($[${{LEN(${{EXTEN}})}} >= 7]?outbound_route_ext)
 same => n,NoOp(Dahili arama basladi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}}, FwdChain=${{FWD_CHAIN}}, FwdHop=${{FWD_HOP}}, RDNIS=${{CALLERID(rdnis)}})
@@ -7334,6 +7508,19 @@ same => n(q_ext_do_mix),Answer()
 same => n,StopMixMonitor()
 same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,${{IF($["${{APPEND_REC}}"="1"]?ab:b)}}r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Gosub(queue_router_sub,s,1(${{CUT(SPEC_TARGET,|,2)}}))
+same => n,Hangup()
+same => n(ringgroup_route_ext),NoOp(DAHILI CALMA GRUBU ARAMASI: Grup=${{CUT(SPEC_TARGET,|,2)}}, Arayan=${{CALLERID(num)}})
+same => n,GotoIf($["${{CALL_UUID}}" != ""]?rg_ext_already_reg)
+same => n,Set(MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}})}})
+same => n,Set(__CALL_UUID=${{MD5_VAL:0:8}}-${{MD5_VAL:8:4}}-4${{MD5_VAL:13:3}}-a${{MD5_VAL:17:3}}-${{MD5_VAL:20:12}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_id=${{CALL_UUID}}&did=${{EXTEN}}&caller=${{CALLERID(num)}}&asterisk_id=${{UNIQUEID}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
+same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?deny)
+same => n,Goto(rg_ext_do_mix)
+same => n(rg_ext_already_reg),Set(__APPEND_REC=1)
+same => n,Set(TR_MARK=${{CURL(http://{backend_host}/api/calls/mark_transfer_leg?call_id=${{URIENCODE(${{CALL_UUID}})}}&target_ext=${{URIENCODE(${{EXTEN}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&blindtransfer=${{URIENCODE(${{BLINDTRANSFER}})}}&transferer=${{URIENCODE(${{TRANSFERERNAME}})}})}})
+same => n(rg_ext_do_mix),StopMixMonitor()
+same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,${{IF($["${{APPEND_REC}}"="1"]?ab:b)}}r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
+same => n,Gosub(ring_group_router_sub,s,1(${{CUT(SPEC_TARGET,|,2)}}))
 same => n,Hangup()
 same => n(speeddial_route_ext),NoOp(HIZLI ARAMA YONLENDIRMESI: Kod=${{EXTEN}} -> Hedef=${{CUT(SPEC_TARGET,|,2)}} Hop=${{SD_HOP}})
 same => n,Set(__SD_HOP=$[${{IF($["${{SD_HOP}}"=""]?0:${{SD_HOP}})}} + 1])
@@ -7423,12 +7610,17 @@ same => n,GotoIf($["${{FWD_TARGET}}"="BUSY"]?mark_omni_busy)
 same => n,GotoIf($["${{FWD_TARGET}}"="HANGUP" | "${{FWD_TARGET}}"="NONE"]?end_call)
 same => n,GotoIf($["${{FWD_TARGET}}"="VOICEMAIL"]?voicemail_fwd)
 same => n,GotoIf($["${{FWD_TARGET:0:6}}"="QUEUE_"]?queue_fwd)
+same => n,GotoIf($["${{FWD_TARGET:0:10}}"="RINGGROUP_"]?ringgroup_fwd)
 same => n,Set(RAW_NUM=${{IF($["${{FWD_TARGET:0:1}}"="0"]?90${{FWD_TARGET:1}}:${{FWD_TARGET}})}})
 same => n,Set(CLEAN_TARGET=${{IF($["${{RAW_NUM:0:2}}"="90"]?${{RAW_NUM}}:90${{RAW_NUM}})}})
 same => n,GotoIf($[${{LEN(${{FWD_TARGET}})}} < 6]?dial_internal_fwd:dial_external_fwd)
 
 same => n(queue_fwd),NoOp(Kuyruk Aktarimi Baslatiliyor: ${{FWD_TARGET:6}})
 same => n,Gosub(queue_router_sub,s,1(${{FWD_TARGET:6}}))
+same => n,Goto(end_call)
+
+same => n(ringgroup_fwd),NoOp(Calma Grubu Aktarimi Baslatiliyor: ${{FWD_TARGET:10}})
+same => n,Gosub(ring_group_router_sub,s,1(${{FWD_TARGET:10}}))
 same => n,Goto(end_call)
 
 same => n(voicemail_fwd),NoOp(Sesli Mesaj / Voicemail Kaydi Baslatiliyor: ${{ORIG_EXTEN}})
@@ -13664,7 +13856,11 @@ def check_extension_uniqueness(extension: str, entity_type: str, entity_id: Any 
     if not ext_str:
         return
 
-    num_label = "kuyruk numarası" if entity_type == "queue" else "dahili numara"
+    num_label = (
+        "kuyruk numarası"
+        if entity_type == "queue"
+        else ("çalma grubu numarası" if entity_type == "ring_group" else "dahili numara")
+    )
 
     def is_matching_tenant(item):
         if not tenant_id:
@@ -13700,6 +13896,20 @@ def check_extension_uniqueness(extension: str, entity_type: str, entity_id: Any 
             raise HTTPException(
                 status_code=400,
                 detail=f"Bu {num_label} ({ext_str}) zaten '{q_name}' isimli kuyruk tarafından kullanılıyor."
+            )
+
+    # Check across ring groups
+    ring_groups_u = [rg for rg in settings_db.get("ring_groups", []) if isinstance(rg, dict) and is_matching_tenant(rg)]
+    for rg in ring_groups_u:
+        rg_ext = str(rg.get("extension") or rg.get("number") or "").strip()
+        rg_id = rg.get("id")
+        if rg_ext == ext_str:
+            if entity_type == "ring_group" and (str(rg_id) == str(entity_id) or rg_id == entity_id):
+                continue
+            rg_name = rg.get("name") or "Çalma Grubu"
+            raise HTTPException(
+                status_code=400,
+                detail=f"Bu {num_label} ({ext_str}) zaten '{rg_name}' isimli çalma grubu tarafından kullanılıyor."
             )
 
     # Check across conferences
@@ -22701,8 +22911,14 @@ async def resolve_subscriber_forwarding(
                     return None
                     
                 target = f_obj.get("target") or f_obj.get("number") or f_obj.get("destination") or f_obj.get("value")
+                f_type = str(f_obj.get("type") or "").strip().lower()
                 if target and str(target).strip() and str(target).strip() not in ["Seçiniz...", "select", "none", "null", "undefined"]:
-                    return str(target).strip()
+                    t_clean = str(target).strip()
+                    if f_type == "ring_group" and not t_clean.startswith("RINGGROUP_"):
+                        return f"RINGGROUP_{t_clean}"
+                    if f_type == "queue" and not t_clean.startswith("QUEUE_"):
+                        return f"QUEUE_{t_clean}"
+                    return t_clean
                 return None
                 
             return None
@@ -22752,8 +22968,8 @@ async def resolve_subscriber_forwarding(
             prof_action = str(active_prof.get("timeout_action") or "none").strip()
             raw_prof_target = str(active_prof.get("timeout_target") or "").strip()
 
-            if prof_action in ["internal", "queue", "ai_agent"] and raw_prof_target:
-                prof_target = raw_prof_target
+            if prof_action in ["internal", "queue", "ring_group", "ai_agent"] and raw_prof_target:
+                prof_target = f"RINGGROUP_{raw_prof_target}" if prof_action == "ring_group" and not raw_prof_target.startswith("RINGGROUP_") else raw_prof_target
             elif prof_action == "external":
                 prof_target = raw_prof_target or str(user_dict.get("gsm_number") or user_dict.get("mobile_number") or "").strip()
             elif prof_action == "voicemail":
@@ -24584,6 +24800,14 @@ async def resolve_special_extension_dial(exten: str = "", caller: str = "", call
             q_name = str(q.get("name") or q_ext).strip()
             if ext_s in (q_ext, q_name) and q_ext:
                 return PlainTextResponse(f"QUEUE|{q_ext}")
+
+    # 2.5 Check Ring Groups (Çalma Grupları)
+    for rg in (settings_db.get("ring_groups", []) or []):
+        if isinstance(rg, dict) and rg.get("is_active") is not False:
+            rg_ext = str(rg.get("extension") or rg.get("number") or "").strip()
+            rg_name = str(rg.get("name") or rg_ext).strip()
+            if rg_ext and ext_s in (rg_ext, rg_name):
+                return PlainTextResponse(f"RINGGROUP|{rg_ext}")
 
     # 3. Check Speed Dials
     for sd in (settings_db.get("speed_dials", []) or []):
@@ -48715,6 +48939,14 @@ async def evaluate_queue_routing_for_dialplan(
             )
             q_ext_res = str((q_match.get("extension") if q_match else eff_target) or "").strip()
             return (ann_wav, "QUEUE" if q_ext_res else "HANGUP", q_ext_res)
+        if eff_type == "ring_group":
+            rg_list_fb = settings_db.get("ring_groups", []) or []
+            rg_m = next(
+                (rg for rg in rg_list_fb if isinstance(rg, dict) and (str(rg.get("id")) == eff_target or str(rg.get("extension")) == eff_target or str(rg.get("name")) == eff_target)),
+                None,
+            )
+            rg_ext_res = str((rg_m.get("extension") if rg_m else eff_target) or "").strip()
+            return (ann_wav, "RINGGROUP" if rg_ext_res else "HANGUP", rg_ext_res)
         if eff_type == "mobile_transfer":
             digits = re.sub(r"\D", "", eff_target)
             if digits.startswith("0") and len(digits) >= 11:
@@ -60684,6 +60916,485 @@ async def save_agent_shifts_settings(
         "default_shift": new_default,
         "by_extension": new_by_ext,
     }
+
+
+# ==============================================================================
+# RING GROUPS (ÇALMA GRUPLARI) — TEMEL PBX CRUD, DİALPLAN MOTORU & RAPORLAMA
+# ==============================================================================
+
+async def _load_ring_groups_for_tenant(target_tenant: str, db: Optional[AsyncSession] = None) -> List[Dict[str, Any]]:
+    from backend.services.ring_group_service import normalize_ring_group_dict
+    users_list = settings_db.get("users", []) or []
+    if db is not None:
+        try:
+            if target_tenant in ["all", "global"]:
+                stmt = select(RingGroup).order_by(RingGroup.id)
+            elif is_default_tenant(target_tenant):
+                stmt = select(RingGroup).where(or_(RingGroup.tenant_id == "tenant-default", RingGroup.tenant_id.is_(None))).order_by(RingGroup.id)
+            else:
+                stmt = select(RingGroup).where(RingGroup.tenant_id == target_tenant).order_by(RingGroup.id)
+            res = await db.execute(stmt)
+            rows = res.scalars().all()
+            if rows:
+                return [
+                    normalize_ring_group_dict({c.name: getattr(r, c.name) for c in r.__table__.columns}, users_list=users_list)
+                    for r in rows
+                ]
+        except Exception as e_rg:
+            print(f"[RingGroups DB Fetch Warning]: {e_rg}")
+
+    all_rgs = settings_db.get("ring_groups", []) or []
+    out = []
+    for item in all_rgs:
+        if not isinstance(item, dict):
+            continue
+        it_t = item.get("tenant_id")
+        if target_tenant in ["all", "global"] or _tenant_owns_record(it_t, target_tenant):
+            out.append(normalize_ring_group_dict(item, users_list=users_list))
+    return out
+
+
+async def _sync_ring_groups_cache_from_db(db: AsyncSession):
+    from backend.services.ring_group_service import normalize_ring_group_dict
+    try:
+        res = await db.execute(select(RingGroup).order_by(RingGroup.id))
+        rows = res.scalars().all()
+        users_list = settings_db.get("users", []) or []
+        settings_db["ring_groups"] = [
+            normalize_ring_group_dict({c.name: getattr(r, c.name) for c in r.__table__.columns}, users_list=users_list)
+            for r in rows
+        ]
+        save_settings(settings_db)
+    except Exception as e_sc:
+        print(f"[RingGroups Cache Sync Warning]: {e_sc}")
+
+
+@app.get("/api/settings/ring-groups")
+@app.get("/settings/ring-groups")
+async def get_ring_groups_endpoint(
+    request: Request,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return await _load_ring_groups_for_tenant(target_tenant, db=db)
+
+
+@app.post("/api/settings/ring-groups")
+@app.post("/settings/ring-groups")
+async def create_or_save_ring_group_endpoint(
+    payload: Dict[str, Any] = Body(...),
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    from backend.services.ring_group_service import normalize_ring_group_dict
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    if is_global_tenant(target_tenant):
+        target_tenant = "tenant-default"
+
+    users_list = settings_db.get("users", []) or []
+    norm = normalize_ring_group_dict({**payload, "tenant_id": target_tenant}, users_list=users_list)
+    if not norm["name"]:
+        raise HTTPException(status_code=400, detail="Lütfen çalma grubu adını giriniz.")
+    if not norm["extension"] or not norm["extension"].isdigit():
+        raise HTTPException(status_code=400, detail="Lütfen geçerli bir sayısal çalma grubu numarası giriniz.")
+
+    item_id = norm.get("id")
+    check_extension_uniqueness(norm["extension"], "ring_group", item_id, tenant_id=target_tenant)
+    # Check duplicate name within tenant
+    existing_all = await _load_ring_groups_for_tenant(target_tenant, db=db)
+    for ex in existing_all:
+        if str(ex.get("name") or "").strip().lower() == norm["name"].lower() and str(ex.get("id") or "") != str(item_id or ""):
+            raise HTTPException(status_code=400, detail=f"'{norm['name']}' isimli bir çalma grubu zaten mevcut.")
+
+    # License quota check (`max_ring_groups`) when creating new ring group
+    if not item_id:
+        try:
+            lic_q = (settings_db.get("license_quotas") or {}) if isinstance(settings_db.get("license_quotas"), dict) else {}
+            max_rg = int(lic_q.get("max_ring_groups") or 0)
+            if max_rg > 0 and len(existing_all) >= max_rg:
+                raise HTTPException(status_code=403, detail=f"Lisans çalma grubu kotası ({max_rg}) doldu.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+    valid_cols = {c.name for c in RingGroup.__table__.columns} - {"id", "created_at", "updated_at"}
+    saved_obj = None
+    try:
+        db_row = None
+        if item_id:
+            try:
+                db_row = await db.get(RingGroup, int(item_id))
+            except Exception:
+                db_row = None
+        if db_row is None:
+            res_ex = await db.execute(
+                select(RingGroup).where(
+                    RingGroup.extension == norm["extension"],
+                    or_(RingGroup.tenant_id == target_tenant, RingGroup.tenant_id.is_(None)) if is_default_tenant(target_tenant) else (RingGroup.tenant_id == target_tenant),
+                )
+            )
+            db_row = res_ex.scalars().first()
+        if db_row is None:
+            db_row = RingGroup(**{k: norm[k] for k in valid_cols if k in norm})
+            db.add(db_row)
+        else:
+            for k in valid_cols:
+                if k in norm:
+                    setattr(db_row, k, norm[k])
+        await db.commit()
+        await db.refresh(db_row)
+        saved_obj = normalize_ring_group_dict({c.name: getattr(db_row, c.name) for c in db_row.__table__.columns}, users_list=users_list)
+        await _sync_ring_groups_cache_from_db(db)
+    except HTTPException:
+        raise
+    except Exception as e_db_rg:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        print(f"[RingGroup Save DB Fallback]: {e_db_rg}")
+        rgs = settings_db.setdefault("ring_groups", [])
+        if not item_id:
+            new_id = max([int(x.get("id") or 0) for x in rgs if str(x.get("id") or "").isdigit()] + [0]) + 1
+            norm["id"] = new_id
+            rgs.append(norm)
+            saved_obj = norm
+        else:
+            for idx_r, x in enumerate(rgs):
+                if str(x.get("id")) == str(item_id):
+                    rgs[idx_r] = norm
+                    saved_obj = norm
+                    break
+            if saved_obj is None:
+                rgs.append(norm)
+                saved_obj = norm
+        save_settings(settings_db)
+
+    try:
+        await log_event(
+            user_id=user_info.get("user_id", "admin"),
+            action="RING_GROUP_SAVED",
+            module="RingGroups",
+            details={"id": saved_obj.get("id"), "extension": saved_obj.get("extension"), "name": saved_obj.get("name"), "strategy": saved_obj.get("strategy")},
+            ip_address=user_info.get("ip_address", ""),
+        )
+    except Exception:
+        pass
+    return {"status": "success", "ring_group": saved_obj}
+
+
+@app.put("/api/settings/ring-groups/{rg_id}")
+@app.put("/settings/ring-groups/{rg_id}")
+async def update_ring_group_endpoint(
+    rg_id: int,
+    payload: Dict[str, Any] = Body(...),
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    return await create_or_save_ring_group_endpoint({**payload, "id": rg_id}, user_info=user_info, db=db)
+
+
+@app.delete("/api/settings/ring-groups/{rg_id}")
+@app.delete("/settings/ring-groups/{rg_id}")
+async def delete_ring_group_endpoint(
+    rg_id: int,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    deleted_info = {"id": rg_id}
+    try:
+        db_row = await db.get(RingGroup, rg_id)
+        if db_row and (is_global_tenant(target_tenant) or _tenant_owns_record(db_row.tenant_id, target_tenant)):
+            deleted_info = {"id": db_row.id, "extension": db_row.extension, "name": db_row.name}
+            await db.delete(db_row)
+            await db.commit()
+            await _sync_ring_groups_cache_from_db(db)
+    except Exception as e_del:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        print(f"[RingGroup Delete DB Fallback]: {e_del}")
+        rgs = settings_db.get("ring_groups", []) or []
+        settings_db["ring_groups"] = [x for x in rgs if str(x.get("id")) != str(rg_id)]
+        save_settings(settings_db)
+
+    try:
+        await log_event(
+            user_id=user_info.get("user_id", "admin"),
+            action="RING_GROUP_DELETED",
+            module="RingGroups",
+            details=deleted_info,
+            ip_address=user_info.get("ip_address", ""),
+        )
+    except Exception:
+        pass
+    return {"status": "success", "deleted": deleted_info}
+
+
+@app.get("/api/ring-groups/plan", response_class=PlainTextResponse)
+async def resolve_ring_group_dialplan(
+    target: str = "",
+    call_id: str = "",
+    caller: str = "",
+    caller_name: str = "",
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Computes execution plan for Asterisk `[ring_group_router_sub]`.
+    Returns 15 pipe-delimited fields:
+      STATUS|RG_EXT|STRATEGY|RING_TIME|MAX_WAIT|SHOW_NAME|JOIN_ANN|HOLD_MUSIC|PER_ANN|PER_INT|MEMBERS_CSV|SKIP_BUSY|FB_ANN|FB_TYPE|FB_TARGET
+    """
+    from backend.services.ring_group_service import (
+        compute_ordered_member_sequence,
+        filter_eligible_ring_group_members,
+        normalize_ring_group_dict,
+    )
+    t_clean = str(target or "").strip()
+    if not t_clean:
+        return "NONE"
+
+    rgs = await _load_ring_groups_for_tenant("all", db=db)
+    matched_rg = next(
+        (
+            rg for rg in rgs
+            if rg.get("is_active") is not False and t_clean in (str(rg.get("extension") or ""), str(rg.get("id") or ""), str(rg.get("name") or ""))
+        ),
+        None,
+    )
+    if not matched_rg:
+        return "NONE"
+
+    users_list = settings_db.get("users", []) or []
+    rg = normalize_ring_group_dict(matched_rg, users_list=users_list)
+    rg_ext = rg["extension"]
+    users_by_ext = {str(u.get("extension") or "").strip(): u for u in users_list if isinstance(u, dict) and u.get("extension")}
+
+    # Tag Call record in DB for accurate Ring Group Reporting
+    cid_clean = str(call_id or "").strip()
+    if cid_clean:
+        try:
+            db_call = await db.get(Call, cid_clean)
+            if db_call:
+                cur_hs = str(db_call.hangup_source or "").strip()
+                if not cur_hs.startswith(f"ring_group:{rg_ext}:answered:"):
+                    db_call.hangup_source = f"ring_group:{rg_ext}"
+                    db_call.callee_number = rg_ext
+                    await db.commit()
+        except Exception:
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+
+    ordered_exts = compute_ordered_member_sequence(rg, advance_pointer=True)
+    eligible_exts = filter_eligible_ring_group_members(
+        ordered_exts=ordered_exts,
+        skip_busy=bool(rg.get("skip_busy", True)),
+        users_by_ext=users_by_ext,
+        live_ext_states=live_extension_call_state,
+    )
+
+    show_nm = rg["name"].replace("|", " ").strip()[:32] if rg.get("show_group_name") else ""
+    join_wav = _resolve_survey_announcement_wav(rg.get("join_announcement"), "") if rg.get("join_announcement_enabled") else ""
+    per_wav = _resolve_survey_announcement_wav(rg.get("periodic_announcement"), "") if rg.get("periodic_announcement_enabled") else ""
+    per_int = int(rg.get("periodic_announcement_interval") or 30)
+    hold_cls = str(rg.get("hold_music_class") or "ring").strip() or "ring"
+    ring_t = int(rg.get("ring_time") or 15)
+    max_w = int(rg.get("max_wait_time") or 60) if rg.get("max_wait_time_enabled") else 0
+    skip_b = "1" if rg.get("skip_busy", True) else "0"
+
+    # Resolve Failover destination (parity with queue_router_sub)
+    fb_ann = ""
+    fb_type = "HANGUP"
+    fb_target = ""
+    raw_ft = str(rg.get("max_wait_destination_type") or "").strip().lower()
+    raw_ftgt = str(rg.get("max_wait_destination_target") or "").strip()
+    if raw_ft == "announcement":
+        fb_ann = _resolve_survey_announcement_wav(raw_ftgt, "")
+        eff_t = str(rg.get("max_wait_post_announcement_action") or "hangup").strip().lower()
+        eff_tgt = str(rg.get("max_wait_post_announcement_target") or "").strip()
+    else:
+        eff_t = raw_ft
+        eff_tgt = raw_ftgt
+
+    if eff_t == "user" and eff_tgt:
+        u_m = next((u for u in users_list if str(u.get("id")) == eff_tgt or str(u.get("extension")) == eff_tgt), None)
+        fb_type, fb_target = "USER", str((u_m.get("extension") if u_m else eff_tgt) or "").strip()
+    elif eff_t == "ring_group" and eff_tgt:
+        rg_m = next((x for x in rgs if str(x.get("id")) == eff_tgt or str(x.get("extension")) == eff_tgt or str(x.get("name")) == eff_tgt), None)
+        fb_type, fb_target = "RINGGROUP", str((rg_m.get("extension") if rg_m else eff_tgt) or "").strip()
+    elif eff_t == "queue" and eff_tgt:
+        qs = settings_db.get("queues", []) or []
+        q_m = next((q for q in qs if str(q.get("id")) == eff_tgt or str(q.get("extension")) == eff_tgt or str(q.get("name")) == eff_tgt), None)
+        fb_type, fb_target = "QUEUE", str((q_m.get("extension") if q_m else eff_tgt) or "").strip()
+    elif eff_t == "voicemail":
+        fb_type, fb_target = "VOICEMAIL", eff_tgt or rg_ext
+    elif eff_t in ("external", "mobile_transfer") and eff_tgt:
+        digs = re.sub(r"\D", "", eff_tgt)
+        if digs.startswith("0") and len(digs) >= 11:
+            digs = "90" + digs[1:]
+        fb_type, fb_target = ("GSM", digs) if digs else ("HANGUP", "")
+    elif eff_t in ("ai_agent", "call_flow"):
+        try:
+            from backend.audiosocket_server import set_audiosocket_route_override
+            if cid_clean:
+                set_audiosocket_route_override(cid_clean, eff_t, eff_tgt)
+        except Exception:
+            pass
+        fb_type, fb_target = "AUDIOSOCKET", eff_tgt
+
+    status_code = "ALLOW" if eligible_exts else "FAILOVER"
+    members_csv = ",".join(eligible_exts)
+    fields = [
+        status_code,
+        rg_ext,
+        rg["strategy"],
+        str(ring_t),
+        str(max_w),
+        show_nm,
+        join_wav,
+        hold_cls,
+        per_wav,
+        str(per_int),
+        members_csv,
+        skip_b,
+        fb_ann,
+        fb_type,
+        fb_target,
+    ]
+    return "|".join(str(x or "").replace("|", "") for x in fields)
+
+
+@app.get("/api/ring-groups/resolve_dial_list", response_class=PlainTextResponse)
+async def resolve_ring_group_dial_list(
+    members: str = "",
+    skip_busy: int = 1,
+    db: AsyncSession = Depends(get_db),
+):
+    """Combines all active endpoints (WebPhone + PJSIP + Cisco SCCP + Cisco SIP + Hot-Desk) for `ringall`."""
+    exts = [e.strip() for e in str(members or "").split(",") if e.strip()]
+    if not exts:
+        return "NONE"
+    combined: List[str] = []
+    for ext_i in exts:
+        if skip_busy:
+            st = str((live_extension_call_state.get(ext_i) or {}).get("state") or "").strip().lower()
+            if st in ("busy", "inuse", "onhold"):
+                continue
+        resp = await resolve_agent_ring_targets(extension=ext_i, format="list", for_queue=0, caller_channel="", db=db)
+        body = resp.body.decode("utf-8", errors="ignore").strip() if hasattr(resp, "body") else ""
+        if body and body != "NONE":
+            for ep in body.split("&"):
+                ep_c = ep.strip()
+                if ep_c and ep_c not in combined:
+                    combined.append(ep_c)
+    return "&".join(combined) if combined else "NONE"
+
+
+@app.get("/api/ring-groups/mark_result", response_class=PlainTextResponse)
+async def mark_ring_group_call_result(
+    call_id: str = "",
+    rg_ext: str = "",
+    status: str = "",
+    agent_ext: str = "",
+    peer_channel: str = "",
+    db: AsyncSession = Depends(get_db),
+):
+    """Updates Call record with final Ring Group answerer or missed status for accurate Ring Group Reports."""
+    cid_s = str(call_id or "").strip()
+    rg_s = str(rg_ext or "").strip()
+    st_s = str(status or "").strip().lower()
+    ans_ext = str(agent_ext or "").strip()
+    if not ans_ext and peer_channel:
+        try:
+            from backend.services.ami_manager import _extract_ext_from_channel
+            ans_ext = _extract_ext_from_channel(peer_channel)
+        except Exception:
+            ans_ext = ""
+
+    if cid_s and rg_s:
+        try:
+            db_call = await db.get(Call, cid_s)
+            if db_call:
+                if st_s == "answered":
+                    db_call.hangup_source = f"ring_group:{rg_s}:answered:{ans_ext}" if ans_ext else f"ring_group:{rg_s}:answered"
+                    if db_call.answered_at is None:
+                        db_call.answered_at = datetime.datetime.utcnow()
+                elif st_s == "abandoned":
+                    cur_hs = str(db_call.hangup_source or "").strip()
+                    if ":answered" not in cur_hs:
+                        db_call.hangup_source = f"ring_group:{rg_s}:abandoned"
+                await db.commit()
+        except Exception:
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+    return "OK"
+
+
+@app.get("/api/reports/ring-groups")
+async def get_ring_groups_report_endpoint(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    ring_group: Optional[str] = "",
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Comprehensive Ring Group (Çalma Grubu) analytics report endpoint."""
+    from backend.services.ring_group_service import build_ring_group_report_payload
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+
+    def _parse_d(raw_d: Optional[str], end_of_day: bool = False) -> datetime.datetime:
+        if raw_d:
+            s = str(raw_d).strip()[:10]
+            try:
+                dt = datetime.datetime.strptime(s, "%Y-%m-%d")
+                if end_of_day:
+                    dt = dt.replace(hour=23, minute=59, second=59)
+                # Convert TR UTC+3 to UTC
+                return dt - datetime.timedelta(hours=3)
+            except Exception:
+                pass
+        base = now_tr.replace(hour=23, minute=59, second=59) if end_of_day else (now_tr - datetime.timedelta(days=7)).replace(hour=0, minute=0, second=0)
+        return base - datetime.timedelta(hours=3)
+
+    start_utc = _parse_d(start_date, end_of_day=False)
+    end_utc = _parse_d(end_date, end_of_day=True)
+
+    rgs = await _load_ring_groups_for_tenant(target_tenant, db=db)
+    rg_exts = [str(r.get("extension") or "").strip() for r in rgs if r.get("extension")]
+
+    stmt = select(Call).where(Call.start_time >= start_utc, Call.start_time <= end_utc).order_by(Call.start_time.desc())
+    if not is_global_tenant(target_tenant):
+        if is_default_tenant(target_tenant):
+            stmt = stmt.where(or_(Call.tenant_id == "tenant-default", Call.tenant_id.is_(None)))
+        else:
+            stmt = stmt.where(Call.tenant_id == target_tenant)
+
+    conds = [Call.hangup_source.like("ring_group:%")]
+    if rg_exts:
+        conds.append(Call.callee_number.in_(rg_exts))
+    stmt = stmt.where(or_(*conds)).limit(5000)
+
+    res = await db.execute(stmt)
+    calls_rows = res.scalars().all()
+
+    users_list = settings_db.get("users", []) or []
+    return build_ring_group_report_payload(
+        calls=calls_rows,
+        ring_groups=rgs,
+        users_list=users_list,
+        filter_group=str(ring_group or "").strip(),
+    )
+
 
 
 if __name__ == "__main__":

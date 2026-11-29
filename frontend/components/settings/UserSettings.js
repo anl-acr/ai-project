@@ -679,6 +679,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   const [draggedUserPanelTabIdx, setDraggedUserPanelTabIdx] = useState(null);
   const [pinCatalogSearch, setPinCatalogSearch] = useState("");
   const [queuesList, setQueuesList] = useState([]);
+  const [ringGroupsList, setRingGroupsList] = useState([]);
   const [aiAgentsList, setAiAgentsList] = useState([]);
 
   const [systemRoles, setSystemRoles] = useState([]);
@@ -1005,6 +1006,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         resLocs,
         resDepts,
         resQueues,
+        resRingGroups,
         resAgents,
         resAnns
       ] = await Promise.all([
@@ -1017,6 +1019,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         safeFetch(`/api/settings/locations`).catch(() => null),
         safeFetch(`/api/settings/departments`).catch(() => null),
         safeFetch(`/api/settings/queues`).catch(() => null),
+        safeFetch(`/api/settings/ring-groups`).catch(() => null),
         safeFetch(`/api/settings/ai-agents`).catch(() => null),
         safeFetch(`/api/settings/announcements`).catch(() => null)
       ]);
@@ -1056,6 +1059,10 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       if (resQueues?.ok) {
         const dataQueues = await resQueues.json().catch(() => null);
         if (dataQueues) setQueuesList(Array.isArray(dataQueues) ? dataQueues : (dataQueues?.queues || []));
+      }
+      if (resRingGroups?.ok) {
+        const dataRgs = await resRingGroups.json().catch(() => null);
+        if (dataRgs) setRingGroupsList(Array.isArray(dataRgs) ? dataRgs : (dataRgs?.ring_groups || []));
       }
       if (resAgents?.ok) {
         const dataAgents = await resAgents.json().catch(() => null);
@@ -3515,6 +3522,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                 className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none disabled:opacity-50"
             >
                 <option value="internal">Dahili Hat</option>
+                <option value="ring_group">Çalma Grubu</option>
                 <option value="external">Dış Numara</option>
             </select>
         </div>
@@ -3526,6 +3534,13 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                     value={target}
                     onChange={setTarget}
                     options={users.map(u => ({ value: u.extension, label: `${u.full_name} (${u.extension})` }))}
+                />
+            ) : type === "ring_group" ? (
+                <SearchableSelect
+                    disabled={!active}
+                    value={target}
+                    onChange={setTarget}
+                    options={ringGroupsList.map(rg => ({ value: rg.extension, label: `${rg.name} (${rg.extension})` }))}
                 />
             ) : (
                 <input

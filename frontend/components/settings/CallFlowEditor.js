@@ -36,7 +36,7 @@ import {
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
 
-export default function CallFlowEditor({ backendHost = "localhost:8000", onEditStateChange, onOpenWorkHours }) {
+export default function CallFlowEditor({ backendHost = "localhost:8000", onEditStateChange, onOpenWorkHours, hasQueuesLicense = true }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight, colorCode } = useTheme();
   const [viewMode, setViewMode] = useState("list"); // list, edit
   const [workflows, setWorkflows] = useState([]);
@@ -53,6 +53,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
   const [aiAgents, setAiAgents] = useState([]);
   const [systemUsers, setSystemUsers] = useState([]);
   const [queues, setQueues] = useState([]);
+  const [ringGroups, setRingGroups] = useState([]);
   const [inboundRules, setInboundRules] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   
@@ -238,6 +239,14 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
         if (Array.isArray(data)) setQueues(data);
       })
       .catch((err) => console.error("[CallFlow] Queues load error:", err));
+
+    // Fetch Ring Groups (Çalma Grupları)
+    tenantFetch(`${API_BASE}/api/settings/ring-groups`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) setRingGroups(data);
+      })
+      .catch((err) => console.error("[CallFlow] RingGroups load error:", err));
 
     // Fetch Inbound Rules (to display which rules route into each Call Flow)
     tenantFetch(`${API_BASE}/api/settings/inbound_rules`)
@@ -1662,17 +1671,20 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       {node.type === "transfer" && (() => {
                         const currentType = node.extra_fields?.transfer_type || "dahili";
                         const isQueue = currentType === "kuyruk";
+                        const isRingGroup = currentType === "ring_group";
                         const isExternal = currentType === "external";
                         const isApiDynamic = currentType === "api_dynamic";
                         const isCallFlow = currentType === "call_flow";
 
                         const matchedUser = currentType === "dahili" && systemUsers.find((u) => String(u.extension || u.id) === String(node.value));
                         const matchedQueue = isQueue && queues.find((q) => String(q.extension || q.id) === String(node.value));
+                        const matchedRingGroup = isRingGroup && ringGroups.find((rg) => String(rg.extension || rg.id) === String(node.value));
                         const matchedTrunk = (isExternal || isApiDynamic) && trunks.find((t) => String(t.id) === String(node.extra_fields?.trunk_id));
                         const matchedWf = isCallFlow && workflows.find((w) => String(w.id) === String(node.value));
 
                         let label = "Dahili";
                         if (isQueue) label = "Kuyruk";
+                        if (isRingGroup) label = "Çalma Grubu";
                         if (isExternal) label = "Harici";
                         if (isApiDynamic) label = "API Numarası";
                         if (isCallFlow) label = "Alt Akış";
@@ -1680,6 +1692,8 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         let displayVal = node.value || "Belirlenmedi";
                         if (matchedUser) {
                           displayVal = `${matchedUser.extension || matchedUser.id} - ${matchedUser.full_name || matchedUser.username || ''}`;
+                        } else if (matchedRingGroup) {
+                          displayVal = `${matchedRingGroup.extension || matchedRingGroup.id} - ${matchedRingGroup.name || ''}`;
                         } else if (matchedQueue) {
                           displayVal = `${matchedQueue.extension || matchedQueue.id} - ${matchedQueue.name || ''}`;
                         } else if (isExternal) {
@@ -2702,6 +2716,11 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     }))
                   : [{ id: "2000", name: "2000 - PBX Kuyruğu" }];
 
+                const ringGroupsList = ringGroups.map((rg) => ({
+                  id: String(rg.extension || rg.id),
+                  name: `${rg.extension || rg.id} - ${rg.name || 'Çalma Grubu'}`
+                }));
+
                 const trunksList = trunks.length > 0
                   ? trunks.map((t) => ({
                       id: String(t.id),
@@ -2738,7 +2757,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                 const playAnnouncement = node.extra_fields?.play_announcement || false;
                 const announcementType = node.extra_fields?.announcement_type || "tts";
 
-                const activeList = currentType === "dahili" ? extensionsList : queuesList;
+                const activeList = currentType === "dahili" ? extensionsList : (currentType === "ring_group" ? ringGroupsList : queuesList);
                 const isMatch = activeList.some((item) => String(item.id) === String(node.value));
                 const selectedValue = isMatch ? String(node.value) : (activeList[0]?.id || "");
 
@@ -2749,13 +2768,14 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
                       <div className="text-[10px] text-slate-450 dark:text-slate-555 font-bold uppercase tracking-wider">Transfer Hedefi</div>
                       
-                      {/* Transfer Target Type Select (5 Modes) */}
+                      {/* Transfer Target Type Select */}
                       <div className="flex flex-col gap-1">
                         <span className="text-[9px] text-slate-400 font-bold">Hedef Türü</span>
                         <div className="grid grid-cols-3 gap-1.5">
                           {[
                             { id: "dahili", label: "Dahili Abone" },
-                            { id: "kuyruk", label: "Kuyruk" },
+                            { id: "ring_group", label: "Çalma Grubu" },
+                            ...(hasQueuesLicense ? [{ id: "kuyruk", label: "Kuyruk" }] : []),
                             { id: "external", label: "Harici Numara" },
                             { id: "api_dynamic", label: "API Numarası (Trunk)" },
                             { id: "call_flow", label: "Başka Arama Akışı" }
@@ -2769,6 +2789,8 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                   handleUpdateNodeExtraField("transfer_type", t.id);
                                   if (t.id === "dahili") {
                                     handleUpdateNodeField("value", extensionsList[0]?.id || "1000");
+                                  } else if (t.id === "ring_group") {
+                                    handleUpdateNodeField("value", ringGroupsList[0]?.id || "");
                                   } else if (t.id === "kuyruk") {
                                     handleUpdateNodeField("value", queuesList[0]?.id || "2000");
                                   } else if (t.id === "call_flow") {
@@ -2906,6 +2928,12 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                               ? extensionsList.map((e) => (
                                   <option key={e.id} value={e.id}>{e.name}</option>
                                 ))
+                              : currentType === "ring_group"
+                              ? (ringGroupsList.length > 0
+                                  ? ringGroupsList.map((rg) => (
+                                      <option key={rg.id} value={rg.id}>{rg.name}</option>
+                                    ))
+                                  : <option value="">Tanımlı Çalma Grubu Yok</option>)
                               : queuesList.map((q) => (
                                   <option key={q.id} value={q.id}>{q.name}</option>
                                 ))

@@ -3380,6 +3380,7 @@ SCHEDULE_REPORT_TYPES_LABELS: Dict[str, str] = {
     "reports_notes": "Temsilci Notları",
     "reports_perf": "Temsilci Performans & KPI",
     "reports_queue": "Kuyruk / Bekleme Analitiği",
+    "reports_ring_group": "Çalma Grubu Raporu",
     "reports_survey": "Anket Raporları",
     "reports_sentiment_heat": "Duygu Durumu Isı Haritası",
     "reports_wordcloud": "Kelime Bulutu & Trendler",
@@ -3759,6 +3760,19 @@ async def _build_scheduled_report_bundle(
                 code,
                 f"Kuyruk Çağrısı: {len(q_calls)} | Cevaplanan: {len(q_ans)} | Terk: {len(q_calls) - len(q_ans)} | Ort. Bekleme: {q_wait_avg} sn",
                 f"Kuyruk Çağrısı: <b>{len(q_calls)}</b> | Cevaplanan: <b>{len(q_ans)}</b> | Terk: <b>{len(q_calls) - len(q_ans)}</b> | Ort. Bekleme: <b>{q_wait_avg} sn</b>",
+            )
+        elif code == "reports_ring_group":
+            from backend.services.ring_group_service import build_ring_group_report_payload
+            rg_rep = build_ring_group_report_payload(
+                calls=calls,
+                ring_groups=settings_db.get("ring_groups", []) or [],
+                users_list=settings_db.get("users", []) or [],
+            )
+            rg_sum = rg_rep.get("summary") or {}
+            _add_module_row(
+                code,
+                f"Çalma Grubu Çağrısı: {rg_sum.get('total_calls', 0)} | Cevaplanan: {rg_sum.get('answered_calls', 0)} (%{rg_sum.get('answer_rate_pct', 0)}) | Cevapsız: {rg_sum.get('missed_calls', 0)} | Ort. Bekleme: {rg_sum.get('avg_wait_sec', 0)} sn",
+                f"Çalma Grubu Çağrısı: <b>{rg_sum.get('total_calls', 0)}</b> | Cevaplanan: <b>{rg_sum.get('answered_calls', 0)} (%{rg_sum.get('answer_rate_pct', 0)})</b> | Cevapsız: <b>{rg_sum.get('missed_calls', 0)}</b> | Ort. Bekleme: <b>{rg_sum.get('avg_wait_sec', 0)} sn</b>",
             )
         elif code == "reports_survey":
             scored = [int(s.score) for s in surveys if s.score is not None]

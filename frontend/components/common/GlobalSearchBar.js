@@ -678,6 +678,26 @@ export default function GlobalSearchBar({
         run: () => navigateTo("reports-perf")
       },
       {
+        id: "menu-ring-groups",
+        category: "menu",
+        groupLabel: "Santral & Yönlendirme",
+        title: "Çalma Grupları (Ring Groups)",
+        subtitle: "Dahili çalma grupları, dairesel/sıralı dağıtım ve bekleme ayarları",
+        keywords: "çalma grubu ring group dairesel sıralı hunt",
+        icon: PhoneCall,
+        run: () => navigateTo("ring-groups")
+      },
+      {
+        id: "menu-reports-ring-group",
+        category: "menu",
+        groupLabel: "Raporlar & Analitik",
+        title: "Çalma Grubu Raporu",
+        subtitle: "Çalma grubu gelen, cevaplanan, kaçan çağrı ve üye performansı",
+        keywords: "çalma grubu raporu ring group analiz",
+        icon: PhoneCall,
+        run: () => navigateTo("reports-ring-group")
+      },
+      {
         id: "menu-reports-queue",
         category: "menu",
         groupLabel: "Raporlar & Analitik",

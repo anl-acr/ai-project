@@ -735,6 +735,46 @@ class HotelPmsEventLog(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 
+class RingGroup(Base):
+    __tablename__ = "ring_groups"
+    __table_args__ = (UniqueConstraint("tenant_id", "extension", name="uq_ring_groups_tenant_ext"),)
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    extension = Column(String, nullable=False, index=True)
+    name = Column(String, nullable=False)
+    description = Column(String, default="")
+    strategy = Column(String, default="ringall")  # ringall | hunt | roundrobin | memoryhunt | random
+    ring_time = Column(Integer, default=15)  # seconds per step (or total for ringall)
+    skip_busy = Column(Boolean, default=True)
+    show_group_name = Column(Boolean, default=False)
+    notify_missed_calls = Column(Boolean, default=False)
+
+    # Announcements & Hold Music (parity with QueueEditModal)
+    join_announcement_enabled = Column(Boolean, default=False)
+    join_announcement = Column(String, default="")
+    periodic_announcement_enabled = Column(Boolean, default=False)
+    periodic_announcement = Column(String, default="")
+    periodic_announcement_interval = Column(Integer, default=30)
+    hold_music_class = Column(String, default="ring")  # 'ring' (standard ringback) | 'default' | MOH class
+
+    # Max Wait Time & Failover Routing (parity with QueueEditModal)
+    max_wait_time_enabled = Column(Boolean, default=True)
+    max_wait_time = Column(Integer, default=60)
+    max_wait_destination_type = Column(String, default="")
+    max_wait_destination_target = Column(String, default="")
+    max_wait_post_announcement_action = Column(String, default="hangup")
+    max_wait_post_announcement_target = Column(String, default="")
+
+    # Members & Supervisors (parity with QueueEditModal)
+    members = Column(JSON, default=list)        # ordered list of extension strings / member objects
+    supervisors = Column(JSON, default=list)    # list of user_id / extension strings
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+
 
 
 
