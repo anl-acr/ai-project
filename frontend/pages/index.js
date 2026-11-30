@@ -10127,7 +10127,7 @@ export default function Home() {
                               onClick={() => {
                                 setNoiseGateDb(preset.db);
                                 if (isTestingMic) {
-                                  startMicLoopbackTest("ai", selectedMic, selectedSpeaker, preset.db);
+                                  startMicLoopbackTest(noiseSuppressionMode, selectedMic, selectedSpeaker, preset.db);
                                 }
                               }}
                               className={`px-2 py-1 rounded-lg border text-[9px] font-bold transition cursor-pointer ${
@@ -10155,19 +10155,19 @@ export default function Home() {
                           onMouseUp={(e) => {
                             const val = Number(e.currentTarget.value);
                             if (isTestingMic) {
-                              startMicLoopbackTest("ai", selectedMic, selectedSpeaker, val);
+                              startMicLoopbackTest(noiseSuppressionMode, selectedMic, selectedSpeaker, val);
                             }
                           }}
                           onTouchEnd={(e) => {
                             const val = Number(e.currentTarget.value);
                             if (isTestingMic) {
-                              startMicLoopbackTest("ai", selectedMic, selectedSpeaker, val);
+                              startMicLoopbackTest(noiseSuppressionMode, selectedMic, selectedSpeaker, val);
                             }
                           }}
                           onKeyUp={(e) => {
                             const val = Number(e.currentTarget.value);
                             if (isTestingMic) {
-                              startMicLoopbackTest("ai", selectedMic, selectedSpeaker, val);
+                              startMicLoopbackTest(noiseSuppressionMode, selectedMic, selectedSpeaker, val);
                             }
                           }}
                           className="w-full h-2 rounded-lg cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2"
