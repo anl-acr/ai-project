@@ -1048,7 +1048,7 @@ export default function AgentWebphoneTab({
                       onClick={cycleNoiseMode}
                       title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Değiştirmek için tıklayın)`}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wide transition-all ${
-                        noiseSuppressionMode === "ai"
+                        noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
                           ? `${lightBg} ${text} ${borderLight}`
                           : noiseSuppressionMode === "standard"
                           ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
@@ -1057,7 +1057,9 @@ export default function AgentWebphoneTab({
                     >
                       <Sparkles size={10} />
                       <span>
-                        {noiseSuppressionMode === "ai"
+                        {noiseSuppressionMode === "ai_ultra"
+                          ? "AI Ultra"
+                          : noiseSuppressionMode === "ai"
                           ? "AI Ses"
                           : noiseSuppressionMode === "standard"
                           ? "Standart"
@@ -2103,7 +2105,7 @@ export default function AgentWebphoneTab({
                             onClick={cycleNoiseMode}
                             title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Çağrıda Canlı Değiştir)`}
                             className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                              noiseSuppressionMode === "ai"
+                              noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
                                 ? `${lightBg} ${text} ${borderLight}`
                                 : noiseSuppressionMode === "standard"
                                 ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"

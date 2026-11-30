@@ -2114,7 +2114,7 @@ class WebphoneManager {
 
   async cycleNoiseSuppressionMode() {
     const cur = this.state.noiseSuppressionMode || getSavedNoiseSuppressionMode();
-    const order = ["ai", "standard", "off"];
+    const order = ["ai_ultra", "ai", "standard", "off"];
     const nextIdx = (order.indexOf(cur) + 1) % order.length;
     return this.setNoiseSuppressionMode(order[nextIdx]);
   }

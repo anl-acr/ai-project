@@ -789,15 +789,17 @@ export default function CallChatWidget({
                           type="button"
                           onClick={cycleNoiseMode}
                           className={`p-1.5 rounded-xl transition-colors cursor-pointer border ${
-                            noiseSuppressionMode === "ai"
+                            noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
                               ? "bg-amber-500/20 text-amber-400 border-amber-500/40 shadow-sm"
                               : noiseSuppressionMode === "standard"
                               ? "bg-white/25 text-white border-white/20"
                               : "bg-white/10 hover:bg-white/20 text-white/60 border-transparent"
                           }`}
                           title={
-                            noiseSuppressionMode === "ai"
-                              ? "Gürültü Engelleme: Yapay Zeka Aktif (Değiştirmek için tıklayın)"
+                            noiseSuppressionMode === "ai_ultra"
+                              ? "Gürültü Engelleme: AI Ultra (GTCRN + Çift Katman) — Değiştirmek için tıklayın"
+                              : noiseSuppressionMode === "ai"
+                              ? "Gürültü Engelleme: AI Dengeli (RNNoise + Akıllı DSP) — Değiştirmek için tıklayın"
                               : noiseSuppressionMode === "standard"
                               ? "Gürültü Engelleme: Standart Filtre (Değiştirmek için tıklayın)"
                               : "Gürültü Engelleme: Kapalı (Açmak için tıklayın)"
@@ -912,15 +914,17 @@ export default function CallChatWidget({
                 type="button"
                 onClick={cycleNoiseMode}
                 className={`px-2 py-1 text-[10px] font-extrabold rounded-xl flex items-center gap-1 transition-all cursor-pointer border ${
-                  noiseSuppressionMode === "ai"
+                  noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
                     ? "bg-amber-400/25 text-amber-200 border-amber-300/50 shadow-sm"
                     : noiseSuppressionMode === "standard"
                     ? "bg-white/25 hover:bg-white/30 text-white border-white/20"
                     : "bg-white/10 hover:bg-white/20 text-white/75 border-transparent"
                 }`}
                 title={
-                  noiseSuppressionMode === "ai"
-                    ? "Gürültü Engelleme: Yapay Zeka (RNNoise Kristal Ses) — Değiştirmek için tıklayın"
+                  noiseSuppressionMode === "ai_ultra"
+                    ? "Gürültü Engelleme: AI Ultra (GTCRN + Çift Katman) — Değiştirmek için tıklayın"
+                    : noiseSuppressionMode === "ai"
+                    ? "Gürültü Engelleme: AI Dengeli (RNNoise + Akıllı DSP) — Değiştirmek için tıklayın"
                     : noiseSuppressionMode === "standard"
                     ? "Gürültü Engelleme: Standart Tarayıcı Filtresi — Değiştirmek için tıklayın"
                     : "Gürültü Engelleme: Kapalı (Ham Mikrofon) — Açmak için tıklayın"
@@ -928,7 +932,9 @@ export default function CallChatWidget({
               >
                 <Sparkles size={11} className="shrink-0" />
                 <span>
-                  {noiseSuppressionMode === "ai"
+                  {noiseSuppressionMode === "ai_ultra"
+                    ? "AI Ultra"
+                    : noiseSuppressionMode === "ai"
                     ? "AI Ses"
                     : noiseSuppressionMode === "standard"
                     ? "Standart"

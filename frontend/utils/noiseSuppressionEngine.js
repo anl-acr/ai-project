@@ -1,15 +1,24 @@
 // AI Noise Suppression & Call-Center Crystal Voice DSP Engine
-// Uses RNNoise Neural Network (WASM + SIMD) + Hysteresis Noise Gate + 85Hz Rumble Filter via AudioWorklet
+// Supports:
+//   - "ai_ultra": GTCRN (ICASSP 2024 Complex-Spectrum 48kHz WASM) + RNNoise Dual-Stage + Bandpass (180-6800Hz) + Fast Gate (95ms) + Gentle Peak Limiter
+//   - "ai":       RNNoise (48kHz WASM+SIMD) + Bandpass (160-7000Hz) + Fast Gate (110ms) + Gentle Peak Limiter
+//   - "standard": Browser-native NS/AEC/AGC
+//   - "off":      Raw mic (AEC only)
 
 const STORAGE_KEY = "webphone_noise_mode";
 const GATE_STORAGE_KEY = "webphone_noise_gate_db";
-export const VALID_NOISE_MODES = ["ai", "standard", "off"];
+export const VALID_NOISE_MODES = ["ai_ultra", "ai", "standard", "off"];
 export const DEFAULT_NOISE_GATE_DB = -38;
 export const MIN_NOISE_GATE_DB = -54;
 export const MAX_NOISE_GATE_DB = -22;
 
 let cachedRnnoiseModulePromise = null;
 let cachedRnnoiseWasmPromise = null;
+let cachedGtcrnWasmPromise = null;
+
+export function isAiNoiseMode(mode) {
+  return mode === "ai" || mode === "ai_ultra";
+}
 
 // Track active processed streams/tracks so we can always release hardware mic & WASM memory cleanly
 const activePipelinesByTrackId = new Map();
@@ -70,7 +79,8 @@ export function saveNoiseSuppressionMode(mode) {
 }
 
 export function getNoiseModeLabel(mode) {
-  if (mode === "ai") return "Yapay Zeka (AI Kristal Ses)";
+  if (mode === "ai_ultra") return "AI Ultra (GTCRN + Çift Katman)";
+  if (mode === "ai") return "AI Dengeli (RNNoise + Akıllı DSP)";
   if (mode === "standard") return "Standart (Tarayıcı Filtresi)";
   return "Kapalı (Ham Mikrofon)";
 }
@@ -98,24 +108,49 @@ async function ensureRnnoiseAssetsLoaded() {
   return {
     RnnoiseWorkletNode: mod.RnnoiseWorkletNode,
     NoiseGateWorkletNode: mod.NoiseGateWorkletNode,
+    GtcrnWorkletNode: mod.GtcrnWorkletNode,
     wasmBinary
+  };
+}
+
+async function ensureGtcrnAssetsLoaded() {
+  if (typeof window === "undefined") {
+    throw new Error("Tarayıcı ortamı gerekli.");
+  }
+  if (!cachedRnnoiseModulePromise) {
+    cachedRnnoiseModulePromise = import("@sapphi-red/web-noise-suppressor");
+  }
+  const mod = await cachedRnnoiseModulePromise;
+  if (!cachedGtcrnWasmPromise) {
+    cachedGtcrnWasmPromise = mod
+      .loadGtcrn({
+        url: "/worklets/gtcrn.wasm"
+      })
+      .catch((err) => {
+        cachedGtcrnWasmPromise = null;
+        throw err;
+      });
+  }
+  const gtcrnWasmBinary = await cachedGtcrnWasmPromise;
+  return {
+    GtcrnWorkletNode: mod.GtcrnWorkletNode,
+    gtcrnWasmBinary
   };
 }
 
 /**
  * Builds getUserMedia audio constraints tailored to the selected noise suppression mode.
- * When mode === "ai", browser-native noiseSuppression is disabled to avoid double-filtering
- * metallic artifacts before the 48kHz RNNoise neural network processes the audio.
+ * When mode is "ai" or "ai_ultra", browser-native noiseSuppression & AGC are disabled
+ * to avoid boosting distant chatter before the 48kHz neural network + NoiseGate chain.
  */
 export function buildMicConstraintsForMode(mode = "ai", deviceIdSpec = null) {
   const safeMode = VALID_NOISE_MODES.includes(mode) ? mode : "ai";
   const baseAudio =
-    safeMode === "ai"
+    isAiNoiseMode(safeMode)
       ? {
           echoCancellation: true,
           noiseSuppression: false,
-          // Keep browser AGC OFF before RNNoise + NoiseGate so Chrome never boosts distant adjacent-desk speech during silence;
-          // voice leveling is handled safely AFTER the NoiseGate via Web Audio DynamicsCompressor.
+          // Keep browser AGC OFF before neural suppressor + NoiseGate so Chrome never boosts distant adjacent-desk speech during silence.
           autoGainControl: false,
           sampleRate: { ideal: 48000 },
           channelCount: { ideal: 1 }
@@ -158,9 +193,11 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
   if (!rawStream) return rawStream;
 
   const rawAudioTracks = rawStream.getAudioTracks();
-  if (rawAudioTracks.length === 0 || safeMode !== "ai") {
+  if (rawAudioTracks.length === 0 || !isAiNoiseMode(safeMode)) {
     return rawStream;
   }
+
+  const isUltra = safeMode === "ai_ultra";
 
   // Fallback gracefully if AudioWorklet is unavailable
   const AudioCtx = typeof window !== "undefined" ? window.AudioContext || window.webkitAudioContext : null;
@@ -170,9 +207,11 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
   }
 
   let audioCtx = null;
+  let gtcrnNode = null;
   let rnnoiseNode = null;
   let noiseGateNode = null;
   let highpassNode = null;
+  let lowpassNode = null;
   let compressorNode = null;
   let makeupGainNode = null;
   let sourceNode = null;
@@ -183,7 +222,16 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
   try {
     const { RnnoiseWorkletNode, NoiseGateWorkletNode, wasmBinary } = await ensureRnnoiseAssetsLoaded();
 
-    // RNNoise requires strictly 48,000 Hz sample rate
+    let gtcrnBundle = null;
+    if (isUltra) {
+      try {
+        gtcrnBundle = await ensureGtcrnAssetsLoaded();
+      } catch (gtErr) {
+        console.warn("[NoiseSuppression] GTCRN yüklenemedi, RNNoise + Akıllı DSP kullanılacak:", gtErr);
+      }
+    }
+
+    // Both GTCRN (48kHz mode) and RNNoise run cleanly at 48,000 Hz
     audioCtx = new AudioCtx({
       sampleRate: 48000,
       latencyHint: "interactive"
@@ -193,75 +241,98 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       await audioCtx.resume().catch(() => {});
     }
 
-    await Promise.all([
+    const workletLoads = [
       audioCtx.audioWorklet.addModule("/worklets/rnnoiseWorklet.js"),
       audioCtx.audioWorklet.addModule("/worklets/noiseGateWorklet.js")
-    ]);
+    ];
+    if (isUltra && gtcrnBundle) {
+      workletLoads.push(audioCtx.audioWorklet.addModule("/worklets/gtcrnWorklet.js"));
+    }
+    await Promise.all(workletLoads);
 
     sourceNode = audioCtx.createMediaStreamSource(rawStream);
 
-    // 1. Sub-vocal rumble, HVAC & desk vibration filter (100 Hz highpass)
+    // 1. Voice Bandpass Pre-Filter: strips sub-vocal rumble/HVAC AND high-frequency room hiss/bleed
     highpassNode = audioCtx.createBiquadFilter();
     highpassNode.type = "highpass";
-    highpassNode.frequency.value = 100;
+    highpassNode.frequency.value = isUltra ? 180 : 160;
     highpassNode.Q.value = 0.707;
 
-    // 2. RNNoise Deep Learning Neural Network suppressor (kills keyboard, fan, traffic, ambient noise)
+    lowpassNode = audioCtx.createBiquadFilter();
+    lowpassNode.type = "lowpass";
+    lowpassNode.frequency.value = isUltra ? 6800 : 7000;
+    lowpassNode.Q.value = 0.707;
+
+    // 2A. (AI Ultra) GTCRN Complex STFT Spectral-Phase Deep Neural Suppressor (48kHz WASM)
+    if (isUltra && gtcrnBundle && gtcrnBundle.GtcrnWorkletNode && gtcrnBundle.gtcrnWasmBinary) {
+      try {
+        gtcrnNode = new gtcrnBundle.GtcrnWorkletNode(audioCtx, {
+          maxChannels: 1,
+          wasmBinary: gtcrnBundle.gtcrnWasmBinary
+        });
+      } catch (gtNodeErr) {
+        console.warn("[NoiseSuppression] GTCRN node başlatılamadı, RNNoise ile devam ediliyor:", gtNodeErr);
+        gtcrnNode = null;
+      }
+    }
+
+    // 2B. RNNoise Neural Network Suppressor (primary in "ai", secondary residual polish in "ai_ultra")
     rnnoiseNode = new RnnoiseWorkletNode(audioCtx, {
       maxChannels: 1,
       wasmBinary
     });
 
-    // 3. Call-Center Adjacent-Desk Chatter Hysteresis Noise Gate
-    // Calibrated with Chrome AGC=false so distant coworker speech stays muted
-    // while the agent's near-field headset voice opens cleanly with 220ms word-tail hold.
+    // 3. Tight Call-Center Hysteresis Noise Gate
+    // Faster holdMs (95ms Ultra / 110ms Balanced) eliminates long inter-word bleed windows
     const gateOpenDb =
       options.gateThresholdDb !== undefined && options.gateThresholdDb !== null
         ? clampNoiseGateThreshold(options.gateThresholdDb)
         : getSavedNoiseGateThreshold();
-    const gateCloseDb = Math.max(-62, gateOpenDb - 6);
+    const gateCloseDb = Math.max(-62, gateOpenDb - 5);
     noiseGateNode = new NoiseGateWorkletNode(audioCtx, {
       openThreshold: gateOpenDb,
       closeThreshold: gateCloseDb,
-      holdMs: 220,
+      holdMs: isUltra ? 95 : 110,
       maxChannels: 1
     });
 
-    // 4. Post-Gate Voice Leveler (levels ONLY the agent's voice AFTER distant chatter has been gated out)
+    // 4. Gentle Peak Limiter (prevents shouting clips WITHOUT lifting background chatter when gate opens)
     compressorNode = audioCtx.createDynamicsCompressor();
-    compressorNode.threshold.value = -24;
-    compressorNode.knee.value = 12;
-    compressorNode.ratio.value = 4;
+    compressorNode.threshold.value = isUltra ? -14 : -16;
+    compressorNode.knee.value = isUltra ? 8 : 10;
+    compressorNode.ratio.value = isUltra ? 1.8 : 2.0;
     compressorNode.attack.value = 0.005;
-    compressorNode.release.value = 0.12;
+    compressorNode.release.value = 0.09;
 
     makeupGainNode = audioCtx.createGain();
-    makeupGainNode.gain.value = 1.35;
+    makeupGainNode.gain.value = isUltra ? 1.05 : 1.08;
 
     destNode = audioCtx.createMediaStreamDestination();
 
+    // Connect ordered DSP chain: Source -> Highpass -> Lowpass -> [GTCRN] -> RNNoise -> NoiseGate -> GentleLimiter -> Gain -> Dest
     if (options.enableMeters) {
       inputAnalyser = audioCtx.createAnalyser();
       inputAnalyser.fftSize = 256;
       outputAnalyser = audioCtx.createAnalyser();
       outputAnalyser.fftSize = 256;
-
       sourceNode.connect(inputAnalyser);
-      sourceNode.connect(highpassNode);
-      highpassNode.connect(rnnoiseNode);
-      rnnoiseNode.connect(noiseGateNode);
-      noiseGateNode.connect(compressorNode);
-      compressorNode.connect(makeupGainNode);
-      makeupGainNode.connect(outputAnalyser);
-      makeupGainNode.connect(destNode);
-    } else {
-      sourceNode.connect(highpassNode);
-      highpassNode.connect(rnnoiseNode);
-      rnnoiseNode.connect(noiseGateNode);
-      noiseGateNode.connect(compressorNode);
-      compressorNode.connect(makeupGainNode);
-      makeupGainNode.connect(destNode);
     }
+
+    sourceNode.connect(highpassNode);
+    highpassNode.connect(lowpassNode);
+    if (gtcrnNode) {
+      lowpassNode.connect(gtcrnNode);
+      gtcrnNode.connect(rnnoiseNode);
+    } else {
+      lowpassNode.connect(rnnoiseNode);
+    }
+    rnnoiseNode.connect(noiseGateNode);
+    noiseGateNode.connect(compressorNode);
+    compressorNode.connect(makeupGainNode);
+    if (outputAnalyser) {
+      makeupGainNode.connect(outputAnalyser);
+    }
+    makeupGainNode.connect(destNode);
 
     const processedStream = destNode.stream;
     const processedTrack = processedStream.getAudioTracks()[0];
@@ -291,6 +362,15 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       } catch (e) {}
       try {
         if (highpassNode) highpassNode.disconnect();
+        if (lowpassNode) lowpassNode.disconnect();
+      } catch (e) {}
+      try {
+        if (gtcrnNode) {
+          gtcrnNode.disconnect();
+          if (typeof gtcrnNode.destroy === "function") {
+            gtcrnNode.destroy();
+          }
+        }
       } catch (e) {}
       try {
         if (rnnoiseNode) {
@@ -363,7 +443,7 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
         ...base,
         deviceId: rawSettings.deviceId || base.deviceId,
         groupId: rawSettings.groupId || base.groupId,
-        noiseSuppressionMode: "ai"
+        noiseSuppressionMode: safeMode
       };
     };
 
@@ -374,7 +454,7 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       audioCtx,
       inputAnalyser,
       outputAnalyser,
-      mode: "ai",
+      mode: safeMode,
       isLoopbackTest: Boolean(options.isLoopbackTest),
       cleanup: cleanupPipeline
     };
@@ -392,7 +472,10 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
 
     return processedStream;
   } catch (err) {
-    console.warn("[NoiseSuppression] RNNoise başlatılamadı, standart tarayıcı filtresine geçiliyor:", err);
+    console.warn("[NoiseSuppression] AI gürültü filtresi başlatılamadı, standart tarayıcı filtresine geçiliyor:", err);
+    try {
+      if (gtcrnNode && typeof gtcrnNode.destroy === "function") gtcrnNode.destroy();
+    } catch (e) {}
     try {
       if (rnnoiseNode && typeof rnnoiseNode.destroy === "function") rnnoiseNode.destroy();
     } catch (e) {}
@@ -485,8 +568,8 @@ export async function createMicLoopbackTester({
   let rafId = null;
 
   try {
-    if (mode === "ai") {
-      processedStream = await processMicrophoneStream(rawStream, "ai", {
+    if (isAiNoiseMode(mode)) {
+      processedStream = await processMicrophoneStream(rawStream, mode, {
         enableMeters: true,
         isLoopbackTest: true,
         ...(gateThresholdDb !== null && gateThresholdDb !== undefined ? { gateThresholdDb } : {})
@@ -497,7 +580,7 @@ export async function createMicLoopbackTester({
     const reuseAiMeters = Boolean(aiPipelineMeta?.inputAnalyser && aiPipelineMeta?.outputAnalyser);
 
     monitorCtx = new AudioCtx({
-      ...(mode === "ai" ? { sampleRate: 48000 } : {}),
+      ...(isAiNoiseMode(mode) ? { sampleRate: 48000 } : {}),
       latencyHint: "interactive"
     });
     if (monitorCtx.state === "suspended") {

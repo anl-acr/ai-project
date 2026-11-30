@@ -2780,7 +2780,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         : (loadedBasePrefs?.keyboardShortcuts || {}),
       ringtone: String(safeCpp.ringtone || "classic"),
       ringtoneVolume: typeof safeCpp.ringtoneVolume === "number" ? Math.max(0.1, Math.min(1, safeCpp.ringtoneVolume)) : 0.85,
-      noiseSuppressionMode: ["ai", "standard", "off"].includes(safeCpp.noiseSuppressionMode) ? safeCpp.noiseSuppressionMode : "ai",
+      noiseSuppressionMode: ["ai_ultra", "ai", "standard", "off"].includes(safeCpp.noiseSuppressionMode) ? safeCpp.noiseSuppressionMode : "ai",
       desktopPrefs: {
         osNotifications: true,
         popWindowOnCall: true,
@@ -6535,9 +6535,14 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
                                                 {hasAiModLicensed ? "Yapay Zeka (AI) Mikrofon Gürültü Engelleme" : "Mikrofon Gürültü Engelleme"}
                                             </label>
-                                            <div className={`grid ${hasAiModLicensed ? "grid-cols-3" : "grid-cols-2"} gap-2`}>
+                                            <div className={`grid ${hasAiModLicensed ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"} gap-2`}>
                                                 {[
-                                                    ...(hasAiModLicensed ? [{ id: "ai", title: "Yapay Zeka (AI)", desc: "RNNoise + Yan Ses Kesici" }] : []),
+                                                    ...(hasAiModLicensed
+                                                        ? [
+                                                            { id: "ai_ultra", title: "AI Ultra (Derin)", desc: "GTCRN + RNNoise Çift Katman" },
+                                                            { id: "ai", title: "AI Dengeli", desc: "RNNoise + Akıllı DSP" }
+                                                          ]
+                                                        : []),
                                                     { id: "standard", title: "Standart", desc: "Tarayıcı Filtresi" },
                                                     { id: "off", title: "Kapalı", desc: "Ham Mikrofon" }
                                                 ].map((opt) => {

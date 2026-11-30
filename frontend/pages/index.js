@@ -1235,7 +1235,7 @@ export default function Home() {
   };
 
   const handleSelectNoiseMode = (nextMode) => {
-    const validModes = ["ai", "standard", "off"];
+    const validModes = ["ai_ultra", "ai", "standard", "off"];
     const resolvedMode = validModes.includes(nextMode) ? nextMode : "ai";
     if (settingsModalOpen) {
       setNoiseSuppressionMode(resolvedMode);
@@ -10035,24 +10035,31 @@ export default function Home() {
                       </div>
                     </div>
                     <span className={`px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wider ${
-                      noiseSuppressionMode === "ai"
+                      noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
                         ? `${lightBg} ${text} ${borderLight}`
                         : "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
                     }`}>
-                      {noiseSuppressionMode === "ai"
-                        ? "AI Kristal Ses"
+                      {noiseSuppressionMode === "ai_ultra"
+                        ? "AI Ultra (GTCRN)"
+                        : noiseSuppressionMode === "ai"
+                        ? "AI Dengeli"
                         : noiseSuppressionMode === "standard"
                         ? "Standart"
                         : "Kapalı"}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
                       {
+                        id: "ai_ultra",
+                        title: "AI Ultra (Derin)",
+                        desc: "GTCRN + RNNoise Çift Katman (Konuşma İçi Maks. Temizlik)"
+                      },
+                      {
                         id: "ai",
-                        title: "Yapay Zeka (AI)",
-                        desc: "RNNoise + Yan Ses Kesici (Önerilen)"
+                        title: "AI Dengeli",
+                        desc: "RNNoise + Akıllı DSP & Bandpass (Düşük CPU)"
                       },
                       {
                         id: "standard",
@@ -10092,7 +10099,7 @@ export default function Home() {
                   </div>
 
                   {/* Per-Headset Calibration: Side-Chatter Noise Gate Threshold Slider */}
-                  {noiseSuppressionMode === "ai" && (
+                  {(noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai") && (
                     <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <label
@@ -10222,7 +10229,7 @@ export default function Home() {
                         </div>
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[9px] font-extrabold">
-                            <span className={text}>Karşıya Giden Temiz Ses ({noiseSuppressionMode === "ai" ? "AI Filtreli" : noiseSuppressionMode === "standard" ? "Standart" : "Ham"})</span>
+                            <span className={text}>Karşıya Giden Temiz Ses ({noiseSuppressionMode === "ai_ultra" ? "AI Ultra" : noiseSuppressionMode === "ai" ? "AI Dengeli" : noiseSuppressionMode === "standard" ? "Standart" : "Ham"})</span>
                             <span className={text}>%{micTestLevels.outputLevel}</span>
                           </div>
                           <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
