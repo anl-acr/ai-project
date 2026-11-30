@@ -3405,9 +3405,9 @@ export default function MasterDashboard() {
                             onChange={(e) => setGenStatus(e.target.value)}
                             className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 font-bold text-slate-900 dark:text-white cursor-pointer text-xs"
                           >
-                            <option value="active">🟢 Aktif (Erişim &amp; AI Açık)</option>
-                            <option value="demo">🟡 Demo (Deneme — Erişim &amp; AI Açık)</option>
-                            <option value="passive">🔴 Pasif (Erişim &amp; AI Kapalı)</option>
+                            <option value="active">🟢 Aktif</option>
+                            <option value="demo">🟡 Demo</option>
+                            <option value="passive">🔴 Pasif</option>
                           </select>
                         </div>
 
