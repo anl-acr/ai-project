@@ -545,7 +545,7 @@ export default function UserApplicationsPanel({
                       Masaüstü Uygulaması (Runa)
                     </h5>
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                      v2.9.3 Hazır
+                      v2.9.4 Hazır
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">

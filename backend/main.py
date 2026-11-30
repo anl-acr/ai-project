@@ -44650,21 +44650,21 @@ def _get_desktop_dist_packages() -> Dict[str, Any]:
             "label": "Windows Kurulum Sihirbazı (.exe)",
             "os": "windows",
             "arch": "x64",
-            "filename": "Runa Setup 2.9.3.exe",
+            "filename": "Runa Setup 2.9.4.exe",
             "endpoint": "/api/downloads/desktop/win",
         },
         "mac-arm64": {
             "label": "macOS Apple Silicon (M1/M2/M3/M4 .dmg)",
             "os": "macos",
             "arch": "arm64",
-            "filename": "Runa-2.9.3-arm64.dmg",
+            "filename": "Runa-2.9.4-arm64.dmg",
             "endpoint": "/api/downloads/desktop/mac-arm64",
         },
         "mac-x64": {
             "label": "macOS Intel (.dmg)",
             "os": "macos",
             "arch": "x64",
-            "filename": "Runa-2.9.3.dmg",
+            "filename": "Runa-2.9.4.dmg",
             "endpoint": "/api/downloads/desktop/mac-x64",
         },
     }
@@ -44681,7 +44681,7 @@ def _get_desktop_dist_packages() -> Dict[str, Any]:
         })
     return {
         "app_name": "Runa",
-        "version": "2.9.3",
+        "version": "2.9.4",
         "packages": packages,
     }
 
@@ -44831,11 +44831,11 @@ async def get_desktop_downloads_info_endpoint():
 @app.api_route("/downloads/mobile/{platform}", methods=["GET", "HEAD"])
 async def download_desktop_installer_endpoint(platform: str):
     file_map = {
-        "win": ("Runa Setup 2.9.3.exe", "application/octet-stream"),
-        "win-zip": ("Runa Setup 2.9.3.exe", "application/octet-stream"),
-        "mac-arm64": ("Runa-2.9.3-arm64.dmg", "application/octet-stream"),
-        "mac-x64": ("Runa-2.9.3.dmg", "application/octet-stream"),
-        "mac-zip": ("Runa-2.9.3-arm64.dmg", "application/octet-stream"),
+        "win": ("Runa Setup 2.9.4.exe", "application/octet-stream"),
+        "win-zip": ("Runa Setup 2.9.4.exe", "application/octet-stream"),
+        "mac-arm64": ("Runa-2.9.4-arm64.dmg", "application/octet-stream"),
+        "mac-x64": ("Runa-2.9.4.dmg", "application/octet-stream"),
+        "mac-zip": ("Runa-2.9.4-arm64.dmg", "application/octet-stream"),
         "ios": ("Runa-Mobile-iOS-2.9.3.ipa", "application/octet-stream"),
         "android": ("Runa-Mobile-Android-2.9.3.apk", "application/vnd.android.package-archive"),
     }
