@@ -85,7 +85,7 @@ export default function AgentWebphoneTab({
   const [transferTarget, setTransferTarget] = useState("");
   const [conferenceOpen, setConferenceOpen] = useState(false);
   const [conferenceTarget, setConferenceTarget] = useState("");
-  const [isTranslatorOpen, setIsTranslatorOpen] = useState(true);
+  const [isTranslatorOpen, setIsTranslatorOpen] = useState(false);
   const [newCallInput, setNewCallInput] = useState("");
   const [isNewCallOpen, setIsNewCallOpen] = useState(false);
   const [isRecordingPaused, setIsRecordingPaused] = useState(false);
@@ -2624,9 +2624,9 @@ export default function AgentWebphoneTab({
                 </div>
               </div>
 
-              {/* Live Translator Chat Panel (Toggled from the call control bar button, or hidden background VAD for AI Note Assistant) */}
-              {(hasAnyTranslatorPerm || canAiNoteAssistant) && (
-                <div className={hasAnyTranslatorPerm && isTranslatorOpen ? "flex-1 min-h-[240px]" : "hidden"}>
+              {/* Live Translator Chat Panel (Toggled from the call control bar button; VAD runs only when open) */}
+              {hasAnyTranslatorPerm && (
+                <div className={isTranslatorOpen ? "flex-1 min-h-[240px]" : "hidden"}>
                   <LiveTranslatorPanel
                     backendHost={backendHost}
                     callId={activeCallId}
@@ -2634,6 +2634,7 @@ export default function AgentWebphoneTab({
                     canLiveTranslate={canLiveTranslate}
                     canVoiceInterpret={canVoiceInterpret}
                     isActiveInstance={Boolean(isWebphoneScreenActive)}
+                    isPanelOpen={Boolean(hasAnyTranslatorPerm && isTranslatorOpen)}
                     onClose={() => setIsTranslatorOpen(false)}
                   />
                 </div>

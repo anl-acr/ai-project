@@ -56161,14 +56161,95 @@ class LiveTranslateTextPayload(BaseModel):
 
 
 LANG_NAME_MAP = {
+    "auto": "Auto-detected language (Otomatik Algılama)",
     "tr": "Turkish (Türkçe)",
     "en": "English (İngilizce)",
     "de": "German (Almanca)",
     "ru": "Russian (Rusça)",
     "ar": "Arabic (Arapça)",
     "fr": "French (Fransızca)",
-    "es": "Spanish (İspanyolca)"
+    "es": "Spanish (İspanyolca)",
+    "it": "Italian (İtalyanca)",
+    "nl": "Dutch (Felemenkçe)"
 }
+
+_WHISPER_LANG_NAME_TO_ISO = {
+    "turkish": "tr",
+    "english": "en",
+    "german": "de",
+    "russian": "ru",
+    "arabic": "ar",
+    "french": "fr",
+    "spanish": "es",
+    "italian": "it",
+    "dutch": "nl",
+    "portuguese": "pt",
+    "polish": "pl",
+    "ukrainian": "uk",
+    "persian": "fa",
+    "chinese": "zh",
+    "japanese": "ja",
+    "korean": "ko",
+    "greek": "el",
+    "romanian": "ro",
+    "bulgarian": "bg",
+    "azerbaijani": "az"
+}
+
+_EDGE_TTS_VOICE_MAP = {
+    "tr": "tr-TR-EmelNeural",
+    "en": "en-US-JennyNeural",
+    "de": "de-DE-KatjaNeural",
+    "ru": "ru-RU-SvetlanaNeural",
+    "ar": "ar-SA-ZariyahNeural",
+    "fr": "fr-FR-DeniseNeural",
+    "es": "es-ES-ElviraNeural",
+    "it": "it-IT-ElsaNeural",
+    "nl": "nl-NL-ColetteNeural"
+}
+
+
+def _normalize_detected_lang_code(raw_lang: Optional[str], default: str = "en") -> str:
+    """Normalizes Whisper full language names or BCP-47 tags into clean 2-letter ISO-639-1 codes."""
+    val = (raw_lang or "").strip().lower()
+    if not val or val == "auto":
+        return default
+    if val in _WHISPER_LANG_NAME_TO_ISO:
+        return _WHISPER_LANG_NAME_TO_ISO[val]
+    base = val.split("-")[0].split("_")[0]
+    if base in _WHISPER_LANG_NAME_TO_ISO:
+        return _WHISPER_LANG_NAME_TO_ISO[base]
+    if len(base) == 2 and base.isalpha():
+        return base
+    return default
+
+
+def _split_tts_chunks(text: str, max_len: int = 190) -> list[str]:
+    """Splits text into natural sentence/word chunks for length-limited TTS fallbacks."""
+    clean = " ".join((text or "").split())
+    if not clean:
+        return []
+    if len(clean) <= max_len:
+        return [clean]
+    chunks: list[str] = []
+    remaining = clean
+    while remaining:
+        if len(remaining) <= max_len:
+            chunks.append(remaining)
+            break
+        split_at = -1
+        for sep in (". ", "! ", "? ", "; ", ", ", " "):
+            idx = remaining.rfind(sep, 0, max_len)
+            if idx > max_len // 3:
+                split_at = idx + len(sep)
+                break
+        if split_at <= 0:
+            split_at = max_len
+        part = remaining[:split_at].strip()
+        if part:
+            chunks.append(part)
+        remaining = remaining[split_at:].strip()
+    return chunks
 
 
 def _resolve_translator_ai_keys(user_info: Optional[dict] = None) -> dict:
@@ -56326,16 +56407,25 @@ def _prepare_and_normalize_translator_wav(audio_bytes: bytes) -> tuple[bytes, by
     return audio_bytes, pcm_bytes, sample_rate, rms, peak
 
 
-async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", user_info: Optional[dict] = None) -> tuple[str, str]:
-    """Synthesizes natural speech audio (MP3 base64) for real-time voice interpretation."""
+async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", user_info: Optional[dict] = None) -> tuple[str, str, str]:
+    """
+    Synthesizes natural speech audio (MP3 base64) for real-time voice interpretation.
+    4-Tier Cascade:
+      1. ElevenLabs Multilingual v2 (up to 600 chars)
+      2. OpenAI TTS (tts-1 / nova, up to 1000 chars)
+      3. Microsoft Neural Edge-TTS (free unlimited neural voices, in-memory stream)
+      4. Google Translate TTS fallback (sentence-chunked if > 200 chars)
+    Returns: (audio_base64, mime_type, provider_used)
+    """
     clean_text = (text or "").strip()
     if not clean_text:
-        return "", "audio/mpeg"
+        return "", "audio/mpeg", ""
 
+    tl = _normalize_detected_lang_code(lang_code, default="tr")
     keys = _resolve_translator_ai_keys(user_info)
     client = _get_translator_http_client()
 
-    # 1. Try ElevenLabs Multilingual v2 if API key is configured
+    # 1. Tier 1: ElevenLabs Multilingual v2 if API key is configured
     try:
         el_key = keys["elevenlabs_key"]
         if el_key:
@@ -56345,30 +56435,72 @@ async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", us
                 url,
                 headers={"xi-api-key": el_key, "Content-Type": "application/json"},
                 json={
-                    "text": clean_text[:350],
+                    "text": clean_text[:600],
                     "model_id": "eleven_multilingual_v2",
                     "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
                 },
-                timeout=7.0
+                timeout=7.5
             )
             if r.status_code == 200 and r.content:
-                return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg"
+                return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg", "elevenlabs"
     except Exception as el_err:
         print(f"[LiveTranslator ElevenLabs TTS Fallback]: {el_err}")
 
-    # 2. Fast zero-cost Google Translate TTS stream fallback (works for tr, en, de, ru, ar, fr, es)
+    # 2. Tier 2: OpenAI TTS (tts-1 / nova) if OpenAI key is configured
+    try:
+        oa_key = keys["openai_key"]
+        if oa_key:
+            r_oa = await client.post(
+                "https://api.openai.com/v1/audio/speech",
+                headers={"Authorization": f"Bearer {oa_key}", "Content-Type": "application/json"},
+                json={
+                    "model": "tts-1",
+                    "voice": "nova",
+                    "input": clean_text[:1000],
+                    "response_format": "mp3"
+                },
+                timeout=7.5
+            )
+            if r_oa.status_code == 200 and r_oa.content:
+                return base64.b64encode(r_oa.content).decode("utf-8"), "audio/mpeg", "openai_tts"
+    except Exception as oa_err:
+        print(f"[LiveTranslator OpenAI TTS Fallback]: {oa_err}")
+
+    # 3. Tier 3: Microsoft Neural Edge-TTS (free unlimited neural speech, streamed in-memory)
+    try:
+        import edge_tts
+        edge_voice = _EDGE_TTS_VOICE_MAP.get(tl, "en-US-JennyNeural")
+        communicate = edge_tts.Communicate(clean_text[:1000], edge_voice)
+        audio_buf = bytearray()
+
+        async def _collect_edge_audio():
+            async for chunk in communicate.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    audio_buf.extend(chunk["data"])
+
+        await asyncio.wait_for(_collect_edge_audio(), timeout=6.0)
+        if audio_buf:
+            return base64.b64encode(bytes(audio_buf)).decode("utf-8"), "audio/mpeg", "edge_tts"
+    except Exception as edge_err:
+        print(f"[LiveTranslator Edge-TTS Fallback]: {edge_err}")
+
+    # 4. Tier 4: Zero-cost Google Translate TTS fallback (sentence-chunked for > 200 chars)
     try:
         import urllib.parse
-        tl = (lang_code or "tr").split("-")[0].lower()
-        q_enc = urllib.parse.quote(clean_text[:200])
-        tts_url = f"https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl={tl}&q={q_enc}"
-        r = await client.get(tts_url, timeout=5.0)
-        if r.status_code == 200 and r.content:
-            return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg"
+        chunks = _split_tts_chunks(clean_text[:800], max_len=190)
+        mp3_parts: list[bytes] = []
+        for part in chunks:
+            q_enc = urllib.parse.quote(part)
+            tts_url = f"https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl={tl}&q={q_enc}"
+            r = await client.get(tts_url, timeout=4.5)
+            if r.status_code == 200 and r.content:
+                mp3_parts.append(r.content)
+        if mp3_parts:
+            return base64.b64encode(b"".join(mp3_parts)).decode("utf-8"), "audio/mpeg", "google_tts"
     except Exception as g_err:
         print(f"[LiveTranslator Google TTS Warning]: {g_err}")
 
-    return "", "audio/mpeg"
+    return "", "audio/mpeg", ""
 
 
 async def _fallback_google_text_translate(text: str, source_lang: str, target_lang: str) -> str:
@@ -56428,13 +56560,16 @@ async def _fallback_google_text_translate(text: str, source_lang: str, target_la
 
 
 STT_LANG_TAG_MAP = {
+    "auto": "en-US",
     "en": "en-US",
     "tr": "tr-TR",
     "de": "de-DE",
     "ru": "ru-RU",
     "ar": "ar-SA",
     "fr": "fr-FR",
-    "es": "es-ES"
+    "es": "es-ES",
+    "it": "it-IT",
+    "nl": "nl-NL"
 }
 
 
@@ -56701,6 +56836,9 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
     src_code = (payload.source_lang or "en").lower()
     tgt_code = (payload.target_lang or "tr").lower()
     effective_direction = payload.direction or "customer_to_agent"
+    is_auto_src = src_code == "auto"
+    if tgt_code == "auto":
+        tgt_code = "tr" if effective_direction == "customer_to_agent" else "en"
     src_name = LANG_NAME_MAP.get(src_code, src_code)
     tgt_name = LANG_NAME_MAP.get(tgt_code, tgt_code)
 
@@ -56735,7 +56873,9 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
     translated_text = ""
     suggested_reply_tr = ""
     suggested_reply_target = ""
-    detected_lang = src_code
+    detected_lang = "en" if is_auto_src else src_code
+    provider_used = ""
+    provider_warnings: list[str] = []
     gemini_confirmed = False
     now_mono = time.monotonic()
 
@@ -56743,23 +56883,52 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
     if groq_key and audio_bytes and _GEMINI_MODEL_COOLDOWN_UNTIL.get("groq_whisper", 0.0) < now_mono:
         try:
             ext = "wav" if audio_bytes[:4] == b"RIFF" else "webm"
+            groq_data = {"model": "whisper-large-v3-turbo"}
+            if is_auto_src:
+                groq_data["response_format"] = "verbose_json"
+            else:
+                groq_data["language"] = src_code.split("-")[0]
             r_w = await client.post(
                 "https://api.groq.com/openai/v1/audio/transcriptions",
                 headers={"Authorization": f"Bearer {groq_key}"},
-                data={"model": "whisper-large-v3-turbo", "language": src_code.split("-")[0]},
+                data=groq_data,
                 files={"file": (f"speech.{ext}", audio_bytes, payload.mime_type or f"audio/{ext}")},
                 timeout=4.5
             )
             if r_w.status_code == 200:
-                original_text = (r_w.json().get("text") or "").strip()
+                gw_json = r_w.json()
+                original_text = (gw_json.get("text") or "").strip()
+                if original_text:
+                    provider_used = "groq_whisper"
+                    if is_auto_src and gw_json.get("language"):
+                        detected_lang = _normalize_detected_lang_code(gw_json.get("language"), default="en")
             elif r_w.status_code in (401, 403, 429):
                 _GEMINI_MODEL_COOLDOWN_UNTIL["groq_whisper"] = now_mono + 60.0
+                provider_warnings.append(f"Groq Whisper HTTP {r_w.status_code}")
         except Exception as gw_err:
             print(f"[LiveTranslator Groq Fast Path Warning]: {gw_err}")
 
     # 2. Gemini Multimodal Flash (Zero-Thinking Real-Time Configuration)
     if not original_text and gemini_key and raw_b64:
-        if effective_direction == "customer_to_agent":
+        if is_auto_src:
+            if effective_direction == "customer_to_agent":
+                prompt_text = (
+                    f"Real-time call center interpreter. Automatically detect the spoken language in the audio "
+                    f"(return its 2-letter ISO-639-1 code such as en, de, ru, ar, fr, es, it, nl, tr in `detected_lang`). "
+                    f"If silence or noise only, return empty strings. "
+                    f"Transcribe exact speech into `original_text`, translate naturally into {tgt_name} as `translated_text`, "
+                    f"and give one short polite Turkish agent reply suggestion (`suggested_reply_tr`, max 10 words). "
+                    f'Return JSON: {{"detected_lang": "en", "original_text": "...", "translated_text": "...", "suggested_reply_tr": "..."}}'
+                )
+            else:
+                prompt_text = (
+                    f"Real-time call center interpreter. Automatically detect the spoken language in the audio "
+                    f"(return its 2-letter ISO-639-1 code in `detected_lang`). "
+                    f"If silence or noise only, return empty strings. "
+                    f"Transcribe exact speech into `original_text` and translate naturally into {tgt_name} as `translated_text`. "
+                    f'Return JSON: {{"detected_lang": "tr", "original_text": "...", "translated_text": "..."}}'
+                )
+        elif effective_direction == "customer_to_agent":
             prompt_text = (
                 f"Real-time call center interpreter. Audio is spoken in {src_name}. "
                 f"If silence or noise only, return empty strings. "
@@ -56816,12 +56985,18 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                         translated_text = (parsed.get("translated_text") or "").strip()
                         suggested_reply_tr = (parsed.get("suggested_reply_tr") or "").strip()
                         suggested_reply_target = (parsed.get("suggested_reply_target") or "").strip()
-                        detected_lang = (parsed.get("detected_lang") or src_code).strip()
+                        detected_lang = _normalize_detected_lang_code(
+                            parsed.get("detected_lang"),
+                            default=("en" if is_auto_src else src_code)
+                        )
+                        provider_used = model_name
                         gemini_confirmed = True
                         break
                 else:
                     if resp.status_code in (400, 403, 404, 429):
                         _GEMINI_MODEL_COOLDOWN_UNTIL[model_name] = now_mono + (300.0 if resp.status_code == 404 else 45.0)
+                    if resp.status_code in (401, 403, 429):
+                        provider_warnings.append(f"Gemini ({model_name}) HTTP {resp.status_code}")
                     print(f"[LiveTranslator Audio Gemini ({model_name}) HTTP {resp.status_code}]: {resp.text[:160]}")
             except Exception as g_err:
                 print(f"[LiveTranslator Audio Gemini ({model_name}) Warning]: {g_err}")
@@ -56831,17 +57006,28 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
         if openai_key and _GEMINI_MODEL_COOLDOWN_UNTIL.get("openai_whisper", 0.0) < now_mono:
             try:
                 ext = "wav" if audio_bytes[:4] == b"RIFF" else "webm"
+                oa_data = {"model": "whisper-1"}
+                if is_auto_src:
+                    oa_data["response_format"] = "verbose_json"
+                else:
+                    oa_data["language"] = src_code.split("-")[0]
                 r_w = await client.post(
                     "https://api.openai.com/v1/audio/transcriptions",
                     headers={"Authorization": f"Bearer {openai_key}"},
-                    data={"model": "whisper-1", "language": src_code.split("-")[0]},
+                    data=oa_data,
                     files={"file": (f"speech.{ext}", audio_bytes, payload.mime_type or f"audio/{ext}")},
                     timeout=5.5
                 )
                 if r_w.status_code == 200:
-                    original_text = (r_w.json().get("text") or "").strip()
+                    oa_json = r_w.json()
+                    original_text = (oa_json.get("text") or "").strip()
+                    if original_text:
+                        provider_used = "openai_whisper"
+                        if is_auto_src and oa_json.get("language"):
+                            detected_lang = _normalize_detected_lang_code(oa_json.get("language"), default="en")
                 elif r_w.status_code in (401, 403, 429):
                     _GEMINI_MODEL_COOLDOWN_UNTIL["openai_whisper"] = now_mono + 60.0
+                    provider_warnings.append(f"OpenAI Whisper HTTP {r_w.status_code}")
             except Exception as w_err:
                 print(f"[LiveTranslator OpenAI Whisper Warning]: {w_err}")
 
@@ -56853,6 +57039,8 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                 precomputed_pcm=pcm_bytes,
                 precomputed_rate=sample_rate
             )
+            if original_text:
+                provider_used = "chromium_stt"
             # Only attempt opposite-language recognition for agent direct foreign speech when audio energy is high
             if (
                 not original_text
@@ -56871,10 +57059,13 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
                 if alt_text:
                     original_text = alt_text
                     detected_lang = tgt_code
+                    provider_used = "chromium_stt"
 
     # 4. Browser SpeechRecognition fallback if provided
     if not original_text and fallback_stt:
         original_text = fallback_stt
+        if not provider_used:
+            provider_used = "browser_stt"
 
     # Filter out common hallucinations on silence
     if original_text.lower().strip(".!?, ") in (
@@ -56892,24 +57083,40 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
 
     # Translate transcribed speech if not yet translated (e.g. Groq/Whisper/Chromium STT path)
     if original_text and not translated_text:
-        if effective_direction == "agent_to_customer" and detected_lang == tgt_code and tgt_code != src_code:
+        effective_src = detected_lang if (detected_lang and detected_lang != "auto") else src_code
+        if effective_direction == "agent_to_customer" and effective_src == tgt_code and tgt_code != src_code:
             tr_text = await _fallback_google_text_translate(original_text, tgt_code, src_code)
             translated_text = original_text
             original_text = tr_text or original_text
             detected_lang = src_code
         else:
-            translated_text = await _fallback_google_text_translate(original_text, src_code, tgt_code)
+            translated_text = await _fallback_google_text_translate(
+                original_text,
+                "auto" if is_auto_src and provider_used == "chromium_stt" else effective_src,
+                tgt_code
+            )
 
     if original_text or translated_text:
         print(
-            f"[LiveTranslator] dir={effective_direction} ({src_code}->{tgt_code}, rms={rms}, peak={peak}) "
+            f"[LiveTranslator] dir={effective_direction} ({src_code}->{tgt_code}, det={detected_lang}, prov={provider_used}, rms={rms}, peak={peak}) "
             f"Original='{original_text}' | Translated='{translated_text}'"
         )
 
     tts_b64 = ""
     tts_mime = "audio/mpeg"
+    tts_provider = ""
     if payload.generate_tts and translated_text:
-        tts_b64, tts_mime = await _synthesize_translator_tts_base64(translated_text, tgt_code, user_info=user_info)
+        tts_b64, tts_mime, tts_provider = await _synthesize_translator_tts_base64(
+            translated_text, tgt_code, user_info=user_info
+        )
+
+    warning_msg = ""
+    if provider_warnings and not original_text:
+        warning_msg = f"AI çeviri sağlayıcısı yanıt vermedi ({', '.join(provider_warnings[:2])}). API anahtarı veya kota ayarlarını kontrol edin."
+    elif not gemini_key and not groq_key and not openai_key and original_text:
+        warning_msg = "AI API anahtarı (Gemini/Groq/OpenAI) tanımlı değil; ücretsiz yedek motor kullanılıyor."
+    elif payload.generate_tts and translated_text and not tts_b64:
+        warning_msg = "Metin çevrildi ancak ses sentezleme (TTS) üretilemedi."
 
     # Fire-and-forget DB persistence so PostgreSQL queries NEVER delay real-time UI captions
     if original_text or translated_text:
@@ -56935,7 +57142,10 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
         "suggested_reply_tr": suggested_reply_tr,
         "suggested_reply_target": suggested_reply_target,
         "tts_audio_base64": tts_b64,
-        "tts_mime_type": tts_mime
+        "tts_mime_type": tts_mime,
+        "provider_used": provider_used,
+        "tts_provider": tts_provider,
+        "warning": warning_msg
     }
 
 
@@ -56950,6 +57160,10 @@ async def live_translate_text_endpoint(payload: LiveTranslateTextPayload, user_i
 
     src_code = (payload.source_lang or "en").lower()
     tgt_code = (payload.target_lang or "tr").lower()
+    effective_direction = payload.direction or "customer_to_agent"
+    is_auto_src = src_code == "auto"
+    if tgt_code == "auto":
+        tgt_code = "tr" if effective_direction == "customer_to_agent" else "en"
     src_name = LANG_NAME_MAP.get(src_code, src_code)
     tgt_name = LANG_NAME_MAP.get(tgt_code, tgt_code)
 
@@ -56961,13 +57175,24 @@ async def live_translate_text_endpoint(payload: LiveTranslateTextPayload, user_i
     translated_text = ""
     suggested_reply_tr = ""
     suggested_reply_target = ""
+    detected_lang = "en" if is_auto_src else src_code
+    provider_used = ""
+    warning_msg = ""
 
     if gemini_key:
-        prompt_text = (
-            f"Professional call-center interpreter. Translate from {src_name} into {tgt_name} naturally and accurately.\n"
-            f"Message: \"{clean_text}\"\n"
-            f'Return ONLY valid JSON: {{"translated_text": "..."}}'
-        )
+        if is_auto_src:
+            prompt_text = (
+                f"Professional call-center interpreter. Detect the language of the message (2-letter ISO-639-1 code in `detected_lang`) "
+                f"and translate it naturally and accurately into {tgt_name}.\n"
+                f"Message: \"{clean_text}\"\n"
+                f'Return ONLY valid JSON: {{"detected_lang": "en", "translated_text": "..."}}'
+            )
+        else:
+            prompt_text = (
+                f"Professional call-center interpreter. Translate from {src_name} into {tgt_name} naturally and accurately.\n"
+                f"Message: \"{clean_text}\"\n"
+                f'Return ONLY valid JSON: {{"translated_text": "..."}}'
+            )
         for model_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             if _GEMINI_MODEL_COOLDOWN_UNTIL.get(model_name, 0.0) > now_mono:
                 continue
@@ -56995,41 +57220,56 @@ async def live_translate_text_endpoint(payload: LiveTranslateTextPayload, user_i
                         translated_text = (parsed.get("translated_text") or "").strip()
                         suggested_reply_tr = (parsed.get("suggested_reply_tr") or "").strip()
                         suggested_reply_target = (parsed.get("suggested_reply_target") or "").strip()
+                        if is_auto_src and parsed.get("detected_lang"):
+                            detected_lang = _normalize_detected_lang_code(parsed.get("detected_lang"), default="en")
+                        provider_used = model_name
                         break
                 elif resp.status_code in (400, 403, 404, 429):
                     _GEMINI_MODEL_COOLDOWN_UNTIL[model_name] = now_mono + (300.0 if resp.status_code == 404 else 45.0)
+                    if resp.status_code in (401, 403, 429):
+                        warning_msg = f"Gemini HTTP {resp.status_code}; yedek çeviri motoru kullanıldı."
             except Exception as g_err:
                 print(f"[LiveTranslator Text Gemini ({model_name}) Warning]: {g_err}")
 
     if not translated_text:
         translated_text = await _fallback_google_text_translate(clean_text, src_code, tgt_code)
+        if translated_text:
+            provider_used = "google_translate"
 
     tts_b64 = ""
     tts_mime = "audio/mpeg"
+    tts_provider = ""
     if payload.generate_tts and translated_text:
-        tts_b64, tts_mime = await _synthesize_translator_tts_base64(translated_text, tgt_code, user_info=user_info)
+        tts_b64, tts_mime, tts_provider = await _synthesize_translator_tts_base64(
+            translated_text, tgt_code, user_info=user_info
+        )
+        if not tts_b64 and not warning_msg:
+            warning_msg = "Metin çevrildi ancak ses sentezleme (TTS) üretilemedi."
 
     if clean_text or translated_text:
         asyncio.create_task(
             _record_bilingual_transcript_turn(
                 payload.call_id,
-                payload.direction or "customer_to_agent",
+                effective_direction,
                 clean_text,
                 translated_text,
-                src_code,
+                detected_lang or src_code,
                 tgt_code,
                 user_info=user_info
             )
         )
 
     return {
-        "detected_lang": src_code,
+        "detected_lang": detected_lang,
         "original_text": clean_text,
         "translated_text": translated_text,
         "suggested_reply_tr": suggested_reply_tr,
         "suggested_reply_target": suggested_reply_target,
         "tts_audio_base64": tts_b64,
-        "tts_mime_type": tts_mime
+        "tts_mime_type": tts_mime,
+        "provider_used": provider_used,
+        "tts_provider": tts_provider,
+        "warning": warning_msg
     }
 
 
@@ -57043,12 +57283,18 @@ class LiveTranslateTtsPayload(BaseModel):
 async def live_translator_tts_endpoint(payload: LiveTranslateTtsPayload, user_info: dict = Depends(get_user_info)):
     clean_text = (payload.text or "").strip()
     if not clean_text:
-        return {"tts_audio_base64": "", "tts_mime_type": "audio/mpeg"}
+        return {"tts_audio_base64": "", "tts_mime_type": "audio/mpeg", "tts_provider": ""}
     lang_code = (payload.lang or "en").lower()
-    tts_b64, tts_mime = await _synthesize_translator_tts_base64(clean_text, lang_code, user_info=user_info)
+    if lang_code == "auto":
+        lang_code = "en"
+    tts_b64, tts_mime, tts_provider = await _synthesize_translator_tts_base64(
+        clean_text, lang_code, user_info=user_info
+    )
     return {
         "tts_audio_base64": tts_b64,
-        "tts_mime_type": tts_mime
+        "tts_mime_type": tts_mime,
+        "tts_provider": tts_provider,
+        "warning": "" if tts_b64 else "Ses sentezleme (TTS) servisine erişilemedi."
     }
 
 

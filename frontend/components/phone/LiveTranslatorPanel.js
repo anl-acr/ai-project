@@ -11,18 +11,23 @@ import {
   Keyboard,
   Sparkles,
   Headphones,
-  PhoneOutgoing
+  PhoneOutgoing,
+  AlertTriangle
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { webphoneManager } from "../../utils/webphoneManager";
+import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 
 const SUPPORTED_LANGUAGES = [
+  { code: "auto", label: "Otomatik Algıla (Auto)", flag: "🌐", speechLang: "en-US" },
   { code: "en", label: "İngilizce (EN)", flag: "🇬🇧", speechLang: "en-US" },
   { code: "de", label: "Almanca (DE)", flag: "🇩🇪", speechLang: "de-DE" },
   { code: "ru", label: "Rusça (RU)", flag: "🇷🇺", speechLang: "ru-RU" },
   { code: "ar", label: "Arapça (AR)", flag: "🇸🇦", speechLang: "ar-SA" },
   { code: "fr", label: "Fransızca (FR)", flag: "🇫🇷", speechLang: "fr-FR" },
-  { code: "es", label: "İspanyolca (ES)", flag: "🇪🇸", speechLang: "es-ES" }
+  { code: "es", label: "İspanyolca (ES)", flag: "🇪🇸", speechLang: "es-ES" },
+  { code: "it", label: "İtalyanca (IT)", flag: "🇮🇹", speechLang: "it-IT" },
+  { code: "nl", label: "Felemenkçe (NL)", flag: "🇳🇱", speechLang: "nl-NL" }
 ];
 
 const TTS_OUTPUT_MODES = [
@@ -131,11 +136,21 @@ export default function LiveTranslatorPanel({
   canLiveTranslate = true,
   canVoiceInterpret = true,
   isActiveInstance = true,
+  isPanelOpen = true,
   onClose = null
 }) {
   const { bg, hover, text, lightBg, borderLight } = useTheme();
 
-  const [customerLang, setCustomerLang] = useState("en");
+  const [customerLang, setCustomerLang] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("aida_translator_customer_lang");
+      if (saved && SUPPORTED_LANGUAGES.some((l) => l.code === saved)) {
+        return saved;
+      }
+    }
+    return "auto";
+  });
+  const [detectedCustomerLang, setDetectedCustomerLang] = useState("");
   const [agentLang] = useState("tr");
 
   const [isListeningCustomer, setIsListeningCustomer] = useState(false);
@@ -143,9 +158,16 @@ export default function LiveTranslatorPanel({
   const [items, setItems] = useState([]);
   const [processingCustomerChunk, setProcessingCustomerChunk] = useState(false);
   const [processingAgentSpeech, setProcessingAgentSpeech] = useState(false);
+  const [translatorNotice, setTranslatorNotice] = useState(null); // { type: "error" | "warning", text: string } | null
 
-  // Voice Interpreter (Auto TTS), TTS Audio Routing Target & Type-to-Speak modes
+  // Voice Interpreter (Auto TTS), Customer->Agent TR Headset TTS, TTS Audio Routing Target & Type-to-Speak modes
   const [autoVoiceTts, setAutoVoiceTts] = useState(false);
+  const [customerVoiceTts, setCustomerVoiceTts] = useState(() => {
+    if (typeof window !== "undefined") {
+      return window.localStorage.getItem("aida_translator_customer_tts") === "true";
+    }
+    return false;
+  });
   const [ttsOutputMode, setTtsOutputMode] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = window.localStorage.getItem("aida_translator_tts_target");
@@ -176,22 +198,60 @@ export default function LiveTranslatorPanel({
   const feedEndRef = useRef(null);
   const lastCustomerTextRef = useRef("");
   const lastAgentTextRef = useRef("");
+  const lastDetectedCustomerLangRef = useRef("");
   const isListeningCustomerRef = useRef(false);
   const customerLangRef = useRef(customerLang);
   const autoVoiceTtsRef = useRef(autoVoiceTts);
+  const customerVoiceTtsRef = useRef(customerVoiceTts);
   const ttsOutputModeRef = useRef(ttsOutputMode);
   const isPlayingTtsRef = useRef(false);
+  const isPlayingLocalOnlyTtsRef = useRef(false);
+  const isPanelOpenRef = useRef(isPanelOpen);
   const callIdRef = useRef(callId);
+  const prevCallIdRef = useRef(callId);
 
-  const API_BASE =
-    typeof window !== "undefined" ? `${window.location.protocol}//${backendHost}` : `http://${backendHost}`;
+  const API_BASE = getApiBaseUrl(backendHost);
+
+  const resolveEffectiveTargetLang = () => {
+    const cur = customerLangRef.current || customerLang;
+    if (cur && cur !== "auto") return cur;
+    if (lastDetectedCustomerLangRef.current && lastDetectedCustomerLangRef.current !== "tr") {
+      return lastDetectedCustomerLangRef.current;
+    }
+    return "en";
+  };
+
+  const effectiveTargetCode =
+    customerLang === "auto"
+      ? detectedCustomerLang && detectedCustomerLang !== "tr"
+        ? detectedCustomerLang
+        : "en"
+      : customerLang;
 
   const selectedCustomerLangObj =
-    SUPPORTED_LANGUAGES.find((l) => l.code === customerLang) || SUPPORTED_LANGUAGES[0];
+    SUPPORTED_LANGUAGES.find((l) => l.code === effectiveTargetCode) ||
+    SUPPORTED_LANGUAGES.find((l) => l.code === customerLang) ||
+    SUPPORTED_LANGUAGES[0];
 
   useEffect(() => {
     callIdRef.current = callId;
+    if (callId && prevCallIdRef.current && callId !== prevCallIdRef.current) {
+      // New call started: clear previous call's conversation history & detected language
+      setItems([]);
+      setDetectedCustomerLang("");
+      setTranslatorNotice(null);
+      lastCustomerTextRef.current = "";
+      lastAgentTextRef.current = "";
+      lastDetectedCustomerLangRef.current = "";
+    }
+    if (callId) {
+      prevCallIdRef.current = callId;
+    }
   }, [callId]);
+
+  useEffect(() => {
+    isPanelOpenRef.current = isPanelOpen;
+  }, [isPanelOpen]);
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -203,7 +263,21 @@ export default function LiveTranslatorPanel({
 
   useEffect(() => {
     customerLangRef.current = customerLang;
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("aida_translator_customer_lang", customerLang);
+      } catch (e) {}
+    }
   }, [customerLang]);
+
+  useEffect(() => {
+    customerVoiceTtsRef.current = customerVoiceTts;
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("aida_translator_customer_tts", customerVoiceTts ? "true" : "false");
+      } catch (e) {}
+    }
+  }, [customerVoiceTts]);
 
   useEffect(() => {
     ttsOutputModeRef.current = ttsOutputMode;
@@ -216,12 +290,12 @@ export default function LiveTranslatorPanel({
 
   useEffect(() => {
     autoVoiceTtsRef.current = autoVoiceTts;
-    if (callStatus === "InCall" && isActiveInstance) {
+    if (callStatus === "InCall" && isActiveInstance && isPanelOpen) {
       webphoneManager.setRawMicSuppressed(autoVoiceTts && ttsOutputMode !== "agent_only");
     } else {
       webphoneManager.setRawMicSuppressed(false);
     }
-  }, [autoVoiceTts, ttsOutputMode, callStatus, isActiveInstance]);
+  }, [autoVoiceTts, ttsOutputMode, callStatus, isActiveInstance, isPanelOpen]);
 
   // Sync translation items & settings across multiple mounted panels (e.g. AgentWebphoneTab and CallChatWidget)
   useEffect(() => {
@@ -236,6 +310,7 @@ export default function LiveTranslatorPanel({
       if (!d) return;
       if (d.customerLang) setCustomerLang(d.customerLang);
       if (typeof d.autoVoiceTts === "boolean") setAutoVoiceTts(d.autoVoiceTts);
+      if (typeof d.customerVoiceTts === "boolean") setCustomerVoiceTts(d.customerVoiceTts);
       if (d.ttsOutputMode) setTtsOutputMode(d.ttsOutputMode);
     };
     window.addEventListener("LIVE_TRANSLATOR_SYNC_ITEM", handleSyncItem);
@@ -261,16 +336,16 @@ export default function LiveTranslatorPanel({
     };
   }, []);
 
-  // Start continuous VAD capture strictly when call is established ("InCall") on the active instance
+  // Start continuous VAD capture strictly when call is established ("InCall"), active instance AND panel is open
   useEffect(() => {
-    if (callStatus !== "InCall" || !isActiveInstance) {
+    if (callStatus !== "InCall" || !isActiveInstance || !isPanelOpen) {
       stopAllVadListeners();
       webphoneManager.setRawMicSuppressed(false);
     } else if (canLiveTranslate || canVoiceInterpret) {
       startAllVadListeners();
       webphoneManager.setRawMicSuppressed(autoVoiceTtsRef.current && ttsOutputModeRef.current !== "agent_only");
     }
-  }, [callStatus, canLiveTranslate, canVoiceInterpret, isActiveInstance]);
+  }, [callStatus, canLiveTranslate, canVoiceInterpret, isActiveInstance, isPanelOpen]);
 
   const emitLiveTurn = (newItem) => {
     setItems((prev) => (prev.some((x) => x.id === newItem.id) ? prev : [...prev, newItem]));
@@ -381,11 +456,11 @@ export default function LiveTranslatorPanel({
     processor.onaudioprocess = (ev) => {
       if (!isListeningCustomerRef.current) return;
 
-      // Prevent agent room microphone from re-transcribing local TTS speaker monitor playback
+      // Prevent agent room microphone from re-transcribing local TTS speaker monitor or headset playback
       if (
         role === "agent" &&
         isPlayingTtsRef.current &&
-        ttsOutputModeRef.current !== "customer_only"
+        (ttsOutputModeRef.current !== "customer_only" || isPlayingLocalOnlyTtsRef.current)
       ) {
         return;
       }
@@ -488,7 +563,7 @@ export default function LiveTranslatorPanel({
   };
 
   const ensureStreamsBound = async () => {
-    if (!isListeningCustomerRef.current || !isActiveInstance) return;
+    if (!isListeningCustomerRef.current || !isActiveInstance || !isPanelOpenRef.current) return;
 
     // 1. Customer incoming WebRTC stream
     if (canLiveTranslate) {
@@ -515,7 +590,7 @@ export default function LiveTranslatorPanel({
     ) {
       try {
         const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!isListeningCustomerRef.current || !isActiveInstance) {
+        if (!isListeningCustomerRef.current || !isActiveInstance || !isPanelOpenRef.current) {
           micStream.getTracks().forEach((t) => {
             try {
               t.stop();
@@ -529,7 +604,7 @@ export default function LiveTranslatorPanel({
         console.warn("[LiveTranslator] Fallback mic stream warning:", micErr);
       }
     }
-    if (!isListeningCustomerRef.current || !isActiveInstance) return;
+    if (!isListeningCustomerRef.current || !isActiveInstance || !isPanelOpenRef.current) return;
     if (lStream) {
       const lTracks = lStream.getAudioTracks ? lStream.getAudioTracks() : [];
       const liveLTrack = lTracks.find((t) => t.readyState === "live") || lTracks[0];
@@ -544,7 +619,7 @@ export default function LiveTranslatorPanel({
   };
 
   const startAllVadListeners = () => {
-    if (!isActiveInstance) return;
+    if (!isActiveInstance || !isPanelOpenRef.current) return;
     setIsListeningCustomer(true);
     isListeningCustomerRef.current = true;
     ensureStreamsBound();
@@ -584,33 +659,118 @@ export default function LiveTranslatorPanel({
     webphoneManager.setRemoteAudioDucking(false);
   };
 
+  const postTranslatorJson = async (path, bodyObj) => {
+    try {
+      const res = await tenantFetch(`${API_BASE}${path}`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-User-ID": (typeof window !== "undefined" && localStorage.getItem("current_user_id")) || "admin"
+        },
+        body: JSON.stringify(bodyObj)
+      });
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          setTranslatorNotice({
+            type: "error",
+            text: `Oturum veya çeviri yetkisi doğrulanamadı (HTTP ${res.status}).`
+          });
+        } else if (res.status === 429) {
+          setTranslatorNotice({
+            type: "warning",
+            text: "AI çeviri hız/kota limitine ulaşıldı (HTTP 429). Kısa süre sonra tekrar denenecek."
+          });
+        } else {
+          setTranslatorNotice({
+            type: "error",
+            text: `Çeviri servisi geçici hata döndürdü (HTTP ${res.status}).`
+          });
+        }
+        return null;
+      }
+
+      const data = await res.json();
+      if (data?.warning) {
+        setTranslatorNotice({ type: "warning", text: data.warning });
+      } else if (data?.original_text || data?.translated_text || data?.tts_audio_base64) {
+        setTranslatorNotice(null);
+      }
+      return data;
+    } catch (err) {
+      console.error(`[LiveTranslator] Request failed (${path}):`, err);
+      setTranslatorNotice({
+        type: "error",
+        text: "Çeviri sunucusuna bağlanılamadı. Ağ bağlantınızı kontrol edin."
+      });
+      return null;
+    }
+  };
+
+  const playTtsIntoCall = (
+    ttsB64,
+    ttsMime = "audio/mpeg",
+    itemId = null,
+    overrideMode = null,
+    duckRemote = false
+  ) => {
+    if (!ttsB64) return Promise.resolve();
+    const targetMode = overrideMode || ttsOutputModeRef.current || "customer_only";
+    const alsoPlayLocalMonitor = targetMode === "both" || targetMode === "agent_only";
+    const sendToCustomer = targetMode === "customer_only" || targetMode === "both";
+
+    const prevPlay = ttsPlayChainRef.current;
+    const nextPlay = (async () => {
+      await prevPlay.catch(() => {});
+      isPlayingTtsRef.current = true;
+      isPlayingLocalOnlyTtsRef.current = Boolean(alsoPlayLocalMonitor && !sendToCustomer);
+      if (itemId) setPlayingTtsId(itemId);
+      if (duckRemote) {
+        webphoneManager.setRemoteAudioDucking(true, 0.2);
+      }
+      try {
+        await webphoneManager.playAudioIntoActiveCallLine(
+          ttsB64,
+          ttsMime || "audio/mpeg",
+          alsoPlayLocalMonitor,
+          sendToCustomer
+        );
+      } catch (err) {
+        console.error("[LiveTranslator] playTtsIntoCall error:", err);
+      } finally {
+        if (duckRemote) {
+          webphoneManager.setRemoteAudioDucking(false);
+        }
+        setTimeout(() => {
+          isPlayingTtsRef.current = false;
+          isPlayingLocalOnlyTtsRef.current = false;
+          setPlayingTtsId((cur) => (cur === itemId ? null : cur));
+        }, 200);
+      }
+    })();
+
+    ttsPlayChainRef.current = nextPlay;
+    return nextPlay;
+  };
+
   const dispatchCustomerWavBase64 = (wavB64) => {
     if (!wavB64 || activeCustomerReqsRef.current >= 4) return;
     activeCustomerReqsRef.current += 1;
     setProcessingCustomerChunk(true);
 
     const reqSrcLang = customerLangRef.current || customerLang;
-    const fetchPromise = fetch(`${API_BASE}/api/live-translator/translate-audio`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-User-ID": localStorage.getItem("current_user_id") || "admin"
-      },
-      body: JSON.stringify({
-        audio_base64: wavB64,
-        mime_type: "audio/wav",
-        direction: "customer_to_agent",
-        source_lang: reqSrcLang,
-        target_lang: agentLang,
-        generate_tts: false,
-        call_id: callIdRef.current
-      })
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .catch((err) => {
-        console.error("[LiveTranslator] Customer chunk translate error:", err);
-        return null;
-      });
+    const shouldSpeakCustomerTr = Boolean(canVoiceInterpret && customerVoiceTtsRef.current);
+
+    const fetchPromise = postTranslatorJson("/api/live-translator/translate-audio", {
+      audio_base64: wavB64,
+      mime_type: "audio/wav",
+      direction: "customer_to_agent",
+      source_lang: reqSrcLang,
+      target_lang: agentLang,
+      generate_tts: shouldSpeakCustomerTr,
+      call_id: callIdRef.current
+    });
 
     const prevChain = customerOrderChainRef.current;
     customerOrderChainRef.current = (async () => {
@@ -630,20 +790,43 @@ export default function LiveTranslatorPanel({
           lastCustomerTextRef.current = data.original_text.trim();
         }
 
-        emitLiveTurn({
+        const resolvedSrcLang = String(data.detected_lang || data.source_lang || reqSrcLang || "en")
+          .split("-")[0]
+          .toLowerCase();
+        if (resolvedSrcLang && resolvedSrcLang !== "auto" && resolvedSrcLang !== "tr") {
+          lastDetectedCustomerLangRef.current = resolvedSrcLang;
+          setDetectedCustomerLang(resolvedSrcLang);
+        }
+
+        const newItem = {
           id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           direction: "customer_to_agent",
-          sourceLang: data.detected_lang || data.source_lang || reqSrcLang,
+          sourceLang: resolvedSrcLang === "auto" ? "en" : resolvedSrcLang,
           targetLang: "tr",
           originalText: data.original_text || "",
           translatedText: data.translated_text || data.original_text || "",
           suggestedReplyTr: data.suggested_reply_tr || "",
+          ttsAudioBase64: data.tts_audio_base64 || "",
+          ttsMimeType: data.tts_mime_type || "audio/mpeg",
           timestamp: new Date().toLocaleTimeString("tr-TR", {
             hour: "2-digit",
             minute: "2-digit",
             second: "2-digit"
           })
-        });
+        };
+
+        emitLiveTurn(newItem);
+
+        // Play Turkish translation to agent headset only while ducking remote customer audio
+        if (shouldSpeakCustomerTr && data.tts_audio_base64) {
+          playTtsIntoCall(
+            data.tts_audio_base64,
+            data.tts_mime_type || "audio/mpeg",
+            newItem.id,
+            "agent_only",
+            true
+          );
+        }
       } finally {
         activeCustomerReqsRef.current = Math.max(0, activeCustomerReqsRef.current - 1);
         if (activeCustomerReqsRef.current === 0) {
@@ -653,67 +836,23 @@ export default function LiveTranslatorPanel({
     })();
   };
 
-  const playTtsIntoCall = (ttsB64, ttsMime = "audio/mpeg", itemId = null, overrideMode = null) => {
-    if (!ttsB64) return Promise.resolve();
-    const targetMode = overrideMode || ttsOutputModeRef.current || "customer_only";
-    const alsoPlayLocalMonitor = targetMode === "both" || targetMode === "agent_only";
-    const sendToCustomer = targetMode === "customer_only" || targetMode === "both";
-
-    const prevPlay = ttsPlayChainRef.current;
-    const nextPlay = (async () => {
-      await prevPlay.catch(() => {});
-      isPlayingTtsRef.current = true;
-      if (itemId) setPlayingTtsId(itemId);
-      try {
-        await webphoneManager.playAudioIntoActiveCallLine(
-          ttsB64,
-          ttsMime || "audio/mpeg",
-          alsoPlayLocalMonitor,
-          sendToCustomer
-        );
-      } catch (err) {
-        console.error("[LiveTranslator] playTtsIntoCall error:", err);
-      } finally {
-        setTimeout(() => {
-          isPlayingTtsRef.current = false;
-          setPlayingTtsId((cur) => (cur === itemId ? null : cur));
-        }, 200);
-      }
-    })();
-
-    ttsPlayChainRef.current = nextPlay;
-    return nextPlay;
-  };
-
   const dispatchAgentWavBase64 = (wavB64) => {
     if (!wavB64 || activeAgentReqsRef.current >= 3) return;
     activeAgentReqsRef.current += 1;
     setProcessingAgentSpeech(true);
 
-    const activeTargetLang = customerLangRef.current || customerLang;
-    const shouldAutoSpeakTts = Boolean(autoVoiceTtsRef.current);
+    const activeTargetLang = resolveEffectiveTargetLang();
+    const shouldAutoSpeakTts = Boolean(canVoiceInterpret && autoVoiceTtsRef.current);
 
-    const fetchPromise = fetch(`${API_BASE}/api/live-translator/translate-audio`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-User-ID": localStorage.getItem("current_user_id") || "admin"
-      },
-      body: JSON.stringify({
-        audio_base64: wavB64,
-        mime_type: "audio/wav",
-        direction: "agent_to_customer",
-        source_lang: "tr",
-        target_lang: activeTargetLang,
-        generate_tts: shouldAutoSpeakTts,
-        call_id: callIdRef.current
-      })
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .catch((err) => {
-        console.error("[LiveTranslator] Agent speech translate error:", err);
-        return null;
-      });
+    const fetchPromise = postTranslatorJson("/api/live-translator/translate-audio", {
+      audio_base64: wavB64,
+      mime_type: "audio/wav",
+      direction: "agent_to_customer",
+      source_lang: "tr",
+      target_lang: activeTargetLang,
+      generate_tts: shouldAutoSpeakTts,
+      call_id: callIdRef.current
+    });
 
     const prevChain = agentOrderChainRef.current;
     agentOrderChainRef.current = (async () => {
@@ -763,11 +902,44 @@ export default function LiveTranslatorPanel({
     })();
   };
 
+  const handleSpeakCustomerBubbleToAgent = async (item) => {
+    const textToSpeak = String(item?.translatedText || item?.originalText || "").trim();
+    if (!textToSpeak) return;
+
+    const bubbleId = item?.id || `tts-cust-${Date.now()}`;
+    if (item?.ttsAudioBase64) {
+      await playTtsIntoCall(item.ttsAudioBase64, item.ttsMimeType || "audio/mpeg", bubbleId, "agent_only", true);
+      return;
+    }
+
+    setPlayingTtsId(bubbleId);
+    try {
+      const data = await postTranslatorJson("/api/live-translator/tts", {
+        text: textToSpeak,
+        lang: "tr"
+      });
+      if (data?.tts_audio_base64) {
+        await playTtsIntoCall(
+          data.tts_audio_base64,
+          data.tts_mime_type || "audio/mpeg",
+          bubbleId,
+          "agent_only",
+          true
+        );
+      } else {
+        setPlayingTtsId(null);
+      }
+    } catch (err) {
+      console.error("[LiveTranslator] Customer Turkish TTS speak error:", err);
+      setPlayingTtsId(null);
+    }
+  };
+
   const handleSpeakBubbleToCustomer = async (item, customTargetText = null) => {
     const activeTargetLang =
-      item?.targetLang && item.targetLang !== "tr"
+      item?.targetLang && item.targetLang !== "tr" && item.targetLang !== "auto"
         ? item.targetLang
-        : customerLangRef.current || customerLang;
+        : resolveEffectiveTargetLang();
     const textToSpeak = String(customTargetText || item?.translatedText || item?.originalText || "").trim();
     if (!textToSpeak) return;
 
@@ -779,22 +951,10 @@ export default function LiveTranslatorPanel({
 
     setPlayingTtsId(bubbleId);
     try {
-      const res = await fetch(`${API_BASE}/api/live-translator/tts`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-User-ID": localStorage.getItem("current_user_id") || "admin"
-        },
-        body: JSON.stringify({
-          text: textToSpeak,
-          lang: activeTargetLang
-        })
+      const data = await postTranslatorJson("/api/live-translator/tts", {
+        text: textToSpeak,
+        lang: activeTargetLang
       });
-      if (!res.ok) {
-        setPlayingTtsId(null);
-        return;
-      }
-      const data = await res.json();
       if (data?.tts_audio_base64) {
         await playTtsIntoCall(data.tts_audio_base64, data.tts_mime_type || "audio/mpeg", bubbleId);
       } else {
@@ -815,27 +975,19 @@ export default function LiveTranslatorPanel({
       setManualTrText("");
     }
     setSendingManualText(true);
-    const activeTargetLang = customerLangRef.current || customerLang;
+    const activeTargetLang = resolveEffectiveTargetLang();
 
     try {
-      const res = await fetch(`${API_BASE}/api/live-translator/translate-text`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-User-ID": localStorage.getItem("current_user_id") || "admin"
-        },
-        body: JSON.stringify({
-          text: cleanTr,
-          direction: "agent_to_customer",
-          source_lang: "tr",
-          target_lang: activeTargetLang,
-          generate_tts: true,
-          call_id: callIdRef.current
-        })
+      const data = await postTranslatorJson("/api/live-translator/translate-text", {
+        text: cleanTr,
+        direction: "agent_to_customer",
+        source_lang: "tr",
+        target_lang: activeTargetLang,
+        generate_tts: true,
+        call_id: callIdRef.current
       });
 
-      if (!res.ok) return;
-      const data = await res.json();
+      if (!data) return;
       const newItem = {
         id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         direction: "agent_to_customer",
@@ -893,7 +1045,7 @@ export default function LiveTranslatorPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Toggle 1: Auto Voice TTS Interpreter Mode */}
+          {/* Toggle 1: Auto Voice TTS Interpreter Mode (Agent -> Customer) */}
           {canVoiceInterpret && (
             <button
               type="button"
@@ -916,6 +1068,32 @@ export default function LiveTranslatorPanel({
             >
               {autoVoiceTts ? <Volume2 size={12} aria-hidden="true" /> : <VolumeX size={12} aria-hidden="true" />}
               <span>Oto. Sesli Çeviri: {autoVoiceTts ? "Açık" : "Kapalı"}</span>
+            </button>
+          )}
+
+          {/* Toggle 1B: Customer -> Agent Turkish Headset TTS with Auto-Ducking */}
+          {canVoiceInterpret && (
+            <button
+              type="button"
+              aria-pressed={customerVoiceTts}
+              onClick={() => {
+                const next = !customerVoiceTts;
+                setCustomerVoiceTts(next);
+                broadcastSettingPatch({ customerVoiceTts: next });
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-extrabold border transition-all ${
+                customerVoiceTts
+                  ? `${bg} text-white border-transparent shadow-sm`
+                  : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+              title={
+                customerVoiceTts
+                  ? "Müşteriyi TR Oku AÇIK: Müşterinin yabancı dil konuşması Türkçe olarak sadece sizin kulaklığınıza okunur (müşteri sesi otomatik kısılır)"
+                  : "Müşteriyi TR Oku KAPALI: Müşterinin sözlerini kulaklığınızda Türkçe sesli duymak için açın"
+              }
+            >
+              <Headphones size={12} aria-hidden="true" />
+              <span>Müşteriyi TR Oku: {customerVoiceTts ? "Açık" : "Kapalı"}</span>
             </button>
           )}
 
@@ -996,6 +1174,14 @@ export default function LiveTranslatorPanel({
                 </option>
               ))}
             </select>
+            {customerLang === "auto" && detectedCustomerLang && (
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase ${lightBg} ${text}`}
+                title="Müşterinin algılanan konuşma dili (yanıtlarınız bu dile çevrilir)"
+              >
+                {detectedCustomerLang.toUpperCase()}
+              </span>
+            )}
           </div>
 
           {items.length > 0 && (
@@ -1024,6 +1210,31 @@ export default function LiveTranslatorPanel({
         </div>
       </div>
 
+      {/* Live Error / Warning Feedback Banner */}
+      {translatorNotice && (
+        <div
+          role="alert"
+          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-[11px] font-semibold ${
+            translatorNotice.type === "error"
+              ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300"
+              : "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300"
+          }`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <AlertTriangle size={13} className="shrink-0" aria-hidden="true" />
+            <span className="leading-snug break-words">{translatorNotice.text}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Uyarıyı kapat"
+            onClick={() => setTranslatorNotice(null)}
+            className="p-0.5 rounded-lg opacity-70 hover:opacity-100 transition-opacity shrink-0"
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Chat-Style Stream: Left = Customer, Right = Agent (Müşteri Temsilcisi) */}
       <div className="max-h-72 min-h-[160px] overflow-y-auto flex flex-col gap-2.5 px-1 py-1 bg-slate-50/40 dark:bg-slate-950/30 rounded-xl">
         {items.length === 0 ? (
@@ -1037,10 +1248,10 @@ export default function LiveTranslatorPanel({
             const transClean = (item.translatedText || "").trim();
             const hasDifferentTranslation =
               origClean && transClean && origClean.toLowerCase() !== transClean.toLowerCase();
-            const srcIso = String(item.sourceLang || customerLang || "en")
+            const srcIso = String(item.sourceLang || effectiveTargetCode || "en")
               .split("-")[0]
               .toLowerCase();
-            const tgtIso = String(item.targetLang || customerLang || "en")
+            const tgtIso = String(item.targetLang || effectiveTargetCode || "en")
               .split("-")[0]
               .toLowerCase();
             const srcBadgeCode = srcIso.toUpperCase();
@@ -1065,6 +1276,22 @@ export default function LiveTranslatorPanel({
                             <Languages size={10} aria-hidden="true" />
                             {langBadge}
                           </span>
+                        )}
+                        {canVoiceInterpret && mainTurkishText && (
+                          <button
+                            type="button"
+                            onClick={() => handleSpeakCustomerBubbleToAgent(item)}
+                            disabled={isSpeakingThis}
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold border transition-all ${
+                              isSpeakingThis
+                                ? `${bg} text-white border-transparent animate-pulse`
+                                : `bg-slate-50 dark:bg-slate-800 ${text} ${borderLight} hover:opacity-90`
+                            }`}
+                            title="Türkçe çeviriyi sadece sizin kulaklığınıza sesli oku"
+                          >
+                            <Volume2 size={10} aria-hidden="true" />
+                            <span>{isSpeakingThis ? "Okunuyor..." : "TR Dinle"}</span>
+                          </button>
                         )}
                         <span className="text-[9px] text-slate-400 font-mono">{item.timestamp}</span>
                       </div>

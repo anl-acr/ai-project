@@ -27,7 +27,8 @@ import {
   Delete,
   PhoneIncoming,
   Sparkles,
-  ArrowLeftRight
+  ArrowLeftRight,
+  Languages
 } from "lucide-react";
 import { findContactByPhone, maskPhoneLast4 } from "../../utils/contactUtils";
 import { webphoneManager } from "../../utils/webphoneManager";
@@ -79,6 +80,7 @@ export default function CallChatWidget({
 
   // Expanded/Collapsed State
   const [isOpen, setIsOpen] = useState(false);
+  const [isMiniTranslatorOpen, setIsMiniTranslatorOpen] = useState(false);
 
   // Sub-panels inside Mini Softphone during active call or idle
   const [activeSubPanel, setActiveSubPanel] = useState(null); // null | "keypad" | "transfer" | "new_line"
@@ -1447,16 +1449,34 @@ export default function CallChatWidget({
                   )}
                 </div>
 
-                {/* Live Translator & Voice Interpreter inside Mini Softphone */}
+                {/* Live Translator & Voice Interpreter inside Mini Softphone (opt-in toggle so normal TR calls never fire AI APIs) */}
                 {(canLiveTranslate || canVoiceInterpret) && (
-                  <LiveTranslatorPanel
-                    backendHost={backendHost}
-                    callId={activeSipCallId}
-                    callStatus={callStatus}
-                    canLiveTranslate={canLiveTranslate}
-                    canVoiceInterpret={canVoiceInterpret}
-                    isActiveInstance={!isWebphoneScreenActive}
-                  />
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsMiniTranslatorOpen((prev) => !prev)}
+                      className={`w-full py-1.5 px-3 rounded-xl border text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                        isMiniTranslatorOpen
+                          ? `${bg} text-white border-transparent shadow-sm`
+                          : `bg-slate-50 dark:bg-slate-800/80 ${text} ${borderLight} hover:opacity-90`
+                      }`}
+                    >
+                      <Languages size={13} />
+                      <span>Canlı Çeviri: {isMiniTranslatorOpen ? "Açık" : "Başlat"}</span>
+                    </button>
+                    {isMiniTranslatorOpen && (
+                      <LiveTranslatorPanel
+                        backendHost={backendHost}
+                        callId={activeSipCallId}
+                        callStatus={callStatus}
+                        canLiveTranslate={canLiveTranslate}
+                        canVoiceInterpret={canVoiceInterpret}
+                        isActiveInstance={!isWebphoneScreenActive}
+                        isPanelOpen={Boolean(isOpen && isMiniTranslatorOpen && !isWebphoneScreenActive)}
+                        onClose={() => setIsMiniTranslatorOpen(false)}
+                      />
+                    )}
+                  </div>
                 )}
               </div>
             ) : (
