@@ -1774,7 +1774,7 @@ export default function MasterDashboard() {
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 p-6 lg:p-8 space-y-6 max-w-[1440px] mx-auto w-full">
+      <main className="flex-1 px-5 py-6 lg:px-8 lg:py-8 space-y-6 max-w-[1600px] mx-auto w-full">
 
         {actionBanner && (
           <div className={`p-3.5 rounded-2xl border text-xs font-extrabold flex items-center justify-between gap-3 animate-fadeIn ${
@@ -2047,12 +2047,12 @@ export default function MasterDashboard() {
                         title="Bu sayfadaki tüm santralleri seç"
                       />
                     </th>
-                    <th className="py-3.5 px-4 whitespace-nowrap">Müşteri / Tenant</th>
-                    <th className="py-3.5 px-4 whitespace-nowrap">Santral Seri No &amp; Donanım</th>
-                    <th className="py-3.5 px-4 whitespace-nowrap">Nornia Connect &amp; SSH</th>
-                    <th className="py-3.5 px-4 whitespace-nowrap">Kaynaklar &amp; Kanal</th>
-                    <th className="py-3.5 px-4 whitespace-nowrap">Lisans Bitiş</th>
-                    <th className="py-3.5 px-4 text-right whitespace-nowrap">İşlemler</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Müşteri / Tenant</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Santral Seri No &amp; Donanım</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Nornia Connect &amp; SSH</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Kaynaklar &amp; Kanal</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Lisans Bitiş</th>
+                    <th className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap w-[164px]">İşlemler</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
@@ -2093,7 +2093,7 @@ export default function MasterDashboard() {
                           />
                         </td>
                         {/* 1. Müşteri / Tenant */}
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-3">
                           <div className="flex items-start gap-2.5">
                             <span className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 ${
                               hasAlert
@@ -2149,7 +2149,7 @@ export default function MasterDashboard() {
                         </td>
 
                         {/* 2. Santral Seri No & Donanım */}
-                        <td className="py-3.5 px-4 font-mono whitespace-nowrap">
+                        <td className="py-3.5 px-3 font-mono whitespace-nowrap">
                           <div className="flex items-center gap-1.5 font-extrabold text-indigo-700 dark:text-indigo-300 text-[12px]">
                             <span>{pbxSerial}</span>
                             {pbxSerial && pbxSerial !== "Henüz Bağlanmadı" && (
@@ -2204,7 +2204,7 @@ export default function MasterDashboard() {
                         </td>
 
                         {/* 3. Nornia Connect (Root SSO on click) & SSH */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td className="py-3.5 px-3 whitespace-nowrap">
                           {client.connect_subdomain ? (
                             <div className="space-y-1.5">
                               <div className="flex items-center gap-2">
@@ -2277,7 +2277,7 @@ export default function MasterDashboard() {
                         </td>
 
                         {/* 4. Kaynaklar (CPU / RAM / DISK Devir Saati) & Kapasite */}
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           <div className="space-y-1.5">
                             <div className="flex items-center gap-1.5">
                               <span className="px-2 py-0.5 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300 font-mono text-[10px] font-extrabold">
@@ -2296,7 +2296,7 @@ export default function MasterDashboard() {
                         </td>
 
                         {/* 5. Lisans Bitiş */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td className="py-3.5 px-3 whitespace-nowrap">
                           {(() => {
                             const effExp = resolveClientExpiryDate(client);
                             return (
@@ -2336,25 +2336,25 @@ export default function MasterDashboard() {
                         </td>
 
                         {/* 6. İşlemler */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
                             <button
                               onClick={() => openInspectorModal(client)}
-                              className="p-1.5 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 hover:bg-cyan-600 text-cyan-600 dark:text-cyan-400 hover:text-white border border-cyan-200 dark:border-cyan-500/30 transition-all cursor-pointer"
+                              className="w-8 h-8 flex items-center justify-center rounded-xl bg-cyan-50 dark:bg-cyan-500/15 hover:bg-cyan-600 text-cyan-600 dark:text-cyan-400 hover:text-white border border-cyan-200 dark:border-cyan-500/30 transition-all cursor-pointer shrink-0"
                               title="Canlı Sistem Sağlığı, CPU/RAM/Disk & Servisler Panosunu İncele"
                             >
                               <Search size={14} />
                             </button>
                             <button
                               onClick={() => openKeyGenModal(client)}
-                              className="p-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white border border-indigo-200 dark:border-indigo-500/30 transition-all cursor-pointer"
+                              className="w-8 h-8 flex items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white border border-indigo-200 dark:border-indigo-500/30 transition-all cursor-pointer shrink-0"
                               title="Lisans, Modül & Kota Ayarlarını Düzenle"
                             >
                               <Edit3 size={14} />
                             </button>
                             <button
                               onClick={() => handleToggleSuspend(client)}
-                              className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                              className={`w-8 h-8 flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
                                 isSuspended
                                   ? "bg-emerald-50 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30"
                                   : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-rose-500"
@@ -2365,7 +2365,7 @@ export default function MasterDashboard() {
                             </button>
                             <button
                               onClick={() => setDeleteConfirmClient(client)}
-                              className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-900/40 hover:text-rose-600 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                              className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-900/40 hover:text-rose-600 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shrink-0"
                               title="Müşteriyi Sil"
                             >
                               <Trash2 size={14} />
