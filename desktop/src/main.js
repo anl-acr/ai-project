@@ -8,7 +8,8 @@ const {
   session,
   powerSaveBlocker,
   systemPreferences,
-  nativeImage
+  nativeImage,
+  shell
 } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -155,12 +156,76 @@ let liveTrayState = {
 
 // Prevent duplicate instances so the same agent extension never double-registers SIP
 let pendingDeepLinkUrl = null;
+let pendingDialNumber = null;
+
+function isDialProtocolUrl(arg) {
+  if (typeof arg !== "string") return false;
+  const lower = arg.trim().toLowerCase();
+  return lower.startsWith("tel:") || lower.startsWith("callto:");
+}
+
+function parseDialProtocolNumber(rawUrl) {
+  if (!isDialProtocolUrl(rawUrl)) return "";
+  let cleaned = String(rawUrl).trim().replace(/^(tel|callto):(\/\/)?/i, "");
+  try {
+    cleaned = decodeURIComponent(cleaned);
+  } catch (e) {}
+  // Strip query/params like ;phone-context=... or ?...
+  cleaned = cleaned.split(/[;?]/)[0].trim();
+  // Keep leading + and valid dial characters (digits, *, #)
+  const hasPlus = cleaned.startsWith("+");
+  const digits = cleaned.replace(/[^0-9*#]/g, "");
+  if (!digits) return "";
+  return hasPlus ? `+${digits}` : digits;
+}
+
+function openExternalSafeUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || "").trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    shell.openExternal(parsed.toString()).catch(() => {});
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function triggerDesktopDial(dialNum) {
+  const num = String(dialNum || "").trim();
+  if (!num) return false;
+  restoreAndFocusMainWindow({ urgent: false });
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+    const currentUrl = mainWindow.webContents.getURL() || "";
+    if (currentUrl.startsWith("http")) {
+      dispatchToWorkspace("TRIGGER_CALL", num);
+      pendingDialNumber = null;
+      return true;
+    }
+  }
+  pendingDialNumber = num;
+  return true;
+}
+
+function handleIncomingProtocolUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return;
+  if (isDialProtocolUrl(rawUrl)) {
+    const num = parseDialProtocolNumber(rawUrl);
+    if (num) triggerDesktopDial(num);
+    return;
+  }
+  performMagicUrlLogin(rawUrl).catch(() => {});
+}
 
 function extractProtocolArg(argv = []) {
   for (const arg of argv) {
     if (
       typeof arg === "string" &&
-      (arg.startsWith("runa://") || arg.startsWith("runa-agent://") || arg.startsWith("aida-agent://"))
+      (arg.startsWith("runa://") ||
+        arg.startsWith("runa-agent://") ||
+        arg.startsWith("aida-agent://") ||
+        isDialProtocolUrl(arg))
     ) {
       return arg;
     }
@@ -169,15 +234,13 @@ function extractProtocolArg(argv = []) {
 }
 
 try {
-  if (!app.isDefaultProtocolClient("runa")) {
-    app.setAsDefaultProtocolClient("runa");
-  }
-  if (!app.isDefaultProtocolClient("runa-agent")) {
-    app.setAsDefaultProtocolClient("runa-agent");
-  }
-  if (!app.isDefaultProtocolClient("aida-agent")) {
-    app.setAsDefaultProtocolClient("aida-agent");
-  }
+  ["runa", "runa-agent", "aida-agent", "tel", "callto"].forEach((scheme) => {
+    try {
+      if (!app.isDefaultProtocolClient(scheme)) {
+        app.setAsDefaultProtocolClient(scheme);
+      }
+    } catch (e) {}
+  });
 } catch (e) {}
 
 const gotTheLock = app.requestSingleInstanceLock();
@@ -188,7 +251,7 @@ if (!gotTheLock) {
     restoreAndFocusMainWindow({ urgent: false });
     const deepUrl = extractProtocolArg(commandLine);
     if (deepUrl) {
-      performMagicUrlLogin(deepUrl).catch(() => {});
+      handleIncomingProtocolUrl(deepUrl);
     }
   });
 }
@@ -197,7 +260,7 @@ app.on("open-url", (event, urlStr) => {
   event.preventDefault();
   if (mainWindow && !mainWindow.isDestroyed()) {
     restoreAndFocusMainWindow({ urgent: false });
-    performMagicUrlLogin(urlStr).catch(() => {});
+    handleIncomingProtocolUrl(urlStr);
   } else {
     pendingDeepLinkUrl = urlStr;
   }
@@ -719,6 +782,28 @@ function createMainWindow() {
     }
   });
 
+  // Open external CTI / CRM Screen Pop & web links directly in the user's default system browser (Chrome/Edge/Safari)
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (openExternalSafeUrl(url)) {
+      return { action: "deny" };
+    }
+    return { action: "deny" };
+  });
+
+  // Flush any cold-start tel:/callto: Click-to-Call dial number once workspace finishes loading
+  mainWindow.webContents.on("did-finish-load", () => {
+    if (pendingDialNumber) {
+      const currentUrl = mainWindow.webContents.getURL() || "";
+      if (currentUrl.startsWith("http")) {
+        const numToSend = pendingDialNumber;
+        pendingDialNumber = null;
+        setTimeout(() => {
+          dispatchToWorkspace("TRIGGER_CALL", numToSend);
+        }, 1200);
+      }
+    }
+  });
+
   // Graceful offline / server unreachable fallback screen
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return; // Ignore aborted loads (-3)
@@ -1205,6 +1290,16 @@ ipcMain.on("aida:close-notification", (_event, notifId) => {
   }
 });
 
+ipcMain.handle("aida:open-external-url", (_event, rawUrl) => {
+  return { ok: openExternalSafeUrl(rawUrl) };
+});
+
+ipcMain.on("aida:consume-pending-dial", (event) => {
+  const num = pendingDialNumber;
+  pendingDialNumber = null;
+  event.returnValue = num || null;
+});
+
 ipcMain.on("aida:update-tray-state", (_event, nextState = {}) => {
   const prevSig = `${liveTrayState.fullName}|${liveTrayState.extension}|${liveTrayState.profileId}|${liveTrayState.profileLabel}|${Boolean(liveTrayState.registered)}|${liveTrayState.callStatus}`;
   liveTrayState = {
@@ -1246,7 +1341,7 @@ app.whenReady().then(async () => {
   if (initialDeepUrl) {
     pendingDeepLinkUrl = null;
     setTimeout(() => {
-      performMagicUrlLogin(initialDeepUrl).catch(() => {});
+      handleIncomingProtocolUrl(initialDeepUrl);
     }, 600);
   }
 

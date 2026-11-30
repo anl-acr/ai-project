@@ -818,6 +818,20 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
     window.addEventListener('INCOMING_WEBPHONE_CALL', handleIncomingCall);
     window.addEventListener('focus', handleTabReturn);
     document.addEventListener('visibilitychange', handleTabReturn);
+
+    // Pick up any cold-start tel:/callto: Click-to-Call number queued by Runa Desktop
+    try {
+      if (typeof window !== "undefined" && window.aidaDesktop && typeof window.aidaDesktop.consumePendingDial === "function") {
+        const queuedDial = window.aidaDesktop.consumePendingDial();
+        if (queuedDial) {
+          setPendingDial(String(queuedDial));
+          if (tabs.some(t => t.id === "webphone")) {
+            setActiveTab("webphone");
+          }
+        }
+      }
+    } catch (e) {}
+
     return () => {
       window.removeEventListener('TRIGGER_CALL', handleTriggerCall);
       window.removeEventListener('INCOMING_WEBPHONE_CALL', handleIncomingCall);

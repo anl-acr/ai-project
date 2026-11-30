@@ -342,7 +342,7 @@ contextBridge.exposeInMainWorld("aidaDesktop", {
   isDesktop: true,
   platform: process.platform,
   appName: (bootState && bootState.appName) || "Runa",
-  version: (bootState && bootState.version) || "2.9.3",
+  version: (bootState && bootState.version) || "2.9.4",
 
   getConfigSync: () => {
     try {
@@ -367,5 +367,13 @@ contextBridge.exposeInMainWorld("aidaDesktop", {
   notify: (payload) => ipcRenderer.send("aida:notify", payload),
   closeNotification: (notifId) => ipcRenderer.send("aida:close-notification", notifId),
   focusWindow: (opts) => ipcRenderer.send("aida:focus-window", opts || {}),
-  updateTrayState: (trayState) => ipcRenderer.send("aida:update-tray-state", trayState || {})
+  updateTrayState: (trayState) => ipcRenderer.send("aida:update-tray-state", trayState || {}),
+  openExternalUrl: (rawUrl) => ipcRenderer.invoke("aida:open-external-url", rawUrl),
+  consumePendingDial: () => {
+    try {
+      return ipcRenderer.sendSync("aida:consume-pending-dial");
+    } catch (e) {
+      return null;
+    }
+  }
 });

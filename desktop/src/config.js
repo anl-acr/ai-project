@@ -5,7 +5,7 @@ const { app } = require("electron");
 const APP_BRAND = {
   appName: "Runa",
   appId: "com.runa.agent.desktop",
-  version: "2.9.3"
+  version: "2.9.4"
 };
 
 const DEFAULT_CONFIG = {

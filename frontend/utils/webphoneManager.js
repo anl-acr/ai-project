@@ -2807,6 +2807,19 @@ class WebphoneManager {
       if (!shouldOpenNow) return false;
     }
 
+    // Inside Runa Desktop (Electron), open CTI CRM URL directly in the user's default browser (Chrome/Edge/Safari)
+    // so existing CRM SSO/cookies work and popup-blocker fallback never double-opens on answer.
+    if (typeof window !== "undefined" && window.aidaDesktop && typeof window.aidaDesktop.openExternalUrl === "function") {
+      try {
+        window.aidaDesktop.openExternalUrl(url);
+        if (targetLine) {
+          targetLine.ctiScreenPopOpened = true;
+          targetLine.ctiPopupBlockedOnRing = false;
+        }
+        return true;
+      } catch (e) {}
+    }
+
     const targetTab = cfg.open_mode === "reuse_tab" ? "aida_crm_tab" : "_blank";
     try {
       const win = window.open(url, targetTab, "noopener,noreferrer");
