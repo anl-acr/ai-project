@@ -13,7 +13,7 @@ import {
   applyDocumentUiTemplate
 } from "../../utils/theme";
 import { normalizeUiMotionMode, applyDocumentMotionMode } from "../../utils/uiMotion";
-import { hasQueueModule, hasAIModule } from "../../utils/packageCapabilities";
+import { hasQueueModule, hasAIModule, hasOmnichannelModule, isFeatureAllowedByLicense } from "../../utils/packageCapabilities";
 import { resolveEffectiveDarkMode, applyDocumentDarkClass } from "../../utils/themeSchedule";
 import { playRingtoneSound, stopRingtoneSound, setSavedRingtoneVolume } from "../../utils/audioHelper";
 import {
@@ -192,6 +192,10 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   const isNorniaRoot = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
   const hasQueuesModLicensed = isNorniaRoot || hasQueueModule(effectiveLicenseStatus);
   const hasAiModLicensed = isNorniaRoot || hasAIModule(effectiveLicenseStatus);
+  const hasWhatsAppLicensed =
+    isNorniaRoot ||
+    hasOmnichannelModule(effectiveLicenseStatus) ||
+    isFeatureAllowedByLicense(effectiveLicenseStatus, "channels");
   const hasMultipleTenants = Array.isArray(tenants) && tenants.length > 1;
   const hasTenantAssignPerm =
     isAdmin ||
@@ -5596,7 +5600,11 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                     </div>
                                                     <div className="flex items-end">
                                                         <div className={`w-full p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
-                                                            Bu numara aynı zamanda <strong>Beni Takip Et (Follow-Me)</strong> ve <strong>WhatsApp 2FA</strong> doğrulama numarası olarak kullanılır.
+                                                            {hasWhatsAppLicensed ? (
+                                                                <>Bu numara aynı zamanda <strong>Beni Takip Et (Follow-Me)</strong> ve <strong>WhatsApp 2FA</strong> doğrulama numarası olarak kullanılır.</>
+                                                            ) : (
+                                                                <>Bu numara aynı zamanda <strong>Beni Takip Et (Follow-Me)</strong> yönlendirme numarası olarak kullanılır.</>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -5676,7 +5684,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                     </span>
                                                 </div>
                                                 <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
-                                                    Kullanıcıya ulaşamayan (cevapsız / meşgul) çağrılar için seçilen kanallardan (E-Posta ve/veya WhatsApp) anlık bildirim gönderilir. Kullanıcı bu ayarı kendi profilinden de değiştirebilir.
+                                                    {hasWhatsAppLicensed
+                                                        ? "Kullanıcıya ulaşamayan (cevapsız / meşgul) çağrılar için seçilen kanallardan (E-Posta ve/veya WhatsApp) anlık bildirim gönderilir. Kullanıcı bu ayarı kendi profilinden de değiştirebilir."
+                                                        : "Kullanıcıya ulaşamayan (cevapsız / meşgul) çağrılar için E-Posta üzerinden anlık bildirim gönderilir. Kullanıcı bu ayarı kendi profilinden de değiştirebilir."}
                                                 </p>
                                             </div>
                                         </div>
@@ -5698,7 +5708,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 <div className="flex flex-wrap gap-2">
                                                     {[
                                                         { id: "email", label: "E-Posta Bildirimi", Icon: Mail },
-                                                        { id: "whatsapp", label: "WhatsApp Bildirimi", Icon: Smartphone }
+                                                        ...(hasWhatsAppLicensed ? [{ id: "whatsapp", label: "WhatsApp Bildirimi", Icon: Smartphone }] : [])
                                                     ].map(({ id, label, Icon }) => {
                                                         const activeCh = (missedCallNotify.channels || []).includes(id);
                                                         return (
@@ -5728,7 +5738,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 </div>
                                             </div>
 
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div className={`grid grid-cols-1 ${hasWhatsAppLicensed ? "sm:grid-cols-2" : ""} gap-3`}>
                                                 {(missedCallNotify.channels || []).includes("email") && (
                                                     <div>
                                                         <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
@@ -5743,7 +5753,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                         />
                                                     </div>
                                                 )}
-                                                {(missedCallNotify.channels || []).includes("whatsapp") && (
+                                                {hasWhatsAppLicensed && (missedCallNotify.channels || []).includes("whatsapp") && (
                                                     <div>
                                                         <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                                                             Bildirim WhatsApp Numarası (Boşsa GSM Numarası)
@@ -6410,7 +6420,9 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                     </span>
                                                 </div>
                                                 <p className="text-xs text-slate-400 mt-0.5">
-                                                    Web Telefon çaldığında arayan müşterinin geçmiş çağrı, WhatsApp ve VIP notlarını otomatik olarak sağ çekmecede açar.
+                                                    {hasWhatsAppLicensed
+                                                        ? "Web Telefon çaldığında arayan müşterinin geçmiş çağrı, WhatsApp ve VIP notlarını otomatik olarak sağ çekmecede açar."
+                                                        : "Web Telefon çaldığında arayan müşterinin geçmiş çağrı ve VIP notlarını otomatik olarak sağ çekmecede açar."}
                                                 </p>
                                             </div>
                                         </div>
@@ -8889,7 +8901,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                         </button>
                                                     )}
                                                 </div>
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                                <div className={`grid grid-cols-1 sm:grid-cols-2 ${hasWhatsAppLicensed ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-2.5`}>
                                                     {[
                                                         {
                                                             id: "email",
@@ -8897,12 +8909,16 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                             desc: "Girişte e-posta adresine 6 haneli tek kullanımlık kod gönderilir",
                                                             icon: Mail
                                                         },
-                                                        {
-                                                            id: "whatsapp",
-                                                            title: "WhatsApp (Giriş Kodu)",
-                                                            desc: "WhatsApp'a 'Giriş Kodu' yazıldığında 5 dk geçerli ücretsiz kod yanıtlanır",
-                                                            icon: PhoneCall
-                                                        },
+                                                        ...(hasWhatsAppLicensed
+                                                            ? [
+                                                                {
+                                                                    id: "whatsapp",
+                                                                    title: "WhatsApp (Giriş Kodu)",
+                                                                    desc: "WhatsApp'a 'Giriş Kodu' yazıldığında 5 dk geçerli ücretsiz kod yanıtlanır",
+                                                                    icon: PhoneCall
+                                                                }
+                                                              ]
+                                                            : []),
                                                         {
                                                             id: "google_auth",
                                                             title: "Google Authenticator",
@@ -9151,7 +9167,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             )}
 
                                             {/* METHOD 2: WHATSAPP ("GİRİŞ KODU") DETAILS */}
-                                            {twoFactorMethod === "whatsapp" && (
+                                            {hasWhatsAppLicensed && twoFactorMethod === "whatsapp" && (
                                                 <div className="p-4 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3.5">
                                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                                                         <div className="flex items-center gap-2">

@@ -4076,6 +4076,7 @@ export default function Home() {
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (af.includes("reports_all") || af.includes("reports"))) return true;
     return af.includes(featId);
   };
+  const hasWhatsAppLicensed = isFeatureLicensed("omnichannel") || isFeatureLicensed("channels");
 
   const renderTierLockBadge = (featId) => {
     if (isFeatureLicensed(featId) || isSidebarCollapsed) return null;
@@ -8551,14 +8552,18 @@ export default function Home() {
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                                Cevapsız Çağrı Bildirimi (E-Posta / WhatsApp)
+                                {hasWhatsAppLicensed
+                                  ? "Cevapsız Çağrı Bildirimi (E-Posta / WhatsApp)"
+                                  : "Cevapsız Çağrı Bildirimi (E-Posta)"}
                               </span>
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${userMissedCallNotify.enabled ? `${bg} text-white` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
                                 {userMissedCallNotify.enabled ? "Aktif" : "Pasif"}
                               </span>
                             </div>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                              Size ulaşamayan cevapsız aramalar için seçtiğiniz kanallardan anlık &ldquo;Sizi Kim Aradı?&rdquo; bildirimi alın.
+                              {hasWhatsAppLicensed
+                                ? 'Size ulaşamayan cevapsız aramalar için seçtiğiniz kanallardan anlık "Sizi Kim Aradı?" bildirimi alın.'
+                                : 'Size ulaşamayan cevapsız aramalar için E-Posta üzerinden anlık "Sizi Kim Aradı?" bildirimi alın.'}
                             </p>
                           </div>
                           <button
@@ -8584,7 +8589,7 @@ export default function Home() {
                               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-1">Bildirim Kanalı:</span>
                               {[
                                 { id: "email", label: "E-Posta", Icon: Mail },
-                                { id: "whatsapp", label: "WhatsApp", Icon: Smartphone }
+                                ...(hasWhatsAppLicensed ? [{ id: "whatsapp", label: "WhatsApp", Icon: Smartphone }] : [])
                               ].map(({ id, label, Icon }) => {
                                 const isSel = (userMissedCallNotify.channels || []).includes(id);
                                 return (
@@ -8613,7 +8618,7 @@ export default function Home() {
                               })}
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className={`grid grid-cols-1 ${hasWhatsAppLicensed ? "sm:grid-cols-2" : ""} gap-3`}>
                               {(userMissedCallNotify.channels || []).includes("email") && (
                                 <div>
                                   <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
@@ -8628,7 +8633,7 @@ export default function Home() {
                                   />
                                 </div>
                               )}
-                              {(userMissedCallNotify.channels || []).includes("whatsapp") && (
+                              {hasWhatsAppLicensed && (userMissedCallNotify.channels || []).includes("whatsapp") && (
                                 <div>
                                   <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
                                     WhatsApp Numarası (Boşsa GSM Numaranız)
@@ -9639,7 +9644,9 @@ export default function Home() {
                               Gelen Çağrıda Müşteri 360° Kartını Otomatik Aç
                             </h6>
                             <p className="text-[9.5px] text-slate-400 dark:text-slate-500 mt-0.5">
-                              Web Telefonunuz çaldığında arayan müşterinin geçmiş çağrı, WhatsApp ve VIP notlarını otomatik olarak sağ çekmecede açar.
+                              {hasWhatsAppLicensed
+                                ? "Web Telefonunuz çaldığında arayan müşterinin geçmiş çağrı, WhatsApp ve VIP notlarını otomatik olarak sağ çekmecede açar."
+                                : "Web Telefonunuz çaldığında arayan müşterinin geçmiş çağrı ve VIP notlarını otomatik olarak sağ çekmecede açar."}
                             </p>
                           </div>
                           <button
@@ -10862,10 +10869,12 @@ export default function Home() {
                               </button>
                             )}
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className={`grid grid-cols-1 ${hasWhatsAppLicensed ? "sm:grid-cols-2" : "sm:grid-cols-3"} gap-2`}>
                             {[
                               { id: "email", title: "E-Posta (E-Mail)", desc: "E-posta adresinize 6 haneli kod gönderilir", icon: Mail },
-                              { id: "whatsapp", title: "WhatsApp (Giriş Kodu)", desc: "WhatsApp'a 'Giriş Kodu' yazıldığında 5 dk geçerli kod gelir", icon: Phone },
+                              ...(hasWhatsAppLicensed
+                                ? [{ id: "whatsapp", title: "WhatsApp (Giriş Kodu)", desc: "WhatsApp'a 'Giriş Kodu' yazıldığında 5 dk geçerli kod gelir", icon: Phone }]
+                                : []),
                               { id: "google_auth", title: "Google Authenticator", desc: "Google Authenticator ile 30 sn'lik kod", icon: Smartphone },
                               { id: "microsoft_auth", title: "Microsoft Authenticator", desc: "Microsoft Authenticator ile 30 sn'lik kod", icon: Key }
                             ].map((m) => {
@@ -11029,7 +11038,7 @@ export default function Home() {
                           </div>
                         )}
 
-                        {twoFactorMethod === "whatsapp" && (
+                        {hasWhatsAppLicensed && twoFactorMethod === "whatsapp" && (
                           <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                               <div className="flex-1">
