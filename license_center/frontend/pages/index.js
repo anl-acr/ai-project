@@ -57,6 +57,7 @@ import SecuritySettingsModal from "../components/SecuritySettingsModal";
 import ReleaseCenterModal from "../components/ReleaseCenterModal";
 import AccountSettingsModal, { getUserInitials } from "../components/AccountSettingsModal";
 import PackageTemplatesModal from "../components/PackageTemplatesModal";
+import HubHealthStrip from "../components/HubHealthStrip";
 import {
   STT_PROVIDER_LIST,
   TTS_PROVIDER_LIST,
@@ -1787,6 +1788,9 @@ export default function MasterDashboard() {
           </div>
         )}
 
+        {/* TUNNEL HUB LIVE SERVER HEALTH & JITTER STRIP */}
+        <HubHealthStrip apiBase={API_BASE} />
+
         {/* STATS OVERVIEW CARDS (7 CLICKABLE KPI CARDS) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
           <button
@@ -2230,6 +2234,26 @@ export default function MasterDashboard() {
                                 }`}>
                                   {client.tunnel_connected ? "Tünel Aktif" : "Bağlı Değil"}
                                 </span>
+                                {client.tunnel_connected && client.tunnel_rtt_ms != null && (
+                                  <span
+                                    title={`Canlı Tünel Gecikmesi: ${client.tunnel_rtt_ms} ms • Jitter: ±${client.tunnel_jitter_ms ?? 0} ms${
+                                      client.tunnel_mos ? ` • Tahmini MOS: ${client.tunnel_mos}` : ""
+                                    }${
+                                      client.tunnel_internet_rtt_ms != null
+                                        ? ` • Santral İnterneti: ${client.tunnel_internet_rtt_ms}ms (±${client.tunnel_internet_jitter_ms ?? 0}ms)`
+                                        : ""
+                                    }`}
+                                    className={`px-1.5 py-0.5 rounded-md font-mono text-[9.5px] font-extrabold border ${
+                                      Number(client.tunnel_jitter_ms || 0) > 30
+                                        ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35"
+                                        : Number(client.tunnel_jitter_ms || 0) >= 15
+                                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35"
+                                          : "bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                    }`}
+                                  >
+                                    {client.tunnel_rtt_ms}ms{client.tunnel_jitter_ms != null ? ` • ±${client.tunnel_jitter_ms}ms` : ""}
+                                  </span>
+                                )}
                               </div>
                               <div className="flex items-center gap-1.5">
                                 <button

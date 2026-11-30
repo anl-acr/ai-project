@@ -929,17 +929,42 @@ async def _ras_tunnel_loop():
                     RAS_RUNTIME_STATE["connected"] = True
                     RAS_RUNTIME_STATE["last_connected_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     RAS_RUNTIME_STATE["last_error"] = ""
-                    RAS_RUNTIME_STATE["latency_ms"] = max(0.1, round((time.monotonic() - t0) * 1000, 1))
+                    _init_rtt = max(0.1, round((time.monotonic() - t0) * 1000, 1))
+                    RAS_RUNTIME_STATE["latency_ms"] = _init_rtt
+                    try:
+                        from backend.services.network_quality_service import record_tunnel_rtt
+                        record_tunnel_rtt(_init_rtt, ok=True)
+                    except Exception:
+                        pass
 
                     async def _ping_keepalive():
                         while True:
-                            await asyncio.sleep(15)
+                            await asyncio.sleep(8)
                             p_start = time.monotonic()
                             ping_msg: Dict[str, Any] = {
                                 "type": "PING",
                                 "ts": p_start,
                                 "remote_ssh_enabled": bool(get_ras_config().get("remote_ssh_enabled", True)),
                             }
+                            try:
+                                from backend.services.network_quality_service import get_network_quality_snapshot
+                                nq = get_network_quality_snapshot()
+                                t_m = nq.get("tunnel") or {}
+                                i_m = nq.get("internet") or {}
+                                if t_m.get("rtt_ms") is not None:
+                                    ping_msg["rtt_ms"] = t_m.get("rtt_ms")
+                                if t_m.get("jitter_ms") is not None:
+                                    ping_msg["jitter_ms"] = t_m.get("jitter_ms")
+                                if t_m.get("packet_loss_pct") is not None:
+                                    ping_msg["packet_loss_pct"] = t_m.get("packet_loss_pct")
+                                if t_m.get("mos_estimate") is not None:
+                                    ping_msg["mos_estimate"] = t_m.get("mos_estimate")
+                                if i_m.get("rtt_ms") is not None:
+                                    ping_msg["internet_rtt_ms"] = i_m.get("rtt_ms")
+                                if i_m.get("jitter_ms") is not None:
+                                    ping_msg["internet_jitter_ms"] = i_m.get("jitter_ms")
+                            except Exception:
+                                pass
                             cur_macs, cur_susers = _collect_local_prov_sync_snapshot()
                             cur_sig = f"{','.join(cur_macs)}|{','.join(cur_susers)}"
                             if cur_sig != _last_prov_sig[0]:
@@ -969,7 +994,13 @@ async def _ras_tunnel_loop():
                             if mtype == "PONG":
                                 sent_ts = float(msg.get("ts") or 0)
                                 if sent_ts > 0:
-                                    RAS_RUNTIME_STATE["latency_ms"] = max(0.1, round((time.monotonic() - sent_ts) * 1000, 1))
+                                    _measured_rtt = max(0.1, round((time.monotonic() - sent_ts) * 1000, 1))
+                                    RAS_RUNTIME_STATE["latency_ms"] = _measured_rtt
+                                    try:
+                                        from backend.services.network_quality_service import record_tunnel_rtt
+                                        record_tunnel_rtt(_measured_rtt, ok=True)
+                                    except Exception:
+                                        pass
                                 RAS_RUNTIME_STATE["last_ping_at"] = datetime.datetime.now().strftime("%H:%M:%S")
                                 if "remote_ssh_enabled" in msg and msg["remote_ssh_enabled"] is not None:
                                     apply_central_ssh_control(bool(msg["remote_ssh_enabled"]))

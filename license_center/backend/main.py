@@ -551,6 +551,13 @@ async def on_startup():
         except Exception as e_edge:
             print(f"[AIDA License Master] Startup SIP Edge sync warning: {e_edge}")
 
+    # Start Hub Server Health & Jitter Background Monitor (5s interval, in-memory ring buffer)
+    try:
+        from license_center.backend.hub_health_service import start_hub_health_monitor
+        start_hub_health_monitor()
+    except Exception as e_hh:
+        print(f"[AIDA License Master] Hub health monitor startup warning: {e_hh}")
+
     # Start Central Multi-Tenant Cisco TFTP Provisioning Proxy (UDP 69, MAC -> Customer PBX Tunnel)
     try:
         from backend.services.tftp_prov_server import start_tftp_provisioning_server
@@ -1638,6 +1645,13 @@ async def apply_panel_firewall_harden_preset(request: Request, db: AsyncSession 
     return {"success": True, **status_data}
 
 
+@app.get("/api/v1/hub/health")
+async def get_hub_health_endpoint(probe: int = 0):
+    """Returns live Hub server resources (CPU/RAM/Disk/Rx-Tx/Uptime), Hub outbound jitter, and per-PBX tunnel jitter ranking."""
+    from license_center.backend.hub_health_service import get_hub_health_payload
+    return await get_hub_health_payload(force_probe=bool(probe))
+
+
 @app.get("/api/v1/security/sip-edge/status")
 async def get_sip_edge_status_endpoint():
     """Returns live Hub status of Nornia SIP/RTP Edge (WireGuard wg0, Kamailio 5060/5061, RTPEngine 20000-40000)."""
@@ -2471,6 +2485,12 @@ async def get_clients(db: AsyncSession = Depends(get_central_db)):
             "tenant_code": c.tenant_code,
             "connect_subdomain": c.connect_subdomain or (tunnel_sess.subdomain if tunnel_sess else None),
             "tunnel_connected": bool(tunnel_sess),
+            "tunnel_rtt_ms": getattr(tunnel_sess, "rtt_ms", None) if tunnel_sess else None,
+            "tunnel_jitter_ms": getattr(tunnel_sess, "jitter_ms", None) if tunnel_sess else None,
+            "tunnel_packet_loss_pct": getattr(tunnel_sess, "packet_loss_pct", None) if tunnel_sess else None,
+            "tunnel_mos": getattr(tunnel_sess, "mos_estimate", None) if tunnel_sess else None,
+            "tunnel_internet_rtt_ms": getattr(tunnel_sess, "internet_rtt_ms", None) if tunnel_sess else None,
+            "tunnel_internet_jitter_ms": getattr(tunnel_sess, "internet_jitter_ms", None) if tunnel_sess else None,
             "wg_tunnel_ip": c.wg_tunnel_ip,
             "wg_connected": bool(wg_peer_info.get("connected")),
             "wg_last_handshake_sec": wg_peer_info.get("last_handshake_sec"),

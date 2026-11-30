@@ -4220,6 +4220,13 @@ async def get_system_overview(request: Request):
     }
     _resolved_product_model = _tier_model_map.get(str(plan_tier or "").strip().lower(), "Nornia IP PBX")
 
+    _nq_snapshot = None
+    try:
+        from backend.services.network_quality_service import get_network_quality_snapshot
+        _nq_snapshot = get_network_quality_snapshot()
+    except Exception:
+        _nq_snapshot = None
+
     return {
         "device": {
             "device_name": _resolved_dev_name,
@@ -4271,6 +4278,7 @@ async def get_system_overview(request: Request):
                 "local_nets": nat_cfg.get("local_nets") if isinstance(nat_cfg.get("local_nets"), list) else [],
             },
         },
+        "network_quality": _nq_snapshot,
         "license": {
             "valid": bool(ev.get("valid")) and not bool(ev.get("hard_expired")),
             "hard_expired": bool(ev.get("hard_expired")),
@@ -56080,6 +56088,23 @@ async def on_startup_scheduled_reports_worker():
         start_acoustic_shout_monitor()
     except Exception as e_ac:
         print(f"[AcousticShout Startup Error]: {e_ac}")
+    try:
+        from backend.services.network_quality_service import start_network_quality_monitor
+        start_network_quality_monitor()
+    except Exception as e_nq:
+        print(f"[NetworkQuality Startup Error]: {e_nq}")
+
+
+@app.get("/api/system/network-quality")
+async def get_system_network_quality_endpoint(burst: int = 0):
+    """Returns live internet circuit & Nornia tunnel RTT/Jitter/Packet Loss/MOS snapshot; ?burst=1 runs 5 quick probes."""
+    from backend.services.network_quality_service import (
+        get_network_quality_snapshot,
+        run_burst_circuit_test,
+    )
+    if burst:
+        return await run_burst_circuit_test(count=5)
+    return get_network_quality_snapshot()
 
 
 # ==============================================================================

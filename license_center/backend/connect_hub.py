@@ -48,6 +48,12 @@ class ConnectedPBXSession:
         self.bytes_tx = 0
         self.bytes_rx = 0
         self.wg_tunnel_ip: str = ""
+        self.rtt_ms: Optional[float] = None
+        self.jitter_ms: Optional[float] = None
+        self.packet_loss_pct: float = 0.0
+        self.mos_estimate: Optional[float] = None
+        self.internet_rtt_ms: Optional[float] = None
+        self.internet_jitter_ms: Optional[float] = None
         self.send_lock = asyncio.Lock()
 
     async def send_json(self, payload: Dict[str, Any]):
@@ -1178,6 +1184,22 @@ async def pbx_ras_tunnel_endpoint(websocket: WebSocket):
                 })
 
             elif mtype == "PING":
+                # Record live client-reported tunnel & internet jitter/RTT metrics
+                try:
+                    if msg.get("rtt_ms") is not None:
+                        session.rtt_ms = round(float(msg.get("rtt_ms")), 1)
+                    if msg.get("jitter_ms") is not None:
+                        session.jitter_ms = round(float(msg.get("jitter_ms")), 2)
+                    if msg.get("packet_loss_pct") is not None:
+                        session.packet_loss_pct = round(float(msg.get("packet_loss_pct")), 1)
+                    if msg.get("mos_estimate") is not None:
+                        session.mos_estimate = round(float(msg.get("mos_estimate")), 2)
+                    if msg.get("internet_rtt_ms") is not None:
+                        session.internet_rtt_ms = round(float(msg.get("internet_rtt_ms")), 1)
+                    if msg.get("internet_jitter_ms") is not None:
+                        session.internet_jitter_ms = round(float(msg.get("internet_jitter_ms")), 2)
+                except Exception:
+                    pass
                 ping_macs = msg.get("registered_macs")
                 ping_susers = msg.get("registered_sip_users")
                 if isinstance(ping_macs, list) or isinstance(ping_susers, list):

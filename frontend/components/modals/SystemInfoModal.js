@@ -20,7 +20,8 @@ import {
   Bot,
   AlertTriangle,
   Wifi,
-  Shield
+  Shield,
+  Activity
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
@@ -52,9 +53,90 @@ function formatTRNow(dateObj) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${days[d.getDay()]}`;
 }
 
+function CircuitJitterSparkline({ history = [], height = 56 }) {
+  const items = Array.isArray(history) ? history : [];
+  if (items.length === 0) {
+    return (
+      <div
+        className="flex items-center justify-center text-[10.5px] font-mono text-slate-400"
+        style={{ height }}
+      >
+        Ölçüm bekleniyor...
+      </div>
+    );
+  }
+  const width = 420;
+  const pts = items.length === 1 ? [items[0], items[0]] : items;
+  const vals = pts.map((p) => Number(p?.jitter ?? 0));
+  const maxVal = Math.max(35, ...vals.map((v) => v * 1.15));
+  const stepX = width / Math.max(1, pts.length - 1);
+  const coords = vals.map((v, idx) => {
+    const x = Math.round(idx * stepX * 10) / 10;
+    const y = Math.round((height - 5 - (Math.min(maxVal, Math.max(0, v)) / maxVal) * (height - 10)) * 10) / 10;
+    return { x, y, v, ok: pts[idx]?.ok !== false };
+  });
+  const lastVal = vals[vals.length - 1] || 0;
+  const stroke = lastVal > 30 ? "#f43f5e" : lastVal >= 15 ? "#f59e0b" : "#10b981";
+  const lineD = `M ${coords.map((c) => `${c.x},${c.y}`).join(" L ")}`;
+  const areaD = `${lineD} L ${width},${height} L 0,${height} Z`;
+  const threshY = Math.round((height - 5 - (30 / maxVal) * (height - 10)) * 10) / 10;
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible">
+      <defs>
+        <linearGradient id="pbxJitterAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.26" />
+          <stop offset="100%" stopColor={stroke} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      {threshY > 4 && threshY < height - 4 && (
+        <>
+          <line
+            x1="0"
+            y1={threshY}
+            x2={width}
+            y2={threshY}
+            stroke="#f43f5e"
+            strokeOpacity="0.4"
+            strokeWidth="1"
+            strokeDasharray="4 3"
+          />
+          <text
+            x={width - 2}
+            y={Math.max(9, threshY - 2)}
+            textAnchor="end"
+            fill="#f43f5e"
+            fontSize="8.5"
+            fontWeight="700"
+            opacity="0.75"
+          >
+            30ms
+          </text>
+        </>
+      )}
+      <path d={areaD} fill="url(#pbxJitterAreaGrad)" />
+      <path d={lineD} fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      {coords.map(
+        (c, idx) =>
+          !c.ok && <circle key={idx} cx={c.x} cy={height - 5} r="3" fill="#f43f5e" />
+      )}
+      {coords.length > 0 && (
+        <circle
+          cx={coords[coords.length - 1].x}
+          cy={coords[coords.length - 1].y}
+          r="3.2"
+          fill={stroke}
+        />
+      )}
+    </svg>
+  );
+}
+
 export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLicenseModal, licenseStatus = null }) {
   const { bg, hover, text, border, lightBg, borderLight } = useTheme();
   const [data, setData] = useState(null);
+  const [nqData, setNqData] = useState(null);
+  const [burstTesting, setBurstTesting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [copiedField, setCopiedField] = useState("");
   const [lanOpen, setLanOpen] = useState(true);
@@ -71,6 +153,7 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
       if (res.ok) {
         const json = await res.json();
         setData(json);
+        if (json?.network_quality) setNqData(json.network_quality);
         setLiveTickSec(0);
       }
     } catch (e) {
@@ -80,9 +163,28 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
     }
   };
 
+  const fetchNetworkQuality = async (burst = false) => {
+    if (burst) setBurstTesting(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/system/network-quality${burst ? "?burst=1" : ""}`);
+      if (res.ok) {
+        const json = await res.json();
+        setNqData(json);
+      }
+    } catch (e) {
+      // silent
+    } finally {
+      if (burst) setBurstTesting(false);
+    }
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     fetchOverview();
+    const nqTimer = setInterval(() => {
+      fetchNetworkQuality(false);
+    }, 5000);
+    return () => clearInterval(nqTimer);
   }, [isOpen, backendHost]);
 
   useEffect(() => {
@@ -396,6 +498,135 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
                   mono
                 />
               </div>
+
+              {/* 2.5 İNTERNET DEVRESİ & JİTTER KALİTESİ */}
+              {(() => {
+                const nq = nqData || data?.network_quality || {};
+                const prim = nq?.primary || {};
+                const tun = nq?.tunnel || {};
+                const inet = nq?.internet || {};
+                const grade = nq?.overall_grade || "unknown";
+                const jitVal = prim?.jitter_ms;
+                const rttVal = prim?.rtt_ms;
+                const lossVal = prim?.packet_loss_pct ?? 0;
+                const mosVal = prim?.mos_estimate;
+                const badgeCls =
+                  grade === "critical"
+                    ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35"
+                    : grade === "warning"
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35"
+                      : grade === "excellent" || grade === "good"
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        : "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300/60 dark:border-slate-700";
+                const jitTextCls =
+                  jitVal != null && Number(jitVal) > 30
+                    ? "text-rose-600 dark:text-rose-400"
+                    : jitVal != null && Number(jitVal) >= 15
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400";
+                const chartHistory =
+                  Array.isArray(inet?.history) && inet.history.length > 0 && (!tun?.history || tun.history.length < 2)
+                    ? inet.history
+                    : Array.isArray(prim?.history)
+                      ? prim.history
+                      : [];
+                return (
+                  <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Activity size={14} className={text} />
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                          İnternet Devresi &amp; Jitter Kalitesi
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={burstTesting}
+                        onClick={() => fetchNetworkQuality(true)}
+                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold text-white transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0 ${bg} ${hover}`}
+                        title="5 ardışık hızlı paketle internet devresi jitter ölçümü yap"
+                      >
+                        <RefreshCw size={11} className={burstTesting ? "animate-spin" : ""} />
+                        {burstTesting ? "Ölçülüyor..." : "Hızlı Test"}
+                      </button>
+                    </div>
+
+                    {/* Diagnosis Pill */}
+                    <div className={`px-3 py-2 rounded-xl border text-[11px] flex items-start gap-2 ${badgeCls}`}>
+                      {grade === "critical" || grade === "warning" ? (
+                        <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                      ) : (
+                        <ShieldCheck size={14} className="shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-extrabold leading-tight">
+                          {nq?.diagnosis_title || "Ölçüm Bekleniyor"}
+                        </div>
+                        {nq?.diagnosis_detail && (
+                          <div className="text-[10px] opacity-85 mt-0.5 leading-snug">
+                            {nq.diagnosis_detail}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 4 Mini VoIP Quality KPIs */}
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
+                        <div className="text-[9.5px] font-bold text-slate-400 uppercase">Jitter</div>
+                        <div className={`text-xs font-mono font-black mt-0.5 ${jitTextCls}`}>
+                          {jitVal != null ? `±${Number(jitVal).toFixed(1)}ms` : "—"}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
+                        <div className="text-[9.5px] font-bold text-slate-400 uppercase">Gecikme</div>
+                        <div className="text-xs font-mono font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">
+                          {rttVal != null ? `${rttVal}ms` : "—"}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
+                        <div className="text-[9.5px] font-bold text-slate-400 uppercase">Kayıp</div>
+                        <div className={`text-xs font-mono font-extrabold mt-0.5 ${Number(lossVal) > 1 ? "text-rose-600 dark:text-rose-400" : "text-slate-800 dark:text-slate-100"}`}>
+                          %{lossVal}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
+                        <div className="text-[9.5px] font-bold text-slate-400 uppercase">MOS</div>
+                        <div className="text-xs font-mono font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">
+                          {mosVal != null ? mosVal : "—"}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Live SVG Jitter Waveform */}
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                      <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-400 mb-1">
+                        <span>Canlı Jitter Grafiği (Son {chartHistory.length} Ölçüm)</span>
+                        <span className="font-mono">{nq?.updated_at ? `Güncel: ${nq.updated_at}` : ""}</span>
+                      </div>
+                      <div className="h-[58px] w-full">
+                        <CircuitJitterSparkline history={chartHistory} height={56} />
+                      </div>
+                    </div>
+
+                    {/* Dual-Path Root Cause Comparison: Tunnel vs Direct Internet */}
+                    <div className="grid grid-cols-2 gap-2 text-[10.5px]">
+                      <div className="px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-1">
+                        <span className="font-bold text-slate-500 dark:text-slate-400 truncate">Nornia Tünel</span>
+                        <span className="font-mono font-extrabold text-slate-800 dark:text-slate-100 shrink-0">
+                          {tun?.rtt_ms != null ? `${tun.rtt_ms}ms / ±${tun.jitter_ms ?? 0}ms` : "Kapalı"}
+                        </span>
+                      </div>
+                      <div className="px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-1">
+                        <span className="font-bold text-slate-500 dark:text-slate-400 truncate">Genel İnternet</span>
+                        <span className="font-mono font-extrabold text-slate-800 dark:text-slate-100 shrink-0">
+                          {inet?.rtt_ms != null ? `${inet.rtt_ms}ms / ±${inet.jitter_ms ?? 0}ms` : "Ölçülüyor"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* 3. AĞ (NORNIA FQDN, LAN, WAN, NAT) */}
               <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
