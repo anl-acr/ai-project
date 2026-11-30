@@ -57113,8 +57113,6 @@ async def live_translate_audio_endpoint(payload: LiveTranslateAudioPayload, user
     warning_msg = ""
     if provider_warnings and not original_text:
         warning_msg = f"AI çeviri sağlayıcısı yanıt vermedi ({', '.join(provider_warnings[:2])}). API anahtarı veya kota ayarlarını kontrol edin."
-    elif not gemini_key and not groq_key and not openai_key and original_text:
-        warning_msg = "AI API anahtarı (Gemini/Groq/OpenAI) tanımlı değil; ücretsiz yedek motor kullanılıyor."
     elif payload.generate_tts and translated_text and not tts_b64:
         warning_msg = "Metin çevrildi ancak ses sentezleme (TTS) üretilemedi."
 
