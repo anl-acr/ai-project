@@ -67,7 +67,7 @@ export const CHAPTERS_SANTRAL_B = [
     fieldTable: [
       { field: "Ad Soyad / Firma Adı", type: "Metin", defaultVal: "Zorunlu", required: true, description: "Çağrı çalarken WebPhone, masa telefonu ekranı ve CDR raporlarında görünen isim." },
       { field: "Telefon Numarası", type: "Esnek Format", defaultVal: "Son 10 hane eşleşir", required: true, description: "+90, 0 veya boşluk fark etmeksizin resolve_contact_name_by_phone ile otomatik eşleşir." },
-      { field: "E-Posta / Notlar / VIP Etiketi", type: "Metin + Etiket", defaultVal: "Opsiyonel", required: false, description: "Müşteri 360° kartında ve çağrı pop-up'ında temsilciye gösterilen özet bilgi." },
+      { field: "E-Posta / Notlar / VIP Öncelikli Yönlendirme", type: "Metin + VIP Öncelik & Hedef", defaultVal: "Opsiyonel", required: false, description: "VIP işaretlenen müşteriler aradığında Müşteri 360° kartında vurgulanır; tanımlı VIP öncelikli yönlendirme hedefi varsa doğrudan öncelikli temsilciye, çalma grubuna veya yüksek öncelikli kuyruk sırasına aktarılır." },
       { field: "Rehber Defteri (Phonebook)", type: "Grup Seçimi", defaultVal: "Genel Rehber", required: false, description: "Farklı departmanlara özel rehber defterleri oluşturup IP telefonlara ayrı ayrı dağıtabilirsiniz." },
       { field: "CSV / Excel İçe-Dışa Aktarma", type: "Toplu Yükleme", defaultVal: "UTF-8 CSV", required: false, description: "Binlerce müşteri kaydını ERP/CRM'den tek seferde santral rehberine aktarır." }
     ],
@@ -284,7 +284,7 @@ kamcmd htable.dump nornia_line_routes`
       }
     ],
     fieldTable: [
-      { field: "Rapor Türü", type: "CDR / Kuyruk SLA / Temsilci KPI / Kaçan Çağrı / CEO Özet / Özel Rapor", defaultVal: "CEO Özet", required: true, description: "Gönderilecek standart veya Özel Rapor Tasarımcısı'nda oluşturduğunuz özel rapor." },
+      { field: "Rapor Türü", type: "Lisans & Rol Filtreli Rapor Seçimi", defaultVal: "Pakete Göre", required: true, description: "Starter pakette CDR, Abone Çağrı Özeti & Pasif Dahililer, Direkt Cevapsız Çağrılar, Çalma Grubu Performansı; Pro/Ent paketlerde ek olarak Kuyruk SLA, Kaçan Çağrı, Temsilci KPI, CEO Özet ve Özel Raporlar seçilebilir." },
       { field: "Sıklık & Saat", type: "Günlük / Haftalık / Aylık + HH:MM", defaultVal: "Her gün 08:30", required: true, description: "Santralin saat dilimine (Europe/Istanbul) göre otomatik tetiklenir." },
       { field: "Alıcı E-Posta Listesi", type: "Virgülle ayrılmış Email", defaultVal: "Zorunlu", required: true, description: "Birden fazla yöneticiye aynı anda gönderilebilir." },
       { field: "Dosya Biçimi & Şimdi Çalıştır", type: "PDF / CSV / XLSX + Test Butonu", defaultVal: "PDF + CSV", required: false, description: "'Şimdi Çalıştır' butonu (/api/settings/scheduled-reports/{id}/run-now) zamanı beklemeden anlık test maili gönderir." }

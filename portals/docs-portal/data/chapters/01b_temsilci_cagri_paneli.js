@@ -67,7 +67,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
       }
     ],
     fieldTable: [
-      { field: "Sistem Girişi Yap / Çıkış Yap (Kuyruk Login/Logout)", type: "Tek Tık Oturum Anahtarı", defaultVal: "Vardiya Başlangıcı", required: true, description: "Mesai başlangıcında 'Sistem Girişi Yap' butonuna basıldığında temsilci üye olduğu ACD kuyruklarına dahil olur ve çağrı almaya başlar. Mesai sonunda çıkış yapıldığında puantaj kaydı kapatılır." },
+      { field: "Sistem Girişi Yap / Çıkış Yap (Kuyruk Login/Logout)", type: "Tek Tık Oturum Anahtarı", defaultVal: "Kuyruğa Atanmış Kullanıcılar", required: true, description: "Mesai başlangıcında 'Sistem Girişi Yap' butonuna basıldığında temsilci üye olduğu ACD kuyruklarına dahil olur ve çağrı almaya başlar. Starter paketinde veya hiçbir ACD kuyruğuna atanmamış standart ofis abonelerinde bu oturum/mola çubuğu otomatik gizlenir ve ekran sade 'Web Telefon' adıyla açılır." },
       { field: "Müsait (Available) Durumu", type: "Yeşil Durum Rozeti", defaultVal: "Kuyruk Aktif", required: false, description: "Kuyruk çağrılarının otomatik olarak bu temsilciye yönlendirildiği aktif çalışma durumudur." },
       { field: "Mola Durumları (Yemek / İhtiyaç / Eğitim / Toplantı)", type: "Açılır Menü + Canlı Kronometre", defaultVal: "agent_break_logs", required: false, description: "Mola seçildiğinde kuyruk çağrıları anında duraklatılır (Queue Pause), canlı mola sayacı başlar ve süre saniye hassasiyetinde puantaja işlenir." },
       { field: "Kuyruk Eşzamanlı Mola Limiti & Süpervizör Onay Talebi", type: "Otomatik Kota + İstek Modalı", defaultVal: "Kuyruk Bazlı", required: false, description: "Kuyrukta izin verilen maksimum kişi sayısı halihazırda moladaysa sistem molayı engeller; temsilci açıklama yazarak 'Süpervizörden Mola Onayı İste' talebi gönderebilir." },
@@ -628,7 +628,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
       }
     ],
     fieldTable: [
-      { field: "2 Ana Sekme (Müşteri Sohbetleri & Ekip İçi Yazışma)", type: "Birleşik Mesajlaşma", defaultVal: "Yeniden Boyutlanabilir Panel", required: false, description: "Dış müşteri kanalları ile şirket içi personel sohbetlerini temiz biçimde ayırır." },
+      { field: "2 Ana Sekme (Müşteri Sohbetleri & Ekip İçi Yazışma)", type: "Birleşik Mesajlaşma (Pakete Duyarlı)", defaultVal: "Starter: Doğrudan Dahili Ekip Sohbeti", required: false, description: "Professional/Enterprise paketlerde dış müşteri kanalları ile şirket içi personel sohbetlerini temiz biçimde ayırır; Starter pakette (Omnichannel lisanssız) müşteri sohbetleri gizlenir ve sekme doğrudan 'Dahili Ekip Sohbeti' olarak açılır." },
       { field: "Sohbeti Temsilci Olarak Devral / AI Asistana Geri Devret", type: "Takeover Anahtarı", defaultVal: "Anlık", required: false, description: "AI asistanın yürüttüğü bir WhatsApp sohbetini tek tıkla devralabilir, özel soruyu yanıtladıktan sonra tekrar AI'a bırakabilirsiniz." },
       { field: "Yeni İç Yazışma Başlat & Gönderildi / İletildi / Okundu Tikleri", type: "Ekip İçi Chat", defaultVal: "Gerçek Zamanlı", required: false, description: "Görüşme sırasında yan departmandaki arkadaşınızdan sessizce bilgi almak için birebir iç sohbet başlatırsınız." },
       { field: "Mesaj / Sohbet Silme (Benden Sil) & Hızlı Cevaplar", type: "Özel Onay Modallı", defaultVal: "Aktif", required: false, description: "Mesaj kutusunda '/' kısayoluyla kurumsal hazır cevapları saniyeler içinde gönderebilirsiniz." }

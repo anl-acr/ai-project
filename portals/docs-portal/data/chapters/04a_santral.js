@@ -25,15 +25,17 @@ export const CHAPTERS_SANTRAL_A = [
       { field: "Dahili Numara (Extension)", type: "Sayısal (3-5 hane)", defaultVal: "1000+", required: true, description: "Asterisk PJSIP endpoint adı. Otomatik benzersizlik ve Numara Planı aralık kontrolünden geçer." },
       { field: "SIP Kimlik & Güçlü SIP Parolası", type: "24-karakter rastgele", defaultVal: "Otomatik üretilir", required: true, description: "Masa telefonu ve mobil SIP kayıt bilgileri. Masa telefonu QR kodu veya Oto Provizyon ile cihaza otomatik gönderilir." },
       { field: "Rol (Role) & Abone Grubu", type: "Seçim", defaultVal: "Agent / Standart", required: true, description: "Kullanıcının ekran yetkilerini (Rol) ve hangi dış arama kurallarına erişeceğini (Abone Grubu) belirler." },
-      { field: "Ses Kayıt Politikası", type: "Yapay Zeka (AI) / Standart / Kapalı", defaultVal: "Standart", required: false, description: "AI: Çift kanal (RX/TX) kayıt + otomatik transkript/duygu/QA. Standart: MixMonitor WAV kaydı. Kapalı: Ses kaydı alınmaz." },
-      { field: "3 Seviyeli Çağrı Yönlendirme", type: "Her Zaman / Meşgul / Cevapsız", defaultVal: "Zaman aşımı: 30 sn", required: false, description: "Her biri bağımsız aç/kapat (active), hedef tipi (Dahili / Kuyruk / Dış GSM / Sesli Posta / Anons) ve çalma süresi (15–60 sn) destekler. Dahili çevrimdışı veya cevapsızsa otomatik GSM'e Operator_Trunk üzerinden yönlenir." },
+      { field: "Ses Kayıt Politikası", type: "Aktif / Pasif (AI / Standart)", defaultVal: "Yeni Kullanıcıda Varsayılan Aktif", required: false, description: "Özellikler sekmesinin en üstünde yer alır. AI lisanslı paketlerde çift kanal (RX/TX) kayıt + otomatik transkript/duygu/QA; Starter pakette standart MixMonitor WAV kaydı alınır." },
+      { field: "2. Çağrı (Çağrı Bekletme & Meşgul Anonsu)", type: "Toggle (call_waiting)", defaultVal: "Aktif", required: false, description: "Açıkken abone görüşmedeyse arayana 'Aradığınız abone şu anda meşgul' anonsu ve 10 sn arayla çalma tonu dinletilir; aynı anda Web, Desktop, Mobil ve Masa Telefonuna 2. çağrı düşer. Kapalıyken doğrudan meşgul anonsu veya Meşgul Yönlendirmesi devreye girer." },
+      { field: "Cevapsız Çağrı Bildirimi ('Sizi Kim Aradı?')", type: "E-Posta (+ Pro/Ent: WhatsApp)", defaultVal: "Opsiyonel", required: false, description: "Kullanıcıya ulaşamayan (cevapsız/meşgul) dış ve/veya dahili çağrılar için anlık bildirim gönderilir. Kullanıcı bu ayarı kendi Profil Ayarlarından da yönetebilir; Starter pakette yalnızca E-Posta kanalı görünür." },
+      { field: "3 Seviyeli Çağrı Yönlendirme", type: "Her Zaman / Meşgul / Cevapsız", defaultVal: "Zaman aşımı: 30 sn", required: false, description: "Her biri bağımsız aç/kapat (active), hedef tipi (Dahili / Çalma Grubu / Kuyruk / Dış GSM / Sesli Posta / Anons) ve çalma süresi (15–60 sn) destekler. Dahili çevrimdışı veya cevapsızsa otomatik GSM'e Operator_Trunk üzerinden yönlenir." },
       { field: "Abone Profilleri (*70)", type: "Ofis / Uzaktan / Dışarıda", defaultVal: "Ofis", required: false, description: "Her profil için ayrı yönlendirme ve DND kuralı tanımlanır; kullanıcı webden veya *70 ile tek tuşla profil değiştirebilir." },
       { field: "Patron-Sekreter (*74)", type: "Yönetici-Asistan Eşleşmesi", defaultVal: "Kapalı", required: false, description: "Aktifken patrona gelen aramalar önce sekretere düşer; yalnızca izinli VIP numaralar doğrudan patronu çaldırır." },
-      { field: "Hot-Desking (*75 / *76)", type: "Boolean + PIN + Gece Sıfırlama", defaultVal: "auto_logout_midnight: true", required: false, description: "Ortak masadaki IP telefona PIN ile giriş; gece yarısı otomatik çıkış seçeneği." },
+      { field: "Hot-Desking (*75 / *76)", type: "Boolean + PIN + Gece Sıfırlama", defaultVal: "auto_logout_midnight: true", required: false, description: "Ortak masadaki Yealink, Fanvil, Grandstream, Cisco SCCP veya chan_sip IP telefona PIN ile oturum açma (Cisco LCD durum mesajı destekli) ve gece yarısı otomatik çıkış seçeneği." },
       { field: "Sesli Posta (Voicemail *97)", type: "Aktif + PIN + E-Posta", defaultVal: "Kapalı", required: false, description: "Cevapsız aramaları sesli mesaja alır ve ses kaydını kullanıcının e-posta adresine WAV ekiyle yollar." },
       { field: "Kodek Önceliği", type: "alaw, ulaw, g722, opus, g729", defaultVal: "g722, alaw, ulaw", required: false, description: "HD ses (G.722/Opus) veya düşük bant genişliği (G.729) tercihi." },
       { field: "Masa Telefonu BLF & Softkey Tuşları", type: "Gerçek Cihaz Fotoğraflı Canlı Görsel Tasarımcı (56 Model)", defaultVal: "Oto Provizyon & Masa Telefonum Senkron", required: false, description: "Kullanıcının IP telefonunun gerçek ön cephe fotoğrafı ve canlı LCD ekranı üzerinde fiziksel DSS/BLF yan tuşlarını ve F1–F4 alt tuşlarını görsel olarak programlar; Masa Telefonum sekmesiyle çift yönlü senkron çalışır." },
-      { field: "2FA & Oturum Zaman Aşımı", type: "TOTP / E-Posta / WhatsApp + 1-3 Saat", defaultVal: "Opsiyonel", required: false, description: "İki faktörlü doğrulama ve hareketsizlikte otomatik çıkış (1/2/3 saat) güvenlik politikaları." }
+      { field: "2FA & Oturum Zaman Aşımı", type: "E-Posta / Google Auth / Microsoft Auth (+ Pro/Ent: WhatsApp)", defaultVal: "Nornia Markalı TOTP", required: false, description: "Tek yöntem veya 2 aşamalı zorunlu/esnek (VE/VEYA) 2FA doğrulaması. İlk girişte QR kurulumu tamamlandığında oturum çerezi ve WebPhone kaydı otomatik başlar. Starter pakette WhatsApp 2FA seçeneği gizlenir." }
     ],
     sections: [
       {
@@ -139,7 +141,8 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
       { field: "Eşzamanlı Mola Kotası & Onay", type: "Maks. Kişi", defaultVal: "Opsiyonel", required: false, description: "Aynı anda kuyruktan en fazla kaç kişinin molada olabileceğini sınırlar; limit doluysa Süpervizör onayına düşürür." },
       { field: "Otomatik Çıkış (Auto-Logout)", type: "Gece Yarısı / Özel Saat", defaultVal: "18:00 / 00:00", required: false, description: "Mesai bitiminde (örn. 18:00) kuyrukta açık unutulan temsilcileri otomatik logout eder." },
       { field: "Çağrı Sonrası Memnuniyet Anketi (CSAT)", type: "1-5 DTMF + Çoklu Soru", defaultVal: "Kapalı", required: false, description: "Temsilci telefonu kapattığında müşteriyi otomatik sesli ankete aktarır; 1–5 arası tuşlamalar Anket Raporu'na işlenir." },
-      { field: "Kuyruk Üyeleri & Öncelik (Penalty)", type: "Dahili Listesi + 0..10", defaultVal: "Penalty 0", required: true, description: "Penalty 0 birinci hat ekibidir; herkes meşgulse Penalty 1 (yedek ekip) çalmaya başlar." }
+      { field: "Yapışkan Temsilci (Sticky Agent Routing)", type: "Toggle + Dakika Penceresi", defaultVal: "Opsiyonel (örn. 60 dk)", required: false, description: "Belirlenen dakika penceresi içinde tekrar arayan müşteriyi, daha önce görüştüğü temsilci müsaitse doğrudan aynı temsilciye yönlendirir." },
+      { field: "Kuyruk Üyeleri & Öncelik (Penalty)", type: "Dahili Listesi + 0..10", defaultVal: "Penalty 0", required: true, description: "Penalty 0 birinci hat ekibidir; herkes meşgulse Penalty 1 (yedek ekip) çalmaya başlar. Sistem yöneticisi (admin) gibi abonelik dışı hesaplar listeden otomatik filtrelenir." }
     ],
     sections: [
       {
@@ -147,15 +150,53 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
         body: "Örneğin Teknik Destek (2001) kuyruğunda 1. Seviye uzmanlara Penalty=0, kıdemli 2. Seviye mühendislere Penalty=1 atayabilirsiniz. Normal trafikte sadece 1. Seviye ekip çalar; tüm 1. Seviye temsilciler meşgul olduğunda çağrılar otomatik olarak 2. Seviye mühendislere taşar."
       },
       {
-        heading: "2. Asterisk queues_custom.conf Senkronizasyonu",
-        body: "Kuyruk kaydedildiğinde /etc/asterisk/queues_custom.conf otomatik yazılır ve 'queue reload all' çalıştırılır. Kuyruk yöneticileri (Supervisor) atanarak yalnızca kendi kuyruklarının mola ve raporlarını görmeleri sağlanabilir."
+        heading: "2. Asterisk queues_custom.conf Senkronizasyonu & Paket Kapsamı",
+        body: "Kuyruk kaydedildiğinde /etc/asterisk/queues_custom.conf otomatik yazılır ve 'queue reload all' çalıştırılır. ACD Kuyruk modülü Professional ve Enterprise paketlerine dahildir; Starter IP Santral paketinde grup çaldırma işlemleri için Çalma Grupları (Ring Groups) kullanılır."
       }
     ],
     troubleshooting: [
       { problem: "Kuyrukta bekleyen çağrı var ama müsait temsilcinin telefonu çalmıyor", cause: "Temsilci molada (Paused), Wrap-Up süresinde veya SIP cihazı kayıtlı değil.", solution: "Canlı Çağrı İzleme veya Temsilci Panelinden temsilcinin 'Müsait' olduğunu ve SIP kaydının yeşil olduğunu doğrulayın." }
     ],
-    relatedPages: ["canli-izleme-paneli", "rapor-kuyruk-sla", "arama-akis-yonetimi"],
+    relatedPages: ["calma-gruplari", "canli-izleme-paneli", "rapor-kuyruk-sla", "arama-akis-yonetimi"],
     relatedApis: ["GET /api/v1/queues", "POST /api/v1/queues", "PUT /api/v1/queues/{queue_id}", "DELETE /api/v1/queues/{queue_id}"]
+  },
+  {
+    id: "calma-gruplari",
+    number: "16",
+    groupId: "santral",
+    category: "Santral",
+    title: "Çalma Grupları (Ring Groups — Eş Zamanlı, Sıralı & Dairesel Dağıtım)",
+    shortTitle: "Çalma Grupları",
+    menuPath: "IP Santral (PBX) → Çalma Grupları",
+    pbxRoute: "/?tab=calma-gruplari",
+    permissions: ["ring_groups:read", "ring_groups:write", "ring_groups:delete"],
+    badge: "Starter Dahil • Dairesel (Round-Robin) • Eş Zamanlı • Failover",
+    readMinutes: 9,
+    summary:
+      "Çağrı merkezi kuyruğu (ACD Login/Mola/Wallboard) gerektirmeden ofis içi departman telefonlarını (Satış, Muhasebe, Resepsiyon, Teknik Ofis vb.) tek bir dahili numara altında toplayan hafif ve yüksek performanslı IP Santral grup çaldırma modülüdür. Starter paketine doğrudan dahildir ve Gelen Arama Kuralları ile Görsel Arama Akışlarında (CallFlow) hedef olarak seçilebilir.",
+    screenshots: [],
+    fieldTable: [
+      { field: "Grup Adı & Grup Numarası", type: "Metin + Dahili (600+)", defaultVal: "600, 601...", required: true, description: "İç dahililerden aranabilen veya dış hat / IVR yönlendirmesi yapılabilen benzersiz çalma grubu numarası." },
+      { field: "Çalma Stratejisi", type: "Eş Zamanlı (ringall) / Sıralı (hunt) / Dairesel (roundrobin) / En Az Çalan", defaultVal: "ringall", required: true, description: "Eş Zamanlı: Gruptaki tüm dahililer aynı anda çalar. Sıralı: Her çağrıda 1. sıradan başlayarak sırayla çaldırır. Dairesel (Round-Robin): Bir önceki çağrıda kaldığı aboneden devam ederek çağrıları adil dağıtır." },
+      { field: "Üye Dahililer", type: "Çoklu Abone Seçimi + Sıralama", defaultVal: "Sayısal Dahililer", required: true, description: "Gruba dahil edilecek aktif aboneler. Sistem yöneticisi (admin) hesabı çağrı alamayacağı için seçim listesinden otomatik çıkarılır." },
+      { field: "Üye / Toplam Çalma Süresi (Timeout)", type: "Saniye", defaultVal: "20 sn", required: true, description: "Sıralı/Dairesel stratejide her üyenin çalma süresi; Eş Zamanlı stratejide grubun toplam çalma süresi." },
+      { field: "Cevapsız Kalırsa Hedef (Failover)", type: "Dahili / Başka Çalma Grubu / Sesli Posta / Harici GSM / Anons", defaultVal: "Opsiyonel", required: false, description: "Gruptan kimse yanıt vermediğinde veya tüm üyeler meşgul/çevrimdışı olduğunda çağrının otomatik aktarılacağı yedek hedef." }
+    ],
+    sections: [
+      {
+        heading: "1. Çalma Grubu ile ACD Kuyruk Arasındaki Fark",
+        body: "Çalma Grupları (Starter IP Santral): Abonelerin oturum açmasına (Login/Logout) veya mola yönetimine ihtiyaç duymaz; ofis telefonlarını doğrudan Eş Zamanlı, Sıralı veya Dairesel stratejiyle çaldırır. ACD Kuyruklar (Professional+): Müşteri bekleme müziği, sıra anonsu, SLA, RONA, mola kotası ve Wallboard izleme gereken çağrı merkezi operasyonları içindir."
+      },
+      {
+        heading: "2. Çalma Grubu Performans Raporu Entegrasyonu",
+        body: "Her çalma grubuna düşen gelen, cevaplanan ve cevapsız çağrı adetleri ile üye bazlı yanıtlama dağılımı Raporlar & Analiz → Çalma Grubu Performansı ekranında otomatik olarak izlenir."
+      }
+    ],
+    troubleshooting: [
+      { problem: "Çalma grubundaki bir üyenin telefonu çalmıyor", cause: "Üyenin SIP/WebPhone cihazı çevrimdışı, DND aktif veya 2. çağrı bekletme kapalıyken başka görüşmede olabilir.", solution: "Kullanıcılar ekranından ilgili dahilinin yeşil (Çevrimiçi) olduğunu ve DND modunun kapalı olduğunu doğrulayın." }
+    ],
+    relatedPages: ["rapor-calma-grubu", "acd-kuyruk", "arama-akis-yonetimi", "gelen-arama-kurali"],
+    relatedApis: ["GET /api/settings/ring-groups", "POST /api/settings/ring-groups", "GET /api/reports/ring-groups"]
   },
   {
     id: "oto-provizyon",
@@ -167,10 +208,10 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     menuPath: "Santral → Oto Provizyon",
     pbxRoute: "/?tab=otomatik-kurulum",
     permissions: ["autoprovision:read", "autoprovision:write", "autoprovision:delete"],
-    badge: "Yealink • Grandstream • Fanvil • Cisco (56 Model) • Canlı Görsel",
-    readMinutes: 12,
+    badge: "Yealink • Grandstream • Fanvil • Cisco SIP & SCCP (56+ Model) • 2000 Telefon",
+    readMinutes: 13,
     summary:
-      "Ofis içi (LAN) ve uzak şube/evden çalışan (WAN — Nornia Connect FQDN) 56 farklı fiziksel IP masa telefonu modelini (Yealink, Grandstream, Fanvil, Cisco) gerçek cihaz görselleriyle eşleştiren, MAC adresi üzerinden sıfır manuel ayar ile saniyeler içinde yapılandıran, uzaktan yeniden başlatma (SIP NOTIFY check-sync), çift yönlü DND/Yönlendirme ve BLF/Rehber senkronizasyonu yapan merkezi cihaz yönetim modülüdür.",
+      "Ofis içi (LAN) ve uzak şube/evden çalışan (WAN — Nornia Connect FQDN) 56+ farklı fiziksel IP masa telefonu modelini (Yealink, Grandstream, Fanvil, Cisco SIP & SCCP) gerçek cihaz görselleriyle eşleştiren, MAC adresi üzerinden sıfır manuel ayar ile saniyeler içinde yapılandıran, yerel TFTP (`tftpd-hpa`) + Cisco `chan_sccp` (CP-7915 24-tuşlu yan modül, CP-7925G Wi-Fi ve LCD Hot-Desking dahil) ile 750–2000 telefon ölçeğinde çalışan merkezi cihaz yönetim modülüdür.",
     screenshots: [
       {
         src: "/screenshots/14-autoprovision.jpg",
@@ -188,8 +229,8 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     ],
     sections: [
       {
-        heading: "1. Desteklenen Markalar ve Cisco Enterprise TCP 5160",
-        body: "Yealink (T3x/T4x/T5x), Fanvil (X/V serisi), Grandstream (GXP/GRP), Snom, Poly ve Cisco Enterprise (78xx/79xx/88xx/89xx — TCP 5160 UseCallManager & BLF destekli) cihazlar için hazır kurumsal şablonlar bulunur. Şablonları özelleştirmek için Sistem Ayarları → Otoprovizyon Şablonları ekranını kullanabilirsiniz."
+        heading: "1. Desteklenen Markalar, Cisco SCCP (chan_sccp) & 2000 Telefon Ölçeği",
+        body: "Yealink (T3x/T4x/T5x), Fanvil (X/V serisi), Grandstream (GXP/GRP), Snom, Poly ve Cisco Enterprise (78xx/79xx/88xx/89xx — TCP 5160 UseCallManager & BLF) cihazların yanı sıra yerel Asterisk chan_sccp + tftpd-hpa senkronizasyonuyla Cisco CP-79xx, CP-7915 (24 tuşlu genişleme modülü) ve CP-7925G Wi-Fi SCCP telefonlar tam desteklenir. Cisco SCCP ve chan_sip cihazlarda LCD durum mesajlı Hot-Desking (*75/*76) ve 750–2000+ telefon kurumsal ölçekleme ayarları hazırdır."
       },
       {
         heading: "2. DHCP Option 66 ile Sıfır-Dokunuş (Zero-Touch) Kurulum",
@@ -237,8 +278,8 @@ https://sirketiniz.nornia.com.tr/api/prov/`
       { field: "Önek / Desen (Prefix / Pattern)", type: "Asterisk Pattern", defaultVal: "Örn. 05XXXXXXXXX", required: true, description: "Örn: 05. (GSM), 0212. (İstanbul Avrupa), 00. (Uluslararası), 444XXXX, 112." },
       { field: "Baştan Sil (Strip) & Başa Ekle (Prepend)", type: "Integer + String", defaultVal: "Strip: 1, Prepend: 90", required: false, description: "Kullanıcı 0532... çevirdiğinde baştaki '0'ı silip operatörün istediği '90532...' formatına otomatik dönüştürür." },
       { field: "Birincil & Yedek Dış Hat (Failover Trunk)", type: "Sıralı Trunk Listesi", defaultVal: "Operator_Trunk", required: true, description: "Birincil operatör meşgul/çökük (CONGESTION/CHANUNAVAIL) ise çağrı otomatik 2. yedek SIP Trunk'tan çıkar." },
-      { field: "Çıkış Arayan Numarası (Outbound CallerID)", type: "E.164 / DID", defaultVal: "908503607390", required: false, description: "Operatörün kabul ettiği doğrulanmış DID numarası. Yanlış CallerID 'Everyone is busy/congested' reddine yol açar." },
-      { field: "PIN Koruması & İzinli Abone Grupları", type: "PIN + Grup Seçimi", defaultVal: "Grup Bazlı", required: false, description: "Örn. Uluslararası aramaları sadece 'Yöneticiler' abone grubuna veya 4 haneli PIN girişine kısıtlayabilirsiniz." }
+      { field: "Çıkış Arayan Numarası (Outbound CallerID)", type: "E.164 / DID", defaultVal: "908503607390", required: false, description: "Operatörün kabul ettiği doğrulanmış DID numarası. Abone kartında özel outbound_caller_id tanımlıysa kural eşleşmesinde ve çıkış başlığında öncelikli olarak dikkate alınır." },
+      { field: "PIN Koruması, İzinli Aboneler & Abone Başına Tek Kural", type: "PIN + Grup / Abone Seçimi", defaultVal: "1 Abone = 1 Kural", required: false, description: "Çakışan çıkış rotalarını önlemek için her abone en fazla bir özel giden arama kuralına atanabilir; ayrıca uluslararası aramaları sadece 'Yöneticiler' abone grubuna veya 4 haneli PIN girişine kısıtlayabilirsiniz." }
     ],
     sections: [
       {

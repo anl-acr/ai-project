@@ -25,12 +25,13 @@ export const CHAPTERS_YONETIM_A = [
       { field: "NAT Aktif & Dış IP (External IP)", type: "Boolean + IPv4", defaultVal: "Otomatik Algılama", required: false, description: "Kaydedildiğinde pjsip_custom.conf içindeki [transport-udp], [transport-tcp], [transport-ws] ve [transport-wss] bölümlerine otomatik yazılır." },
       { field: "Yerel Ağ Aralıkları (Local Nets)", type: "CIDR Listesi", defaultVal: "192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12", required: false, description: "LAN ve VPN alt ağlarında sesin dış IP yerine doğrudan iç IP'den akmasını sağlar." },
       { field: "Numara Planı Aralıkları", type: "Başlangıç–Bitiş", defaultVal: "Dahili: 1000-1999 | Kuyruk: 2000-2999 | Konferans: 3000-3999", required: true, description: "Yeni kayıt açılırken numara çakışmasını engeller ve dialplan desenlerini üretir." },
+      { field: "112 Acil Arama Anlık Alarmı", type: "Numara Listesi + Yetkili Kullanıcı Seçici + Kanallar", defaultVal: "112, 155, 110", required: false, description: "Herhangi bir dahili 112 gibi acil bir numarayı aradığında seçilen yetkili kullanıcılara arayan dahili ve konum bilgisiyle anlık ekran uyarısı, E-Posta (ve lisanslıysa WhatsApp) alarmı gönderilir." },
       { field: "Özellik Kodları (Feature Codes)", type: "*97, *9, *70, *74, *75, *76, *11", defaultVal: "Standart Set", required: true, description: "Sesli Posta (*97), Kayıt Duraklat (*9), Profil (*70), Patron-Sekreter (*74), Hot-Desk (*75/*76) ve Call Flip (*11) kodlarını kurumsal alışkanlıklarınıza göre özelleştirebilirsiniz." }
     ],
     sections: [
       {
-        heading: "1. WebRTC & SIP NAT Altın Kuralları",
-        body: "Nornia WebRTC endpoint'lerinde rewrite_contact=no standardını ve gerçek IPv4 viaHost çözümlemesini (/api/webrtc/config) otomatik yönetir; böylece SIP.js kayıt düşmesi veya tek yönlü ses problemleri yaşanmaz."
+        heading: "1. WebRTC, SIP NAT & Sıfır Gecikmeli RTP Altın Kuralları",
+        body: "Nornia WebRTC endpoint'lerinde rewrite_contact=no standardını ve gerçek IPv4 viaHost çözümlemesini (/api/webrtc/config) otomatik yönetir. rtp.conf dosyasında harici STUN beklemesi kapatıldığı için arama kurulum gecikmesi yaşanmaz; /30 çoklu SBC transport bind IP değişikliklerinde ise Asterisk graceful core restart otomatik tetiklenir."
       }
     ],
     troubleshooting: [
@@ -149,8 +150,8 @@ export const CHAPTERS_YONETIM_A = [
     ],
     sections: [
       {
-        heading: "1. En Az Yetki (Least Privilege) Rol Tasarımı",
-        body: "Önerilen kurumsal rol hiyerarşisi: (1) Sistem Yöneticisi (Tam Yetki); (2) Çağrı Merkezi Süpervizörü (Canlı İzleme + Listen/Whisper/Barge + Kendi Kuyruk Raporları + Mola Onayı); (3) Kalite Uzmanı (Sadece Ses Kayıtları + Transkript + QA Raporları); (4) Temsilci (Yalnızca Temsilci Çağrı Paneli + Ortak Gelen Kutusu)."
+        heading: "1. En Az Yetki (Least Privilege) & Paket Duyarlı Rol Tasarımı",
+        body: "Rol matrisi aktif lisans paketiyle tam uyumludur: Starter pakette kuyruk/temsilci sekmesi yetkileri (call_panel:agents_*) ve yapay zeka transkript yetkileri otomatik gizlenir; kullanıcıların Başlangıç Ekranı ve Zamanlanmış Rapor seçicileri de hem lisans hem rol yetkilerine göre süzülür. Önerilen kurumsal rol hiyerarşisi: (1) Sistem Yöneticisi (Tam Yetki); (2) Çağrı Merkezi Süpervizörü (Canlı İzleme + Listen/Whisper/Barge + Kendi Kuyruk Raporları + Mola Onayı); (3) Kalite Uzmanı (Sadece Ses Kayıtları + Transkript + QA Raporları); (4) Temsilci (Yalnızca Web Telefon / Temsilci Çağrı Paneli)."
       }
     ],
     troubleshooting: [
@@ -169,27 +170,53 @@ export const CHAPTERS_YONETIM_A = [
     menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Müşteri (Tenant) Yönetimi / Lisans & Key Yönetimi",
     pbxRoute: "/?tab=ayarlar&subtab=musteri-lisanslari",
     permissions: ["tenants:read", "tenants:write", "tenant_license:read", "tenant_license:write"],
-    badge: "Multi-Tenant İzolasyon • HW-ID • HMAC-SHA256",
-    readMinutes: 9,
+    badge: "Starter • Pro • Enterprise • Multi-Tenant • HW-ID • HMAC-SHA256",
+    readMinutes: 12,
     summary:
-      "Aynı Nornia sunucusunda birden fazla şirket/grup firmasını %100 veritabanı izolasyonuyla (15 PostgreSQL tablosunda katı tenant_id ayrımı) barındırmayı, donanım parmak izine (HW-XXXX-XXXX) kilitli kriptografik HMAC-SHA256 lisans anahtarlarını doğrulamayı ve kesintisiz lisans yenilemeyi yöneten modüldür.",
+      "Nornia'nın 3 katmanlı modüler lisans paket mimarisini (Starter IP Santral, Professional Çağrı Merkezi & Omnichannel, Enterprise Yapay Zeka & Kurumsal Entegrasyon / Limitsiz), aynı sunucuda %100 veritabanı izolasyonuyla çoklu müşteri (Multi-Tenant) barındırmayı, sabitlenmiş fiziksel NIC parmak izli (HW-XXXX-XXXX) kriptografik HMAC-SHA256 lisans doğrulamasını ve kesintisiz yenileme sürecini yöneten modüldür.",
     screenshots: [
       {
         src: "/screenshots/41-settings-license.jpg",
-        caption: "Lisans & Key Yönetimi — Sunucu Donanım Kimliği (HW-ID), aktif kotalar, kalan gün ve tek tıkla lisans yenileme",
+        caption: "Lisans & Key Yönetimi — Paket bazlı sadeleştirilmiş kotalar, 'Paketinizdeki Aktif Modüller & Kapsam' kartı, Donanım Kimliği (HW-ID) ve tek tıkla yenileme",
         routeHint: "Sistem Ayarları → Lisans & Key Yönetimi"
       }
     ],
     fieldTable: [
-      { field: "Sunucu Donanım Kimliği (Hardware ID)", type: "HW-XXXX-XXXX (Salt Okunur)", defaultVal: "DMI + Machine-ID + MAC", required: true, description: "Klonlama ve izinsiz kopyalamaya karşı anakart/disk/NIC parmak izinden üretilir." },
-      { field: "Lisans Anahtarı Biçimi", type: "AIDA-{KOD}-{YYYYMMDD}-{HW8}-{SIG8}[.KOTA]", defaultVal: "HMAC-SHA256 İmzalı", required: true, description: "Bitiş tarihi, donanım kilidi ve şifreli kota/modül matrisini (max_users, max_concurrent_calls, allowed_features) tek anahtarda taşır." },
-      { field: "Aktif Lisans Kotaları", type: "Kullanıcı / Eşzamanlı Çağrı / Trunk / Kuyruk / AI", defaultVal: "Lisans Paketine Göre", required: false, description: "Her kaynağın anlık kullanım / tavan oranını çubuk grafikle gösterir." },
-      { field: "Çoklu Müşteri (Multi-Tenant)", type: "İzole Tenant Kayıtları", defaultVal: "Tek tenantta gizli switcher", required: false, description: "Sunucuda yalnızca 1 müşteri varsa üstteki 'AKTİF SİSTEM' seçicisi sade görünüm için gizlenir; 2+ müşteri eklendiğinde otomatik görünür." }
+      { field: "Sunucu Donanım Kimliği (Hardware ID)", type: "HW-XXXX-XXXX (Salt Okunur)", defaultVal: "DMI + Machine-ID + Sabitlenmiş NIC MAC", required: true, description: "Klonlama ve izinsiz kopyalamaya karşı anakart/disk/NIC parmak izinden üretilir. Birincil fiziksel ağ kartı MAC adresi diske sabitlendiği için Default Gateway veya WAN portu değişse dahi HW-ID kaymaz." },
+      { field: "Lisans Anahtarı Biçimi", type: "AIDA-{KOD}-{YYYYMMDD}-{HW8}-{SIG8}[.KOTA]", defaultVal: "HMAC-SHA256 İmzalı", required: true, description: "Şirket adı, paket seviyesi, bitiş tarihi, donanım kilidi ve şifreli kota/modül matrisini (max_users, max_concurrent_calls, allowed_features) tek anahtarda taşır." },
+      { field: "Paket Bazlı Dinamik Kota & Kapsam Kartı", type: "Abone/Dahili • Eşzamanlı Çağrı (+Tolerans) • AI / Tenant (Lisanslıysa)", defaultVal: "Lisans Paketine Göre", required: false, description: "Starter pakette yalnızca 'Abone / Dahili Kotası', 'Eş Zamanlı Çağrı Kanalı' ve 'Paketinizdeki Aktif Modüller & Kapsam' rozetleri gösterilir; AI Asistan Slotu, STT/TTS/LLM motorları ve tekil kurulumda Tenant kotası gizlenir." },
+      { field: "Dinamik Ürün Modeli & Sistem Bilgisi (i)", type: "Starter / Professional / Enterprise", defaultVal: "Pakete Göre Otomatik", required: false, description: "Üst çubuktaki Sistem Bilgisi (i) penceresinde aktif pakete göre 'Nornia Starter IP PBX', 'Nornia Professional PBX' veya 'Nornia Enterprise AI PBX' gösterilir ve AI lisansı yoksa 'AI Ajan' kapasite kutusu gizlenir." },
+      { field: "Çoklu Müşteri (Multi-Tenant)", type: "İzole Tenant Kayıtları (Enterprise)", defaultVal: "Tek tenantta gizli switcher", required: false, description: "Sunucuda yalnızca 1 müşteri varsa üstteki 'AKTİF SİSTEM' seçicisi sade görünüm için gizlenir; 2+ müşteri eklendiğinde otomatik görünür." }
     ],
     sections: [
       {
-        heading: "1. Lisans Yenileme ve Merkez Panel (panel.nornia.com.tr) Senkronizasyonu",
-        body: "Lisansınız Merkez Lisans Paneli'nden uzatıldığında sunucu arka plan telemetri servisi (telemetry_worker) yeni anahtarı otomatik çekip kesintisiz yenileyebilir veya çevrimdışı (air-gapped) ortamlarda 'Yeni Lisans Anahtarı Gir' penceresinden manuel yapıştırabilirsiniz."
+        heading: "1. Modüler Lisans Paket Mimarisi (Starter → Professional → Enterprise)",
+        body: "Nornia arayüzü, sol menü grupları, raporlar, rol matrisi, 2FA yöntemleri ve bildirim kanalları aktif lisans paketine göre tek bir kaynak üzerinden otomatik şekillenir:",
+        codeBlock: {
+          title: "Nornia Paket Kapsam Özeti",
+          lang: "text",
+          code: `• STARTER (Nornia Starter IP PBX — Kurumsal IP Santral):
+  Aboneler, Dış Hatlar, Gelen/Giden Kurallar, Çalma Grupları (Dairesel/Eş Zamanlı), Çağrı Toplama,
+  Abone Grupları, Anonslar, Konferans, Numara Engelleme, Oto Provizyon & Masa Telefonu BLF,
+  Hot-Desking (Cisco SCCP dahil), Patron-Sekreter, Çoklu Cihaz, Web Telefon & Dahili Ekip Sohbeti,
+  Canlı Çağrı İzleme (salt-izleme), 7 Temel IP Santral Raporu (Pano, CDR, Ses Kayıtları, Sesli Posta,
+  Çalma Grubu Performansı, Abone Çağrı Özeti & Pasif Dahililer, Direkt Cevapsız & Geri Dönüş),
+  Zamanlanmış Raporlar, E-Mail Sistem Bildirimleri, KVKK & Çok-Şubeli Federation.
+
+• PROFESSIONAL (Nornia Professional PBX — Çağrı Merkezi & Omnichannel):
+  Starter + ACD Kuyruklar, Wallboard, Süpervizör (Dinle/Fısılda/Araya Gir), Mola & Puantaj,
+  Geri Arama & Otomatik Dış Arama (Dialer), Ortak Gelen Kutusu (WhatsApp/Instagram/Facebook/Telegram/E-Posta),
+  Omnichannel CSAT, Müşteri 360° & CTI, Randevu Takvimi, tüm Çağrı Merkezi Raporları (Kaçan Çağrı, Yoğunluk, SLA vb.).
+
+• ENTERPRISE / LİMİTSİZ (Nornia Enterprise AI PBX — Yapay Zeka & Kurumsal Suite):
+  Professional + Sesli AI Temsilciler, RAG Bilgi Bankası, Kural Editörü, AI Konfigürasyon Asistanı,
+  Canlı Tercüman, Duygu/Kriz Yönetimi, AI Fısıldama, QA Kalite Değerlendirme, Ses Biyometrisi,
+  API Bütçe & ROI, CRM / Active Directory (LDAP) / Universal API, Otel & PMS, Çoklu Müşteri (Multi-Tenant).`
+        }
+      },
+      {
+        heading: "2. Lisans Yenileme ve Merkez Panel (panel.nornia.com.tr) Senkronizasyonu",
+        body: "Lisansınız Merkez Lisans Paneli'nden uzatıldığında veya paket yükseltildiğinde arka plan telemetri servisi (telemetry_worker) yeni anahtarı otomatik çekip kesintisiz uygular; çevrimdışı (air-gapped) ortamlarda ise 'Lisans Anahtarı Yükle / Güncelle' alanından manuel yapıştırabilirsiniz."
       }
     ],
     troubleshooting: [

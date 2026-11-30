@@ -10,7 +10,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Özel Rapor Tasarımcısı",
     pbxRoute: "/?tab=ozel-rapor-tasarimcisi",
     permissions: ["reports_custom_builder:access"],
-    badge: "Rapor 1/44 • BI Stüdyosu • AI Sorgu",
+    badge: "Rapor 1/47 • BI Stüdyosu • AI Sorgu",
     readMinutes: 9,
     summary:
       "Hazır 43 kurumsal raporun ötesinde, SQL yazmadan kendi veri kaynağınızı, sütunlarınızı, gruplamalarınızı, koşul mantığınızı (VE/VEYA) ve grafik tipinizi seçerek veya Türkçe doğal dilde yazarak sınırsız özel rapor tasarlayıp kaydedebileceğiniz ve Zamanlanmış Raporlara bağlayabileceğiniz BI stüdyosudur.",
@@ -50,7 +50,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Pano",
     pbxRoute: "/?tab=raporlar-pano",
     permissions: ["reports_pano:access"],
-    badge: "Rapor 2/44 • Yönetici Özeti",
+    badge: "Rapor 2/47 • Yönetici Özeti",
     readMinutes: 6,
     summary:
       "Seçilen tarih aralığındaki tüm gelen, giden, dahili, cevaplanan ve cevapsız çağrı hacmini, cevaplama oranını (%), ortalama konuşma süresini, günlük/saatlik trafik trend grafiğini ve en aktif temsilci/kuyruk özetini tek ekranda sunan ana rapor panosudur.",
@@ -89,7 +89,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → CDR",
     pbxRoute: "/?tab=raporlar-detayli-cagri",
     permissions: ["reports_cdr:access"],
-    badge: "Rapor 3/44 • Transfer Bacakları • Excel/CSV",
+    badge: "Rapor 3/47 • Transfer Bacakları • Excel/CSV",
     readMinutes: 10,
     summary:
       "Santralden geçen her bir görüşmenin saniye hassasiyetindeki tam dökümüdür. Arayan/Aranan/DID bilgisi, yön, dahili, kuyruk, çalma ve konuşma süresi, sonuç kodu, duygu etiketi, QA puanı, satır içi ses oynatıcı, transkript/özet/QA/not popup'ları ve genişletilebilir Transfer Zinciri (call_legs) içerir.",
@@ -129,7 +129,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Ses Kayıtları",
     pbxRoute: "/?tab=raporlar-ses-kayitlari",
     permissions: ["reports_audio:access"],
-    badge: "Rapor 4/44 • RX/TX Split • 2x Hız • WAV",
+    badge: "Rapor 4/47 • RX/TX Split • 2x Hız • WAV",
     readMinutes: 7,
     summary:
       "Asterisk MixMonitor tarafından kaydedilen tüm ses dosyalarını görsel dalga formu, müşteri (RX) ve temsilci (TX) ayrı kanal dinleme, 0.75x–2x oynatma hızı ve güvenli WAV indirme kontrolleriyle sunan kurumsal ses kayıt arşividir.",
@@ -168,7 +168,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Çağrı Transkripti",
     pbxRoute: "/?tab=raporlar-transkript",
     permissions: ["reports_transcripts:access"],
-    badge: "Rapor 5/44 • STT • Tam Metin Arama",
+    badge: "Rapor 5/47 • STT • Tam Metin Arama",
     readMinutes: 7,
     summary:
       "Yapay zeka STT motoru (Gemini / Deepgram / Whisper / Yerel Model) tarafından metne dökülen tüm telefon görüşmelerinde kelime/cümle bazlı tam metin araması yapmanızı, konuşmacı ayrımını (Müşteri / Temsilci / AI) sohbet düzeninde okumanızı ve ilgili saniyeden sesi dinlemenizi sağlar.",
@@ -206,7 +206,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Duygu Analizi",
     pbxRoute: "/?tab=raporlar-duygu-analizi",
     permissions: ["reports_sentiment:access"],
-    badge: "Rapor 6/44 • AI Sentiment",
+    badge: "Rapor 6/47 • AI Sentiment",
     readMinutes: 7,
     summary:
       "Tamamlanan tüm sesli görüşmeleri yapay zeka ile analiz ederek Pozitif, Nötr ve Negatif duygu dağılımını temsilci, kuyruk ve zaman bazında raporlar; mutsuz müşterileri tek tıkla filtreleyip geri kazanım (win-back) aksiyonu almanızı sağlar.",
@@ -244,7 +244,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Niyet Raporu",
     pbxRoute: "/?tab=raporlar-niyet",
     permissions: ["reports_intent:access"],
-    badge: "Rapor 7/44 • AI Intent • Özel Kurallar",
+    badge: "Rapor 7/47 • AI Intent • Özel Kurallar",
     readMinutes: 7,
     summary:
       "Müşterilerin şirketinizi neden aradığını (Fiyat/Teklif, Teknik Arıza, Kargo/Sipariş, İade/İptal, Randevu, Fatura vb.) yapay zeka ve özel anahtar kelime kurallarıyla otomatik sınıflandırarak hacim yüzdelerini grafikleştiren stratejik iş zekası raporudur.",
@@ -281,7 +281,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Kalite Değerlendirmeleri",
     pbxRoute: "/?tab=raporlar-qa",
     permissions: ["reports_qa:access"],
-    badge: "Rapor 8/44 • 0–100 AI QA • Koçluk",
+    badge: "Rapor 8/47 • 0–100 AI QA • Koçluk",
     readMinutes: 8,
     summary:
       "Geleneksel çağrı merkezlerinde sadece %1–2 oranında yapılabilen kalite denetimini tüm görüşmelerin %100'üne yayan otomatik AI QA raporudur. Her görüşmeyi tanımladığınız soru havuzuna göre 0–100 arası puanlar, eksik kriterleri ve temsilciye özel koçluk önerilerini sunar.",
@@ -319,7 +319,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Temsilci Notları",
     pbxRoute: "/?tab=raporlar-notlar",
     permissions: ["reports_notes:access"],
-    badge: "Rapor 9/44 • ACW • AI Notlar",
+    badge: "Rapor 9/47 • ACW • AI Notlar",
     readMinutes: 6,
     summary:
       "Temsilcilerin görüşme esnasında veya ACW (Çağrı Sonrası İşlem) aşamasında kaydettiği manuel notlar ile AI Not Asistanının ürettiği yapısal özetleri ve sonuç kodlarını tek listede arayıp dışa aktarmanızı sağlar.",
@@ -356,7 +356,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Temsilci Performans & KPI",
     pbxRoute: "/?tab=raporlar-performans",
     permissions: ["reports_perf:access"],
-    badge: "Rapor 10/44 • AHT • Prim Karnesi",
+    badge: "Rapor 10/47 • AHT • Prim Karnesi",
     readMinutes: 8,
     summary:
       "Her bir temsilcinin gelen, giden, dahili ve kaçırdığı çağrı adetlerini, toplam ve ortalama konuşma süresini (AHT), ACW süresini, ilk aramada çözüm (FCR) ve ortalama QA puanını yan yana karşılaştıran kurumsal performans ve prim karnesidir.",
@@ -394,7 +394,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Kuyruk / Bekleme Analitiği",
     pbxRoute: "/?tab=raporlar-kuyruk",
     permissions: ["reports_queue:access"],
-    badge: "Rapor 11/44 • ACD • Terk & Bekleme",
+    badge: "Rapor 11/47 • ACD • Terk & Bekleme",
     readMinutes: 7,
     summary:
       "Her ACD çağrı kuyruğuna (Satış, Destek, Finans vb.) giren toplam çağrı sayısını, cevaplanan ve terk edilen (abandoned) oranlarını, ortalama bekleme süresini (ASA) ve en uzun bekleme zirvesini raporlar.",
@@ -431,7 +431,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Anket Raporları",
     pbxRoute: "/?tab=raporlar-anket",
     permissions: ["reports_survey:access"],
-    badge: "Rapor 12/44 • 1–5 CSAT • Ses Linkli",
+    badge: "Rapor 12/47 • 1–5 CSAT • Ses Linkli",
     readMinutes: 7,
     summary:
       "Görüşme sonunda müşterilerin telefon tuşlarıyla (1–5) yanıtladığı çok sorulu memnuniyet anketlerini (CSAT/NPS) kuyruk, temsilci ve soru bazında ortalamalarıyla raporlar; düşük puan (1–2) veren müşterilerin ses kaydına tek tıkla ulaşmanızı sağlar.",
@@ -469,7 +469,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Duygu Durumu Isı Haritası",
     pbxRoute: "/?tab=raporlar-duygu-isi-haritasi",
     permissions: ["reports_sentiment_heat:access"],
-    badge: "Rapor 13/44 • Gün × Saat Matris",
+    badge: "Rapor 13/47 • Gün × Saat Matris",
     readMinutes: 6,
     summary:
       "Haftanın günleri (Pazartesi–Pazar) ve günün saatleri (00:00–23:00) ekseninde müşteri duygu skorunu renkli ısı haritası (yeşil→sarı→kırmızı) olarak görselleştirir; gerilimin hangi vardiya dilimlerinde arttığını tek bakışta gösterir.",
@@ -506,7 +506,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Kelime Bulutu & Trendler",
     pbxRoute: "/?tab=raporlar-kelime-bulutu",
     permissions: ["reports_wordcloud:access"],
-    badge: "Rapor 14/44 • Türkçe NLP • Tıkla-Filtrele",
+    badge: "Rapor 14/47 • Türkçe NLP • Tıkla-Filtrele",
     readMinutes: 6,
     summary:
       "Tüm çağrı transkriptlerinden Türkçe bağlaç/dolgu kelimelerini (stop-words) temizleyerek müşterilerin en sık telaffuz ettiği ürün, arıza, kampanya ve şikayet kelimelerini etkileşimli kelime bulutu halinde sunar.",
@@ -543,7 +543,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → İlk Aramada Çözüm (FCR)",
     pbxRoute: "/?tab=raporlar-fcr",
     permissions: ["reports_fcr:access"],
-    badge: "Rapor 15/44 • 24/48/72s Pencere • FCR %",
+    badge: "Rapor 15/47 • 24/48/72s Pencere • FCR %",
     readMinutes: 7,
     summary:
       "Bir müşterinin aradıktan sonraki 24, 48 veya 72 saat içinde aynı numaradan tekrar arayıp aramadığını otomatik analiz ederek çağrı merkezinin gerçek 'İlk Aramada Çözüm (FCR %)' başarısını temsilci ve kuyruk bazında hesaplar.",
@@ -580,7 +580,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → AI vs. İnsan ROI Paneli",
     pbxRoute: "/?tab=raporlar-roi",
     permissions: ["reports_roi:access"],
-    badge: "Rapor 16/44 • Finansal Tasarruf • ROI",
+    badge: "Rapor 16/47 • Finansal Tasarruf • ROI",
     readMinutes: 7,
     summary:
       "Yapay zeka sesli asistanların ve yazılı omnichannel AI'ın insan temsilciye devretmeden otonom çözdüğü çağrı ve sohbetlerin şirkete sağladığı net TL / USD tasarrufunu, amortisman süresini ve temsilci iş yükü kazancını hesaplayan finansal yönetim raporudur.",
@@ -617,10 +617,10 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Kaçan Çağrı Analizi",
     pbxRoute: "/?tab=raporlar-kacan-cagri",
     permissions: ["reports_missed:access"],
-    badge: "Rapor 17/44 • Claim • Geri Dönüş",
+    badge: "Rapor 17/47 • Pro (Çağrı Merkezi) • Claim • Geri Dönüş",
     readMinutes: 7,
     summary:
-      "Cevapsız kalan veya kuyrukta terk edilen tüm çağrıları, müşterinin daha sonra geri aranıp aranmadığı (Geri Arandı / Bekliyor) ve hangi temsilcinin sahiplendiği (Claim) bilgisiyle birlikte raporlar; sıfır müşteri kaybı hedefini takip eder.",
+      "Professional ve Enterprise paketlerine dahil olan bu Çağrı Merkezi raporu; cevapsız kalan veya kuyrukta terk edilen tüm çağrıları, müşterinin daha sonra geri aranıp aranmadığı (Geri Arandı / Bekliyor) ve hangi temsilcinin sahiplendiği (Claim) bilgisiyle birlikte raporlar. Starter IP Santral paketindeki kuyruksuz direkt cevapsız aramalar için 'Direkt Cevapsız Çağrılar & Geri Dönüş Raporu' kullanılır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-kacan-cagri.jpg", caption: "Kaçan Çağrı Analizi — Cevapsız çağrılar, geri dönüş durumu, sahiplenen temsilci ve bekleyen liste", routeHint: "Çağrı Raporları & Analiz → Kaçan Çağrı Analizi" }
     ],
@@ -654,7 +654,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Temsilci Kronolojisi",
     pbxRoute: "/?tab=raporlar-temsilci-kronolojisi",
     permissions: ["reports_agent_status_timeline:access"],
-    badge: "Rapor 18/44 • Gantt Şeridi • Detay Popup",
+    badge: "Rapor 18/47 • Gantt Şeridi • Detay Popup",
     readMinutes: 7,
     summary:
       "Her temsilcinin gün boyu (00:00–23:59) hangi saniyede sisteme giriş yaptığını, ne kadar Müsait kaldığını, hangi dakikalarda görüşmede, Yemek/İhtiyaç molasında, RONA'da veya Çevrimdışı olduğunu renkli Gantt zaman çizelgesi olarak görselleştirir.",
@@ -691,10 +691,10 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Yoğunluk Raporu",
     pbxRoute: "/?tab=raporlar-yogunluk",
     permissions: ["reports_traffic_load:access"],
-    badge: "Rapor 19/44 • 00:00–23:59 • WFM",
+    badge: "Rapor 19/47 • Pro (Çağrı Merkezi) • 00:00–23:59 • WFM",
     readMinutes: 6,
     summary:
-      "Çağrı trafiğinin günün hangi saatlerinde ve haftanın hangi günlerinde zirve (peak) yaptığını gelen/giden/cevapsız kırılımıyla grafikleştiren iş gücü planlama (WFM) raporudur.",
+      "Professional ve Enterprise (Çağrı Merkezi) paketlerine dahil olan bu iş gücü planlama (WFM) raporu; çağrı trafiğinin günün hangi saatlerinde ve haftanın hangi günlerinde zirve (peak) yaptığını gelen/giden/cevapsız kırılımıyla grafikleştirir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-yogunluk.jpg", caption: "Yoğunluk Raporu — Saatlik ve haftalık çağrı yoğunluğu grafiği ve pik saat tespiti", routeHint: "Çağrı Raporları & Analiz → Yoğunluk Raporu" }
     ],
@@ -728,7 +728,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Hat Kapasite Raporu",
     pbxRoute: "/?tab=raporlar-hat-kapasite",
     permissions: ["reports_trunk:access"],
-    badge: "Rapor 20/44 • Eşzamanlı Kanal • Trunk",
+    badge: "Rapor 20/47 • Eşzamanlı Kanal • Trunk",
     readMinutes: 6,
     summary:
       "Operatör SIP Trunk hatlarınızda gün içinde ulaşılan maksimum eşzamanlı çağrı kanalı zirvesini (Peak Concurrent Calls), ortalama doluluk oranını ve kanal yetersizliği nedeniyle meşgule düşme riskini ölçer.",
@@ -765,7 +765,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → DID Raporu",
     pbxRoute: "/?tab=raporlar-did",
     permissions: ["reports_did:access"],
-    badge: "Rapor 21/44 • Hat Kırılımı • Pazarlama",
+    badge: "Rapor 21/47 • Hat Kırılımı • Pazarlama",
     readMinutes: 6,
     summary:
       "Şirketinizin sahip olduğu her bir dış telefon numarasına (0850, 0212, 0312, 444 veya kampanya hatları) gelen çağrı hacmini, cevaplama oranını, kaçan çağrı adedini ve ortalama konuşma süresini numara bazında karşılaştırır.",
@@ -802,7 +802,7 @@ export const CHAPTERS_RAPORLAR_A = [
     menuPath: "Çağrı Raporları & Analiz → Operatör Dakika & Paket",
     pbxRoute: "/?tab=raporlar-operator-dakika",
     permissions: ["reports_trunk_minutes:access"],
-    badge: "Rapor 22/44 • Fatura Dönemi • Kota",
+    badge: "Rapor 22/47 • Fatura Dönemi • Kota",
     readMinutes: 6,
     summary:
       "Dış Hat (SIP Trunk) ayarlarında tanımladığınız aylık dakika paketlerinin (örn. 10.000 dk/ay) fatura yenilenme gününe ve ücretlendirme periyoduna (1 sn / 6 sn / 60 sn) göre canlı tüketimini, kalan dakikayı ve ay sonu aşım riskini takip eder.",

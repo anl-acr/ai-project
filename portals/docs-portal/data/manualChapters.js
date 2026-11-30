@@ -26,10 +26,10 @@ const ALL_EDIT_GUIDES = {
 };
 
 export const MANUAL_META = {
-  product: "Nornia Enterprise AI PBX",
-  version: "v3.12.0",
-  updatedAt: "27 Kasım 2026",
-  totalPages: 108,
+  product: "Nornia IP PBX & AI Suite",
+  version: "v3.12.1",
+  updatedAt: "30 Kasım 2026",
+  totalPages: 112,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"
 };
 
@@ -61,7 +61,7 @@ export const MANUAL_GROUPS = [
   {
     id: "santral",
     title: "Santral",
-    subtitle: "Kullanıcılar, Anonslar, ACD Kuyruk, Oto Provizyon, Kurallar, Trunk, Konferans ve tüm PBX modülleri",
+    subtitle: "Kullanıcılar, Anonslar, Çalma Grupları, ACD Kuyruk, Oto Provizyon (Cisco SCCP dahil), Kurallar, Trunk, Konferans ve tüm PBX modülleri",
     color: "sky"
   },
   {
@@ -72,14 +72,14 @@ export const MANUAL_GROUPS = [
   },
   {
     id: "raporlar",
-    title: "Çağrı Raporları & Analiz (44 Rapor)",
-    subtitle: "44 ayrı kurumsal rapor: Özel Rapor Tasarımcısı, CDR, Ses Kayıtları, AI Analitik/QA, Puantaj/WFM, SLA ve VoIP MOS",
+    title: "Çağrı Raporları & Analiz (47 Rapor)",
+    subtitle: "47 ayrı kurumsal rapor: Starter IP Santral Raporları (Abone Özeti, Direkt Cevapsız, Çalma Grubu), CDR, Ses Kayıtları, AI Analitik/QA, Puantaj/WFM, SLA ve VoIP MOS",
     color: "rose"
   },
   {
     id: "yonetim",
     title: "Yönetim & Sistem Ayarları",
-    subtitle: "Santral/NAT, Ağ/Nornia Connect, Multi-Site, Roller/KVKK/LDAP, Lisans, AI/Kanal/CSAT, Otel & PMS, sngrep ve Güvenlik",
+    subtitle: "Starter/Pro/Enterprise Lisans Paketleri, Santral/NAT & 112 Alarmı, Ağ/Nornia Connect, Multi-Site, Roller/KVKK/LDAP, AI/Kanal/CSAT, Otel & PMS, sngrep ve Güvenlik",
     color: "slate"
   },
   {
