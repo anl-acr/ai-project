@@ -114,17 +114,19 @@ function JitterSparkline({ history = [], width = 160, height = 38, showThreshold
   );
 }
 
-export default function HubHealthStrip({ apiBase }) {
+export default function HubHealthStrip({ apiBase = "" }) {
   const [health, setHealth] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [probing, setProbing] = useState(false);
 
   const fetchHealth = useCallback(
     async (forceProbe = false) => {
-      if (!apiBase) return;
+      const base = typeof apiBase === "string" ? apiBase : "";
       if (forceProbe) setProbing(true);
       try {
-        const res = await fetch(`${apiBase}/api/v1/hub/health${forceProbe ? "?probe=1" : ""}`);
+        const res = await fetch(`${base}/api/v1/hub/health${forceProbe ? "?probe=1" : ""}`, {
+          credentials: "include"
+        });
         if (res.ok) {
           const json = await res.json();
           setHealth(json);
