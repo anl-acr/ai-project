@@ -5,6 +5,8 @@
 //   - "standard": Browser-native NS/AEC/AGC
 //   - "off":      Raw mic (AEC only)
 
+import { resolveAudioDeviceId } from "./audioHelper";
+
 const STORAGE_KEY = "webphone_noise_mode";
 const GATE_STORAGE_KEY = "webphone_noise_gate_db";
 export const VALID_NOISE_MODES = ["ai_ultra", "ai", "standard", "off"];
@@ -252,16 +254,29 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
 
     sourceNode = audioCtx.createMediaStreamSource(rawStream);
 
+    const enforceMonoNode = (node) => {
+      if (!node) return;
+      try {
+        node.channelCount = 1;
+        node.channelCountMode = "explicit";
+        node.channelInterpretation = "speakers";
+      } catch (e) {}
+    };
+
     // 1. Voice Bandpass Pre-Filter: strips sub-vocal rumble/HVAC AND high-frequency room hiss/bleed
+    // Enforcing explicit mono (1ch) prevents 2ch stereo USB mics from leaving Right channel silent
+    // when processed by single-channel (maxChannels: 1) GTCRN / RNNoise / NoiseGate worklets.
     highpassNode = audioCtx.createBiquadFilter();
     highpassNode.type = "highpass";
     highpassNode.frequency.value = isUltra ? 180 : 160;
     highpassNode.Q.value = 0.707;
+    enforceMonoNode(highpassNode);
 
     lowpassNode = audioCtx.createBiquadFilter();
     lowpassNode.type = "lowpass";
     lowpassNode.frequency.value = isUltra ? 6800 : 7000;
     lowpassNode.Q.value = 0.707;
+    enforceMonoNode(lowpassNode);
 
     // 2A. (AI Ultra) GTCRN Complex STFT Spectral-Phase Deep Neural Suppressor (48kHz WASM)
     if (isUltra && gtcrnBundle && gtcrnBundle.GtcrnWorkletNode && gtcrnBundle.gtcrnWasmBinary) {
@@ -270,6 +285,7 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
           maxChannels: 1,
           wasmBinary: gtcrnBundle.gtcrnWasmBinary
         });
+        enforceMonoNode(gtcrnNode);
       } catch (gtNodeErr) {
         console.warn("[NoiseSuppression] GTCRN node başlatılamadı, RNNoise ile devam ediliyor:", gtNodeErr);
         gtcrnNode = null;
@@ -281,6 +297,7 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       maxChannels: 1,
       wasmBinary
     });
+    enforceMonoNode(rnnoiseNode);
 
     // 3. Tight Call-Center Hysteresis Noise Gate
     // Faster holdMs (95ms Ultra / 110ms Balanced) eliminates long inter-word bleed windows
@@ -295,6 +312,7 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       holdMs: isUltra ? 95 : 110,
       maxChannels: 1
     });
+    enforceMonoNode(noiseGateNode);
 
     // 4. Gentle Peak Limiter (prevents shouting clips WITHOUT lifting background chatter when gate opens)
     compressorNode = audioCtx.createDynamicsCompressor();
@@ -303,11 +321,14 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
     compressorNode.ratio.value = isUltra ? 1.8 : 2.0;
     compressorNode.attack.value = 0.005;
     compressorNode.release.value = 0.09;
+    enforceMonoNode(compressorNode);
 
     makeupGainNode = audioCtx.createGain();
     makeupGainNode.gain.value = isUltra ? 1.05 : 1.08;
+    enforceMonoNode(makeupGainNode);
 
     destNode = audioCtx.createMediaStreamDestination();
+    enforceMonoNode(destNode);
 
     // Connect ordered DSP chain: Source -> Highpass -> Lowpass -> [GTCRN] -> RNNoise -> NoiseGate -> GentleLimiter -> Gain -> Dest
     if (options.enableMeters) {
@@ -552,9 +573,24 @@ export async function createMicLoopbackTester({
     throw new Error("Mikrofon erişimi için HTTPS bağlantısı gereklidir.");
   }
 
-  const hasMic = Boolean(micDeviceId && micDeviceId !== "default");
-  const constraints = buildMicConstraintsForMode(mode, hasMic ? { ideal: micDeviceId } : null);
-  const rawStream = await navigator.mediaDevices.getUserMedia(constraints);
+  const savedMicLabel = typeof window !== "undefined" ? localStorage.getItem("selected_mic_label") || "" : "";
+  const resolvedMicId = await resolveAudioDeviceId("audioinput", micDeviceId, savedMicLabel);
+  const hasMic = Boolean(resolvedMicId && resolvedMicId !== "default" && resolvedMicId !== "communications");
+
+  let rawStream = null;
+  if (hasMic) {
+    try {
+      rawStream = await navigator.mediaDevices.getUserMedia(
+        buildMicConstraintsForMode(mode, { exact: resolvedMicId })
+      );
+    } catch (exactErr) {
+      rawStream = await navigator.mediaDevices.getUserMedia(
+        buildMicConstraintsForMode(mode, { ideal: resolvedMicId })
+      );
+    }
+  } else {
+    rawStream = await navigator.mediaDevices.getUserMedia(buildMicConstraintsForMode(mode, null));
+  }
 
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   let processedStream = rawStream;
@@ -602,16 +638,39 @@ export async function createMicLoopbackTester({
 
     monitorSource = monitorCtx.createMediaStreamSource(processedStream);
 
+    // Explicit mono-to-dual-mono (stereo L+R equal) routing so Duo headsets ALWAYS hear loopback
+    // identically in both left and right earpieces across all noise suppression modes.
+    const monoCenterNode = monitorCtx.createGain();
+    monoCenterNode.gain.value = 1.0;
+    try {
+      monoCenterNode.channelCount = 1;
+      monoCenterNode.channelCountMode = "explicit";
+      monoCenterNode.channelInterpretation = "speakers";
+    } catch (e) {}
+
     // 320ms monitor delay so the agent hears their own phrase clearly without instant acoustic howling
     delayNode = monitorCtx.createDelay(1.0);
     delayNode.delayTime.value = 0.32;
+    try {
+      delayNode.channelCount = 2;
+      delayNode.channelCountMode = "explicit";
+      delayNode.channelInterpretation = "speakers";
+    } catch (e) {}
 
     monitorDest = monitorCtx.createMediaStreamDestination();
+    try {
+      monitorDest.channelCount = 2;
+      monitorDest.channelCountMode = "explicit";
+      monitorDest.channelInterpretation = "speakers";
+    } catch (e) {}
+
     if (reuseAiMeters) {
-      monitorSource.connect(delayNode);
+      monitorSource.connect(monoCenterNode);
+      monoCenterNode.connect(delayNode);
     } else {
       monitorSource.connect(outAnalyser);
-      outAnalyser.connect(delayNode);
+      outAnalyser.connect(monoCenterNode);
+      monoCenterNode.connect(delayNode);
     }
     delayNode.connect(monitorDest);
 
