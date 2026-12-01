@@ -793,6 +793,45 @@ server {{
                     check=False,
                 )
 
+            async def _reload_nginx_reliable(reason: str = "") -> None:
+                test_res = await asyncio.to_thread(
+                    subprocess.run,
+                    ["nginx", "-t"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10.0,
+                    check=False,
+                )
+                if test_res.returncode != 0:
+                    print(f"[Nornia Connect Hub] nginx -t hatası ({reason}): {(test_res.stderr or test_res.stdout or '')[-400:]}")
+                    return
+                rel_res = await asyncio.to_thread(
+                    subprocess.run,
+                    ["systemctl", "reload", "nginx"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15.0,
+                    check=False,
+                )
+                if rel_res.returncode != 0:
+                    fb_res = await asyncio.to_thread(
+                        subprocess.run,
+                        ["nginx", "-s", "reload"],
+                        capture_output=True,
+                        text=True,
+                        timeout=15.0,
+                        check=False,
+                    )
+                    if fb_res.returncode != 0:
+                        print(
+                            f"[Nornia Connect Hub] Nginx reload başarısız ({reason}): "
+                            f"systemctl={(rel_res.stderr or '').strip()} | nginx-s={(fb_res.stderr or '').strip()}"
+                        )
+                    else:
+                        print(f"[Nornia Connect Hub] Nginx reload (fallback) tamamlandı: {reason}")
+                else:
+                    print(f"[Nornia Connect Hub] Nginx reload tamamlandı: {reason}")
+
             # Check if new_subdomain needs to be added to Let's Encrypt certificate
             sub_clean = re.sub(r"[^a-z0-9-_]", "", str(new_subdomain or "").strip().lower())
             if sub_clean and has_le_cert:
@@ -829,6 +868,8 @@ server {{
                         "--expand",
                         "--cert-name",
                         cert_name,
+                        "--deploy-hook",
+                        "systemctl reload nginx || nginx -s reload",
                     ]
                     for d in domains:
                         cmd.extend(["-d", d])
@@ -839,20 +880,31 @@ server {{
                         cmd,
                         capture_output=True,
                         text=True,
-                        timeout=60.0,
+                        timeout=90.0,
                         check=False,
                     )
                     if cb_res.returncode != 0:
                         print(f"[Nornia Connect Hub] Certbot genişletme hatası (rc={cb_res.returncode}): {(cb_res.stderr or cb_res.stdout or '')[-500:]}")
                     else:
                         print(f"[Nornia Connect Hub] SSL sertifikası başarıyla genişletildi: {fqdn}")
-                    await asyncio.to_thread(
+                        await _reload_nginx_reliable(f"certbot expand {fqdn}")
+                elif f"DNS:{fqdn}" in cert_text:
+                    # Cert on disk already includes fqdn; ensure live Nginx actually loaded it (no stale in-memory cert)
+                    live_chk = await asyncio.to_thread(
                         subprocess.run,
-                        ["systemctl", "reload", "nginx"],
+                        [
+                            "bash",
+                            "-c",
+                            f"openssl s_client -connect 127.0.0.1:443 -servername {fqdn} </dev/null 2>/dev/null | openssl x509 -noout -ext subjectAltName 2>/dev/null",
+                        ],
                         capture_output=True,
-                        timeout=5.0,
+                        text=True,
+                        timeout=6.0,
                         check=False,
                     )
+                    live_san = live_chk.stdout or ""
+                    if "DNS:*.nornia.com.tr" not in live_san and f"DNS:{fqdn}" not in live_san:
+                        await _reload_nginx_reliable(f"sync live cert for {fqdn}")
         except Exception as exc:
             print(f"[Nornia Connect Hub] Nginx/SSL otomatik güncelleme uyarısı: {exc}")
 

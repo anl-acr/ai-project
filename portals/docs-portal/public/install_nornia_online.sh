@@ -38,6 +38,9 @@
 #   NORNIA_DESTEK_PASS      (varsayılan: her kurulumda otomatik rastgele üretilir)
 #   NORNIA_LOCK_ROOT_SSH    (1 ise PermitRootLogin no; varsayılan: 0 -> prohibit-password)
 # ==============================================================================
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 LOG_FILE="/var/log/nornia-online-install.log"
@@ -304,6 +307,13 @@ if [[ -n "$BUNDLE_URL" ]]; then
     tar -xzf "$BUNDLE_TMP" -C "$PROJECT_DIR"
     rm -f "$BUNDLE_TMP"
   fi
+elif [[ -z "$REPO_URL" && -d "${PROJECT_DIR}/backend" ]]; then
+  echo "  → /opt/ai-project dizini zaten mevcut, yerel kaynak dosyaları kullanılıyor."
+elif [[ -z "$REPO_URL" ]]; then
+  echo "[HATA] Kurulum kaynağı belirtilmedi (--bundle-url veya --repo gereklidir)." >&2
+  echo "       Örnek (Yetkili Ekip): bash $0 --repo \"<GIT_URL>\" [--token \"<PAT>\"]" >&2
+  echo "       Örnek (Kurumsal Paket): bash $0 --bundle-url \"https://panel.nornia.com.tr/releases/nornia-app-bundle.tar.gz\" --bundle-token \"<ANAHTAR>\"" >&2
+  exit 1
 else
   CLONE_URL="$REPO_URL"
   if [[ -n "$GIT_TOKEN" && "$REPO_URL" == https://* ]]; then
@@ -553,7 +563,7 @@ cat <<'EOF' > /etc/asterisk/rtp.conf
 rtpstart=10000
 rtpend=20000
 icesupport=yes
-stunaddr=stun.l.google.com:19302
+; stunaddr intentionally omitted to prevent 9s call setup delay on firewalled /30 datacenter trunks
 EOF
 
 cat <<'EOF' > /etc/asterisk/pjsip.conf
@@ -582,22 +592,31 @@ shared_lastcall = yes
 #include /etc/asterisk/queues_custom.conf
 EOF
 
-# Legacy chan_sip kapat (Nornia yalnızca chan_pjsip kullanır) ve anonim çağrıları engelle
-if [[ -f /etc/asterisk/modules.conf ]] && ! grep -q "noload => chan_sip.so" /etc/asterisk/modules.conf; then
-  echo "noload => chan_sip.so" >> /etc/asterisk/modules.conf
+# Cisco UseCallManager (chan_sip:5160) & Cisco SCCP (chan_sccp:2000) modüllerini koru; çakışan chan_skinny.so'yu kapat
+if [[ -f /etc/asterisk/modules.conf ]]; then
+  sed -i -E 's/^\s*noload\s*=>\s*chan_sip\.so\b/; noload => chan_sip.so ; enabled by Nornia Cisco BLF/' /etc/asterisk/modules.conf || true
+  if ! grep -q "noload => chan_skinny.so" /etc/asterisk/modules.conf; then
+    echo "noload => chan_skinny.so" >> /etc/asterisk/modules.conf
+  fi
 fi
+if [[ ! -f /etc/asterisk/sip.conf ]] || ! grep -q ":5160" /etc/asterisk/sip.conf; then
 cat <<'EOF' > /etc/asterisk/sip.conf
 [general]
 allowguest=no
 alwaysauthreject=yes
+udpbindaddr=0.0.0.0:5160
+tcpenable=yes
+tcpbindaddr=0.0.0.0:5160
+#include /etc/asterisk/sip_custom.conf
 EOF
+fi
 
 # Asterisk güvenlik logunu etkinleştir (Fail2Ban [asterisk] jail'i için)
 if [[ -f /etc/asterisk/logger.conf ]] && ! grep -q "^security =>" /etc/asterisk/logger.conf; then
   sed -i '/^\[logfiles\]/a security => security,notice,warning,error' /etc/asterisk/logger.conf || true
 fi
 touch /var/log/asterisk/messages /var/log/asterisk/security
-touch /etc/asterisk/pjsip_custom.conf /etc/asterisk/extensions_custom.conf /etc/asterisk/queues_custom.conf /etc/asterisk/features_custom.conf
+touch /etc/asterisk/pjsip_custom.conf /etc/asterisk/sip_custom.conf /etc/asterisk/sccp_custom.conf /etc/asterisk/extensions_custom.conf /etc/asterisk/queues_custom.conf /etc/asterisk/features_custom.conf
 chown -R asterisk:asterisk /etc/asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/run/asterisk
 chmod -R 775 /etc/asterisk /var/run/asterisk
 chmod 644 /etc/asterisk/keys/asterisk.pem
@@ -825,6 +844,9 @@ cd "$PROJECT_DIR"
 export HOME=/root
 export PM2_HOME=/root/.pm2
 pm2 startOrReload "${PROJECT_DIR}/ecosystem.config.js" || pm2 start "${PROJECT_DIR}/ecosystem.config.js"
+pm2 install pm2-logrotate >/dev/null 2>&1 || true
+pm2 set pm2-logrotate:max_size 25M >/dev/null 2>&1 || true
+pm2 set pm2-logrotate:retain 7 >/dev/null 2>&1 || true
 pm2 save --force
 pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
 pm2 save --force
@@ -843,6 +865,9 @@ if [[ "$SKIP_UFW" != "1" ]]; then
   ufw allow 5060/tcp comment 'SIP TCP' >/dev/null 2>&1 || true
   ufw allow 5061/tcp comment 'SIP TLS' >/dev/null 2>&1 || true
   ufw allow 5160/tcp comment 'Cisco Enterprise SIP TCP' >/dev/null 2>&1 || true
+  ufw allow 5160/udp comment 'Cisco Enterprise SIP UDP' >/dev/null 2>&1 || true
+  ufw allow 2000/tcp comment 'Cisco SCCP Skinny' >/dev/null 2>&1 || true
+  ufw allow 69/udp comment 'TFTP Provisioning' >/dev/null 2>&1 || true
   ufw allow 8089/tcp comment 'WebRTC WSS' >/dev/null 2>&1 || true
   ufw allow 10000:20000/udp comment 'RTP Media' >/dev/null 2>&1 || true
   ufw --force enable >/dev/null 2>&1 || true
@@ -855,7 +880,7 @@ cat <<'EOF' > /etc/fail2ban/jail.d/nornia-asterisk.conf
 enabled  = true
 backend  = polling
 filter   = asterisk
-port     = 5060,5061
+port     = 5060,5061,5160
 logpath  = /var/log/asterisk/messages
            /var/log/asterisk/security
 maxretry = 5

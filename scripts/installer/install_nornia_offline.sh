@@ -14,6 +14,9 @@
 #   NORNIA_SYSADMIN_PASS  (varsayılan: her kurulumda otomatik rastgele üretilir)
 #   NORNIA_DESTEK_PASS    (varsayılan: her kurulumda otomatik rastgele üretilir)
 # ==============================================================================
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 LOG_FILE="/var/log/nornia-install.log"

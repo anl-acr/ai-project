@@ -38,6 +38,9 @@
 #   NORNIA_DESTEK_PASS      (varsayılan: her kurulumda otomatik rastgele üretilir)
 #   NORNIA_LOCK_ROOT_SSH    (1 ise PermitRootLogin no; varsayılan: 0 -> prohibit-password)
 # ==============================================================================
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 LOG_FILE="/var/log/nornia-online-install.log"
@@ -306,6 +309,11 @@ if [[ -n "$BUNDLE_URL" ]]; then
   fi
 elif [[ -z "$REPO_URL" && -d "${PROJECT_DIR}/backend" ]]; then
   echo "  → /opt/ai-project dizini zaten mevcut, yerel kaynak dosyaları kullanılıyor."
+elif [[ -z "$REPO_URL" ]]; then
+  echo "[HATA] Kurulum kaynağı belirtilmedi (--bundle-url veya --repo gereklidir)." >&2
+  echo "       Örnek (Yetkili Ekip): bash $0 --repo \"<GIT_URL>\" [--token \"<PAT>\"]" >&2
+  echo "       Örnek (Kurumsal Paket): bash $0 --bundle-url \"https://panel.nornia.com.tr/releases/nornia-app-bundle.tar.gz\" --bundle-token \"<ANAHTAR>\"" >&2
+  exit 1
 else
   CLONE_URL="$REPO_URL"
   if [[ -n "$GIT_TOKEN" && "$REPO_URL" == https://* ]]; then
