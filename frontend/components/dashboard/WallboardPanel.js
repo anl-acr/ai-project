@@ -2515,23 +2515,6 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
   return (
     <div ref={menuContainerRef} className="w-full space-y-5 max-h-[90vh] overflow-y-auto pr-1">
-      {/* Wallboard Header - Clean without description text or inline customization buttons */}
-      <div className="p-5 bg-gradient-to-br from-white via-white to-slate-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-sm flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-gradient-to-tr from-violet-500 to-indigo-600 text-white rounded-2xl shadow-md shadow-violet-500/10">
-            <Monitor size={22} className="animate-pulse" />
-          </div>
-          <div className="flex items-center gap-2">
-            <h3 className="font-extrabold text-sm text-slate-800 dark:text-white uppercase tracking-wider">CANLI İZLEME PANELİ</h3>
-            <span className="flex h-2.5 w-2.5 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
-            </span>
-            <span className="text-[9px] font-extrabold text-red-500 uppercase tracking-widest">LIVE</span>
-          </div>
-        </div>
-      </div>
-
       {/* Monitor Status Notification Banner */}
       {monitorStatus && (
         <div
