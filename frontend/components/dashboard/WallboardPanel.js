@@ -206,6 +206,92 @@ export const AGENT_CARD_FIELD_OPTIONS = [
   { id: "break_usage", label: "Mola Kullanım Süreleri", desc: "Hangi molayı ne kadar süre kullandığı" }
 ];
 
+export const DEFAULT_AGENT_LIST_COLUMNS = [
+  { id: "agent", label: "Temsilci", desc: "Avatar, isim ve dahili numarası", enabled: true, track: "minmax(195px, 1.8fr)" },
+  { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman", enabled: true, track: "minmax(125px, 1.1fr)" },
+  { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi", enabled: true, track: "minmax(125px, 1.1fr)" },
+  { id: "status", label: "Durum", desc: "Müsait / Görüşmede / Molada rozeti", enabled: true, track: "minmax(115px, 0.95fr)" },
+  { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, track: "minmax(155px, 1.35fr)" },
+  { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, track: "minmax(165px, 1.3fr)" },
+  { id: "total_calls", label: "Toplam Çağrı", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, track: "minmax(95px, 0.8fr)" },
+  { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, track: "88px" }
+];
+
+export function resolveEffectiveListColumns(savedColumns, systemBreaks = []) {
+  const safeBreaks = Array.isArray(systemBreaks) ? systemBreaks : [];
+  const breakCols = [];
+  const seenBreakIds = new Set();
+
+  safeBreaks.forEach((b) => {
+    if (!b || typeof b !== "object") return;
+    const bName = String(b.name || "").trim();
+    if (!bName) return;
+    const bIdStr = b.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : bName;
+    const colId = `break:${bIdStr}`;
+    if (seenBreakIds.has(colId)) return;
+    seenBreakIds.add(colId);
+    breakCols.push({
+      id: colId,
+      altId: `break:${bName}`,
+      breakId: b.id != null ? String(b.id) : "",
+      breakName: bName,
+      breakColor: b.color || "",
+      label: bName,
+      desc: "Günlük mola kullanım süresi",
+      isBreak: true,
+      enabled: true,
+      track: "minmax(105px, 0.9fr)"
+    });
+  });
+
+  // Build full catalog (insert break columns before "actions" by default)
+  const defaultCatalog = [];
+  DEFAULT_AGENT_LIST_COLUMNS.forEach((c) => {
+    if (c.id === "actions") {
+      breakCols.forEach((bc) => defaultCatalog.push(bc));
+    }
+    defaultCatalog.push({ ...c });
+  });
+
+  if (!Array.isArray(savedColumns) || savedColumns.length === 0) {
+    return defaultCatalog;
+  }
+
+  const catalogById = new Map();
+  defaultCatalog.forEach((c) => {
+    catalogById.set(c.id, c);
+    if (c.altId) catalogById.set(c.altId, c);
+  });
+
+  const usedCanonicalIds = new Set();
+  const ordered = [];
+
+  savedColumns.forEach((sc) => {
+    if (!sc || typeof sc !== "object" || !sc.id) return;
+    const match = catalogById.get(String(sc.id));
+    if (match && !usedCanonicalIds.has(match.id)) {
+      usedCanonicalIds.add(match.id);
+      ordered.push({
+        ...match,
+        enabled: sc.enabled !== false
+      });
+    }
+  });
+
+  // Append any newly discovered columns (e.g. newly added break types) right before "actions"
+  const missingCols = defaultCatalog.filter((c) => !usedCanonicalIds.has(c.id));
+  if (missingCols.length > 0) {
+    const actionsIdx = ordered.findIndex((c) => c.id === "actions");
+    if (actionsIdx >= 0) {
+      ordered.splice(actionsIdx, 0, ...missingCols);
+    } else {
+      ordered.push(...missingCols);
+    }
+  }
+
+  return ordered;
+}
+
 export function getAgentGridColsClass(density, colSpan = 12) {
   const span = Number(colSpan) || 12;
   if (density === "detailed") {
@@ -290,6 +376,7 @@ export function normalizeWallboardLayout(saved) {
   let agentSortBy = "status";
   let agentStatusFilter = "ALL";
   let agentCardFields = { ...DEFAULT_AGENT_CARD_FIELDS };
+  let agentListColumns = null;
   let thresholds = DEFAULT_THRESHOLDS;
   let statusColors = { ...DEFAULT_STATUS_COLORS, breakColors: {} };
   let activePresetKey = "standard";
@@ -340,6 +427,11 @@ export function normalizeWallboardLayout(saved) {
         }
       });
     }
+    if (Array.isArray(saved.agentListColumns) && saved.agentListColumns.length > 0) {
+      agentListColumns = saved.agentListColumns
+        .filter((c) => c && typeof c === "object" && c.id)
+        .map((c) => ({ id: String(c.id), enabled: c.enabled !== false }));
+    }
     if (saved.thresholds && typeof saved.thresholds === "object") {
       thresholds = { ...DEFAULT_THRESHOLDS, ...saved.thresholds };
     }
@@ -365,6 +457,7 @@ export function normalizeWallboardLayout(saved) {
     agentSortBy,
     agentStatusFilter,
     agentCardFields,
+    agentListColumns,
     thresholds,
     statusColors,
     activePresetKey
@@ -413,12 +506,14 @@ export function WallboardStudioSettings({
   const [agentSortBy, setAgentSortBy] = useState(() => initialStudioNorm?.agentSortBy || "status");
   const [agentStatusFilter, setAgentStatusFilter] = useState(() => initialStudioNorm?.agentStatusFilter || "ALL");
   const [agentCardFields, setAgentCardFields] = useState(() => initialStudioNorm?.agentCardFields || { ...DEFAULT_AGENT_CARD_FIELDS });
+  const [agentListColumns, setAgentListColumns] = useState(() => initialStudioNorm?.agentListColumns || null);
   const [thresholds, setThresholds] = useState(() => initialStudioNorm?.thresholds || DEFAULT_THRESHOLDS);
   const [statusColors, setStatusColors] = useState(() => initialStudioNorm?.statusColors || { ...DEFAULT_STATUS_COLORS, breakColors: {} });
   const [systemBreaks, setSystemBreaks] = useState([]);
   const [activePresetKey, setActivePresetKey] = useState(() => initialStudioNorm?.activePresetKey || "standard");
   const [draggedKpiIndex, setDraggedKpiIndex] = useState(null);
   const [draggedWidgetIndex, setDraggedWidgetIndex] = useState(null);
+  const [draggedListColIndex, setDraggedListColIndex] = useState(null);
 
   const API_BASE = typeof window !== "undefined" ? `${window.location.protocol}//${backendHost}` : "";
 
@@ -432,6 +527,7 @@ export function WallboardStudioSettings({
         setAgentSortBy(norm.agentSortBy);
         setAgentStatusFilter(norm.agentStatusFilter);
         setAgentCardFields(norm.agentCardFields);
+        setAgentListColumns(norm.agentListColumns);
         setThresholds(norm.thresholds);
         setStatusColors(norm.statusColors);
         setActivePresetKey(norm.activePresetKey);
@@ -445,6 +541,7 @@ export function WallboardStudioSettings({
           setAgentSortBy(norm.agentSortBy);
           setAgentStatusFilter(norm.agentStatusFilter);
           setAgentCardFields(norm.agentCardFields);
+          setAgentListColumns(norm.agentListColumns);
           setThresholds(norm.thresholds);
           setStatusColors(norm.statusColors);
           setActivePresetKey(norm.activePresetKey);
@@ -456,6 +553,7 @@ export function WallboardStudioSettings({
           setAgentSortBy(norm.agentSortBy);
           setAgentStatusFilter(norm.agentStatusFilter);
           setAgentCardFields(norm.agentCardFields);
+          setAgentListColumns(norm.agentListColumns);
           setThresholds(norm.thresholds);
           setStatusColors(norm.statusColors);
           setActivePresetKey(norm.activePresetKey);
@@ -485,6 +583,7 @@ export function WallboardStudioSettings({
             setAgentSortBy(norm.agentSortBy);
             setAgentStatusFilter(norm.agentStatusFilter);
             setAgentCardFields(norm.agentCardFields);
+            setAgentListColumns(norm.agentListColumns);
             setThresholds(norm.thresholds);
             setStatusColors(norm.statusColors);
             setActivePresetKey(norm.activePresetKey);
@@ -505,6 +604,7 @@ export function WallboardStudioSettings({
       agentSortBy: nextPatch.agentSortBy ?? agentSortBy,
       agentStatusFilter: nextPatch.agentStatusFilter ?? agentStatusFilter,
       agentCardFields: nextPatch.agentCardFields ?? agentCardFields,
+      agentListColumns: "agentListColumns" in nextPatch ? nextPatch.agentListColumns : agentListColumns,
       thresholds: nextPatch.thresholds ?? thresholds,
       statusColors: nextPatch.statusColors ?? statusColors,
       activePresetKey: nextPatch.activePresetKey ?? activePresetKey
@@ -533,6 +633,39 @@ export function WallboardStudioSettings({
     }).catch(() => {});
   };
 
+  const effectiveStudioListColumns = resolveEffectiveListColumns(agentListColumns, systemBreaks);
+
+  const persistStudioListColumns = (nextCols) => {
+    const compactCols = nextCols.map((c) => ({ id: c.id, enabled: c.enabled !== false }));
+    setAgentListColumns(compactCols);
+    syncLayout({ agentListColumns: compactCols });
+  };
+
+  const toggleStudioListColumn = (colId) => {
+    const next = effectiveStudioListColumns.map((c) =>
+      c.id === colId ? { ...c, enabled: !c.enabled } : c
+    );
+    persistStudioListColumns(next);
+  };
+
+  const moveStudioListColumn = (index, direction) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= effectiveStudioListColumns.length) return;
+    const updated = [...effectiveStudioListColumns];
+    const [moved] = updated.splice(index, 1);
+    updated.splice(targetIdx, 0, moved);
+    persistStudioListColumns(updated);
+  };
+
+  const handleStudioListColumnDrop = (targetIdx) => {
+    if (draggedListColIndex === null || draggedListColIndex === targetIdx) return;
+    const updated = [...effectiveStudioListColumns];
+    const [moved] = updated.splice(draggedListColIndex, 1);
+    updated.splice(targetIdx, 0, moved);
+    setDraggedListColIndex(null);
+    persistStudioListColumns(updated);
+  };
+
   const applyPreset = (presetKey) => {
     const preset = PRESET_TEMPLATES[presetKey];
     if (!preset) return;
@@ -556,6 +689,7 @@ export function WallboardStudioSettings({
     setThresholds(DEFAULT_THRESHOLDS);
     setStatusColors(defaultColors);
     setAgentCardFields(defaultFields);
+    setAgentListColumns(null);
     const preset = PRESET_TEMPLATES.standard;
     setKpiCards(preset.kpiCards);
     setMainWidgets(preset.mainWidgets);
@@ -570,6 +704,7 @@ export function WallboardStudioSettings({
       agentSortBy: preset.agentSortBy,
       agentStatusFilter: "ALL",
       agentCardFields: defaultFields,
+      agentListColumns: null,
       thresholds: DEFAULT_THRESHOLDS,
       statusColors: defaultColors,
       activePresetKey: "standard"
@@ -1403,6 +1538,121 @@ export function WallboardStudioSettings({
               })}
             </div>
           </div>
+
+          {/* List View Columns: Ordering (Drag & Drop + Arrows) & Show/Hide per Column & per Break */}
+          <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                  Satır (Liste) Görünümü Sütunları & Sıralama
+                </h5>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Liste görünümündeki sütunların (her mola türü ayrı sütun dahil) sırasını sürükleyip bırakarak veya oklarla değiştirin, görünürlüğünü açıp kapatın.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allEnabled = effectiveStudioListColumns.map((c) => ({ ...c, enabled: true }));
+                    persistStudioListColumns(allEnabled);
+                  }}
+                  className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Tümünü Göster
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentListColumns(null);
+                    syncLayout({ agentListColumns: null });
+                  }}
+                  className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw size={10} />
+                  <span>Varsayılan Sıra</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {effectiveStudioListColumns.map((col, idx) => {
+                const bcMap = statusColors?.breakColors || {};
+                const breakHex = col.isBreak
+                  ? ((col.breakId && bcMap[col.breakId]) || (col.breakName && bcMap[col.breakName]) || col.breakColor || statusColors?.break || DEFAULT_STATUS_COLORS.break)
+                  : "";
+
+                return (
+                  <div
+                    key={col.id}
+                    draggable
+                    onDragStart={() => setDraggedListColIndex(idx)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => handleStudioListColumnDrop(idx)}
+                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing transition-all ${
+                      col.enabled
+                        ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xs"
+                        : "bg-slate-100/50 dark:bg-slate-950/30 border-slate-200/50 dark:border-slate-800/50 opacity-60"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <GripVertical size={13} className="text-slate-400 shrink-0" />
+                      <span className="text-[9px] font-mono font-extrabold text-slate-400 w-4 shrink-0">
+                        {idx + 1}.
+                      </span>
+                      {col.isBreak && (
+                        <span
+                          style={{ backgroundColor: breakHex }}
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-extrabold text-slate-800 dark:text-white truncate">
+                          {col.label}
+                        </p>
+                        <p className="text-[9px] font-bold text-slate-400 truncate">
+                          {col.isBreak ? "Mola Sütunu" : col.desc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveStudioListColumn(idx, -1)}
+                        className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        title="Öne / Sola Taşı"
+                      >
+                        <ArrowLeft size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === effectiveStudioListColumns.length - 1}
+                        onClick={() => moveStudioListColumn(idx, 1)}
+                        className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        title="Arkaya / Sağa Taşı"
+                      >
+                        <ArrowRight size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleStudioListColumn(col.id)}
+                        className={`px-2 py-1 rounded-lg text-[9px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                          col.enabled
+                            ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                            : "bg-slate-200 dark:bg-slate-800 text-slate-500"
+                        }`}
+                      >
+                        {col.enabled ? <Eye size={10} /> : <EyeOff size={10} />}
+                        <span>{col.enabled ? "Açık" : "Gizli"}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -1485,6 +1735,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [agentSortBy, setAgentSortBy] = useState(() => initialPanelNorm?.agentSortBy || "status");
   const [agentStatusFilter, setAgentStatusFilter] = useState(() => initialPanelNorm?.agentStatusFilter || "ALL");
   const [agentCardFields, setAgentCardFields] = useState(() => initialPanelNorm?.agentCardFields || { ...DEFAULT_AGENT_CARD_FIELDS });
+  const [agentListColumns, setAgentListColumns] = useState(() => initialPanelNorm?.agentListColumns || null);
   const [agentSearchQuery, setAgentSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [thresholds, setThresholds] = useState(() => initialPanelNorm?.thresholds || DEFAULT_THRESHOLDS);
@@ -1511,6 +1762,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     setAgentSortBy(norm.agentSortBy);
     setAgentStatusFilter(norm.agentStatusFilter);
     setAgentCardFields(norm.agentCardFields);
+    setAgentListColumns(norm.agentListColumns);
     setThresholds(norm.thresholds);
     setStatusColors(norm.statusColors);
   };
@@ -2874,233 +3126,429 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         : "Seçilen filtreye uygun aktif temsilci bulunamadı."}
                     </div>
                   ) : isListMode ? (
-                    /* SATIR (LİSTE) GÖRÜNÜMÜ */
-                    <div className="space-y-2">
-                      <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800/70 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                        <div className="col-span-3">Temsilci</div>
-                        <div className="col-span-2">Durum & Aktivite</div>
-                        <div className="col-span-3">Çağrılar (Gelen/Giden/Yanıtsız)</div>
-                        <div className="col-span-3">Mola Kullanımları</div>
-                        <div className="col-span-1 text-right">İşlem</div>
-                      </div>
+                    /* SATIR (LİSTE) GÖRÜNÜMÜ — Özelleştirilebilir & Sıralanabilir Sütunlar (Her Mola Ayrı Sütun) */
+                    (() => {
+                      const effectiveListCols = resolveEffectiveListColumns(agentListColumns, breaks);
+                      const visibleColsRaw = effectiveListCols.filter((c) => c.enabled);
+                      const visibleCols = visibleColsRaw.length > 0 ? visibleColsRaw : effectiveListCols.slice(0, 1);
+                      const listGridTemplate = visibleCols.map((c) => c.track || "minmax(110px, 1fr)").join(" ");
+                      const listMinWidthPx = Math.max(680, visibleCols.length * 125);
+                      const bcMap = statusColors?.breakColors || {};
 
-                      {showAiCalls &&
-                        activeCallsList.map((ac) => {
-                          const cardId = `ai-call-${ac.id}`;
-                          const isMenuOpen = openMenuCardId === cardId;
-                          const callerDisplay = ac.caller_name
-                            ? `${ac.caller_name} (${ac.caller_number})`
-                            : ac.caller_number || "Bilinmeyen Numara";
-
-                          return (
-                            <div
-                              key={cardId}
-                              className="grid grid-cols-1 lg:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 border-l-4 border-l-purple-500 relative transition-all"
-                            >
-                              <div className="lg:col-span-3 flex items-center gap-3 min-w-0">
-                                <div className="relative shrink-0">
-                                  <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300">
-                                    <Bot size={20} />
-                                  </div>
-                                  <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
-                                    <span className="relative flex h-2.5 w-2.5">
-                                      <span className="absolute inline-flex h-full w-full rounded-full opacity-75 bg-purple-500 animate-ping" />
-                                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-purple-600" />
-                                    </span>
-                                  </span>
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
-                                    AI Asistan
-                                  </p>
-                                  {showField("extension") && (
-                                    <p className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
-                                      Dahili: {ac.callee_number || "200"}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="lg:col-span-2 space-y-1 min-w-0">
-                                {showField("status_badge") && (
-                                  <span className="inline-flex px-2.5 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
-                                    AI Görüşmede
-                                  </span>
-                                )}
-                                {showField("activity_detail") && (
-                                  <p className="text-[11px] font-bold text-purple-700 dark:text-purple-300 truncate">
-                                    {callerDisplay}
-                                  </p>
-                                )}
-                              </div>
-
-                              <div className="lg:col-span-3">
-                                <span className="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-purple-200/70 dark:border-purple-800 text-[10px] font-extrabold text-purple-700 dark:text-purple-300">
-                                  Yapay Zeka Sesli Kanalı
-                                </span>
-                              </div>
-
-                              <div className="lg:col-span-3">
-                                <span className="text-[10px] font-bold text-slate-400">—</span>
-                              </div>
-
-                              <div className="lg:col-span-1 flex items-center lg:justify-end gap-1.5">
-                                {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-8 w-8", 14)}
-                              </div>
-                            </div>
-                          );
-                        })}
-
-                      {filteredUsers.map((u) => {
-                        const state = agentsState[u.id] ||
-                          agentsState[String(u.id)] ||
-                          agentsState[String(u.extension)] || { status: "Müsait", duration: 0, callsToday: 0 };
-                        const cardId = `user-${u.id}`;
-                        const isMenuOpen = openMenuCardId === cardId;
-                        const liveDuration = getLiveDuration(state);
-                        const deptName = resolveAgentDepartment(u, state);
-                        const subGroupsList = resolveAgentSubscriberGroups(u, state);
-
-                        const isLongCallAlarm =
-                          state.status === "Görüşmede" &&
-                          liveDuration >= (Number(thresholds.maxCallDurationSec) || 300);
-                        const isBreakLimitExceeded =
-                          state.status === "Molada" &&
-                          Number(state.breakMaxMinutes) > 0 &&
-                          liveDuration > Number(state.breakMaxMinutes) * 60;
-                        const isLongBreakAlarm =
-                          state.status === "Molada" &&
-                          (isBreakLimitExceeded || liveDuration >= (Number(thresholds.maxBreakDurationSec) || 900));
-
-                        const activeHex = resolveAgentStatusHex(state, statusColors);
-                        const isAlarm = isLongCallAlarm || isLongBreakAlarm;
-
-                        let activityLabel = "Çağrı bekliyor";
-                        if (state.status === "Görüşmede") {
-                          activityLabel = state.caller || "Aktif Görüşme";
-                        } else if (state.status === "ACW / İşlemde") {
-                          activityLabel = "Çağrı Sonrası İşlem (ACW)";
-                        } else if (state.status === "Molada") {
-                          activityLabel = `${state.breakType || "Mola"}${isBreakLimitExceeded ? " • SÜRE AŞIMI!" : ""}`;
-                        }
-
+                      const resolveBreakColHex = (col) => {
+                        const isAuto = isAutoBreakState({ status: "Molada", breakType: col.breakName || col.label });
+                        if (isAuto) return statusColors?.autoBreak || DEFAULT_STATUS_COLORS.autoBreak;
                         return (
-                          <div
-                            key={u.id}
-                            style={{
-                              backgroundColor: hexToRgba(activeHex, 0.08),
-                              borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.45),
-                              borderLeftColor: isAlarm ? "#ef4444" : activeHex
-                            }}
-                            className={`grid grid-cols-1 lg:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl border border-l-4 relative transition-all ${
-                              isAlarm ? "ring-2 ring-rose-500/30" : ""
-                            }`}
-                          >
-                            {/* Col 1: Temsilci + Dahili + Departman + Abone Grubu */}
-                            <div className="lg:col-span-3 flex items-center gap-3 min-w-0">
-                              <div className="relative shrink-0">
-                                <img
-                                  src={u.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
-                                  alt={u.full_name}
-                                  className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/50 object-cover"
-                                />
-                                <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center border border-slate-100/50">
-                                  <span className="relative flex h-2.5 w-2.5">
-                                    <span
-                                      style={{ backgroundColor: activeHex }}
-                                      className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping"
-                                    />
-                                    <span
-                                      style={{ backgroundColor: activeHex }}
-                                      className="relative inline-flex rounded-full h-2.5 w-2.5"
-                                    />
-                                  </span>
-                                </span>
-                              </div>
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
-                                    {u.full_name}
-                                  </p>
-                                  {showField("extension") && (
-                                    <span className="px-1.5 py-0.5 rounded bg-white/85 dark:bg-slate-900/85 border border-slate-200/70 dark:border-slate-800 text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
-                                      {u.extension}
-                                    </span>
-                                  )}
-                                </div>
-                                {renderOrgBadges(deptName, subGroupsList, true)}
-                              </div>
+                          (col.breakId && bcMap[col.breakId]) ||
+                          (col.breakName && bcMap[col.breakName]) ||
+                          col.breakColor ||
+                          statusColors?.break ||
+                          DEFAULT_STATUS_COLORS.break
+                        );
+                      };
+
+                      return (
+                        <div className={`overflow-x-auto ${openMenuCardId || openSupMenuCardId ? "pb-48 -mb-44" : "pb-2"}`}>
+                          <div className="space-y-2" style={{ minWidth: `${listMinWidthPx}px` }}>
+                            {/* Dynamic Column Headers */}
+                            <div
+                              style={{ gridTemplateColumns: listGridTemplate }}
+                              className="grid items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800/70 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider"
+                            >
+                              {visibleCols.map((col) => {
+                                const isRight = col.id === "actions";
+                                const isCenter = col.id === "total_calls" || col.isBreak;
+                                const bHex = col.isBreak ? resolveBreakColHex(col) : "";
+                                return (
+                                  <div
+                                    key={col.id}
+                                    className={`flex items-center gap-1.5 min-w-0 ${
+                                      isRight ? "justify-end text-right" : isCenter ? "justify-center text-center" : ""
+                                    }`}
+                                    title={col.desc || col.label}
+                                  >
+                                    {col.isBreak && (
+                                      <span
+                                        style={{ backgroundColor: bHex }}
+                                        className="w-2 h-2 rounded-full shrink-0"
+                                      />
+                                    )}
+                                    <span className="truncate">{col.label}</span>
+                                  </div>
+                                );
+                              })}
                             </div>
 
-                            {/* Col 2: Durum Rozeti + Canlı Süre + Aktivite */}
-                            <div className="lg:col-span-2 min-w-0 space-y-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {showField("status_badge") && (
-                                  <span
-                                    style={{
-                                      backgroundColor: hexToRgba(activeHex, 0.18),
-                                      borderColor: hexToRgba(activeHex, 0.5),
-                                      color: activeHex
-                                    }}
-                                    className="inline-flex px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase shrink-0"
+                            {/* Active AI Calls Rows */}
+                            {showAiCalls &&
+                              activeCallsList.map((ac) => {
+                                const cardId = `ai-call-${ac.id}`;
+                                const isMenuOpen = openMenuCardId === cardId;
+                                const callerDisplay = ac.caller_name
+                                  ? `${ac.caller_name} (${ac.caller_number})`
+                                  : ac.caller_number || "Bilinmeyen Numara";
+
+                                return (
+                                  <div
+                                    key={cardId}
+                                    style={{ gridTemplateColumns: listGridTemplate }}
+                                    className="grid items-center gap-3 px-4 py-3 rounded-2xl bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 border-l-4 border-l-purple-500 relative transition-all"
                                   >
-                                    {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
-                                  </span>
-                                )}
-                                {showField("live_duration") && (
-                                  <span
-                                    className={`font-mono text-xs font-black ${
-                                      isAlarm
-                                        ? "text-rose-600 dark:text-rose-400 animate-pulse"
-                                        : "text-slate-800 dark:text-white"
-                                    }`}
-                                  >
-                                    {formatSeconds(liveDuration)}
-                                  </span>
-                                )}
-                              </div>
-                              {showField("activity_detail") && (
-                                <p
-                                  className={`text-[10px] font-bold truncate flex items-center gap-1 ${
-                                    isAlarm
-                                      ? "text-rose-600 dark:text-rose-400"
-                                      : "text-slate-600 dark:text-slate-300"
+                                    {visibleCols.map((col) => {
+                                      if (col.id === "agent") {
+                                        return (
+                                          <div key={col.id} className="flex items-center gap-3 min-w-0">
+                                            <div className="relative shrink-0">
+                                              <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300">
+                                                <Bot size={20} />
+                                              </div>
+                                              <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
+                                                <span className="relative flex h-2.5 w-2.5">
+                                                  <span className="absolute inline-flex h-full w-full rounded-full opacity-75 bg-purple-500 animate-ping" />
+                                                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-purple-600" />
+                                                </span>
+                                              </span>
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                              <div className="flex items-center gap-1.5 min-w-0">
+                                                <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                                  AI Asistan
+                                                </p>
+                                                <span className="px-1.5 py-0.5 rounded bg-white/85 dark:bg-slate-900/85 border border-purple-200/70 dark:border-purple-800 text-[9px] font-mono font-bold text-purple-600 dark:text-purple-400 shrink-0">
+                                                  {ac.callee_number || "200"}
+                                                </span>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "status") {
+                                        return (
+                                          <div key={col.id} className="min-w-0">
+                                            <span className="inline-flex px-2.5 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                                              AI Görüşmede
+                                            </span>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "activity") {
+                                        return (
+                                          <div key={col.id} className="min-w-0">
+                                            <p className="font-mono text-xs font-black text-purple-700 dark:text-purple-300">
+                                              CANLI
+                                            </p>
+                                            <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 truncate">
+                                              {callerDisplay}
+                                            </p>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "calls") {
+                                        return (
+                                          <div key={col.id}>
+                                            <span className="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-purple-200/70 dark:border-purple-800 text-[9px] font-extrabold text-purple-700 dark:text-purple-300">
+                                              AI Sesli Kanal
+                                            </span>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "actions") {
+                                        return (
+                                          <div key={col.id} className="flex items-center justify-end gap-1.5">
+                                            {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-8 w-8", 14)}
+                                          </div>
+                                        );
+                                      }
+                                      return (
+                                        <div
+                                          key={col.id}
+                                          className={`text-[10px] font-bold text-slate-400 ${
+                                            col.id === "total_calls" || col.isBreak ? "text-center" : ""
+                                          }`}
+                                        >
+                                          —
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              })}
+
+                            {/* Human Agent Rows */}
+                            {filteredUsers.map((u) => {
+                              const state = agentsState[u.id] ||
+                                agentsState[String(u.id)] ||
+                                agentsState[String(u.extension)] || { status: "Müsait", duration: 0, callsToday: 0 };
+                              const cardId = `user-${u.id}`;
+                              const isMenuOpen = openMenuCardId === cardId;
+                              const liveDuration = getLiveDuration(state);
+                              const deptName = resolveAgentDepartment(u, state);
+                              const subGroupsList = resolveAgentSubscriberGroups(u, state);
+                              const breakBreakdownList = Array.isArray(state.breakBreakdown) ? state.breakBreakdown : [];
+
+                              const isLongCallAlarm =
+                                state.status === "Görüşmede" &&
+                                liveDuration >= (Number(thresholds.maxCallDurationSec) || 300);
+                              const isBreakLimitExceeded =
+                                state.status === "Molada" &&
+                                Number(state.breakMaxMinutes) > 0 &&
+                                liveDuration > Number(state.breakMaxMinutes) * 60;
+                              const isLongBreakAlarm =
+                                state.status === "Molada" &&
+                                (isBreakLimitExceeded || liveDuration >= (Number(thresholds.maxBreakDurationSec) || 900));
+
+                              const activeHex = resolveAgentStatusHex(state, statusColors);
+                              const isAlarm = isLongCallAlarm || isLongBreakAlarm;
+
+                              let activityLabel = "Çağrı bekliyor";
+                              if (state.status === "Görüşmede") {
+                                activityLabel = state.caller || "Aktif Görüşme";
+                              } else if (state.status === "ACW / İşlemde") {
+                                activityLabel = "Çağrı Sonrası İşlem (ACW)";
+                              } else if (state.status === "Molada") {
+                                activityLabel = `${state.breakType || "Mola"}${isBreakLimitExceeded ? " • SÜRE AŞIMI!" : ""}`;
+                              }
+
+                              const inCnt = Number(state.inboundCalls) || 0;
+                              const outCnt = Number(state.outboundCalls) || 0;
+                              const missCnt = Number(state.missedCalls) || 0;
+
+                              return (
+                                <div
+                                  key={u.id}
+                                  style={{
+                                    gridTemplateColumns: listGridTemplate,
+                                    backgroundColor: hexToRgba(activeHex, 0.08),
+                                    borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.45),
+                                    borderLeftColor: isAlarm ? "#ef4444" : activeHex
+                                  }}
+                                  className={`grid items-center gap-3 px-4 py-3 rounded-2xl border border-l-4 relative transition-all ${
+                                    isAlarm ? "ring-2 ring-rose-500/30" : ""
                                   }`}
                                 >
-                                  {state.status === "Molada" && (
-                                    <span
-                                      style={{ backgroundColor: activeHex }}
-                                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                                    />
-                                  )}
-                                  <span className="truncate">{activityLabel}</span>
-                                </p>
-                              )}
-                            </div>
+                                  {visibleCols.map((col) => {
+                                    /* 1. TEMSİLCİ: Avatar + İsim + Dahili No */
+                                    if (col.id === "agent") {
+                                      return (
+                                        <div key={col.id} className="flex items-center gap-3 min-w-0">
+                                          <div className="relative shrink-0">
+                                            <img
+                                              src={u.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
+                                              alt={u.full_name}
+                                              className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/50 object-cover"
+                                            />
+                                            <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center border border-slate-100/50">
+                                              <span className="relative flex h-2.5 w-2.5">
+                                                <span
+                                                  style={{ backgroundColor: activeHex }}
+                                                  className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping"
+                                                />
+                                                <span
+                                                  style={{ backgroundColor: activeHex }}
+                                                  className="relative inline-flex rounded-full h-2.5 w-2.5"
+                                                />
+                                              </span>
+                                            </span>
+                                          </div>
+                                          <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                              {u.full_name}
+                                            </p>
+                                            <p className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                                              Dahili: {u.extension}
+                                            </p>
+                                          </div>
+                                        </div>
+                                      );
+                                    }
 
-                            {/* Col 3: Gelen / Giden / Yanıtsız + Toplam Çağrı */}
-                            <div className="lg:col-span-3 flex flex-wrap items-center gap-1.5">
-                              {renderCallStatsBadges(state, "list")}
-                              {showField("total_calls") && (
-                                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[9px] font-extrabold font-mono text-slate-700 dark:text-slate-200">
-                                  Top: {state.callsToday || 0}
-                                </span>
-                              )}
-                            </div>
+                                    /* 2. DEPARTMAN */
+                                    if (col.id === "department") {
+                                      return (
+                                        <div key={col.id} className="min-w-0">
+                                          {deptName ? (
+                                            <span
+                                              title={`Departman: ${deptName}`}
+                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/85 dark:bg-slate-900/85 border border-slate-200/70 dark:border-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 max-w-full"
+                                            >
+                                              <Building2 size={11} className="text-indigo-500 shrink-0" />
+                                              <span className="truncate">{deptName}</span>
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] font-bold text-slate-400">—</span>
+                                          )}
+                                        </div>
+                                      );
+                                    }
 
-                            {/* Col 4: Mola Bazlı Kullanım Süreleri */}
-                            <div className="lg:col-span-3 min-w-0">
-                              {renderBreakUsageBadges(state, "list")}
-                            </div>
+                                    /* 3. ABONE GRUBU */
+                                    if (col.id === "subscriber_group") {
+                                      return (
+                                        <div key={col.id} className="min-w-0">
+                                          {subGroupsList.length > 0 ? (
+                                            <span
+                                              title={`Abone Grubu: ${subGroupsList.join(", ")}`}
+                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/85 dark:bg-slate-900/85 border border-slate-200/70 dark:border-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 max-w-full"
+                                            >
+                                              <Users size={11} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
+                                              <span className="truncate">{subGroupsList.join(", ")}</span>
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] font-bold text-slate-400">—</span>
+                                          )}
+                                        </div>
+                                      );
+                                    }
 
-                            {/* Col 5: Aksiyonlar */}
-                            <div className="lg:col-span-1 flex items-center lg:justify-end gap-1.5 shrink-0">
-                              {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-8 w-8", 14)}
-                            </div>
+                                    /* 4. DURUM */
+                                    if (col.id === "status") {
+                                      return (
+                                        <div key={col.id} className="min-w-0">
+                                          <span
+                                            style={{
+                                              backgroundColor: hexToRgba(activeHex, 0.18),
+                                              borderColor: hexToRgba(activeHex, 0.5),
+                                              color: activeHex
+                                            }}
+                                            className="inline-flex px-2.5 py-1 rounded-xl border text-[9px] font-extrabold uppercase shrink-0"
+                                          >
+                                            {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
+                                          </span>
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 5. AKTİVİTE (Canlı Süre + Çağrı bekliyor / Arayan / Mola) */
+                                    if (col.id === "activity") {
+                                      return (
+                                        <div key={col.id} className="min-w-0 space-y-0.5">
+                                          <p
+                                            className={`font-mono text-xs font-black leading-tight ${
+                                              isAlarm
+                                                ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                                : "text-slate-800 dark:text-white"
+                                            }`}
+                                          >
+                                            {formatSeconds(liveDuration)}
+                                          </p>
+                                          <p
+                                            className={`text-[10px] font-bold truncate flex items-center gap-1 ${
+                                              isAlarm
+                                                ? "text-rose-600 dark:text-rose-400"
+                                                : "text-slate-600 dark:text-slate-300"
+                                            }`}
+                                          >
+                                            {state.status === "Molada" && (
+                                              <span
+                                                style={{ backgroundColor: activeHex }}
+                                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                              />
+                                            )}
+                                            <span className="truncate">{activityLabel}</span>
+                                          </p>
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 6. ÇAĞRILAR (Gelen / Giden / Yanıtsız) */
+                                    if (col.id === "calls") {
+                                      return (
+                                        <div key={col.id} className="flex flex-wrap items-center gap-1">
+                                          <span
+                                            title={`Gelen Çağrı: ${inCnt}`}
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold font-mono"
+                                          >
+                                            <PhoneIncoming size={10} className="shrink-0" />
+                                            <span>G:{inCnt}</span>
+                                          </span>
+                                          <span
+                                            title={`Giden Çağrı: ${outCnt}`}
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/10 dark:bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-[9px] font-extrabold font-mono"
+                                          >
+                                            <PhoneOutgoing size={10} className="shrink-0" />
+                                            <span>Ç:{outCnt}</span>
+                                          </span>
+                                          <span
+                                            title={`Yanıtsız Çağrı: ${missCnt}`}
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[9px] font-extrabold font-mono"
+                                          >
+                                            <PhoneMissed size={10} className="shrink-0" />
+                                            <span>Y:{missCnt}</span>
+                                          </span>
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 7. TOPLAM ÇAĞRI */
+                                    if (col.id === "total_calls") {
+                                      return (
+                                        <div key={col.id} className="text-center">
+                                          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200">
+                                            {state.callsToday || 0} Çağrı
+                                          </span>
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 8. HER MOLA TÜRÜ İÇİN AYRI SÜTUN */
+                                    if (col.isBreak) {
+                                      const targetLower = String(col.breakName || col.label || "").trim().toLowerCase();
+                                      const matchedBrk = breakBreakdownList.find(
+                                        (bItem) => String(bItem?.name || "").trim().toLowerCase() === targetLower
+                                      );
+                                      const sec = matchedBrk ? getLiveBreakItemSeconds(matchedBrk) : 0;
+                                      const isCurrentlyOnThisBreak = Boolean(
+                                        matchedBrk?.active ||
+                                        (state.status === "Molada" &&
+                                          String(state.breakType || "").trim().toLowerCase() === targetLower)
+                                      );
+                                      const effectiveSec = sec > 0 ? sec : (isCurrentlyOnThisBreak ? liveDuration : 0);
+                                      const bHex = resolveBreakColHex(col);
+
+                                      return (
+                                        <div key={col.id} className="flex items-center justify-center">
+                                          {effectiveSec > 0 || isCurrentlyOnThisBreak ? (
+                                            <span
+                                              title={`${col.label}: ${formatSeconds(effectiveSec)}${matchedBrk?.count ? ` (${matchedBrk.count} kez)` : ""}${isCurrentlyOnThisBreak ? " • Aktif mola" : ""}`}
+                                              style={{
+                                                backgroundColor: hexToRgba(bHex, isCurrentlyOnThisBreak ? 0.22 : 0.13),
+                                                borderColor: hexToRgba(bHex, isCurrentlyOnThisBreak ? 0.65 : 0.38)
+                                              }}
+                                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border text-[10px] font-mono font-extrabold text-slate-800 dark:text-white"
+                                            >
+                                              <span
+                                                style={{ backgroundColor: bHex }}
+                                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${isCurrentlyOnThisBreak ? "animate-pulse" : ""}`}
+                                              />
+                                              <span>{formatSeconds(effectiveSec)}</span>
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] font-mono font-bold text-slate-400/70 dark:text-slate-600">
+                                              00:00
+                                            </span>
+                                          )}
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 9. İŞLEM */
+                                    if (col.id === "actions") {
+                                      return (
+                                        <div key={col.id} className="flex items-center justify-end gap-1.5 shrink-0">
+                                          {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-8 w-8", 14)}
+                                        </div>
+                                      );
+                                    }
+
+                                    return <div key={col.id} />;
+                                  })}
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
-                    </div>
+                        </div>
+                      );
+                    })()
                   ) : (
                     /* KART GÖRÜNÜMLERİ: BÜYÜK (detailed) / STANDART (standard) / KOMPAKT (compact) */
                     <div className={`grid ${gridColsClass}`}>
