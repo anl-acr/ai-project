@@ -35474,6 +35474,19 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
         b for b in (settings.get("breaks") or [])
         if isinstance(b, dict) and (target_tenant in ("all", "global") or _tenant_owns_record(b.get("tenant_id"), target_tenant))
     ]
+    departments_cfg = [
+        d for d in (settings.get("departments") or [])
+        if isinstance(d, dict) and (target_tenant in ("all", "global") or _tenant_owns_record(d.get("tenant_id"), target_tenant))
+    ]
+    dept_name_by_id = {
+        str(d.get("id")): str(d.get("name") or "").strip()
+        for d in departments_cfg
+        if d.get("id") is not None
+    }
+    sub_groups_cfg = [
+        g for g in (settings.get("subscriber_groups") or [])
+        if isinstance(g, dict) and (target_tenant in ("all", "global") or _tenant_owns_record(g.get("tenant_id"), target_tenant))
+    ]
 
     async with AsyncSessionLocal() as session:
         stmt = select(SystemUser)
@@ -35514,25 +35527,48 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
 
         failed_statuses = ("missed", "no_answer", "no answer", "busy", "cancelled", "canceled", "failed", "abandoned", "blocked", "rejected_limit")
         ext_call_counts = {}
+        ext_inbound_counts = {}
+        ext_outbound_counts = {}
+        ext_missed_counts = {}
         for tc in today_calls:
             tc_st = str(tc.status or "").lower().strip()
-            if tc_st in failed_statuses:
-                continue
             tc_hsrc = str(tc.hangup_source or "").strip()
-            if tc_hsrc.startswith("webrtc:unanswered") or tc_hsrc.startswith("call_error:"):
-                continue
-            if tc_st == "in_progress" and tc.answered_at is None and (tc.talk_duration or 0) <= 0 and ":answered:" not in tc_hsrc:
-                continue
             c_from = str(tc.caller_number or "").strip()
             c_to = str(tc.callee_number or "").strip()
             ans_q_ext = ""
             if ":answered:" in tc_hsrc:
                 ans_q_ext = tc_hsrc.split(":answered:", 1)[1].split(":", 1)[0].strip()
-            if c_from:
-                ext_call_counts[c_from] = ext_call_counts.get(c_from, 0) + 1
+            elif tc_hsrc.startswith("pickup:"):
+                ans_q_ext = tc_hsrc.split(":", 1)[1].strip()
+            elif tc_hsrc.startswith("transfer:"):
+                ans_q_ext = tc_hsrc.split(":", 1)[1].strip()
+
+            is_unanswered_src = tc_hsrc.startswith("webrtc:unanswered") or tc_hsrc.startswith("call_error:")
+            is_connected = (
+                tc_st in ("completed", "transferred", "answered")
+                and not is_unanswered_src
+            ) or (
+                tc_st == "in_progress"
+                and (
+                    tc.answered_at is not None
+                    or (tc.talk_duration or 0) > 0
+                    or ":answered:" in tc_hsrc
+                    or tc_hsrc == "webrtc:callee_answered"
+                )
+            )
+
             eff_to = ans_q_ext or c_to
-            if eff_to and eff_to != c_from:
-                ext_call_counts[eff_to] = ext_call_counts.get(eff_to, 0) + 1
+            if is_connected:
+                if c_from:
+                    ext_outbound_counts[c_from] = ext_outbound_counts.get(c_from, 0) + 1
+                    ext_call_counts[c_from] = ext_call_counts.get(c_from, 0) + 1
+                if eff_to and eff_to != c_from:
+                    ext_inbound_counts[eff_to] = ext_inbound_counts.get(eff_to, 0) + 1
+                    ext_call_counts[eff_to] = ext_call_counts.get(eff_to, 0) + 1
+            elif (tc_st in failed_statuses or is_unanswered_src):
+                # Never count an unanswered queue-wide call as a single agent's personal missed call
+                if not tc_hsrc.startswith("queue:") and eff_to and eff_to != c_from:
+                    ext_missed_counts[eff_to] = ext_missed_counts.get(eff_to, 0) + 1
 
         agents_state = {}
         for u in users:
@@ -35717,11 +35753,86 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
                         status_since_utc = now_utc.isoformat() + "Z"
                         status_duration = 0
 
+            # Compute per-break usage breakdown for today
+            break_usage_map = {}
+            total_break_sec = 0
+            for b_log in user_logs:
+                b_nm = str(b_log.break_name or "").strip()
+                if not b_nm or b_nm.startswith("__"):
+                    continue
+                b_start_dt = b_log.start_time.replace(tzinfo=None) if b_log.start_time else now_utc
+                eff_b_start = max(b_start_dt, today_start_utc)
+                entry = break_usage_map.get(b_nm)
+                if entry is None:
+                    entry = {
+                        "name": b_nm,
+                        "completed_seconds": 0,
+                        "seconds": 0,
+                        "count": 0,
+                        "active": False,
+                        "active_since_utc": None
+                    }
+                    break_usage_map[b_nm] = entry
+                entry["count"] += 1
+                if b_log.end_time is not None:
+                    eff_b_end = b_log.end_time.replace(tzinfo=None)
+                    if eff_b_end >= eff_b_start:
+                        dur_s = int((eff_b_end - eff_b_start).total_seconds())
+                        entry["completed_seconds"] += dur_s
+                        entry["seconds"] += dur_s
+                        total_break_sec += dur_s
+                else:
+                    entry["active"] = True
+                    entry["active_since_utc"] = eff_b_start.isoformat() + "Z"
+                    if now_utc >= eff_b_start:
+                        dur_s = int((now_utc - eff_b_start).total_seconds())
+                        entry["seconds"] += dur_s
+                        total_break_sec += dur_s
+
+            # If in-memory break is active without a matching open DB log row yet, include it
+            if status == "Molada" and break_type and not any(v.get("active") for v in break_usage_map.values()):
+                b_nm = str(break_type).strip()
+                entry = break_usage_map.get(b_nm)
+                if entry is None:
+                    entry = {
+                        "name": b_nm,
+                        "completed_seconds": 0,
+                        "seconds": 0,
+                        "count": 0,
+                        "active": False,
+                        "active_since_utc": None
+                    }
+                    break_usage_map[b_nm] = entry
+                entry["count"] += 1
+                entry["active"] = True
+                entry["active_since_utc"] = status_since_utc
+                entry["seconds"] += int(status_duration or 0)
+                total_break_sec += int(status_duration or 0)
+
+            break_breakdown_list = sorted(
+                break_usage_map.values(),
+                key=lambda x: (0 if x.get("active") else 1, -(x.get("seconds") or 0), str(x.get("name") or ""))
+            )
+
+            u_dept_id = str(getattr(u, "department_id", "") or "").strip()
+            u_dept_name = dept_name_by_id.get(u_dept_id, "")
+            u_sub_groups = []
+            for sg in sub_groups_cfg:
+                sg_members = sg.get("extensions") or sg.get("members") or []
+                if any(str(m).strip() in (u_id_str, u_ext_str) for m in sg_members):
+                    sg_name = str(sg.get("name") or "").strip()
+                    if sg_name and sg_name not in u_sub_groups:
+                        u_sub_groups.append(sg_name)
+
             ag_info = {
                 "id": u_id_str,
                 "name": u.full_name,
                 "role": u.role,
                 "extension": u.extension,
+                "departmentId": u_dept_id,
+                "department": u_dept_name,
+                "subscriberGroups": u_sub_groups,
+                "subscriberGroup": ", ".join(u_sub_groups),
                 "is_logged_in": bool(is_logged_in),
                 "status": status,
                 "breakId": break_id,
@@ -35733,7 +35844,12 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
                 "call_id": matched_call_id,
                 "duration": status_duration,
                 "status_since_utc": status_since_utc,
-                "callsToday": ext_call_counts.get(u_ext_str, 0)
+                "callsToday": ext_call_counts.get(u_ext_str, 0),
+                "inboundCalls": ext_inbound_counts.get(u_ext_str, 0),
+                "outboundCalls": ext_outbound_counts.get(u_ext_str, 0),
+                "missedCalls": ext_missed_counts.get(u_ext_str, 0),
+                "breakBreakdown": break_breakdown_list,
+                "totalBreakSeconds": total_break_sec
             }
             agents_state[u.id] = ag_info
             agents_state[u_id_str] = ag_info

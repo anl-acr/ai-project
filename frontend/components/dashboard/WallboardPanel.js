@@ -27,6 +27,7 @@ import {
   Coffee,
   PhoneMissed,
   PhoneIncoming,
+  PhoneOutgoing,
   Timer,
   Search,
   AlertTriangle,
@@ -35,7 +36,9 @@ import {
   Shield,
   LogOut,
   Play,
-  List
+  List,
+  Building2,
+  Check
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 
@@ -176,7 +179,31 @@ export const AGENT_VIEW_MODES = [
   { id: "list", label: "Satır (Liste)", desc: "Tam genişlikte tablo/satır görünümü" },
   { id: "detailed", label: "Büyük Kart", desc: "Geniş kutucuk, büyük sayaç ve çağrı özeti" },
   { id: "standard", label: "Standart", desc: "Dengeli orta boy temsilci kartları" },
-  { id: "compact", label: "Kompakt (Mini)", desc: "Çoklu temsilci için yoğun mini kartlar" }
+  { id: "compact", label: "Kompakt", desc: "Çoklu temsilci için yoğun mini kartlar" }
+];
+
+export const DEFAULT_AGENT_CARD_FIELDS = {
+  extension: true,
+  status_badge: true,
+  activity_detail: true,
+  live_duration: true,
+  department: true,
+  subscriber_group: true,
+  call_stats: true,
+  total_calls: true,
+  break_usage: true
+};
+
+export const AGENT_CARD_FIELD_OPTIONS = [
+  { id: "extension", label: "Dahili No", desc: "Temsilci dahili numarası" },
+  { id: "status_badge", label: "Durum Rozeti", desc: "Müsait / Görüşmede / Molada etiketi" },
+  { id: "activity_detail", label: "Aktivite / Detay", desc: "Arayan numara veya aktif mola adı" },
+  { id: "live_duration", label: "Canlı Süre", desc: "Mevcut durumun anlık sayacı" },
+  { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman" },
+  { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi" },
+  { id: "call_stats", label: "Gelen / Giden / Yanıtsız", desc: "Günlük çağrı yönü sayaçları" },
+  { id: "total_calls", label: "Toplam Çağrı", desc: "Bugün karşılanan toplam çağrı adedi" },
+  { id: "break_usage", label: "Mola Kullanım Süreleri", desc: "Hangi molayı ne kadar süre kullandığı" }
 ];
 
 export function getAgentGridColsClass(density, colSpan = 12) {
@@ -262,6 +289,7 @@ export function normalizeWallboardLayout(saved) {
   let agentCardDensity = "standard";
   let agentSortBy = "status";
   let agentStatusFilter = "ALL";
+  let agentCardFields = { ...DEFAULT_AGENT_CARD_FIELDS };
   let thresholds = DEFAULT_THRESHOLDS;
   let statusColors = { ...DEFAULT_STATUS_COLORS, breakColors: {} };
   let activePresetKey = "standard";
@@ -304,6 +332,14 @@ export function normalizeWallboardLayout(saved) {
     if (saved.agentStatusFilter && saved.agentStatusFilter !== "Çevrimdışı") {
       agentStatusFilter = saved.agentStatusFilter;
     }
+    if (saved.agentCardFields && typeof saved.agentCardFields === "object") {
+      agentCardFields = { ...DEFAULT_AGENT_CARD_FIELDS };
+      Object.keys(DEFAULT_AGENT_CARD_FIELDS).forEach((k) => {
+        if (typeof saved.agentCardFields[k] === "boolean") {
+          agentCardFields[k] = saved.agentCardFields[k];
+        }
+      });
+    }
     if (saved.thresholds && typeof saved.thresholds === "object") {
       thresholds = { ...DEFAULT_THRESHOLDS, ...saved.thresholds };
     }
@@ -328,6 +364,7 @@ export function normalizeWallboardLayout(saved) {
     agentCardDensity,
     agentSortBy,
     agentStatusFilter,
+    agentCardFields,
     thresholds,
     statusColors,
     activePresetKey
@@ -375,6 +412,7 @@ export function WallboardStudioSettings({
   const [agentCardDensity, setAgentCardDensity] = useState(() => initialStudioNorm?.agentCardDensity || "standard");
   const [agentSortBy, setAgentSortBy] = useState(() => initialStudioNorm?.agentSortBy || "status");
   const [agentStatusFilter, setAgentStatusFilter] = useState(() => initialStudioNorm?.agentStatusFilter || "ALL");
+  const [agentCardFields, setAgentCardFields] = useState(() => initialStudioNorm?.agentCardFields || { ...DEFAULT_AGENT_CARD_FIELDS });
   const [thresholds, setThresholds] = useState(() => initialStudioNorm?.thresholds || DEFAULT_THRESHOLDS);
   const [statusColors, setStatusColors] = useState(() => initialStudioNorm?.statusColors || { ...DEFAULT_STATUS_COLORS, breakColors: {} });
   const [systemBreaks, setSystemBreaks] = useState([]);
@@ -393,6 +431,7 @@ export function WallboardStudioSettings({
         setAgentCardDensity(norm.agentCardDensity);
         setAgentSortBy(norm.agentSortBy);
         setAgentStatusFilter(norm.agentStatusFilter);
+        setAgentCardFields(norm.agentCardFields);
         setThresholds(norm.thresholds);
         setStatusColors(norm.statusColors);
         setActivePresetKey(norm.activePresetKey);
@@ -405,6 +444,7 @@ export function WallboardStudioSettings({
           setAgentCardDensity(norm.agentCardDensity);
           setAgentSortBy(norm.agentSortBy);
           setAgentStatusFilter(norm.agentStatusFilter);
+          setAgentCardFields(norm.agentCardFields);
           setThresholds(norm.thresholds);
           setStatusColors(norm.statusColors);
           setActivePresetKey(norm.activePresetKey);
@@ -415,6 +455,7 @@ export function WallboardStudioSettings({
           setAgentCardDensity(norm.agentCardDensity);
           setAgentSortBy(norm.agentSortBy);
           setAgentStatusFilter(norm.agentStatusFilter);
+          setAgentCardFields(norm.agentCardFields);
           setThresholds(norm.thresholds);
           setStatusColors(norm.statusColors);
           setActivePresetKey(norm.activePresetKey);
@@ -443,6 +484,7 @@ export function WallboardStudioSettings({
             setAgentCardDensity(norm.agentCardDensity);
             setAgentSortBy(norm.agentSortBy);
             setAgentStatusFilter(norm.agentStatusFilter);
+            setAgentCardFields(norm.agentCardFields);
             setThresholds(norm.thresholds);
             setStatusColors(norm.statusColors);
             setActivePresetKey(norm.activePresetKey);
@@ -462,6 +504,7 @@ export function WallboardStudioSettings({
       agentCardDensity: nextPatch.agentCardDensity ?? agentCardDensity,
       agentSortBy: nextPatch.agentSortBy ?? agentSortBy,
       agentStatusFilter: nextPatch.agentStatusFilter ?? agentStatusFilter,
+      agentCardFields: nextPatch.agentCardFields ?? agentCardFields,
       thresholds: nextPatch.thresholds ?? thresholds,
       statusColors: nextPatch.statusColors ?? statusColors,
       activePresetKey: nextPatch.activePresetKey ?? activePresetKey
@@ -509,8 +552,10 @@ export function WallboardStudioSettings({
 
   const handleResetDefault = () => {
     const defaultColors = { ...DEFAULT_STATUS_COLORS, breakColors: {} };
+    const defaultFields = { ...DEFAULT_AGENT_CARD_FIELDS };
     setThresholds(DEFAULT_THRESHOLDS);
     setStatusColors(defaultColors);
+    setAgentCardFields(defaultFields);
     const preset = PRESET_TEMPLATES.standard;
     setKpiCards(preset.kpiCards);
     setMainWidgets(preset.mainWidgets);
@@ -524,6 +569,7 @@ export function WallboardStudioSettings({
       agentCardDensity: preset.agentCardDensity,
       agentSortBy: preset.agentSortBy,
       agentStatusFilter: "ALL",
+      agentCardFields: defaultFields,
       thresholds: DEFAULT_THRESHOLDS,
       statusColors: defaultColors,
       activePresetKey: "standard"
@@ -623,55 +669,26 @@ export function WallboardStudioSettings({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit max-w-full overflow-x-auto">
-            {[
-              { key: "standard", label: "Standart" },
-              { key: "supervisor", label: "Süpervizör" },
-              { key: "queue_focus", label: "Kuyruk & Çağrı" },
-              { key: "compact_dense", label: "Kompakt" }
-            ].map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => applyPreset(p.key)}
-                className={`px-3.5 py-1.5 rounded-xl text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
-                  activePresetKey === p.key
-                    ? `${bg} text-white shadow-sm`
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mr-0.5">
-              Temsilci Görünümü:
-            </span>
-            <div className="flex items-center bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto">
-              {AGENT_VIEW_MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  title={m.desc}
-                  onClick={() => {
-                    setAgentCardDensity(m.id);
-                    syncLayout({ agentCardDensity: m.id });
-                  }}
-                  className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 ${
-                    agentCardDensity === m.id
-                      ? `${bg} text-white shadow-sm`
-                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {m.id === "list" ? <List size={11} /> : <LayoutGrid size={11} />}
-                  <span>{m.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="flex items-center bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit max-w-full overflow-x-auto">
+          {[
+            { key: "standard", label: "Standart" },
+            { key: "supervisor", label: "Süpervizör" },
+            { key: "queue_focus", label: "Kuyruk & Çağrı" },
+            { key: "compact_dense", label: "Kompakt" }
+          ].map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => applyPreset(p.key)}
+              className={`px-3.5 py-1.5 rounded-xl text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                activePresetKey === p.key
+                  ? `${bg} text-white shadow-sm`
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
 
         {PRESET_TEMPLATES[activePresetKey]?.description && (
@@ -1131,163 +1148,259 @@ export function WallboardStudioSettings({
 
       {/* Tab 3: Card Density, Status Filter, Default Sort & Personal Thresholds */}
       {customizerTab === "thresholds" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
-            <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-              Temsilci Kartı Görünüm, Filtre & Sıralama
-            </h5>
-            <div className="space-y-2">
-              <label className="block text-[10px] font-bold text-slate-500">Kart Boyutu / Görünüm Modu</label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {AGENT_VIEW_MODES.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    title={d.desc}
-                    onClick={() => {
-                      setAgentCardDensity(d.id);
-                      syncLayout({ agentCardDensity: d.id });
-                    }}
-                    className={`py-2 px-2 rounded-xl text-[10px] font-extrabold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      agentCardDensity === d.id
-                        ? `${bg} text-white border-transparent shadow-sm`
-                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
-                    }`}
-                  >
-                    {d.id === "list" ? <List size={11} className="shrink-0" /> : <LayoutGrid size={11} className="shrink-0" />}
-                    <span className="truncate">{d.label}</span>
-                  </button>
-                ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+              <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                Temsilci Kartı Görünüm, Filtre & Sıralama
+              </h5>
+              <div className="space-y-2">
+                <label className="block text-[10px] font-bold text-slate-500">Kart Boyutu / Görünüm Modu</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {AGENT_VIEW_MODES.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      title={d.desc}
+                      onClick={() => {
+                        setAgentCardDensity(d.id);
+                        syncLayout({ agentCardDensity: d.id });
+                      }}
+                      className={`py-2 px-3 rounded-xl text-[10px] font-extrabold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        agentCardDensity === d.id
+                          ? `${bg} text-white border-transparent shadow-sm`
+                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      {d.id === "list" ? <List size={12} className="shrink-0" /> : <LayoutGrid size={12} className="shrink-0" />}
+                      <span className="whitespace-nowrap">{d.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <label className="block text-[10px] font-bold text-slate-500">Aktif Temsilci Durum Filtresi</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {[
+                    { id: "ALL", label: "Tüm Aktifler" },
+                    { id: "Müsait", label: "Müsait" },
+                    { id: "Görüşmede", label: "Görüşmede" },
+                    { id: "Molada", label: "Molada" }
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        setAgentStatusFilter(st.id);
+                        syncLayout({ agentStatusFilter: st.id });
+                      }}
+                      className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
+                        agentStatusFilter === st.id
+                          ? `${bg} text-white border-transparent shadow-sm`
+                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <label className="block text-[10px] font-bold text-slate-500">Varsayılan Temsilci Sıralaması</label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {[
+                    { id: "status", label: "Duruma Göre" },
+                    { id: "calls_desc", label: "En Çok Çağrı" },
+                    { id: "name", label: "İsme Göre" },
+                    { id: "extension", label: "Dahili No" },
+                    { id: "subscriber_group", label: "Abone Grubu" },
+                    { id: "department", label: "Departman" }
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setAgentSortBy(s.id);
+                        syncLayout({ agentSortBy: s.id });
+                      }}
+                      className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer transition-all ${
+                        agentSortBy === s.id
+                          ? `${lightBg} ${text} ${borderLight}`
+                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            <div className="space-y-2 pt-2">
-              <label className="block text-[10px] font-bold text-slate-500">Aktif Temsilci Durum Filtresi</label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {[
-                  { id: "ALL", label: "Tüm Aktifler" },
-                  { id: "Müsait", label: "Müsait" },
-                  { id: "Görüşmede", label: "Görüşmede" },
-                  { id: "Molada", label: "Molada" }
-                ].map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      setAgentStatusFilter(st.id);
-                      syncLayout({ agentStatusFilter: st.id });
+            <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+              <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                Kişisel Görsel Alarm Eşikleri
+              </h5>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    Sırada Bekleyen Alarm Eşiği (Kişi)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={thresholds.maxQueueWaiters}
+                    onChange={(e) => {
+                      const next = { ...thresholds, maxQueueWaiters: Math.max(1, Number(e.target.value) || 1) };
+                      setThresholds(next);
+                      syncLayout({ thresholds: next });
                     }}
-                    className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border ${
-                      agentStatusFilter === st.id
-                        ? `${bg} text-white border-transparent shadow-sm`
-                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-2">
-              <label className="block text-[10px] font-bold text-slate-500">Varsayılan Temsilci Sıralaması</label>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { id: "status", label: "Duruma Göre" },
-                  { id: "calls_desc", label: "En Çok Çağrı" },
-                  { id: "name", label: "İsme Göre" },
-                  { id: "extension", label: "Dahili No" }
-                ].map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setAgentSortBy(s.id);
-                      syncLayout({ agentSortBy: s.id });
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    Min. Servis Seviyesi Alarmı (%)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={thresholds.minServiceLevel}
+                    onChange={(e) => {
+                      const next = { ...thresholds, minServiceLevel: Math.max(1, Number(e.target.value) || 80) };
+                      setThresholds(next);
+                      syncLayout({ thresholds: next });
                     }}
-                    className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border ${
-                      agentSortBy === s.id
-                        ? `${lightBg} ${text} ${borderLight}`
-                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    Uzun Görüşme Uyarı Süresi (Sn)
+                  </label>
+                  <input
+                    type="number"
+                    min="30"
+                    value={thresholds.maxCallDurationSec}
+                    onChange={(e) => {
+                      const next = { ...thresholds, maxCallDurationSec: Math.max(30, Number(e.target.value) || 300) };
+                      setThresholds(next);
+                      syncLayout({ thresholds: next });
+                    }}
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    Uzun Mola Uyarı Süresi (Sn)
+                  </label>
+                  <input
+                    type="number"
+                    min="60"
+                    value={thresholds.maxBreakDurationSec}
+                    onChange={(e) => {
+                      const next = { ...thresholds, maxBreakDurationSec: Math.max(60, Number(e.target.value) || 900) };
+                      setThresholds(next);
+                      syncLayout({ thresholds: next });
+                    }}
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                  />
+                </div>
               </div>
             </div>
           </div>
 
+          {/* Configurable Agent Card / Row Information Fields */}
           <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
-            <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-              Kişisel Görsel Alarm Eşikleri
-            </h5>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Sırada Bekleyen Alarm Eşiği (Kişi)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={thresholds.maxQueueWaiters}
-                  onChange={(e) => {
-                    const next = { ...thresholds, maxQueueWaiters: Math.max(1, Number(e.target.value) || 1) };
-                    setThresholds(next);
-                    syncLayout({ thresholds: next });
-                  }}
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                />
+                <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                  Temsilci Kutucuğunda Gösterilecek Bilgiler
+                </h5>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Canlı İzleme Panelindeki temsilci kartları ve satırlarında hangi alanların görüneceğini açıp kapatabilirsiniz.
+                </p>
               </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Min. Servis Seviyesi Alarmı (%)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={thresholds.minServiceLevel}
-                  onChange={(e) => {
-                    const next = { ...thresholds, minServiceLevel: Math.max(1, Number(e.target.value) || 80) };
-                    setThresholds(next);
-                    syncLayout({ thresholds: next });
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allOn = { ...DEFAULT_AGENT_CARD_FIELDS };
+                    setAgentCardFields(allOn);
+                    syncLayout({ agentCardFields: allOn });
                   }}
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Uzun Görüşme Uyarı Süresi (Sn)
-                </label>
-                <input
-                  type="number"
-                  min="30"
-                  value={thresholds.maxCallDurationSec}
-                  onChange={(e) => {
-                    const next = { ...thresholds, maxCallDurationSec: Math.max(30, Number(e.target.value) || 300) };
-                    setThresholds(next);
-                    syncLayout({ thresholds: next });
+                  className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Tümünü Aç
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const minimal = {
+                      extension: true,
+                      status_badge: true,
+                      activity_detail: true,
+                      live_duration: true,
+                      department: false,
+                      subscriber_group: false,
+                      call_stats: false,
+                      total_calls: false,
+                      break_usage: false
+                    };
+                    setAgentCardFields(minimal);
+                    syncLayout({ agentCardFields: minimal });
                   }}
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                />
+                  className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Sade Görünüm
+                </button>
               </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Uzun Mola Uyarı Süresi (Sn)
-                </label>
-                <input
-                  type="number"
-                  min="60"
-                  value={thresholds.maxBreakDurationSec}
-                  onChange={(e) => {
-                    const next = { ...thresholds, maxBreakDurationSec: Math.max(60, Number(e.target.value) || 900) };
-                    setThresholds(next);
-                    syncLayout({ thresholds: next });
-                  }}
-                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                />
-              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {AGENT_CARD_FIELD_OPTIONS.map((f) => {
+                const isChecked = agentCardFields?.[f.id] !== false;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => {
+                      const next = {
+                        ...DEFAULT_AGENT_CARD_FIELDS,
+                        ...(agentCardFields || {}),
+                        [f.id]: !isChecked
+                      };
+                      setAgentCardFields(next);
+                      syncLayout({ agentCardFields: next });
+                    }}
+                    className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                      isChecked
+                        ? `${lightBg} ${borderLight}`
+                        : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 opacity-65 hover:opacity-100"
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-all ${
+                        isChecked
+                          ? `${bg} border-transparent text-white`
+                          : "bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700"
+                      }`}
+                    >
+                      {isChecked && <Check size={11} strokeWidth={3} />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-[11px] font-extrabold truncate ${isChecked ? text : "text-slate-700 dark:text-slate-200"}`}>
+                        {f.label}
+                      </p>
+                      <p className="text-[9px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {f.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1303,6 +1416,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [roles, setRoles] = useState([]);
   const [breaks, setBreaks] = useState([]);
   const [queues, setQueues] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [subscriberGroups, setSubscriberGroups] = useState([]);
   const [aiAgents, setAiAgents] = useState([]);
   const [activeCallsList, setActiveCallsList] = useState([]);
 
@@ -1369,6 +1484,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [agentCardDensity, setAgentCardDensity] = useState(() => initialPanelNorm?.agentCardDensity || "standard");
   const [agentSortBy, setAgentSortBy] = useState(() => initialPanelNorm?.agentSortBy || "status");
   const [agentStatusFilter, setAgentStatusFilter] = useState(() => initialPanelNorm?.agentStatusFilter || "ALL");
+  const [agentCardFields, setAgentCardFields] = useState(() => initialPanelNorm?.agentCardFields || { ...DEFAULT_AGENT_CARD_FIELDS });
   const [agentSearchQuery, setAgentSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [thresholds, setThresholds] = useState(() => initialPanelNorm?.thresholds || DEFAULT_THRESHOLDS);
@@ -1394,6 +1510,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     setAgentCardDensity(norm.agentCardDensity);
     setAgentSortBy(norm.agentSortBy);
     setAgentStatusFilter(norm.agentStatusFilter);
+    setAgentCardFields(norm.agentCardFields);
     setThresholds(norm.thresholds);
     setStatusColors(norm.statusColors);
   };
@@ -1538,12 +1655,14 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
   const fetchInitialData = async () => {
     try {
-      const [resUsers, resRoles, resBreaks, resQueues, resAi] = await Promise.all([
+      const [resUsers, resRoles, resBreaks, resQueues, resAi, resDepts, resSubGroups] = await Promise.all([
         fetch(`${API_BASE}/api/settings/users`),
         fetch(`${API_BASE}/api/settings/roles`),
         fetch(`${API_BASE}/api/settings/breaks`),
         fetch(`${API_BASE}/api/settings/queues`).catch(() => null),
-        fetch(`${API_BASE}/api/settings/ai-agents`).catch(() => null)
+        fetch(`${API_BASE}/api/settings/ai-agents`).catch(() => null),
+        fetch(`${API_BASE}/api/settings/departments`).catch(() => null),
+        fetch(`${API_BASE}/api/settings/subscriber_groups`).catch(() => null)
       ]);
       const usersData = await resUsers.json();
       setUsers(Array.isArray(usersData) ? usersData : (usersData?.users || []));
@@ -1562,6 +1681,16 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
       if (resAi && resAi.ok) {
         const aiData = await resAi.json();
         setAiAgents(Array.isArray(aiData) ? aiData : (aiData?.agents || []));
+      }
+
+      if (resDepts && resDepts.ok) {
+        const dData = await resDepts.json();
+        setDepartments(Array.isArray(dData) ? dData : (dData?.departments || []));
+      }
+
+      if (resSubGroups && resSubGroups.ok) {
+        const sgData = await resSubGroups.json();
+        setSubscriberGroups(Array.isArray(sgData) ? sgData : (sgData?.subscriber_groups || []));
       }
     } catch (err) {
       console.error("Wallboard initial load failed:", err);
@@ -1962,6 +2091,42 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     }
   };
 
+  const resolveAgentDepartment = (u, st) => {
+    const fromState = String(st?.department || "").trim();
+    if (fromState) return fromState;
+    const deptId = String(u?.department_id || st?.departmentId || "").trim();
+    if (!deptId) return "";
+    const matched = departments.find((d) => String(d.id) === deptId);
+    return String(matched?.name || "").trim();
+  };
+
+  const resolveAgentSubscriberGroups = (u, st) => {
+    if (Array.isArray(st?.subscriberGroups) && st.subscriberGroups.length > 0) {
+      return st.subscriberGroups.filter(Boolean);
+    }
+    const uid = String(u?.id || "").trim();
+    const uext = String(u?.extension || "").trim();
+    const list = [];
+    subscriberGroups.forEach((sg) => {
+      const members = sg?.extensions || sg?.members || [];
+      if (Array.isArray(members) && members.some((m) => String(m).trim() === uid || String(m).trim() === uext)) {
+        const nm = String(sg?.name || "").trim();
+        if (nm && !list.includes(nm)) list.push(nm);
+      }
+    });
+    return list;
+  };
+
+  const getLiveBreakItemSeconds = (bItem) => {
+    if (!bItem) return 0;
+    if (bItem.active && bItem.active_since_utc) {
+      const ms = nowMs - new Date(bItem.active_since_utc).getTime();
+      const liveAdd = !isNaN(ms) && ms >= 0 ? Math.floor(ms / 1000) : 0;
+      return (Number(bItem.completed_seconds) || 0) + liveAdd;
+    }
+    return Math.max(0, Number(bItem.seconds) || 0);
+  };
+
   // Filtered & Sorted Logged-in Human Agents for `agents_grid`
   const getFilteredAndSortedUsers = () => {
     const statusPriority = {
@@ -1981,7 +2146,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
           const q = agentSearchQuery.toLowerCase();
           const matchName = String(u.full_name || "").toLowerCase().includes(q);
           const matchExt = String(u.extension || "").toLowerCase().includes(q);
-          return matchName || matchExt;
+          const matchDept = resolveAgentDepartment(u, st).toLowerCase().includes(q);
+          const matchGroup = resolveAgentSubscriberGroups(u, st).join(" ").toLowerCase().includes(q);
+          return matchName || matchExt || matchDept || matchGroup;
         }
         return true;
       })
@@ -1997,6 +2164,22 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         }
         if (agentSortBy === "extension") {
           return String(a.extension || "").localeCompare(String(b.extension || ""), undefined, { numeric: true });
+        }
+        if (agentSortBy === "department") {
+          const dA = resolveAgentDepartment(a, stA);
+          const dB = resolveAgentDepartment(b, stB);
+          if (Boolean(dA) !== Boolean(dB)) return dA ? -1 : 1;
+          const cmp = dA.localeCompare(dB, "tr");
+          if (cmp !== 0) return cmp;
+          return String(a.full_name || "").localeCompare(String(b.full_name || ""), "tr");
+        }
+        if (agentSortBy === "subscriber_group") {
+          const gA = resolveAgentSubscriberGroups(a, stA).join(", ");
+          const gB = resolveAgentSubscriberGroups(b, stB).join(", ");
+          if (Boolean(gA) !== Boolean(gB)) return gA ? -1 : 1;
+          const cmp = gA.localeCompare(gB, "tr");
+          if (cmp !== 0) return cmp;
+          return String(a.full_name || "").localeCompare(String(b.full_name || ""), "tr");
         }
         const pA = statusPriority[stA.status] || 99;
         const pB = statusPriority[stB.status] || 99;
@@ -2484,6 +2667,139 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
               );
 
               const showAiCalls = agentStatusFilter === "ALL" || agentStatusFilter === "Görüşmede";
+              const showField = (key) => agentCardFields?.[key] !== false;
+
+              const renderOrgBadges = (deptName, subGroupsList, compact = false) => {
+                const hasDept = showField("department") && Boolean(deptName);
+                const hasGroup = showField("subscriber_group") && Array.isArray(subGroupsList) && subGroupsList.length > 0;
+                if (!hasDept && !hasGroup) return null;
+                return (
+                  <div className={`flex flex-wrap items-center ${compact ? "gap-1" : "gap-1.5"}`}>
+                    {hasDept && (
+                      <span
+                        title={`Departman: ${deptName}`}
+                        className={`inline-flex items-center gap-1 rounded-md bg-white/85 dark:bg-slate-900/85 border border-slate-200/70 dark:border-slate-800 font-bold text-slate-600 dark:text-slate-300 max-w-full ${
+                          compact ? "px-1.5 py-0.5 text-[8px]" : "px-2 py-0.5 text-[9px]"
+                        }`}
+                      >
+                        <Building2 size={compact ? 9 : 10} className="text-indigo-500 shrink-0" />
+                        <span className="truncate">{deptName}</span>
+                      </span>
+                    )}
+                    {hasGroup && (
+                      <span
+                        title={`Abone Grubu: ${subGroupsList.join(", ")}`}
+                        className={`inline-flex items-center gap-1 rounded-md bg-white/85 dark:bg-slate-900/85 border border-slate-200/70 dark:border-slate-800 font-bold text-slate-600 dark:text-slate-300 max-w-full ${
+                          compact ? "px-1.5 py-0.5 text-[8px]" : "px-2 py-0.5 text-[9px]"
+                        }`}
+                      >
+                        <Users size={compact ? 9 : 10} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
+                        <span className="truncate">{subGroupsList.join(", ")}</span>
+                      </span>
+                    )}
+                  </div>
+                );
+              };
+
+              const renderCallStatsBadges = (state, mode = "standard") => {
+                if (!showField("call_stats")) return null;
+                const inCnt = Number(state.inboundCalls) || 0;
+                const outCnt = Number(state.outboundCalls) || 0;
+                const missCnt = Number(state.missedCalls) || 0;
+                const isWide = mode === "detailed" || mode === "list";
+                const isTiny = mode === "compact";
+
+                return (
+                  <div className={`flex flex-wrap items-center ${isTiny ? "gap-1" : "gap-1.5"}`}>
+                    <span
+                      title={`Gelen Çağrı: ${inCnt}`}
+                      className={`inline-flex items-center gap-1 rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-extrabold font-mono ${
+                        isTiny ? "px-1 py-0.5 text-[8px]" : "px-1.5 py-0.5 text-[9px]"
+                      }`}
+                    >
+                      <PhoneIncoming size={isTiny ? 9 : 10} className="shrink-0" />
+                      <span>{isWide ? `Gelen: ${inCnt}` : `G:${inCnt}`}</span>
+                    </span>
+                    <span
+                      title={`Giden Çağrı: ${outCnt}`}
+                      className={`inline-flex items-center gap-1 rounded-md bg-sky-500/10 dark:bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-sky-300 font-extrabold font-mono ${
+                        isTiny ? "px-1 py-0.5 text-[8px]" : "px-1.5 py-0.5 text-[9px]"
+                      }`}
+                    >
+                      <PhoneOutgoing size={isTiny ? 9 : 10} className="shrink-0" />
+                      <span>{isWide ? `Giden: ${outCnt}` : `Ç:${outCnt}`}</span>
+                    </span>
+                    <span
+                      title={`Yanıtsız Çağrı: ${missCnt}`}
+                      className={`inline-flex items-center gap-1 rounded-md bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 font-extrabold font-mono ${
+                        isTiny ? "px-1 py-0.5 text-[8px]" : "px-1.5 py-0.5 text-[9px]"
+                      }`}
+                    >
+                      <PhoneMissed size={isTiny ? 9 : 10} className="shrink-0" />
+                      <span>{isWide ? `Yanıtsız: ${missCnt}` : `Y:${missCnt}`}</span>
+                    </span>
+                  </div>
+                );
+              };
+
+              const renderBreakUsageBadges = (state, mode = "standard") => {
+                if (!showField("break_usage")) return null;
+                const list = Array.isArray(state.breakBreakdown) ? state.breakBreakdown : [];
+                const isTiny = mode === "compact";
+                const isWide = mode === "detailed" || mode === "list";
+
+                if (list.length === 0) {
+                  if (!isWide) return null;
+                  return (
+                    <div className="flex items-center gap-1.5 text-[9px] font-semibold text-slate-400 dark:text-slate-500">
+                      <Coffee size={10} className="shrink-0 opacity-70" />
+                      <span>Bugün mola kullanımı yok</span>
+                    </div>
+                  );
+                }
+
+                const bcMap = statusColors?.breakColors || {};
+                const totalLiveBreakSec = list.reduce((acc, item) => acc + getLiveBreakItemSeconds(item), 0);
+
+                return (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {list.map((bItem, bi) => {
+                      const sec = getLiveBreakItemSeconds(bItem);
+                      const bName = String(bItem.name || "Mola");
+                      const isAuto = isAutoBreakState({ status: "Molada", breakType: bName });
+                      const bHex = isAuto
+                        ? (statusColors?.autoBreak || DEFAULT_STATUS_COLORS.autoBreak)
+                        : (bcMap[bName] || statusColors?.break || DEFAULT_STATUS_COLORS.break);
+
+                      return (
+                        <span
+                          key={`${bName}-${bi}`}
+                          title={`${bName}: ${formatSeconds(sec)} (${bItem.count || 1} kez)${bItem.active ? " • Şu an molada" : ""}`}
+                          style={{
+                            backgroundColor: hexToRgba(bHex, 0.14),
+                            borderColor: hexToRgba(bHex, 0.40)
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-md border font-bold text-slate-700 dark:text-slate-200 ${
+                            isTiny ? "px-1.5 py-0.5 text-[8px]" : "px-2 py-0.5 text-[9px]"
+                          }`}
+                        >
+                          <span
+                            style={{ backgroundColor: bHex }}
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${bItem.active ? "animate-pulse" : ""}`}
+                          />
+                          <span className="truncate max-w-[90px]">{bName}:</span>
+                          <span className="font-mono font-extrabold shrink-0">{formatSeconds(sec)}</span>
+                        </span>
+                      );
+                    })}
+                    {isWide && list.length > 1 && (
+                      <span className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 ml-0.5">
+                        (Top: {formatSeconds(totalLiveBreakSec)})
+                      </span>
+                    )}
+                  </div>
+                );
+              };
 
               return (
                 <div
@@ -2514,8 +2830,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             autoFocus
                             value={agentSearchQuery}
                             onChange={(e) => setAgentSearchQuery(e.target.value)}
-                            placeholder="İsim veya dahili..."
-                            className="pl-2.5 pr-6 py-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-[10px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none w-36"
+                            placeholder="İsim, dahili, grup..."
+                            className="pl-2.5 pr-6 py-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-[10px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none w-40"
                           />
                           {agentSearchQuery && (
                             <button
@@ -2560,12 +2876,11 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                   ) : isListMode ? (
                     /* SATIR (LİSTE) GÖRÜNÜMÜ */
                     <div className="space-y-2">
-                      <div className="hidden md:grid md:grid-cols-12 gap-3 px-4 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800/70 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                        <div className="col-span-4">Temsilci</div>
-                        <div className="col-span-2">Durum</div>
-                        <div className="col-span-3">Aktivite / Detay</div>
-                        <div className="col-span-1 text-center">Süre</div>
-                        <div className="col-span-1 text-center">Bugün</div>
+                      <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-4 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800/70 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+                        <div className="col-span-3">Temsilci</div>
+                        <div className="col-span-2">Durum & Aktivite</div>
+                        <div className="col-span-3">Çağrılar (Gelen/Giden/Yanıtsız)</div>
+                        <div className="col-span-3">Mola Kullanımları</div>
                         <div className="col-span-1 text-right">İşlem</div>
                       </div>
 
@@ -2580,9 +2895,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                           return (
                             <div
                               key={cardId}
-                              className="grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 border-l-4 border-l-purple-500 relative transition-all"
+                              className="grid grid-cols-1 lg:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 border-l-4 border-l-purple-500 relative transition-all"
                             >
-                              <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                              <div className="lg:col-span-3 flex items-center gap-3 min-w-0">
                                 <div className="relative shrink-0">
                                   <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300">
                                     <Bot size={20} />
@@ -2598,37 +2913,38 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
                                     AI Asistan
                                   </p>
-                                  <p className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
-                                    Dahili: {ac.callee_number || "200"}
-                                  </p>
+                                  {showField("extension") && (
+                                    <p className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
+                                      Dahili: {ac.callee_number || "200"}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
 
-                              <div className="md:col-span-2">
-                                <span className="inline-flex px-2.5 py-1 rounded-xl border text-[9px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
-                                  AI Görüşmede
-                                </span>
+                              <div className="lg:col-span-2 space-y-1 min-w-0">
+                                {showField("status_badge") && (
+                                  <span className="inline-flex px-2.5 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                                    AI Görüşmede
+                                  </span>
+                                )}
+                                {showField("activity_detail") && (
+                                  <p className="text-[11px] font-bold text-purple-700 dark:text-purple-300 truncate">
+                                    {callerDisplay}
+                                  </p>
+                                )}
                               </div>
 
-                              <div className="md:col-span-3 min-w-0">
-                                <p className="text-xs font-bold text-purple-700 dark:text-purple-300 truncate">
-                                  {callerDisplay}
-                                </p>
-                              </div>
-
-                              <div className="md:col-span-1 md:text-center">
-                                <span className="font-mono text-xs font-black text-purple-700 dark:text-purple-300">
-                                  Canlı
-                                </span>
-                              </div>
-
-                              <div className="md:col-span-1 md:text-center">
+                              <div className="lg:col-span-3">
                                 <span className="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-purple-200/70 dark:border-purple-800 text-[10px] font-extrabold text-purple-700 dark:text-purple-300">
-                                  AI
+                                  Yapay Zeka Sesli Kanalı
                                 </span>
                               </div>
 
-                              <div className="md:col-span-1 flex items-center md:justify-end gap-1.5">
+                              <div className="lg:col-span-3">
+                                <span className="text-[10px] font-bold text-slate-400">—</span>
+                              </div>
+
+                              <div className="lg:col-span-1 flex items-center lg:justify-end gap-1.5">
                                 {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-8 w-8", 14)}
                               </div>
                             </div>
@@ -2642,6 +2958,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         const cardId = `user-${u.id}`;
                         const isMenuOpen = openMenuCardId === cardId;
                         const liveDuration = getLiveDuration(state);
+                        const deptName = resolveAgentDepartment(u, state);
+                        const subGroupsList = resolveAgentSubscriberGroups(u, state);
 
                         const isLongCallAlarm =
                           state.status === "Görüşmede" &&
@@ -2674,11 +2992,12 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.45),
                               borderLeftColor: isAlarm ? "#ef4444" : activeHex
                             }}
-                            className={`grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl border border-l-4 relative transition-all ${
+                            className={`grid grid-cols-1 lg:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl border border-l-4 relative transition-all ${
                               isAlarm ? "ring-2 ring-rose-500/30" : ""
                             }`}
                           >
-                            <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                            {/* Col 1: Temsilci + Dahili + Departman + Abone Grubu */}
+                            <div className="lg:col-span-3 flex items-center gap-3 min-w-0">
                               <div className="relative shrink-0">
                                 <img
                                   src={u.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
@@ -2698,66 +3017,84 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   </span>
                                 </span>
                               </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
-                                  {u.full_name}
-                                </p>
-                                <p className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                                  Dahili: {u.extension}
-                                </p>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                    {u.full_name}
+                                  </p>
+                                  {showField("extension") && (
+                                    <span className="px-1.5 py-0.5 rounded bg-white/85 dark:bg-slate-900/85 border border-slate-200/70 dark:border-slate-800 text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                                      {u.extension}
+                                    </span>
+                                  )}
+                                </div>
+                                {renderOrgBadges(deptName, subGroupsList, true)}
                               </div>
                             </div>
 
-                            <div className="md:col-span-2 flex items-center gap-1.5">
-                              <span
-                                style={{
-                                  backgroundColor: hexToRgba(activeHex, 0.18),
-                                  borderColor: hexToRgba(activeHex, 0.5),
-                                  color: activeHex
-                                }}
-                                className="inline-flex px-2.5 py-1 rounded-xl border text-[9px] font-extrabold uppercase shrink-0"
-                              >
-                                {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
-                              </span>
-                            </div>
-
-                            <div className="md:col-span-3 min-w-0 flex items-center gap-1.5">
-                              {state.status === "Molada" && (
-                                <span
-                                  style={{ backgroundColor: activeHex }}
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                />
+                            {/* Col 2: Durum Rozeti + Canlı Süre + Aktivite */}
+                            <div className="lg:col-span-2 min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {showField("status_badge") && (
+                                  <span
+                                    style={{
+                                      backgroundColor: hexToRgba(activeHex, 0.18),
+                                      borderColor: hexToRgba(activeHex, 0.5),
+                                      color: activeHex
+                                    }}
+                                    className="inline-flex px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase shrink-0"
+                                  >
+                                    {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
+                                  </span>
+                                )}
+                                {showField("live_duration") && (
+                                  <span
+                                    className={`font-mono text-xs font-black ${
+                                      isAlarm
+                                        ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                        : "text-slate-800 dark:text-white"
+                                    }`}
+                                  >
+                                    {formatSeconds(liveDuration)}
+                                  </span>
+                                )}
+                              </div>
+                              {showField("activity_detail") && (
+                                <p
+                                  className={`text-[10px] font-bold truncate flex items-center gap-1 ${
+                                    isAlarm
+                                      ? "text-rose-600 dark:text-rose-400"
+                                      : "text-slate-600 dark:text-slate-300"
+                                  }`}
+                                >
+                                  {state.status === "Molada" && (
+                                    <span
+                                      style={{ backgroundColor: activeHex }}
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                                    />
+                                  )}
+                                  <span className="truncate">{activityLabel}</span>
+                                </p>
                               )}
-                              <p
-                                className={`text-xs font-bold truncate ${
-                                  isAlarm
-                                    ? "text-rose-600 dark:text-rose-400"
-                                    : "text-slate-700 dark:text-slate-200"
-                                }`}
-                              >
-                                {activityLabel}
-                              </p>
                             </div>
 
-                            <div className="md:col-span-1 md:text-center">
-                              <span
-                                className={`font-mono text-xs font-black ${
-                                  isAlarm
-                                    ? "text-rose-600 dark:text-rose-400 animate-pulse"
-                                    : "text-slate-800 dark:text-white"
-                                }`}
-                              >
-                                {formatSeconds(liveDuration)}
-                              </span>
+                            {/* Col 3: Gelen / Giden / Yanıtsız + Toplam Çağrı */}
+                            <div className="lg:col-span-3 flex flex-wrap items-center gap-1.5">
+                              {renderCallStatsBadges(state, "list")}
+                              {showField("total_calls") && (
+                                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[9px] font-extrabold font-mono text-slate-700 dark:text-slate-200">
+                                  Top: {state.callsToday || 0}
+                                </span>
+                              )}
                             </div>
 
-                            <div className="md:col-span-1 md:text-center">
-                              <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200">
-                                {state.callsToday || 0} Çağrı
-                              </span>
+                            {/* Col 4: Mola Bazlı Kullanım Süreleri */}
+                            <div className="lg:col-span-3 min-w-0">
+                              {renderBreakUsageBadges(state, "list")}
                             </div>
 
-                            <div className="md:col-span-1 flex items-center md:justify-end gap-1.5 shrink-0">
+                            {/* Col 5: Aksiyonlar */}
+                            <div className="lg:col-span-1 flex items-center lg:justify-end gap-1.5 shrink-0">
                               {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-8 w-8", 14)}
                             </div>
                           </div>
@@ -2788,18 +3125,22 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                       <Bot size={14} />
                                     </div>
                                     <p className="text-[11px] font-extrabold text-slate-800 dark:text-white truncate">
-                                      AI ({ac.callee_number || "200"})
+                                      AI {showField("extension") ? `(${ac.callee_number || "200"})` : ""}
                                     </p>
                                   </div>
                                   {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-6 w-6", 11)}
                                 </div>
                                 <div className="flex items-center justify-between gap-1.5">
-                                  <span className="px-1.5 py-0.5 rounded-md border text-[8px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800 shrink-0">
-                                    AI Görüşmede
-                                  </span>
-                                  <span className="text-[9px] font-bold text-purple-600 dark:text-purple-400 truncate">
-                                    {callerDisplay}
-                                  </span>
+                                  {showField("status_badge") && (
+                                    <span className="px-1.5 py-0.5 rounded-md border text-[8px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800 shrink-0">
+                                      AI Görüşmede
+                                    </span>
+                                  )}
+                                  {showField("activity_detail") && (
+                                    <span className="text-[9px] font-bold text-purple-600 dark:text-purple-400 truncate">
+                                      {callerDisplay}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -2829,28 +3170,32 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     </div>
                                     <div className="min-w-0 flex-1">
                                       <p className="text-sm font-extrabold text-slate-800 dark:text-white truncate">
-                                        AI Asistan ({ac.callee_number || "200"})
+                                        AI Asistan {showField("extension") ? `(${ac.callee_number || "200"})` : ""}
                                       </p>
-                                      <span className="inline-flex mt-1 px-2.5 py-0.5 rounded-lg border text-[10px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
-                                        AI Görüşmede
-                                      </span>
+                                      {showField("status_badge") && (
+                                        <span className="inline-flex mt-1 px-2.5 py-0.5 rounded-lg border text-[10px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                                          AI Görüşmede
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                   {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-8 w-8", 14)}
                                 </div>
-                                <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/75 border border-purple-200/60 dark:border-purple-900/50 flex items-center justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <p className="text-[9px] font-extrabold uppercase tracking-wider text-purple-500">
-                                      Aktif Arayan
-                                    </p>
-                                    <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate mt-0.5">
-                                      {callerDisplay}
-                                    </p>
+                                {showField("activity_detail") && (
+                                  <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/75 border border-purple-200/60 dark:border-purple-900/50 flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-[9px] font-extrabold uppercase tracking-wider text-purple-500">
+                                        Aktif Arayan
+                                      </p>
+                                      <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate mt-0.5">
+                                        {callerDisplay}
+                                      </p>
+                                    </div>
+                                    <span className="font-mono text-xs font-black text-purple-600 dark:text-purple-300 shrink-0">
+                                      CANLI
+                                    </span>
                                   </div>
-                                  <span className="font-mono text-xs font-black text-purple-600 dark:text-purple-300 shrink-0">
-                                    CANLI
-                                  </span>
-                                </div>
+                                )}
                               </div>
                             );
                           }
@@ -2875,18 +3220,22 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                                 <div className="min-w-0 flex-1">
                                   <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
-                                    AI Asistan ({ac.callee_number || "200"})
+                                    AI Asistan {showField("extension") ? `(${ac.callee_number || "200"})` : ""}
                                   </p>
-                                  <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 truncate mt-0.5">
-                                    {callerDisplay}
-                                  </p>
+                                  {showField("activity_detail") && (
+                                    <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 truncate mt-0.5">
+                                      {callerDisplay}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="px-1.5 py-0.5 rounded-lg border text-[8px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
-                                  AI Görüşmede
-                                </span>
+                                {showField("status_badge") && (
+                                  <span className="px-1.5 py-0.5 rounded-lg border text-[8px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                                    AI Görüşmede
+                                  </span>
+                                )}
                                 {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-7 w-7", 13)}
                               </div>
                             </div>
@@ -2902,6 +3251,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         const isMenuOpen = openMenuCardId === cardId;
 
                         const liveDuration = getLiveDuration(state);
+                        const deptName = resolveAgentDepartment(u, state);
+                        const subGroupsList = resolveAgentSubscriberGroups(u, state);
 
                         const isLongCallAlarm =
                           state.status === "Görüşmede" &&
@@ -2917,25 +3268,40 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         const activeHex = resolveAgentStatusHex(state, statusColors);
                         const isAlarm = isLongCallAlarm || isLongBreakAlarm;
 
-                        let detailsText = `Dahili: ${u.extension} (${formatSeconds(liveDuration)})`;
                         let activityTitle = "Durum";
                         let activityValue = "Çağrı bekliyor";
                         if (state.status === "Görüşmede") {
-                          detailsText = `${state.caller || "Aktif Çağrı"} (${formatSeconds(liveDuration)})`;
                           activityTitle = "Aktif Görüşme";
                           activityValue = state.caller || "Aktif Çağrı";
                         } else if (state.status === "ACW / İşlemde") {
-                          detailsText = `Çağrı Sonrası İşlem (${formatSeconds(liveDuration)})`;
                           activityTitle = "ACW Süreci";
                           activityValue = "Çağrı Sonrası İşlem";
                         } else if (state.status === "Molada") {
-                          detailsText = `${state.breakType || "Mola"} (${formatSeconds(liveDuration)})${isBreakLimitExceeded ? " • SÜRE AŞIMI!" : ""}`;
                           activityTitle = isAutoBreakState(state) ? "Otomatik Mola" : "Mola Türü";
                           activityValue = `${state.breakType || "Mola"}${isBreakLimitExceeded ? " • SÜRE AŞIMI!" : ""}`;
                         }
 
+                        const compactSubParts = [];
+                        if (showField("activity_detail")) {
+                          compactSubParts.push(
+                            state.status === "Müsait"
+                              ? (showField("extension") ? `Dahili: ${u.extension}` : "Çağrı bekliyor")
+                              : activityValue
+                          );
+                        } else if (showField("extension")) {
+                          compactSubParts.push(`Dahili: ${u.extension}`);
+                        }
+                        if (showField("live_duration")) {
+                          compactSubParts.push(`(${formatSeconds(liveDuration)})`);
+                        }
+                        const detailsText = compactSubParts.join(" ");
+
                         /* KOMPAKT (MİNİ) KART */
                         if (isCompactMode) {
+                          const orgBadges = renderOrgBadges(deptName, subGroupsList, true);
+                          const callBadges = renderCallStatsBadges(state, "compact");
+                          const breakBadges = renderBreakUsageBadges(state, "compact");
+
                           return (
                             <div
                               key={u.id}
@@ -2964,9 +3330,11 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     <p className="text-[11px] font-extrabold text-slate-800 dark:text-white truncate leading-tight">
                                       {u.full_name}
                                     </p>
-                                    <p className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 truncate">
-                                      {u.extension}
-                                    </p>
+                                    {showField("extension") && (
+                                      <p className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 truncate">
+                                        {u.extension}
+                                      </p>
+                                    )}
                                   </div>
                                 </div>
 
@@ -2975,38 +3343,68 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 </div>
                               </div>
 
-                              <div
-                                style={{ borderColor: hexToRgba(activeHex, 0.22) }}
-                                className="pt-1.5 border-t flex items-center justify-between gap-1.5"
-                              >
-                                <span
-                                  style={{
-                                    backgroundColor: hexToRgba(activeHex, 0.18),
-                                    borderColor: hexToRgba(activeHex, 0.45),
-                                    color: activeHex
-                                  }}
-                                  className="px-1.5 py-0.5 rounded-md border text-[8px] font-extrabold uppercase truncate max-w-[65%]"
+                              {orgBadges}
+
+                              {(showField("status_badge") || showField("live_duration") || showField("total_calls")) && (
+                                <div
+                                  style={{ borderColor: hexToRgba(activeHex, 0.22) }}
+                                  className="pt-1.5 border-t flex items-center justify-between gap-1.5"
                                 >
-                                  {state.status === "Molada"
-                                    ? (state.breakType || (isAutoBreakState(state) ? "Oto Mola" : "Molada"))
-                                    : state.status}
-                                </span>
-                                <span
-                                  className={`font-mono text-[10px] font-black shrink-0 ${
-                                    isAlarm
-                                      ? "text-rose-600 dark:text-rose-400 animate-pulse"
-                                      : "text-slate-700 dark:text-slate-200"
-                                  }`}
+                                  {showField("status_badge") ? (
+                                    <span
+                                      style={{
+                                        backgroundColor: hexToRgba(activeHex, 0.18),
+                                        borderColor: hexToRgba(activeHex, 0.45),
+                                        color: activeHex
+                                      }}
+                                      className="px-1.5 py-0.5 rounded-md border text-[8px] font-extrabold uppercase truncate max-w-[60%]"
+                                    >
+                                      {state.status === "Molada"
+                                        ? (state.breakType || (isAutoBreakState(state) ? "Oto Mola" : "Molada"))
+                                        : state.status}
+                                    </span>
+                                  ) : <span />}
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {showField("total_calls") && (
+                                      <span className="text-[8px] font-mono font-extrabold text-slate-500 dark:text-slate-400">
+                                        {state.callsToday || 0}ç
+                                      </span>
+                                    )}
+                                    {showField("live_duration") && (
+                                      <span
+                                        className={`font-mono text-[10px] font-black shrink-0 ${
+                                          isAlarm
+                                            ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                            : "text-slate-700 dark:text-slate-200"
+                                        }`}
+                                      >
+                                        {formatSeconds(liveDuration)}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {(callBadges || breakBadges) && (
+                                <div
+                                  style={{ borderColor: hexToRgba(activeHex, 0.20) }}
+                                  className="pt-1.5 border-t space-y-1"
                                 >
-                                  {formatSeconds(liveDuration)}
-                                </span>
-                              </div>
+                                  {callBadges}
+                                  {breakBadges}
+                                </div>
+                              )}
                             </div>
                           );
                         }
 
                         /* BÜYÜK / DETAYLI KART */
                         if (isDetailedMode) {
+                          const orgBadges = renderOrgBadges(deptName, subGroupsList, false);
+                          const callBadges = renderCallStatsBadges(state, "detailed");
+                          const breakBadges = renderBreakUsageBadges(state, "detailed");
+
                           return (
                             <div
                               key={u.id}
@@ -3015,7 +3413,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.60),
                                 boxShadow: `0 6px 18px -6px ${hexToRgba(activeHex, 0.24)}`
                               }}
-                              className={`p-4 sm:p-5 border rounded-2xl flex flex-col justify-between gap-3.5 relative transition-all ${
+                              className={`p-4 sm:p-5 border rounded-2xl flex flex-col justify-between gap-3 relative transition-all ${
                                 isAlarm ? "ring-2 ring-rose-500/35" : ""
                               }`}
                             >
@@ -3048,25 +3446,30 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     </span>
                                   </div>
 
-                                  <div className="min-w-0 flex-1">
+                                  <div className="min-w-0 flex-1 space-y-1">
                                     <p className="text-sm font-extrabold text-slate-800 dark:text-white truncate">
                                       {u.full_name}
                                     </p>
-                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                      <span
-                                        style={{
-                                          backgroundColor: hexToRgba(activeHex, 0.18),
-                                          borderColor: hexToRgba(activeHex, 0.50),
-                                          color: activeHex
-                                        }}
-                                        className="px-2.5 py-0.5 rounded-lg border text-[10px] font-extrabold uppercase"
-                                      >
-                                        {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
-                                      </span>
-                                      <span className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
-                                        Dahili: {u.extension}
-                                      </span>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {showField("status_badge") && (
+                                        <span
+                                          style={{
+                                            backgroundColor: hexToRgba(activeHex, 0.18),
+                                            borderColor: hexToRgba(activeHex, 0.50),
+                                            color: activeHex
+                                          }}
+                                          className="px-2.5 py-0.5 rounded-lg border text-[10px] font-extrabold uppercase"
+                                        >
+                                          {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
+                                        </span>
+                                      )}
+                                      {showField("extension") && (
+                                        <span className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                                          Dahili: {u.extension}
+                                        </span>
+                                      )}
                                     </div>
+                                    {orgBadges}
                                   </div>
                                 </div>
 
@@ -3075,70 +3478,93 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 </div>
                               </div>
 
-                              <div
-                                style={{ borderColor: hexToRgba(activeHex, 0.25) }}
-                                className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/75 border flex items-center justify-between gap-3"
-                              >
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-                                    {activityTitle}
-                                  </p>
-                                  <p
-                                    className={`text-xs font-extrabold truncate mt-0.5 flex items-center gap-1.5 ${
-                                      isAlarm
-                                        ? "text-rose-600 dark:text-rose-400"
-                                        : "text-slate-700 dark:text-slate-200"
-                                    }`}
-                                  >
-                                    {state.status === "Molada" && (
-                                      <span
-                                        style={{ backgroundColor: activeHex }}
-                                        className="w-2 h-2 rounded-full shrink-0"
-                                      />
-                                    )}
-                                    <span className="truncate">{activityValue}</span>
-                                  </p>
+                              {(showField("activity_detail") || showField("live_duration")) && (
+                                <div
+                                  style={{ borderColor: hexToRgba(activeHex, 0.25) }}
+                                  className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/75 border flex items-center justify-between gap-3"
+                                >
+                                  {showField("activity_detail") ? (
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                        {activityTitle}
+                                      </p>
+                                      <p
+                                        className={`text-xs font-extrabold truncate mt-0.5 flex items-center gap-1.5 ${
+                                          isAlarm
+                                            ? "text-rose-600 dark:text-rose-400"
+                                            : "text-slate-700 dark:text-slate-200"
+                                        }`}
+                                      >
+                                        {state.status === "Molada" && (
+                                          <span
+                                            style={{ backgroundColor: activeHex }}
+                                            className="w-2 h-2 rounded-full shrink-0"
+                                          />
+                                        )}
+                                        <span className="truncate">{activityValue}</span>
+                                      </p>
+                                    </div>
+                                  ) : <div className="flex-1" />}
+                                  {showField("live_duration") && (
+                                    <div className="text-right shrink-0">
+                                      <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                        Süre
+                                      </p>
+                                      <p
+                                        className={`font-mono text-sm font-black mt-0.5 ${
+                                          isAlarm
+                                            ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                            : "text-slate-800 dark:text-white"
+                                        }`}
+                                      >
+                                        {formatSeconds(liveDuration)}
+                                      </p>
+                                    </div>
+                                  )}
                                 </div>
-                                <div className="text-right shrink-0">
-                                  <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-                                    Süre
-                                  </p>
-                                  <p
-                                    className={`font-mono text-sm font-black mt-0.5 ${
-                                      isAlarm
-                                        ? "text-rose-600 dark:text-rose-400 animate-pulse"
-                                        : "text-slate-800 dark:text-white"
-                                    }`}
-                                  >
-                                    {formatSeconds(liveDuration)}
-                                  </p>
-                                </div>
-                              </div>
+                              )}
 
-                              <div
-                                style={{ borderColor: hexToRgba(activeHex, 0.25) }}
-                                className="pt-2 border-t flex items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300"
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  {isAlarm ? (
-                                    <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-[9px] font-extrabold text-rose-600 dark:text-rose-300 animate-pulse">
-                                      SÜRE AŞIMI
-                                    </span>
-                                  ) : (
-                                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                                      Günlük Performans
+                              {(callBadges || showField("total_calls") || isAlarm) && (
+                                <div
+                                  style={{ borderColor: hexToRgba(activeHex, 0.25) }}
+                                  className="pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300"
+                                >
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {isAlarm && (
+                                      <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-[9px] font-extrabold text-rose-600 dark:text-rose-300 animate-pulse">
+                                        SÜRE AŞIMI
+                                      </span>
+                                    )}
+                                    {callBadges}
+                                  </div>
+                                  {showField("total_calls") && (
+                                    <span className="px-2.5 py-0.5 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/70 dark:border-slate-800 font-extrabold text-slate-800 dark:text-white font-mono shrink-0">
+                                      Bugün: {state.callsToday || 0} Çağrı
                                     </span>
                                   )}
                                 </div>
-                                <span className="px-2.5 py-0.5 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/70 dark:border-slate-800 font-extrabold text-slate-800 dark:text-white font-mono">
-                                  Bugün: {state.callsToday || 0} Çağrı
-                                </span>
-                              </div>
+                              )}
+
+                              {breakBadges && (
+                                <div
+                                  style={{ borderColor: hexToRgba(activeHex, 0.22) }}
+                                  className="pt-2 border-t space-y-1"
+                                >
+                                  <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                    Mola Kullanımları
+                                  </p>
+                                  {breakBadges}
+                                </div>
+                              )}
                             </div>
                           );
                         }
 
                         /* STANDART KART */
+                        const orgBadges = renderOrgBadges(deptName, subGroupsList, true);
+                        const callBadges = renderCallStatsBadges(state, "standard");
+                        const breakBadges = renderBreakUsageBadges(state, "standard");
+
                         return (
                           <div
                             key={u.id}
@@ -3147,7 +3573,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.60),
                               boxShadow: `0 4px 14px -4px ${hexToRgba(activeHex, 0.18)}`
                             }}
-                            className={`p-3.5 border rounded-2xl flex flex-col justify-between gap-2 relative transition-all ${
+                            className={`p-3.5 border rounded-2xl flex flex-col justify-between gap-2.5 relative transition-all ${
                               isAlarm ? "ring-2 ring-rose-500/30" : ""
                             }`}
                           >
@@ -3177,33 +3603,62 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
                                     {u.full_name}
                                   </p>
-                                  <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate mt-0.5 flex items-center gap-1">
-                                    {state.status === "Molada" && (
-                                      <span
-                                        style={{ backgroundColor: activeHex }}
-                                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                                      />
-                                    )}
-                                    {detailsText}
-                                  </p>
+                                  {detailsText && (
+                                    <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate mt-0.5 flex items-center gap-1">
+                                      {state.status === "Molada" && (
+                                        <span
+                                          style={{ backgroundColor: activeHex }}
+                                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                                        />
+                                      )}
+                                      <span className="truncate">{detailsText}</span>
+                                    </p>
+                                  )}
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span
-                                  style={{
-                                    backgroundColor: hexToRgba(activeHex, 0.18),
-                                    borderColor: hexToRgba(activeHex, 0.50),
-                                    color: activeHex
-                                  }}
-                                  className="px-2 py-0.5 rounded-lg border text-[8px] font-extrabold uppercase shrink-0"
-                                >
-                                  {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
-                                </span>
+                                {showField("status_badge") && (
+                                  <span
+                                    style={{
+                                      backgroundColor: hexToRgba(activeHex, 0.18),
+                                      borderColor: hexToRgba(activeHex, 0.50),
+                                      color: activeHex
+                                    }}
+                                    className="px-2 py-0.5 rounded-lg border text-[8px] font-extrabold uppercase shrink-0"
+                                  >
+                                    {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
+                                  </span>
+                                )}
 
                                 {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-7 w-7", 13)}
                               </div>
                             </div>
+
+                            {orgBadges}
+
+                            {(callBadges || showField("total_calls")) && (
+                              <div
+                                style={{ borderColor: hexToRgba(activeHex, 0.22) }}
+                                className="pt-2 border-t flex flex-wrap items-center justify-between gap-1.5"
+                              >
+                                {callBadges || <span />}
+                                {showField("total_calls") && (
+                                  <span className="px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[9px] font-extrabold font-mono text-slate-700 dark:text-slate-200 shrink-0">
+                                    Top: {state.callsToday || 0}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {breakBadges && (
+                              <div
+                                style={{ borderColor: hexToRgba(activeHex, 0.20) }}
+                                className="pt-1.5 border-t"
+                              >
+                                {breakBadges}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
