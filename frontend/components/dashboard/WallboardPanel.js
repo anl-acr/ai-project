@@ -212,6 +212,7 @@ export const DEFAULT_AGENT_LIST_COLUMNS = [
   { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi", enabled: true, minPx: 105, track: "minmax(105px, 0.95fr)" },
   { id: "status", label: "Durum", desc: "Müsait / Görüşmede / Molada rozeti", enabled: true, minPx: 88, track: "minmax(88px, 0.75fr)" },
   { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, minPx: 120, track: "minmax(120px, 1.1fr)" },
+  { id: "login_shift", label: "Login / Mesai", desc: "Giriş saati ve canlı toplam mesai süresi", enabled: true, minPx: 112, track: "minmax(112px, 0.95fr)" },
   { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, minPx: 138, track: "minmax(138px, 1.05fr)" },
   { id: "total_calls", label: "Toplam", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, minPx: 74, track: "minmax(74px, 0.6fr)" },
   { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, minPx: 72, track: "72px" }
@@ -2380,6 +2381,29 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     return Math.max(0, Number(bItem.seconds) || 0);
   };
 
+  const getLiveShiftSeconds = (state) => {
+    if (!state) return 0;
+    const baseCompleted = Number(state.shiftCompletedSeconds) || 0;
+    if (state.shiftActiveSinceUtc) {
+      const ms = nowMs - new Date(state.shiftActiveSinceUtc).getTime();
+      const liveAdd = !isNaN(ms) && ms >= 0 ? Math.floor(ms / 1000) : 0;
+      return baseCompleted + liveAdd;
+    }
+    if (state.login_since_utc) {
+      const ms = nowMs - new Date(state.login_since_utc).getTime();
+      if (!isNaN(ms) && ms >= 0) return Math.floor(ms / 1000);
+    }
+    return Math.max(0, Number(state.shiftSeconds) || 0);
+  };
+
+  const formatShiftSeconds = (sec) => {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  };
+
   // Filtered & Sorted Logged-in Human Agents for `agents_grid`
   const getFilteredAndSortedUsers = () => {
     const statusPriority = {
@@ -3448,6 +3472,29 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                               />
                                             )}
                                             <span className="truncate">{activityLabel}</span>
+                                          </p>
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 5b. LOGİN SAATİ & CANLI MESAİ SÜRESİ */
+                                    if (col.id === "login_shift") {
+                                      const liveShiftSec = getLiveShiftSeconds(state);
+                                      const loginTimeLabel = state.loginTime || "-";
+                                      return (
+                                        <div key={col.id} className="min-w-0 space-y-0.5">
+                                          <p
+                                            title={`İlk Giriş (Login): ${loginTimeLabel}`}
+                                            className="text-[10px] font-mono font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1 leading-tight"
+                                          >
+                                            <Clock size={10} className="text-emerald-500 shrink-0" />
+                                            <span className="truncate">{loginTimeLabel}</span>
+                                          </p>
+                                          <p
+                                            title={`Toplam Mesai Süresi: ${formatShiftSeconds(liveShiftSec)}`}
+                                            className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 truncate"
+                                          >
+                                            Mesai: {formatShiftSeconds(liveShiftSec)}
                                           </p>
                                         </div>
                                       );

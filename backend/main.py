@@ -35816,6 +35816,71 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
                 key=lambda x: (0 if x.get("active") else 1, -(x.get("seconds") or 0), str(x.get("name") or ""))
             )
 
+            # Compute today's login time & cumulative shift (mesai) duration
+            first_login_utc = None
+            shift_completed_sec = 0
+            open_session_start_utc = None
+            for b_log in reversed(user_logs):
+                b_nm = str(b_log.break_name or "").strip()
+                b_ts = b_log.start_time.replace(tzinfo=None) if b_log.start_time else None
+                if b_ts is None:
+                    continue
+                eff_ts = max(b_ts, today_start_utc)
+                if b_nm == "__LOGIN__":
+                    if first_login_utc is None or eff_ts < first_login_utc:
+                        first_login_utc = eff_ts
+                    if open_session_start_utc is None:
+                        open_session_start_utc = eff_ts
+                elif b_nm == "__LOGOUT__":
+                    if open_session_start_utc is not None and eff_ts >= open_session_start_utc:
+                        shift_completed_sec += int((eff_ts - open_session_start_utc).total_seconds())
+                    open_session_start_utc = None
+                else:
+                    # Non-marker activity (break) implies agent was logged in
+                    if first_login_utc is None or eff_ts < first_login_utc:
+                        first_login_utc = eff_ts
+                    if open_session_start_utc is None:
+                        open_session_start_utc = eff_ts
+
+            # Fallback to earliest call today or in-memory status_since_utc if agent is online with no log rows yet
+            if first_login_utc is None:
+                earliest_call_dt = None
+                for tc in today_calls:
+                    if not tc.start_time:
+                        continue
+                    tc_c = str(tc.caller_number or "").strip()
+                    tc_e = str(tc.callee_number or "").strip()
+                    if tc_c == u_ext_str or tc_e == u_ext_str:
+                        dt_c = max(tc.start_time.replace(tzinfo=None), today_start_utc)
+                        if earliest_call_dt is None or dt_c < earliest_call_dt:
+                            earliest_call_dt = dt_c
+                if earliest_call_dt is not None:
+                    first_login_utc = earliest_call_dt
+                elif is_logged_in and status_since_utc:
+                    try:
+                        first_login_utc = max(
+                            datetime.datetime.fromisoformat(str(status_since_utc).replace("Z", "")),
+                            today_start_utc
+                        )
+                    except Exception:
+                        first_login_utc = now_utc
+
+            if is_logged_in and open_session_start_utc is None:
+                open_session_start_utc = first_login_utc or now_utc
+
+            shift_active_since_utc = None
+            shift_total_sec = shift_completed_sec
+            if is_logged_in and open_session_start_utc is not None:
+                shift_active_since_utc = open_session_start_utc.isoformat() + "Z"
+                if now_utc >= open_session_start_utc:
+                    shift_total_sec += int((now_utc - open_session_start_utc).total_seconds())
+
+            login_time_tr = ""
+            login_since_iso = None
+            if first_login_utc is not None:
+                login_since_iso = first_login_utc.isoformat() + "Z"
+                login_time_tr = (first_login_utc + datetime.timedelta(hours=3)).strftime("%H:%M:%S")
+
             u_dept_id = str(getattr(u, "department_id", "") or "").strip()
             u_dept_name = dept_name_by_id.get(u_dept_id, "")
             u_sub_groups = []
@@ -35846,6 +35911,11 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
                 "call_id": matched_call_id,
                 "duration": status_duration,
                 "status_since_utc": status_since_utc,
+                "loginTime": login_time_tr,
+                "login_since_utc": login_since_iso,
+                "shiftCompletedSeconds": shift_completed_sec,
+                "shiftActiveSinceUtc": shift_active_since_utc,
+                "shiftSeconds": shift_total_sec,
                 "callsToday": ext_call_counts.get(u_ext_str, 0),
                 "inboundCalls": ext_inbound_counts.get(u_ext_str, 0),
                 "outboundCalls": ext_outbound_counts.get(u_ext_str, 0),
