@@ -666,10 +666,40 @@ export function WallboardStudioSettings({
 
   const effectiveStudioListColumns = resolveEffectiveListColumns(agentListColumns, systemBreaks);
 
+  const buildCardFieldsFromColumns = (cols, prevFields = DEFAULT_AGENT_CARD_FIELDS) => {
+    const next = { ...DEFAULT_AGENT_CARD_FIELDS, ...(prevFields || {}) };
+    let hasBreakCols = false;
+    let anyBreakEnabled = false;
+    cols.forEach((c) => {
+      const on = c.enabled !== false;
+      if (c.id === "department") next.department = on;
+      else if (c.id === "subscriber_group") next.subscriber_group = on;
+      else if (c.id === "status") next.status_badge = on;
+      else if (c.id === "activity") {
+        next.activity_detail = on;
+        next.live_duration = on;
+      } else if (c.id === "login_shift") next.login_shift = on;
+      else if (c.id === "calls") next.call_stats = on;
+      else if (c.id === "total_calls") next.total_calls = on;
+      else if (c.isBreak || String(c.id).startsWith("break:")) {
+        hasBreakCols = true;
+        if (on) anyBreakEnabled = true;
+        next[c.id] = on;
+        if (c.altId) next[c.altId] = on;
+      }
+    });
+    if (hasBreakCols) {
+      next.break_usage = anyBreakEnabled;
+    }
+    return next;
+  };
+
   const persistStudioListColumns = (nextCols) => {
     const compactCols = nextCols.map((c) => ({ id: c.id, enabled: c.enabled !== false }));
+    const syncedFields = buildCardFieldsFromColumns(nextCols, agentCardFields);
     setAgentListColumns(compactCols);
-    syncLayout({ agentListColumns: compactCols });
+    setAgentCardFields(syncedFields);
+    syncLayout({ agentListColumns: compactCols, agentCardFields: syncedFields });
   };
 
   const toggleStudioListColumn = (colId) => {
@@ -1314,434 +1344,231 @@ export function WallboardStudioSettings({
         </div>
       )}
 
-      {/* Tab 3: Card Density, Status Filter, Default Sort & Personal Thresholds */}
+      {/* Tab 3: View Mode, Filter, Grouping, Sort, Thresholds & Unified Fields/Columns */}
       {customizerTab === "thresholds" && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
-              <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-                Temsilci Kartı Görünüm, Filtre & Sıralama
-              </h5>
-              <div className="space-y-2">
-                <label className="block text-[10px] font-bold text-slate-500">Kart Boyutu / Görünüm Modu</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {AGENT_VIEW_MODES.map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      title={d.desc}
-                      onClick={() => {
-                        setAgentCardDensity(d.id);
-                        syncLayout({ agentCardDensity: d.id });
-                      }}
-                      className={`py-2 px-3 rounded-xl text-[10px] font-extrabold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        agentCardDensity === d.id
-                          ? `${bg} text-white border-transparent shadow-sm`
-                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
-                      }`}
-                    >
-                      {d.id === "list" ? <List size={12} className="shrink-0" /> : <LayoutGrid size={12} className="shrink-0" />}
-                      <span className="whitespace-nowrap">{d.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+            {/* Left Card: View Mode, Status Filter & Grouping */}
+            <div className="space-y-3.5 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+              <div className="space-y-3.5">
+                <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                  Görünüm, Filtre &amp; Gruplama
+                </h5>
 
-              <div className="space-y-2 pt-2">
-                <label className="block text-[10px] font-bold text-slate-500">Aktif Temsilci Durum Filtresi</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {[
-                    { id: "ALL", label: "Tüm Aktifler" },
-                    { id: "Müsait", label: "Müsait" },
-                    { id: "Görüşmede", label: "Görüşmede" },
-                    { id: "Molada", label: "Molada" }
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => {
-                        setAgentStatusFilter(st.id);
-                        syncLayout({ agentStatusFilter: st.id });
-                      }}
-                      className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
-                        agentStatusFilter === st.id
-                          ? `${bg} text-white border-transparent shadow-sm`
-                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-2">
-                <label className="block text-[10px] font-bold text-slate-500">Varsayılan Temsilci Sıralaması</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {[
-                    { id: "status", label: "Duruma Göre" },
-                    { id: "calls_desc", label: "En Çok Çağrı" },
-                    { id: "name", label: "İsme Göre" },
-                    { id: "extension", label: "Dahili No" },
-                    { id: "subscriber_group", label: "Abone Grubu" },
-                    { id: "department", label: "Departman" }
-                  ].map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => {
-                        setAgentSortBy(s.id);
-                        syncLayout({ agentSortBy: s.id });
-                      }}
-                      className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer transition-all ${
-                        agentSortBy === s.id
-                          ? `${lightBg} ${text} ${borderLight}`
-                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-[10px] font-bold text-slate-500">
-                    Temsilci Gruplama (Satır &amp; Kutucuk)
-                  </label>
-                  <span className="text-[9px] font-bold text-slate-400">
-                    {agentGroupBy === "none" ? "Gruplama Kapalı" : "Gruplama Açık"}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {AGENT_GROUP_BY_OPTIONS.map((gOpt) => {
-                    const isSelected = agentGroupBy === gOpt.id;
-                    return (
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold text-slate-500">Kart Boyutu / Görünüm Modu</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {AGENT_VIEW_MODES.map((d) => (
                       <button
-                        key={gOpt.id}
+                        key={d.id}
                         type="button"
-                        title={gOpt.desc}
+                        title={d.desc}
                         onClick={() => {
-                          setAgentGroupBy(gOpt.id);
-                          syncLayout({ agentGroupBy: gOpt.id });
+                          setAgentCardDensity(d.id);
+                          syncLayout({ agentCardDensity: d.id });
                         }}
-                        className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer transition-all ${
-                          isSelected
-                            ? gOpt.id === "none"
-                              ? "bg-slate-700 text-white border-transparent shadow-sm"
-                              : `${bg} text-white border-transparent shadow-sm`
+                        className={`py-2 px-3 rounded-xl text-[10px] font-extrabold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          agentCardDensity === d.id
+                            ? `${bg} text-white border-transparent shadow-sm`
                             : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
                         }`}
                       >
-                        {gOpt.label}
+                        {d.id === "list" ? <List size={12} className="shrink-0" /> : <LayoutGrid size={12} className="shrink-0" />}
+                        <span className="whitespace-nowrap">{d.label}</span>
                       </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[9px] text-slate-400">
-                  Açıldığında satır ve kutucuk görünümlerinde temsilciler seçili kritere göre ayrı grup başlıkları altında toplanır.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
-              <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-                Kişisel Görsel Alarm Eşikleri
-              </h5>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                    Sırada Bekleyen Alarm Eşiği (Kişi)
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={thresholds.maxQueueWaiters}
-                    onChange={(e) => {
-                      const next = { ...thresholds, maxQueueWaiters: Math.max(1, Number(e.target.value) || 1) };
-                      setThresholds(next);
-                      syncLayout({ thresholds: next });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                    Min. Servis Seviyesi Alarmı (%)
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={thresholds.minServiceLevel}
-                    onChange={(e) => {
-                      const next = { ...thresholds, minServiceLevel: Math.max(1, Number(e.target.value) || 80) };
-                      setThresholds(next);
-                      syncLayout({ thresholds: next });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                    Uzun Görüşme Uyarı Süresi (Sn)
-                  </label>
-                  <input
-                    type="number"
-                    min="30"
-                    value={thresholds.maxCallDurationSec}
-                    onChange={(e) => {
-                      const next = { ...thresholds, maxCallDurationSec: Math.max(30, Number(e.target.value) || 300) };
-                      setThresholds(next);
-                      syncLayout({ thresholds: next });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                    Uzun Mola Uyarı Süresi (Sn)
-                  </label>
-                  <input
-                    type="number"
-                    min="60"
-                    value={thresholds.maxBreakDurationSec}
-                    onChange={(e) => {
-                      const next = { ...thresholds, maxBreakDurationSec: Math.max(60, Number(e.target.value) || 900) };
-                      setThresholds(next);
-                      syncLayout({ thresholds: next });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Configurable Agent Card / Row Information Fields */}
-          <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-                  Temsilci Kutucuğunda Gösterilecek Bilgiler
-                </h5>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Büyük Kart, Standart ve Kompakt kutucuk görünümlerinde hangi alanların ve mola türlerinin görüneceğini açıp kapatabilirsiniz.
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const allOn = { ...DEFAULT_AGENT_CARD_FIELDS };
-                    (systemBreaks || []).forEach((b) => {
-                      const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : String(b?.name || "").trim();
-                      if (bIdStr) allOn[`break:${bIdStr}`] = true;
-                    });
-                    setAgentCardFields(allOn);
-                    syncLayout({ agentCardFields: allOn });
-                  }}
-                  className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Tümünü Aç
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const minimal = {
-                      extension: true,
-                      status_badge: true,
-                      activity_detail: true,
-                      live_duration: true,
-                      login_shift: false,
-                      department: false,
-                      subscriber_group: false,
-                      call_stats: false,
-                      total_calls: false,
-                      break_usage: false
-                    };
-                    setAgentCardFields(minimal);
-                    syncLayout({ agentCardFields: minimal });
-                  }}
-                  className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Sade Görünüm
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {AGENT_CARD_FIELD_OPTIONS.map((f) => {
-                const isChecked = agentCardFields?.[f.id] !== false;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => {
-                      const next = {
-                        ...DEFAULT_AGENT_CARD_FIELDS,
-                        ...(agentCardFields || {}),
-                        [f.id]: !isChecked
-                      };
-                      setAgentCardFields(next);
-                      syncLayout({ agentCardFields: next });
-                    }}
-                    className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
-                      isChecked
-                        ? `${lightBg} ${borderLight}`
-                        : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 opacity-65 hover:opacity-100"
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-all ${
-                        isChecked
-                          ? `${bg} border-transparent text-white`
-                          : "bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700"
-                      }`}
-                    >
-                      {isChecked && <Check size={11} strokeWidth={3} />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className={`text-[11px] font-extrabold truncate ${isChecked ? text : "text-slate-700 dark:text-slate-200"}`}>
-                        {f.label}
-                      </p>
-                      <p className="text-[9px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {f.desc}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Per-Break Visibility Toggles for Card Views */}
-            {Array.isArray(systemBreaks) && systemBreaks.length > 0 && (
-              <div className={`pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2 transition-opacity ${
-                agentCardFields?.break_usage === false ? "opacity-50" : ""
-              }`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Coffee size={12} className="text-amber-500 shrink-0" />
-                    <span className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
-                      Kutucukta Gösterilecek Mola Türleri
-                    </span>
-                    {agentCardFields?.break_usage === false && (
-                      <span className="text-[9px] font-bold text-slate-400">(Mola Kullanım Süreleri kapalı)</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = {
-                          ...DEFAULT_AGENT_CARD_FIELDS,
-                          ...(agentCardFields || {}),
-                          break_usage: true
-                        };
-                        systemBreaks.forEach((b) => {
-                          const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : String(b?.name || "").trim();
-                          if (bIdStr) next[`break:${bIdStr}`] = true;
-                        });
-                        setAgentCardFields(next);
-                        syncLayout({ agentCardFields: next });
-                      }}
-                      className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[9px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      Tüm Molalar Açık
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = {
-                          ...DEFAULT_AGENT_CARD_FIELDS,
-                          ...(agentCardFields || {})
-                        };
-                        systemBreaks.forEach((b) => {
-                          const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : String(b?.name || "").trim();
-                          if (bIdStr) next[`break:${bIdStr}`] = false;
-                        });
-                        setAgentCardFields(next);
-                        syncLayout({ agentCardFields: next });
-                      }}
-                      className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[9px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      Tümünü Gizle
-                    </button>
+                    ))}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {systemBreaks.map((b, bi) => {
-                    const bName = String(b?.name || "").trim();
-                    if (!bName) return null;
-                    const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : bName;
-                    const keyId = `break:${bIdStr}`;
-                    const altKey = `break:${bName}`;
-                    const isBreakOn =
-                      agentCardFields?.[keyId] !== false &&
-                      (altKey === keyId || agentCardFields?.[altKey] !== false);
-                    const bHex =
-                      (statusColors?.breakColors && (statusColors.breakColors[bName] || statusColors.breakColors[bIdStr])) ||
-                      b?.color ||
-                      statusColors?.break ||
-                      DEFAULT_STATUS_COLORS.break;
 
-                    return (
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
+                  <label className="block text-[10px] font-bold text-slate-500">Aktif Temsilci Durum Filtresi</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {[
+                      { id: "ALL", label: "Tüm Aktifler" },
+                      { id: "Müsait", label: "Müsait" },
+                      { id: "Görüşmede", label: "Görüşmede" },
+                      { id: "Molada", label: "Molada" }
+                    ].map((st) => (
                       <button
-                        key={`${keyId}-${bi}`}
+                        key={st.id}
                         type="button"
                         onClick={() => {
-                          const next = {
-                            ...DEFAULT_AGENT_CARD_FIELDS,
-                            ...(agentCardFields || {}),
-                            [keyId]: !isBreakOn
-                          };
-                          if (!isBreakOn && next.break_usage === false) {
-                            next.break_usage = true;
-                          }
-                          setAgentCardFields(next);
-                          syncLayout({ agentCardFields: next });
+                          setAgentStatusFilter(st.id);
+                          syncLayout({ agentStatusFilter: st.id });
                         }}
-                        className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                          isBreakOn
-                            ? `${lightBg} ${borderLight} ${text}`
-                            : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400 opacity-65 hover:opacity-100"
+                        className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer transition-all ${
+                          agentStatusFilter === st.id
+                            ? `${bg} text-white border-transparent shadow-sm`
+                            : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
                         }`}
                       >
-                        <span
-                          className={`w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border ${
-                            isBreakOn
-                              ? `${bg} border-transparent text-white`
-                              : "bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700"
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-[10px] font-bold text-slate-500">
+                      Temsilci Gruplama (Satır &amp; Kutucuk)
+                    </label>
+                    <span className="text-[9px] font-bold text-slate-400">
+                      {agentGroupBy === "none" ? "Kapalı" : "Açık"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {AGENT_GROUP_BY_OPTIONS.map((gOpt) => {
+                      const isSelected = agentGroupBy === gOpt.id;
+                      return (
+                        <button
+                          key={gOpt.id}
+                          type="button"
+                          title={gOpt.desc}
+                          onClick={() => {
+                            setAgentGroupBy(gOpt.id);
+                            syncLayout({ agentGroupBy: gOpt.id });
+                          }}
+                          className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer transition-all ${
+                            isSelected
+                              ? gOpt.id === "none"
+                                ? "bg-slate-700 text-white border-transparent shadow-sm"
+                                : `${bg} text-white border-transparent shadow-sm`
+                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
                           }`}
                         >
-                          {isBreakOn && <Check size={9} strokeWidth={3} />}
-                        </span>
-                        <span
-                          style={{ backgroundColor: bHex }}
-                          className="w-2 h-2 rounded-full shrink-0"
-                        />
-                        <span className="truncate max-w-[140px]">{bName}</span>
-                      </button>
-                    );
-                  })}
+                          {gOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            )}
+            </div>
+
+            {/* Right Card: Default Sort & Personal Visual Alarm Thresholds */}
+            <div className="space-y-3.5 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between">
+              <div className="space-y-3.5">
+                <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                  Sıralama &amp; Görsel Alarm Eşikleri
+                </h5>
+
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-bold text-slate-500">Varsayılan Temsilci Sıralaması</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {[
+                      { id: "status", label: "Duruma Göre" },
+                      { id: "calls_desc", label: "En Çok Çağrı" },
+                      { id: "name", label: "İsme Göre" },
+                      { id: "extension", label: "Dahili No" },
+                      { id: "subscriber_group", label: "Abone Grubu" },
+                      { id: "department", label: "Departman" }
+                    ].map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          setAgentSortBy(s.id);
+                          syncLayout({ agentSortBy: s.id });
+                        }}
+                        className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer transition-all ${
+                          agentSortBy === s.id
+                            ? `${lightBg} ${text} ${borderLight}`
+                            : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
+                  <label className="block text-[10px] font-bold text-slate-500">Kişisel Görsel Alarm Eşikleri</label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                        Sırada Bekleyen Eşiği (Kişi)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={thresholds.maxQueueWaiters}
+                        onChange={(e) => {
+                          const next = { ...thresholds, maxQueueWaiters: Math.max(1, Number(e.target.value) || 1) };
+                          setThresholds(next);
+                          syncLayout({ thresholds: next });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                        Min. Servis Seviyesi (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={thresholds.minServiceLevel}
+                        onChange={(e) => {
+                          const next = { ...thresholds, minServiceLevel: Math.max(1, Number(e.target.value) || 80) };
+                          setThresholds(next);
+                          syncLayout({ thresholds: next });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                        Uzun Görüşme Uyarısı (Sn)
+                      </label>
+                      <input
+                        type="number"
+                        min="30"
+                        value={thresholds.maxCallDurationSec}
+                        onChange={(e) => {
+                          const next = { ...thresholds, maxCallDurationSec: Math.max(30, Number(e.target.value) || 300) };
+                          setThresholds(next);
+                          syncLayout({ thresholds: next });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                        Uzun Mola Uyarısı (Sn)
+                      </label>
+                      <input
+                        type="number"
+                        min="60"
+                        value={thresholds.maxBreakDurationSec}
+                        onChange={(e) => {
+                          const next = { ...thresholds, maxBreakDurationSec: Math.max(60, Number(e.target.value) || 900) };
+                          setThresholds(next);
+                          syncLayout({ thresholds: next });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* List View Columns: Ordering (Drag & Drop + Arrows) & Show/Hide per Column & per Break */}
+          {/* Unified Fields & Column Order Panel (Applies to BOTH List & Card Views) */}
           <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h5 className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-                  Satır (Liste) Görünümü Sütunları & Sıralama
+                  Gösterilecek Bilgiler &amp; Sütun Sıralaması (Satır &amp; Kutucuk)
                 </h5>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Liste görünümündeki sütunların (her mola türü ayrı sütun dahil) sırasını sürükleyip bırakarak veya oklarla değiştirin, görünürlüğünü açıp kapatın.
+                  Hem satır (liste) hem de kutucuk görünümlerindeki alanları ve mola türlerini tek yerden açıp kapatın; sürükleyerek veya oklarla sütun sırasını düzenleyin.
                 </p>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                 <button
                   type="button"
                   onClick={() => {
@@ -1750,13 +1577,30 @@ export function WallboardStudioSettings({
                   }}
                   className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  Tümünü Göster
+                  Tümünü Aç
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    const minimalIds = new Set(["agent", "status", "activity", "actions"]);
+                    const minimalCols = effectiveStudioListColumns.map((c) => ({
+                      ...c,
+                      enabled: minimalIds.has(c.id)
+                    }));
+                    persistStudioListColumns(minimalCols);
+                  }}
+                  className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Sade Görünüm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const defaultCols = resolveEffectiveListColumns(null, systemBreaks);
+                    const defaultFields = buildCardFieldsFromColumns(defaultCols, DEFAULT_AGENT_CARD_FIELDS);
                     setAgentListColumns(null);
-                    syncLayout({ agentListColumns: null });
+                    setAgentCardFields(defaultFields);
+                    syncLayout({ agentListColumns: null, agentCardFields: defaultFields });
                   }}
                   className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
                 >
@@ -1802,7 +1646,7 @@ export function WallboardStudioSettings({
                           {col.label}
                         </p>
                         <p className="text-[9px] font-bold text-slate-400 truncate">
-                          {col.isBreak ? "Mola Sütunu" : col.desc}
+                          {col.isBreak ? "Mola Türü" : col.desc}
                         </p>
                       </div>
                     </div>
@@ -1829,10 +1673,10 @@ export function WallboardStudioSettings({
                       <button
                         type="button"
                         onClick={() => toggleStudioListColumn(col.id)}
-                        className={`px-2 py-1 rounded-lg text-[9px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                        className={`px-2 py-1 rounded-lg text-[9px] font-extrabold flex items-center gap-1 cursor-pointer transition-all ${
                           col.enabled
-                            ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
-                            : "bg-slate-200 dark:bg-slate-800 text-slate-500"
+                            ? `${lightBg} ${text} border ${borderLight}`
+                            : "bg-slate-200 dark:bg-slate-800 text-slate-500 border border-transparent"
                         }`}
                       >
                         {col.enabled ? <Eye size={10} /> : <EyeOff size={10} />}
