@@ -509,6 +509,8 @@ def apply_setup_wizard_payload(
         tenants_list = [{"id": "tenant-default", "name": company_name or "Ana Müşteri", "code": v_res["tenant_code"], "status": "active"}]
         settings_db["tenants"] = tenants_list
     t0 = next((t for t in tenants_list if isinstance(t, dict) and str(t.get("id") or "") in ("tenant-default", "default")), tenants_list[0])
+    if not str(t0.get("id") or "").strip():
+        t0["id"] = "tenant-default"
     if company_name:
         t0["name"] = company_name
     t0["code"] = v_res["tenant_code"].lower()
@@ -821,6 +823,8 @@ def apply_setup_wizard_payload(
                 adm.role = "admin"
                 adm.is_active = True
                 sess.commit()
+                if adm.id is not None:
+                    admin_record["id"] = adm.id
             else:
                 valid_cols = {c.name for c in SystemUser.__table__.columns}
                 adm_kwargs = {
@@ -835,6 +839,8 @@ def apply_setup_wizard_payload(
                 new_adm_row = SystemUser(**{k: v for k, v in adm_kwargs.items() if k in valid_cols})
                 sess.add(new_adm_row)
                 sess.commit()
+                if new_adm_row.id is not None:
+                    admin_record["id"] = new_adm_row.id
     except Exception:
         pass
 

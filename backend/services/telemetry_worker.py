@@ -145,7 +145,7 @@ async def send_single_telemetry_heartbeat(override_tenants: list = None) -> bool
             except Exception:
                 pass
         if not tenants:
-            tenants = [{"code": "default", "license_key": "", "status": "active"}]
+            tenants = [{"id": "tenant-default", "code": "default", "license_key": "", "status": "active"}]
 
         hw_info = get_system_hardware_fingerprint()
         hw_id = hw_info.get("hardware_id", "HW-UNKNOWN")
@@ -155,6 +155,9 @@ async def send_single_telemetry_heartbeat(override_tenants: list = None) -> bool
         serial_assigned_locally = False
         for idx, t in enumerate(tenants):
             t_code_val = t.get("code") or (t.get("id", "default").replace("tenant-", "") if t.get("id") else "default")
+            if not t.get("id"):
+                t["id"] = "tenant-default" if idx == 0 else f"tenant-{t_code_val}"
+                serial_assigned_locally = True
             t_num_id = t.get("tenant_num_id") or (100 + idx)
             if not t.get("serial_number"):
                 t["serial_number"] = generate_tenant_serial_number(t_code_val, t_num_id)

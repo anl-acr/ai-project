@@ -27746,13 +27746,14 @@ def _resolve_login_tenant_id(request: Optional[Request], explicit_tenant_code: O
     tenants = settings_db.get("tenants") or []
     code_in = str(explicit_tenant_code or "").strip().lower()
     if code_in:
-        for t in tenants:
+        for idx, t in enumerate(tenants):
             if not isinstance(t, dict):
                 continue
-            tid = str(t.get("id") or "").strip().lower()
+            raw_tid = str(t.get("id") or "").strip()
+            tid = raw_tid.lower()
             tc = str(t.get("code") or "").strip().lower()
             if code_in in (tid, tc, f"tenant-{tc}"):
-                return str(t.get("id"))
+                return raw_tid or ("tenant-default" if idx == 0 else f"tenant-{tc or 'default'}")
         raise HTTPException(status_code=404, detail=f"'{explicit_tenant_code}' firma kodu sistemde bulunamadı.")
 
     if request is not None:
@@ -27761,13 +27762,14 @@ def _resolve_login_tenant_id(request: Optional[Request], explicit_tenant_code: O
         if host_only and not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host_only) and host_only not in ("localhost", "127.0.0.1"):
             sub_part = host_only.split(".")[0]
             if sub_part not in ("app", "www", "pbx", "santral", "panel", "api"):
-                for t in tenants:
+                for idx, t in enumerate(tenants):
                     if not isinstance(t, dict):
                         continue
                     tc = str(t.get("code") or "").strip().lower()
                     td = str(t.get("domain") or "").strip().lower()
                     if (td and host_only == td) or (tc and tc not in ("default", "app") and sub_part == tc):
-                        return str(t.get("id"))
+                        raw_tid = str(t.get("id") or "").strip()
+                        return raw_tid or ("tenant-default" if idx == 0 else f"tenant-{tc or 'default'}")
     return None
 
 
