@@ -207,14 +207,14 @@ export const AGENT_CARD_FIELD_OPTIONS = [
 ];
 
 export const DEFAULT_AGENT_LIST_COLUMNS = [
-  { id: "agent", label: "Temsilci", desc: "Avatar, isim ve dahili numarası", enabled: true, minPx: 195, track: "minmax(195px, 1.8fr)" },
-  { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman", enabled: true, minPx: 125, track: "minmax(125px, 1.1fr)" },
-  { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi", enabled: true, minPx: 125, track: "minmax(125px, 1.1fr)" },
-  { id: "status", label: "Durum", desc: "Müsait / Görüşmede / Molada rozeti", enabled: true, minPx: 115, track: "minmax(115px, 0.95fr)" },
-  { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, minPx: 155, track: "minmax(155px, 1.35fr)" },
-  { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, minPx: 165, track: "minmax(165px, 1.3fr)" },
-  { id: "total_calls", label: "Toplam Çağrı", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, minPx: 95, track: "minmax(95px, 0.8fr)" },
-  { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, minPx: 88, track: "88px" }
+  { id: "agent", label: "Temsilci", desc: "Avatar, isim ve dahili numarası", enabled: true, minPx: 165, track: "minmax(165px, 1.5fr)" },
+  { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman", enabled: true, minPx: 105, track: "minmax(105px, 0.95fr)" },
+  { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi", enabled: true, minPx: 105, track: "minmax(105px, 0.95fr)" },
+  { id: "status", label: "Durum", desc: "Müsait / Görüşmede / Molada rozeti", enabled: true, minPx: 88, track: "minmax(88px, 0.75fr)" },
+  { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, minPx: 120, track: "minmax(120px, 1.1fr)" },
+  { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, minPx: 138, track: "minmax(138px, 1.05fr)" },
+  { id: "total_calls", label: "Toplam", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, minPx: 74, track: "minmax(74px, 0.6fr)" },
+  { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, minPx: 72, track: "72px" }
 ];
 
 export function resolveEffectiveListColumns(savedColumns, systemBreaks = []) {
@@ -240,8 +240,8 @@ export function resolveEffectiveListColumns(savedColumns, systemBreaks = []) {
       desc: "Günlük mola kullanım süresi",
       isBreak: true,
       enabled: true,
-      minPx: 115,
-      track: "minmax(115px, 0.95fr)"
+      minPx: 84,
+      track: "minmax(84px, 0.7fr)"
     });
   });
 
@@ -3132,10 +3132,10 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       const effectiveListCols = resolveEffectiveListColumns(agentListColumns, breaks);
                       const visibleColsRaw = effectiveListCols.filter((c) => c.enabled);
                       const visibleCols = visibleColsRaw.length > 0 ? visibleColsRaw : effectiveListCols.slice(0, 1);
-                      const listGridTemplate = visibleCols.map((c) => c.track || "minmax(110px, 1fr)").join(" ");
-                      const tracksMinSum = visibleCols.reduce((acc, c) => acc + (Number(c.minPx) || 115), 0);
-                      const gapsPx = Math.max(0, visibleCols.length - 1) * 12;
-                      const listMinWidthPx = tracksMinSum + gapsPx + 44;
+                      const listGridTemplate = visibleCols.map((c) => c.track || "minmax(90px, 1fr)").join(" ");
+                      const tracksMinSum = visibleCols.reduce((acc, c) => acc + (Number(c.minPx) || 90), 0);
+                      const gapsPx = Math.max(0, visibleCols.length - 1) * 8;
+                      const listMinWidthPx = tracksMinSum + gapsPx + 32;
                       const bcMap = statusColors?.breakColors || {};
 
                       const resolveBreakColHex = (col) => {
@@ -3156,7 +3156,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             {/* Dynamic Column Headers */}
                             <div
                               style={{ gridTemplateColumns: listGridTemplate }}
-                              className="grid items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800/70 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider"
+                              className="grid items-center gap-2 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800/70 text-[10px] font-extrabold text-slate-400 uppercase tracking-wide"
                             >
                               {visibleCols.map((col) => {
                                 const isRight = col.id === "actions";
@@ -3165,7 +3165,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 return (
                                   <div
                                     key={col.id}
-                                    className={`flex items-center gap-1.5 min-w-0 ${
+                                    className={`flex items-center gap-1 min-w-0 ${
                                       isRight ? "justify-end text-right" : isCenter ? "justify-center text-center" : ""
                                     }`}
                                     title={col.desc || col.label}
@@ -3195,7 +3195,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   <div
                                     key={cardId}
                                     style={{ gridTemplateColumns: listGridTemplate }}
-                                    className="grid items-center gap-3 px-4 py-3 rounded-2xl bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 border-l-4 border-l-purple-500 relative transition-all"
+                                    className="grid items-center gap-2 px-3 py-2.5 rounded-2xl bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 border-l-4 border-l-purple-500 relative transition-all"
                                   >
                                     {visibleCols.map((col) => {
                                       if (col.id === "agent") {
@@ -3257,8 +3257,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                       }
                                       if (col.id === "actions") {
                                         return (
-                                          <div key={col.id} className="flex items-center justify-end gap-1.5">
-                                            {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-8 w-8", 14)}
+                                          <div key={col.id} className="flex items-center justify-end gap-1">
+                                            {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-7 w-7", 13)}
                                           </div>
                                         );
                                       }
@@ -3325,7 +3325,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.45),
                                     borderLeftColor: isAlarm ? "#ef4444" : activeHex
                                   }}
-                                  className={`grid items-center gap-3 px-4 py-3 rounded-2xl border border-l-4 relative transition-all ${
+                                  className={`grid items-center gap-2 px-3 py-2.5 rounded-2xl border border-l-4 relative transition-all ${
                                     isAlarm ? "ring-2 ring-rose-500/30" : ""
                                   }`}
                                 >
@@ -3537,8 +3537,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     /* 9. İŞLEM */
                                     if (col.id === "actions") {
                                       return (
-                                        <div key={col.id} className="flex items-center justify-end gap-1.5 shrink-0">
-                                          {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-8 w-8", 14)}
+                                        <div key={col.id} className="flex items-center justify-end gap-1 shrink-0">
+                                          {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-7 w-7", 13)}
                                         </div>
                                       );
                                     }
