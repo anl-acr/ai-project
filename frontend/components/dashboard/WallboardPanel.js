@@ -34,7 +34,8 @@ import {
   Palette,
   Shield,
   LogOut,
-  Play
+  Play,
+  List
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 
@@ -171,10 +172,38 @@ export const DEFAULT_THRESHOLDS = {
   maxBreakDurationSec: 900
 };
 
+export const AGENT_VIEW_MODES = [
+  { id: "list", label: "Satır (Liste)", desc: "Tam genişlikte tablo/satır görünümü" },
+  { id: "detailed", label: "Büyük Kart", desc: "Geniş kutucuk, büyük sayaç ve çağrı özeti" },
+  { id: "standard", label: "Standart", desc: "Dengeli orta boy temsilci kartları" },
+  { id: "compact", label: "Kompakt (Mini)", desc: "Çoklu temsilci için yoğun mini kartlar" }
+];
+
+export function getAgentGridColsClass(density, colSpan = 12) {
+  const span = Number(colSpan) || 12;
+  if (density === "detailed") {
+    if (span <= 4) return "grid-cols-1 gap-4";
+    if (span <= 6) return "grid-cols-1 lg:grid-cols-2 gap-4";
+    if (span <= 8) return "grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4";
+    return "grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4";
+  }
+  if (density === "compact") {
+    if (span <= 4) return "grid-cols-1 sm:grid-cols-2 gap-2.5";
+    if (span <= 6) return "grid-cols-2 xl:grid-cols-3 gap-2.5";
+    if (span <= 8) return "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5";
+    return "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5";
+  }
+  // standard
+  if (span <= 4) return "grid-cols-1 gap-3.5";
+  if (span <= 6) return "grid-cols-1 sm:grid-cols-2 gap-3.5";
+  if (span <= 8) return "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5";
+  return "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5";
+}
+
 export const PRESET_TEMPLATES = {
   standard: {
     name: "Standart",
-    description: "6 temel KPI kartı ve tam genişlikte Temsilci & AI Meşguliyet Panosu",
+    description: "6 temel KPI kartı ve tam genişlikte orta boy Standart temsilci kartları",
     kpiCards: DEFAULT_KPI_CARDS,
     mainWidgets: DEFAULT_MAIN_WIDGETS,
     agentCardDensity: "standard",
@@ -182,7 +211,7 @@ export const PRESET_TEMPLATES = {
   },
   supervisor: {
     name: "Süpervizör",
-    description: "Tüm KPI sayaçları, Temsilci Panosu, Aktif Görüşmeler, Kuyruklar ve Mola Takibi bir arada",
+    description: "Tüm KPI sayaçları, Büyük/Detaylı Temsilci Kartları, Aktif Görüşmeler, Kuyruklar ve Mola Takibi",
     kpiCards: DEFAULT_KPI_CARDS.map((c) => ({ ...c, enabled: true })),
     mainWidgets: [
       { ...DEFAULT_MAIN_WIDGETS[0], enabled: true, colSpan: 8 },
@@ -196,7 +225,7 @@ export const PRESET_TEMPLATES = {
   },
   queue_focus: {
     name: "Kuyruk & Çağrı",
-    description: "Kuyruk performansı, aktif çağrı tablosu ve temsilci meşguliyet görünümü",
+    description: "Kuyruk performansı, aktif çağrı tablosu ve Satır (Liste) görünümünde temsilciler",
     kpiCards: DEFAULT_KPI_CARDS.map((c) => ({
       ...c,
       enabled: ["queue_waiting", "service_level", "available_agents", "busy_agents", "missed_calls", "total_calls"].includes(c.id)
@@ -208,12 +237,12 @@ export const PRESET_TEMPLATES = {
       { ...DEFAULT_MAIN_WIDGETS[3], enabled: false, colSpan: 6 },
       { ...DEFAULT_MAIN_WIDGETS[4], enabled: false, colSpan: 6 }
     ],
-    agentCardDensity: "standard",
+    agentCardDensity: "list",
     agentSortBy: "calls_desc"
   },
   compact_dense: {
     name: "Kompakt",
-    description: "Çok sayıda temsilciyi tek ekranda kompakt kartlarla ve liderlik tablosuyla izleyin",
+    description: "Çok sayıda temsilciyi tek ekranda yoğun Mini Kompakt kartlar ve liderlik tablosuyla izleyin",
     kpiCards: DEFAULT_KPI_CARDS,
     mainWidgets: [
       { ...DEFAULT_MAIN_WIDGETS[0], enabled: true, colSpan: 8 },
@@ -594,27 +623,63 @@ export function WallboardStudioSettings({
           </button>
         </div>
 
-        <div className="flex items-center bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit max-w-full overflow-x-auto">
-          {[
-            { key: "standard", label: "Standart" },
-            { key: "supervisor", label: "Süpervizör" },
-            { key: "queue_focus", label: "Kuyruk & Çağrı" },
-            { key: "compact_dense", label: "Kompakt" }
-          ].map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => applyPreset(p.key)}
-              className={`px-3.5 py-1.5 rounded-xl text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
-                activePresetKey === p.key
-                  ? `${bg} text-white shadow-sm`
-                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 w-fit max-w-full overflow-x-auto">
+            {[
+              { key: "standard", label: "Standart" },
+              { key: "supervisor", label: "Süpervizör" },
+              { key: "queue_focus", label: "Kuyruk & Çağrı" },
+              { key: "compact_dense", label: "Kompakt" }
+            ].map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => applyPreset(p.key)}
+                className={`px-3.5 py-1.5 rounded-xl text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                  activePresetKey === p.key
+                    ? `${bg} text-white shadow-sm`
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mr-0.5">
+              Temsilci Görünümü:
+            </span>
+            <div className="flex items-center bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-x-auto">
+              {AGENT_VIEW_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  title={m.desc}
+                  onClick={() => {
+                    setAgentCardDensity(m.id);
+                    syncLayout({ agentCardDensity: m.id });
+                  }}
+                  className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                    agentCardDensity === m.id
+                      ? `${bg} text-white shadow-sm`
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {m.id === "list" ? <List size={11} /> : <LayoutGrid size={11} />}
+                  <span>{m.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
+
+        {PRESET_TEMPLATES[activePresetKey]?.description && (
+          <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 pt-0.5">
+            <span className={`font-extrabold ${text}`}>{PRESET_TEMPLATES[activePresetKey].name}:</span>{" "}
+            {PRESET_TEMPLATES[activePresetKey].description}
+          </p>
+        )}
       </div>
 
       {/* Studio Sub-tabs */}
@@ -1072,27 +1137,25 @@ export function WallboardStudioSettings({
               Temsilci Kartı Görünüm, Filtre & Sıralama
             </h5>
             <div className="space-y-2">
-              <label className="block text-[10px] font-bold text-slate-500">Kart Boyutu / Detay Seviyesi</label>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: "compact", label: "Kompakt (Mini)" },
-                  { id: "standard", label: "Standart" },
-                  { id: "detailed", label: "Detaylı (+Sayaç)" }
-                ].map((d) => (
+              <label className="block text-[10px] font-bold text-slate-500">Kart Boyutu / Görünüm Modu</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {AGENT_VIEW_MODES.map((d) => (
                   <button
                     key={d.id}
                     type="button"
+                    title={d.desc}
                     onClick={() => {
                       setAgentCardDensity(d.id);
                       syncLayout({ agentCardDensity: d.id });
                     }}
-                    className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold border ${
+                    className={`py-2 px-2 rounded-xl text-[10px] font-extrabold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
                       agentCardDensity === d.id
                         ? `${bg} text-white border-transparent shadow-sm`
-                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
                     }`}
                   >
-                    {d.label}
+                    {d.id === "list" ? <List size={11} className="shrink-0" /> : <LayoutGrid size={11} className="shrink-0" />}
+                    <span className="truncate">{d.label}</span>
                   </button>
                 ))}
               </div>
@@ -2158,12 +2221,269 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
             /* WIDGET 1: Temsilci & AI Çağrı Meşguliyet Durumları */
             if (widget.id === "agents_grid") {
-              const gridColsClass =
-                agentCardDensity === "compact"
-                  ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3"
-                  : agentCardDensity === "detailed"
-                    ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-4"
-                    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4";
+              const gridColsClass = getAgentGridColsClass(agentCardDensity, widget.colSpan);
+              const isListMode = agentCardDensity === "list";
+              const isDetailedMode = agentCardDensity === "detailed";
+              const isCompactMode = agentCardDensity === "compact";
+
+              const renderAiMonitorButton = (ac, cardId, isMenuOpen, callerDisplay, btnSize = "h-7 w-7", iconSize = 13) => {
+                if (!canMonitorAny) return null;
+                return (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenuCardId(isMenuOpen ? null : cardId);
+                      }}
+                      title="Çağrıya Müdahale Et (Araya Gir / Sufle / Fısılda)"
+                      className={`${btnSize} rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                        isMenuOpen
+                          ? `${bg} text-white border-transparent shadow-sm`
+                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-purple-400"
+                      }`}
+                    >
+                      <Headphones size={iconSize} />
+                    </button>
+
+                    {isMenuOpen && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-0 top-8 z-50 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-150"
+                      >
+                        {monitorPerms.barge && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleTriggerMonitor({
+                                mode: "barge",
+                                callId: ac.id,
+                                targetExt: ac.callee_number || "200",
+                                callerNumber: ac.caller_number,
+                                label: `AI Çağrısı (${callerDisplay})`,
+                                isAiCall: true
+                              })
+                            }
+                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                          >
+                            <PhoneCall size={12} className="text-rose-500 shrink-0" />
+                            <span>Araya Gir</span>
+                          </button>
+                        )}
+                        {monitorPerms.whisper && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleTriggerMonitor({
+                                mode: "whisper",
+                                callId: ac.id,
+                                targetExt: ac.callee_number || "200",
+                                callerNumber: ac.caller_number,
+                                label: `AI Çağrısı (${callerDisplay})`,
+                                isAiCall: true
+                              })
+                            }
+                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                          >
+                            <Mic size={12} className="text-amber-500 shrink-0" />
+                            <span>Sufle</span>
+                          </button>
+                        )}
+                        {monitorPerms.listen && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleTriggerMonitor({
+                                mode: "listen",
+                                callId: ac.id,
+                                targetExt: ac.callee_number || "200",
+                                callerNumber: ac.caller_number,
+                                label: `AI Çağrısı (${callerDisplay})`,
+                                isAiCall: true
+                              })
+                            }
+                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                          >
+                            <Headphones size={12} className="text-indigo-500 shrink-0" />
+                            <span>Fısılda</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+
+              const renderHumanActionButtons = (u, state, cardId, isMenuOpen, btnSize = "h-7 w-7", iconSize = 13) => (
+                <>
+                  {isSupervisor && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuCardId(null);
+                          setOpenSupMenuCardId(openSupMenuCardId === cardId ? null : cardId);
+                        }}
+                        title="Supervizor Durum Müdahalesi (Mola / Müsait / Logout)"
+                        className={`${btnSize} rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                          openSupMenuCardId === cardId
+                            ? `${bg} text-white border-transparent shadow-sm`
+                            : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+                        }`}
+                      >
+                        <Shield size={iconSize} />
+                      </button>
+
+                      {openSupMenuCardId === cardId && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-8 z-50 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 animate-in fade-in zoom-in-95 duration-150"
+                        >
+                          <div className="px-3 py-1 border-b border-slate-100 dark:border-slate-800 text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">
+                            Durum Müdahalesi
+                          </div>
+
+                          {(state.status === "Molada" || state.status === "ACW / İşlemde") && (
+                            <button
+                              type="button"
+                              onClick={() => handleSupervisorAgentAction(u, "online")}
+                              className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 flex items-center gap-2 transition-colors"
+                            >
+                              <Play size={12} className="shrink-0" />
+                              <span>{state.status === "ACW / İşlemde" ? "ACW Bitir (Müsait)" : "Moladan Döndür (Müsait)"}</span>
+                            </button>
+                          )}
+
+                          <div className="px-3 pt-1.5 pb-0.5 text-[9px] font-bold text-slate-400 uppercase">
+                            Molaya Çıkar
+                          </div>
+                          {(breaks && breaks.length > 0
+                            ? breaks
+                            : [
+                                { id: "default_1", name: "Kısa Mola" },
+                                { id: "default_2", name: "Yemek Molası" },
+                                { id: "default_3", name: "İhtiyaç Molası" }
+                              ]
+                          ).map((b) => (
+                            <button
+                              key={b.id || b.name}
+                              type="button"
+                              onClick={() =>
+                                handleSupervisorAgentAction(u, "break", {
+                                  id: b.id || b.name,
+                                  name: b.name
+                                })
+                              }
+                              className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/30 flex items-center gap-2 transition-colors"
+                            >
+                              <Coffee size={12} className="text-amber-500 shrink-0" />
+                              <span className="truncate">{b.name}</span>
+                            </button>
+                          ))}
+
+                          <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                          <button
+                            type="button"
+                            onClick={() => handleSupervisorAgentAction(u, "logout")}
+                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2 transition-colors"
+                          >
+                            <LogOut size={12} className="shrink-0" />
+                            <span>Oturumu Kapat (Logout)</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {canMonitorAny && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenSupMenuCardId(null);
+                          setOpenMenuCardId(isMenuOpen ? null : cardId);
+                        }}
+                        title="Dinleme / Müdahale Seçenekleri (Araya Gir - Sufle - Fısılda)"
+                        className={`${btnSize} rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                          isMenuOpen
+                            ? `${bg} text-white border-transparent shadow-sm`
+                            : state.status === "Görüşmede"
+                              ? `${lightBg} ${text} ${borderLight} hover:opacity-90`
+                              : "bg-white dark:bg-slate-900 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-slate-200 dark:border-slate-800"
+                        }`}
+                      >
+                        <Headphones size={iconSize} />
+                      </button>
+
+                      {isMenuOpen && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-8 z-50 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-150"
+                        >
+                          {monitorPerms.barge && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleTriggerMonitor({
+                                  mode: "barge",
+                                  callId: state.call_id || "active",
+                                  targetExt: String(u.extension || ""),
+                                  callerNumber: state.caller || "",
+                                  label: `${u.full_name} (${u.extension})`
+                                })
+                              }
+                              className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                            >
+                              <PhoneCall size={12} className="text-rose-500 shrink-0" />
+                              <span>Araya Gir</span>
+                            </button>
+                          )}
+                          {monitorPerms.whisper && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleTriggerMonitor({
+                                  mode: "whisper",
+                                  callId: state.call_id || "active",
+                                  targetExt: String(u.extension || ""),
+                                  callerNumber: state.caller || "",
+                                  label: `${u.full_name} (${u.extension})`
+                                })
+                              }
+                              className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                            >
+                              <Mic size={12} className="text-amber-500 shrink-0" />
+                              <span>Sufle</span>
+                            </button>
+                          )}
+                          {monitorPerms.listen && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleTriggerMonitor({
+                                  mode: "listen",
+                                  callId: state.call_id || "active",
+                                  targetExt: String(u.extension || ""),
+                                  callerNumber: state.caller || "",
+                                  label: `${u.full_name} (${u.extension})`
+                                })
+                              }
+                              className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                            >
+                              <Headphones size={12} className="text-indigo-500 shrink-0" />
+                              <span>Fısılda</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+
+              const showAiCalls = agentStatusFilter === "ALL" || agentStatusFilter === "Görüşmede";
 
               return (
                 <div
@@ -2172,7 +2492,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                 >
                   {/* Widget Header with Right-Aligned Magnifying Glass Search Icon */}
                   <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/60 pb-3.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <Volume2 size={15} className="text-violet-500 shrink-0" />
                       <h4 className="font-extrabold text-xs text-slate-850 dark:text-white uppercase tracking-wider">
                         Temsilci & AI Çağrı Meşguliyet Durumları
@@ -2237,10 +2557,19 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         ? "Şu anda çağrı merkezi oturumu açmış (Login) aktif temsilci bulunmuyor."
                         : "Seçilen filtreye uygun aktif temsilci bulunamadı."}
                     </div>
-                  ) : (
-                    <div className={`grid ${gridColsClass}`}>
-                      {/* Active AI Calls Cards */}
-                      {(agentStatusFilter === "ALL" || agentStatusFilter === "Görüşmede") &&
+                  ) : isListMode ? (
+                    /* SATIR (LİSTE) GÖRÜNÜMÜ */
+                    <div className="space-y-2">
+                      <div className="hidden md:grid md:grid-cols-12 gap-3 px-4 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800/70 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+                        <div className="col-span-4">Temsilci</div>
+                        <div className="col-span-2">Durum</div>
+                        <div className="col-span-3">Aktivite / Detay</div>
+                        <div className="col-span-1 text-center">Süre</div>
+                        <div className="col-span-1 text-center">Bugün</div>
+                        <div className="col-span-1 text-right">İşlem</div>
+                      </div>
+
+                      {showAiCalls &&
                         activeCallsList.map((ac) => {
                           const cardId = `ai-call-${ac.id}`;
                           const isMenuOpen = openMenuCardId === cardId;
@@ -2251,32 +2580,304 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                           return (
                             <div
                               key={cardId}
-                              className={`${
-                                agentCardDensity === "compact" ? "p-2.5" : "p-3.5"
-                              } bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 rounded-2xl flex items-center justify-between gap-2 shadow-inner relative`}
+                              className="grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 border-l-4 border-l-purple-500 relative transition-all"
+                            >
+                              <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                                <div className="relative shrink-0">
+                                  <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300">
+                                    <Bot size={20} />
+                                  </div>
+                                  <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
+                                    <span className="relative flex h-2.5 w-2.5">
+                                      <span className="absolute inline-flex h-full w-full rounded-full opacity-75 bg-purple-500 animate-ping" />
+                                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-purple-600" />
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                    AI Asistan
+                                  </p>
+                                  <p className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
+                                    Dahili: {ac.callee_number || "200"}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="md:col-span-2">
+                                <span className="inline-flex px-2.5 py-1 rounded-xl border text-[9px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                                  AI Görüşmede
+                                </span>
+                              </div>
+
+                              <div className="md:col-span-3 min-w-0">
+                                <p className="text-xs font-bold text-purple-700 dark:text-purple-300 truncate">
+                                  {callerDisplay}
+                                </p>
+                              </div>
+
+                              <div className="md:col-span-1 md:text-center">
+                                <span className="font-mono text-xs font-black text-purple-700 dark:text-purple-300">
+                                  Canlı
+                                </span>
+                              </div>
+
+                              <div className="md:col-span-1 md:text-center">
+                                <span className="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-purple-200/70 dark:border-purple-800 text-[10px] font-extrabold text-purple-700 dark:text-purple-300">
+                                  AI
+                                </span>
+                              </div>
+
+                              <div className="md:col-span-1 flex items-center md:justify-end gap-1.5">
+                                {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-8 w-8", 14)}
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                      {filteredUsers.map((u) => {
+                        const state = agentsState[u.id] ||
+                          agentsState[String(u.id)] ||
+                          agentsState[String(u.extension)] || { status: "Müsait", duration: 0, callsToday: 0 };
+                        const cardId = `user-${u.id}`;
+                        const isMenuOpen = openMenuCardId === cardId;
+                        const liveDuration = getLiveDuration(state);
+
+                        const isLongCallAlarm =
+                          state.status === "Görüşmede" &&
+                          liveDuration >= (Number(thresholds.maxCallDurationSec) || 300);
+                        const isBreakLimitExceeded =
+                          state.status === "Molada" &&
+                          Number(state.breakMaxMinutes) > 0 &&
+                          liveDuration > Number(state.breakMaxMinutes) * 60;
+                        const isLongBreakAlarm =
+                          state.status === "Molada" &&
+                          (isBreakLimitExceeded || liveDuration >= (Number(thresholds.maxBreakDurationSec) || 900));
+
+                        const activeHex = resolveAgentStatusHex(state, statusColors);
+                        const isAlarm = isLongCallAlarm || isLongBreakAlarm;
+
+                        let activityLabel = "Çağrı bekliyor";
+                        if (state.status === "Görüşmede") {
+                          activityLabel = state.caller || "Aktif Görüşme";
+                        } else if (state.status === "ACW / İşlemde") {
+                          activityLabel = "Çağrı Sonrası İşlem (ACW)";
+                        } else if (state.status === "Molada") {
+                          activityLabel = `${state.breakType || "Mola"}${isBreakLimitExceeded ? " • SÜRE AŞIMI!" : ""}`;
+                        }
+
+                        return (
+                          <div
+                            key={u.id}
+                            style={{
+                              backgroundColor: hexToRgba(activeHex, 0.08),
+                              borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.45),
+                              borderLeftColor: isAlarm ? "#ef4444" : activeHex
+                            }}
+                            className={`grid grid-cols-1 md:grid-cols-12 items-center gap-3 px-4 py-3 rounded-2xl border border-l-4 relative transition-all ${
+                              isAlarm ? "ring-2 ring-rose-500/30" : ""
+                            }`}
+                          >
+                            <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                              <div className="relative shrink-0">
+                                <img
+                                  src={u.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
+                                  alt={u.full_name}
+                                  className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/50 object-cover"
+                                />
+                                <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center border border-slate-100/50">
+                                  <span className="relative flex h-2.5 w-2.5">
+                                    <span
+                                      style={{ backgroundColor: activeHex }}
+                                      className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping"
+                                    />
+                                    <span
+                                      style={{ backgroundColor: activeHex }}
+                                      className="relative inline-flex rounded-full h-2.5 w-2.5"
+                                    />
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                  {u.full_name}
+                                </p>
+                                <p className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                                  Dahili: {u.extension}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="md:col-span-2 flex items-center gap-1.5">
+                              <span
+                                style={{
+                                  backgroundColor: hexToRgba(activeHex, 0.18),
+                                  borderColor: hexToRgba(activeHex, 0.5),
+                                  color: activeHex
+                                }}
+                                className="inline-flex px-2.5 py-1 rounded-xl border text-[9px] font-extrabold uppercase shrink-0"
+                              >
+                                {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
+                              </span>
+                            </div>
+
+                            <div className="md:col-span-3 min-w-0 flex items-center gap-1.5">
+                              {state.status === "Molada" && (
+                                <span
+                                  style={{ backgroundColor: activeHex }}
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                />
+                              )}
+                              <p
+                                className={`text-xs font-bold truncate ${
+                                  isAlarm
+                                    ? "text-rose-600 dark:text-rose-400"
+                                    : "text-slate-700 dark:text-slate-200"
+                                }`}
+                              >
+                                {activityLabel}
+                              </p>
+                            </div>
+
+                            <div className="md:col-span-1 md:text-center">
+                              <span
+                                className={`font-mono text-xs font-black ${
+                                  isAlarm
+                                    ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                    : "text-slate-800 dark:text-white"
+                                }`}
+                              >
+                                {formatSeconds(liveDuration)}
+                              </span>
+                            </div>
+
+                            <div className="md:col-span-1 md:text-center">
+                              <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200">
+                                {state.callsToday || 0} Çağrı
+                              </span>
+                            </div>
+
+                            <div className="md:col-span-1 flex items-center md:justify-end gap-1.5 shrink-0">
+                              {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-8 w-8", 14)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    /* KART GÖRÜNÜMLERİ: BÜYÜK (detailed) / STANDART (standard) / KOMPAKT (compact) */
+                    <div className={`grid ${gridColsClass}`}>
+                      {/* Active AI Calls Cards */}
+                      {showAiCalls &&
+                        activeCallsList.map((ac) => {
+                          const cardId = `ai-call-${ac.id}`;
+                          const isMenuOpen = openMenuCardId === cardId;
+                          const callerDisplay = ac.caller_name
+                            ? `${ac.caller_name} (${ac.caller_number})`
+                            : ac.caller_number || "Bilinmeyen Numara";
+
+                          if (isCompactMode) {
+                            return (
+                              <div
+                                key={cardId}
+                                className="p-2.5 bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 rounded-xl flex flex-col gap-2 relative"
+                              >
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <div className="w-7 h-7 rounded-lg bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300 shrink-0">
+                                      <Bot size={14} />
+                                    </div>
+                                    <p className="text-[11px] font-extrabold text-slate-800 dark:text-white truncate">
+                                      AI ({ac.callee_number || "200"})
+                                    </p>
+                                  </div>
+                                  {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-6 w-6", 11)}
+                                </div>
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="px-1.5 py-0.5 rounded-md border text-[8px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800 shrink-0">
+                                    AI Görüşmede
+                                  </span>
+                                  <span className="text-[9px] font-bold text-purple-600 dark:text-purple-400 truncate">
+                                    {callerDisplay}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          if (isDetailedMode) {
+                            return (
+                              <div
+                                key={cardId}
+                                className="p-4 sm:p-5 bg-purple-50/45 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 rounded-2xl flex flex-col justify-between gap-3.5 shadow-sm relative"
+                              >
+                                <div className="absolute inset-x-0 top-0 h-1.5 rounded-t-2xl overflow-hidden pointer-events-none">
+                                  <div className="w-full h-full bg-purple-500" />
+                                </div>
+                                <div className="flex items-start justify-between gap-3 pt-1">
+                                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <div className="relative shrink-0">
+                                      <div className="w-12 h-12 rounded-2xl bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300 shadow-sm">
+                                        <Bot size={24} />
+                                      </div>
+                                      <span className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
+                                        <span className="relative flex h-2.5 w-2.5">
+                                          <span className="absolute inline-flex h-full w-full rounded-full opacity-75 bg-purple-500 animate-ping" />
+                                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-purple-600" />
+                                        </span>
+                                      </span>
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm font-extrabold text-slate-800 dark:text-white truncate">
+                                        AI Asistan ({ac.callee_number || "200"})
+                                      </p>
+                                      <span className="inline-flex mt-1 px-2.5 py-0.5 rounded-lg border text-[10px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                                        AI Görüşmede
+                                      </span>
+                                    </div>
+                                  </div>
+                                  {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-8 w-8", 14)}
+                                </div>
+                                <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/75 border border-purple-200/60 dark:border-purple-900/50 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="text-[9px] font-extrabold uppercase tracking-wider text-purple-500">
+                                      Aktif Arayan
+                                    </p>
+                                    <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate mt-0.5">
+                                      {callerDisplay}
+                                    </p>
+                                  </div>
+                                  <span className="font-mono text-xs font-black text-purple-600 dark:text-purple-300 shrink-0">
+                                    CANLI
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={cardId}
+                              className="p-3.5 bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 rounded-2xl flex items-center justify-between gap-2 shadow-inner relative"
                             >
                               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                 <div className="relative shrink-0">
-                                  <div
-                                    className={`${
-                                      agentCardDensity === "compact" ? "w-8 h-8" : "w-10 h-10"
-                                    } rounded-xl bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300`}
-                                  >
-                                    <Bot size={agentCardDensity === "compact" ? 16 : 20} />
+                                  <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/50 border border-purple-200 dark:border-purple-800 flex items-center justify-center text-purple-600 dark:text-purple-300">
+                                    <Bot size={20} />
                                   </div>
                                   <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center border border-slate-100/50">
                                     <span className="relative flex h-2.5 w-2.5">
-                                      <span className="absolute inline-flex h-full w-full rounded-full opacity-75 bg-purple-500 animate-ping"></span>
-                                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-purple-600"></span>
+                                      <span className="absolute inline-flex h-full w-full rounded-full opacity-75 bg-purple-500 animate-ping" />
+                                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-purple-600" />
                                     </span>
                                   </span>
                                 </div>
 
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-[11px] font-extrabold text-slate-800 dark:text-white truncate">
+                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
                                     AI Asistan ({ac.callee_number || "200"})
                                   </p>
-                                  <p className="text-[9px] font-bold text-purple-600 dark:text-purple-400 truncate mt-0.5">
+                                  <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 truncate mt-0.5">
                                     {callerDisplay}
                                   </p>
                                 </div>
@@ -2286,91 +2887,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 <span className="px-1.5 py-0.5 rounded-lg border text-[8px] font-extrabold uppercase bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800">
                                   AI Görüşmede
                                 </span>
-
-                                {canMonitorAny && (
-                                  <div className="relative">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setOpenMenuCardId(isMenuOpen ? null : cardId);
-                                      }}
-                                      title="Çağrıya Müdahale Et (Araya Gir / Sufle / Fısılda)"
-                                      className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-all ${
-                                        isMenuOpen
-                                          ? `${bg} text-white border-transparent shadow-sm`
-                                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-purple-400"
-                                      }`}
-                                    >
-                                      <Headphones size={13} />
-                                    </button>
-
-                                    {isMenuOpen && (
-                                      <div
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="absolute right-0 top-8 z-40 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-150"
-                                      >
-                                        {monitorPerms.barge && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleTriggerMonitor({
-                                                mode: "barge",
-                                                callId: ac.id,
-                                                targetExt: ac.callee_number || "200",
-                                                callerNumber: ac.caller_number,
-                                                label: `AI Çağrısı (${callerDisplay})`,
-                                                isAiCall: true
-                                              })
-                                            }
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
-                                          >
-                                            <PhoneCall size={12} className="text-rose-500 shrink-0" />
-                                            <span>Araya Gir</span>
-                                          </button>
-                                        )}
-                                        {monitorPerms.whisper && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleTriggerMonitor({
-                                                mode: "whisper",
-                                                callId: ac.id,
-                                                targetExt: ac.callee_number || "200",
-                                                callerNumber: ac.caller_number,
-                                                label: `AI Çağrısı (${callerDisplay})`,
-                                                isAiCall: true
-                                              })
-                                            }
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
-                                          >
-                                            <Mic size={12} className="text-amber-500 shrink-0" />
-                                            <span>Sufle</span>
-                                          </button>
-                                        )}
-                                        {monitorPerms.listen && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleTriggerMonitor({
-                                                mode: "listen",
-                                                callId: ac.id,
-                                                targetExt: ac.callee_number || "200",
-                                                callerNumber: ac.caller_number,
-                                                label: `AI Çağrısı (${callerDisplay})`,
-                                                isAiCall: true
-                                              })
-                                            }
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
-                                          >
-                                            <Headphones size={12} className="text-indigo-500 shrink-0" />
-                                            <span>Fısılda</span>
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
+                                {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-7 w-7", 13)}
                               </div>
                             </div>
                           );
@@ -2401,14 +2918,227 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         const isAlarm = isLongCallAlarm || isLongBreakAlarm;
 
                         let detailsText = `Dahili: ${u.extension} (${formatSeconds(liveDuration)})`;
+                        let activityTitle = "Durum";
+                        let activityValue = "Çağrı bekliyor";
                         if (state.status === "Görüşmede") {
                           detailsText = `${state.caller || "Aktif Çağrı"} (${formatSeconds(liveDuration)})`;
+                          activityTitle = "Aktif Görüşme";
+                          activityValue = state.caller || "Aktif Çağrı";
                         } else if (state.status === "ACW / İşlemde") {
                           detailsText = `Çağrı Sonrası İşlem (${formatSeconds(liveDuration)})`;
+                          activityTitle = "ACW Süreci";
+                          activityValue = "Çağrı Sonrası İşlem";
                         } else if (state.status === "Molada") {
                           detailsText = `${state.breakType || "Mola"} (${formatSeconds(liveDuration)})${isBreakLimitExceeded ? " • SÜRE AŞIMI!" : ""}`;
+                          activityTitle = isAutoBreakState(state) ? "Otomatik Mola" : "Mola Türü";
+                          activityValue = `${state.breakType || "Mola"}${isBreakLimitExceeded ? " • SÜRE AŞIMI!" : ""}`;
                         }
 
+                        /* KOMPAKT (MİNİ) KART */
+                        if (isCompactMode) {
+                          return (
+                            <div
+                              key={u.id}
+                              style={{
+                                backgroundColor: hexToRgba(activeHex, 0.10),
+                                borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.55)
+                              }}
+                              className={`p-2.5 border rounded-xl flex flex-col justify-between gap-2 relative transition-all ${
+                                isAlarm ? "ring-2 ring-rose-500/30" : ""
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                  <div className="relative shrink-0">
+                                    <img
+                                      src={u.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
+                                      alt={u.full_name}
+                                      className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/40 object-cover"
+                                    />
+                                    <span
+                                      style={{ backgroundColor: activeHex }}
+                                      className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-900"
+                                    />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-[11px] font-extrabold text-slate-800 dark:text-white truncate leading-tight">
+                                      {u.full_name}
+                                    </p>
+                                    <p className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 truncate">
+                                      {u.extension}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-6 w-6", 11)}
+                                </div>
+                              </div>
+
+                              <div
+                                style={{ borderColor: hexToRgba(activeHex, 0.22) }}
+                                className="pt-1.5 border-t flex items-center justify-between gap-1.5"
+                              >
+                                <span
+                                  style={{
+                                    backgroundColor: hexToRgba(activeHex, 0.18),
+                                    borderColor: hexToRgba(activeHex, 0.45),
+                                    color: activeHex
+                                  }}
+                                  className="px-1.5 py-0.5 rounded-md border text-[8px] font-extrabold uppercase truncate max-w-[65%]"
+                                >
+                                  {state.status === "Molada"
+                                    ? (state.breakType || (isAutoBreakState(state) ? "Oto Mola" : "Molada"))
+                                    : state.status}
+                                </span>
+                                <span
+                                  className={`font-mono text-[10px] font-black shrink-0 ${
+                                    isAlarm
+                                      ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                      : "text-slate-700 dark:text-slate-200"
+                                  }`}
+                                >
+                                  {formatSeconds(liveDuration)}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        /* BÜYÜK / DETAYLI KART */
+                        if (isDetailedMode) {
+                          return (
+                            <div
+                              key={u.id}
+                              style={{
+                                backgroundColor: hexToRgba(activeHex, 0.10),
+                                borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.60),
+                                boxShadow: `0 6px 18px -6px ${hexToRgba(activeHex, 0.24)}`
+                              }}
+                              className={`p-4 sm:p-5 border rounded-2xl flex flex-col justify-between gap-3.5 relative transition-all ${
+                                isAlarm ? "ring-2 ring-rose-500/35" : ""
+                              }`}
+                            >
+                              <div className="absolute inset-x-0 top-0 h-1.5 rounded-t-2xl overflow-hidden pointer-events-none">
+                                <div
+                                  style={{ backgroundColor: isAlarm ? "#ef4444" : activeHex }}
+                                  className="w-full h-full"
+                                />
+                              </div>
+
+                              <div className="flex items-start justify-between gap-3 pt-1">
+                                <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                                  <div className="relative shrink-0">
+                                    <img
+                                      src={u.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
+                                      alt={u.full_name}
+                                      className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/50 object-cover shadow-sm"
+                                    />
+                                    <span className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center border border-slate-100/60">
+                                      <span className="relative flex h-2.5 w-2.5">
+                                        <span
+                                          style={{ backgroundColor: activeHex }}
+                                          className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping"
+                                        />
+                                        <span
+                                          style={{ backgroundColor: activeHex }}
+                                          className="relative inline-flex rounded-full h-2.5 w-2.5"
+                                        />
+                                      </span>
+                                    </span>
+                                  </div>
+
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-extrabold text-slate-800 dark:text-white truncate">
+                                      {u.full_name}
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                      <span
+                                        style={{
+                                          backgroundColor: hexToRgba(activeHex, 0.18),
+                                          borderColor: hexToRgba(activeHex, 0.50),
+                                          color: activeHex
+                                        }}
+                                        className="px-2.5 py-0.5 rounded-lg border text-[10px] font-extrabold uppercase"
+                                      >
+                                        {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                                        Dahili: {u.extension}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-8 w-8", 14)}
+                                </div>
+                              </div>
+
+                              <div
+                                style={{ borderColor: hexToRgba(activeHex, 0.25) }}
+                                className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/75 border flex items-center justify-between gap-3"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                    {activityTitle}
+                                  </p>
+                                  <p
+                                    className={`text-xs font-extrabold truncate mt-0.5 flex items-center gap-1.5 ${
+                                      isAlarm
+                                        ? "text-rose-600 dark:text-rose-400"
+                                        : "text-slate-700 dark:text-slate-200"
+                                    }`}
+                                  >
+                                    {state.status === "Molada" && (
+                                      <span
+                                        style={{ backgroundColor: activeHex }}
+                                        className="w-2 h-2 rounded-full shrink-0"
+                                      />
+                                    )}
+                                    <span className="truncate">{activityValue}</span>
+                                  </p>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                    Süre
+                                  </p>
+                                  <p
+                                    className={`font-mono text-sm font-black mt-0.5 ${
+                                      isAlarm
+                                        ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                        : "text-slate-800 dark:text-white"
+                                    }`}
+                                  >
+                                    {formatSeconds(liveDuration)}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div
+                                style={{ borderColor: hexToRgba(activeHex, 0.25) }}
+                                className="pt-2 border-t flex items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  {isAlarm ? (
+                                    <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-[9px] font-extrabold text-rose-600 dark:text-rose-300 animate-pulse">
+                                      SÜRE AŞIMI
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                      Günlük Performans
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="px-2.5 py-0.5 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/70 dark:border-slate-800 font-extrabold text-slate-800 dark:text-white font-mono">
+                                  Bugün: {state.callsToday || 0} Çağrı
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        /* STANDART KART */
                         return (
                           <div
                             key={u.id}
@@ -2417,9 +3147,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.60),
                               boxShadow: `0 4px 14px -4px ${hexToRgba(activeHex, 0.18)}`
                             }}
-                            className={`${
-                              agentCardDensity === "compact" ? "p-2.5" : "p-3.5"
-                            } border rounded-2xl flex flex-col justify-between gap-2 relative transition-all ${
+                            className={`p-3.5 border rounded-2xl flex flex-col justify-between gap-2 relative transition-all ${
                               isAlarm ? "ring-2 ring-rose-500/30" : ""
                             }`}
                           >
@@ -2429,9 +3157,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   <img
                                     src={u.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
                                     alt={u.full_name}
-                                    className={`${
-                                      agentCardDensity === "compact" ? "w-8 h-8" : "w-10 h-10"
-                                    } rounded-xl bg-white dark:bg-slate-900 border border-slate-200/40`}
+                                    className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/40 object-cover"
                                   />
                                   <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center border border-slate-100/50">
                                     <span className="relative flex h-2.5 w-2.5">
@@ -2448,10 +3174,10 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 </div>
 
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-[11px] font-extrabold text-slate-800 dark:text-white truncate">
+                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
                                     {u.full_name}
                                   </p>
-                                  <p className="text-[9px] font-bold text-slate-600 dark:text-slate-300 truncate mt-0.5 flex items-center gap-1">
+                                  <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate mt-0.5 flex items-center gap-1">
                                     {state.status === "Molada" && (
                                       <span
                                         style={{ backgroundColor: activeHex }}
@@ -2475,184 +3201,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   {isAutoBreakState(state) ? "Otomatik Mola" : state.status}
                                 </span>
 
-                                {isSupervisor && (
-                                  <div className="relative">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setOpenMenuCardId(null);
-                                        setOpenSupMenuCardId(openSupMenuCardId === cardId ? null : cardId);
-                                      }}
-                                      title="Supervizor Durum Müdahalesi (Mola / Müsait / Logout)"
-                                      className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-all ${
-                                        openSupMenuCardId === cardId
-                                          ? `${bg} text-white border-transparent shadow-sm`
-                                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400"
-                                      }`}
-                                    >
-                                      <Shield size={13} />
-                                    </button>
-
-                                    {openSupMenuCardId === cardId && (
-                                      <div
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="absolute right-0 top-8 z-50 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 animate-in fade-in zoom-in-95 duration-150"
-                                      >
-                                        <div className="px-3 py-1 border-b border-slate-100 dark:border-slate-800 text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">
-                                          Durum Müdahalesi
-                                        </div>
-
-                                        {(state.status === "Molada" || state.status === "ACW / İşlemde") && (
-                                          <button
-                                            type="button"
-                                            onClick={() => handleSupervisorAgentAction(u, "online")}
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 flex items-center gap-2 transition-colors"
-                                          >
-                                            <Play size={12} className="shrink-0" />
-                                            <span>{state.status === "ACW / İşlemde" ? "ACW Bitir (Müsait)" : "Moladan Döndür (Müsait)"}</span>
-                                          </button>
-                                        )}
-
-                                        <div className="px-3 pt-1.5 pb-0.5 text-[9px] font-bold text-slate-400 uppercase">
-                                          Molaya Çıkar
-                                        </div>
-                                        {(breaks && breaks.length > 0
-                                          ? breaks
-                                          : [
-                                              { id: "default_1", name: "Kısa Mola" },
-                                              { id: "default_2", name: "Yemek Molası" },
-                                              { id: "default_3", name: "İhtiyaç Molası" }
-                                            ]
-                                        ).map((b) => (
-                                          <button
-                                            key={b.id || b.name}
-                                            type="button"
-                                            onClick={() =>
-                                              handleSupervisorAgentAction(u, "break", {
-                                                id: b.id || b.name,
-                                                name: b.name
-                                              })
-                                            }
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/30 flex items-center gap-2 transition-colors"
-                                          >
-                                            <Coffee size={12} className="text-amber-500 shrink-0" />
-                                            <span className="truncate">{b.name}</span>
-                                          </button>
-                                        ))}
-
-                                        <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-                                        <button
-                                          type="button"
-                                          onClick={() => handleSupervisorAgentAction(u, "logout")}
-                                          className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2 transition-colors"
-                                        >
-                                          <LogOut size={12} className="shrink-0" />
-                                          <span>Oturumu Kapat (Logout)</span>
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-
-                                {canMonitorAny && (
-                                  <div className="relative">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setOpenSupMenuCardId(null);
-                                        setOpenMenuCardId(isMenuOpen ? null : cardId);
-                                      }}
-                                      title="Dinleme / Müdahale Seçenekleri (Araya Gir - Sufle - Fısılda)"
-                                      className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-all ${
-                                        isMenuOpen
-                                          ? `${bg} text-white border-transparent shadow-sm`
-                                          : state.status === "Görüşmede"
-                                            ? `${lightBg} ${text} ${borderLight} hover:opacity-90`
-                                            : "bg-white dark:bg-slate-900 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-slate-200 dark:border-slate-800"
-                                      }`}
-                                    >
-                                      <Headphones size={13} />
-                                    </button>
-
-                                    {isMenuOpen && (
-                                      <div
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="absolute right-0 top-8 z-40 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl py-1 animate-in fade-in zoom-in-95 duration-150"
-                                      >
-                                        {monitorPerms.barge && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleTriggerMonitor({
-                                                mode: "barge",
-                                                callId: state.call_id || "active",
-                                                targetExt: String(u.extension || ""),
-                                                callerNumber: state.caller || "",
-                                                label: `${u.full_name} (${u.extension})`
-                                              })
-                                            }
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
-                                          >
-                                            <PhoneCall size={12} className="text-rose-500 shrink-0" />
-                                            <span>Araya Gir</span>
-                                          </button>
-                                        )}
-                                        {monitorPerms.whisper && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleTriggerMonitor({
-                                                mode: "whisper",
-                                                callId: state.call_id || "active",
-                                                targetExt: String(u.extension || ""),
-                                                callerNumber: state.caller || "",
-                                                label: `${u.full_name} (${u.extension})`
-                                              })
-                                            }
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
-                                          >
-                                            <Mic size={12} className="text-amber-500 shrink-0" />
-                                            <span>Sufle</span>
-                                          </button>
-                                        )}
-                                        {monitorPerms.listen && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleTriggerMonitor({
-                                                mode: "listen",
-                                                callId: state.call_id || "active",
-                                                targetExt: String(u.extension || ""),
-                                                callerNumber: state.caller || "",
-                                                label: `${u.full_name} (${u.extension})`
-                                              })
-                                            }
-                                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
-                                          >
-                                            <Headphones size={12} className="text-indigo-500 shrink-0" />
-                                            <span>Fısılda</span>
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
+                                {renderHumanActionButtons(u, state, cardId, isMenuOpen, "h-7 w-7", 13)}
                               </div>
                             </div>
-
-                            {agentCardDensity === "detailed" && (
-                              <div
-                                style={{ borderColor: hexToRgba(activeHex, 0.25) }}
-                                className="pt-2 mt-1 border-t flex items-center justify-between text-[9px] font-bold text-slate-600 dark:text-slate-300"
-                              >
-                                <span>Dahili: {u.extension}</span>
-                                <span className="px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200/60 dark:border-slate-800 font-extrabold text-slate-700 dark:text-slate-200">
-                                  Bugün: {state.callsToday || 0} Çağrı
-                                </span>
-                              </div>
-                            )}
                           </div>
                         );
                       })}

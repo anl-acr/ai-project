@@ -551,11 +551,12 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
   }, [effectiveUid, API_BASE]);
 
   const viewMode = localPrefs?.viewMode === "box" ? "box" : "list";
-  // Support both Wallboard density ("compact" | "standard" | "detailed") and CallPanel boxSize ("small" | "large")
+  // Support both Wallboard density ("compact" | "standard" | "detailed" | "list") and CallPanel boxSize ("small" | "large")
+  const normalizedCardDensity = agentCardDensity === "list" ? "standard" : agentCardDensity || "standard";
   const effectiveDensity =
-    localPrefs?.boxSize === "small" && agentCardDensity === "standard"
+    localPrefs?.boxSize === "small" && normalizedCardDensity === "standard"
       ? "compact"
-      : agentCardDensity || "standard";
+      : normalizedCardDensity;
 
   const lastFetchedAtRef = useRef(Date.now());
   const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
