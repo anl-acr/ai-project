@@ -38,7 +38,9 @@ import {
   Play,
   List,
   Building2,
-  Check
+  Check,
+  ChevronDown,
+  ChevronRight
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 
@@ -180,6 +182,14 @@ export const AGENT_VIEW_MODES = [
   { id: "detailed", label: "Büyük Kart", desc: "Geniş kutucuk, büyük sayaç ve çağrı özeti" },
   { id: "standard", label: "Standart", desc: "Dengeli orta boy temsilci kartları" },
   { id: "compact", label: "Kompakt", desc: "Çoklu temsilci için yoğun mini kartlar" }
+];
+
+export const AGENT_GROUP_BY_OPTIONS = [
+  { id: "none", label: "Kapalı", desc: "Düz görünüm (gruplama yok)" },
+  { id: "department", label: "Departman", desc: "Departmanlara göre ayrı gruplar" },
+  { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olunan abone gruplarına göre" },
+  { id: "status", label: "Durum", desc: "Görüşmede, Müsait, Molada grupları" },
+  { id: "break_status", label: "Mola Durumu", desc: "Mola türlerine ve aktiflere göre" }
 ];
 
 export const DEFAULT_AGENT_CARD_FIELDS = {
@@ -378,6 +388,7 @@ export function normalizeWallboardLayout(saved) {
   let mainWidgets = DEFAULT_MAIN_WIDGETS;
   let agentCardDensity = "standard";
   let agentSortBy = "status";
+  let agentGroupBy = "none";
   let agentStatusFilter = "ALL";
   let agentCardFields = { ...DEFAULT_AGENT_CARD_FIELDS };
   let agentListColumns = null;
@@ -420,6 +431,12 @@ export function normalizeWallboardLayout(saved) {
 
     if (saved.agentCardDensity) agentCardDensity = saved.agentCardDensity;
     if (saved.agentSortBy) agentSortBy = saved.agentSortBy;
+    if (
+      saved.agentGroupBy &&
+      AGENT_GROUP_BY_OPTIONS.some((opt) => opt.id === saved.agentGroupBy)
+    ) {
+      agentGroupBy = saved.agentGroupBy;
+    }
     if (saved.agentStatusFilter && saved.agentStatusFilter !== "Çevrimdışı") {
       agentStatusFilter = saved.agentStatusFilter;
     }
@@ -462,6 +479,7 @@ export function normalizeWallboardLayout(saved) {
     mainWidgets,
     agentCardDensity,
     agentSortBy,
+    agentGroupBy,
     agentStatusFilter,
     agentCardFields,
     agentListColumns,
@@ -511,6 +529,7 @@ export function WallboardStudioSettings({
   const [mainWidgets, setMainWidgets] = useState(() => initialStudioNorm?.mainWidgets || DEFAULT_MAIN_WIDGETS);
   const [agentCardDensity, setAgentCardDensity] = useState(() => initialStudioNorm?.agentCardDensity || "standard");
   const [agentSortBy, setAgentSortBy] = useState(() => initialStudioNorm?.agentSortBy || "status");
+  const [agentGroupBy, setAgentGroupBy] = useState(() => initialStudioNorm?.agentGroupBy || "none");
   const [agentStatusFilter, setAgentStatusFilter] = useState(() => initialStudioNorm?.agentStatusFilter || "ALL");
   const [agentCardFields, setAgentCardFields] = useState(() => initialStudioNorm?.agentCardFields || { ...DEFAULT_AGENT_CARD_FIELDS });
   const [agentListColumns, setAgentListColumns] = useState(() => initialStudioNorm?.agentListColumns || null);
@@ -532,6 +551,7 @@ export function WallboardStudioSettings({
         setMainWidgets(norm.mainWidgets);
         setAgentCardDensity(norm.agentCardDensity);
         setAgentSortBy(norm.agentSortBy);
+        setAgentGroupBy(norm.agentGroupBy);
         setAgentStatusFilter(norm.agentStatusFilter);
         setAgentCardFields(norm.agentCardFields);
         setAgentListColumns(norm.agentListColumns);
@@ -546,6 +566,7 @@ export function WallboardStudioSettings({
           setMainWidgets(norm.mainWidgets);
           setAgentCardDensity(norm.agentCardDensity);
           setAgentSortBy(norm.agentSortBy);
+          setAgentGroupBy(norm.agentGroupBy);
           setAgentStatusFilter(norm.agentStatusFilter);
           setAgentCardFields(norm.agentCardFields);
           setAgentListColumns(norm.agentListColumns);
@@ -558,6 +579,7 @@ export function WallboardStudioSettings({
           setMainWidgets(norm.mainWidgets);
           setAgentCardDensity(norm.agentCardDensity);
           setAgentSortBy(norm.agentSortBy);
+          setAgentGroupBy(norm.agentGroupBy);
           setAgentStatusFilter(norm.agentStatusFilter);
           setAgentCardFields(norm.agentCardFields);
           setAgentListColumns(norm.agentListColumns);
@@ -588,6 +610,7 @@ export function WallboardStudioSettings({
             setMainWidgets(norm.mainWidgets);
             setAgentCardDensity(norm.agentCardDensity);
             setAgentSortBy(norm.agentSortBy);
+            setAgentGroupBy(norm.agentGroupBy);
             setAgentStatusFilter(norm.agentStatusFilter);
             setAgentCardFields(norm.agentCardFields);
             setAgentListColumns(norm.agentListColumns);
@@ -609,6 +632,7 @@ export function WallboardStudioSettings({
       mainWidgets: nextPatch.mainWidgets ?? mainWidgets,
       agentCardDensity: nextPatch.agentCardDensity ?? agentCardDensity,
       agentSortBy: nextPatch.agentSortBy ?? agentSortBy,
+      agentGroupBy: nextPatch.agentGroupBy ?? agentGroupBy,
       agentStatusFilter: nextPatch.agentStatusFilter ?? agentStatusFilter,
       agentCardFields: nextPatch.agentCardFields ?? agentCardFields,
       agentListColumns: "agentListColumns" in nextPatch ? nextPatch.agentListColumns : agentListColumns,
@@ -702,6 +726,7 @@ export function WallboardStudioSettings({
     setMainWidgets(preset.mainWidgets);
     setAgentCardDensity(preset.agentCardDensity);
     setAgentSortBy(preset.agentSortBy);
+    setAgentGroupBy("none");
     setAgentStatusFilter("ALL");
     setActivePresetKey("standard");
     syncLayout({
@@ -709,6 +734,7 @@ export function WallboardStudioSettings({
       mainWidgets: preset.mainWidgets,
       agentCardDensity: preset.agentCardDensity,
       agentSortBy: preset.agentSortBy,
+      agentGroupBy: "none",
       agentStatusFilter: "ALL",
       agentCardFields: defaultFields,
       agentListColumns: null,
@@ -1378,6 +1404,45 @@ export function WallboardStudioSettings({
                   ))}
                 </div>
               </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[10px] font-bold text-slate-500">
+                    Temsilci Gruplama (Satır &amp; Kutucuk)
+                  </label>
+                  <span className="text-[9px] font-bold text-slate-400">
+                    {agentGroupBy === "none" ? "Gruplama Kapalı" : "Gruplama Açık"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {AGENT_GROUP_BY_OPTIONS.map((gOpt) => {
+                    const isSelected = agentGroupBy === gOpt.id;
+                    return (
+                      <button
+                        key={gOpt.id}
+                        type="button"
+                        title={gOpt.desc}
+                        onClick={() => {
+                          setAgentGroupBy(gOpt.id);
+                          syncLayout({ agentGroupBy: gOpt.id });
+                        }}
+                        className={`py-1.5 px-2 rounded-xl text-[10px] font-extrabold border cursor-pointer transition-all ${
+                          isSelected
+                            ? gOpt.id === "none"
+                              ? "bg-slate-700 text-white border-transparent shadow-sm"
+                              : `${bg} text-white border-transparent shadow-sm`
+                            : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                        }`}
+                      >
+                        {gOpt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[9px] text-slate-400">
+                  Açıldığında satır ve kutucuk görünümlerinde temsilciler seçili kritere göre ayrı grup başlıkları altında toplanır.
+                </p>
+              </div>
             </div>
 
             <div className="space-y-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
@@ -1859,6 +1924,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [mainWidgets, setMainWidgets] = useState(() => initialPanelNorm?.mainWidgets || DEFAULT_MAIN_WIDGETS);
   const [agentCardDensity, setAgentCardDensity] = useState(() => initialPanelNorm?.agentCardDensity || "standard");
   const [agentSortBy, setAgentSortBy] = useState(() => initialPanelNorm?.agentSortBy || "status");
+  const [agentGroupBy, setAgentGroupBy] = useState(() => initialPanelNorm?.agentGroupBy || "none");
+  const [collapsedGroups, setCollapsedGroups] = useState({});
   const [agentStatusFilter, setAgentStatusFilter] = useState(() => initialPanelNorm?.agentStatusFilter || "ALL");
   const [agentCardFields, setAgentCardFields] = useState(() => initialPanelNorm?.agentCardFields || { ...DEFAULT_AGENT_CARD_FIELDS });
   const [agentListColumns, setAgentListColumns] = useState(() => initialPanelNorm?.agentListColumns || null);
@@ -1886,6 +1953,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     setMainWidgets(norm.mainWidgets);
     setAgentCardDensity(norm.agentCardDensity);
     setAgentSortBy(norm.agentSortBy);
+    setAgentGroupBy(norm.agentGroupBy);
     setAgentStatusFilter(norm.agentStatusFilter);
     setAgentCardFields(norm.agentCardFields);
     setAgentListColumns(norm.agentListColumns);
@@ -3336,6 +3404,207 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                 );
               };
 
+              const isGroupingActive = Boolean(agentGroupBy && agentGroupBy !== "none");
+              const toggleGroupCollapsed = (gKey) => {
+                setCollapsedGroups((prev) => ({ ...prev, [gKey]: !prev[gKey] }));
+              };
+
+              const buildAgentGroups = (usersList) => {
+                const groupsMap = new Map();
+                const ensureGroup = (key, label, meta = {}) => {
+                  if (!groupsMap.has(key)) {
+                    groupsMap.set(key, {
+                      key,
+                      label,
+                      iconType: meta.iconType || "dot",
+                      accentHex: meta.accentHex || "#6366f1",
+                      sortOrder: meta.sortOrder ?? 1,
+                      users: [],
+                      counts: { total: 0, available: 0, busy: 0, onBreak: 0 }
+                    });
+                  }
+                  return groupsMap.get(key);
+                };
+
+                const pushUserToGroup = (grp, u, st) => {
+                  grp.users.push(u);
+                  grp.counts.total += 1;
+                  if (st?.status === "Müsait") grp.counts.available += 1;
+                  else if (st?.status === "Görüşmede" || st?.status === "Meşgul") grp.counts.busy += 1;
+                  else if (st?.status === "Molada") grp.counts.onBreak += 1;
+                };
+
+                usersList.forEach((u) => {
+                  const st =
+                    agentsState[u.id] ||
+                    agentsState[String(u.id)] ||
+                    agentsState[String(u.extension)] || { status: "Müsait", duration: 0, callsToday: 0 };
+
+                  if (agentGroupBy === "department") {
+                    const dName = resolveAgentDepartment(u, st);
+                    const grp = dName
+                      ? ensureGroup(`dept:${dName}`, dName, { iconType: "department", accentHex: "#6366f1", sortOrder: 1 })
+                      : ensureGroup("dept:__none__", "Departmansız", { iconType: "department", accentHex: "#94a3b8", sortOrder: 2 });
+                    pushUserToGroup(grp, u, st);
+                    return;
+                  }
+
+                  if (agentGroupBy === "subscriber_group") {
+                    const sgList = resolveAgentSubscriberGroups(u, st);
+                    if (sgList.length === 0) {
+                      const grp = ensureGroup("sgrp:__none__", "Abone Grubu Yok", {
+                        iconType: "subscriber_group",
+                        accentHex: "#94a3b8",
+                        sortOrder: 2
+                      });
+                      pushUserToGroup(grp, u, st);
+                    } else {
+                      sgList.forEach((sgName) => {
+                        const grp = ensureGroup(`sgrp:${sgName}`, sgName, {
+                          iconType: "subscriber_group",
+                          accentHex: "#0891b2",
+                          sortOrder: 1
+                        });
+                        pushUserToGroup(grp, u, st);
+                      });
+                    }
+                    return;
+                  }
+
+                  if (agentGroupBy === "status") {
+                    const stLabel = String(st?.status || "Müsait");
+                    const statusOrderMap = {
+                      Görüşmede: { order: 1, hex: busyHex },
+                      Meşgul: { order: 1, hex: busyHex },
+                      "ACW / İşlemde": { order: 2, hex: "#6366f1" },
+                      Müsait: { order: 3, hex: availHex },
+                      Molada: { order: 4, hex: breakHex }
+                    };
+                    const stMeta = statusOrderMap[stLabel] || { order: 99, hex: "#64748b" };
+                    const grp = ensureGroup(`status:${stLabel}`, stLabel, {
+                      iconType: "dot",
+                      accentHex: stMeta.hex,
+                      sortOrder: stMeta.order
+                    });
+                    pushUserToGroup(grp, u, st);
+                    return;
+                  }
+
+                  if (agentGroupBy === "break_status") {
+                    if (st?.status === "Molada") {
+                      const bLabel = st.breakType || (isAutoBreakState(st) ? "Otomatik Mola" : "Mola");
+                      const bHex = resolveAgentStatusHex(st, statusColors);
+                      const grp = ensureGroup(`break:${bLabel}`, bLabel, {
+                        iconType: "break",
+                        accentHex: bHex,
+                        sortOrder: 1
+                      });
+                      pushUserToGroup(grp, u, st);
+                    } else {
+                      const grp = ensureGroup("break:__active__", "Aktif / Mola Dışı", {
+                        iconType: "dot",
+                        accentHex: availHex,
+                        sortOrder: 2
+                      });
+                      pushUserToGroup(grp, u, st);
+                    }
+                  }
+                });
+
+                return Array.from(groupsMap.values()).sort((a, b) => {
+                  if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+                  return String(a.label || "").localeCompare(String(b.label || ""), "tr");
+                });
+              };
+
+              const agentGroups = isGroupingActive ? buildAgentGroups(filteredUsers) : [];
+
+              const renderGroupHeader = (group, isList = false) => {
+                const isCollapsed = Boolean(collapsedGroups[group.key]);
+                return (
+                  <button
+                    key={`grp-hdr-${group.key}`}
+                    type="button"
+                    onClick={() => toggleGroupCollapsed(group.key)}
+                    className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl border transition-all cursor-pointer text-left ${
+                      isList
+                        ? "bg-slate-100/85 dark:bg-slate-800/75 border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 mt-1.5"
+                        : "bg-slate-50/90 dark:bg-slate-950/75 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/80 dark:hover:bg-slate-900"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-slate-400 shrink-0">
+                        {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                      </span>
+                      {group.iconType === "department" ? (
+                        <Building2 size={13} style={{ color: group.accentHex }} className="shrink-0" />
+                      ) : group.iconType === "subscriber_group" ? (
+                        <Users size={13} style={{ color: group.accentHex }} className="shrink-0" />
+                      ) : group.iconType === "ai" ? (
+                        <Bot size={13} className="text-purple-500 shrink-0" />
+                      ) : group.iconType === "break" ? (
+                        <span
+                          style={{ backgroundColor: group.accentHex }}
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                        />
+                      ) : (
+                        <span
+                          style={{ backgroundColor: group.accentHex }}
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                        />
+                      )}
+                      <span className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wide truncate">
+                        {group.label}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[9px] font-extrabold font-mono text-slate-600 dark:text-slate-300 shrink-0">
+                        {group.counts.total} {group.iconType === "ai" ? "Çağrı" : "Temsilci"}
+                      </span>
+                    </div>
+
+                    {group.iconType !== "ai" && (
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                        {group.counts.busy > 0 && (
+                          <span
+                            style={{
+                              backgroundColor: hexToRgba(busyHex, 0.14),
+                              borderColor: hexToRgba(busyHex, 0.35),
+                              color: busyHex
+                            }}
+                            className="px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold font-mono"
+                          >
+                            {group.counts.busy} Görüşmede
+                          </span>
+                        )}
+                        {group.counts.available > 0 && (
+                          <span
+                            style={{
+                              backgroundColor: hexToRgba(availHex, 0.14),
+                              borderColor: hexToRgba(availHex, 0.35),
+                              color: availHex
+                            }}
+                            className="px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold font-mono"
+                          >
+                            {group.counts.available} Müsait
+                          </span>
+                        )}
+                        {group.counts.onBreak > 0 && (
+                          <span
+                            style={{
+                              backgroundColor: hexToRgba(breakHex, 0.14),
+                              borderColor: hexToRgba(breakHex, 0.35),
+                              color: breakHex
+                            }}
+                            className="px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold font-mono"
+                          >
+                            {group.counts.onBreak} Molada
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              };
+
               return (
                 <div
                   key={widget.id}
@@ -3432,6 +3701,10 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         );
                       };
 
+                      const listSections = isGroupingActive
+                        ? agentGroups
+                        : [{ key: "__flat__", isFlat: true, users: filteredUsers }];
+
                       return (
                         <div className={`overflow-x-auto ${openMenuCardId || openSupMenuCardId ? "pb-48 -mb-44" : "pb-2"}`}>
                           <div className="space-y-2 w-full" style={{ minWidth: `${listMinWidthPx}px` }}>
@@ -3464,8 +3737,27 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               })}
                             </div>
 
+                            {/* Active AI Calls Group Header (when grouping is active) */}
+                            {isGroupingActive && showAiCalls && activeCallsList.length > 0 &&
+                              renderGroupHeader(
+                                {
+                                  key: "__ai_calls__",
+                                  label: "AI Asistan Çağrıları",
+                                  iconType: "ai",
+                                  accentHex: "#9333ea",
+                                  counts: {
+                                    total: activeCallsList.length,
+                                    available: 0,
+                                    busy: activeCallsList.length,
+                                    onBreak: 0
+                                  }
+                                },
+                                true
+                              )}
+
                             {/* Active AI Calls Rows */}
                             {showAiCalls &&
+                              !(isGroupingActive && collapsedGroups["__ai_calls__"]) &&
                               activeCallsList.map((ac) => {
                                 const cardId = `ai-call-${ac.id}`;
                                 const isMenuOpen = openMenuCardId === cardId;
@@ -3559,13 +3851,18 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 );
                               })}
 
-                            {/* Human Agent Rows */}
-                            {filteredUsers.map((u) => {
-                              const state = agentsState[u.id] ||
-                                agentsState[String(u.id)] ||
-                                agentsState[String(u.extension)] || { status: "Müsait", duration: 0, callsToday: 0 };
-                              const cardId = `user-${u.id}`;
-                              const isMenuOpen = openMenuCardId === cardId;
+                            {/* Human Agent Rows (Flat or Grouped) */}
+                            {listSections.map((sec) => (
+                              <React.Fragment key={sec.key}>
+                                {!sec.isFlat && renderGroupHeader(sec, true)}
+                                {(sec.isFlat || !collapsedGroups[sec.key]) &&
+                                  sec.users.map((u) => {
+                                    const state = agentsState[u.id] ||
+                                      agentsState[String(u.id)] ||
+                                      agentsState[String(u.extension)] || { status: "Müsait", duration: 0, callsToday: 0 };
+                                    const rowKey = sec.isFlat ? u.id : `${sec.key}-${u.id}`;
+                                    const cardId = sec.isFlat ? `user-${u.id}` : `user-${sec.key}-${u.id}`;
+                                    const isMenuOpen = openMenuCardId === cardId;
                               const liveDuration = getLiveDuration(state);
                               const deptName = resolveAgentDepartment(u, state);
                               const subGroupsList = resolveAgentSubscriberGroups(u, state);
@@ -3600,7 +3897,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                               return (
                                 <div
-                                  key={u.id}
+                                  key={rowKey}
                                   style={{
                                     gridTemplateColumns: listGridTemplate,
                                     backgroundColor: hexToRgba(activeHex, 0.08),
@@ -3853,16 +4150,16 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 </div>
                               );
                             })}
+                              </React.Fragment>
+                            ))}
                           </div>
                         </div>
                       );
                     })()
                   ) : (
                     /* KART GÖRÜNÜMLERİ: BÜYÜK (detailed) / STANDART (standard) / KOMPAKT (compact) */
-                    <div className={`grid ${gridColsClass}`}>
-                      {/* Active AI Calls Cards */}
-                      {showAiCalls &&
-                        activeCallsList.map((ac) => {
+                    (() => {
+                      const renderAiCard = (ac) => {
                           const cardId = `ai-call-${ac.id}`;
                           const isMenuOpen = openMenuCardId === cardId;
                           const callerDisplay = ac.caller_name
@@ -3996,14 +4293,14 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               </div>
                             </div>
                           );
-                        })}
+                      };
 
-                      {/* Logged-In Human Agents Cards */}
-                      {filteredUsers.map((u) => {
+                      const renderHumanCard = (u, groupKey = "") => {
                         const state = agentsState[u.id] ||
                           agentsState[String(u.id)] ||
                           agentsState[String(u.extension)] || { status: "Müsait", duration: 0, callsToday: 0 };
-                        const cardId = `user-${u.id}`;
+                        const cardKey = groupKey ? `${groupKey}-${u.id}` : u.id;
+                        const cardId = groupKey ? `user-${groupKey}-${u.id}` : `user-${u.id}`;
                         const isMenuOpen = openMenuCardId === cardId;
 
                         const liveDuration = getLiveDuration(state);
@@ -4061,7 +4358,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                           return (
                             <div
-                              key={u.id}
+                              key={cardKey}
                               style={{
                                 backgroundColor: hexToRgba(activeHex, 0.10),
                                 borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.55)
@@ -4185,7 +4482,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                           return (
                             <div
-                              key={u.id}
+                              key={cardKey}
                               style={{
                                 backgroundColor: hexToRgba(activeHex, 0.10),
                                 borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.60),
@@ -4348,7 +4645,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                         return (
                           <div
-                            key={u.id}
+                            key={cardKey}
                             style={{
                               backgroundColor: hexToRgba(activeHex, 0.10),
                               borderColor: isAlarm ? "#ef4444" : hexToRgba(activeHex, 0.60),
@@ -4464,8 +4761,57 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             )}
                           </div>
                         );
-                      })}
-                    </div>
+                      };
+
+                      if (!isGroupingActive) {
+                        return (
+                          <div className={`grid ${gridColsClass}`}>
+                            {showAiCalls && activeCallsList.map((ac) => renderAiCard(ac))}
+                            {filteredUsers.map((u) => renderHumanCard(u, ""))}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="space-y-4">
+                          {showAiCalls && activeCallsList.length > 0 && (
+                            <div className="space-y-2.5">
+                              {renderGroupHeader(
+                                {
+                                  key: "__ai_calls__",
+                                  label: "AI Asistan Çağrıları",
+                                  iconType: "ai",
+                                  accentHex: "#9333ea",
+                                  counts: {
+                                    total: activeCallsList.length,
+                                    available: 0,
+                                    busy: activeCallsList.length,
+                                    onBreak: 0
+                                  }
+                                },
+                                false
+                              )}
+                              {!collapsedGroups["__ai_calls__"] && (
+                                <div className={`grid ${gridColsClass}`}>
+                                  {activeCallsList.map((ac) => renderAiCard(ac))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {agentGroups.map((grp) => (
+                            <div key={grp.key} className="space-y-2.5">
+                              {renderGroupHeader(grp, false)}
+                              {!collapsedGroups[grp.key] && (
+                                <div className={`grid ${gridColsClass}`}>
+                                  {grp.users.map((u) => renderHumanCard(u, grp.key))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()
                   )}
                 </div>
               );
