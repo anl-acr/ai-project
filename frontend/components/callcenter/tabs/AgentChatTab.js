@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { MessageSquare, Send, Bot, RefreshCw, Search, User, ArrowLeft, Plus, AlertCircle, X, Check, CheckCheck, Trash2, Phone, Mail } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
+import { maskPhoneLast4 } from "../../../utils/contactUtils";
 import DictationButton from "../../common/DictationButton";
 import ConfirmDeleteModal from "../../dashboard/ConfirmDeleteModal";
 import {
@@ -16,8 +17,24 @@ const MIN_AGENT_SIDEBAR_WIDTH = 270;
 const MAX_AGENT_SIDEBAR_WIDTH = 660;
 const MIN_AGENT_THREAD_WIDTH = 340;
 
-export default function AgentChatTab({ backendHost, currentUser, isVisible = true, allowCustomerChat = true, openPeerRequest = null, onPeerOpened }) {
+export default function AgentChatTab({
+  backendHost,
+  currentUser,
+  callPanelPerms = {},
+  isVisible = true,
+  allowCustomerChat = true,
+  openPeerRequest = null,
+  onPeerOpened
+}) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const canVoiceDictation = callPanelPerms?.canVoiceDictation !== false;
+  const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
+  const formatCustomerSender = (rawSender, channel = "") => {
+    const val = String(rawSender || "").trim();
+    if (!val) return "";
+    if (isEmailChannel(channel) || val.includes("@")) return val;
+    return maskPhoneLast4(val, maskPhoneNumbers);
+  };
 
   // Resizable Conversation List Sidebar State
   const splitContainerRef = useRef(null);
@@ -131,11 +148,16 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
 
   const messagesEndRef = useRef(null);
   const activeChatIdRef = useRef(activeChatId);
+  const chatTabRef = useRef(chatTab);
   const markingReadInFlightRef = useRef(false);
 
   useEffect(() => {
     activeChatIdRef.current = activeChatId;
   }, [activeChatId]);
+
+  useEffect(() => {
+    chatTabRef.current = chatTab;
+  }, [chatTab]);
 
   const host = backendHost || (typeof window !== "undefined" ? window.location.host : "localhost:8000");
   const API_BASE = `${typeof window !== "undefined" ? window.location.protocol : "http:"}//${host}`;
@@ -164,7 +186,7 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
       if (typeof window !== "undefined") {
         try {
           localStorage.setItem(`seen_chat_conv_${myExt || myId || "default"}`, JSON.stringify(next));
-          localStorage.setItem(`seen_chat_ts_${myExt || "1000"}`, String(now));
+          localStorage.setItem(`seen_chat_ts_${myExt || myId || "anon"}`, String(now));
         } catch (e) {}
       }
       return next;
@@ -196,12 +218,8 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
 
   const fetchInternalChatData = async () => {
     try {
-      const reqHeaders = {};
-      if (currentUser?.tenant_id) {
-        reqHeaders["X-Tenant-ID"] = String(currentUser.tenant_id);
-      }
       const [usersRes, chatRes] = await Promise.all([
-        fetch(`${API_BASE}/api/settings/users`, { headers: reqHeaders }),
+        fetch(`${API_BASE}/api/settings/users`),
         fetch(`${API_BASE}/api/agent/chat?extension=${encodeURIComponent(myExt)}&user_id=${encodeURIComponent(myId)}&deliver=1`)
       ]);
 
@@ -363,77 +381,121 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
 
   // Polling & Real-time WebSocket Hybrid Listener
   useEffect(() => {
-    fetchCustomerSessions(true);
+    if (allowCustomerChat) {
+      fetchCustomerSessions(true);
+    }
     fetchInternalChatData();
 
     const interval = setInterval(() => {
-      fetchCustomerSessions(false);
+      if (allowCustomerChat) {
+        fetchCustomerSessions(false);
+      }
       fetchInternalChatData();
-      if (activeChatIdRef.current && chatTab === "customer") {
+      if (allowCustomerChat && activeChatIdRef.current && chatTabRef.current === "customer") {
         fetchCustomerMessages(activeChatIdRef.current, false);
       }
     }, 3000);
 
     let ws = null;
-    try {
-      const wsUrl = `${WS_BASE}/ws/omnichannel`;
-      ws = new WebSocket(wsUrl);
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === "message") {
-            const newMsg = data.message;
-            if (activeChatIdRef.current && String(activeChatIdRef.current) === String(newMsg.session_id)) {
-              setCustomerMessages(prev => {
-                if (prev.some(m => String(m.id) === String(newMsg.id))) return prev;
-                return [...prev, newMsg];
-              });
-            }
-            setApiCustomerSessions(prev => {
-              const idx = prev.findIndex(s => String(s.id) === String(newMsg.session_id));
-              if (idx > -1) {
-                const next = [...prev];
-                next[idx] = {
-                  ...next[idx],
-                  last_message_text: newMsg.text,
-                  last_message_time: newMsg.timestamp
-                };
-                return next.sort((a, b) => new Date(b.last_message_time) - new Date(a.last_message_time));
-              }
-              return prev;
-            });
-          } else if (data.type === "session_update") {
-            const updatedSess = data.session;
-            setApiCustomerSessions(prev => {
-              const idx = prev.findIndex(s => String(s.id) === String(updatedSess.id));
-              if (idx > -1) {
-                const next = [...prev];
-                next[idx] = { ...next[idx], ...updatedSess };
-                return next.sort((a, b) => new Date(b.last_message_time) - new Date(a.last_message_time));
-              } else {
-                return [updatedSess, ...prev];
-              }
-            });
-          } else if (data.type === "takeover_changed") {
-            const { session_id, assigned_agent, assigned_user } = data;
-            setApiCustomerSessions(prev =>
-              prev.map(s => String(s.id) === String(session_id) ? { ...s, assigned_agent, assigned_user } : s)
-            );
-            fetchCustomerSessions(false);
-          }
-        } catch (e) {
-          // Silent JSON parse error fallback
+    let reconnectTimer = null;
+    let reconnectDelay = 2000;
+    let unmounted = false;
+
+    const connectOmniWs = () => {
+      if (unmounted || !allowCustomerChat) return;
+      try {
+        const wsParams = new URLSearchParams();
+        if (typeof window !== "undefined") {
+          const tid = localStorage.getItem("active_tenant_id");
+          const tok = localStorage.getItem("nornia_auth_token") || sessionStorage.getItem("nornia_auth_token");
+          if (tid) wsParams.set("tenant_id", tid);
+          if (tok) wsParams.set("token", tok);
         }
-      };
-    } catch (wsErr) {
-      console.error("[AgentChatTab] WebSocket connection error:", wsErr);
+        const qs = wsParams.toString();
+        const wsUrl = `${WS_BASE}/ws/omnichannel${qs ? `?${qs}` : ""}`;
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => {
+          reconnectDelay = 2000;
+        };
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type === "message") {
+              const newMsg = data.message;
+              if (activeChatIdRef.current && String(activeChatIdRef.current) === String(newMsg.session_id)) {
+                setCustomerMessages(prev => {
+                  if (prev.some(m => String(m.id) === String(newMsg.id))) return prev;
+                  return [...prev, newMsg];
+                });
+              }
+              setApiCustomerSessions(prev => {
+                const idx = prev.findIndex(s => String(s.id) === String(newMsg.session_id));
+                if (idx > -1) {
+                  const next = [...prev];
+                  next[idx] = {
+                    ...next[idx],
+                    last_message_text: newMsg.text,
+                    last_message_time: newMsg.timestamp
+                  };
+                  return next.sort((a, b) => new Date(b.last_message_time) - new Date(a.last_message_time));
+                }
+                return prev;
+              });
+            } else if (data.type === "session_update") {
+              const updatedSess = data.session;
+              setApiCustomerSessions(prev => {
+                const idx = prev.findIndex(s => String(s.id) === String(updatedSess.id));
+                if (idx > -1) {
+                  const next = [...prev];
+                  next[idx] = { ...next[idx], ...updatedSess };
+                  return next.sort((a, b) => new Date(b.last_message_time) - new Date(a.last_message_time));
+                } else {
+                  return [updatedSess, ...prev];
+                }
+              });
+            } else if (data.type === "takeover_changed") {
+              const { session_id, assigned_agent, assigned_user } = data;
+              setApiCustomerSessions(prev =>
+                prev.map(s => String(s.id) === String(session_id) ? { ...s, assigned_agent, assigned_user } : s)
+              );
+              fetchCustomerSessions(false);
+            }
+          } catch (e) {
+            // Silent JSON parse error fallback
+          }
+        };
+        ws.onerror = () => {
+          try {
+            ws?.close();
+          } catch (e) {}
+        };
+        ws.onclose = () => {
+          if (unmounted || !allowCustomerChat) return;
+          reconnectTimer = setTimeout(() => {
+            reconnectDelay = Math.min(20000, Math.round(reconnectDelay * 1.6));
+            connectOmniWs();
+          }, reconnectDelay);
+        };
+      } catch (wsErr) {
+        console.error("[AgentChatTab] WebSocket connection error:", wsErr);
+      }
+    };
+
+    if (allowCustomerChat) {
+      connectOmniWs();
     }
 
     return () => {
+      unmounted = true;
       clearInterval(interval);
-      if (ws) ws.close();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (ws) {
+        ws.onclose = null;
+        ws.onerror = null;
+        ws.close();
+      }
     };
-  }, [host, chatTab, myExt, myId]);
+  }, [host, allowCustomerChat, myExt, myId]);
 
   // Scroll to bottom when messages update
   useEffect(() => {
@@ -516,7 +578,7 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
       const targetMsgId = messageObj.id;
       setInternalRawMessages(prev => prev.filter(m => String(m.id) !== String(targetMsgId)));
       try {
-        await fetch(`${API_BASE}/api/agent/chat/delete`, {
+        const res = await fetch(`${API_BASE}/api/agent/chat/delete`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -525,6 +587,10 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
             message_id: targetMsgId
           })
         });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          setSendError(errData?.detail || `Mesaj silinemedi (HTTP ${res.status}).`);
+        }
         fetchInternalChatData();
       } catch (err) {
         console.error("[AgentChatTab] Error deleting internal message:", err);
@@ -553,7 +619,7 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
       }
 
       try {
-        await fetch(`${API_BASE}/api/agent/chat/delete`, {
+        const res = await fetch(`${API_BASE}/api/agent/chat/delete`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -564,6 +630,10 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
             peer_extension: peerSession.extension
           })
         });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          setSendError(errData?.detail || `Sohbet silinemedi (HTTP ${res.status}).`);
+        }
         if (typeof window !== "undefined") {
           window.dispatchEvent(
             new CustomEvent("INTERNAL_CHAT_READ_SYNC", {
@@ -590,6 +660,7 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
   const handleTakeover = async (sessionId) => {
     if (!sessionId) return;
     const activeUser = currentUser?.full_name || currentUser?.username || "Temsilci";
+    const prevSnapshot = apiCustomerSessions.find((s) => String(s.id) === String(sessionId));
 
     // Immediate Optimistic State Update
     setApiCustomerSessions(prev =>
@@ -609,15 +680,30 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
           prev.map(s => String(s.id) === String(sessionId) ? { ...s, assigned_agent: "human", assigned_user: assignedName } : s)
         );
         fetchCustomerMessages(sessionId, false);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setSendError(errData?.detail || `Sohbet devralınamadı (HTTP ${res.status}).`);
+        if (prevSnapshot) {
+          setApiCustomerSessions(prev =>
+            prev.map(s => String(s.id) === String(sessionId) ? prevSnapshot : s)
+          );
+        }
       }
     } catch (err) {
       console.error("[AgentChatTab] Takeover error:", err);
+      setSendError("Sohbet devralınırken bağlantı hatası oluştu.");
+      if (prevSnapshot) {
+        setApiCustomerSessions(prev =>
+          prev.map(s => String(s.id) === String(sessionId) ? prevSnapshot : s)
+        );
+      }
     }
   };
 
   // Transfer Customer Chat back to AI Assistant
   const handleTransferToAI = async (sessionId) => {
     if (!sessionId) return;
+    const prevSnapshot = apiCustomerSessions.find((s) => String(s.id) === String(sessionId));
 
     // Immediate Optimistic State Update
     setApiCustomerSessions(prev =>
@@ -630,9 +716,23 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
       });
       if (res.ok) {
         fetchCustomerMessages(sessionId, false);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setSendError(errData?.detail || `Sohbet yapay zekaya devredilemedi (HTTP ${res.status}).`);
+        if (prevSnapshot) {
+          setApiCustomerSessions(prev =>
+            prev.map(s => String(s.id) === String(sessionId) ? prevSnapshot : s)
+          );
+        }
       }
     } catch (err) {
       console.error("[AgentChatTab] Error transferring session back to AI:", err);
+      setSendError("Sohbet yapay zekaya devredilirken bağlantı hatası oluştu.");
+      if (prevSnapshot) {
+        setApiCustomerSessions(prev =>
+          prev.map(s => String(s.id) === String(sessionId) ? prevSnapshot : s)
+        );
+      }
     }
   };
 
@@ -1076,7 +1176,8 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
                     ) : (
                       filteredCustomerSessions.map((session) => {
                         const isSelected = String(activeChatId) === String(session.id);
-                        const displayName = session.sender_name || session.sender_info || "Müşteri";
+                        const displayName =
+                          session.sender_name || formatCustomerSender(session.sender_info, session.channel) || "Müşteri";
                         const isAi = session.assigned_agent === "ai";
                         const isUnread = isCustomerSessionUnread(session);
 
@@ -1337,13 +1438,13 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
                     </div>
                     <div>
                       <h3 data-no-translate="true" className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                        {chatTab === "customer" 
-                          ? (selectedCustomerChat?.sender_name || selectedCustomerChat?.sender_info || "Müşteri")
+                        {chatTab === "customer"
+                          ? (selectedCustomerChat?.sender_name || formatCustomerSender(selectedCustomerChat?.sender_info, selectedCustomerChat?.channel) || "Müşteri")
                           : selectedInternalChat?.customerName
                         }
                         {chatTab === "customer" && selectedCustomerChat?.sender_info && selectedCustomerChat?.sender_name && (
                           <span className="text-xs font-normal text-slate-400 dark:text-slate-500">
-                            ({selectedCustomerChat.sender_info})
+                            ({formatCustomerSender(selectedCustomerChat.sender_info, selectedCustomerChat.channel)})
                           </span>
                         )}
                       </h3>
@@ -1617,12 +1718,14 @@ export default function AgentChatTab({ backendHost, currentUser, isVisible = tru
                           />
                         )}
                       </div>
-                      <DictationButton
-                        value={chatInput}
-                        onChange={setChatInput}
-                        size="lg"
-                        onError={(errMsg) => setSendError(errMsg)}
-                      />
+                      {canVoiceDictation && (
+                        <DictationButton
+                          value={chatInput}
+                          onChange={setChatInput}
+                          size="lg"
+                          onError={(errMsg) => setSendError(errMsg)}
+                        />
+                      )}
                       <button
                         type="submit"
                         disabled={!chatInput.trim()}

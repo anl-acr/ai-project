@@ -2,15 +2,18 @@ import React, { useState, useEffect } from "react";
 import { Plus, Trash2, Phone, Search, List, Edit2, AlertCircle } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { getBackendHost } from "../../../utils/apiHost";
+import { maskPhoneLast4 } from "../../../utils/contactUtils";
 
-export default function AgentSpeedDialTab({ backendHost, currentUser }) {
+export default function AgentSpeedDialTab({ backendHost, currentUser, callPanelPerms = {} }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
   
   const host = getBackendHost(backendHost);
   const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
 
   const [speedDials, setSpeedDials] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
   // Modals state
   const [showModal, setShowModal] = useState(false);
@@ -21,16 +24,25 @@ export default function AgentSpeedDialTab({ backendHost, currentUser }) {
 
   useEffect(() => {
     fetchSpeedDials();
-  }, [currentUser]);
+  }, [currentUser?.extension, currentUser?.id]);
 
   const fetchSpeedDials = async () => {
     if (!currentUser) return;
+    setErrorMsg("");
     try {
-      const res = await fetch(`${protocol}//${host}/api/agent/speed_dials?extension=${currentUser.extension || currentUser.id}`);
-      const data = await res.json();
-      setSpeedDials(data || []);
+      const extParam = currentUser.extension || currentUser.id || "";
+      const res = await fetch(`${protocol}//${host}/api/agent/speed_dials?extension=${encodeURIComponent(extParam)}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setErrorMsg(data?.detail || `Hızlı arama listesi alınamadı (HTTP ${res.status}).`);
+        setSpeedDials([]);
+        return;
+      }
+      setSpeedDials(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
+      setErrorMsg("Hızlı arama listesi yüklenirken bağlantı hatası oluştu.");
+      setSpeedDials([]);
     } finally {
       setLoading(false);
     }
@@ -39,6 +51,7 @@ export default function AgentSpeedDialTab({ backendHost, currentUser }) {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.number || !currentUser) return;
+    setErrorMsg("");
 
     try {
       const payload = {
@@ -49,37 +62,47 @@ export default function AgentSpeedDialTab({ backendHost, currentUser }) {
         payload.id = editingItem.id;
       }
 
-      const res = await fetch(`${protocol}//${host}/api/agent/speed_dials?extension=${currentUser.extension || currentUser.id}`, {
+      const extParam = currentUser.extension || currentUser.id || "";
+      const res = await fetch(`${protocol}//${host}/api/agent/speed_dials?extension=${encodeURIComponent(extParam)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
-      if (data.status === "success") {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.status === "success" && Array.isArray(data.speed_dials)) {
         setSpeedDials(data.speed_dials);
         setShowModal(false);
         setEditingItem(null);
         setFormData({ name: "", number: "" });
+      } else {
+        setErrorMsg(data?.detail || `Kayıt kaydedilemedi (HTTP ${res.status}).`);
       }
     } catch (err) {
       console.error(err);
+      setErrorMsg("Hızlı arama kaydedilirken bağlantı hatası oluştu.");
     }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget || !currentUser) return;
+    setErrorMsg("");
     try {
-      const res = await fetch(`${protocol}//${host}/api/agent/speed_dials/${deleteTarget.id}?extension=${currentUser.extension || currentUser.id}`, {
-
+      const extParam = currentUser.extension || currentUser.id || "";
+      const res = await fetch(`${protocol}//${host}/api/agent/speed_dials/${encodeURIComponent(deleteTarget.id)}?extension=${encodeURIComponent(extParam)}`, {
         method: "DELETE"
       });
-      const data = await res.json();
-      if (data.status === "success") {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.status === "success" && Array.isArray(data.speed_dials)) {
         setSpeedDials(data.speed_dials);
+        setDeleteTarget(null);
+      } else {
+        setErrorMsg(data?.detail || `Kayıt silinemedi (HTTP ${res.status}).`);
         setDeleteTarget(null);
       }
     } catch (err) {
       console.error(err);
+      setErrorMsg("Kayıt silinirken bağlantı hatası oluştu.");
+      setDeleteTarget(null);
     }
   };
 
@@ -113,6 +136,15 @@ export default function AgentSpeedDialTab({ backendHost, currentUser }) {
           </button>
         </div>
 
+        {errorMsg && (
+          <div className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-between gap-2">
+            <span>{errorMsg}</span>
+            <button type="button" onClick={() => setErrorMsg("")} className="font-bold opacity-75 hover:opacity-100">
+              Kapat
+            </button>
+          </div>
+        )}
+
         <div className={`bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm overflow-hidden`}>
           {loading ? (
             <div className="p-12 text-center text-slate-500">Yükleniyor...</div>
@@ -130,7 +162,9 @@ export default function AgentSpeedDialTab({ backendHost, currentUser }) {
                 <div key={sd.id} className="p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-950/30 transition-colors">
                   <div>
                     <h4 className="font-semibold text-slate-800 dark:text-white">{sd.name}</h4>
-                    <p className="text-sm text-slate-500 font-mono mt-0.5">{sd.number}</p>
+                    <p className="text-sm text-slate-500 font-mono mt-0.5">
+                      {maskPhoneLast4(sd.number, maskPhoneNumbers)}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button 

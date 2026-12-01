@@ -159,8 +159,8 @@ function buildExpansionKeys(totalKeys = 60, existing = []) {
 
 export default function AgentDeskphoneTab({ backendHost, currentUser }) {
   const { bg, hover, text, border, lightBg, borderLight } = useTheme();
-  const ext = String(currentUser?.extension || "1000").trim();
-  const fullName = currentUser?.full_name || currentUser?.username || `Dahili ${ext}`;
+  const ext = String(currentUser?.extension || "").trim();
+  const fullName = currentUser?.full_name || currentUser?.username || (ext ? `Dahili ${ext}` : "Kullanıcı");
 
   const [loading, setLoading] = useState(true);
   const [savingMode, setSavingMode] = useState(""); // "" | "reboot" | "check_sync" | "save_only"
@@ -302,6 +302,12 @@ export default function AgentDeskphoneTab({ backendHost, currentUser }) {
 
   const fetchDeskphoneConfig = useCallback(
     async (targetDeviceId = "") => {
+      if (!ext) {
+        setHasProvisionedDevice(false);
+        setDevices([]);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       try {
         const params = new URLSearchParams();
@@ -740,6 +746,16 @@ export default function AgentDeskphoneTab({ backendHost, currentUser }) {
       }
 
       if (data.config_version) setConfigVersion(Number(data.config_version));
+      if (data.config && typeof data.config === "object") {
+        setDevices((prev) =>
+          prev.map((d) =>
+            String(d.id || d.sip_username) === String(selectedDeviceId) ||
+            (data.config.sip_username && String(d.sip_username) === String(data.config.sip_username))
+              ? { ...d, ...data.config }
+              : d
+          )
+        );
+      }
       setBanner({
         ok: true,
         message: data.message || "Ayarlar kaydedildi ve cihaza iletildi.",
@@ -770,9 +786,31 @@ export default function AgentDeskphoneTab({ backendHost, currentUser }) {
     } catch (e) {}
   };
 
-  const handleDownloadConfig = () => {
-    const qs = selectedDeviceId ? `?device_id=${encodeURIComponent(selectedDeviceId)}` : "";
-    window.open(`${getApiBase()}/api/agent/deskphone/${encodeURIComponent(ext)}/config-file${qs}`, "_blank");
+  const handleDownloadConfig = async () => {
+    if (!ext) return;
+    try {
+      const qs = selectedDeviceId ? `?device_id=${encodeURIComponent(selectedDeviceId)}` : "";
+      const r = await fetch(`${getApiBase()}/api/agent/deskphone/${encodeURIComponent(ext)}/config-file${qs}`);
+      if (!r.ok) {
+        const errData = await r.json().catch(() => ({}));
+        setBanner({ ok: false, message: errData?.detail || `Konfigürasyon indirilemedi (HTTP ${r.status}).` });
+        return;
+      }
+      const cd = r.headers.get("Content-Disposition") || "";
+      const m = cd.match(/filename="([^"]+)"/i);
+      const fname = m ? m[1] : `deskphone_${ext}.cfg`;
+      const blob = await r.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      setBanner({ ok: false, message: "Konfigürasyon dosyası indirilirken bağlantı hatası oluştu." });
+    }
   };
 
   const handleCopyText = (key, val) => {

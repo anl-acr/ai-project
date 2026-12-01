@@ -86,27 +86,43 @@ def _normalize_phone_10(raw: Optional[str]) -> str:
 
 
 def _extract_ctx(request: Request) -> Dict[str, str]:
-    tenant_id = (
-        request.headers.get("X-Tenant-ID")
-        or request.headers.get("Tenant-ID")
-        or request.query_params.get("tenant_id")
-        or "tenant-default"
-    ).strip()
-    user_id = (
-        request.headers.get("X-User-ID")
-        or request.query_params.get("user_id")
-        or "admin"
-    ).strip()
-    extension = (
-        request.headers.get("X-User-Extension")
-        or request.query_params.get("extension")
-        or ""
-    ).strip()
-    role = (
-        request.headers.get("X-User-Role")
-        or request.query_params.get("role")
-        or "admin"
-    ).strip().lower()
+    auth_u = getattr(getattr(request, "state", None), "auth_user", None)
+    if isinstance(auth_u, dict) and auth_u:
+        auth_tid = str(auth_u.get("tid") or auth_u.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+        auth_role = str(auth_u.get("role") or "agent").strip().lower()
+        is_prov = auth_role == "nornia_root" or (bool(auth_u.get("root")) and _is_default_tenant(auth_tid))
+        hdr_tid = (
+            request.headers.get("X-Tenant-ID")
+            or request.headers.get("Tenant-ID")
+            or request.query_params.get("tenant_id")
+            or ""
+        ).strip()
+        tenant_id = hdr_tid if (is_prov and hdr_tid) else auth_tid
+        user_id = str(auth_u.get("uid") or auth_u.get("user_id") or auth_u.get("sub") or "").strip()
+        extension = str(auth_u.get("ext") or auth_u.get("extension") or request.headers.get("X-User-Extension") or "").strip()
+        role = "admin" if is_prov else auth_role
+    else:
+        tenant_id = (
+            request.headers.get("X-Tenant-ID")
+            or request.headers.get("Tenant-ID")
+            or request.query_params.get("tenant_id")
+            or "tenant-default"
+        ).strip()
+        user_id = (
+            request.headers.get("X-User-ID")
+            or request.query_params.get("user_id")
+            or "admin"
+        ).strip()
+        extension = (
+            request.headers.get("X-User-Extension")
+            or request.query_params.get("extension")
+            or ""
+        ).strip()
+        role = (
+            request.headers.get("X-User-Role")
+            or request.query_params.get("role")
+            or "agent"
+        ).strip().lower()
     return {
         "tenant_id": tenant_id,
         "tenant_key": _tenant_storage_key(tenant_id),
@@ -114,6 +130,22 @@ def _extract_ctx(request: Request) -> Dict[str, str]:
         "extension": extension,
         "role": role,
     }
+
+
+def _can_manage_callback_task(ctx: Dict[str, str], task: Dict[str, Any]) -> bool:
+    if ctx.get("role") in ("admin", "superadmin", "supervisor", "manager", "nornia_root"):
+        return True
+    uid = str(ctx.get("user_id") or "").strip()
+    ext = str(ctx.get("extension") or "").strip()
+    assigned_uid = str(task.get("assigned_user_id") or "").strip()
+    assigned_ext = str(task.get("assigned_extension") or "").strip()
+    if uid and assigned_uid and uid == assigned_uid:
+        return True
+    if ext and assigned_ext and ext == assigned_ext:
+        return True
+    if not assigned_uid and not assigned_ext:
+        return True
+    return False
 
 
 def _apply_tenant_filter(stmt, model_cls, tenant_id: str):
@@ -737,6 +769,8 @@ async def update_scheduled_callback(
 
     if not target:
         raise HTTPException(status_code=404, detail="Geri arama görevi bulunamadı.")
+    if not _can_manage_callback_task(ctx, target):
+        raise HTTPException(status_code=403, detail="Başka bir temsilciye ait geri arama görevini düzenleyemezsiniz.")
 
     if payload.status:
         target["status"] = payload.status
@@ -782,9 +816,12 @@ async def delete_scheduled_callback(
     ctx = _extract_ctx(request)
     cb_key = f"callback_tasks::{ctx['tenant_key']}"
     items = list(await _load_json_setting(db, cb_key, list) or [])
-    next_items = [it for it in items if isinstance(it, dict) and it.get("id") != task_id]
-    if len(next_items) == len(items):
+    target = next((it for it in items if isinstance(it, dict) and it.get("id") == task_id), None)
+    if not target:
         raise HTTPException(status_code=404, detail="Geri arama görevi bulunamadı.")
+    if not _can_manage_callback_task(ctx, target):
+        raise HTTPException(status_code=403, detail="Başka bir temsilciye ait geri arama görevini silemezsiniz.")
+    next_items = [it for it in items if isinstance(it, dict) and it.get("id") != task_id]
     await _save_json_setting(db, cb_key, next_items)
     return {"status": "ok", "deleted_id": task_id}
 

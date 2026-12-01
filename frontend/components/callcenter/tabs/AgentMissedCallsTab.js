@@ -49,28 +49,31 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
   const [cbDateTime, setCbDateTime] = useState("");
   const [cbPriority, setCbPriority] = useState("normal");
   const [cbNote, setCbNote] = useState("");
+  const [cbPhoneMaskedLock, setCbPhoneMaskedLock] = useState(false);
   const [savingCb, setSavingCb] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   // Delete Confirmation Modal State
   const [deleteTargetCbId, setDeleteTargetCbId] = useState(null);
 
-  const ext = String(currentUser?.extension || "1000").trim();
+  const ext = String(currentUser?.extension || "").trim();
   const uid = String(currentUser?.id || "").trim();
+  const userRole = String(currentUser?.role || "agent");
   const agentDisplayName =
-    currentUser?.full_name || currentUser?.name || currentUser?.username || `Dahili ${ext}`;
+    currentUser?.full_name || currentUser?.name || currentUser?.username || (ext ? `Dahili ${ext}` : "Temsilci");
   const host = backendHost || (typeof window !== "undefined" ? window.location.host : "localhost:8000");
 
   const buildHeaders = useCallback(() => {
     const tenantId =
-      (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) || "tenant-default";
+      (typeof window !== "undefined" && localStorage.getItem("active_tenant_id")) || "tenant-default";
     return {
       "Content-Type": "application/json",
       "X-User-ID": uid || "admin",
       "X-User-Extension": ext,
-      "X-User-Role": String(currentUser?.role || "agent"),
+      "X-User-Role": userRole,
       "X-Tenant-ID": String(tenantId),
     };
-  }, [uid, ext, currentUser]);
+  }, [uid, ext, userRole]);
 
   const fetchMetaLists = async () => {
     try {
@@ -93,11 +96,20 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
   const fetchClaimsAndCallbacks = useCallback(async () => {
     try {
       const protocol = window.location.protocol;
-      const cbsRes = await fetch(`${protocol}//${host}/api/workspace/callbacks?status=all`, { headers: buildHeaders() });
+      const hdrs = buildHeaders();
+      const [cbsRes, claimsRes] = await Promise.all([
+        fetch(`${protocol}//${host}/api/workspace/callbacks?status=all`, { headers: hdrs }),
+        fetch(`${protocol}//${host}/api/workspace/missed-claims`, { headers: hdrs }),
+      ]);
       if (cbsRes.ok) {
         const cbd = await cbsRes.json();
         const nextCbs = Array.isArray(cbd.callbacks) ? cbd.callbacks : [];
         setCallbacksList((prev) => (JSON.stringify(prev) === JSON.stringify(nextCbs) ? prev : nextCbs));
+      }
+      if (claimsRes.ok) {
+        const cld = await claimsRes.json();
+        const nextClaims = cld && typeof cld.claims === "object" && cld.claims ? cld.claims : {};
+        setClaimsMap((prev) => (JSON.stringify(prev) === JSON.stringify(nextClaims) ? prev : nextClaims));
       }
     } catch (e) {}
   }, [host, buildHeaders]);
@@ -144,15 +156,19 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
   }, [fetchMissedQueueCalls]);
 
   useEffect(() => {
+    const timers = [];
     const unsub = webphoneManager.subscribe((state) => {
       const currStatus = state.callStatus || "Idle";
       if (prevCallStatusRef.current !== "Idle" && currStatus === "Idle") {
-        setTimeout(() => fetchMissedQueueCalls(true), 600);
-        setTimeout(() => fetchMissedQueueCalls(true), 2000);
+        timers.push(setTimeout(() => fetchMissedQueueCalls(true), 600));
+        timers.push(setTimeout(() => fetchMissedQueueCalls(true), 2000));
       }
       prevCallStatusRef.current = currStatus;
     });
-    return () => unsub();
+    return () => {
+      unsub();
+      timers.forEach((t) => clearTimeout(t));
+    };
   }, [fetchMissedQueueCalls]);
 
   const handleSetClaim = async (callerNumber, nextStatus, noteText = undefined) => {
@@ -176,7 +192,9 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
   };
 
   const openScheduleModal = (phoneVal = "", nameVal = "") => {
+    setActionError("");
     setCbPhone(phoneVal);
+    setCbPhoneMaskedLock(Boolean(maskPhoneNumbers && phoneVal));
     setCbName(nameVal);
     const plus30m = new Date(Date.now() + 30 * 60 * 1000);
     const pad = (n) => String(n).padStart(2, "0");
@@ -194,6 +212,7 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
     e.preventDefault();
     if (!cbPhone.trim() || !cbDateTime) return;
     setSavingCb(true);
+    setActionError("");
     try {
       const protocol = window.location.protocol;
       const res = await fetch(`${protocol}//${host}/api/workspace/callbacks`, {
@@ -214,40 +233,58 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
         setShowCbModal(false);
         fetchClaimsAndCallbacks();
         window.dispatchEvent(new CustomEvent("REFRESH_NOTIFICATIONS"));
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionError(err?.detail || `Geri arama planlanamadı (HTTP ${res.status}).`);
       }
     } catch (err) {
+      setActionError("Geri arama planlanırken bağlantı hatası oluştu.");
     } finally {
       setSavingCb(false);
     }
   };
 
   const handleUpdateCallbackTask = async (taskId, patch) => {
+    setActionError("");
     try {
       const protocol = window.location.protocol;
-      await fetch(`${protocol}//${host}/api/workspace/callbacks/${encodeURIComponent(taskId)}`, {
+      const res = await fetch(`${protocol}//${host}/api/workspace/callbacks/${encodeURIComponent(taskId)}`, {
         method: "PATCH",
         headers: buildHeaders(),
         body: JSON.stringify(patch),
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setActionError(err?.detail || `Görev güncellenemedi (HTTP ${res.status}).`);
+        return;
+      }
       fetchClaimsAndCallbacks();
       window.dispatchEvent(new CustomEvent("REFRESH_NOTIFICATIONS"));
-    } catch (e) {}
+    } catch (e) {
+      setActionError("Görev güncellenirken bağlantı hatası oluştu.");
+    }
   };
 
   const handleConfirmDeleteCallback = async () => {
     if (!deleteTargetCbId) return;
+    setActionError("");
     try {
       const protocol = window.location.protocol;
-      await fetch(
+      const res = await fetch(
         `${protocol}//${host}/api/workspace/callbacks/${encodeURIComponent(deleteTargetCbId)}`,
         {
           method: "DELETE",
           headers: buildHeaders(),
         }
       );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setActionError(err?.detail || `Görev silinemedi (HTTP ${res.status}).`);
+      }
       setDeleteTargetCbId(null);
       fetchClaimsAndCallbacks();
     } catch (e) {
+      setActionError("Görev silinirken bağlantı hatası oluştu.");
       setDeleteTargetCbId(null);
     }
   };
@@ -317,6 +354,7 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
 
   const handleCallBack = (number) => {
     if (!number) return;
+    handleSetClaim(number, "claiming");
     window.dispatchEvent(new CustomEvent("TRIGGER_CALL", { detail: number }));
   };
 
@@ -375,6 +413,14 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
   return (
     <div className="w-full h-full bg-slate-50 dark:bg-slate-900/50 p-4 sm:p-6 pb-28 sm:pb-6 overflow-y-auto">
       <div className="max-w-6xl mx-auto space-y-4 sm:space-y-5">
+        {actionError && (
+          <div className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-between gap-2">
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError("")} className="font-bold opacity-75 hover:opacity-100">
+              Kapat
+            </button>
+          </div>
+        )}
         {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
@@ -564,6 +610,7 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                               <RotateCcw size={10} />
                               <span>{cbCount} Deneme</span>
                             </span>
+                            {renderClaimBadge(item.claim)}
                           </div>
                         </div>
 
@@ -685,16 +732,19 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                             </td>
 
                             <td className="p-4">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
-                                  cbCount > 0
-                                    ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
-                                    : "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
-                                }`}
-                              >
-                                <RotateCcw size={11} />
-                                <span>{cbCount} Deneme</span>
-                              </span>
+                              <div className="flex flex-col gap-1 items-start">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                                    cbCount > 0
+                                      ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                                      : "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
+                                  }`}
+                                >
+                                  <RotateCcw size={11} />
+                                  <span>{cbCount} Deneme</span>
+                                </span>
+                                {renderClaimBadge(item.claim)}
+                              </div>
                             </td>
 
                             <td className="p-4 text-right">
@@ -844,7 +894,6 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                         <button
                           type="button"
                           onClick={() => {
-                            handleUpdateCallbackTask(cb.id, { status: "completed" });
                             handleCallBack(cb.customer_phone);
                           }}
                           className={`flex-1 justify-center px-3 py-1.5 rounded-xl text-white text-xs font-bold flex items-center gap-1 cursor-pointer ${bg} ${hover}`}
@@ -953,7 +1002,6 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                             <button
                               type="button"
                               onClick={() => {
-                                handleUpdateCallbackTask(cb.id, { status: "completed" });
                                 handleCallBack(cb.customer_phone);
                               }}
                               className={`px-3 py-1.5 rounded-xl text-white text-xs font-bold flex items-center gap-1 cursor-pointer ${bg} ${hover}`}
@@ -1015,10 +1063,13 @@ export default function AgentMissedCallsTab({ backendHost, currentUser, callPane
                   <input
                     type="text"
                     required
-                    value={cbPhone}
-                    onChange={(e) => setCbPhone(e.target.value)}
+                    readOnly={cbPhoneMaskedLock}
+                    value={cbPhoneMaskedLock ? maskPhoneLast4(cbPhone, true) : cbPhone}
+                    onChange={(e) => {
+                      if (!cbPhoneMaskedLock) setCbPhone(e.target.value);
+                    }}
                     placeholder="+90555..."
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200"
+                    className={`w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 ${cbPhoneMaskedLock ? "opacity-80 cursor-not-allowed" : ""}`}
                   />
                 </div>
                 <div>

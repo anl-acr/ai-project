@@ -345,6 +345,8 @@ def check_user_has_pause_recording_perm(user_dict: Optional[dict], settings_db: 
         return False
     role_code = str(user_dict.get("role") or "agent").strip()
     role_low = role_code.lower()
+    if role_low in ("admin", "superadmin"):
+        return True
     roles_list = settings_db.get("roles") or []
     matched_role = next(
         (r for r in roles_list if isinstance(r, dict) and str(r.get("role_code") or "").strip().lower() == role_low),
@@ -355,7 +357,7 @@ def check_user_has_pause_recording_perm(user_dict: Optional[dict], settings_db: 
         if "*" in perms or "call_panel:pause_recording" in perms:
             return True
         return False
-    return role_low in ("admin", "superadmin")
+    return False
 
 
 def evaluate_boss_secretary_target(

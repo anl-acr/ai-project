@@ -845,8 +845,9 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
   const [unseenDirectMissedCount, setUnseenDirectMissedCount] = useState(0);
   const [unseenChatCount, setUnseenChatCount] = useState(0);
   const [unreadVoicemailCount, setUnreadVoicemailCount] = useState(0);
-  const myExt = String(currentUser?.extension || "1000").trim();
+  const myExt = String(currentUser?.extension || "").trim();
   const myUid = String(currentUser?.id || "").trim();
+  const myBadgeKey = myExt || myUid || "anon";
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
 
@@ -856,13 +857,13 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
 
   useEffect(() => {
     if (activeTab === "history" && typeof window !== "undefined") {
-      localStorage.setItem(`seen_direct_missed_ts_${myExt}`, String(Date.now()));
+      localStorage.setItem(`seen_direct_missed_ts_${myBadgeKey}`, String(Date.now()));
       setUnseenDirectMissedCount(0);
     }
     if (activeTab === "chat" && isVisible && typeof window !== "undefined") {
-      localStorage.setItem(`seen_chat_ts_${myExt}`, String(Date.now()));
+      localStorage.setItem(`seen_chat_ts_${myBadgeKey}`, String(Date.now()));
     }
-  }, [activeTab, myExt, isVisible]);
+  }, [activeTab, myBadgeKey, isVisible]);
 
   useEffect(() => {
     if (!isVisible) return;
@@ -874,12 +875,19 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
         const now = new Date();
         const todayYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const canPollOmni = Boolean(callPanelPerms.hasOmnichannelLicensed);
         const [mqRes, callsRes, intChatRes, omniChatRes, vmRes] = await Promise.all([
           fetch(`${protocol}//${host}/api/agent/missed_queue_calls?extension=${encodeURIComponent(myExt)}&user_id=${encodeURIComponent(myUid)}&t=${Date.now()}`),
-          fetch(`${protocol}//${host}/api/calls?extension=${encodeURIComponent(myExt)}&start_date=${todayYmd}&limit=100&t=${Date.now()}`),
-          fetch(`${protocol}//${host}/api/agent/chat?extension=${encodeURIComponent(myExt)}&user_id=${encodeURIComponent(myUid)}&deliver=1&t=${Date.now()}`),
-          fetch(`${protocol}//${host}/api/omnichannel/chats?t=${Date.now()}`),
-          fetch(`${protocol}//${host}/api/agent/voicemail?extension=${encodeURIComponent(myExt)}&only_unread=true&t=${Date.now()}`)
+          myExt
+            ? fetch(`${protocol}//${host}/api/calls?extension=${encodeURIComponent(myExt)}&start_date=${todayYmd}&limit=100&t=${Date.now()}`)
+            : Promise.resolve(null),
+          myExt || myUid
+            ? fetch(`${protocol}//${host}/api/agent/chat?extension=${encodeURIComponent(myExt)}&user_id=${encodeURIComponent(myUid)}&deliver=1&t=${Date.now()}`)
+            : Promise.resolve(null),
+          canPollOmni ? fetch(`${protocol}//${host}/api/omnichannel/chats?t=${Date.now()}`) : Promise.resolve(null),
+          myExt
+            ? fetch(`${protocol}//${host}/api/agent/voicemail?extension=${encodeURIComponent(myExt)}&only_unread=true&t=${Date.now()}`)
+            : Promise.resolve(null)
         ]);
         if (mounted && vmRes && vmRes.ok) {
           const vmData = await vmRes.json();
@@ -891,18 +899,18 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             setUnreadVoicemailCount(vmData.items.length);
           }
         }
-        if (mounted && mqRes.ok) {
+        if (mounted && mqRes && mqRes.ok) {
           const mqData = await mqRes.json();
           setMissedQueueCount(Array.isArray(mqData) ? mqData.length : 0);
         }
         const todayStart = new Date();
         todayStart.setHours(0, 0, 0, 0);
 
-        if (mounted && callsRes.ok) {
+        if (mounted && callsRes && callsRes.ok && myExt) {
           const cData = await callsRes.json();
           if (Array.isArray(cData)) {
             const seenTs = Number(
-              (typeof window !== "undefined" && localStorage.getItem(`seen_direct_missed_ts_${myExt}`)) || 0
+              (typeof window !== "undefined" && localStorage.getItem(`seen_direct_missed_ts_${myBadgeKey}`)) || 0
             );
             const minTs = Math.max(seenTs, todayStart.getTime());
 
@@ -926,16 +934,16 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
 
         if (mounted) {
           if (curTab === "chat" && isVisible && typeof window !== "undefined") {
-            localStorage.setItem(`seen_chat_ts_${myExt}`, String(Date.now()));
+            localStorage.setItem(`seen_chat_ts_${myBadgeKey}`, String(Date.now()));
           }
           const seenChatTs = Number(
-            (typeof window !== "undefined" && localStorage.getItem(`seen_chat_ts_${myExt}`)) || 0
+            (typeof window !== "undefined" && localStorage.getItem(`seen_chat_ts_${myBadgeKey}`)) || 0
           );
           const minChatTs = Math.max(seenChatTs, todayStart.getTime());
           const myKeys = new Set([myExt, myUid].filter(Boolean));
           let totalUnseenChats = 0;
 
-          if (intChatRes.ok) {
+          if (intChatRes && intChatRes.ok) {
             const intData = await intChatRes.json();
             if (Array.isArray(intData)) {
               const unseenInternal = intData.filter((m) => {
@@ -948,7 +956,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             }
           }
 
-          if (!(curTab === "chat" && isVisible) && omniChatRes.ok) {
+          if (canPollOmni && !(curTab === "chat" && isVisible) && omniChatRes && omniChatRes.ok) {
             const omniData = await omniChatRes.json();
             if (Array.isArray(omniData)) {
               const currentUserFullName = String(currentUser?.full_name || "").toLowerCase().trim();
@@ -1005,7 +1013,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       window.removeEventListener("VOICEMAIL_UNREAD_UPDATED", handleVoicemailUpdate);
       clearInterval(timer);
     };
-  }, [host, myExt, myUid, isVisible, currentUser?.full_name, currentUser?.username, currentUser?.role]);
+  }, [host, myExt, myUid, myBadgeKey, isVisible, callPanelPerms.hasOmnichannelLicensed, currentUser?.full_name, currentUser?.username, currentUser?.role]);
 
   const prevAgentSubTabRef = React.useRef(null);
   useEffect(() => {
@@ -1018,11 +1026,16 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
     prevAgentSubTabRef.current = activeTab;
 
     const SUB_TAB_LABELS = {
-      activecalls: "Çağrı Paneli > Aktif Çağrı",
-      missed: "Çağrı Paneli > Cevapsız Çağrı",
+      webphone: "Çağrı Paneli > Web Telefon",
+      dashboard: "Çağrı Paneli > Özet & Mola",
+      agents: "Çağrı Paneli > Kuyruk Ekibi",
+      speeddial: "Çağrı Paneli > Hızlı Arama",
+      missed: "Çağrı Paneli > Cevapsız Çağrılar",
       history: "Çağrı Paneli > Çağrı Geçmişi",
+      voicemail: "Çağrı Paneli > Sesli Mesajlar",
       directory: "Çağrı Paneli > Rehber",
-      chat: "Çağrı Paneli > Sohbet"
+      chat: "Çağrı Paneli > Sohbet",
+      deskphone: "Çağrı Paneli > Masaüstü Telefon"
     };
     const label = SUB_TAB_LABELS[activeTab] || `Çağrı Paneli > ${activeTab}`;
     const uid = currentUser?.id || currentUser?.extension || myUid || myExt;
@@ -1036,8 +1049,6 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       },
       body: JSON.stringify({
         user_id: String(uid),
-        user_name: currentUser?.full_name ? (currentUser?.extension ? `${currentUser.full_name} (Dahili: ${currentUser.extension})` : currentUser.full_name) : undefined,
-        extension: currentUser?.extension || undefined,
         action: "PAGE_VIEW",
         module: "Call Panel",
         screen_name: label,
@@ -1286,7 +1297,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       >
         <div className={activeTab === "webphone" ? "w-full h-full aida-panel-enter" : "hidden"}>
           <AgentWebphoneTab
-            backendHost={backendHost}
+            backendHost={host}
             currentUser={currentUser}
             activeCallId={activeCallId}
             pendingDial={pendingDial}
@@ -1297,15 +1308,15 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         </div>
         {activeTab !== "webphone" && (
           <div key={activeTab} className="w-full h-full aida-panel-enter">
-            {activeTab === "dashboard" && <AgentDashboardTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} showBreaks={callPanelPerms.hasQueueModLicensed} />}
-            {activeTab === "agents" && <AgentQueuePeersTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "speeddial" && <AgentSpeedDialTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "missed" && <AgentMissedCallsTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "directory" && <AgentDirectoryTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "history" && <AgentHistoryTab backendHost={backendHost} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "dashboard" && <AgentDashboardTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} showBreaks={callPanelPerms.hasQueueModLicensed} />}
+            {activeTab === "agents" && <AgentQueuePeersTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "speeddial" && <AgentSpeedDialTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "missed" && <AgentMissedCallsTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "directory" && <AgentDirectoryTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "history" && <AgentHistoryTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
             {activeTab === "voicemail" && (
               <AgentVoicemailTab
-                backendHost={backendHost}
+                backendHost={host}
                 currentUser={currentUser}
                 callPanelPerms={callPanelPerms}
                 panelPrefs={panelPrefs}
@@ -1314,17 +1325,23 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             )}
             {activeTab === "chat" && (
               <AgentChatTab
-                backendHost={backendHost}
+                backendHost={host}
                 currentUser={currentUser}
                 callPanelPerms={callPanelPerms}
                 panelPrefs={panelPrefs}
                 isVisible={Boolean(isVisible && activeTab === "chat")}
                 allowCustomerChat={callPanelPerms.hasOmnichannelLicensed}
                 openPeerRequest={openInternalPeerReq}
-                onPeerOpened={() => setOpenInternalPeerReq(null)}
+                onPeerOpened={() => {
+                  setOpenInternalPeerReq(null);
+                  if (typeof window !== "undefined") {
+                    window.__AIDA_PENDING_CHAT_PEER__ = null;
+                    window.__AIDA_PENDING_NOTIF_NAV__ = null;
+                  }
+                }}
               />
             )}
-            {activeTab === "deskphone" && <AgentDeskphoneTab backendHost={backendHost} currentUser={currentUser} />}
+            {activeTab === "deskphone" && <AgentDeskphoneTab backendHost={host} currentUser={currentUser} />}
           </div>
         )}
       </div>

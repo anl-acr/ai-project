@@ -193,13 +193,22 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
         const list = Array.isArray(data) ? data : [];
         loadedCalls = list.filter((c) => {
           const hs = String(c.hangup_source || "");
+          const agentNameStr = String(c.agent_name || "");
           const isQueue = Boolean(c.is_queue_call || hs.startsWith("queue:"));
-          const isAnsweredQueueByMe = isQueue && hs.includes(`:answered:${ext}`);
-          if (isQueue && c.caller_number !== ext && !isAnsweredQueueByMe) {
+          const isAnsweredQueueByMe =
+            isQueue && (hs.includes(`:answered:${ext}`) || agentNameStr.includes(`(${ext})`));
+          const isTransferredToMe =
+            hs === `transfer:${ext}` || hs.includes(`:transfer:${ext}`) || agentNameStr.includes(`(${ext})`);
+          if (isQueue && c.caller_number !== ext && !isAnsweredQueueByMe && !isTransferredToMe) {
             return false;
           }
           const isPickedByMe = c.picked_up_by_ext === ext || hs === `pickup:${ext}`;
-          const matchesExt = c.caller_number === ext || c.callee_number === ext || isPickedByMe || isAnsweredQueueByMe;
+          const matchesExt =
+            c.caller_number === ext ||
+            c.callee_number === ext ||
+            isPickedByMe ||
+            isAnsweredQueueByMe ||
+            isTransferredToMe;
           if (!matchesExt) return false;
           if (!c.start_time) return true;
           const callDate = new Date(c.start_time + (c.start_time.endsWith("Z") ? "" : "Z"));
@@ -345,7 +354,7 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [dateFilter, directionFilter, searchInput, filteredCalls.length]);
+  }, [dateFilter, directionFilter, searchInput]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCalls.length / pageSize));
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
@@ -1051,7 +1060,17 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
 
               <WaveformAudioPlayer
                 key={`${activeAudio.id}_${curSeg.id}`}
-                src={`${window.location.protocol}//${backendHost}${curSeg.recording_path}`}
+                src={(() => {
+                  const base = `${window.location.protocol}//${backendHost}${curSeg.recording_path}`;
+                  const sep = base.includes("?") ? "&" : "?";
+                  const q = new URLSearchParams();
+                  const tid = localStorage.getItem("active_tenant_id");
+                  const tok = localStorage.getItem("nornia_auth_token") || sessionStorage.getItem("nornia_auth_token");
+                  if (tid) q.set("tenant_id", tid);
+                  if (tok) q.set("auth_token", tok);
+                  const qs = q.toString();
+                  return qs ? `${base}${sep}${qs}` : base;
+                })()}
                 initialDuration={curSeg.duration_sec || activeAudio.talk_duration || activeAudio.duration}
                 autoPlay
                 size="sm"

@@ -15,12 +15,15 @@ import {
 import { useTheme } from "../../../utils/theme";
 import { getApiBaseUrl } from "../../../utils/apiHost";
 import { webphoneManager } from "../../../utils/webphoneManager";
+import { maskPhoneLast4 } from "../../../utils/contactUtils";
 
 const MAX_RECENT_ITEMS = 10;
 
 export default function AgentDirectoryTab({ backendHost, currentUser, callPanelPerms }) {
   const { bg, text, ring, lightBg, borderLight } = useTheme();
   const canTransfer = callPanelPerms?.canTransfer !== false;
+  const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
+  const transferToastTimerRef = useRef(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("recent"); // "recent" | "favorites"
@@ -258,14 +261,19 @@ export default function AgentDirectoryTab({ backendHost, currentUser, callPanelP
       }));
 
       const formattedWorkflows = (Array.isArray(workflowsData) ? workflowsData : workflowsData?.workflows || []).map(
-        (w) => ({
-          id: `wf_${w.id}`,
-          name: w.name,
-          number: w.id,
-          subtitle: "Çağrı Akışı (IVR)",
-          type: "workflow",
-          icon: <GitBranch size={19} className="text-cyan-500" />
-        })
+        (w) => {
+          const dialExt = String(w.extension || w.dial_number || "").trim();
+          const hasDialableExt = /^\d{2,15}$/.test(dialExt);
+          return {
+            id: `wf_${w.id}`,
+            name: w.name,
+            number: hasDialableExt ? dialExt : "",
+            isDialable: hasDialableExt,
+            subtitle: hasDialableExt ? "Çağrı Akışı (IVR)" : "Çağrı Akışı (Doğrudan Aranamaz)",
+            type: "workflow",
+            icon: <GitBranch size={19} className="text-cyan-500" />
+          };
+        }
       );
 
       setDirectory([...formattedUsers, ...formattedRingGroups, ...formattedQueues, ...formattedContacts, ...formattedWorkflows]);
@@ -410,6 +418,9 @@ export default function AgentDirectoryTab({ backendHost, currentUser, callPanelP
   useEffect(() => {
     return () => {
       latestCommitRef.current?.();
+      if (transferToastTimerRef.current) {
+        clearTimeout(transferToastTimerRef.current);
+      }
     };
   }, []);
 
@@ -430,19 +441,36 @@ export default function AgentDirectoryTab({ backendHost, currentUser, callPanelP
   const isCallActive = wpState.callStatus && wpState.callStatus !== "Idle";
 
   const triggerCall = (contact) => {
-    if (!contact?.number) return;
+    if (!contact?.number || contact.isDialable === false) return;
     recordRecentContact(contact);
     didRecordCurrentQueryRef.current = true;
     window.dispatchEvent(new CustomEvent("TRIGGER_CALL", { detail: String(contact.number) }));
   };
 
   const handleDirectTransfer = async (contact) => {
-    if (!contact?.number || !isCallActive) return;
+    if (!contact?.number || contact.isDialable === false || !isCallActive) return;
+    const liveState = webphoneManager.getState();
+    if (!liveState.callStatus || liveState.callStatus === "Idle") {
+      setTransferToast("Transfer için aktif bir görüşme bulunamadı.");
+      if (transferToastTimerRef.current) clearTimeout(transferToastTimerRef.current);
+      transferToastTimerRef.current = setTimeout(() => setTransferToast(null), 4000);
+      return;
+    }
     recordRecentContact(contact);
     didRecordCurrentQueryRef.current = true;
-    await webphoneManager.blindTransfer(contact.number, contact.name);
-    setTransferToast(`Çağrı ${contact.name} (${contact.number}) hedefine transfer edildi.`);
-    setTimeout(() => setTransferToast(null), 4000);
+    try {
+      const result = await webphoneManager.blindTransfer(contact.number, contact.name);
+      const shownNum = contact.type === "external" ? maskPhoneLast4(contact.number, maskPhoneNumbers) : contact.number;
+      if (result === false) {
+        setTransferToast(`Transfer başarısız: ${contact.name} (${shownNum}) hedefine aktarılamadı.`);
+      } else {
+        setTransferToast(`Çağrı ${contact.name} (${shownNum}) hedefine transfer edildi.`);
+      }
+    } catch (err) {
+      setTransferToast(`Transfer hatası: ${err?.message || "Çağrı aktarılamadı."}`);
+    }
+    if (transferToastTimerRef.current) clearTimeout(transferToastTimerRef.current);
+    transferToastTimerRef.current = setTimeout(() => setTransferToast(null), 4000);
   };
 
   const handleTabKeyDown = (e, idx) => {
@@ -850,51 +878,55 @@ export default function AgentDirectoryTab({ backendHost, currentUser, callPanelP
                           {getTypeBadge(contact.type)}
                         </div>
                         <div className="flex items-center gap-2 mt-1">
-                          <span className="text-xs font-mono text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                            {contact.number}
-                          </span>
+                          {contact.number && (
+                            <span className="text-xs font-mono text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                              {contact.type === "external" ? maskPhoneLast4(contact.number, maskPhoneNumbers) : contact.number}
+                            </span>
+                          )}
                           <span className="text-xs text-slate-400 dark:text-slate-500 truncate hidden sm:inline-block">
-                            • {contact.subtitle}
+                            {contact.number ? "• " : ""}{contact.subtitle}
                           </span>
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {isCallActive && canTransfer && (
+                      {contact.isDialable !== false && contact.number && isCallActive && canTransfer && (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDirectTransfer(contact);
                           }}
-                          aria-label={`${contact.name} (${contact.number}) numarasına çağrıyı transfer et`}
+                          aria-label={`${contact.name} hedefine çağrıyı transfer et`}
                           className={`h-9 px-3 rounded-xl flex items-center gap-1.5 text-xs font-bold ${lightBg} ${text} hover:opacity-90 transition-all shadow-sm border ${borderLight} cursor-pointer`}
-                          title={`Aktif çağrıyı doğrudan ${contact.name} (${contact.number}) hedefine transfer et`}
+                          title={`Aktif çağrıyı doğrudan ${contact.name} (${contact.type === "external" ? maskPhoneLast4(contact.number, maskPhoneNumbers) : contact.number}) hedefine transfer et`}
                         >
                           <PhoneForwarded size={15} />
                           <span className="hidden sm:inline">Transfer</span>
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          triggerCall(contact);
-                        }}
-                        aria-label={`${contact.name} (${contact.number}) numarasını ara`}
-                        className="h-9 w-9 rounded-full flex items-center justify-center bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white dark:bg-emerald-950/40 dark:hover:bg-emerald-500 dark:text-emerald-400 dark:hover:text-white transition-all shadow-sm cursor-pointer"
-                        title={`${contact.name} (${contact.number}) Ara`}
-                      >
-                        <Phone
-                          size={16}
-                          className={
-                            contact.type === "internal" || contact.type === "external"
-                              ? ""
-                              : "fill-current"
-                          }
-                        />
-                      </button>
+                      {contact.isDialable !== false && contact.number && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerCall(contact);
+                          }}
+                          aria-label={`${contact.name} kaydını ara`}
+                          className="h-9 w-9 rounded-full flex items-center justify-center bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white dark:bg-emerald-950/40 dark:hover:bg-emerald-500 dark:text-emerald-400 dark:hover:text-white transition-all shadow-sm cursor-pointer"
+                          title={`${contact.name} (${contact.type === "external" ? maskPhoneLast4(contact.number, maskPhoneNumbers) : contact.number}) Ara`}
+                        >
+                          <Phone
+                            size={16}
+                            className={
+                              contact.type === "internal" || contact.type === "external"
+                                ? ""
+                                : "fill-current"
+                            }
+                          />
+                        </button>
+                      )}
                       {!isSearching && activeTab === "recent" && (
                         <button
                           type="button"

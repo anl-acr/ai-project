@@ -62,7 +62,9 @@ export default function AgentWebphoneTab({
 }) {
   const { bg, hover, text, border, lightBg, borderLight } = useTheme();
   const [wpState, setWpState] = useState(() => webphoneManager.getState());
-  const myExt = String(currentUser?.extension || "1000");
+  const myExt = String(currentUser?.extension || "").trim();
+  const activeCallIdRef = useRef(activeCallId);
+  activeCallIdRef.current = activeCallId;
 
   const canSaveContact = callPanelPerms.canSaveContact !== false;
   const canTransfer = callPanelPerms.canTransfer !== false;
@@ -330,7 +332,7 @@ export default function AgentWebphoneTab({
           return {
             active: true,
             remaining: rem,
-            callId: prev.callId || snap.callId || activeCallId || null,
+            callId: prev.callId || snap.callId || activeCallIdRef.current || null,
             remoteNumber: prev.remoteNumber || snap.remoteNumber || "",
             displayName: prev.displayName || snap.displayName || "",
             queueName: prev.queueName || snap.queueName || eventQueueName || "",
@@ -464,7 +466,7 @@ export default function AgentWebphoneTab({
         myExt;
       const tId =
         (typeof window !== "undefined" &&
-          (localStorage.getItem("selected_tenant_id") || sessionStorage.getItem("selected_tenant_id"))) ||
+          (localStorage.getItem("active_tenant_id") || sessionStorage.getItem("active_tenant_id"))) ||
         "";
       const headers = {
         "Content-Type": "application/json",
@@ -477,6 +479,7 @@ export default function AgentWebphoneTab({
         headers,
         body: JSON.stringify({
           call_id: targetCallId || "",
+          extension: myExt,
           caller_number: remoteNumber || acwWrapUp.remoteNumber || snap.remoteNumber || "",
           caller_name: snap.displayName || acwWrapUp.displayName || "",
           transcript_turns: callTranscriptTurnsRef.current || [],
@@ -641,7 +644,8 @@ export default function AgentWebphoneTab({
         })
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.status !== "error") {
+      const affectedChannels = Array.isArray(data.channels) ? data.channels : [];
+      if (res.ok && data.status !== "error" && affectedChannels.length > 0) {
         const nextState = typeof data.paused === "boolean" ? data.paused : !isRecordingPaused;
         setIsRecordingPaused(nextState);
         setCallNotification({
@@ -653,7 +657,7 @@ export default function AgentWebphoneTab({
       } else {
         setCallNotification({
           type: "error",
-          message: data?.detail || data?.message || "Ses kaydı durumu değiştirilemedi"
+          message: data?.detail || data?.message || "Aktif ses kaydı kanalı bulunamadı; ses kaydı durumu değiştirilemedi."
         });
       }
     } catch (err) {
@@ -686,7 +690,11 @@ export default function AgentWebphoneTab({
   };
 
   const handleDial = (num) => {
-    webphoneManager.setDialNumber((webphoneManager.getState().dialNumber || "") + String(num));
+    const digit = String(num);
+    if (callStatus === "InCall") {
+      webphoneManager.sendDtmf(digit);
+    }
+    webphoneManager.setDialNumber((webphoneManager.getState().dialNumber || "") + digit);
   };
 
   const handleBackspace = () => {
@@ -832,8 +840,10 @@ export default function AgentWebphoneTab({
     if (codeOverride !== null) {
       setSelectedDisposition(codeOverride);
     }
+    const snap = lastActiveCallSnapshotRef.current || {};
     const targetCallId =
-      activeCallId || acwWrapUp.callId || lastActiveCallSnapshotRef.current?.callId || null;
+      activeCallId || acwWrapUp.callId || snap.callId || "active-call";
+    const effRemote = remoteNumber || acwWrapUp.remoteNumber || snap.remoteNumber || "";
 
     if (typeof window !== "undefined" && topicToSave) {
       window.dispatchEvent(
@@ -841,24 +851,26 @@ export default function AgentWebphoneTab({
       );
     }
 
-    if (!targetCallId) {
-      setNoteSaved(true);
-      setTimeout(() => setNoteSaved(false), 2500);
-      if (opts?.finishAcw) {
-        handleFinishAcwWrapUp();
-      }
-      return;
-    }
     try {
       const protocol = window.location.protocol;
-      await fetch(`${protocol}//${backendHost}/api/calls/${targetCallId}/notes`, {
+      const res = await fetch(`${protocol}//${backendHost}/api/calls/${encodeURIComponent(targetCallId)}/notes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          topic: topicToSave,
-          notes: callNote
+          topic: topicToSave || "",
+          notes: callNote || "",
+          remote_number: effRemote,
+          extension: myExt
         })
       });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCallNotification({
+          type: "error",
+          message: resData?.detail || `Görüşme notu kaydedilemedi (HTTP ${res.status}).`
+        });
+        return;
+      }
       setNoteSaved(true);
       setTimeout(() => setNoteSaved(false), 2500);
       fetchContactsAndDirectory();
@@ -867,6 +879,10 @@ export default function AgentWebphoneTab({
       }
     } catch (e) {
       console.error("Not kaydedilemedi:", e);
+      setCallNotification({
+        type: "error",
+        message: "Görüşme notu kaydedilirken bağlantı hatası oluştu."
+      });
     }
   };
 
@@ -1442,18 +1458,20 @@ export default function AgentWebphoneTab({
                           className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none"
                           autoFocus
                         />
-                        <button
-                          type="button"
-                          onClick={toggleNoteDictation}
-                          title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
-                          className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                            isDictatingNote
-                              ? "bg-rose-600 text-white animate-pulse shadow-xs"
-                              : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
-                          }`}
-                        >
-                          {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
-                        </button>
+                        {canVoiceDictation && (
+                          <button
+                            type="button"
+                            onClick={toggleNoteDictation}
+                            title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
+                            className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                              isDictatingNote
+                                ? "bg-rose-600 text-white animate-pulse shadow-xs"
+                                : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
+                            }`}
+                          >
+                            {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
+                          </button>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -1887,17 +1905,19 @@ export default function AgentWebphoneTab({
                                   <span>Cevapla</span>
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                title={isWaitingRing ? "2. Çağrıyı Reddet" : "Hattı Kapat"}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleHangup(line.id);
-                                }}
-                                className="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center"
-                              >
-                                <PhoneOff size={13} />
-                              </button>
+                              {(!isWaitingRing || canRejectCall) && (
+                                <button
+                                  type="button"
+                                  title={isWaitingRing ? "2. Çağrıyı Reddet" : "Hattı Kapat"}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleHangup(line.id);
+                                  }}
+                                  className="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center"
+                                >
+                                  <PhoneOff size={13} />
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -2442,8 +2462,9 @@ export default function AgentWebphoneTab({
                 {canCtiScreenPop &&
                   (wpState.ctiCustomerInfo?.local_contact ||
                     wpState.ctiCustomerInfo?.customer_summary?.name ||
-                    wpState.ctiCustomerInfo?.external_crm ||
-                    (wpState.ctiCustomerInfo?.upcoming_appointments || []).length > 0) && (
+                    (wpState.ctiCustomerInfo?.external_crm?.queried &&
+                      (wpState.ctiCustomerInfo?.external_crm?.data || wpState.ctiCustomerInfo?.external_crm?.error)) ||
+                    (wpState.ctiCustomerInfo?.upcoming_appointments || wpState.ctiCustomerInfo?.local_appointments || []).length > 0) && (
                     <div className={`p-3.5 rounded-2xl border ${borderLight} ${lightBg} flex flex-wrap items-center justify-between gap-3`}>
                       <div className="flex items-start gap-3 min-w-0">
                         <div className={`p-2 rounded-xl bg-white dark:bg-slate-900 ${text} shadow-xs shrink-0`}>
@@ -2454,6 +2475,11 @@ export default function AgentWebphoneTab({
                             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                               Canlı CRM Müşteri Kartı
                             </span>
+                            {wpState.ctiCustomerInfo?.customer_summary?.name && (
+                              <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                                {wpState.ctiCustomerInfo.customer_summary.name}
+                              </span>
+                            )}
                             {wpState.ctiCustomerInfo?.customer_summary?.segment && (
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} text-white`}>
                                 {wpState.ctiCustomerInfo.customer_summary.segment}
@@ -2471,15 +2497,15 @@ export default function AgentWebphoneTab({
                               Not: {wpState.ctiCustomerInfo.customer_summary.notes}
                             </p>
                           )}
-                          {(wpState.ctiCustomerInfo?.upcoming_appointments || []).length > 0 && (
+                          {(wpState.ctiCustomerInfo?.upcoming_appointments || wpState.ctiCustomerInfo?.local_appointments || []).length > 0 && (
                             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                              {wpState.ctiCustomerInfo.upcoming_appointments.map((apt, idx) => (
+                              {(wpState.ctiCustomerInfo?.upcoming_appointments || wpState.ctiCustomerInfo?.local_appointments || []).map((apt, idx) => (
                                 <span
                                   key={idx}
                                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200"
                                 >
                                   <Calendar size={11} className={text} />
-                                  Randevu: {apt.date} {apt.time} ({apt.status})
+                                  Randevu: {apt.date} {apt.time || ""} ({apt.status})
                                 </span>
                               ))}
                             </div>
@@ -2720,8 +2746,9 @@ export default function AgentWebphoneTab({
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <button
+                type="button"
                 onClick={() => setIsAddContactOpen(false)}
-                className="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white rounded-xl shadow-sm shadow-rose-500/20 transition-all cursor-pointer"
+                className="px-4 py-2 text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl transition-all cursor-pointer"
               >
                 Vazgeç
               </button>

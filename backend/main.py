@@ -671,7 +671,7 @@ async def get_recording_file(filename: str, user_info: dict = Depends(get_user_i
         async with AsyncSessionLocal() as session:
             db_call = await session.get(Call, call_id_part)
             if db_call:
-                if not _tenant_owns_record(getattr(db_call, "tenant_id", None), caller_tid):
+                if not user_info.get("is_provider_root") and not _tenant_owns_record(getattr(db_call, "tenant_id", None), caller_tid):
                     raise HTTPException(status_code=403, detail="Bu çağrının ses kaydına erişim yetkiniz bulunmamaktadır.")
                 if str(db_call.recording_path or "") in ("DELETED_BY_DYNAMIC_POLICY", "DISABLED_BY_USER_SETTING"):
                     for _cand_dir in [RECORDINGS_DIR, "/var/spool/asterisk/monitor"] + ext_candidates:
@@ -13257,11 +13257,17 @@ async def get_agent_status_endpoint(
 
 @app.post("/api/agent/status")
 @app.post("/agent/status")
-async def update_agent_status_endpoint(request: Request, payload: AgentStateSchema, db: AsyncSession = Depends(get_db)):
+async def update_agent_status_endpoint(
+    request: Request,
+    payload: AgentStateSchema,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
     from backend.services.agent_presence import update_agent_state, active_agent_status, reset_agent_missed_calls, sync_asterisk_queue_pause
     from backend.database.models import AgentBreakLog, PBXQueue
     from sqlalchemy import select, or_
 
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     user_id_str = str(payload.user_id).strip() if payload.user_id is not None and str(payload.user_id).strip() != "" else None
     ext_str = str(payload.extension).strip() if getattr(payload, "extension", None) and str(payload.extension).strip() != "" else None
     _record_request_client_env(request, keys=[user_id_str, ext_str])
@@ -13269,6 +13275,8 @@ async def update_agent_status_endpoint(request: Request, payload: AgentStateSche
     settings = load_settings()
     if user_id_str or ext_str:
         for u in settings.get("users", []):
+            if not _tenant_owns_record(u.get("tenant_id"), caller_tid):
+                continue
             u_id = str(u.get("id", "")).strip()
             u_ext = str(u.get("extension", "")).strip()
             if (user_id_str and (u_id == user_id_str or u_ext == user_id_str)) or (ext_str and u_ext == ext_str):
@@ -13283,6 +13291,8 @@ async def update_agent_status_endpoint(request: Request, payload: AgentStateSche
                 stmt_u = select(SystemUser)
                 res_u = await db.execute(stmt_u)
                 for su in res_u.scalars().all():
+                    if not _tenant_owns_record(getattr(su, "tenant_id", None), caller_tid):
+                        continue
                     su_id = str(su.id)
                     su_ext = str(su.extension or "").strip()
                     if (user_id_str and (su_id == user_id_str or su_ext == user_id_str)) or (ext_str and su_ext == ext_str):
@@ -13534,7 +13544,10 @@ async def update_agent_status_endpoint(request: Request, payload: AgentStateSche
                 or_(*conditions)
             )
             res_active = await db.execute(stmt_active)
-            active_logs = res_active.scalars().all()
+            active_logs = [
+                r for r in res_active.scalars().all()
+                if _tenant_owns_record(getattr(r, "tenant_id", None), caller_tid)
+            ]
             for active_log in active_logs:
                 active_log.end_time = now_utc
                 active_log.duration_seconds = max(0, int((now_utc - active_log.start_time).total_seconds()))
@@ -13546,6 +13559,7 @@ async def update_agent_status_endpoint(request: Request, payload: AgentStateSche
         audit_user_lbl = resolve_audit_user_label(user_id_str or ext_str)
         if payload.status == "acw" and (user_id_str or ext_str):
             db.add(AgentBreakLog(
+                tenant_id=caller_tid,
                 user_id=user_id_str,
                 extension=ext_str,
                 agent_name=audit_user_lbl,
@@ -13557,6 +13571,7 @@ async def update_agent_status_endpoint(request: Request, payload: AgentStateSche
         elif payload.status == "break" and payload.current_break:
             break_name = payload.current_break.get("name", "Mola")
             new_log = AgentBreakLog(
+                tenant_id=caller_tid,
                 user_id=user_id_str,
                 extension=ext_str,
                 agent_name=audit_user_lbl,
@@ -13574,6 +13589,7 @@ async def update_agent_status_endpoint(request: Request, payload: AgentStateSche
             ))
         elif (payload.status == "offline" or not payload.is_logged_in) and (user_id_str or ext_str):
             db.add(AgentBreakLog(
+                tenant_id=caller_tid,
                 user_id=user_id_str,
                 extension=ext_str,
                 agent_name=audit_user_lbl,
@@ -13599,11 +13615,15 @@ async def update_agent_status_endpoint(request: Request, payload: AgentStateSche
             elif not ended_only_acw:
                 stmt_latest = select(AgentBreakLog).where(
                     or_(*conditions)
-                ).order_by(AgentBreakLog.start_time.desc(), AgentBreakLog.id.desc()).limit(1)
+                ).order_by(AgentBreakLog.start_time.desc(), AgentBreakLog.id.desc()).limit(10)
                 res_latest = await db.execute(stmt_latest)
-                latest_log = res_latest.scalars().first()
+                latest_log = next(
+                    (r for r in res_latest.scalars().all() if _tenant_owns_record(getattr(r, "tenant_id", None), caller_tid)),
+                    None
+                )
                 if not latest_log or str(latest_log.break_name or "") != "__LOGIN__":
                     db.add(AgentBreakLog(
+                        tenant_id=caller_tid,
                         user_id=user_id_str,
                         extension=ext_str,
                         agent_name=audit_user_lbl,
@@ -17806,20 +17826,69 @@ def _build_tenant_ext_name_map(tenant_id: str = "tenant-default") -> dict:
     return ext_map
 
 
-def _resolve_agent_physical_deskphones(ext_clean: str, uid_clean: Optional[str] = None):
+def _is_privileged_agent_caller(user_info: Optional[dict]) -> bool:
+    if not isinstance(user_info, dict):
+        return False
+    if user_info.get("is_provider_root"):
+        return True
+    role = str(user_info.get("role") or "").strip().lower()
+    if role in ("admin", "superadmin", "supervisor", "manager", "root", "yonetici", "yönetici"):
+        return True
+    uid = str(user_info.get("user_id") or "").strip().lower()
+    if uid in ("admin", "superadmin"):
+        return True
+    return False
+
+
+def _resolve_caller_extension_and_uid(user_info: Optional[dict]) -> tuple[str, str]:
+    if not isinstance(user_info, dict):
+        return "", ""
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip()
+    uid = str(user_info.get("user_id") or "").strip()
+    ext = str(user_info.get("extension") or "").strip()
+    if not ext and uid:
+        for u in settings_db.get("users", []) or []:
+            if not isinstance(u, dict):
+                continue
+            if not _tenant_owns_record(u.get("tenant_id"), caller_tid):
+                continue
+            if str(u.get("id") or "").strip() == uid or str(u.get("email") or "").strip().lower() == uid.lower() or str(u.get("extension") or "").strip() == uid:
+                ext = str(u.get("extension") or "").strip()
+                if not uid:
+                    uid = str(u.get("id") or "").strip()
+                break
+    return ext, uid
+
+
+def _assert_agent_extension_access(ext_clean: str, user_info: Optional[dict]):
+    """Ensures non-privileged agents can only access/modify their own extension."""
+    if _is_privileged_agent_caller(user_info):
+        return
+    caller_ext, caller_uid = _resolve_caller_extension_and_uid(user_info)
+    if ext_clean and caller_ext and ext_clean == caller_ext:
+        return
+    if ext_clean and caller_uid and ext_clean == caller_uid:
+        return
+    raise HTTPException(status_code=403, detail="Başka bir dahilinin ayarlarına erişim yetkiniz bulunmamaktadır.")
+
+
+def _resolve_agent_physical_deskphones(ext_clean: str, uid_clean: Optional[str] = None, tenant_id: Optional[str] = None):
     """Returns (matched_user_dict, physical_deskphones_list) uniting user.sip_devices + legacy autoprovision records."""
     from backend.services.autoprovision_service import normalize_user_sip_devices, normalize_mac_address
     all_users = settings_db.get("users", []) or []
     ap_devices = settings_db.get("autoprovision", []) or []
     dp_cfgs = settings_db.get("user_deskphone_configs", {}) or {}
+    scoped_tid = str(tenant_id or "").strip()
 
     matched_user = None
     for u in all_users:
         if not isinstance(u, dict):
             continue
+        if scoped_tid and not _tenant_owns_record(u.get("tenant_id"), scoped_tid):
+            continue
         u_ext = str(u.get("extension") or "").strip()
         u_id = str(u.get("id") or "").strip()
-        if (ext_clean and u_ext == ext_clean) or (uid_clean and u_id == uid_clean):
+        if (uid_clean and u_id == uid_clean) or (ext_clean and u_ext == ext_clean):
             matched_user = u
             break
 
@@ -17828,10 +17897,15 @@ def _resolve_agent_physical_deskphones(ext_clean: str, uid_clean: Optional[str] 
             from backend.database.config import SyncSessionLocal
             with SyncSessionLocal() as sess:
                 q = None
-                if ext_clean:
-                    q = sess.query(SystemUser).filter(SystemUser.extension == ext_clean).first()
-                if not q and uid_clean and uid_clean.isdigit():
-                    q = sess.query(SystemUser).filter(SystemUser.id == int(uid_clean)).first()
+                if uid_clean and uid_clean.isdigit():
+                    cand = sess.query(SystemUser).filter(SystemUser.id == int(uid_clean)).first()
+                    if cand and (not scoped_tid or _tenant_owns_record(getattr(cand, "tenant_id", None), scoped_tid)):
+                        q = cand
+                if not q and ext_clean:
+                    for cand in sess.query(SystemUser).filter(SystemUser.extension == ext_clean).all():
+                        if not scoped_tid or _tenant_owns_record(getattr(cand, "tenant_id", None), scoped_tid):
+                            q = cand
+                            break
                 if q:
                     matched_user = {
                         "id": q.id,
@@ -18102,10 +18176,12 @@ async def get_agent_deskphone_config(
         resolve_provisioning_endpoints,
     )
     ext_clean = str(extension).strip()
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     uid_clean = str(user_id).strip() if user_id and str(user_id).strip() not in ("undefined", "null", "") else None
 
-    matched_user, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean)
-    u_tid = str((matched_user or {}).get("tenant_id") or user_info.get("tenant_id") or "tenant-default").strip()
+    matched_user, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean, tenant_id=caller_tid)
+    u_tid = str((matched_user or {}).get("tenant_id") or caller_tid).strip()
     ext_name_map = _build_tenant_ext_name_map(u_tid)
 
     # Directory users (tenant-scoped) for 1-click BLF / Speed Dial & Auto-Fill
@@ -18179,7 +18255,10 @@ async def get_agent_deskphone_config(
         else:
             selected_dev = enriched_devices[0]
 
-    speed_dials = settings_db.get("speed_dials", [])
+    speed_dials = [
+        sd for sd in (settings_db.get("speed_dials", []) or [])
+        if isinstance(sd, dict) and _tenant_owns_record(sd.get("tenant_id"), u_tid)
+    ]
     return {
         "status": "success",
         "extension": ext_clean,
@@ -18203,8 +18282,10 @@ async def get_agent_deskphone_live_status(
     user_info: dict = Depends(get_user_info),
 ):
     ext_clean = str(extension).strip()
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     uid_clean = str(user_id).strip() if user_id and str(user_id).strip() not in ("undefined", "null", "") else None
-    _, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean)
+    _, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean, tenant_id=caller_tid)
     if not physical_devs:
         return {"status": "not_found", "online": False}
     target = next(
@@ -18233,12 +18314,14 @@ async def trigger_agent_deskphone_notify(
 ):
     from backend.services.autoprovision_service import trigger_phone_sip_notify
     ext_clean = str(extension).strip()
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     uid_clean = str(payload.get("user_id") or "").strip() or None
     device_id = str(payload.get("device_id") or payload.get("sip_username") or "").strip() or None
     reboot = bool(payload.get("reboot", True))
     force_on_call = bool(payload.get("force_reboot_on_call", False))
 
-    _, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean)
+    _, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean, tenant_id=caller_tid)
     if not physical_devs:
         raise HTTPException(status_code=404, detail="Tanımlı masa telefonu bulunamadı.")
 
@@ -18289,6 +18372,8 @@ async def save_agent_deskphone_config(
         trigger_phone_sip_notify,
     )
     ext_clean = str(extension).strip()
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     uid_clean = str(payload.get("user_id") or "").strip() or None
     device_id = str(payload.get("device_id") or payload.get("sip_username") or "").strip() or None
     apply_mode = str(payload.get("apply_mode") or "reboot").strip().lower()
@@ -18296,7 +18381,7 @@ async def save_agent_deskphone_config(
         apply_mode = "reboot"
     force_on_call = bool(payload.get("force_reboot_on_call", False))
 
-    matched_user, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean)
+    matched_user, physical_devs = _resolve_agent_physical_deskphones(ext_clean, uid_clean, tenant_id=caller_tid)
     if not matched_user or not physical_devs:
         raise HTTPException(
             status_code=400,
@@ -18359,7 +18444,9 @@ async def save_agent_deskphone_config(
     for u in settings_db.get("users", []) or []:
         if not isinstance(u, dict):
             continue
-        if str(u.get("extension") or "").strip() == ext_clean or (uid_clean and str(u.get("id") or "").strip() == uid_clean):
+        if not _tenant_owns_record(u.get("tenant_id"), caller_tid):
+            continue
+        if (uid_clean and str(u.get("id") or "").strip() == uid_clean) or str(u.get("extension") or "").strip() == ext_clean:
             cur_devs = u.get("sip_devices") if isinstance(u.get("sip_devices"), list) else []
             found_in_user = False
             for idx_d, ud in enumerate(cur_devs):
@@ -18392,7 +18479,10 @@ async def save_agent_deskphone_config(
         try:
             async with AsyncSessionLocal() as sess:
                 res_dbu = await sess.execute(select(SystemUser).where(SystemUser.extension == ext_clean))
-                dbu = res_dbu.scalars().first()
+                dbu = next(
+                    (cand for cand in res_dbu.scalars().all() if _tenant_owns_record(getattr(cand, "tenant_id", None), caller_tid)),
+                    None
+                )
                 if dbu and hasattr(dbu, "sip_devices"):
                     dbu.sip_devices = updated_user_sip_devices
                     await sess.commit()
@@ -18486,11 +18576,14 @@ async def download_agent_deskphone_cfg(
     request: Request,
     device_id: Optional[str] = None,
     preview: bool = False,
+    user_info: dict = Depends(get_user_info),
 ):
     ext_clean = str(extension).strip()
-    matched_user, physical_devs = _resolve_agent_physical_deskphones(ext_clean)
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    matched_user, physical_devs = _resolve_agent_physical_deskphones(ext_clean, tenant_id=caller_tid)
     if not matched_user:
-        matched_user = {"extension": ext_clean, "full_name": f"Dahili {ext_clean}"}
+        raise HTTPException(status_code=404, detail="Dahili kullanıcı bulunamadı.")
     target_dev = next(
         (d for d in physical_devs if device_id and (str(d.get("id")) == str(device_id) or str(d.get("sip_username")) == str(device_id))),
         physical_devs[0] if physical_devs else {"brand": "Yealink", "model": "T46U", "dss_keys": [], "soft_keys": []},
@@ -29540,7 +29633,13 @@ def _user_has_call_flip_permission(user_dict: Optional[dict]) -> bool:
     if not matched_role:
         return True
     perms = matched_role.get("permissions") or []
-    return "call_panel:call_flip" in perms
+    if "*" in perms or "call_panel:call_flip" in perms:
+        return True
+    has_webphone_sub = any(
+        isinstance(p, str) and (p.startswith("call_panel:webphone_") or p == "call_panel:listen_records")
+        for p in perms
+    )
+    return not has_webphone_sub
 
 
 def _find_user_by_extension_sync(ext_str: str) -> Optional[dict]:
@@ -33805,36 +33904,45 @@ def mask_pii_info(text: str) -> str:
     )
     return text
 
-def should_mask_transcripts() -> bool:
-    from backend.services.agent_presence import get_agent_state
-    state = get_agent_state()
-    # If not logged in, mask by default (safe)
-    if not state.get("is_logged_in"):
+def should_mask_transcripts(user_info: Optional[dict] = None) -> bool:
+    if isinstance(user_info, dict):
+        if _is_privileged_agent_caller(user_info):
+            return False
+        role_code = str(user_info.get("role") or "").strip().lower()
+        uid = str(user_info.get("user_id") or "").strip()
+        caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip()
+        if not role_code and uid:
+            users = settings_db.get("users", []) or []
+            u_prof = next(
+                (
+                    u for u in users
+                    if isinstance(u, dict)
+                    and _tenant_owns_record(u.get("tenant_id"), caller_tid)
+                    and (str(u.get("id") or "").strip() == uid or str(u.get("extension") or "").strip() == uid)
+                ),
+                None,
+            )
+            if u_prof:
+                role_code = str(u_prof.get("role") or "").strip().lower()
+        if role_code in ("admin", "superadmin"):
+            return False
+        roles = settings_db.get("roles", []) or []
+        role_def = next(
+            (
+                r for r in roles
+                if isinstance(r, dict)
+                and (
+                    str(r.get("role_code") or "").strip().lower() == role_code
+                    or str(r.get("id") or "").strip().lower() == role_code
+                )
+            ),
+            None,
+        )
+        if role_def:
+            permissions = role_def.get("permissions") or []
+            if "*" in permissions or "transcripts:access" in permissions or "call_panel:view_transcripts" in permissions:
+                return False
         return True
-    
-    user_id = state.get("user_id")
-    if not user_id:
-        return True
-        
-    # Find user
-    users = settings_db.get("users", [])
-    user_profile = next((u for u in users if u.get("id") == user_id), None)
-    if not user_profile:
-        return True
-        
-    user_role = user_profile.get("role")
-    
-    # Find role
-    roles = settings_db.get("roles", [])
-    role_def = next((r for r in roles if r.get("role_code") == user_role), None)
-    if not role_def:
-        return True
-        
-    permissions = role_def.get("permissions", [])
-    # If transcripts:access is allowed, then do NOT mask
-    if "transcripts:access" in permissions:
-        return False
-        
     return True
 
 async def _auto_transcribe_call_recording(call_id: str, db: AsyncSession) -> list:
@@ -34211,8 +34319,8 @@ async def get_call_transcripts(call_id: str, user_info: dict = Depends(get_user_
     if not transcripts:
         transcripts = await _auto_transcribe_call_recording(call_id, db)
 
-    # Apply masking if current agent is not permitted to see raw PII data
-    if should_mask_transcripts():
+    # Apply masking if current requesting user is not permitted to see raw PII data
+    if should_mask_transcripts(user_info):
         modified = []
         for t in transcripts:
             modified.append({
@@ -34717,19 +34825,106 @@ async def transfer_call_endpoint(call_id: str, extension: str = "transfer_to_hum
 class CallNotesSchema(BaseModel):
     topic: str
     notes: str
+    remote_number: Optional[str] = None
+    extension: Optional[str] = None
+
+
+async def _resolve_call_for_agent_action(
+    db: AsyncSession,
+    call_id: Optional[str],
+    user_info: Optional[dict],
+    remote_number: Optional[str] = None,
+    extension: Optional[str] = None,
+) -> Optional[Call]:
+    """
+    Resolves a Call row by exact Call.id first; if the frontend passed a WebRTC SIP Call-ID
+    or synthetic `webphone-...` ID that doesn't match the Asterisk UUID in PostgreSQL,
+    falls back safely to the most recent matching Call (within 20 minutes) for the agent's
+    extension / remote party inside the caller's tenant.
+    """
+    cid_clean = str(call_id or "").strip()
+    caller_tenant = str((user_info or {}).get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    is_priv_root = bool((user_info or {}).get("is_provider_root"))
+
+    if cid_clean and cid_clean not in ("null", "undefined", "live-webrtc-call"):
+        res = await db.execute(select(Call).where(Call.id == cid_clean).limit(1))
+        exact = res.scalar_one_or_none()
+        if exact:
+            return exact
+
+    caller_ext, _ = _resolve_caller_extension_and_uid(user_info)
+    ext_cand = str(extension or caller_ext or "").strip()
+    rem_digits = re.sub(r"\D", "", str(remote_number or ""))
+    rem_tail = rem_digits[-10:] if len(rem_digits) >= 7 else rem_digits
+
+    if not ext_cand and not rem_tail:
+        return None
+
+    cutoff = datetime.datetime.utcnow() - datetime.timedelta(minutes=20)
+    stmt = (
+        select(Call)
+        .where(Call.start_time >= cutoff)
+        .order_by(Call.start_time.desc())
+        .limit(35)
+    )
+    res_recent = await db.execute(stmt)
+    recent_calls = res_recent.scalars().all()
+
+    best_ext_only = None
+    for c in recent_calls:
+        if not is_priv_root and caller_tenant not in ("all", "global"):
+            if not _tenant_owns_record(getattr(c, "tenant_id", None), caller_tenant):
+                continue
+        c_caller = str(c.caller_number or "").strip()
+        c_callee = str(c.callee_number or "").strip()
+        c_hs = str(c.hangup_source or "").strip()
+        c_agent = str(getattr(c, "agent_name", None) or "").strip()
+
+        ext_match = bool(
+            ext_cand and (
+                c_caller == ext_cand
+                or c_callee == ext_cand
+                or f":answered:{ext_cand}" in c_hs
+                or c_hs == f"pickup:{ext_cand}"
+                or c_hs == f"transfer:{ext_cand}"
+                or f"({ext_cand})" in c_agent
+            )
+        )
+        rem_match = False
+        if rem_tail:
+            cd_caller = re.sub(r"\D", "", c_caller)
+            cd_callee = re.sub(r"\D", "", c_callee)
+            rem_match = (
+                (cd_caller and cd_caller.endswith(rem_tail))
+                or (cd_callee and cd_callee.endswith(rem_tail))
+            )
+
+        if ext_match and rem_match:
+            return c
+        if ext_match and best_ext_only is None:
+            best_ext_only = c
+        elif not ext_cand and rem_match and best_ext_only is None:
+            best_ext_only = c
+
+    return best_ext_only
+
 
 @app.post("/api/calls/{call_id}/notes")
 async def save_call_notes(call_id: str, payload: CallNotesSchema, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
-    stmt = select(Call).where(Call.id == call_id)
-    result = await db.execute(stmt)
-    call = result.scalar_one_or_none()
+    call = await _resolve_call_for_agent_action(
+        db,
+        call_id=call_id,
+        user_info=user_info,
+        remote_number=payload.remote_number,
+        extension=payload.extension,
+    )
     if not call:
         raise HTTPException(status_code=404, detail="Call not found")
     caller_tenant = user_info.get("tenant_id") or "tenant-default"
     if not user_info.get("is_provider_root") and caller_tenant not in ("all", "global"):
         if not _tenant_owns_record(getattr(call, "tenant_id", None), caller_tenant):
             raise HTTPException(status_code=403, detail="Bu çağrıya not ekleme yetkiniz yok.")
-        
+
     if payload.topic and str(payload.topic).strip():
         call.agent_topic = str(payload.topic).strip()
     incoming_note = str(payload.notes or "").strip()
@@ -34740,12 +34935,12 @@ async def save_call_notes(call_id: str, payload: CallNotesSchema, user_info: dic
     elif incoming_note or not existing_note:
         call.agent_notes = incoming_note
     try:
-        from backend.services.agent_presence import get_agent_state
-        st = get_agent_state()
-        ag_ext = str(st.get("extension") or call.callee_number or call.caller_number or "1000")
-        ag_uid = str(st.get("user_id") or ag_ext)
+        caller_ext, caller_uid = _resolve_caller_extension_and_uid(user_info)
+        ag_ext = str(payload.extension or caller_ext or call.callee_number or call.caller_number or "").strip()
+        ag_uid = str(caller_uid or ag_ext)
         topic_str = (payload.topic or "Genel Not").strip()
         db.add(AgentBreakLog(
+            tenant_id=caller_tenant,
             user_id=ag_uid,
             extension=ag_ext,
             break_name=f"__ACTION__:call_note:{topic_str} ({call.caller_number or ''})",
@@ -34756,7 +34951,7 @@ async def save_call_notes(call_id: str, payload: CallNotesSchema, user_info: dic
     except Exception:
         pass
     await db.commit()
-    return {"status": "success", "message": "Call notes saved", "topic": call.agent_topic, "notes": call.agent_notes}
+    return {"status": "success", "call_id": call.id, "message": "Call notes saved", "topic": call.agent_topic, "notes": call.agent_notes}
 
 
 @app.post("/api/calls/generate-ai-note")
@@ -34826,16 +35021,26 @@ async def generate_ai_call_note_endpoint(
                 dialogue_lines.append(f"{spk_label}: {clean_txt}")
 
     db_call = None
-    if call_id:
-        try:
-            stmt_c = select(Call).where(Call.id == call_id)
-            res_c = await db.execute(stmt_c)
-            db_call = res_c.scalar_one_or_none()
-        except Exception:
-            db_call = None
+    try:
+        db_call = await _resolve_call_for_agent_action(
+            db,
+            call_id=call_id,
+            user_info=user_info,
+            remote_number=caller_number,
+            extension=str(payload.get("extension") or "").strip() or None,
+        )
+    except Exception:
+        db_call = None
 
+    resolved_call_ids = []
+    if db_call and db_call.id:
+        resolved_call_ids.append(str(db_call.id))
+    if call_id and call_id not in resolved_call_ids:
+        resolved_call_ids.append(call_id)
+
+    for cid_lookup in resolved_call_ids:
         try:
-            stmt_t = select(Transcript).where(Transcript.call_id == call_id).order_by(Transcript.timestamp.asc())
+            stmt_t = select(Transcript).where(Transcript.call_id == cid_lookup).order_by(Transcript.timestamp.asc())
             res_t = await db.execute(stmt_t)
             db_tr_list = res_t.scalars().all()
             for tr in db_tr_list:
@@ -34848,13 +35053,18 @@ async def generate_ai_call_note_endpoint(
             pass
 
     # If no live turns were captured yet, check if call recording WAV exists on disk and transcribe on-the-fly
-    if not dialogue_lines and call_id:
+    if not dialogue_lines and resolved_call_ids:
         try:
             from backend.services.ai_task_router import transcribe_routed_audio
-            cand_wavs = [
-                os.path.join("/var/spool/asterisk/monitor", f"{call_id}.wav"),
-                os.path.join(RECORDINGS_DIR, f"{call_id}.wav"),
-            ]
+            cand_wavs = []
+            for cid_lookup in resolved_call_ids:
+                cand_wavs.append(os.path.join("/var/spool/asterisk/monitor", f"{cid_lookup}.wav"))
+                cand_wavs.append(os.path.join(RECORDINGS_DIR, f"{cid_lookup}.wav"))
+            if db_call and db_call.recording_path and "/api/recordings/" in str(db_call.recording_path):
+                rec_fn = os.path.basename(str(db_call.recording_path).split("/api/recordings/")[-1].split("?")[0].strip())
+                if rec_fn:
+                    cand_wavs.insert(0, os.path.join(RECORDINGS_DIR, rec_fn))
+                    cand_wavs.insert(1, os.path.join("/var/spool/asterisk/monitor", rec_fn))
             wav_fp = next((p for p in cand_wavs if os.path.isfile(p) and os.path.getsize(p) > 1000), None)
             if wav_fp:
                 prov_w, turns_w = await transcribe_routed_audio(wav_fp, tenant_id=target_tenant)
@@ -35954,15 +36164,21 @@ async def list_contacts(q: Optional[str] = None, user_info: dict = Depends(get_u
     return all_contacts
 
 @app.post("/api/contacts")
-async def create_contact(payload: ContactSchema):
+async def create_contact(payload: ContactSchema, user_info: dict = Depends(get_user_info)):
     phone_clean = str(payload.phone_number or "").strip()
     phone_norm = normalize_phone_py(phone_clean)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    if caller_tid in ("all", "global"):
+        caller_tid = "tenant-default"
 
     try:
         async with AsyncSessionLocal() as session:
             stmt_all = select(Contact)
             res_all = await session.execute(stmt_all)
-            all_db_contacts = res_all.scalars().all()
+            all_db_contacts = [
+                c for c in res_all.scalars().all()
+                if _tenant_owns_record(getattr(c, "tenant_id", None), caller_tid)
+            ]
 
             for existing_c in all_db_contacts:
                 if normalize_phone_py(existing_c.phone_number) == phone_norm:
@@ -35976,6 +36192,7 @@ async def create_contact(payload: ContactSchema):
             vip_prio = max(1, min(100, int(payload.vip_priority or 10)))
             vip_ext = str(payload.vip_assigned_extension or "").strip() or None
             db_contact = Contact(
+                tenant_id=caller_tid,
                 first_name=payload.first_name.strip(),
                 last_name=payload.last_name.strip(),
                 phone_number=phone_clean,
@@ -35990,6 +36207,7 @@ async def create_contact(payload: ContactSchema):
 
             new_contact = {
                 "id": db_contact.id,
+                "tenant_id": caller_tid,
                 "first_name": db_contact.first_name,
                 "last_name": db_contact.last_name,
                 "phone_number": db_contact.phone_number,
@@ -36800,8 +37018,15 @@ async def list_chat_sessions(user_info: dict = Depends(get_user_info)):
         return data
 
 @app.get("/api/omnichannel/chats/{session_id}/messages")
-async def get_chat_messages(session_id: str):
+async def get_chat_messages(session_id: str, user_info: dict = Depends(get_user_info)):
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     async with AsyncSessionLocal() as session:
+        chat_row = await session.get(ChatSession, session_id)
+        if not chat_row:
+            raise HTTPException(status_code=404, detail="Sohbet oturumu bulunamadı")
+        if not user_info.get("is_provider_root") and not is_global_tenant(target_tenant):
+            if not _tenant_owns_record(getattr(chat_row, "tenant_id", None), target_tenant):
+                raise HTTPException(status_code=403, detail="Bu sohbete erişim yetkiniz yok.")
         stmt = select(ChatMessage).where(ChatMessage.session_id == session_id).order_by(ChatMessage.timestamp.asc())
         result = await session.execute(stmt)
         messages = result.scalars().all()
@@ -36821,12 +37046,16 @@ class TakeoverSchema(BaseModel):
 async def takeover_chat(session_id: str, payload: Optional[TakeoverSchema] = None, user_info: dict = Depends(get_user_info)):
     import datetime
     from sqlalchemy import cast, String
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     async with AsyncSessionLocal() as session:
         stmt = select(ChatSession).where(ChatSession.id == session_id)
         result = await session.execute(stmt)
         chat = result.scalar_one_or_none()
         if not chat:
             raise HTTPException(status_code=404, detail="Sohbet oturumu bulunamadı")
+        if not user_info.get("is_provider_root") and not is_global_tenant(target_tenant):
+            if not _tenant_owns_record(getattr(chat, "tenant_id", None), target_tenant):
+                raise HTTPException(status_code=403, detail="Bu sohbeti devralma yetkiniz yok.")
         
         agent_name = None
         if payload and payload.assigned_user:
@@ -36916,14 +37145,18 @@ async def takeover_chat(session_id: str, payload: Optional[TakeoverSchema] = Non
         return {"status": "success", "message": f"Sohbet temsilciye ({agent_name}) aktarıldı.", "assigned_user": agent_name}
 
 @app.post("/api/omnichannel/chats/{session_id}/transfer_to_ai")
-async def release_chat_to_ai(session_id: str):
+async def release_chat_to_ai(session_id: str, user_info: dict = Depends(get_user_info)):
     import datetime
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     async with AsyncSessionLocal() as session:
         stmt = select(ChatSession).where(ChatSession.id == session_id)
         result = await session.execute(stmt)
         chat = result.scalar_one_or_none()
         if not chat:
             raise HTTPException(status_code=404, detail="Sohbet oturumu bulunamadı")
+        if not user_info.get("is_provider_root") and not is_global_tenant(target_tenant):
+            if not _tenant_owns_record(getattr(chat, "tenant_id", None), target_tenant):
+                raise HTTPException(status_code=403, detail="Bu sohbeti AI'ya devretme yetkiniz yok.")
         prev_assigned_user = str(chat.assigned_user or "").strip()
         chat.assigned_agent = "ai"
         chat.assigned_user = None
@@ -37027,7 +37260,8 @@ async def send_representative_message(session_id: str, payload: ChatMessageSendS
     import datetime
     from backend.services.license_service import is_tenant_license_hard_expired
     _req_user = get_user_info(request)
-    _is_exp_omni, _exp_rsn_omni = is_tenant_license_hard_expired(settings_db, _req_user.get("tenant_id") or "tenant-default")
+    _req_tid = str(_req_user.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    _is_exp_omni, _exp_rsn_omni = is_tenant_license_hard_expired(settings_db, _req_tid)
     if _is_exp_omni:
         raise HTTPException(status_code=403, detail=f"Lisans süreniz dolduğu için Omnichannel mesajlaşma kapatılmıştır. ({_exp_rsn_omni})")
     async with AsyncSessionLocal() as session:
@@ -37036,6 +37270,9 @@ async def send_representative_message(session_id: str, payload: ChatMessageSendS
         chat = result.scalar_one_or_none()
         if not chat:
             raise HTTPException(status_code=404, detail="Sohbet oturumu bulunamadı")
+        if not _req_user.get("is_provider_root") and not is_global_tenant(_req_tid):
+            if not _tenant_owns_record(getattr(chat, "tenant_id", None), _req_tid):
+                raise HTTPException(status_code=403, detail="Bu sohbete mesaj gönderme yetkiniz yok.")
             
         chat.last_message_time = datetime.datetime.utcnow()
         ch_lower = (chat.channel or "").lower()
@@ -37051,10 +37288,13 @@ async def send_representative_message(session_id: str, payload: ChatMessageSendS
             except Exception:
                 pass
         
-        # Load contacts to resolve names
+        # Load contacts strictly scoped to this tenant
         stmt_contacts = select(Contact)
         res_contacts = await session.execute(stmt_contacts)
-        contacts = res_contacts.scalars().all()
+        contacts = [
+            c for c in res_contacts.scalars().all()
+            if _tenant_owns_record(getattr(c, "tenant_id", None), _req_tid)
+        ]
         contact_by_email = {
             str(c.email).strip().lower(): f"{c.first_name or ''} {c.last_name or ''}".strip()
             for c in contacts
@@ -38237,9 +38477,16 @@ async def update_call_qa(call_id: str, payload: dict, db: AsyncSession = Depends
     return {"status": "success", "qa_score": db_call.qa_score}
 # --- Agent Dashboard Endpoints ---
 @app.get("/api/agent/stats")
-async def get_agent_stats(extension: str = None, user_id: str = None, db: AsyncSession = Depends(get_db)):
+async def get_agent_stats(
+    extension: str = None,
+    user_id: str = None,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
     from backend.database.models import Call, AgentBreakLog
     from sqlalchemy import select, or_
+
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
 
     # Calculate 00:00:00 of the current day in local TR time (UTC+3)
     # TR local 00:00:00 corresponds to UTC 21:00:00 of the previous calendar day
@@ -38253,17 +38500,19 @@ async def get_agent_stats(extension: str = None, user_id: str = None, db: AsyncS
     target_exts = set()
     target_user_ids = set()
 
-    for val in (ext_str, uid_str):
-        if val and val not in ("undefined", "null", "none", "0", ""):
-            target_exts.add(val)
-            target_user_ids.add(val)
+    if ext_str and ext_str not in ("undefined", "null", "none", "0", ""):
+        target_exts.add(ext_str)
+    if uid_str and uid_str not in ("undefined", "null", "none", "0", ""):
+        target_user_ids.add(uid_str)
 
     if target_exts or target_user_ids:
         settings = load_settings()
         for u in settings.get("users", []):
+            if not _tenant_owns_record(u.get("tenant_id"), caller_tid):
+                continue
             u_id = str(u.get("id", "")).strip()
             u_ext = str(u.get("extension", "")).strip()
-            if u_id in target_user_ids or u_ext in target_exts or u_id in target_exts or u_ext in target_user_ids:
+            if (u_id and u_id in target_user_ids) or (u_ext and u_ext in target_exts):
                 if u_ext:
                     target_exts.add(u_ext)
                 if u_id:
@@ -38273,9 +38522,11 @@ async def get_agent_stats(extension: str = None, user_id: str = None, db: AsyncS
             stmt_u = select(SystemUser)
             res_u = await db.execute(stmt_u)
             for su in res_u.scalars().all():
+                if not _tenant_owns_record(getattr(su, "tenant_id", None), caller_tid):
+                    continue
                 su_id = str(su.id)
                 su_ext = str(su.extension or "").strip()
-                if su_id in target_user_ids or su_ext in target_exts or su_id in target_exts or su_ext in target_user_ids:
+                if (su_id and su_id in target_user_ids) or (su_ext and su_ext in target_exts):
                     if su_ext:
                         target_exts.add(su_ext)
                     if su_id:
@@ -38283,10 +38534,13 @@ async def get_agent_stats(extension: str = None, user_id: str = None, db: AsyncS
         except Exception:
             pass
 
-    # 1. Fetch calls starting today
+    # 1. Fetch calls starting today (tenant-scoped)
     stmt_calls = select(Call).where(Call.start_time >= today_start_utc)
     res_calls = await db.execute(stmt_calls)
-    today_calls = res_calls.scalars().all()
+    today_calls = [
+        c for c in res_calls.scalars().all()
+        if _tenant_owns_record(getattr(c, "tenant_id", None), caller_tid)
+    ]
 
     inbound_count = 0
     outbound_count = 0
@@ -38303,11 +38557,12 @@ async def get_agent_stats(extension: str = None, user_id: str = None, db: AsyncS
         is_unanswered_src = hsrc.startswith("webrtc:unanswered") or hsrc.startswith("call_error:")
 
         if target_exts:
-            is_caller = any(caller == ext or (len(ext) >= 3 and caller.endswith(ext)) for ext in target_exts)
+            is_caller = any(caller == ext for ext in target_exts)
             is_callee = any(
                 callee == ext
-                or (len(ext) >= 3 and callee.endswith(ext))
                 or f":answered:{ext}" in hsrc
+                or hsrc == f"pickup:{ext}"
+                or hsrc == f"transfer:{ext}"
                 for ext in target_exts
             )
             if not is_caller and not is_callee:
@@ -38344,7 +38599,7 @@ async def get_agent_stats(extension: str = None, user_id: str = None, db: AsyncS
                 else:
                     inbound_count += 1
 
-    # 2. Fetch break logs for today
+    # 2. Fetch break logs for today (tenant-scoped)
     stmt_breaks = select(AgentBreakLog).where(
         or_(
             AgentBreakLog.start_time >= today_start_utc,
@@ -38353,7 +38608,10 @@ async def get_agent_stats(extension: str = None, user_id: str = None, db: AsyncS
         )
     ).order_by(AgentBreakLog.start_time.desc())
     res_breaks = await db.execute(stmt_breaks)
-    today_breaks = res_breaks.scalars().all()
+    today_breaks = [
+        b for b in res_breaks.scalars().all()
+        if _tenant_owns_record(getattr(b, "tenant_id", None), caller_tid)
+    ]
 
     break_dict = {}
     break_count_dict = {}
@@ -39216,23 +39474,31 @@ async def get_intent_analysis_report(
     }
 
 
-_DIRECTORY_DB_USERS_CACHE: dict[str, Any] = {"ts": 0.0, "users": []}
+_DIRECTORY_DB_USERS_CACHE: dict[str, dict[str, Any]] = {}
 
 
 @app.get("/api/agent/directory")
-async def get_agent_directory(db: AsyncSession = Depends(get_db)):
+async def get_agent_directory(user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
     from backend.services.ami_manager import registered_endpoints
     from backend.services.agent_presence import get_agent_state, get_agent_omnichannel_busy_info
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     settings = load_settings()
-    users = settings.get("users", [])
-    queues = settings.get("queues", [])
+    users = [
+        u for u in (settings.get("users", []) or [])
+        if isinstance(u, dict) and _tenant_owns_record(u.get("tenant_id"), caller_tid)
+    ]
+    queues = [
+        q for q in (settings.get("queues", []) or [])
+        if isinstance(q, dict) and _tenant_owns_record(q.get("tenant_id"), caller_tid)
+    ]
 
     directory = []
     seen_exts = set()
 
     now_mono = time.monotonic()
-    db_users_cached = _DIRECTORY_DB_USERS_CACHE.get("users") or []
-    if not db_users_cached or (now_mono - float(_DIRECTORY_DB_USERS_CACHE.get("ts") or 0.0)) > 15.0:
+    t_cache = _DIRECTORY_DB_USERS_CACHE.get(caller_tid) or {"ts": 0.0, "users": []}
+    db_users_cached = t_cache.get("users") or []
+    if not db_users_cached or (now_mono - float(t_cache.get("ts") or 0.0)) > 15.0:
         try:
             res_u = await db.execute(select(SystemUser))
             db_users_cached = [
@@ -39244,9 +39510,9 @@ async def get_agent_directory(db: AsyncSession = Depends(get_db)):
                     "avatar_url": getattr(su, "avatar_url", None),
                 }
                 for su in res_u.scalars().all()
+                if _tenant_owns_record(getattr(su, "tenant_id", None), caller_tid)
             ]
-            _DIRECTORY_DB_USERS_CACHE["users"] = db_users_cached
-            _DIRECTORY_DB_USERS_CACHE["ts"] = now_mono
+            _DIRECTORY_DB_USERS_CACHE[caller_tid] = {"users": db_users_cached, "ts": now_mono}
         except Exception:
             pass
 
@@ -39352,7 +39618,11 @@ def _is_internal_chat_online(*keys: str) -> bool:
             return True
     return False
 
-async def _resolve_user_chat_identities(raw_keys: list[str], db: AsyncSession) -> tuple[set[str], dict[str, str]]:
+async def _resolve_user_chat_identities(
+    raw_keys: list[str],
+    db: AsyncSession,
+    tenant_id: Optional[str] = None,
+) -> tuple[set[str], dict[str, str]]:
     from backend.database.models import SystemUser
     from sqlalchemy import select
 
@@ -39362,11 +39632,14 @@ async def _resolve_user_chat_identities(raw_keys: list[str], db: AsyncSession) -
         if v is not None and str(v).strip() and str(v).strip() not in ("undefined", "null")
     }
     name_map: dict[str, str] = {}
+    scoped_tid = str(tenant_id or "").strip()
 
     try:
         res_u = await db.execute(select(SystemUser))
         db_users = res_u.scalars().all()
         for u in db_users:
+            if scoped_tid and not _tenant_owns_record(getattr(u, "tenant_id", None), scoped_tid):
+                continue
             u_id = str(u.id).strip() if u.id is not None else ""
             u_ext = str(u.extension or "").strip()
             raw_name = str(getattr(u, "full_name", None) or getattr(u, "name", None) or "").strip()
@@ -39389,6 +39662,8 @@ async def _resolve_user_chat_identities(raw_keys: list[str], db: AsyncSession) -
     try:
         settings = load_settings()
         for u in settings.get("users", []):
+            if scoped_tid and not _tenant_owns_record(u.get("tenant_id"), scoped_tid):
+                continue
             u_id = str(u.get("id", "")).strip()
             u_ext = str(u.get("extension", "")).strip()
             raw_name = str(u.get("full_name") or u.get("name") or u.get("username") or "").strip()
@@ -39435,13 +39710,21 @@ async def get_internal_chat(
     extension: str = None,
     user_id: str = None,
     deliver: bool = False,
+    user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db)
 ):
     from backend.database.models import InternalChatMessage
     from sqlalchemy import select, or_
 
-    identities, name_map = await _resolve_user_chat_identities([extension, user_id], db)
-    _record_request_client_env(request, keys=list(identities) + [extension, user_id])
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    caller_ext, caller_uid = _resolve_caller_extension_and_uid(user_info)
+    if _is_privileged_agent_caller(user_info):
+        req_keys = [extension or caller_ext, user_id or caller_uid]
+    else:
+        req_keys = [caller_ext, caller_uid]
+
+    identities, name_map = await _resolve_user_chat_identities(req_keys, db, tenant_id=caller_tid)
+    _record_request_client_env(request, keys=list(identities) + [caller_ext, caller_uid])
     if deliver and identities:
         _record_internal_chat_heartbeat(identities)
 
@@ -39452,7 +39735,10 @@ async def get_internal_chat(
 
     stmt = select(InternalChatMessage).where(or_(*conds)).order_by(InternalChatMessage.timestamp.asc())
     res = await db.execute(stmt)
-    all_messages = res.scalars().all()
+    all_messages = [
+        m for m in res.scalars().all()
+        if _tenant_owns_record(getattr(m, "tenant_id", None), caller_tid)
+    ]
     messages = [m for m in all_messages if not _is_internal_msg_deleted_for(m, identities)]
 
     newly_delivered_ids: set[int] = set()
@@ -39490,15 +39776,32 @@ async def get_internal_chat(
     return result_list
 
 @app.post("/api/agent/chat")
-async def post_internal_chat(payload: dict, db: AsyncSession = Depends(get_db)):
+async def post_internal_chat(
+    payload: dict,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
     from backend.database.models import InternalChatMessage
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    if caller_tid in ("all", "global"):
+        caller_tid = "tenant-default"
+    caller_ext, caller_uid = _resolve_caller_extension_and_uid(user_info)
+    caller_identities, _ = await _resolve_user_chat_identities([caller_ext, caller_uid], db, tenant_id=caller_tid)
+
     sender_id = str(payload.get("sender_id") or "").strip()
+    if not _is_privileged_agent_caller(user_info):
+        if not sender_id or (caller_identities and sender_id not in caller_identities):
+            sender_id = caller_ext or caller_uid
+    elif not sender_id:
+        sender_id = caller_ext or caller_uid or "admin"
+
     receiver_id = str(payload.get("receiver_id") or "").strip()
     text_val = str(payload.get("text") or "").strip()
     if not sender_id or not receiver_id or not text_val:
         raise HTTPException(status_code=400, detail="Gönderen, alıcı ve mesaj metni zorunludur.")
 
     msg = InternalChatMessage(
+        tenant_id=caller_tid,
         sender_id=sender_id,
         receiver_id=receiver_id,
         text=text_val,
@@ -39522,21 +39825,28 @@ async def post_internal_chat(payload: dict, db: AsyncSession = Depends(get_db)):
     }
 
 @app.post("/api/agent/chat/read")
-async def mark_internal_chat_read(payload: dict, db: AsyncSession = Depends(get_db)):
+async def mark_internal_chat_read(
+    payload: dict,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
     from backend.database.models import InternalChatMessage
     from sqlalchemy import select
 
-    reader_keys = [
-        payload.get("reader_extension"),
-        payload.get("reader_user_id"),
-    ]
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    caller_ext, caller_uid = _resolve_caller_extension_and_uid(user_info)
+    reader_keys = (
+        [payload.get("reader_extension") or caller_ext, payload.get("reader_user_id") or caller_uid]
+        if _is_privileged_agent_caller(user_info)
+        else [caller_ext, caller_uid]
+    )
     peer_keys = [
         payload.get("peer_id"),
         payload.get("peer_user_id"),
         payload.get("peer_extension"),
     ]
-    reader_identities, _ = await _resolve_user_chat_identities(reader_keys, db)
-    peer_identities, _ = await _resolve_user_chat_identities(peer_keys, db)
+    reader_identities, _ = await _resolve_user_chat_identities(reader_keys, db, tenant_id=caller_tid)
+    peer_identities, _ = await _resolve_user_chat_identities(peer_keys, db, tenant_id=caller_tid)
 
     if not reader_identities or not peer_identities:
         return {"status": "ignored", "updated_count": 0}
@@ -39549,7 +39859,10 @@ async def mark_internal_chat_read(payload: dict, db: AsyncSession = Depends(get_
         InternalChatMessage.read_at.is_(None)
     )
     res = await db.execute(stmt)
-    unread_msgs = res.scalars().all()
+    unread_msgs = [
+        m for m in res.scalars().all()
+        if _tenant_owns_record(getattr(m, "tenant_id", None), caller_tid)
+    ]
     if not unread_msgs:
         return {"status": "success", "updated_count": 0}
 
@@ -39563,7 +39876,11 @@ async def mark_internal_chat_read(payload: dict, db: AsyncSession = Depends(get_
     return {"status": "success", "updated_count": len(unread_msgs)}
 
 @app.post("/api/agent/chat/delete")
-async def delete_internal_chat_for_user(payload: dict, db: AsyncSession = Depends(get_db)):
+async def delete_internal_chat_for_user(
+    payload: dict,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
     """
     Marks internal chat message(s) as deleted ONLY for the requesting user's identities.
     Does NOT delete database rows or modify the peer's conversation history.
@@ -39571,11 +39888,14 @@ async def delete_internal_chat_for_user(payload: dict, db: AsyncSession = Depend
     from backend.database.models import InternalChatMessage
     from sqlalchemy import select, or_, and_
 
-    user_keys = [
-        payload.get("user_extension"),
-        payload.get("user_id"),
-    ]
-    user_identities, _ = await _resolve_user_chat_identities(user_keys, db)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    caller_ext, caller_uid = _resolve_caller_extension_and_uid(user_info)
+    user_keys = (
+        [payload.get("user_extension") or caller_ext, payload.get("user_id") or caller_uid]
+        if _is_privileged_agent_caller(user_info)
+        else [caller_ext, caller_uid]
+    )
+    user_identities, _ = await _resolve_user_chat_identities(user_keys, db, tenant_id=caller_tid)
     if not user_identities:
         raise HTTPException(status_code=400, detail="Kullanıcı kimliği doğrulanamadı.")
 
@@ -39596,14 +39916,17 @@ async def delete_internal_chat_for_user(payload: dict, db: AsyncSession = Depend
             )
         )
         res = await db.execute(stmt)
-        target_msgs = list(res.scalars().all())
+        target_msgs = [
+            m for m in res.scalars().all()
+            if _tenant_owns_record(getattr(m, "tenant_id", None), caller_tid)
+        ]
     else:
         peer_keys = [
             payload.get("peer_id"),
             payload.get("peer_user_id"),
             payload.get("peer_extension"),
         ]
-        peer_identities, _ = await _resolve_user_chat_identities(peer_keys, db)
+        peer_identities, _ = await _resolve_user_chat_identities(peer_keys, db, tenant_id=caller_tid)
         if not peer_identities:
             raise HTTPException(status_code=400, detail="Silinecek sohbetin karşı taraf bilgisi eksik.")
 
@@ -39620,7 +39943,10 @@ async def delete_internal_chat_for_user(payload: dict, db: AsyncSession = Depend
             )
         )
         res = await db.execute(stmt)
-        target_msgs = list(res.scalars().all())
+        target_msgs = [
+            m for m in res.scalars().all()
+            if _tenant_owns_record(getattr(m, "tenant_id", None), caller_tid)
+        ]
 
     updated_count = 0
     for m in target_msgs:
@@ -39822,10 +40148,13 @@ async def get_agent_queue_peers(
         if not allowed_agent_keys:
             allowed_agent_keys = set(users_map.keys())
 
-    # 3. Fetch today's calls and break/login/logout logs
+    # 3. Fetch today's calls and break/login/logout logs (tenant-scoped)
     stmt_calls = select(Call).where(Call.start_time >= today_start_utc).order_by(Call.start_time.asc())
     res_calls = await db.execute(stmt_calls)
-    today_calls = res_calls.scalars().all()
+    today_calls = [
+        c for c in res_calls.scalars().all()
+        if _tenant_owns_record(getattr(c, "tenant_id", None), target_tenant)
+    ]
 
     stmt_breaks = select(AgentBreakLog).where(
         or_(
@@ -39835,7 +40164,10 @@ async def get_agent_queue_peers(
         )
     ).order_by(AgentBreakLog.start_time.asc())
     res_breaks = await db.execute(stmt_breaks)
-    today_breaks = res_breaks.scalars().all()
+    today_breaks = [
+        b for b in res_breaks.scalars().all()
+        if _tenant_owns_record(getattr(b, "tenant_id", None), target_tenant)
+    ]
 
     # Check live Asterisk channels if available
     live_busy_exts = {}
@@ -39918,13 +40250,14 @@ async def get_agent_queue_peers(
             st = str(call.status or "").lower()
             hsrc = str(call.hangup_source or "").strip()
 
-            is_caller = bool(u_ext and (caller == u_ext or (len(u_ext) >= 3 and caller.endswith(u_ext))))
+            is_caller = bool(u_ext and caller == u_ext)
             is_callee = bool(
                 u_ext
                 and (
                     callee == u_ext
-                    or (len(u_ext) >= 3 and callee.endswith(u_ext))
                     or f":answered:{u_ext}" in hsrc
+                    or hsrc == f"pickup:{u_ext}"
+                    or hsrc == f"transfer:{u_ext}"
                 )
             )
             if not is_caller and not is_callee:
@@ -40078,67 +40411,95 @@ async def get_agent_queue_peers(
     status_order = {"busy": 0, "break": 1, "available": 2, "offline": 3}
     agents_result.sort(key=lambda x: (status_order.get(x["status"], 9), str(x.get("extension") or "9999")))
 
+    all_queues_payload = [
+        {"id": q["id"], "name": q["name"], "extension": q["extension"], "member_count": len(q["member_keys"])}
+        for q in queues_out
+    ]
     return {
         "status": "success",
         "my_queues": [
             {"id": q["id"], "name": q["name"], "extension": q["extension"]}
             for q in queues_out if q["id"] in my_queue_ids
         ],
-        "all_queues": [
-            {"id": q["id"], "name": q["name"], "extension": q["extension"], "member_count": len(q["member_keys"])}
-            for q in queues_out
-        ],
+        "all_queues": all_queues_payload,
+        "queues": all_queues_payload,
         "agents": agents_result
     }
 
+def _speed_dial_storage_key(tenant_id: str, extension: str) -> str:
+    tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    ext = str(extension or "").strip()
+    return ext if is_default_tenant(tid) else f"{tid}::{ext}"
+
 @app.get("/api/agent/speed_dials")
-async def get_agent_speed_dials(extension: str = None):
-    if not extension:
+async def get_agent_speed_dials(extension: str = None, user_info: dict = Depends(get_user_info)):
+    ext_clean = str(extension or "").strip()
+    if not ext_clean:
+        caller_ext, _ = _resolve_caller_extension_and_uid(user_info)
+        ext_clean = caller_ext
+    if not ext_clean:
         return []
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    s_key = _speed_dial_storage_key(caller_tid, ext_clean)
     agent_speed_dials = settings_db.get("agent_speed_dials", {})
-    return agent_speed_dials.get(extension, [])
+    return agent_speed_dials.get(s_key, [])
 
 @app.post("/api/agent/speed_dials")
-async def save_agent_speed_dial(request: Request, extension: str = None):
-    if not extension:
+async def save_agent_speed_dial(request: Request, extension: str = None, user_info: dict = Depends(get_user_info)):
+    ext_clean = str(extension or "").strip()
+    if not ext_clean:
+        caller_ext, _ = _resolve_caller_extension_and_uid(user_info)
+        ext_clean = caller_ext
+    if not ext_clean:
         raise HTTPException(status_code=400, detail="Extension is required")
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    s_key = _speed_dial_storage_key(caller_tid, ext_clean)
     data = await request.json()
     
-    if "agent_speed_dials" not in settings_db:
+    if "agent_speed_dials" not in settings_db or not isinstance(settings_db.get("agent_speed_dials"), dict):
         settings_db["agent_speed_dials"] = {}
         
-    if extension not in settings_db["agent_speed_dials"]:
-        settings_db["agent_speed_dials"][extension] = []
+    if s_key not in settings_db["agent_speed_dials"]:
+        settings_db["agent_speed_dials"][s_key] = []
         
     if data.get("id"):
-        for idx, sd in enumerate(settings_db["agent_speed_dials"][extension]):
+        for idx, sd in enumerate(settings_db["agent_speed_dials"][s_key]):
             if str(sd.get("id")) == str(data["id"]):
-                settings_db["agent_speed_dials"][extension][idx] = data
+                settings_db["agent_speed_dials"][s_key][idx] = data
                 save_settings(settings_db)
-                return {"status": "success", "speed_dials": settings_db["agent_speed_dials"][extension]}
+                return {"status": "success", "speed_dials": settings_db["agent_speed_dials"][s_key]}
                 
     if not data.get("id"):
         import time
         data["id"] = int(time.time() * 1000)
     
-    settings_db["agent_speed_dials"][extension].append(data)
+    settings_db["agent_speed_dials"][s_key].append(data)
     save_settings(settings_db)
-    return {"status": "success", "speed_dials": settings_db["agent_speed_dials"][extension]}
+    return {"status": "success", "speed_dials": settings_db["agent_speed_dials"][s_key]}
 
 @app.delete("/api/agent/speed_dials/{sd_id}")
-async def delete_agent_speed_dial(sd_id: str, extension: str = None):
-    if not extension:
+async def delete_agent_speed_dial(sd_id: str, extension: str = None, user_info: dict = Depends(get_user_info)):
+    ext_clean = str(extension or "").strip()
+    if not ext_clean:
+        caller_ext, _ = _resolve_caller_extension_and_uid(user_info)
+        ext_clean = caller_ext
+    if not ext_clean:
         raise HTTPException(status_code=400, detail="Extension is required")
+    _assert_agent_extension_access(ext_clean, user_info)
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    s_key = _speed_dial_storage_key(caller_tid, ext_clean)
         
-    if "agent_speed_dials" not in settings_db or extension not in settings_db["agent_speed_dials"]:
+    if "agent_speed_dials" not in settings_db or s_key not in settings_db["agent_speed_dials"]:
         return {"status": "success", "speed_dials": []}
         
-    settings_db["agent_speed_dials"][extension] = [
-        s for s in settings_db["agent_speed_dials"][extension] 
+    settings_db["agent_speed_dials"][s_key] = [
+        s for s in settings_db["agent_speed_dials"][s_key]
         if str(s.get("id")) != sd_id
     ]
     save_settings(settings_db)
-    return {"status": "success", "speed_dials": settings_db["agent_speed_dials"][extension]}
+    return {"status": "success", "speed_dials": settings_db["agent_speed_dials"][s_key]}
 
 _PENDING_VOICEMAIL_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
@@ -40815,9 +41176,11 @@ async def voicemail_ivr_action_endpoint(
     target_ext = str(extension or "").strip()
     if act == "delete":
         audio_p_hint = ""
+        found_any = False
         try:
             row = await db.get(VoicemailMessage, vid)
             if row:
+                found_any = True
                 if not target_ext:
                     target_ext = str(row.extension or "")
                 audio_p_hint = str(row.audio_path or "")
@@ -40830,11 +41193,14 @@ async def voicemail_ivr_action_endpoint(
                 pass
         for v in list(settings_db.get("voicemails") or []):
             if str(v.get("id")) == vid:
+                found_any = True
                 if not target_ext:
                     target_ext = str(v.get("extension") or "")
                 if not audio_p_hint:
                     audio_p_hint = str(v.get("audio_path") or "")
                 settings_db["voicemails"].remove(v)
+        if not found_any:
+            return "NOT_FOUND"
         save_settings(settings_db)
         resolved_wav = _resolve_voicemail_wav_path(vid, audio_p_hint)
         stem_id = vid[3:] if vid.startswith("vm_") else vid
@@ -40897,28 +41263,67 @@ async def get_agent_voicemails(
     if has_unfinalized_vm or (now_vm_mono - _LAST_VOICEMAIL_RECONCILE_TS) >= 30.0:
         _LAST_VOICEMAIL_RECONCILE_TS = now_vm_mono
         await reconcile_orphan_voicemails(db)
-    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    target_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     req_ext = str(extension or "").strip()
     role_low = str(user_info.get("role") or "agent").strip().lower()
+    is_priv_vm = _is_privileged_agent_caller(user_info)
+    caller_ext, caller_uid = _resolve_caller_extension_and_uid(user_info)
 
-    if not req_ext:
-        uid_s = str(user_info.get("user_id") or "").strip()
-        matched_u = next(
-            (u for u in (settings_db.get("users") or []) if str(u.get("id")) == uid_s or str(u.get("extension")) == uid_s),
-            None,
-        )
-        if matched_u and matched_u.get("extension"):
-            req_ext = str(matched_u.get("extension")).strip()
+    if not is_priv_vm:
+        # Non-privileged agents can only query their own extension + their queues
+        req_ext = caller_ext
+    elif not req_ext:
+        req_ext = caller_ext
 
-    # Also include queues where this extension is a member so queue fallback voicemails are visible to queue agents
+    # Also include queues (DB PBXQueue + settings_db + subscriber_groups) where this extension/user is a member
     allowed_exts = {req_ext} if req_ext and req_ext.upper() != "ALL" else set()
     if req_ext and req_ext.upper() != "ALL":
-        for q_obj in (settings_db.get("queues") or []):
-            if not isinstance(q_obj, dict):
-                continue
+        req_user_ids = {req_ext}
+        if caller_uid:
+            req_user_ids.add(caller_uid)
+        for u_it in (settings_db.get("users") or []):
+            if isinstance(u_it, dict) and _tenant_owns_record(u_it.get("tenant_id"), target_tenant):
+                if str(u_it.get("extension") or "").strip() == req_ext and u_it.get("id") is not None:
+                    req_user_ids.add(str(u_it.get("id")).strip())
+
+        all_vm_queues = []
+        try:
+            res_qvm = await db.execute(select(PBXQueue))
+            for q_row in res_qvm.scalars().all():
+                if _tenant_owns_record(getattr(q_row, "tenant_id", None), target_tenant):
+                    all_vm_queues.append({c.name: getattr(q_row, c.name) for c in q_row.__table__.columns})
+        except Exception:
+            pass
+        for q_cfg in (settings_db.get("queues") or []):
+            if isinstance(q_cfg, dict) and _tenant_owns_record(q_cfg.get("tenant_id"), target_tenant):
+                all_vm_queues.append(q_cfg)
+
+        all_sub_groups = settings_db.get("subscriber_groups") or []
+        for q_obj in all_vm_queues:
             q_ext = str(q_obj.get("extension") or q_obj.get("name") or "").strip()
-            q_mems = [str(m.get("extension") if isinstance(m, dict) else m).strip() for m in (q_obj.get("members") or [])]
-            if q_ext and req_ext in q_mems:
+            raw_q_mems = q_obj.get("queueMembers") or q_obj.get("members") or []
+            if isinstance(raw_q_mems, str):
+                try:
+                    raw_q_mems = json.loads(raw_q_mems)
+                except Exception:
+                    raw_q_mems = []
+            q_mems = set()
+            for m in raw_q_mems:
+                mv = m.get("extension") or m.get("user_id") or m.get("id") if isinstance(m, dict) else m
+                ms = str(mv or "").strip()
+                if not ms:
+                    continue
+                if ms.startswith("group_"):
+                    gid = ms.replace("group_", "", 1)
+                    grp = next((g for g in all_sub_groups if isinstance(g, dict) and str(g.get("id")) == gid), None)
+                    if grp:
+                        for gm in (grp.get("extensions") or grp.get("members") or []):
+                            gms = str(gm.get("extension") or gm.get("user_id") or gm.get("id") if isinstance(gm, dict) else gm).strip()
+                            if gms:
+                                q_mems.add(gms)
+                else:
+                    q_mems.add(ms)
+            if q_ext and (q_mems & req_user_ids):
                 allowed_exts.add(q_ext)
 
     items_map: Dict[str, Dict[str, Any]] = {}
@@ -40988,10 +41393,10 @@ async def get_agent_voicemails(
             "created_at": vm_d.get("created_at") or "",
         }
 
-    # Resolve contact / internal subscriber names for callers
+    # Resolve contact / internal subscriber names for callers (tenant-scoped)
     users_ext_name: Dict[str, str] = {}
     for u in (settings_db.get("users") or []):
-        if isinstance(u, dict):
+        if isinstance(u, dict) and _tenant_owns_record(u.get("tenant_id"), target_tenant):
             u_full = str(u.get("full_name") or u.get("name") or u.get("extension") or "").strip()
             if u.get("extension"):
                 users_ext_name[str(u.get("extension")).strip()] = u_full
@@ -41000,7 +41405,10 @@ async def get_agent_voicemails(
                 if len(pv) >= 10:
                     users_ext_name[pv[-10:]] = u_full
 
-    all_contacts_for_vm: list = list(settings_db.get("contacts") or [])
+    all_contacts_for_vm: list = [
+        c_d for c_d in (settings_db.get("contacts") or [])
+        if isinstance(c_d, dict) and _tenant_owns_record(c_d.get("tenant_id"), target_tenant)
+    ]
     try:
         res_c = await db.execute(select(Contact))
         for c_row in res_c.scalars().all():
@@ -41071,16 +41479,29 @@ async def mark_voicemail_read_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     clean_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(vm_id or "").strip())
+    caller_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    is_priv_vm = _is_privileged_agent_caller(user_info)
+    caller_ext, _ = _resolve_caller_extension_and_uid(user_info)
     is_read_val = bool(payload.get("is_read", True))
     target_ext = ""
     found = False
     try:
         row = await db.get(VoicemailMessage, clean_id)
         if row:
+            if not user_info.get("is_provider_root") and not is_global_tenant(caller_tenant):
+                if not _tenant_owns_record(getattr(row, "tenant_id", None), caller_tenant):
+                    raise HTTPException(status_code=403, detail="Bu sesli mesaja erişim yetkiniz yok.")
+            if not is_priv_vm and caller_ext and str(row.extension or "").strip() not in (caller_ext, ""):
+                # Allow queue voicemails of the agent's queues; otherwise deny
+                user_vms = await get_agent_voicemails(extension=caller_ext, only_unread=False, user_info=user_info, db=db)
+                if not any(str(v.get("id")) == clean_id for v in user_vms):
+                    raise HTTPException(status_code=403, detail="Başka bir dahilinin sesli mesajını güncelleyemezsiniz.")
             row.is_read = is_read_val
             target_ext = str(row.extension or "")
             await db.commit()
             found = True
+    except HTTPException:
+        raise
     except Exception:
         try:
             await db.rollback()
@@ -41089,6 +41510,9 @@ async def mark_voicemail_read_endpoint(
 
     for vm_d in (settings_db.get("voicemails") or []):
         if isinstance(vm_d, dict) and str(vm_d.get("id")) == clean_id:
+            if not user_info.get("is_provider_root") and not is_global_tenant(caller_tenant):
+                if not _tenant_owns_record(vm_d.get("tenant_id"), caller_tenant):
+                    raise HTTPException(status_code=403, detail="Bu sesli mesaja erişim yetkiniz yok.")
             vm_d["is_read"] = is_read_val
             if not target_ext:
                 target_ext = str(vm_d.get("extension") or "")
@@ -41109,6 +41533,39 @@ async def delete_voicemail_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     clean_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(vm_id or "").strip())
+    caller_tenant = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    is_priv_vm = _is_privileged_agent_caller(user_info)
+    caller_ext, _ = _resolve_caller_extension_and_uid(user_info)
+
+    # Verify tenant & extension ownership before deleting
+    vm_tenant = None
+    vm_ext = ""
+    vm_exists = False
+    try:
+        row = await db.get(VoicemailMessage, clean_id)
+        if row:
+            vm_exists = True
+            vm_tenant = getattr(row, "tenant_id", None)
+            vm_ext = str(row.extension or "").strip()
+    except Exception:
+        pass
+    if not vm_exists:
+        for vm_d in (settings_db.get("voicemails") or []):
+            if isinstance(vm_d, dict) and str(vm_d.get("id")) == clean_id:
+                vm_exists = True
+                vm_tenant = vm_d.get("tenant_id")
+                vm_ext = str(vm_d.get("extension") or "").strip()
+                break
+    if not vm_exists:
+        raise HTTPException(status_code=404, detail="Sesli mesaj bulunamadı.")
+    if not user_info.get("is_provider_root") and not is_global_tenant(caller_tenant):
+        if not _tenant_owns_record(vm_tenant, caller_tenant):
+            raise HTTPException(status_code=403, detail="Bu sesli mesajı silme yetkiniz yok.")
+    if not is_priv_vm and caller_ext and vm_ext and vm_ext != caller_ext:
+        user_vms = await get_agent_voicemails(extension=caller_ext, only_unread=False, user_info=user_info, db=db)
+        if not any(str(v.get("id")) == clean_id for v in user_vms):
+            raise HTTPException(status_code=403, detail="Başka bir dahilinin sesli mesajını silemezsiniz.")
+
     res_act = await voicemail_ivr_action_endpoint(vm_id=clean_id, action="delete", db=db)
     if res_act != "DELETED":
         raise HTTPException(status_code=404, detail="Sesli mesaj bulunamadı.")
@@ -41167,6 +41624,13 @@ async def toggle_recording_pause_endpoint(
         call_id=call_id_val,
         requested_paused=req_paused,
     )
+    affected_channels = ami_res.get("channels") or []
+    if ami_res.get("status") == "error" or not affected_channels:
+        raise HTTPException(
+            status_code=400,
+            detail=ami_res.get("message") or "Aktif Asterisk ses kaydı kanalı bulunamadı; ses kaydı duraklatılamadı.",
+        )
+
     paused_now = bool(ami_res.get("paused"))
     act_name = "RECORDING_PAUSED" if paused_now else "RECORDING_RESUMED"
 
@@ -41178,7 +41642,7 @@ async def toggle_recording_pause_endpoint(
             "extension": eff_ext,
             "call_id": call_id_val,
             "paused": paused_now,
-            "channels": ami_res.get("channels") or [],
+            "channels": affected_channels,
             "source": "webphone",
         },
         ip_address=user_info.get("ip_address"),
@@ -41193,7 +41657,7 @@ async def toggle_recording_pause_endpoint(
         "paused": paused_now,
         "extension": eff_ext,
         "call_id": call_id_val,
-        "channels": ami_res.get("channels") or [],
+        "channels": affected_channels,
     }
 
 
@@ -41435,6 +41899,8 @@ async def get_agent_missed_queue_calls(
         pass
 
     for u in settings.get("users", []):
+        if not isinstance(u, dict) or not _tenant_owns_record(u.get("tenant_id"), target_tenant):
+            continue
         u_id = str(u.get("id") or "").strip()
         u_ext = str(u.get("extension") or "").strip()
         key = u_ext or f"uid_{u_id}"
@@ -41464,9 +41930,12 @@ async def get_agent_missed_queue_calls(
             return id_to_key[s]
         return None
 
-    req_key = resolve_agent_key(extension) or resolve_agent_key(user_id)
-    req_user = users_map.get(req_key, {}) if req_key else {}
-    is_admin_or_sup = req_user.get("role") in ("admin", "superadmin", "supervisor", "manager")
+    caller_ext_mq, caller_uid_mq = _resolve_caller_extension_and_uid(user_info)
+    is_admin_or_sup = _is_privileged_agent_caller(user_info)
+    if is_admin_or_sup:
+        req_key = resolve_agent_key(extension) or resolve_agent_key(user_id) or resolve_agent_key(caller_ext_mq) or resolve_agent_key(caller_uid_mq)
+    else:
+        req_key = resolve_agent_key(caller_ext_mq) or resolve_agent_key(caller_uid_mq)
 
     # 2. Load queues and resolve queue membership for this agent
     raw_queues = []
@@ -41484,6 +41953,8 @@ async def get_agent_missed_queue_calls(
         pass
 
     for q_cfg in settings.get("queues", []):
+        if not isinstance(q_cfg, dict) or not _tenant_owns_record(q_cfg.get("tenant_id"), target_tenant):
+            continue
         if not any(str(rq.get("extension")) == str(q_cfg.get("extension")) for rq in raw_queues):
             raw_queues.append(q_cfg)
 
@@ -41723,21 +42194,31 @@ async def get_agent_missed_queue_calls(
                         cb_agent = getattr(c, "agent_name", None) or resolve_user_name_by_ext_or_id(caller_str) or caller_str
                         entry["last_callback_agent"] = cb_agent
 
-    # 5. Resolve contact names and format response sorted by last_missed_time DESC
+    # 5. Resolve contact names (tenant-scoped) and format response sorted by last_missed_time DESC
     contacts_list = []
     try:
         res_ct = await db.execute(select(Contact))
-        contacts_list = res_ct.scalars().all()
+        contacts_list = [
+            ct for ct in res_ct.scalars().all()
+            if _tenant_owns_record(getattr(ct, "tenant_id", None), target_tenant)
+        ]
     except Exception:
         pass
+    settings_contacts_scoped = [
+        c_d for c_d in (settings.get("contacts") or [])
+        if isinstance(c_d, dict) and _tenant_owns_record(c_d.get("tenant_id"), target_tenant)
+    ]
+    all_lookup_contacts = list(contacts_list) + settings_contacts_scoped
 
     def lookup_contact_name(raw_num: str, p_key: str) -> str:
         for ct in contacts_list:
-            ct_ph = norm_phone(getattr(ct, "phone", ""))
+            ct_ph = norm_phone(getattr(ct, "phone_number", "") or "")
             if ct_ph and ct_ph == p_key:
-                return str(getattr(ct, "name", "") or "").strip()
+                full_nm = f"{getattr(ct, 'first_name', '') or ''} {getattr(ct, 'last_name', '') or ''}".strip()
+                if full_nm:
+                    return full_nm
         try:
-            return resolve_contact_name_by_phone(raw_num) or ""
+            return resolve_contact_name_by_phone(all_lookup_contacts, raw_num) or ""
         except Exception:
             return ""
 
@@ -48050,6 +48531,7 @@ async def cti_customer_lookup_endpoint(payload: CtiLookupRequest, user_info: dic
     caller_raw = str(payload.caller or "").strip()
     caller_clean = "".join(ch for ch in caller_raw if ch.isdigit())
     last_10 = caller_clean[-10:] if len(caller_clean) >= 10 else caller_clean
+    caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
 
     local_contact = None
     local_appointments = []
@@ -48057,28 +48539,40 @@ async def cti_customer_lookup_endpoint(payload: CtiLookupRequest, user_info: dic
         if caller_clean:
             res_c = await db.execute(select(Contact))
             for c in res_c.scalars().all():
-                c_digits = "".join(ch for ch in str(c.phone or "") if ch.isdigit())
+                if not _tenant_owns_record(getattr(c, "tenant_id", None), caller_tid):
+                    continue
+                c_phone_raw = str(getattr(c, "phone_number", None) or "")
+                c_digits = "".join(ch for ch in c_phone_raw if ch.isdigit())
                 if c_digits and (c_digits == caller_clean or (len(last_10) >= 7 and c_digits.endswith(last_10))):
+                    c_full_name = f"{getattr(c, 'first_name', '') or ''} {getattr(c, 'last_name', '') or ''}".strip()
+                    is_vip_c = bool(getattr(c, "is_vip", False))
                     local_contact = {
                         "id": c.id,
-                        "name": c.name,
-                        "phone": c.phone,
-                        "email": c.email or "",
-                        "company": c.company or "",
-                        "tag": c.tag or "Müşteri",
-                        "notes": c.notes or ""
+                        "name": c_full_name,
+                        "phone": c_phone_raw,
+                        "email": getattr(c, "email", None) or "",
+                        "company": "",
+                        "tag": "VIP Müşteri" if is_vip_c else "Müşteri",
+                        "segment": "VIP" if is_vip_c else "",
+                        "notes": ""
                     }
                     break
-            res_a = await db.execute(select(Appointment).order_by(Appointment.id.desc()).limit(30))
+            res_a = await db.execute(select(Appointment).order_by(Appointment.id.desc()).limit(50))
             for a in res_a.scalars().all():
-                a_digits = "".join(ch for ch in str(a.customer_phone or "") if ch.isdigit())
+                if not _tenant_owns_record(getattr(a, "tenant_id", None), caller_tid):
+                    continue
+                a_digits = "".join(ch for ch in str(getattr(a, "customer_phone", None) or "") if ch.isdigit())
                 if a_digits and (a_digits == caller_clean or (len(last_10) >= 7 and a_digits.endswith(last_10))):
+                    apt_dt = getattr(a, "appointment_time", None)
+                    date_str = apt_dt.strftime("%Y-%m-%d") if hasattr(apt_dt, "strftime") else str(apt_dt or "")
+                    time_str = apt_dt.strftime("%H:%M") if hasattr(apt_dt, "strftime") else ""
                     local_appointments.append({
                         "id": a.id,
-                        "customer_name": a.customer_name,
-                        "date": str(a.appointment_date or ""),
-                        "status": a.status,
-                        "notes": a.notes or ""
+                        "customer_name": getattr(a, "customer_name", None) or "",
+                        "date": date_str,
+                        "time": time_str,
+                        "status": getattr(a, "status", None) or "",
+                        "notes": getattr(a, "notes", None) or ""
                     })
     except Exception as e_loc:
         print(f"[CTI Lookup Local DB Warning]: {e_loc}")
@@ -48188,6 +48682,7 @@ async def cti_customer_lookup_endpoint(payload: CtiLookupRequest, user_info: dic
     # Normalize a friendly summary card for UI/AI consumption
     summary_name = (local_contact or {}).get("name") or ""
     summary_company = (local_contact or {}).get("company") or ""
+    summary_segment = (local_contact or {}).get("segment") or ""
     summary_notes = (local_contact or {}).get("notes") or ""
     if isinstance(external_crm_data, dict):
         src = external_crm_data.get("data") if isinstance(external_crm_data.get("data"), dict) else (
@@ -48196,7 +48691,8 @@ async def cti_customer_lookup_endpoint(payload: CtiLookupRequest, user_info: dic
         if isinstance(src, dict):
             summary_name = src.get("name") or src.get("full_name") or src.get("customer_name") or summary_name
             summary_company = src.get("company") or src.get("organization") or summary_company
-            summary_notes = src.get("notes") or src.get("summary") or src.get("segment") or summary_notes
+            summary_segment = src.get("segment") or src.get("tier") or summary_segment
+            summary_notes = src.get("notes") or src.get("summary") or summary_notes
 
     return {
         "status": "success",
@@ -48207,10 +48703,12 @@ async def cti_customer_lookup_endpoint(payload: CtiLookupRequest, user_info: dic
         "customer_summary": {
             "name": summary_name,
             "company": summary_company,
+            "segment": summary_segment,
             "notes": summary_notes
         },
         "local_contact": local_contact,
         "local_appointments": local_appointments,
+        "upcoming_appointments": local_appointments,
         "external_crm": {
             "queried": bool(api_url),
             "status_code": external_crm_status,

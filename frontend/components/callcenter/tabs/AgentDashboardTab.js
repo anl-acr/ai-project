@@ -148,8 +148,11 @@ export default function AgentDashboardTab({ backendHost, currentUser, showBreaks
     return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   };
 
+  const [actionError, setActionError] = useState("");
+
   const handleEndBreakFromPano = async () => {
     if (!currentUser) return;
+    setActionError("");
     try {
       const protocol = window.location.protocol;
       const payload = {
@@ -168,15 +171,27 @@ export default function AgentDashboardTab({ backendHost, currentUser, showBreaks
         const data = await res.json();
         window.dispatchEvent(new CustomEvent("AGENT_STATUS_UPDATED", { detail: data.agent_state || payload }));
         fetchStats();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setActionError(errData?.detail || `Mola sonlandırılamadı (HTTP ${res.status}).`);
       }
     } catch (e) {
       console.error("Failed to end break from Pano:", e);
+      setActionError("Mola sonlandırılırken sunucuya bağlanılamadı.");
     }
   };
 
   return (
     <div className="w-full h-full bg-slate-50 dark:bg-slate-900/50 p-6 overflow-y-auto">
       <div className="max-w-5xl mx-auto space-y-6">
+        {actionError && (
+          <div className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-between gap-2">
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError("")} className="font-bold opacity-75 hover:opacity-100">
+              Kapat
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-slate-800 dark:text-white">{showBreaks ? "Performans Panosu" : "Çağrı Özeti"}</h2>
           {showBreaks && activeBreak && (

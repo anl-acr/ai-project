@@ -883,6 +883,7 @@ class WebphoneManager {
       const apiBase = this.getApiBase();
       const ext = this.state.webrtcConfig?.agentExtension || this.state.currentUser?.extension || "";
       if (!ext) return;
+      const sentSipCallId = payload.sip_call_id || this.state.activeSipCallId || "";
       fetch(`${apiBase}/api/calls/webrtc-log`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -890,21 +891,40 @@ class WebphoneManager {
           action,
           caller: payload.caller || ext,
           callee: payload.callee || payload.destination || this.state.remoteNumber || this.state.dialNumber || "",
-          sip_call_id: payload.sip_call_id || this.state.activeSipCallId || "",
+          sip_call_id: sentSipCallId,
           status: payload.status || "",
           duration: payload.duration ?? this.state.callDuration ?? 0,
           terminated_by: payload.terminated_by || "",
           direction: payload.direction || ""
         })
-      }).catch(() => {});
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const resolvedDbId = data?.call_id ? String(data.call_id).trim() : "";
+          if (!resolvedDbId || resolvedDbId === sentSipCallId) return;
+          // Sync authoritative PostgreSQL Call.id back onto the matching line so notes/disposition/AI note never 404
+          const activeId = this.state.activeLineId;
+          const targetLine =
+            (activeId && this.linesMap.get(activeId)) ||
+            Array.from(this.linesMap.values()).find((l) => l.sipCallId === sentSipCallId);
+          if (targetLine && (!sentSipCallId || targetLine.sipCallId === sentSipCallId || String(targetLine.sipCallId || "").startsWith("webphone-"))) {
+            targetLine.sipCallId = resolvedDbId;
+            if (targetLine.id === this.state.activeLineId) {
+              this.state.activeSipCallId = resolvedDbId;
+            }
+            this.notify();
+          }
+        })
+        .catch(() => {});
     } catch (e) {}
   }
 
   recordTimelineEvent(actionType, detail) {
     try {
       const apiBase = this.getApiBase();
-      const ext = this.state.webrtcConfig?.agentExtension || this.state.currentUser?.extension || "1000";
+      const ext = this.state.webrtcConfig?.agentExtension || this.state.currentUser?.extension || "";
       const uid = this.state.currentUser?.id || ext;
+      if (!ext && !uid) return;
       fetch(`${apiBase}/api/agent/timeline-event`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

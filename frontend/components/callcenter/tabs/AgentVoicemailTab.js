@@ -27,8 +27,22 @@ export default function AgentVoicemailTab({
 }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
 
-  const myExt = String(currentUser?.extension || "1000").trim();
+  const myExt = String(currentUser?.extension || "").trim();
   const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
+  const canListenRecords = callPanelPerms?.canListenRecords !== false;
+  const [actionError, setActionError] = useState("");
+
+  const buildAuthedAudioUrl = (rawUrl) => {
+    if (typeof window === "undefined") return rawUrl;
+    const sep = rawUrl.includes("?") ? "&" : "?";
+    const q = new URLSearchParams();
+    const tid = localStorage.getItem("active_tenant_id");
+    const tok = localStorage.getItem("nornia_auth_token") || sessionStorage.getItem("nornia_auth_token");
+    if (tid) q.set("tenant_id", tid);
+    if (tok) q.set("auth_token", tok);
+    const qs = q.toString();
+    return qs ? `${rawUrl}${sep}${qs}` : rawUrl;
+  };
 
   const [messages, setMessages] = useState([]);
   const [contacts, setContacts] = useState([]);
@@ -116,6 +130,7 @@ export default function AgentVoicemailTab({
   }, [fetchVoicemails]);
 
   const handleToggleRead = async (vm, nextRead) => {
+    setActionError("");
     try {
       const res = await fetch(`${getApiBase()}/api/voicemail/${vm.id}/read`, {
         method: "POST",
@@ -130,15 +145,20 @@ export default function AgentVoicemailTab({
           syncUnreadBadge(updated.filter((m) => !m.is_read).length);
           return updated;
         });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionError(err?.detail || `Sesli mesaj durumu güncellenemedi (HTTP ${res.status}).`);
       }
     } catch (err) {
       console.error("Voicemail mark read error:", err);
+      setActionError("Sesli mesaj güncellenirken bağlantı hatası oluştu.");
     }
   };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget || deleting) return;
     setDeleting(true);
+    setActionError("");
     try {
       const res = await fetch(`${getApiBase()}/api/voicemail/${deleteTarget.id}`, {
         method: "DELETE"
@@ -150,16 +170,54 @@ export default function AgentVoicemailTab({
           return updated;
         });
         setDeleteTarget(null);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionError(err?.detail || `Sesli mesaj silinemedi (HTTP ${res.status}).`);
+        setDeleteTarget(null);
       }
     } catch (err) {
       console.error("Voicemail delete error:", err);
+      setActionError("Sesli mesaj silinirken bağlantı hatası oluştu.");
+      setDeleteTarget(null);
     } finally {
       setDeleting(false);
     }
   };
 
+  const handleDownloadVoicemail = async (vm) => {
+    if (!canListenRecords) return;
+    setActionError("");
+    try {
+      const res = await fetch(`${getApiBase()}/api/voicemail/${vm.id}/audio?download=1`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setActionError(err?.detail || `Ses dosyası indirilemedi (HTTP ${res.status}).`);
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `sesli_posta_${vm.id}.wav`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError("Ses dosyası indirilirken bağlantı hatası oluştu.");
+    }
+  };
+
+  const isDialableCaller = (num) => {
+    const clean = String(num || "").trim();
+    if (!clean) return false;
+    const low = clean.toLowerCase();
+    if (low === "anonim" || low === "bilinmeyen" || low === "unknown" || low === "anonymous") return false;
+    return /\d/.test(clean);
+  };
+
   const handleCallback = (callerNumber) => {
-    if (!callerNumber || callerNumber === "Anonim") return;
+    if (!isDialableCaller(callerNumber)) return;
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("TRIGGER_CALL", { detail: callerNumber }));
     }
@@ -213,7 +271,7 @@ export default function AgentVoicemailTab({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterMode, searchQuery, filteredMessages.length]);
+  }, [filterMode, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredMessages.length / pageSize));
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
@@ -225,6 +283,14 @@ export default function AgentVoicemailTab({
   return (
     <div className="w-full h-full bg-slate-50/70 dark:bg-slate-950/40 p-5 md:p-6 overflow-y-auto">
       <div className="max-w-5xl mx-auto space-y-5">
+        {actionError && (
+          <div className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-between gap-2">
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError("")} className="font-bold opacity-75 hover:opacity-100">
+              Kapat
+            </button>
+          </div>
+        )}
         {/* Header Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm">
           <div className="flex items-center gap-3.5">
@@ -320,11 +386,10 @@ export default function AgentVoicemailTab({
           <div className="space-y-3">
             {paginatedMessages.map((vm) => {
               const rawCaller = vm.caller_number || "Anonim";
-              const displayCaller = maskPhoneNumbers ? maskPhoneLast4(rawCaller) : rawCaller;
+              const displayCaller = maskPhoneLast4(rawCaller, maskPhoneNumbers);
               const matchedContact = findContactByPhone(rawCaller, contacts, directory);
               const resolvedCallerName = vm.caller_name || matchedContact?.displayName || "";
-              const audioSrc = `${getApiBase()}/api/voicemail/${vm.id}/audio`;
-              const downloadUrl = `${getApiBase()}/api/voicemail/${vm.id}/audio?download=1`;
+              const audioSrc = buildAuthedAudioUrl(`${getApiBase()}/api/voicemail/${vm.id}/audio`);
               const resolvedDuration =
                 loadedDurations[vm.id] ||
                 Number(vm.duration || vm.duration_seconds || 0) ||
@@ -382,23 +447,29 @@ export default function AgentVoicemailTab({
 
                     {/* Audio Player & Action Buttons */}
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 lg:justify-end flex-1 max-w-2xl">
-                      <WaveformAudioPlayer
-                        src={audioSrc}
-                        initialDuration={resolvedDuration}
-                        onDurationLoaded={(sec) => {
-                          setLoadedDurations((prev) =>
-                            prev[vm.id] === sec ? prev : { ...prev, [vm.id]: sec }
-                          );
-                        }}
-                        title={`${displayCaller} sesli mesajı`}
-                        onPlay={() => {
-                          if (!vm.is_read) handleToggleRead(vm, true);
-                        }}
-                        className="w-full sm:w-80 md:w-96 flex-1"
-                      />
+                      {canListenRecords ? (
+                        <WaveformAudioPlayer
+                          src={audioSrc}
+                          initialDuration={resolvedDuration}
+                          onDurationLoaded={(sec) => {
+                            setLoadedDurations((prev) =>
+                              prev[vm.id] === sec ? prev : { ...prev, [vm.id]: sec }
+                            );
+                          }}
+                          title={`${displayCaller} sesli mesajı`}
+                          onPlay={() => {
+                            if (!vm.is_read) handleToggleRead(vm, true);
+                          }}
+                          className="w-full sm:w-80 md:w-96 flex-1"
+                        />
+                      ) : (
+                        <span className="text-[11px] font-semibold text-slate-400 italic">
+                          Ses kaydı dinleme yetkisi kapalı
+                        </span>
+                      )}
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {rawCaller && rawCaller !== "Anonim" && (
+                        {isDialableCaller(rawCaller) && (
                           <button
                             type="button"
                             onClick={() => handleCallback(rawCaller)}
@@ -419,14 +490,16 @@ export default function AgentVoicemailTab({
                           {vm.is_read ? <Mail size={15} /> : <MailOpen size={15} />}
                         </button>
 
-                        <a
-                          href={downloadUrl}
-                          download={`sesli_posta_${vm.id}.wav`}
-                          title="Ses Dosyasını (.wav) İndir"
-                          className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all"
-                        >
-                          <Download size={15} />
-                        </a>
+                        {canListenRecords && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadVoicemail(vm)}
+                            title="Ses Dosyasını (.wav) İndir"
+                            className="h-9 w-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all"
+                          >
+                            <Download size={15} />
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -471,7 +544,7 @@ export default function AgentVoicemailTab({
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
                   <span className="font-bold text-slate-700 dark:text-slate-200">
-                    {deleteTarget.caller_name || deleteTarget.caller_number || "Anonim"}
+                    {deleteTarget.caller_name || maskPhoneLast4(deleteTarget.caller_number || "Anonim", maskPhoneNumbers)}
                   </span>{" "}
                   tarafından bırakılan sesli mesaj kalıcı olarak silinecektir. Bu işlem geri alınamaz.
                 </p>

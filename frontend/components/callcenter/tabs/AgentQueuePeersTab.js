@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Users,
   PhoneCall,
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { loadCallPanelPrefs } from "../AgentPanel";
+import { maskPhoneLast4 } from "../../../utils/contactUtils";
 import {
   DEFAULT_STATUS_COLORS,
   COLOR_SWATCHES,
@@ -556,6 +557,9 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
       ? "compact"
       : agentCardDensity || "standard";
 
+  const lastFetchedAtRef = useRef(Date.now());
+  const maskPhoneNumbers = Boolean(callPanelPerms?.maskPhoneNumbers);
+
   const fetchQueuePeers = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
     try {
@@ -565,10 +569,18 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
       const res = await fetch(`${API_BASE}/api/agent/queue-peers?${params.toString()}`);
       if (res.ok) {
         const json = await res.json();
+        const resolvedQueues = Array.isArray(json.all_queues)
+          ? json.all_queues
+          : Array.isArray(json.queues)
+            ? json.queues
+            : Array.isArray(json.my_queues)
+              ? json.my_queues
+              : [];
         const nextData = {
-          queues: Array.isArray(json.queues) ? json.queues : [],
+          queues: resolvedQueues,
           agents: Array.isArray(json.agents) ? json.agents : []
         };
+        lastFetchedAtRef.current = Date.now();
         setData((prev) => (JSON.stringify(prev) === JSON.stringify(nextData) ? prev : nextData));
       }
     } catch (err) {
@@ -683,11 +695,20 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
       return String(a.name || "").localeCompare(String(b.name || ""), "tr");
     });
 
+  const queueScopedAgents =
+    selectedQueueId === "all"
+      ? loggedInAgents
+      : loggedInAgents.filter(
+          (agent) =>
+            Array.isArray(agent.queues) &&
+            agent.queues.some((q) => String(q.id) === String(selectedQueueId))
+        );
+
   const counts = {
-    all: loggedInAgents.length,
-    available: loggedInAgents.filter((a) => a.status === "available").length,
-    busy: loggedInAgents.filter((a) => a.status === "busy").length,
-    break: loggedInAgents.filter((a) => a.status === "break").length
+    all: queueScopedAgents.length,
+    available: queueScopedAgents.filter((a) => a.status === "available").length,
+    busy: queueScopedAgents.filter((a) => a.status === "busy").length,
+    break: queueScopedAgents.filter((a) => a.status === "break").length
   };
 
   const availHex = statusColors?.available || DEFAULT_STATUS_COLORS.available;
@@ -700,11 +721,14 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
 
     if (agent.status === "busy") {
       const hex = colors.busy || DEFAULT_STATUS_COLORS.busy;
+      const maskedCallWith = agent.active_call_with
+        ? maskPhoneLast4(agent.active_call_with, maskPhoneNumbers)
+        : "";
       return {
         hex,
         badgeLabel: "Görüşmede",
-        title: agent.active_call_with ? `Meşgul (${agent.active_call_with})` : "Meşgul (Çağrıda)",
-        detailsText: `${agent.active_call_with || "Aktif Çağrı"} (${formatSeconds(liveSec)})`,
+        title: maskedCallWith ? `Meşgul (${maskedCallWith})` : "Meşgul (Çağrıda)",
+        detailsText: `${maskedCallWith || "Aktif Çağrı"} (${formatSeconds(liveSec)})`,
         durationPhrase: `${durText} süredir meşgul`
       };
     }
@@ -776,7 +800,7 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
     <div className="w-full h-full bg-slate-50 dark:bg-slate-900/50 p-6 overflow-y-auto">
       <div className="max-w-6xl mx-auto space-y-5">
         {/* Wallboard-style KPI Counter Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className={`grid gap-4 ${canSeeStatus ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1 max-w-xs"}`}>
           {/* Card 1: Aktif (Login) Temsilci */}
           <button
             type="button"
@@ -804,107 +828,111 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
             <span className={`absolute bottom-0 inset-x-0 h-1 ${bg}`} />
           </button>
 
-          {/* Card 2: Müsait */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter("available")}
-            style={
-              statusFilter === "available"
-                ? { borderColor: availHex, boxShadow: `0 0 0 2px ${hexToRgba(availHex, 0.2)}` }
-                : undefined
-            }
-            className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-2 relative overflow-hidden text-left transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest truncate">
-                MÜSAİT
-              </span>
-              <div
-                style={{
-                  backgroundColor: hexToRgba(availHex, 0.14),
-                  color: availHex
-                }}
-                className="p-2 rounded-xl shrink-0"
+          {canSeeStatus && (
+            <>
+              {/* Card 2: Müsait */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter("available")}
+                style={
+                  statusFilter === "available"
+                    ? { borderColor: availHex, boxShadow: `0 0 0 2px ${hexToRgba(availHex, 0.2)}` }
+                    : undefined
+                }
+                className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-2 relative overflow-hidden text-left transition-all"
               >
-                <ShieldCheck size={14} />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-slate-850 dark:text-white tracking-tight font-mono">
-                {counts.available}
-              </span>
-              <span className="text-[9px] font-bold text-slate-400 uppercase">Temsilci</span>
-            </div>
-            <span style={{ backgroundColor: availHex }} className="absolute bottom-0 inset-x-0 h-1" />
-          </button>
+                <div className="flex items-center justify-between">
+                  <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest truncate">
+                    MÜSAİT
+                  </span>
+                  <div
+                    style={{
+                      backgroundColor: hexToRgba(availHex, 0.14),
+                      color: availHex
+                    }}
+                    className="p-2 rounded-xl shrink-0"
+                  >
+                    <ShieldCheck size={14} />
+                  </div>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl font-black text-slate-850 dark:text-white tracking-tight font-mono">
+                    {counts.available}
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-400 uppercase">Temsilci</span>
+                </div>
+                <span style={{ backgroundColor: availHex }} className="absolute bottom-0 inset-x-0 h-1" />
+              </button>
 
-          {/* Card 3: Meşgul */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter("busy")}
-            style={
-              statusFilter === "busy"
-                ? { borderColor: busyHex, boxShadow: `0 0 0 2px ${hexToRgba(busyHex, 0.2)}` }
-                : undefined
-            }
-            className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-2 relative overflow-hidden text-left transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest truncate">
-                MEŞGUL
-              </span>
-              <div
-                style={{
-                  backgroundColor: hexToRgba(busyHex, 0.14),
-                  color: busyHex
-                }}
-                className="p-2 rounded-xl shrink-0"
+              {/* Card 3: Meşgul */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter("busy")}
+                style={
+                  statusFilter === "busy"
+                    ? { borderColor: busyHex, boxShadow: `0 0 0 2px ${hexToRgba(busyHex, 0.2)}` }
+                    : undefined
+                }
+                className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-2 relative overflow-hidden text-left transition-all"
               >
-                <PhoneCall size={14} />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-slate-850 dark:text-white tracking-tight font-mono">
-                {counts.busy}
-              </span>
-              <span className="text-[9px] font-bold text-slate-400 uppercase">Görüşmede</span>
-            </div>
-            <span style={{ backgroundColor: busyHex }} className="absolute bottom-0 inset-x-0 h-1" />
-          </button>
+                <div className="flex items-center justify-between">
+                  <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest truncate">
+                    MEŞGUL
+                  </span>
+                  <div
+                    style={{
+                      backgroundColor: hexToRgba(busyHex, 0.14),
+                      color: busyHex
+                    }}
+                    className="p-2 rounded-xl shrink-0"
+                  >
+                    <PhoneCall size={14} />
+                  </div>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl font-black text-slate-850 dark:text-white tracking-tight font-mono">
+                    {counts.busy}
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-400 uppercase">Görüşmede</span>
+                </div>
+                <span style={{ backgroundColor: busyHex }} className="absolute bottom-0 inset-x-0 h-1" />
+              </button>
 
-          {/* Card 4: Molada */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter("break")}
-            style={
-              statusFilter === "break"
-                ? { borderColor: breakHex, boxShadow: `0 0 0 2px ${hexToRgba(breakHex, 0.2)}` }
-                : undefined
-            }
-            className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-2 relative overflow-hidden text-left transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest truncate">
-                MOLADA
-              </span>
-              <div
-                style={{
-                  backgroundColor: hexToRgba(breakHex, 0.14),
-                  color: breakHex
-                }}
-                className="p-2 rounded-xl shrink-0"
+              {/* Card 4: Molada */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter("break")}
+                style={
+                  statusFilter === "break"
+                    ? { borderColor: breakHex, boxShadow: `0 0 0 2px ${hexToRgba(breakHex, 0.2)}` }
+                    : undefined
+                }
+                className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-2 relative overflow-hidden text-left transition-all"
               >
-                <Clock size={14} />
-              </div>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-slate-850 dark:text-white tracking-tight font-mono">
-                {counts.break}
-              </span>
-              <span className="text-[9px] font-bold text-slate-400 uppercase">Temsilci</span>
-            </div>
-            <span style={{ backgroundColor: breakHex }} className="absolute bottom-0 inset-x-0 h-1" />
-          </button>
+                <div className="flex items-center justify-between">
+                  <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest truncate">
+                    MOLADA
+                  </span>
+                  <div
+                    style={{
+                      backgroundColor: hexToRgba(breakHex, 0.14),
+                      color: breakHex
+                    }}
+                    className="p-2 rounded-xl shrink-0"
+                  >
+                    <Clock size={14} />
+                  </div>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl font-black text-slate-850 dark:text-white tracking-tight font-mono">
+                    {counts.break}
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-400 uppercase">Temsilci</span>
+                </div>
+                <span style={{ backgroundColor: breakHex }} className="absolute bottom-0 inset-x-0 h-1" />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Queue Filter Pills */}
@@ -1025,14 +1053,18 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
                   return (
                     <div
                       key={`${agent.id}-${agent.extension}`}
-                      style={{
-                        backgroundColor: hexToRgba(activeHex, 0.10),
-                        borderColor: hexToRgba(activeHex, 0.60),
-                        boxShadow: `0 4px 14px -4px ${hexToRgba(activeHex, 0.18)}`
-                      }}
+                      style={
+                        canSeeStatus
+                          ? {
+                              backgroundColor: hexToRgba(activeHex, 0.10),
+                              borderColor: hexToRgba(activeHex, 0.60),
+                              boxShadow: `0 4px 14px -4px ${hexToRgba(activeHex, 0.18)}`
+                            }
+                          : undefined
+                      }
                       className={`${
                         effectiveDensity === "compact" ? "p-2.5" : "p-3.5"
-                      } border rounded-2xl flex flex-col justify-between gap-2 relative transition-all`}
+                      } border ${!canSeeStatus ? "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40" : ""} rounded-2xl flex flex-col justify-between gap-2 relative transition-all`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1185,9 +1217,13 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
                       return (
                         <tr
                           key={`${agent.id}-${agent.extension}`}
-                          style={{
-                            backgroundColor: hexToRgba(activeHex, 0.06)
-                          }}
+                          style={
+                            canSeeStatus
+                              ? {
+                                  backgroundColor: hexToRgba(activeHex, 0.06)
+                                }
+                              : undefined
+                          }
                           className="transition-colors"
                         >
                           {/* Agent Info */}
@@ -1316,7 +1352,10 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
                                   <Coffee size={12} />
                                   Mola:{" "}
                                   {formatDurationText(
-                                    (agent.break_duration_seconds || 0) + (agent.status === "break" ? liveSec : 0)
+                                    (agent.break_duration_seconds || 0) +
+                                      (agent.status === "break"
+                                        ? Math.max(0, Math.floor((nowMs - lastFetchedAtRef.current) / 1000))
+                                        : 0)
                                   )}
                                 </span>
                               </div>
