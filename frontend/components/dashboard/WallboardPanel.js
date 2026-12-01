@@ -2381,6 +2381,33 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     return Math.max(0, Number(bItem.seconds) || 0);
   };
 
+  const resolveLoginTimeLabel = (state) => {
+    if (!state) return "-";
+    if (state.loginTime && String(state.loginTime).trim()) {
+      return String(state.loginTime).trim();
+    }
+    const isoCandidate =
+      state.login_since_utc ||
+      state.shiftActiveSinceUtc ||
+      (state.is_logged_in ? state.status_since_utc : null);
+    if (isoCandidate) {
+      const d = new Date(isoCandidate);
+      if (!isNaN(d.getTime())) {
+        try {
+          return d.toLocaleTimeString("tr-TR", {
+            hour12: false,
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+          });
+        } catch {
+          return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+        }
+      }
+    }
+    return "-";
+  };
+
   const getLiveShiftSeconds = (state) => {
     if (!state) return 0;
     const baseCompleted = Number(state.shiftCompletedSeconds) || 0;
@@ -2393,7 +2420,16 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
       const ms = nowMs - new Date(state.login_since_utc).getTime();
       if (!isNaN(ms) && ms >= 0) return Math.floor(ms / 1000);
     }
-    return Math.max(0, Number(state.shiftSeconds) || 0);
+    const staticShift = Math.max(0, Number(state.shiftSeconds) || 0);
+    if (staticShift > 0) return staticShift;
+    if (state.is_logged_in && state.status_since_utc) {
+      const ms = nowMs - new Date(state.status_since_utc).getTime();
+      if (!isNaN(ms) && ms >= 0) return Math.floor(ms / 1000);
+    }
+    if (state.is_logged_in && Number(state.duration) > 0) {
+      return Math.floor(Number(state.duration));
+    }
+    return 0;
   };
 
   const formatShiftSeconds = (sec) => {
@@ -3463,7 +3499,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     /* 5b. LOGİN SAATİ & CANLI MESAİ SÜRESİ */
                                     if (col.id === "login_shift") {
                                       const liveShiftSec = getLiveShiftSeconds(state);
-                                      const loginTimeLabel = state.loginTime || "-";
+                                      const loginTimeLabel = resolveLoginTimeLabel(state);
                                       return (
                                         <div key={col.id} className="min-w-0 space-y-0.5">
                                           <p

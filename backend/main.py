@@ -35463,7 +35463,7 @@ async def save_user_wallboard_layout(
 
 @app.get("/api/reports/agents")
 async def get_reports_agents(user_info: dict = Depends(get_user_info)):
-    from backend.database.models import SystemUser, Call, AgentBreakLog
+    from backend.database.models import SystemUser, Call, AgentBreakLog, AgentSessionLog
     from backend.services.ami_manager import active_channels, channel_states
     from backend.services.agent_presence import active_agent_status, update_agent_state
     import datetime
@@ -35526,6 +35526,18 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
         ).order_by(AgentBreakLog.start_time.desc(), AgentBreakLog.id.desc())
         res_brk = await session.execute(stmt_brk)
         today_break_logs = res_brk.scalars().all()
+
+        # Also fetch today's & currently open login sessions from AgentSessionLog
+        today_session_logs = []
+        try:
+            stmt_sess = select(AgentSessionLog).where(
+                (AgentSessionLog.login_time >= today_start_utc)
+                | (AgentSessionLog.logout_time.is_(None))
+            ).order_by(AgentSessionLog.login_time.asc(), AgentSessionLog.id.asc())
+            res_sess = await session.execute(stmt_sess)
+            today_session_logs = res_sess.scalars().all()
+        except Exception:
+            today_session_logs = []
 
         failed_statuses = ("missed", "no_answer", "no answer", "busy", "cancelled", "canceled", "failed", "abandoned", "blocked", "rejected_limit")
         ext_call_counts = {}
@@ -35817,9 +35829,48 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
             )
 
             # Compute today's login time & cumulative shift (mesai) duration
+            # Combine AgentSessionLog (exact login/logout sessions, incl. cross-midnight open shifts)
+            # with AgentBreakLog (__LOGIN__ / __LOGOUT__ / break events) and fallbacks.
             first_login_utc = None
             shift_completed_sec = 0
             open_session_start_utc = None
+
+            user_sessions = [
+                s for s in today_session_logs
+                if (
+                    str(s.user_id or "").strip() in (u_id_str, u_ext_str)
+                    or str(s.extension or "").strip() in (u_id_str, u_ext_str)
+                )
+                and (target_tenant in ("all", "global") or _tenant_owns_record(getattr(s, "tenant_id", None), target_tenant))
+            ]
+
+            used_session_logs = False
+            for s_row in user_sessions:
+                s_in = s_row.login_time.replace(tzinfo=None) if s_row.login_time else None
+                if s_in is None:
+                    continue
+                s_out = s_row.logout_time.replace(tzinfo=None) if s_row.logout_time else None
+                if s_out is None:
+                    # Ignore stale unclosed sessions older than 24 hours when user is offline
+                    if not is_logged_in and (now_utc - s_in).total_seconds() > 86400:
+                        continue
+                    used_session_logs = True
+                    eff_in = s_in if (now_utc - s_in).total_seconds() <= 86400 else max(s_in, today_start_utc)
+                    if first_login_utc is None or eff_in < first_login_utc:
+                        first_login_utc = eff_in
+                    if is_logged_in:
+                        open_session_start_utc = eff_in
+                elif s_out >= today_start_utc:
+                    used_session_logs = True
+                    eff_in = max(s_in, today_start_utc)
+                    if first_login_utc is None or eff_in < first_login_utc:
+                        first_login_utc = eff_in
+                    if s_out >= eff_in:
+                        shift_completed_sec += int((s_out - eff_in).total_seconds())
+
+            brk_first_login = None
+            brk_completed_sec = 0
+            brk_open_start = None
             for b_log in reversed(user_logs):
                 b_nm = str(b_log.break_name or "").strip()
                 b_ts = b_log.start_time.replace(tzinfo=None) if b_log.start_time else None
@@ -35827,20 +35878,28 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
                     continue
                 eff_ts = max(b_ts, today_start_utc)
                 if b_nm == "__LOGIN__":
-                    if first_login_utc is None or eff_ts < first_login_utc:
-                        first_login_utc = eff_ts
-                    if open_session_start_utc is None:
-                        open_session_start_utc = eff_ts
+                    if brk_first_login is None or eff_ts < brk_first_login:
+                        brk_first_login = eff_ts
+                    if brk_open_start is None:
+                        brk_open_start = eff_ts
                 elif b_nm == "__LOGOUT__":
-                    if open_session_start_utc is not None and eff_ts >= open_session_start_utc:
-                        shift_completed_sec += int((eff_ts - open_session_start_utc).total_seconds())
-                    open_session_start_utc = None
+                    if brk_open_start is not None and eff_ts >= brk_open_start:
+                        brk_completed_sec += int((eff_ts - brk_open_start).total_seconds())
+                    brk_open_start = None
                 else:
                     # Non-marker activity (break) implies agent was logged in
-                    if first_login_utc is None or eff_ts < first_login_utc:
-                        first_login_utc = eff_ts
-                    if open_session_start_utc is None:
-                        open_session_start_utc = eff_ts
+                    if brk_first_login is None or eff_ts < brk_first_login:
+                        brk_first_login = eff_ts
+                    if brk_open_start is None:
+                        brk_open_start = eff_ts
+
+            if brk_first_login is not None and (first_login_utc is None or brk_first_login < first_login_utc):
+                first_login_utc = brk_first_login
+            if not used_session_logs:
+                shift_completed_sec = brk_completed_sec
+                open_session_start_utc = brk_open_start
+            elif is_logged_in and open_session_start_utc is None and brk_open_start is not None:
+                open_session_start_utc = brk_open_start
 
             # Fallback to earliest call today or in-memory status_since_utc if agent is online with no log rows yet
             if first_login_utc is None:
@@ -35858,15 +35917,23 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
                     first_login_utc = earliest_call_dt
                 elif is_logged_in and status_since_utc:
                     try:
-                        first_login_utc = max(
-                            datetime.datetime.fromisoformat(str(status_since_utc).replace("Z", "")),
-                            today_start_utc
+                        parsed_since = datetime.datetime.fromisoformat(
+                            str(status_since_utc).replace("Z", "")
+                        ).replace(tzinfo=None)
+                        first_login_utc = (
+                            parsed_since
+                            if (now_utc - parsed_since).total_seconds() <= 86400
+                            else max(parsed_since, today_start_utc)
                         )
                     except Exception:
                         first_login_utc = now_utc
+                elif is_logged_in:
+                    first_login_utc = now_utc
 
             if is_logged_in and open_session_start_utc is None:
                 open_session_start_utc = first_login_utc or now_utc
+            if is_logged_in and first_login_utc is None:
+                first_login_utc = open_session_start_utc
 
             shift_active_since_utc = None
             shift_total_sec = shift_completed_sec
