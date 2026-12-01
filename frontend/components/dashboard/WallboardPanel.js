@@ -187,6 +187,7 @@ export const DEFAULT_AGENT_CARD_FIELDS = {
   status_badge: true,
   activity_detail: true,
   live_duration: true,
+  login_shift: true,
   department: true,
   subscriber_group: true,
   call_stats: true,
@@ -199,6 +200,7 @@ export const AGENT_CARD_FIELD_OPTIONS = [
   { id: "status_badge", label: "Durum Rozeti", desc: "Müsait / Görüşmede / Molada etiketi" },
   { id: "activity_detail", label: "Aktivite / Detay", desc: "Arayan numara veya aktif mola adı" },
   { id: "live_duration", label: "Canlı Süre", desc: "Mevcut durumun anlık sayacı" },
+  { id: "login_shift", label: "Login / Mesai", desc: "İlk giriş saati ve canlı toplam mesai süresi" },
   { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman" },
   { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi" },
   { id: "call_stats", label: "Gelen / Giden / Yanıtsız", desc: "Günlük çağrı yönü sayaçları" },
@@ -423,8 +425,11 @@ export function normalizeWallboardLayout(saved) {
     }
     if (saved.agentCardFields && typeof saved.agentCardFields === "object") {
       agentCardFields = { ...DEFAULT_AGENT_CARD_FIELDS };
-      Object.keys(DEFAULT_AGENT_CARD_FIELDS).forEach((k) => {
-        if (typeof saved.agentCardFields[k] === "boolean") {
+      Object.keys(saved.agentCardFields).forEach((k) => {
+        if (
+          (Object.prototype.hasOwnProperty.call(DEFAULT_AGENT_CARD_FIELDS, k) || String(k).startsWith("break:")) &&
+          typeof saved.agentCardFields[k] === "boolean"
+        ) {
           agentCardFields[k] = saved.agentCardFields[k];
         }
       });
@@ -1457,7 +1462,7 @@ export function WallboardStudioSettings({
                   Temsilci Kutucuğunda Gösterilecek Bilgiler
                 </h5>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Canlı İzleme Panelindeki temsilci kartları ve satırlarında hangi alanların görüneceğini açıp kapatabilirsiniz.
+                  Büyük Kart, Standart ve Kompakt kutucuk görünümlerinde hangi alanların ve mola türlerinin görüneceğini açıp kapatabilirsiniz.
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -1465,6 +1470,10 @@ export function WallboardStudioSettings({
                   type="button"
                   onClick={() => {
                     const allOn = { ...DEFAULT_AGENT_CARD_FIELDS };
+                    (systemBreaks || []).forEach((b) => {
+                      const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : String(b?.name || "").trim();
+                      if (bIdStr) allOn[`break:${bIdStr}`] = true;
+                    });
                     setAgentCardFields(allOn);
                     syncLayout({ agentCardFields: allOn });
                   }}
@@ -1480,6 +1489,7 @@ export function WallboardStudioSettings({
                       status_badge: true,
                       activity_detail: true,
                       live_duration: true,
+                      login_shift: false,
                       department: false,
                       subscriber_group: false,
                       call_stats: false,
@@ -1539,6 +1549,120 @@ export function WallboardStudioSettings({
                 );
               })}
             </div>
+
+            {/* Per-Break Visibility Toggles for Card Views */}
+            {Array.isArray(systemBreaks) && systemBreaks.length > 0 && (
+              <div className={`pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2 transition-opacity ${
+                agentCardFields?.break_usage === false ? "opacity-50" : ""
+              }`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Coffee size={12} className="text-amber-500 shrink-0" />
+                    <span className="text-[10px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                      Kutucukta Gösterilecek Mola Türleri
+                    </span>
+                    {agentCardFields?.break_usage === false && (
+                      <span className="text-[9px] font-bold text-slate-400">(Mola Kullanım Süreleri kapalı)</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = {
+                          ...DEFAULT_AGENT_CARD_FIELDS,
+                          ...(agentCardFields || {}),
+                          break_usage: true
+                        };
+                        systemBreaks.forEach((b) => {
+                          const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : String(b?.name || "").trim();
+                          if (bIdStr) next[`break:${bIdStr}`] = true;
+                        });
+                        setAgentCardFields(next);
+                        syncLayout({ agentCardFields: next });
+                      }}
+                      className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[9px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      Tüm Molalar Açık
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = {
+                          ...DEFAULT_AGENT_CARD_FIELDS,
+                          ...(agentCardFields || {})
+                        };
+                        systemBreaks.forEach((b) => {
+                          const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : String(b?.name || "").trim();
+                          if (bIdStr) next[`break:${bIdStr}`] = false;
+                        });
+                        setAgentCardFields(next);
+                        syncLayout({ agentCardFields: next });
+                      }}
+                      className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[9px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      Tümünü Gizle
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {systemBreaks.map((b, bi) => {
+                    const bName = String(b?.name || "").trim();
+                    if (!bName) return null;
+                    const bIdStr = b?.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : bName;
+                    const keyId = `break:${bIdStr}`;
+                    const altKey = `break:${bName}`;
+                    const isBreakOn =
+                      agentCardFields?.[keyId] !== false &&
+                      (altKey === keyId || agentCardFields?.[altKey] !== false);
+                    const bHex =
+                      (statusColors?.breakColors && (statusColors.breakColors[bName] || statusColors.breakColors[bIdStr])) ||
+                      b?.color ||
+                      statusColors?.break ||
+                      DEFAULT_STATUS_COLORS.break;
+
+                    return (
+                      <button
+                        key={`${keyId}-${bi}`}
+                        type="button"
+                        onClick={() => {
+                          const next = {
+                            ...DEFAULT_AGENT_CARD_FIELDS,
+                            ...(agentCardFields || {}),
+                            [keyId]: !isBreakOn
+                          };
+                          if (!isBreakOn && next.break_usage === false) {
+                            next.break_usage = true;
+                          }
+                          setAgentCardFields(next);
+                          syncLayout({ agentCardFields: next });
+                        }}
+                        className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                          isBreakOn
+                            ? `${lightBg} ${borderLight} ${text}`
+                            : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400 opacity-65 hover:opacity-100"
+                        }`}
+                      >
+                        <span
+                          className={`w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border ${
+                            isBreakOn
+                              ? `${bg} border-transparent text-white`
+                              : "bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700"
+                          }`}
+                        >
+                          {isBreakOn && <Check size={9} strokeWidth={3} />}
+                        </span>
+                        <span
+                          style={{ backgroundColor: bHex }}
+                          className="w-2 h-2 rounded-full shrink-0"
+                        />
+                        <span className="truncate max-w-[140px]">{bName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* List View Columns: Ordering (Drag & Drop + Arrows) & Show/Hide per Column & per Break */}
@@ -3038,57 +3162,172 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                 );
               };
 
-              const renderBreakUsageBadges = (state, mode = "standard") => {
-                if (!showField("break_usage")) return null;
-                const list = Array.isArray(state.breakBreakdown) ? state.breakBreakdown : [];
-                const isTiny = mode === "compact";
-                const isWide = mode === "detailed" || mode === "list";
+              const renderLoginShiftBadge = (state, mode = "standard") => {
+                if (!showField("login_shift")) return null;
+                const loginTimeLabel = resolveLoginTimeLabel(state);
+                const liveShiftSec = getLiveShiftSeconds(state);
+                const shiftStr = formatShiftSeconds(liveShiftSec);
 
-                if (list.length === 0) {
-                  if (!isWide) return null;
+                if (mode === "detailed") {
                   return (
-                    <div className="flex items-center gap-1.5 text-[9px] font-semibold text-slate-400 dark:text-slate-500">
-                      <Coffee size={10} className="shrink-0 opacity-70" />
-                      <span>Bugün mola kullanımı yok</span>
+                    <div
+                      title={`İlk Giriş (Login): ${loginTimeLabel} • Toplam Mesai: ${shiftStr}`}
+                      className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/75 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-[10px] font-mono"
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-700 dark:text-slate-200 min-w-0">
+                        <Clock size={12} className="text-emerald-500 shrink-0" />
+                        <span className="text-[9px] font-sans font-extrabold uppercase text-slate-400">Login:</span>
+                        <span className="truncate">{loginTimeLabel}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-extrabold text-slate-700 dark:text-slate-200 shrink-0">
+                        <span className="text-[9px] font-sans font-extrabold uppercase text-slate-400">Mesai:</span>
+                        <span>{shiftStr}</span>
+                      </span>
                     </div>
                   );
                 }
 
+                if (mode === "compact") {
+                  return (
+                    <div
+                      title={`İlk Giriş (Login): ${loginTimeLabel} • Toplam Mesai: ${shiftStr}`}
+                      className="flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg bg-white/75 dark:bg-slate-900/75 border border-slate-200/60 dark:border-slate-800 text-[8px] font-mono font-bold text-slate-600 dark:text-slate-300"
+                    >
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <Clock size={9} className="text-emerald-500 shrink-0" />
+                        <span>{loginTimeLabel}</span>
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">{shiftStr}</span>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    title={`İlk Giriş (Login): ${loginTimeLabel} • Toplam Mesai: ${shiftStr}`}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-slate-900/75 border border-slate-200/65 dark:border-slate-800 flex items-center justify-between gap-2 text-[9px] font-mono"
+                  >
+                    <span className="inline-flex items-center gap-1 font-extrabold text-slate-700 dark:text-slate-200 truncate">
+                      <Clock size={10} className="text-emerald-500 shrink-0" />
+                      <span>Login: {loginTimeLabel}</span>
+                    </span>
+                    <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                      Mesai: {shiftStr}
+                    </span>
+                  </div>
+                );
+              };
+
+              const renderBreakUsageBadges = (state, mode = "standard") => {
+                if (!showField("break_usage")) return null;
+                const breakdownList = Array.isArray(state.breakBreakdown) ? state.breakBreakdown : [];
+                const isTiny = mode === "compact";
+                const isWide = mode === "detailed" || mode === "list";
                 const bcMap = statusColors?.breakColors || {};
-                const totalLiveBreakSec = list.reduce((acc, item) => acc + getLiveBreakItemSeconds(item), 0);
+
+                // Combine configured system breaks (respecting per-break toggles) + any used/active runtime breaks
+                const items = [];
+                const seenNamesLower = new Set();
+
+                (Array.isArray(breaks) ? breaks : []).forEach((b) => {
+                  if (!b || typeof b !== "object") return;
+                  const bName = String(b.name || "").trim();
+                  if (!bName) return;
+                  const bIdStr = b.id != null && String(b.id).trim() !== "" ? String(b.id).trim() : bName;
+                  const keyId = `break:${bIdStr}`;
+                  const altKey = `break:${bName}`;
+                  if (agentCardFields?.[keyId] === false || (altKey !== keyId && agentCardFields?.[altKey] === false)) {
+                    return;
+                  }
+                  const normLower = bName.toLowerCase();
+                  if (seenNamesLower.has(normLower)) return;
+                  seenNamesLower.add(normLower);
+
+                  const matched = breakdownList.find(
+                    (item) => String(item?.name || "").trim().toLowerCase() === normLower
+                  );
+                  const sec = matched ? getLiveBreakItemSeconds(matched) : 0;
+                  const isActive = Boolean(matched?.active);
+                  const count = matched?.count || 0;
+                  const bHex =
+                    bcMap[bName] ||
+                    bcMap[bIdStr] ||
+                    b.color ||
+                    statusColors?.break ||
+                    DEFAULT_STATUS_COLORS.break;
+
+                  items.push({ name: bName, sec, isActive, count, hex: bHex });
+                });
+
+                // Include any extra/auto breaks recorded today that are not in the system breaks list
+                breakdownList.forEach((bItem) => {
+                  const bName = String(bItem?.name || "").trim();
+                  if (!bName) return;
+                  const normLower = bName.toLowerCase();
+                  if (seenNamesLower.has(normLower)) return;
+                  if (agentCardFields?.[`break:${bName}`] === false) return;
+                  seenNamesLower.add(normLower);
+
+                  const sec = getLiveBreakItemSeconds(bItem);
+                  const isAuto = isAutoBreakState({ status: "Molada", breakType: bName });
+                  const bHex = isAuto
+                    ? (statusColors?.autoBreak || DEFAULT_STATUS_COLORS.autoBreak)
+                    : (bcMap[bName] || statusColors?.break || DEFAULT_STATUS_COLORS.break);
+                  items.push({
+                    name: bName,
+                    sec,
+                    isActive: Boolean(bItem.active),
+                    count: bItem.count || 1,
+                    hex: bHex
+                  });
+                });
+
+                if (items.length === 0) {
+                  return null;
+                }
+
+                const totalLiveBreakSec = items.reduce((acc, item) => acc + (item.sec || 0), 0);
 
                 return (
                   <div className="flex flex-wrap items-center gap-1">
-                    {list.map((bItem, bi) => {
-                      const sec = getLiveBreakItemSeconds(bItem);
-                      const bName = String(bItem.name || "Mola");
-                      const isAuto = isAutoBreakState({ status: "Molada", breakType: bName });
-                      const bHex = isAuto
-                        ? (statusColors?.autoBreak || DEFAULT_STATUS_COLORS.autoBreak)
-                        : (bcMap[bName] || statusColors?.break || DEFAULT_STATUS_COLORS.break);
-
+                    {items.map((bItem, bi) => {
+                      const hasUsage = bItem.sec > 0 || bItem.isActive;
                       return (
                         <span
-                          key={`${bName}-${bi}`}
-                          title={`${bName}: ${formatSeconds(sec)} (${bItem.count || 1} kez)${bItem.active ? " • Şu an molada" : ""}`}
-                          style={{
-                            backgroundColor: hexToRgba(bHex, 0.14),
-                            borderColor: hexToRgba(bHex, 0.40)
-                          }}
-                          className={`inline-flex items-center gap-1 rounded-md border font-bold text-slate-700 dark:text-slate-200 ${
-                            isTiny ? "px-1.5 py-0.5 text-[8px]" : "px-2 py-0.5 text-[9px]"
-                          }`}
+                          key={`${bItem.name}-${bi}`}
+                          title={`${bItem.name}: ${formatSeconds(bItem.sec)}${bItem.count > 0 ? ` (${bItem.count} kez)` : ""}${bItem.isActive ? " • Şu an molada" : ""}`}
+                          style={
+                            hasUsage
+                              ? {
+                                  backgroundColor: hexToRgba(bItem.hex, bItem.isActive ? 0.20 : 0.12),
+                                  borderColor: hexToRgba(bItem.hex, bItem.isActive ? 0.55 : 0.35)
+                                }
+                              : undefined
+                          }
+                          className={`inline-flex items-center gap-1 rounded-md border font-bold ${
+                            hasUsage
+                              ? "text-slate-700 dark:text-slate-200"
+                              : "bg-white/70 dark:bg-slate-900/60 border-slate-200/70 dark:border-slate-800 text-slate-400 dark:text-slate-500"
+                          } ${isTiny ? "px-1.5 py-0.5 text-[8px]" : "px-2 py-0.5 text-[9px]"}`}
                         >
                           <span
-                            style={{ backgroundColor: bHex }}
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${bItem.active ? "animate-pulse" : ""}`}
+                            style={{ backgroundColor: bItem.hex }}
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              bItem.isActive ? "animate-pulse" : hasUsage ? "" : "opacity-65"
+                            }`}
                           />
-                          <span className="truncate max-w-[90px]">{bName}:</span>
-                          <span className="font-mono font-extrabold shrink-0">{formatSeconds(sec)}</span>
+                          <span className="truncate max-w-[92px]">{bItem.name}:</span>
+                          <span
+                            className={`font-mono shrink-0 ${
+                              bItem.isActive || bItem.sec > 0 ? "font-extrabold" : "font-semibold"
+                            }`}
+                          >
+                            {formatSeconds(bItem.sec)}
+                          </span>
                         </span>
                       );
                     })}
-                    {isWide && list.length > 1 && (
+                    {isWide && totalLiveBreakSec > 0 && items.length > 1 && (
                       <span className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 ml-0.5">
                         (Top: {formatSeconds(totalLiveBreakSec)})
                       </span>
@@ -3816,6 +4055,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         /* KOMPAKT (MİNİ) KART */
                         if (isCompactMode) {
                           const orgBadges = renderOrgBadges(deptName, subGroupsList, true);
+                          const loginShiftBadge = renderLoginShiftBadge(state, "compact");
                           const callBadges = renderCallStatsBadges(state, "compact");
                           const breakBadges = renderBreakUsageBadges(state, "compact");
 
@@ -3849,7 +4089,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     </p>
                                     {showField("extension") && (
                                       <p className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 truncate">
-                                        {u.extension}
+                                        Dahili: {u.extension}
                                       </p>
                                     )}
                                   </div>
@@ -3861,6 +4101,26 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               </div>
 
                               {orgBadges}
+
+                              {showField("activity_detail") && (
+                                <p
+                                  className={`text-[9px] font-bold truncate flex items-center gap-1 ${
+                                    isAlarm
+                                      ? "text-rose-600 dark:text-rose-400"
+                                      : "text-slate-600 dark:text-slate-300"
+                                  }`}
+                                >
+                                  {state.status === "Molada" && (
+                                    <span
+                                      style={{ backgroundColor: activeHex }}
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                                    />
+                                  )}
+                                  <span className="truncate">{activityValue}</span>
+                                </p>
+                              )}
+
+                              {loginShiftBadge}
 
                               {(showField("status_badge") || showField("live_duration") || showField("total_calls")) && (
                                 <div
@@ -3919,6 +4179,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         /* BÜYÜK / DETAYLI KART */
                         if (isDetailedMode) {
                           const orgBadges = renderOrgBadges(deptName, subGroupsList, false);
+                          const loginShiftBadge = renderLoginShiftBadge(state, "detailed");
                           const callBadges = renderCallStatsBadges(state, "detailed");
                           const breakBadges = renderBreakUsageBadges(state, "detailed");
 
@@ -4041,6 +4302,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 </div>
                               )}
 
+                              {loginShiftBadge}
+
                               {(callBadges || showField("total_calls") || isAlarm) && (
                                 <div
                                   style={{ borderColor: hexToRgba(activeHex, 0.25) }}
@@ -4065,7 +4328,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               {breakBadges && (
                                 <div
                                   style={{ borderColor: hexToRgba(activeHex, 0.22) }}
-                                  className="pt-2 border-t space-y-1"
+                                  className="pt-2 border-t space-y-1.5"
                                 >
                                   <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
                                     Mola Kullanımları
@@ -4079,6 +4342,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                         /* STANDART KART */
                         const orgBadges = renderOrgBadges(deptName, subGroupsList, true);
+                        const loginShiftBadge = renderLoginShiftBadge(state, "standard");
                         const callBadges = renderCallStatsBadges(state, "standard");
                         const breakBadges = renderBreakUsageBadges(state, "standard");
 
@@ -4117,10 +4381,17 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 </div>
 
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
-                                    {u.full_name}
-                                  </p>
-                                  {detailsText && (
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                      {u.full_name}
+                                    </p>
+                                    {showField("extension") && (
+                                      <span className="px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-slate-900/85 border border-slate-200/70 dark:border-slate-800 text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                                        {u.extension}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {(showField("activity_detail") || showField("live_duration")) && (
                                     <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate mt-0.5 flex items-center gap-1">
                                       {state.status === "Molada" && (
                                         <span
@@ -4128,7 +4399,20 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                           className="w-1.5 h-1.5 rounded-full shrink-0"
                                         />
                                       )}
-                                      <span className="truncate">{detailsText}</span>
+                                      {showField("activity_detail") && (
+                                        <span className="truncate">{activityValue}</span>
+                                      )}
+                                      {showField("live_duration") && (
+                                        <span
+                                          className={`font-mono font-black shrink-0 ${
+                                            isAlarm
+                                              ? "text-rose-600 dark:text-rose-400 animate-pulse"
+                                              : "text-slate-700 dark:text-slate-200"
+                                          }`}
+                                        >
+                                          ({formatSeconds(liveDuration)})
+                                        </span>
+                                      )}
                                     </p>
                                   )}
                                 </div>
@@ -4153,6 +4437,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             </div>
 
                             {orgBadges}
+
+                            {loginShiftBadge}
 
                             {(callBadges || showField("total_calls")) && (
                               <div
