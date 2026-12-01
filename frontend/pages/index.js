@@ -6034,16 +6034,6 @@ export default function Home() {
               </div>
             )}
 
-            {isNorniaRoot && (
-              <div
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-[11px] font-extrabold shadow-xs"
-                title="Nornia Cloud Center üzerinden Servis Sağlayıcı (Root SSO) tam yetkili oturumu aktif"
-              >
-                <ShieldCheck size={14} className="text-indigo-500" />
-                <span>Nornia Cloud Root (SSO)</span>
-              </div>
-            )}
-
             {licenseStatus && (!licenseStatus.valid || licenseStatus.status === "passive") && (
               <button
                 onClick={() => setIsLicenseModalOpen(true)}
