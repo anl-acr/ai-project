@@ -207,14 +207,14 @@ export const AGENT_CARD_FIELD_OPTIONS = [
 ];
 
 export const DEFAULT_AGENT_LIST_COLUMNS = [
-  { id: "agent", label: "Temsilci", desc: "Avatar, isim ve dahili numarası", enabled: true, track: "minmax(195px, 1.8fr)" },
-  { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman", enabled: true, track: "minmax(125px, 1.1fr)" },
-  { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi", enabled: true, track: "minmax(125px, 1.1fr)" },
-  { id: "status", label: "Durum", desc: "Müsait / Görüşmede / Molada rozeti", enabled: true, track: "minmax(115px, 0.95fr)" },
-  { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, track: "minmax(155px, 1.35fr)" },
-  { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, track: "minmax(165px, 1.3fr)" },
-  { id: "total_calls", label: "Toplam Çağrı", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, track: "minmax(95px, 0.8fr)" },
-  { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, track: "88px" }
+  { id: "agent", label: "Temsilci", desc: "Avatar, isim ve dahili numarası", enabled: true, minPx: 195, track: "minmax(195px, 1.8fr)" },
+  { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman", enabled: true, minPx: 125, track: "minmax(125px, 1.1fr)" },
+  { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi", enabled: true, minPx: 125, track: "minmax(125px, 1.1fr)" },
+  { id: "status", label: "Durum", desc: "Müsait / Görüşmede / Molada rozeti", enabled: true, minPx: 115, track: "minmax(115px, 0.95fr)" },
+  { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, minPx: 155, track: "minmax(155px, 1.35fr)" },
+  { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, minPx: 165, track: "minmax(165px, 1.3fr)" },
+  { id: "total_calls", label: "Toplam Çağrı", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, minPx: 95, track: "minmax(95px, 0.8fr)" },
+  { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, minPx: 88, track: "88px" }
 ];
 
 export function resolveEffectiveListColumns(savedColumns, systemBreaks = []) {
@@ -240,7 +240,8 @@ export function resolveEffectiveListColumns(savedColumns, systemBreaks = []) {
       desc: "Günlük mola kullanım süresi",
       isBreak: true,
       enabled: true,
-      track: "minmax(105px, 0.9fr)"
+      minPx: 115,
+      track: "minmax(115px, 0.95fr)"
     });
   });
 
@@ -3132,7 +3133,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       const visibleColsRaw = effectiveListCols.filter((c) => c.enabled);
                       const visibleCols = visibleColsRaw.length > 0 ? visibleColsRaw : effectiveListCols.slice(0, 1);
                       const listGridTemplate = visibleCols.map((c) => c.track || "minmax(110px, 1fr)").join(" ");
-                      const listMinWidthPx = Math.max(680, visibleCols.length * 125);
+                      const tracksMinSum = visibleCols.reduce((acc, c) => acc + (Number(c.minPx) || 115), 0);
+                      const gapsPx = Math.max(0, visibleCols.length - 1) * 12;
+                      const listMinWidthPx = tracksMinSum + gapsPx + 44;
                       const bcMap = statusColors?.breakColors || {};
 
                       const resolveBreakColHex = (col) => {
@@ -3149,7 +3152,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                       return (
                         <div className={`overflow-x-auto ${openMenuCardId || openSupMenuCardId ? "pb-48 -mb-44" : "pb-2"}`}>
-                          <div className="space-y-2" style={{ minWidth: `${listMinWidthPx}px` }}>
+                          <div className="space-y-2 w-full" style={{ minWidth: `${listMinWidthPx}px` }}>
                             {/* Dynamic Column Headers */}
                             <div
                               style={{ gridTemplateColumns: listGridTemplate }}
