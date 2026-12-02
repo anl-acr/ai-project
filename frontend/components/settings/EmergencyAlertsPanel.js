@@ -668,11 +668,6 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
             </div>
 
             <div className="flex items-center gap-2">
-              {activeRun && (
-                <span className={`px-2.5 py-1 rounded-xl font-mono text-[11px] font-bold border ${lightBg} ${text} ${borderLight}`}>
-                  Son Oturum #{activeRun.id} • {activeRun.status === "running" ? "CANLI" : activeRun.status === "completed" ? "Tamamlandı" : "Durduruldu"}
-                </span>
-              )}
               <button
                 type="button"
                 onClick={() => fetchLive()}
