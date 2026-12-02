@@ -31,7 +31,9 @@ import {
   LogOut,
   Lock,
   PhoneIncoming,
-  Users
+  Users,
+  ChevronsRight,
+  ChevronsLeft
 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
@@ -63,6 +65,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
   const [newAgentTargetType, setNewAgentTargetType] = useState("dahili");
   const [newAgentTargetValue, setNewAgentTargetValue] = useState("");
   const [isNodeModalOpen, setIsNodeModalOpen] = useState(false);
+  const [menuExtSearch, setMenuExtSearch] = useState("");
   const nodeDialogRef = useRef(null);
   
   const [loading, setLoading] = useState(false);
@@ -1824,6 +1827,9 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                           {node.value && (
                             <div className="text-[8px] font-bold text-sky-650 dark:text-sky-400 bg-sky-50/40 dark:bg-sky-950/20 border border-sky-100/40 rounded px-1.5 py-0.5 text-center truncate italic mb-0.5">
                               {node.extra_fields?.announcement_type === "tts" ? "TTS" : "Ses"} • Hata: {node.extra_fields?.max_retries || 3}x
+                              {node.extra_fields?.allow_direct_ext && (
+                                <> • Dahili: {(node.extra_fields?.allowed_extensions || []).length}</>
+                              )}
                             </div>
                           )}
                           {node.options?.map((opt) => (
@@ -2358,6 +2364,223 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         })}
                       </div>
                     </div>
+
+                    {/* Direct Extension Dialing Inside Menu (Menü İçinden Dahili Tuşlama) */}
+                    {(() => {
+                      const allowDirectExt = Boolean(node.extra_fields?.allow_direct_ext);
+                      const allExtItems = (systemUsers || [])
+                        .map((u) => ({
+                          ext: String(u.extension || "").trim(),
+                          name: String(u.full_name || u.username || "Abone").trim(),
+                        }))
+                        .filter((item) => /^\d+$/.test(item.ext))
+                        .sort((a, b) => Number(a.ext) - Number(b.ext));
+
+                      const allExtMap = new Map(allExtItems.map((i) => [i.ext, i]));
+                      const selectedExtSet = new Set(
+                        (Array.isArray(node.extra_fields?.allowed_extensions) ? node.extra_fields.allowed_extensions : [])
+                          .map((x) => String(x || "").trim())
+                          .filter(Boolean)
+                      );
+
+                      const qNorm = menuExtSearch.trim().toLowerCase();
+                      const availableExts = allExtItems.filter((item) => {
+                        if (selectedExtSet.has(item.ext)) return false;
+                        if (!qNorm) return true;
+                        return item.ext.toLowerCase().includes(qNorm) || item.name.toLowerCase().includes(qNorm);
+                      });
+                      const allAvailableCount = allExtItems.filter((item) => !selectedExtSet.has(item.ext)).length;
+
+                      const selectedExts = Array.from(selectedExtSet)
+                        .map((extVal) => allExtMap.get(extVal) || { ext: extVal, name: `Dahili ${extVal}` })
+                        .sort((a, b) => Number(a.ext) - Number(b.ext));
+
+                      const commitSelectedExts = (nextArr) => {
+                        const uniqSorted = Array.from(new Set(nextArr.map((x) => String(x).trim()).filter(Boolean)))
+                          .sort((a, b) => Number(a) - Number(b));
+                        handleUpdateNodeExtraField("allowed_extensions", uniqSorted);
+                      };
+
+                      const handleAddOne = (extVal) => {
+                        commitSelectedExts([...selectedExtSet, extVal]);
+                      };
+
+                      const handleRemoveOne = (extVal) => {
+                        commitSelectedExts(Array.from(selectedExtSet).filter((x) => x !== extVal));
+                      };
+
+                      const handleAddAll = () => {
+                        commitSelectedExts([...selectedExtSet, ...allExtItems.map((i) => i.ext)]);
+                      };
+
+                      const handleRemoveAll = () => {
+                        commitSelectedExts([]);
+                      };
+
+                      return (
+                        <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex flex-col text-left">
+                              <span className="text-[10px] text-slate-600 dark:text-slate-300 font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+                                <Users size={12} className={text} />
+                                Menü İçinde Dahili Numara Tuşlama
+                              </span>
+                              <span className="text-[9px] text-slate-400">
+                                Arayan kişi menüde izin verilen dahili numarayı doğrudan tuşlayarak bağlanabilir.
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={allowDirectExt}
+                              onClick={() => handleUpdateNodeExtraField("allow_direct_ext", !allowDirectExt)}
+                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                                allowDirectExt ? bg : "bg-slate-300 dark:bg-slate-700"
+                              }`}
+                              title={allowDirectExt ? "Dahili tuşlamayı kapat" : "Dahili tuşlamayı aç"}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                                  allowDirectExt ? "translate-x-6" : "translate-x-1"
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {allowDirectExt && (
+                            <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+                              {/* Search + Bulk Actions Bar */}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="relative flex-1 min-w-[140px]">
+                                  <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                                  <input
+                                    type="text"
+                                    value={menuExtSearch}
+                                    onChange={(e) => setMenuExtSearch(e.target.value)}
+                                    placeholder="Dahili veya isim ara..."
+                                    className="w-full pl-7 pr-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-[11px] text-slate-800 dark:text-white focus:outline-none"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={allAvailableCount === 0}
+                                  onClick={handleAddAll}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[10px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${bg} ${hover} text-white`}
+                                  title="Tüm dahilileri sağ listeye ekle"
+                                >
+                                  <ChevronsRight size={13} />
+                                  Tümünü Ekle
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={selectedExts.length === 0}
+                                  onClick={handleRemoveAll}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[10px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title="Seçili tüm dahilileri kaldır"
+                                >
+                                  <ChevronsLeft size={13} />
+                                  Tümünü Kaldır
+                                </button>
+                              </div>
+
+                              {/* Dual-List Shuttle (Soldan Sağa Seçim) */}
+                              <div className="grid grid-cols-2 gap-2">
+                                {/* Left Panel: Available Extensions */}
+                                <div className="flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                                  <div className="flex items-center justify-between px-2.5 py-1.5 bg-slate-100/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800">
+                                    <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                      Mevcut Dahililer
+                                    </span>
+                                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                      {availableExts.length}
+                                    </span>
+                                  </div>
+                                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+                                    {availableExts.length === 0 ? (
+                                      <div className="px-2.5 py-6 text-center text-[10px] text-slate-400 italic">
+                                        {allExtItems.length === 0
+                                          ? "Sistemde dahili bulunamadı"
+                                          : allAvailableCount === 0
+                                            ? "Tüm dahililer sağ tarafa eklendi"
+                                            : "Aramaya uygun dahili yok"}
+                                      </div>
+                                    ) : (
+                                      availableExts.map((item) => (
+                                        <button
+                                          key={item.ext}
+                                          type="button"
+                                          onClick={() => handleAddOne(item.ext)}
+                                          className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition cursor-pointer group"
+                                          title={`${item.ext} dahilisini sağ listeye ekle`}
+                                        >
+                                          <div className="min-w-0 flex items-center gap-1.5">
+                                            <span className="font-mono text-[10px] font-extrabold text-slate-700 dark:text-slate-200 shrink-0">
+                                              {item.ext}
+                                            </span>
+                                            <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                              {item.name}
+                                            </span>
+                                          </div>
+                                          <ArrowRight size={12} className={`shrink-0 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition ${text}`} />
+                                        </button>
+                                      ))
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Right Panel: Selected Dialable Extensions */}
+                                <div className={`flex flex-col rounded-xl border ${borderLight} bg-white dark:bg-slate-900 overflow-hidden`}>
+                                  <div className={`flex items-center justify-between px-2.5 py-1.5 ${lightBg} border-b ${borderLight}`}>
+                                    <span className={`text-[9px] font-extrabold uppercase tracking-wider ${lightText}`}>
+                                      Tuşlanabilir Dahililer
+                                    </span>
+                                    <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 ${text} border ${borderLight}`}>
+                                      {selectedExts.length}
+                                    </span>
+                                  </div>
+                                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+                                    {selectedExts.length === 0 ? (
+                                      <div className="px-2.5 py-6 text-center text-[10px] text-slate-400 italic">
+                                        Soldan dahili seçin veya &quot;Tümünü Ekle&quot; butonuna basın
+                                      </div>
+                                    ) : (
+                                      selectedExts.map((item) => (
+                                        <button
+                                          key={item.ext}
+                                          type="button"
+                                          onClick={() => handleRemoveOne(item.ext)}
+                                          className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition cursor-pointer group"
+                                          title={`${item.ext} dahilisini çıkar`}
+                                        >
+                                          <div className="min-w-0 flex items-center gap-1.5">
+                                            <ArrowLeft size={12} className="shrink-0 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 group-hover:-translate-x-0.5 transition" />
+                                            <span className={`font-mono text-[10px] font-extrabold shrink-0 ${text}`}>
+                                              {item.ext}
+                                            </span>
+                                            <span className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                                              {item.name}
+                                            </span>
+                                          </div>
+                                          <X size={11} className="shrink-0 text-slate-300 group-hover:text-slate-600 dark:group-hover:text-slate-200" />
+                                        </button>
+                                      ))
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="text-[9px] text-slate-500 dark:text-slate-400 flex items-center justify-between px-1">
+                                <span>
+                                  {selectedExts.length > 0
+                                    ? `${selectedExts.length} dahili menüden doğrudan tuşlanabilir (tek tuşlu menü seçenekleriyle çakışmaz).`
+                                    : "Henüz dahili seçilmedi — en az bir dahili eklemezseniz doğrudan dahili tuşlama devreye girmez."}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Error / Retry Counter (Hata Sayıcı) Section */}
                     <div className="flex flex-col gap-3 p-3 bg-rose-50/40 dark:bg-rose-950/20 border border-rose-200/60 dark:border-rose-900/40 rounded-2xl">

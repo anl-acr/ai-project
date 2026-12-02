@@ -1223,17 +1223,23 @@ async def run_interactive_callflow_menus(
     dtmf_q = register_dtmf_waiter(call_id)
     incoming_dtmf_q = asyncio.Queue()
     hungup_flag = {"closed": False}
-    last_digit_seen = {"digit": "", "ts": 0.0}
+    last_digit_seen = {"digit": "", "ts": 0.0, "src": ""}
 
-    def _push_unique_digit(d_char: str):
+    def _push_unique_digit(d_char: str, src: str = ""):
         d_s = str(d_char or "").strip()
         if not d_s:
             return
         now_m = asyncio.get_event_loop().time()
-        if last_digit_seen["digit"] == d_s and (now_m - last_digit_seen["ts"]) < 0.28:
-            return
+        dt_prev = now_m - last_digit_seen["ts"]
+        if last_digit_seen["digit"] == d_s:
+            if last_digit_seen["src"] and src and last_digit_seen["src"] != src:
+                if dt_prev < 0.28:
+                    return
+            elif dt_prev < 0.08:
+                return
         last_digit_seen["digit"] = d_s
         last_digit_seen["ts"] = now_m
+        last_digit_seen["src"] = src
         incoming_dtmf_q.put_nowait(d_s)
 
     async def _pump_audiosocket_reader():
@@ -1251,7 +1257,7 @@ async def run_interactive_callflow_menus(
                     digit_ch = payload.decode("ascii", errors="ignore").strip()
                     if digit_ch:
                         print(f"[CallFlow DTMF - AudioSocket] Call {call_id} pressed '{digit_ch}'")
-                        _push_unique_digit(digit_ch[0])
+                        _push_unique_digit(digit_ch[0], src="audiosocket")
         except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
             hungup_flag["closed"] = True
             incoming_dtmf_q.put_nowait("__HANGUP__")
@@ -1268,7 +1274,7 @@ async def run_interactive_callflow_menus(
                 d_ami = await dtmf_q.get()
                 if d_ami:
                     print(f"[CallFlow DTMF - AMI] Call {call_id} pressed '{d_ami}'")
-                    _push_unique_digit(str(d_ami)[0])
+                    _push_unique_digit(str(d_ami)[0], src="ami")
         except asyncio.CancelledError:
             pass
 
@@ -1619,9 +1625,70 @@ async def run_interactive_callflow_menus(
 
             # Customer pressed a real DTMF digit ('0'-'9', '*', '#')
             pressed_digit = str(token).strip()
+            allow_direct_ext = bool(m_extra.get("allow_direct_ext", False))
+            raw_allowed_exts = m_extra.get("allowed_extensions") if isinstance(m_extra.get("allowed_extensions"), list) else []
+            allowed_exts = [str(x).strip() for x in raw_allowed_exts if str(x).strip()]
+            allowed_exts_set = set(allowed_exts)
+
+            if allow_direct_ext and allowed_exts and pressed_digit.isdigit():
+                has_ext_prefix = any(e.startswith(pressed_digit) and len(e) > 1 for e in allowed_exts)
+                if has_ext_prefix:
+                    collected = pressed_digit
+                    max_ext_len = max((len(e) for e in allowed_exts), default=4)
+                    while len(collected) < max_ext_len:
+                        is_single_menu_opt = (
+                            len(collected) == 1
+                            and (
+                                any(str(c.get("fromPort")) == collected for c in out_conns)
+                                or collected in active_opts
+                            )
+                        )
+                        inter_wait = 1.6 if is_single_menu_opt else 2.5
+                        nxt_tok = await _play_pcm_or_wait(b"", wait_after_sec=inter_wait, allow_barge_in=True)
+                        if nxt_tok == "__HANGUP__":
+                            return {"action": "already_hungup"}
+                        if nxt_tok == "__TIMEOUT__" or nxt_tok == "#":
+                            break
+                        collected += str(nxt_tok).strip()
+                        has_longer = any(e.startswith(collected) and len(e) > len(collected) for e in allowed_exts)
+                        if collected in allowed_exts_set and not has_longer:
+                            break
+                        if not any(e.startswith(collected) for e in allowed_exts):
+                            break
+                    spent_sec = max(1, int(round(asyncio.get_event_loop().time() - menu_enter_ts)))
+                    pressed_digit = collected
+
+                if pressed_digit in allowed_exts_set and (
+                    len(pressed_digit) > 1
+                    or (
+                        not any(str(c.get("fromPort")) == pressed_digit for c in out_conns)
+                        and pressed_digit not in active_opts
+                    )
+                ):
+                    flow_vars["tuslanan_numara"] = pressed_digit
+                    flow_vars["dtmf_input"] = pressed_digit
+                    flow_vars["input_length"] = len(pressed_digit)
+                    all_u_list = settings.get("users", []) or []
+                    u_hit = next((u for u in all_u_list if isinstance(u, dict) and str(u.get("extension") or "").strip() == pressed_digit), None)
+                    u_lbl = f"{pressed_digit} - {u_hit.get('full_name') or u_hit.get('username') or 'Abone'}" if u_hit else f"Dahili {pressed_digit}"
+                    await append_call_ivr_event(call_id, {
+                        "workflow_id": wf_id,
+                        "workflow_name": wf_name,
+                        "menu_id": m_id,
+                        "menu_name": m_name,
+                        "digit": pressed_digit,
+                        "outcome": "direct_ext",
+                        "target_type": "extension",
+                        "target_value": pressed_digit,
+                        "target_label": f"Doğrudan Dahili: {u_lbl}",
+                        "duration_sec": spent_sec,
+                    })
+                    print(f"[CallFlow Direct Ext] Call {call_id} dialed extension '{pressed_digit}' inside menu '{m_name}'")
+                    return {"action": "transfer", "target": pressed_digit, "is_queue": False, "is_ring_group": False}
+
             digit_conn = next((c for c in out_conns if str(c.get("fromPort")) == pressed_digit), None)
 
-            if digit_conn or pressed_digit in active_opts:
+            if len(pressed_digit) == 1 and (digit_conn or pressed_digit in active_opts):
                 flow_vars["tuslanan_numara"] = pressed_digit
                 flow_vars["dtmf_input"] = pressed_digit
                 flow_vars["input_length"] = len(pressed_digit)
@@ -1844,10 +1911,34 @@ async def simulate_call_flow_execution(
         elif ntype == "menu":
             sim_digit = inputs_queue.pop(0) if inputs_queue else ""
             max_r = max(1, int(ef.get("max_retries") or 2))
+            sim_allow_ext = bool(ef.get("allow_direct_ext", False))
+            sim_allowed_exts = {str(x).strip() for x in (ef.get("allowed_extensions") or []) if str(x).strip()}
             if not sim_digit or sim_digit.lower() == "timeout":
                 chosen_port = "timeout"
                 step_detail = f"Tuşlama yapılmadı (Zaman Aşımı)"
                 chosen_conn = next((c for c in out_conns if str(c.get("fromPort")) == "timeout"), None)
+            elif sim_allow_ext and sim_digit in sim_allowed_exts and (
+                len(sim_digit) > 1 or not any(str(c.get("fromPort")) == sim_digit for c in out_conns)
+            ):
+                flow_vars["tuslanan_numara"] = sim_digit
+                flow_vars["dtmf_input"] = sim_digit
+                flow_vars["input_length"] = len(sim_digit)
+                u_sim = next((u for u in (settings.get("users") or []) if isinstance(u, dict) and str(u.get("extension") or "").strip() == sim_digit), None)
+                u_sim_lbl = f"{sim_digit} - {u_sim.get('full_name') or u_sim.get('username') or 'Abone'}" if u_sim else f"Dahili {sim_digit}"
+                trace_steps.append({
+                    "node_id": nid,
+                    "node_type": ntype,
+                    "title": ntitle,
+                    "detail": f"Menü içinden doğrudan dahili tuşlandı: '{sim_digit}' -> {u_sim_lbl}",
+                    "port": "direct_ext",
+                })
+                return {
+                    "status": "success",
+                    "steps": trace_steps,
+                    "visited_node_ids": visited_node_ids,
+                    "flow_vars": {k: v for k, v in flow_vars.items() if k != "visited_workflows"},
+                    "final_action": {"action": "transfer", "target": sim_digit, "is_queue": False, "is_ring_group": False},
+                }
             else:
                 d_conn = next((c for c in out_conns if str(c.get("fromPort")) == sim_digit), None)
                 if d_conn:
