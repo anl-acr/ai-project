@@ -5174,10 +5174,23 @@ export default function Home() {
               { tab: "reports-ab-testing", feat: "reports_ab_testing", bucket: "ai", label: "Verimlilik Karşılaştırması", Icon: Layers }
             ];
 
+            const hasGranularReportPerms =
+              Array.isArray(currentRolePermissions) &&
+              currentRolePermissions.some(
+                (p) =>
+                  p.startsWith("reports_") ||
+                  p === "agent_timeline" ||
+                  p.startsWith("agent_timeline:")
+              );
             const visibleReportItems = hasReportsPermission
               ? allReportMenuItems.filter(({ feat }) => {
                   if (!isFeatureVisibleInMenu(feat)) return false;
-                  if (currentUser?.role === "admin" || !Array.isArray(currentRolePermissions)) return true;
+                  if (currentUser?.role === "admin" || !Array.isArray(currentRolePermissions) || currentRolePermissions.includes("*")) return true;
+                  if (hasGranularReportPerms) {
+                    return currentRolePermissions.some(
+                      (p) => p === feat || p.startsWith(`${feat}:`)
+                    );
+                  }
                   return currentRolePermissions.some(
                     (p) =>
                       p === feat ||
@@ -6245,10 +6258,20 @@ export default function Home() {
           )}
 
           {activeTab === "emergency-alerts" && (
-            <EmergencyAlertsPanel
-              backendHost={backendHost}
-              userPermissions={isAdminRole ? ["*"] : currentRolePermissions}
-            />
+            hasEmergencyAlertsPermission ? (
+              <EmergencyAlertsPanel
+                backendHost={backendHost}
+                userPermissions={isAdminRole ? ["*"] : currentRolePermissions}
+              />
+            ) : (
+              <div className="p-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                <ShieldAlert className="mx-auto text-rose-500" size={32} />
+                <div className="text-sm font-extrabold text-slate-800 dark:text-white">Erişim Yetkiniz Yok</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Acil Durum Bildirim Merkezi ekranına erişmek için rolünüzde ilgili yetkinin tanımlı olması gerekir.
+                </p>
+              </div>
+            )
           )}
 
           {activeTab === "speed-dial" && (
@@ -6314,9 +6337,28 @@ export default function Home() {
             <RingGroupReportPanel />
           )}
 
-          {activeTab === "reports-emergency-alerts" && (
-            <EmergencyAlertReportPanel backendHost={backendHost} />
-          )}
+          {activeTab === "reports-emergency-alerts" && (() => {
+            const hasGranRep =
+              Array.isArray(currentRolePermissions) &&
+              currentRolePermissions.some((p) => p.startsWith("reports_") || p === "agent_timeline" || p.startsWith("agent_timeline:"));
+            const canSeeEaRep =
+              isAdminRole ||
+              !Array.isArray(currentRolePermissions) ||
+              currentRolePermissions.includes("*") ||
+              currentRolePermissions.some((p) => p === "reports_emergency_alerts" || p.startsWith("reports_emergency_alerts:")) ||
+              (!hasGranRep && currentRolePermissions.some((p) => p === "reports:access" || p === "reports"));
+            return canSeeEaRep && isFeatureVisibleInMenu("reports_emergency_alerts") ? (
+              <EmergencyAlertReportPanel backendHost={backendHost} />
+            ) : (
+              <div className="p-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                <ShieldAlert className="mx-auto text-rose-500" size={32} />
+                <div className="text-sm font-extrabold text-slate-800 dark:text-white">Erişim Yetkiniz Yok</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Acil Durum Bildirim &amp; En&apos;ler Raporu ekranına erişmek için rolünüzde bu rapor yetkisinin tanımlı olması gerekir.
+                </p>
+              </div>
+            );
+          })()}
 
           {activeTab === "reports-subscriber-summary" && (
             <SubscriberSummaryReportPanel />

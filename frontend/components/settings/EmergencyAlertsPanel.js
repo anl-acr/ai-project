@@ -89,12 +89,9 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl(backendHost);
 
-  const hasWildcard =
-    !Array.isArray(userPermissions) ||
-    userPermissions.length === 0 ||
-    userPermissions.includes("*");
-  const canWrite = hasWildcard || userPermissions.includes("emergency_alerts:write");
-  const canDelete = hasWildcard || userPermissions.includes("emergency_alerts:delete");
+  const hasWildcard = Array.isArray(userPermissions) && userPermissions.includes("*");
+  const canWrite = hasWildcard || (Array.isArray(userPermissions) && userPermissions.includes("emergency_alerts:write"));
+  const canDelete = hasWildcard || (Array.isArray(userPermissions) && userPermissions.includes("emergency_alerts:delete"));
 
   const [activeTab, setActiveTab] = useState("live"); // live | profiles | reports
   const [profiles, setProfiles] = useState([]);

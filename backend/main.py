@@ -3152,13 +3152,24 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     new_perms.append("ai_task_routing:read")
                 if r.get("role_code") == "admin" and "ai_task_routing:write" not in new_perms:
                     new_perms.append("ai_task_routing:write")
-                for hp_perm in ["hotel_pms:read", "hotel_pms:write", "hotel_pms:delete", "omnichannel_csat:read", "omnichannel_csat:write", "sticky_routing:read", "sticky_routing:write", "emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete"]:
+                for hp_perm in ["hotel_pms:read", "hotel_pms:write", "hotel_pms:delete", "omnichannel_csat:read", "omnichannel_csat:write", "sticky_routing:read", "sticky_routing:write"]:
                     if hp_perm not in new_perms:
                         new_perms.append(hp_perm)
+                # One-time migration for emergency_alerts & reports_emergency_alerts so admin/supervisor get initial access
+                # while preserving any explicit removals made later in Roller (RoleSettings).
+                if not r.get("_emergency_alerts_migrated"):
+                    ea_init_perms = ["emergency_alerts:read", "emergency_alerts:write", "reports_emergency_alerts:access"]
+                    if r.get("role_code") == "admin":
+                        ea_init_perms.append("emergency_alerts:delete")
+                    for ea_p in ea_init_perms:
+                        if ea_p not in new_perms:
+                            new_perms.append(ea_p)
+                    r["_emergency_alerts_migrated"] = True
+                    changed = True
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_emergency_alerts:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
@@ -3181,7 +3192,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_emergency_alerts:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
@@ -63538,8 +63549,54 @@ def _check_emergency_ext_conflict(ext_clean: str, tenant_id: str, exclude_profil
     return None
 
 
+def _require_emergency_alert_role_perm(user_info: dict, required_any: list, is_report: bool = False):
+    """Enforces granular role permissions for Emergency Alerts & Emergency Alert Reports."""
+    if not isinstance(user_info, dict):
+        return
+    if user_info.get("is_provider_root"):
+        return
+    role_code = str(user_info.get("role") or "").strip().lower()
+    raw_uid = str(user_info.get("raw_user_id") or "").strip()
+    if not role_code and raw_uid == "system":
+        return
+    current = load_settings()
+    if not role_code and raw_uid:
+        for u in (current.get("users") or []):
+            if str(u.get("id") or "") == raw_uid or str(u.get("extension") or "") == raw_uid:
+                role_code = str(u.get("role") or "").strip().lower()
+                break
+    if role_code == "admin":
+        return
+    roles_list = current.get("roles") or []
+    matched_role = next(
+        (r for r in roles_list if str(r.get("role_code") or "").strip().lower() == role_code),
+        None,
+    )
+    perms = set(matched_role.get("permissions") or []) if isinstance(matched_role, dict) else set()
+    if "*" in perms:
+        return
+    if any(p in perms for p in required_any):
+        return
+    if is_report:
+        has_granular = any(str(p).startswith("reports_") or str(p) in ("agent_timeline", "agent_timeline:access") for p in perms)
+        if not has_granular and ("reports:access" in perms or "reports" in perms):
+            return
+    raise HTTPException(status_code=403, detail="Bu işlem için rol yetkiniz bulunmuyor.")
+
+
 @app.get("/api/emergency-alerts/profiles")
 async def list_emergency_alert_profiles(user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+    _require_emergency_alert_role_perm(
+        user_info,
+        [
+            "emergency_alerts:read",
+            "emergency_alerts:write",
+            "emergency_alerts:delete",
+            "reports_emergency_alerts:access",
+            "inbound_rules:read",
+            "inbound_rules:write",
+        ],
+    )
     from backend.services.emergency_alert_service import normalize_emergency_profile_dict
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     res = await db.execute(select(EmergencyAlertProfile).order_by(EmergencyAlertProfile.id))
@@ -63612,6 +63669,7 @@ async def create_emergency_alert_profile(
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
 ):
+    _require_emergency_alert_role_perm(user_info, ["emergency_alerts:write"])
     from backend.services.emergency_alert_service import normalize_emergency_profile_dict, prepare_profile_audio_wav
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     existing_res = await db.execute(select(EmergencyAlertProfile))
@@ -63686,6 +63744,7 @@ async def update_emergency_alert_profile(
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
 ):
+    _require_emergency_alert_role_perm(user_info, ["emergency_alerts:write"])
     from backend.services.emergency_alert_service import normalize_emergency_profile_dict, prepare_profile_audio_wav
     from sqlalchemy.orm.attributes import flag_modified
     target_tenant = user_info.get("tenant_id") or "tenant-default"
@@ -63733,6 +63792,7 @@ async def delete_emergency_alert_profile(
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
 ):
+    _require_emergency_alert_role_perm(user_info, ["emergency_alerts:delete"])
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     row = await db.get(EmergencyAlertProfile, profile_id)
     if not row or (not is_global_tenant(target_tenant) and not _tenant_owns_record(row.tenant_id, target_tenant)):
@@ -63760,6 +63820,7 @@ async def trigger_emergency_alert_manual(
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
 ):
+    _require_emergency_alert_role_perm(user_info, ["emergency_alerts:write"])
     from backend.services.emergency_alert_service import start_emergency_alert_run
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     row = await db.get(EmergencyAlertProfile, profile_id)
@@ -63786,6 +63847,7 @@ async def stop_emergency_alert_endpoint(
     run_id: int,
     user_info: dict = Depends(get_user_info),
 ):
+    _require_emergency_alert_role_perm(user_info, ["emergency_alerts:write"])
     from backend.services.emergency_alert_service import stop_emergency_alert_run
     ok = await stop_emergency_alert_run(run_id)
     if not ok:
@@ -63798,6 +63860,10 @@ async def get_emergency_alert_live(
     run_id: Optional[int] = None,
     user_info: dict = Depends(get_user_info),
 ):
+    _require_emergency_alert_role_perm(
+        user_info,
+        ["emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete"],
+    )
     from backend.services.emergency_alert_service import build_live_dashboard_payload
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     return await build_live_dashboard_payload(target_tenant, run_id=run_id)
@@ -63811,6 +63877,11 @@ async def get_emergency_alert_reports(
     target_type: str = "all",
     user_info: dict = Depends(get_user_info),
 ):
+    _require_emergency_alert_role_perm(
+        user_info,
+        ["reports_emergency_alerts:access", "reports_emergency_alerts"],
+        is_report=True,
+    )
     from backend.services.emergency_alert_service import build_reports_payload
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     return await build_reports_payload(
