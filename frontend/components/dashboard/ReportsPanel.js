@@ -1202,6 +1202,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     if (filterEndDate) params.set("end_date", filterEndDate);
     if (filterStartTime) params.set("start_time", filterStartTime);
     if (filterEndTime) params.set("end_time", filterEndTime);
+    params.set("sla_seconds", String(filterQueueSlaSeconds || 20));
     fetch(`${proto}//${backendHost}/api/reports/enterprise/agent-kpi-metrics?${params.toString()}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((d) => {
@@ -1216,7 +1217,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return () => {
       cancelled = true;
     };
-  }, [viewMode, filterStartDate, filterEndDate, filterStartTime, filterEndTime, backendHost]);
+  }, [viewMode, filterStartDate, filterEndDate, filterStartTime, filterEndTime, filterQueueSlaSeconds, backendHost]);
 
   const DEFAULT_INTENT_RULES = [
     {
@@ -1580,6 +1581,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       aht: "AHT (İşlem)",
       acw: "ACW (Ort / Top)",
       asa: "ASA (Cevap Hızı)",
+      sla: `SL${filterQueueSlaSeconds} Uyumu (≤${filterQueueSlaSeconds}s)`,
       hold: "Hold (Ort / Top)",
       stateDurations: "Hazır / Meşgul / Mola",
       occupancy: "Doluluk %",
@@ -2088,6 +2090,164 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
   const handleExportExcel = () => {
     let csvContent = "\uFEFF";
+
+    if (viewMode === "perf") {
+      const slSec = Number(filterQueueSlaSeconds) || 20;
+      const headers = [
+        "Temsilci",
+        "Toplam Çağrı",
+        "Cevaplanan",
+        "Kaçan",
+        "Cevaplama %",
+        "Top. Konuşma",
+        "Ort. Konuşma",
+        "AHT (İşlem)",
+        "Ort. ACW",
+        "Top. ACW",
+        "ASA (Cevap Hızı - sn)",
+        `SL${slSec} Uyumu (≤${slSec}sn %)`,
+        `SL${slSec} İçi / Gelen`,
+        "Ort. Hold",
+        "Top. Hold",
+        "Doluluk %",
+        "Ort. Kalite"
+      ];
+      csvContent += headers.join(";") + "\n";
+
+      const stats = {};
+      uniqueConversants.forEach((agentName) => {
+        if (matchesSelectedAgent(agentName)) {
+          stats[agentName] = {
+            agent: agentName,
+            totalCalls: 0,
+            answeredCalls: 0,
+            missedCalls: 0,
+            inboundOffered: 0,
+            inboundAnswered: 0,
+            slaCompliant: 0,
+            totalTalkDuration: 0,
+            totalHoldDuration: 0,
+            totalWaitDuration: 0,
+            qaScoreSum: 0,
+            qaScoreCount: 0
+          };
+        }
+      });
+
+      filteredCalls.forEach((call) => {
+        const agent = getConversant(call) || "Bilinmiyor";
+        if (!stats[agent]) {
+          stats[agent] = {
+            agent,
+            totalCalls: 0,
+            answeredCalls: 0,
+            missedCalls: 0,
+            inboundOffered: 0,
+            inboundAnswered: 0,
+            slaCompliant: 0,
+            totalTalkDuration: 0,
+            totalHoldDuration: 0,
+            totalWaitDuration: 0,
+            qaScoreSum: 0,
+            qaScoreCount: 0
+          };
+        }
+        const dir = getCallDirection(call);
+        const isIn = dir === "Gelen";
+        const isAns = call.status === "ANSWERED" || (call.duration_talk || 0) > 0;
+        const pDur = getCallDurations(call);
+        let waitSec = Number(pDur?.queueSecs || 0);
+        if (waitSec === 0 && isAns && (pDur?.totalSecs || 0) > (pDur?.talkSecs || 0)) {
+          waitSec = Math.max(0, (pDur.totalSecs || 0) - (pDur.talkSecs || 0) - (pDur.ivrSecs || 0));
+        }
+
+        stats[agent].totalCalls++;
+        stats[agent].totalTalkDuration += (call.duration_talk || 0);
+        stats[agent].totalHoldDuration += Math.max(0, Number(call.hold_duration || call.duration_hold || 0));
+        if (isIn) stats[agent].inboundOffered++;
+        if (isAns) {
+          stats[agent].answeredCalls++;
+          if (isIn) {
+            stats[agent].inboundAnswered++;
+            stats[agent].totalWaitDuration += waitSec;
+            if (waitSec <= slSec) stats[agent].slaCompliant++;
+          }
+        } else {
+          stats[agent].missedCalls++;
+        }
+        if (call.qa_score) {
+          stats[agent].qaScoreSum += call.qa_score;
+          stats[agent].qaScoreCount++;
+        }
+      });
+
+      const fmtMMSS = (s) => {
+        const v = Math.max(0, Math.round(Number(s) || 0));
+        return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
+      };
+
+      Object.values(stats)
+        .sort((a, b) => b.totalCalls - a.totalCalls)
+        .forEach((ag) => {
+          const agKeyLower = String(ag.agent || "").trim().toLowerCase();
+          const extMatch = String(ag.agent || "").match(/\b(\d{3,5})\b/);
+          const kpiRow =
+            agentKpiMetrics?.by_name?.[agKeyLower] ||
+            (extMatch ? agentKpiMetrics?.by_extension?.[extMatch[1]] : null) ||
+            null;
+          const answerRate = ag.totalCalls > 0 ? Math.round((ag.answeredCalls / ag.totalCalls) * 100) : 0;
+          const avgTalk = ag.answeredCalls > 0 ? Math.round(ag.totalTalkDuration / ag.answeredCalls) : 0;
+          const totalHold = Math.max(ag.totalHoldDuration || 0, kpiRow?.total_hold_seconds || 0);
+          const avgHold = ag.answeredCalls > 0 ? Math.round(totalHold / ag.answeredCalls) : Math.round(kpiRow?.avg_hold_seconds || 0);
+          const totalAcw = kpiRow?.total_acw_seconds || 0;
+          const avgAcw = kpiRow?.avg_acw_seconds ? Math.round(kpiRow.avg_acw_seconds) : (ag.answeredCalls > 0 ? Math.round(totalAcw / ag.answeredCalls) : 0);
+          const ahtSec = kpiRow && kpiRow.aht_seconds > 0 ? Math.round(kpiRow.aht_seconds) : Math.round(avgTalk + avgHold + avgAcw);
+          const asaSec =
+            kpiRow && kpiRow.inbound_answered_calls > 0
+              ? Math.round(kpiRow.asa_seconds || 0)
+              : (ag.inboundAnswered > 0 ? Math.round(ag.totalWaitDuration / ag.inboundAnswered) : 0);
+          const useBackendSla = kpiRow && Number(kpiRow.sla_eligible_count || 0) > 0;
+          const slaIn = useBackendSla ? Number(kpiRow.sla_in_count || 0) : ag.slaCompliant;
+          const slaEligible = useBackendSla ? Number(kpiRow.sla_eligible_count || 0) : ag.inboundOffered;
+          const slaPct = useBackendSla
+            ? Math.round(Number(kpiRow.sla_pct || 0))
+            : (slaEligible > 0 ? Math.round((slaIn / slaEligible) * 100) : 0);
+          const occPct = kpiRow?.occupancy_pct ?? 0;
+          const avgQa = ag.qaScoreCount > 0 ? Math.round(ag.qaScoreSum / ag.qaScoreCount) : "-";
+
+          const row = [
+            ag.agent,
+            ag.totalCalls,
+            ag.answeredCalls,
+            ag.missedCalls,
+            `%${answerRate}`,
+            fmtMMSS(ag.totalTalkDuration),
+            fmtMMSS(avgTalk),
+            fmtMMSS(ahtSec),
+            fmtMMSS(avgAcw),
+            fmtMMSS(totalAcw),
+            `${asaSec} sn`,
+            slaEligible > 0 ? `%${slaPct}` : "-",
+            slaEligible > 0 ? `${slaIn}/${slaEligible}` : "0/0",
+            fmtMMSS(avgHold),
+            fmtMMSS(totalHold),
+            `%${occPct}`,
+            avgQa
+          ];
+          const escapedRow = row.map((val) => `"${String(val ?? "").replace(/"/g, '""')}"`);
+          csvContent += escapedRow.join(";") + "\n";
+        });
+
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `temsilci_performans_kpi_SL${slSec}_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
 
     if (viewMode === "queue") {
       const headers = [
@@ -7748,13 +7908,13 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   />
                 </div>
 
-                {viewMode === "queue" ? (
+                {viewMode === "queue" || viewMode === "perf" ? (
                   <>
                     <div className={`p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-950/60 border ${borderLight} space-y-3`}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                            Hizmet Seviyesi (SL) Filtresi
+                            {viewMode === "perf" ? "Temsilci Hizmet Seviyesi (SL) Filtresi" : "Hizmet Seviyesi (SL) Filtresi"}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             Varsayılan SL 20 (≤20 sn). SL 5 ile SL 600 saniye arasında istediğiniz eşiği seçebilirsiniz.
@@ -7820,22 +7980,38 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       </div>
                     </div>
 
-                    <DualListBox 
-                      title="Kuyruklar"
-                      availableItems={filterQueuesAvailable}
-                      selectedIds={filterQueuesSelected}
-                      onChangeSelectedIds={setFilterQueuesSelected}
-                      columns={["Kuyruk ID", "Kuyruk İsmi"]}
-                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
-                      renderRow={(item) => (
-                        <>
-                          <td className="p-2 text-slate-600 dark:text-slate-400 font-mono text-xs">{item.extension || item.id}</td>
-                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
-                        </>
-                      )}
-                    />
+                    {viewMode === "queue" ? (
+                      <DualListBox 
+                        title="Kuyruklar"
+                        availableItems={filterQueuesAvailable}
+                        selectedIds={filterQueuesSelected}
+                        onChangeSelectedIds={setFilterQueuesSelected}
+                        columns={["Kuyruk ID", "Kuyruk İsmi"]}
+                        bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                        renderRow={(item) => (
+                          <>
+                            <td className="p-2 text-slate-600 dark:text-slate-400 font-mono text-xs">{item.extension || item.id}</td>
+                            <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                          </>
+                        )}
+                      />
+                    ) : (
+                      <DualListBox 
+                        title="Kullanıcılar"
+                        availableItems={uniqueConversants.map(c => ({ id: c, name: c }))}
+                        selectedIds={filterAgentsSelected}
+                        onChangeSelectedIds={setFilterAgentsSelected}
+                        columns={["İsim"]}
+                        bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                        renderRow={(item) => (
+                          <>
+                            <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                          </>
+                        )}
+                      />
+                    )}
                   </>
-                ) : viewMode === "perf" || viewMode === "timeline" ? (
+                ) : viewMode === "timeline" ? (
                   <DualListBox 
                     title="Kullanıcılar"
                     availableItems={uniqueConversants.map(c => ({ id: c, name: c }))}
@@ -9287,6 +9463,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
             ) : isPerfMode ? (
               /* Agent Performance Table Mode */
               (() => {
+                const slThresholdSec = Number(filterQueueSlaSeconds) || 20;
                 const stats = {};
                 // Seed all selected or all available users & AI agents if they match current filter
                 uniqueConversants.forEach(agentName => {
@@ -9297,6 +9474,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       totalTalkDuration: 0,
                       totalHoldDuration: 0,
                       totalWaitDuration: 0,
+                      inboundOffered: 0,
+                      inboundAnswered: 0,
+                      slaCompliant: 0,
                       answeredCalls: 0,
                       missedCalls: 0,
                       qaScoreSum: 0,
@@ -9319,6 +9499,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       totalTalkDuration: 0,
                       totalHoldDuration: 0,
                       totalWaitDuration: 0,
+                      inboundOffered: 0,
+                      inboundAnswered: 0,
+                      slaCompliant: 0,
                       answeredCalls: 0,
                       missedCalls: 0,
                       qaScoreSum: 0,
@@ -9336,19 +9519,44 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   stats[agent].totalTalkDuration += (call.duration_talk || 0);
                   stats[agent].totalHoldDuration += Math.max(0, Number(call.hold_duration || call.duration_hold || 0));
                   const pDurPerf = getCallDurations(call);
-                  let waitSecPerf = 0;
-                  if (pDurPerf?.queue && pDurPerf.queue.includes(":")) {
+                  const dirPerf = getCallDirection(call);
+                  const isInboundPerf = dirPerf === "Gelen";
+                  const isAnsweredPerf = call.status === "ANSWERED" || call.duration_talk > 0;
+                  let waitSecPerf = Number(pDurPerf?.queueSecs || 0);
+                  if (waitSecPerf === 0 && pDurPerf?.queue && pDurPerf.queue.includes(":")) {
                     const qp = pDurPerf.queue.split(":");
                     waitSecPerf = (parseInt(qp[0], 10) || 0) * 60 + (parseInt(qp[1], 10) || 0);
                   }
-                  if (call.status === "ANSWERED" || call.duration_talk > 0) {
-                    stats[agent].totalWaitDuration += waitSecPerf;
+                  if (waitSecPerf === 0 && isAnsweredPerf && (pDurPerf?.totalSecs || 0) > (pDurPerf?.talkSecs || 0)) {
+                    waitSecPerf = Math.max(0, (pDurPerf.totalSecs || 0) - (pDurPerf.talkSecs || 0) - (pDurPerf.ivrSecs || 0));
+                  }
+                  if (isInboundPerf) {
+                    stats[agent].inboundOffered++;
+                  }
+                  if (isAnsweredPerf) {
+                    if (isInboundPerf) {
+                      stats[agent].inboundAnswered++;
+                      stats[agent].totalWaitDuration += waitSecPerf;
+                      if (waitSecPerf <= slThresholdSec) {
+                        stats[agent].slaCompliant++;
+                      }
+                    } else {
+                      stats[agent].totalWaitDuration += waitSecPerf;
+                    }
                   }
                   
-                  const callInfo = { id: call.id, number: getCustomerNumber(call), time: call.start_time, status: call.status, dir: getCallDirection(call) };
+                  const callInfo = {
+                    id: call.id,
+                    number: getCustomerNumber(call),
+                    time: call.start_time,
+                    status: call.status,
+                    dir: dirPerf,
+                    waitSec: waitSecPerf,
+                    inSla: isInboundPerf && isAnsweredPerf ? waitSecPerf <= slThresholdSec : null
+                  };
                   stats[agent].callsTotalList.push(callInfo);
                   
-                  if (call.status === "ANSWERED" || call.duration_talk > 0) {
+                  if (isAnsweredPerf) {
                     stats[agent].answeredCalls++;
                     stats[agent].callsAnsweredList.push(callInfo);
                   } else {
@@ -9380,7 +9588,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   <div className="overflow-x-auto p-4">
                     <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-slate-900">
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse min-w-[900px]">
+                        <table className="w-full text-left border-collapse min-w-[960px]">
                           <thead>
                             <tr className={"border-b border-slate-200 dark:border-slate-800 " + lightBg}>
                               {visibleColumns.agent && <th className={"p-4 text-xs font-bold uppercase tracking-wider " + text}>Temsilci</th>}
@@ -9393,6 +9601,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               {visibleColumns.aht && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text} title="Average Handle Time = Konuşma + Hold + ACW">AHT (İşlem)</th>}
                               {visibleColumns.acw && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text} title="Çağrı Sonrası İşlem Süresi (After Call Work)">ACW (Ort / Top)</th>}
                               {visibleColumns.asa && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text} title="Average Speed of Answer (Ortalama Cevaplama Süresi)">ASA</th>}
+                              {visibleColumns.sla && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center whitespace-nowrap " + text} title={`Gelen çağrıların ${slThresholdSec} sn içinde cevaplanma oranı (Service Level)`}>SL{slThresholdSec} Uyumu (≤{slThresholdSec}s)</th>}
                               {visibleColumns.hold && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text} title="Ortalama / Toplam Bekletme Süresi">Hold (Ort / Top)</th>}
                               {visibleColumns.stateDurations && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text}>Hazır / Meşgul / Mola</th>}
                               {visibleColumns.occupancy && <th className={"p-4 text-xs font-bold uppercase tracking-wider text-center " + text} title="Doluluk = (Konuşma+Hold+ACW) / (Konuşma+Hold+ACW+Hazır)">Doluluk %</th>}
@@ -9404,7 +9613,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <tbody>
                             {pagedAgents.length === 0 ? (
                               <tr>
-                                <td colSpan="10" className="p-8 text-center text-slate-500 dark:text-slate-400 font-medium">Bu filtrelere uygun çağrı bulunamadı.</td>
+                                <td colSpan="17" className="p-8 text-center text-slate-500 dark:text-slate-400 font-medium">Bu filtrelere uygun çağrı bulunamadı.</td>
                               </tr>
                             ) : (
                               pagedAgents.map((agentData, idx) => {
@@ -9431,9 +9640,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 const ahtSec = kpiRow && kpiRow.aht_seconds > 0
                                   ? Math.round(kpiRow.aht_seconds)
                                   : Math.round(avgTalk + avgHold + avgAcw);
-                                const asaSec = kpiRow && kpiRow.asa_seconds > 0
-                                  ? Math.round(kpiRow.asa_seconds)
-                                  : (agentData.answeredCalls > 0 ? Math.round((agentData.totalWaitDuration || 0) / agentData.answeredCalls) : 0);
+                                const asaSec = kpiRow && Number(kpiRow.inbound_answered_calls || 0) > 0
+                                  ? Math.round(kpiRow.asa_seconds || 0)
+                                  : (agentData.inboundAnswered > 0
+                                      ? Math.round((agentData.totalWaitDuration || 0) / agentData.inboundAnswered)
+                                      : (agentData.answeredCalls > 0 ? Math.round((agentData.totalWaitDuration || 0) / agentData.answeredCalls) : 0));
+                                const useBackendSla = kpiRow && Number(kpiRow.sla_eligible_count || 0) > 0;
+                                const slaInCount = useBackendSla ? Number(kpiRow.sla_in_count || 0) : agentData.slaCompliant;
+                                const slaEligibleCount = useBackendSla ? Number(kpiRow.sla_eligible_count || 0) : agentData.inboundOffered;
+                                const slaPct = useBackendSla
+                                  ? Math.round(Number(kpiRow.sla_pct || 0))
+                                  : (slaEligibleCount > 0 ? Math.round((slaInCount / slaEligibleCount) * 100) : 0);
                                 const readySec = kpiRow?.ready_seconds || 0;
                                 const busySec = kpiRow?.busy_seconds || (agentData.totalTalkDuration + totalHold);
                                 const breakSec = kpiRow?.break_seconds || 0;
@@ -9489,6 +9706,25 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     {visibleColumns.asa && (
                                       <td className="p-4 text-center font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                         {asaSec} sn
+                                      </td>
+                                    )}
+                                    {visibleColumns.sla && (
+                                      <td className="p-4 text-center whitespace-nowrap">
+                                        {slaEligibleCount > 0 ? (
+                                          <div
+                                            title={`SL${slThresholdSec} (≤${slThresholdSec} sn): ${slaInCount} / ${slaEligibleCount} gelen çağrı zamanında cevaplandı • Ort. Yanıt (ASA): ${asaSec} sn`}
+                                            className="inline-flex flex-col items-center gap-0.5"
+                                          >
+                                            <span className={"inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-extrabold border " + (slaPct >= 80 ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" : slaPct >= 50 ? "bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/30" : "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30")}>
+                                              %{slaPct}
+                                            </span>
+                                            <span className="text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500">
+                                              {slaInCount}/{slaEligibleCount}
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <span className="text-slate-400 text-xs">-</span>
+                                        )}
                                       </td>
                                     )}
                                     {visibleColumns.hold && (
@@ -9548,7 +9784,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                       <td className="p-4 text-center">
                                         <button 
                                           onClick={() => {
-                                            setSelectedAgentDetails(agentData);
+                                            setSelectedAgentDetails({
+                                              ...agentData,
+                                              slaPct,
+                                              slaInCount,
+                                              slaEligibleCount,
+                                              slaThresholdSec: slThresholdSec,
+                                              asaSec
+                                            });
                                             setIsAgentDetailsOpen(true);
                                           }}
                                           className={"p-2 inline-flex items-center justify-center rounded-lg transition-colors bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 " + text}
@@ -15745,6 +15988,34 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </button>
             </div>
             
+            <div className="flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-slate-500 dark:text-slate-400">
+                  SL{selectedAgentDetails.slaThresholdSec || filterQueueSlaSeconds} Uyumu:
+                </span>
+                {Number(selectedAgentDetails.slaEligibleCount || 0) > 0 ? (
+                  <span className={`px-2 py-0.5 rounded-lg font-extrabold border ${
+                    (selectedAgentDetails.slaPct || 0) >= 80
+                      ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60"
+                      : (selectedAgentDetails.slaPct || 0) >= 50
+                        ? "bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/60"
+                        : "bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/60"
+                  }`}>
+                    %{selectedAgentDetails.slaPct ?? 0} ({selectedAgentDetails.slaInCount ?? 0}/{selectedAgentDetails.slaEligibleCount ?? 0})
+                  </span>
+                ) : (
+                  <span className="font-bold text-slate-400">-</span>
+                )}
+              </div>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-slate-500 dark:text-slate-400">Ort. Cevap Hızı (ASA):</span>
+                <span className="font-extrabold font-mono text-slate-800 dark:text-slate-100">
+                  {selectedAgentDetails.asaSec ?? 0} sn
+                </span>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Answered Calls */}
               <div className="flex flex-col gap-2">
@@ -15754,12 +16025,26 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
                 <div className="flex flex-col gap-2 max-h-[400px] overflow-y-auto pr-1">
                   {selectedAgentDetails.callsAnsweredList.length > 0 ? selectedAgentDetails.callsAnsweredList.map((call, i) => (
-                    <div key={i} className="flex justify-between items-center bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
-                      <div className="flex flex-col">
-                        <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">{call.number}</span>
+                    <div key={i} className="flex justify-between items-center gap-2 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 text-sm truncate">{call.number}</span>
                         <span className="text-[10px] text-slate-400 font-medium">{formatDate(call.time)}</span>
                       </div>
-                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-bold dark:bg-emerald-900/30 dark:text-emerald-400">Başarılı</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {call.inSla !== null && call.inSla !== undefined && (
+                          <span
+                            title={`Yanıt süresi: ${call.waitSec || 0} sn`}
+                            className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold ${
+                              call.inSla
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                            }`}
+                          >
+                            {call.waitSec || 0}sn
+                          </span>
+                        )}
+                        <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-bold dark:bg-emerald-900/30 dark:text-emerald-400">Başarılı</span>
+                      </div>
                     </div>
                   )) : (
                     <span className="text-slate-400 text-xs italic">Kayıt yok</span>

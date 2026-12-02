@@ -291,6 +291,7 @@ async def report_breaks_attendance(
     start_time: Optional[str] = "00:00",
     end_time: Optional[str] = "23:59",
     max_break_minutes: int = 60,
+    sla_seconds: int = 20,
 ):
     from backend.services.wfm_shift_service import (
         ensure_agent_session_table_async,
@@ -299,6 +300,8 @@ async def report_breaks_attendance(
         evaluate_daily_shift_adherence,
         compute_shift_span_seconds,
     )
+
+    sla_thr = max(5, min(600, int(sla_seconds or 20)))
 
     tenant_id = _extract_tenant_id(request)
     start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
@@ -387,6 +390,10 @@ async def report_breaks_attendance(
                 "disconnect_count": 0,
                 "answered_calls": 0,
                 "outbound_calls": 0,
+                "inbound_offered_calls": 0,
+                "inbound_answered_calls": 0,
+                "inbound_in_sla_calls": 0,
+                "inbound_out_sla_calls": 0,
                 "talk_seconds": 0,
                 "hold_seconds": 0,
                 "hold_count": 0,
@@ -557,7 +564,7 @@ async def report_breaks_attendance(
                 }
             )
 
-    # 3. Process Calls (Talk, Hold, ASA)
+    # 3. Process Calls (Talk, Hold, ASA, Agent SL)
     for c in calls:
         caller_s = str(c.caller_number or "").strip()
         callee_s = str(c.callee_number or "").strip()
@@ -566,7 +573,9 @@ async def report_breaks_attendance(
         if hsrc_s.startswith("pickup:"):
             ans_ext = hsrc_s.split(":", 1)[1].strip()
         elif ":answered:" in hsrc_s:
-            ans_ext = hsrc_s.rsplit(":answered:", 1)[1].strip()
+            ans_ext = hsrc_s.rsplit(":answered:", 1)[1].split(":", 1)[0].strip()
+        elif hsrc_s.startswith("transfer:"):
+            ans_ext = hsrc_s.split(":", 1)[1].split(":", 1)[0].strip()
         elif callee_s in user_by_ext:
             ans_ext = callee_s
 
@@ -587,12 +596,21 @@ async def report_breaks_attendance(
             ag_in = _ensure_agent(ans_ext)
             _touch_day(ag_in, c.start_time, is_end=False)
             _touch_day(ag_in, c.end_time or c.start_time, is_end=True)
+            wait_s = _call_wait_sec(c)
+            is_unanswered_queue = hsrc_s.startswith("queue:") and not _is_answered_call(c)
+            if not is_unanswered_queue:
+                ag_in["inbound_offered_calls"] += 1
             if _is_answered_call(c):
                 ag_in["answered_calls"] += 1
+                ag_in["inbound_answered_calls"] += 1
                 ag_in["talk_seconds"] += _call_talk_sec(c)
                 ag_in["hold_seconds"] += h_sec
                 ag_in["hold_count"] += h_cnt
-                ag_in["asa_sum"] += _call_wait_sec(c)
+                ag_in["asa_sum"] += wait_s
+                if wait_s <= sla_thr:
+                    ag_in["inbound_in_sla_calls"] += 1
+                else:
+                    ag_in["inbound_out_sla_calls"] += 1
 
     agent_rows: List[Dict[str, Any]] = []
     total_break_sec_all = 0
@@ -687,6 +705,12 @@ async def report_breaks_attendance(
             for bk, bv in sorted(ag["break_breakdown"].items(), key=lambda x: x[1], reverse=True)[:4]
         )
 
+        in_offered = ag["inbound_offered_calls"]
+        in_ans = ag["inbound_answered_calls"]
+        in_sla = ag["inbound_in_sla_calls"]
+        sla_pct_ag = round((in_sla / max(1, in_offered)) * 100.0, 1) if in_offered > 0 else 0.0
+        asa_sec_ag = round(ag["asa_sum"] / max(1, in_ans), 1) if in_ans > 0 else 0.0
+
         agent_rows.append(
             {
                 "extension": ext_k,
@@ -706,6 +730,13 @@ async def report_breaks_attendance(
                 "early_days_count": early_days_cnt,
                 "adherence_pct": adherence_pct,
                 "answered_calls": ag["answered_calls"],
+                "inbound_offered_calls": in_offered,
+                "inbound_answered_calls": in_ans,
+                "sla_threshold_seconds": sla_thr,
+                "sla_in_count": in_sla,
+                "sla_out_count": ag["inbound_out_sla_calls"],
+                "sla_eligible_count": in_offered,
+                "sla_pct": sla_pct_ag,
                 "talk_seconds": ag["talk_seconds"],
                 "hold_seconds": ag["hold_seconds"],
                 "hold_count": ag["hold_count"],
@@ -720,7 +751,7 @@ async def report_breaks_attendance(
                 "net_work_seconds": net_available_sec,
                 "occupancy_pct": occupancy_pct,
                 "aht_seconds": round(handling_sec / max(1, ag["answered_calls"]), 1) if ag["answered_calls"] > 0 else 0.0,
-                "asa_seconds": round(ag["asa_sum"] / max(1, ag["answered_calls"]), 1) if ag["answered_calls"] > 0 else 0.0,
+                "asa_seconds": asa_sec_ag,
                 "break_summary": top_breaks_str or "-",
                 "break_breakdown": ag["break_breakdown"],
             }
@@ -767,8 +798,9 @@ async def report_agent_kpi_metrics(
     end_date: Optional[str] = None,
     start_time: Optional[str] = "00:00",
     end_time: Optional[str] = "23:59",
+    sla_seconds: int = 20,
 ):
-    """Temsilci Performans & KPI ekranı için gerçek AHT (Talk+Hold+ACW), ACW, ASA, Hold, Hazır/Meşgul/Mola, Occupancy ve Adherence metriklerini döner."""
+    """Temsilci Performans & KPI ekranı için gerçek AHT (Talk+Hold+ACW), ACW, ASA, SL Uyumu, Hold, Hazır/Meşgul/Mola, Occupancy ve Adherence metriklerini döner."""
     data = await report_breaks_attendance(
         request=request,
         start_date=start_date,
@@ -776,6 +808,7 @@ async def report_agent_kpi_metrics(
         start_time=start_time,
         end_time=end_time,
         max_break_minutes=60,
+        sla_seconds=sla_seconds,
     )
     by_ext: Dict[str, Any] = {}
     by_name: Dict[str, Any] = {}
@@ -787,6 +820,12 @@ async def report_agent_kpi_metrics(
             "agent_name": row["agent_name"],
             "aht_seconds": row.get("aht_seconds", 0.0),
             "asa_seconds": row.get("asa_seconds", 0.0),
+            "sla_threshold_seconds": row.get("sla_threshold_seconds", sla_seconds),
+            "sla_pct": row.get("sla_pct", 0.0),
+            "sla_in_count": row.get("sla_in_count", 0),
+            "sla_out_count": row.get("sla_out_count", 0),
+            "sla_eligible_count": row.get("sla_eligible_count", 0),
+            "inbound_answered_calls": row.get("inbound_answered_calls", 0),
             "avg_talk_seconds": round(row["talk_seconds"] / ans, 1) if has_ans else 0.0,
             "total_talk_seconds": row["talk_seconds"],
             "avg_hold_seconds": round(row["hold_seconds"] / ans, 1) if has_ans else 0.0,
