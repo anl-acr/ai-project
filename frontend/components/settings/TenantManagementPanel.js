@@ -19,7 +19,7 @@ const DEFAULT_TENANTS = [
     allowed_stt_providers: ["google", "deepgram", "openai", "elevenlabs"],
     allowed_tts_providers: ["google", "elevenlabs", "openai"],
     allowed_llm_providers: ["google", "elevenlabs", "openai", "anthropic", "groq"],
-    max_users: 100, max_announcements: 50, max_queues: 50, max_inbound_rules: 100, max_outbound_rules: 100, max_pickup_groups: 20, max_subscriber_groups: 20, max_phonebook_contacts: 2000, max_trunks: 20, max_conference_rooms: 20, max_speed_dials: 100, max_blacklist_entries: 500, max_locations: 20, max_departments: 30,
+    max_users: 100, max_announcements: 50, max_queues: 50, max_inbound_rules: 100, max_outbound_rules: 100, max_pickup_groups: 20, max_subscriber_groups: 20, max_phonebook_contacts: 2000, max_trunks: 20, max_conference_rooms: 20, max_emergency_alerts: 50, max_speed_dials: 100, max_blacklist_entries: 500, max_locations: 20, max_departments: 30,
     max_call_flows: 50, max_dialers: 20
   },
   { 
@@ -29,7 +29,7 @@ const DEFAULT_TENANTS = [
     allowed_stt_providers: ["google", "deepgram", "openai", "elevenlabs"],
     allowed_tts_providers: ["google", "elevenlabs", "openai"],
     allowed_llm_providers: ["google", "elevenlabs", "openai", "anthropic", "groq"],
-    max_users: 50, max_announcements: 20, max_queues: 10, max_inbound_rules: 25, max_outbound_rules: 25, max_pickup_groups: 10, max_subscriber_groups: 10, max_phonebook_contacts: 500, max_trunks: 5, max_conference_rooms: 5, max_speed_dials: 50, max_blacklist_entries: 100, max_locations: 5, max_departments: 10,
+    max_users: 50, max_announcements: 20, max_queues: 10, max_inbound_rules: 25, max_outbound_rules: 25, max_pickup_groups: 10, max_subscriber_groups: 10, max_phonebook_contacts: 500, max_trunks: 5, max_conference_rooms: 5, max_emergency_alerts: 10, max_speed_dials: 50, max_blacklist_entries: 100, max_locations: 5, max_departments: 10,
     max_call_flows: 10, max_dialers: 5
   }
 ];
@@ -47,7 +47,7 @@ const PLAN_PRESETS = {
     max_agents: 1, max_rag_docs: 20, max_scenarios: 5,
     max_users: 5, max_announcements: 5, max_queues: 2, max_inbound_rules: 5, max_outbound_rules: 5,
     max_pickup_groups: 2, max_subscriber_groups: 2, max_phonebook_contacts: 100, max_trunks: 2,
-    max_conference_rooms: 2, max_speed_dials: 10, max_blacklist_entries: 50, max_locations: 2, max_departments: 2,
+    max_conference_rooms: 2, max_emergency_alerts: 2, max_speed_dials: 10, max_blacklist_entries: 50, max_locations: 2, max_departments: 2,
     max_call_flows: 2, max_dialers: 1
   },
   starter: {
@@ -55,7 +55,7 @@ const PLAN_PRESETS = {
     max_agents: 2, max_rag_docs: 50, max_scenarios: 10,
     max_users: 10, max_announcements: 10, max_queues: 5, max_inbound_rules: 10, max_outbound_rules: 10,
     max_pickup_groups: 5, max_subscriber_groups: 5, max_phonebook_contacts: 500, max_trunks: 3,
-    max_conference_rooms: 5, max_speed_dials: 25, max_blacklist_entries: 100, max_locations: 3, max_departments: 5,
+    max_conference_rooms: 5, max_emergency_alerts: 5, max_speed_dials: 25, max_blacklist_entries: 100, max_locations: 3, max_departments: 5,
     max_call_flows: 5, max_dialers: 2
   },
   professional: {
@@ -63,7 +63,7 @@ const PLAN_PRESETS = {
     max_agents: 10, max_rag_docs: 200, max_scenarios: 30,
     max_users: 50, max_announcements: 30, max_queues: 20, max_inbound_rules: 50, max_outbound_rules: 50,
     max_pickup_groups: 15, max_subscriber_groups: 15, max_phonebook_contacts: 2000, max_trunks: 10,
-    max_conference_rooms: 15, max_speed_dials: 100, max_blacklist_entries: 500, max_locations: 10, max_departments: 15,
+    max_conference_rooms: 15, max_emergency_alerts: 15, max_speed_dials: 100, max_blacklist_entries: 500, max_locations: 10, max_departments: 15,
     max_call_flows: 20, max_dialers: 10
   },
   enterprise: {
@@ -71,7 +71,7 @@ const PLAN_PRESETS = {
     max_agents: 50, max_rag_docs: 1000, max_scenarios: 100,
     max_users: 250, max_announcements: 100, max_queues: 50, max_inbound_rules: 200, max_outbound_rules: 200,
     max_pickup_groups: 50, max_subscriber_groups: 50, max_phonebook_contacts: 10000, max_trunks: 30,
-    max_conference_rooms: 50, max_speed_dials: 500, max_blacklist_entries: 2000, max_locations: 30, max_departments: 50,
+    max_conference_rooms: 50, max_emergency_alerts: 50, max_speed_dials: 500, max_blacklist_entries: 2000, max_locations: 30, max_departments: 50,
     max_call_flows: 50, max_dialers: 25
   },
   unlimited: {
@@ -79,7 +79,7 @@ const PLAN_PRESETS = {
     max_agents: 999, max_rag_docs: 9999, max_scenarios: 999,
     max_users: 9999, max_announcements: 9999, max_queues: 999, max_inbound_rules: 9999, max_outbound_rules: 9999,
     max_pickup_groups: 999, max_subscriber_groups: 999, max_phonebook_contacts: 99999, max_trunks: 999,
-    max_conference_rooms: 999, max_speed_dials: 9999, max_blacklist_entries: 99999, max_locations: 999, max_departments: 999,
+    max_conference_rooms: 999, max_emergency_alerts: 999, max_speed_dials: 9999, max_blacklist_entries: 99999, max_locations: 999, max_departments: 999,
     max_call_flows: 999, max_dialers: 999
   }
 };
@@ -123,6 +123,7 @@ export default function TenantManagementPanel({ backendHost }) {
   const [maxPhonebookContacts, setMaxPhonebookContacts] = useState(2000);
   const [maxTrunks, setMaxTrunks] = useState(10);
   const [maxConferenceRooms, setMaxConferenceRooms] = useState(15);
+  const [maxEmergencyAlerts, setMaxEmergencyAlerts] = useState(10);
   const [maxSpeedDials, setMaxSpeedDials] = useState(100);
   const [maxBlacklistEntries, setMaxBlacklistEntries] = useState(500);
   const [maxLocations, setMaxLocations] = useState(10);
@@ -256,6 +257,7 @@ export default function TenantManagementPanel({ backendHost }) {
     setMaxPhonebookContacts(p.max_phonebook_contacts);
     setMaxTrunks(p.max_trunks);
     setMaxConferenceRooms(p.max_conference_rooms);
+    setMaxEmergencyAlerts(p.max_emergency_alerts ?? 10);
     setMaxSpeedDials(p.max_speed_dials);
     setMaxBlacklistEntries(p.max_blacklist_entries);
     setMaxLocations(p.max_locations);
@@ -314,6 +316,7 @@ export default function TenantManagementPanel({ backendHost }) {
     setMaxPhonebookContacts(t.max_phonebook_contacts || p.max_phonebook_contacts);
     setMaxTrunks(t.max_trunks || p.max_trunks);
     setMaxConferenceRooms(t.max_conference_rooms || p.max_conference_rooms);
+    setMaxEmergencyAlerts(t.max_emergency_alerts !== undefined && t.max_emergency_alerts !== null ? t.max_emergency_alerts : (p.max_emergency_alerts ?? 10));
     setMaxSpeedDials(t.max_speed_dials || p.max_speed_dials);
     setMaxBlacklistEntries(t.max_blacklist_entries || p.max_blacklist_entries);
     setMaxLocations(t.max_locations || p.max_locations);
@@ -472,6 +475,7 @@ export default function TenantManagementPanel({ backendHost }) {
           max_phonebook_contacts: parseInt(maxPhonebookContacts) || 500,
           max_trunks: parseInt(maxTrunks) || 5,
           max_conference_rooms: parseInt(maxConferenceRooms) || 5,
+          max_emergency_alerts: Number.isFinite(parseInt(maxEmergencyAlerts)) ? parseInt(maxEmergencyAlerts) : 10,
           max_speed_dials: parseInt(maxSpeedDials) || 50,
           max_blacklist_entries: parseInt(maxBlacklistEntries) || 100,
           max_locations: parseInt(maxLocations) || 5,
@@ -1008,6 +1012,7 @@ export default function TenantManagementPanel({ backendHost }) {
                   {renderQuotaCard("Abone Grubu", "max_subscriber_groups", maxSubscriberGroups, null, "Grup", "blue")}
                   {renderQuotaCard("Rehber Kişileri", "max_phonebook_contacts", maxPhonebookContacts, null, "Kişi", "blue")}
                   {renderQuotaCard("Konferans Odaları", "max_conference_rooms", maxConferenceRooms, null, "Oda", "blue")}
+                  {renderQuotaCard("Acil Durum Bildirim Merkezi", "max_emergency_alerts", maxEmergencyAlerts, null, "Bildirim", "blue")}
                   {renderQuotaCard("Hızlı Arama", "max_speed_dials", maxSpeedDials, null, "Kayıt", "blue")}
                   {renderQuotaCard("Numara Engelleme", "max_blacklist_entries", maxBlacklistEntries, null, "Numara", "blue")}
                   {renderQuotaCard("Lokasyon", "max_locations", maxLocations, null, "Lokasyon", "blue")}

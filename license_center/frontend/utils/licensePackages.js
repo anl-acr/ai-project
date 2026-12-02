@@ -38,6 +38,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "ring_groups", label: "Çalma Grupları (Ring Groups)" },
       { id: "subscriber_groups", label: "Abone Grupları (Arama Yetki Grupları)" },
       { id: "conferences", label: "Konferans Odaları" },
+      { id: "emergency_alerts", label: "Acil Durum Bildirim Merkezi" },
       { id: "locations", label: "Lokasyon ve Departmanlar" },
       { id: "numbering_plan", label: "Numara Planı" },
       { id: "autoprovision", label: "Oto Provizyon (IP Telefon)" },
@@ -104,7 +105,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
   },
   {
     id: "reports_basic",
-    title: "5A. Raporlama — Temel & Gelişmiş Santral (18 Rapor)",
+    title: "5A. Raporlama — Temel & Gelişmiş Santral (19 Rapor)",
     items: [
       { id: "reports_pano", label: "Rapor Panosu" },
       { id: "reports_cdr", label: "CDR Çağrı Kayıtları" },
@@ -118,6 +119,7 @@ export const SANTRAL_MODULE_CATEGORIES = [
       { id: "reports_voicemail", label: "Sesli Posta Raporu" },
       { id: "reports_conferences", label: "Konferans Odası Kullanım Raporu" },
       { id: "reports_ring_group", label: "Çalma Grubu Raporu" },
+      { id: "reports_emergency_alerts", label: "Acil Durum Bildirim & En'ler Raporu" },
       { id: "reports_blacklist_security", label: "Engellenen Çağrı & İhlal Raporu" },
       { id: "reports_ivr_drop", label: "IVR Terk Oranı & Tuşlama" },
       { id: "reports_transfer_hold", label: "Aktarma & Bekletme Raporu" },
@@ -197,6 +199,36 @@ export const SANTRAL_MODULE_CATEGORIES = [
 
 export const ALL_SANTRAL_MODULE_IDS = SANTRAL_MODULE_CATEGORIES.flatMap((c) => c.items.map((i) => i.id));
 
+// Core PBX/report modules that PBX auto-enables on legacy licenses unless explicitly opted out via "-<id>".
+// When unchecked in License Center, emitting "-<id>" ensures the PBX disables them immediately.
+export const EXPLICIT_OPT_OUT_COMPAT_MODULES = [
+  "locations",
+  "ring_groups",
+  "emergency_alerts",
+  "realtime_calls",
+  "server_control",
+  "federation_multisite",
+  "kvkk_consent",
+  "datetime_settings",
+  "reports_ring_group",
+  "reports_emergency_alerts",
+  "reports_subscriber_summary",
+  "reports_direct_missed"
+];
+
+export function serializeAllowedFeaturesWithOptOuts(selectedList) {
+  if (!Array.isArray(selectedList) || selectedList.length === 0 || selectedList.includes("*")) {
+    return selectedList;
+  }
+  const cleanSelected = Array.from(
+    new Set(selectedList.filter((id) => typeof id === "string" && id.trim() && !id.startsWith("-")))
+  );
+  const optOuts = EXPLICIT_OPT_OUT_COMPAT_MODULES
+    .filter((id) => !cleanSelected.includes(id))
+    .map((id) => `-${id}`);
+  return [...cleanSelected, ...optOuts];
+}
+
 export const SUB_FEATURE_LIST = [
   // Gelişmiş Abone & WebPhone Özellikleri
   { id: "voicemail", group: "Abone & WebPhone", label: "Sesli Posta (Voicemail & E-Posta İletimi)" },
@@ -229,17 +261,17 @@ export const ALL_LLM_IDS = LLM_PROVIDER_LIST.map((p) => p.id);
 
 // Tier feature lists aligned 1:1 with the approved Nornia PBX Package Matrix
 const STARTER_MODULES = [
-  // 1. Temel & Kurumsal IP Santral (20/20 — Canlı Çağrı İzleme dahil)
+  // 1. Temel & Kurumsal IP Santral (21/21 — Canlı Çağrı İzleme & Acil Durum Bildirim dahil)
   "users", "trunks", "inbound_rules", "outbound_rules", "announcements",
   "call_flow", "work_hours", "contacts", "speed_dials", "blacklist",
-  "call_pickup_groups", "ring_groups", "subscriber_groups", "conferences", "locations",
+  "call_pickup_groups", "ring_groups", "subscriber_groups", "conferences", "emergency_alerts", "locations",
   "numbering_plan", "autoprovision", "autoprovision_templates", "bulk_config", "realtime_calls",
   // 2. Temel Web Telefon & Zamanlanmış Raporlar
   "call_panel", "scheduled_reports",
-  // 5A. Temel & Gelişmiş Santral Raporları (18)
+  // 5A. Temel & Gelişmiş Santral Raporları (19)
   "reports_pano", "reports_cdr", "reports_subscriber_summary", "reports_direct_missed", "reports_audio",
   "reports_trunk", "reports_did", "reports_trunk_minutes",
-  "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group",
+  "reports_invalid_calls", "reports_voicemail", "reports_conferences", "reports_ring_group", "reports_emergency_alerts",
   "reports_blacklist_security", "reports_ivr_drop", "reports_transfer_hold",
   "reports_dept_pickup", "reports_forwarding_gsm", "reports_voip_quality",
   // 6. Altyapı, Teşhis & Güvenlik (19 — Web SSH & SIP Debugger dahil)
@@ -281,7 +313,7 @@ export const DEFAULT_PACKAGE_TEMPLATES = {
     tier_key: "starter",
     name: "Starter / Başlangıç Paket",
     shortName: "Starter",
-    tagline: "Kurumsal IP Santral (PBX), Web Telefon, Çalma Grupları, Hot-Desking, Web SSH & 18 Santral Raporu",
+    tagline: "Kurumsal IP Santral (PBX), Web Telefon, Çalma Grupları, Acil Durum Bildirim, Hot-Desking, Web SSH & 19 Santral Raporu",
     badgeClass: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30",
     allowed_features: STARTER_MODULES,
     allowed_sub_features: STARTER_SUBS,
@@ -311,7 +343,7 @@ export const DEFAULT_PACKAGE_TEMPLATES = {
     tier_key: "enterprise",
     name: "Enterprise / Kurumsal Özel",
     shortName: "Enterprise",
-    tagline: "Tüm Yapay Zeka (AI) Suite, Otel PMS, Tüm Kanallar, CRM/AD/API, Çoklu Kiracı & 45 Rapor",
+    tagline: "Tüm Yapay Zeka (AI) Suite, Acil Durum Bildirim, Otel PMS, Tüm Kanallar, CRM/AD/API, Çoklu Kiracı & 48 Rapor",
     badgeClass: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30",
     allowed_features: [...ALL_SANTRAL_MODULE_IDS],
     allowed_sub_features: [...ALL_SUB_FEATURE_IDS],

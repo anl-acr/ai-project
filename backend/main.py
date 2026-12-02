@@ -1436,6 +1436,7 @@ class TenantSchema(BaseModel):
     max_phonebook_contacts: Optional[int] = 500
     max_trunks: Optional[int] = 5
     max_conference_rooms: Optional[int] = 5
+    max_emergency_alerts: Optional[int] = 10
     max_speed_dials: Optional[int] = 50
     max_blacklist_entries: Optional[int] = 100
     max_locations: Optional[int] = 5
@@ -1475,6 +1476,7 @@ class TenantCreateSchema(BaseModel):
     max_phonebook_contacts: Optional[int] = 500
     max_trunks: Optional[int] = 5
     max_conference_rooms: Optional[int] = 5
+    max_emergency_alerts: Optional[int] = 10
     max_speed_dials: Optional[int] = 50
     max_blacklist_entries: Optional[int] = 100
     max_locations: Optional[int] = 5
@@ -27684,6 +27686,7 @@ def compute_tenant_usage_dict(current_settings: dict, t_id: str) -> dict:
         "max_phonebook_contacts": count_items(["contacts"]),
         "max_trunks": count_items(["trunks", "sip_trunks"]),
         "max_conference_rooms": count_items(["conferences", "conference_rooms"]),
+        "max_emergency_alerts": count_items(["emergency_alerts"]),
         "max_speed_dials": count_items(["speed_dials"]),
         "max_blacklist_entries": count_items(["blacklist", "blacklist_items"]),
         "max_locations": count_items(["locations"]),
@@ -27814,6 +27817,7 @@ async def create_tenant(payload: TenantCreateSchema, request: Request):
         "max_phonebook_contacts": payload.max_phonebook_contacts or 500,
         "max_trunks": payload.max_trunks or 5,
         "max_conference_rooms": payload.max_conference_rooms or 5,
+        "max_emergency_alerts": payload.max_emergency_alerts if payload.max_emergency_alerts is not None else 10,
         "max_speed_dials": payload.max_speed_dials or 50,
         "max_blacklist_entries": payload.max_blacklist_entries or 100,
         "max_locations": payload.max_locations or 5,
@@ -27928,6 +27932,8 @@ async def update_tenant(tenant_id: str, payload: TenantCreateSchema, request: Re
         target_tenant["max_phonebook_contacts"] = payload.max_phonebook_contacts or target_tenant.get("max_phonebook_contacts", 500)
         target_tenant["max_trunks"] = payload.max_trunks or target_tenant.get("max_trunks", 5)
         target_tenant["max_conference_rooms"] = payload.max_conference_rooms or target_tenant.get("max_conference_rooms", 5)
+        if payload.max_emergency_alerts is not None:
+            target_tenant["max_emergency_alerts"] = int(payload.max_emergency_alerts)
         target_tenant["max_speed_dials"] = payload.max_speed_dials or target_tenant.get("max_speed_dials", 50)
         target_tenant["max_blacklist_entries"] = payload.max_blacklist_entries or target_tenant.get("max_blacklist_entries", 100)
         target_tenant["max_locations"] = payload.max_locations or target_tenant.get("max_locations", 5)
@@ -28072,6 +28078,17 @@ async def get_license_status(request: Request):
     if raw_max_tenants is not None:
         limits["max_tenants"] = int(raw_max_tenants)
 
+    raw_max_ea = matched.get("max_emergency_alerts")
+    if raw_max_ea is None:
+        raw_max_ea = embedded_q.get("max_emergency_alerts")
+    if raw_max_ea is None:
+        raw_max_ea = (current.get("license_quotas") or {}).get("max_emergency_alerts")
+    if raw_max_ea is not None:
+        eff_max_ea = max(0, int(raw_max_ea))
+    else:
+        eff_max_ea = 999 if (ev.get("is_unlimited") or plan_tier == "unlimited") else 10
+    limits["max_emergency_alerts"] = eff_max_ea
+
     allowed_stt = matched.get("allowed_stt_providers")
     if not isinstance(allowed_stt, list):
         allowed_stt = ["google", "deepgram", "openai", "elevenlabs"]
@@ -28143,6 +28160,10 @@ async def get_license_status(request: Request):
         a for a in (current.get("ai_agents") or [])
         if isinstance(a, dict) and _tenant_owns_record(a.get("tenant_id"), matched_tid)
     ])
+    used_emergency_alerts = len([
+        ea for ea in (current.get("emergency_alerts") or [])
+        if isinstance(ea, dict) and _tenant_owns_record(ea.get("tenant_id"), matched_tid)
+    ])
     used_tenants = len(current.get("tenants", [])) if is_default_tenant(matched_tid) else 1
 
     return {
@@ -28187,6 +28208,7 @@ async def get_license_status(request: Request):
             "used_concurrent_calls": used_channels,
             "used_tolerance_calls": max(0, used_channels - call_info["max_concurrent_calls"]),
             "used_ai_agents": used_ai_agents,
+            "used_emergency_alerts": used_emergency_alerts,
             "used_tenants": used_tenants
         }
     }
@@ -63530,6 +63552,60 @@ async def list_emergency_alert_profiles(user_info: dict = Depends(get_user_info)
     return out
 
 
+def _enforce_emergency_alert_license_and_quota(target_tenant: str, existing_count: int):
+    """Validates both module access and max_emergency_alerts quota for the tenant."""
+    current = load_settings()
+    tenants = current.get("tenants", DEFAULT_SETTINGS["tenants"])
+    matched = next(
+        (t for t in tenants if t.get("id") == target_tenant or t.get("code") == target_tenant),
+        tenants[0] if tenants else {},
+    )
+    if not isinstance(matched, dict):
+        matched = {}
+    try:
+        from backend.services.license_service import evaluate_tenant_effective_license
+        ev = evaluate_tenant_effective_license(matched)
+    except Exception:
+        ev = {}
+    embedded_q = ev.get("custom_quotas") if isinstance(ev.get("custom_quotas"), dict) else {}
+
+    allowed_features = matched.get("allowed_features")
+    if not isinstance(allowed_features, list):
+        allowed_features = embedded_q.get("allowed_features") if isinstance(embedded_q.get("allowed_features"), list) else ["*"]
+
+    if allowed_features and "*" not in allowed_features:
+        if "-emergency_alerts" in allowed_features:
+            raise HTTPException(
+                status_code=403,
+                detail="Lisansınız Acil Durum Bildirim Merkezi modülünü kapsamıyor.",
+            )
+        has_core_pbx = any(k in allowed_features for k in ("users", "trunks", "inbound_rules", "pbx", "subscriber_groups"))
+        if "emergency_alerts" not in allowed_features and not has_core_pbx:
+            raise HTTPException(
+                status_code=403,
+                detail="Lisansınız Acil Durum Bildirim Merkezi modülünü kapsamıyor.",
+            )
+
+    plan_tier = matched.get("plan_tier") or "professional"
+    if ev.get("is_unlimited"):
+        plan_tier = "unlimited"
+    raw_max_ea = matched.get("max_emergency_alerts")
+    if raw_max_ea is None:
+        raw_max_ea = embedded_q.get("max_emergency_alerts")
+    if raw_max_ea is None:
+        raw_max_ea = (current.get("license_quotas") or {}).get("max_emergency_alerts")
+    if raw_max_ea is not None:
+        eff_max_ea = max(0, int(raw_max_ea))
+    else:
+        eff_max_ea = 999 if (ev.get("is_unlimited") or plan_tier == "unlimited") else 10
+
+    if eff_max_ea < 999 and existing_count >= eff_max_ea:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Lisans Acil Durum Bildirimi kotanız ({eff_max_ea} adet) doldu. Daha fazla bildirim eklemek için lisans kotanızı yükseltin.",
+        )
+
+
 @app.post("/api/emergency-alerts/profiles")
 async def create_emergency_alert_profile(
     payload: dict = Body(...),
@@ -63538,6 +63614,14 @@ async def create_emergency_alert_profile(
 ):
     from backend.services.emergency_alert_service import normalize_emergency_profile_dict, prepare_profile_audio_wav
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    existing_res = await db.execute(select(EmergencyAlertProfile))
+    existing_rows = existing_res.scalars().all()
+    existing_tenant_count = sum(
+        1 for r in existing_rows
+        if _tenant_owns_record(r.tenant_id, target_tenant)
+    )
+    _enforce_emergency_alert_license_and_quota(target_tenant, existing_tenant_count)
+
     norm = normalize_emergency_profile_dict({**payload, "tenant_id": target_tenant})
     if not norm["extension"] or len(norm["extension"]) < 2:
         raise HTTPException(status_code=400, detail="Geçerli bir bildirim numarası giriniz (en az 2 haneli rakam, örn: 9000).")

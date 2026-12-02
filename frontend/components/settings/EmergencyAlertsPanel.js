@@ -104,6 +104,7 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const [trunks, setTrunks] = useState([]);
   const [queues, setQueues] = useState([]);
   const [ringGroups, setRingGroups] = useState([]);
+  const [maxAlertsQuota, setMaxAlertsQuota] = useState(null);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
@@ -141,14 +142,15 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const fetchBaseData = useCallback(async () => {
     setLoading(true);
     try {
-      const [resProf, resUsers, resContacts, resAnn, resTrunks, resQueues, resRingGroups] = await Promise.all([
+      const [resProf, resUsers, resContacts, resAnn, resTrunks, resQueues, resRingGroups, resLic] = await Promise.all([
         tenantFetch(`${API_BASE}/api/emergency-alerts/profiles`).catch(() => null),
         tenantFetch(`${API_BASE}/api/settings/users`).catch(() => null),
         tenantFetch(`${API_BASE}/api/contacts`).catch(() => null),
         tenantFetch(`${API_BASE}/api/settings/announcements`).catch(() => null),
         tenantFetch(`${API_BASE}/api/settings/trunks`).catch(() => null),
         tenantFetch(`${API_BASE}/api/settings/queues`).catch(() => null),
-        tenantFetch(`${API_BASE}/api/settings/ring-groups`).catch(() => null)
+        tenantFetch(`${API_BASE}/api/settings/ring-groups`).catch(() => null),
+        tenantFetch(`${API_BASE}/api/settings/license/status`).catch(() => null)
       ]);
 
       if (resProf && resProf.ok) {
@@ -205,6 +207,13 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
         const rgArr = Array.isArray(rgRaw) ? rgRaw : (rgRaw?.ring_groups || []);
         setRingGroups(rgArr);
       }
+      if (resLic && resLic.ok) {
+        const licData = await resLic.json();
+        const rawMax = licData?.limits?.max_emergency_alerts;
+        if (rawMax !== undefined && rawMax !== null) {
+          setMaxAlertsQuota(Number(rawMax));
+        }
+      }
     } catch (err) {
       console.error("[EmergencyAlerts] Load error:", err);
     } finally {
@@ -241,7 +250,13 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     return () => clearInterval(timer);
   }, [activeTab, isRunActive, fetchLive]);
 
+  const isQuotaReached = maxAlertsQuota !== null && maxAlertsQuota < 999 && profiles.length >= maxAlertsQuota;
+
   const openCreateModal = () => {
+    if (isQuotaReached) {
+      showBanner(false, `Lisans Acil Durum Bildirimi kotanız (${maxAlertsQuota} adet) doldu. Daha fazla bildirim eklemek için lisans kotanızı yükseltin.`);
+      return;
+    }
     const usedExts = new Set(profiles.map((p) => String(p.extension)));
     let suggested = 9000;
     while (usedExts.has(String(suggested))) suggested += 1;
@@ -564,7 +579,14 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
           <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
             {[
               { id: "live", label: "Canlı Dashboard", icon: Radio },
-              { id: "profiles", label: `Tanımlı Bildirimler (${profiles.length})`, icon: BellRing }
+              {
+                id: "profiles",
+                label:
+                  maxAlertsQuota !== null && maxAlertsQuota < 999
+                    ? `Tanımlı Bildirimler (${profiles.length}/${maxAlertsQuota})`
+                    : `Tanımlı Bildirimler (${profiles.length})`,
+                icon: BellRing
+              }
             ].map((t) => {
               const Icon = t.icon;
               const active = activeTab === t.id;

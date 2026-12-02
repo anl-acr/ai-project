@@ -69,7 +69,8 @@ import {
   DEFAULT_PACKAGE_TEMPLATES,
   PACKAGE_TIER_ORDER,
   mergePackageTemplates,
-  computeDatePlusDaysISO
+  computeDatePlusDaysISO,
+  serializeAllowedFeaturesWithOptOuts
 } from "../utils/licensePackages";
 
 const API_BASE = "";
@@ -951,7 +952,7 @@ export default function MasterDashboard() {
             allowed_stt_providers: newAllowedStt,
             allowed_tts_providers: newAllowedTts,
             allowed_llm_providers: newAllowedLlm,
-            allowed_features: tplFeatures,
+            allowed_features: serializeAllowedFeaturesWithOptOuts(tplFeatures),
             allowed_sub_features: tplSubs,
             unlicensed_module_mode: tpl.unlicensed_module_mode || "hidden"
           }
@@ -1030,6 +1031,7 @@ export default function MasterDashboard() {
     { key: "max_subscriber_groups", label: "Abone Grubu", defaultVal: 15, unit: "Grup" },
     { key: "max_phonebook_contacts", label: "Rehber Kişileri", defaultVal: 2000, unit: "Kişi" },
     { key: "max_conference_rooms", label: "Konferans Odaları", defaultVal: 15, unit: "Oda" },
+    { key: "max_emergency_alerts", label: "Acil Durum Bildirim Merkezi", defaultVal: 10, unit: "Bildirim" },
     { key: "max_speed_dials", label: "Hızlı Arama", defaultVal: 100, unit: "Kayıt" },
     { key: "max_blacklist_entries", label: "Numara Engelleme", defaultVal: 500, unit: "Numara" },
     { key: "max_locations", label: "Lokasyon", defaultVal: 10, unit: "Lokasyon" },
@@ -1104,7 +1106,7 @@ export default function MasterDashboard() {
       : LLM_PROVIDER_LIST.map(p => p.id);
 
     initQ.allowed_features = Array.isArray(existingQuotas.allowed_features) && existingQuotas.allowed_features.length > 0 && !existingQuotas.allowed_features.includes("*")
-      ? existingQuotas.allowed_features
+      ? existingQuotas.allowed_features.filter((id) => typeof id === "string" && !id.startsWith("-"))
       : [...ALL_SANTRAL_MODULE_IDS];
     initQ.allowed_sub_features = Array.isArray(existingQuotas.allowed_sub_features) && !existingQuotas.allowed_sub_features.includes("*")
       ? existingQuotas.allowed_sub_features
@@ -1212,6 +1214,7 @@ export default function MasterDashboard() {
     const finalGrace = genIsUnlimited ? "" : (genGraceUntil || "").trim();
     const finalQuotas = {
       ...genCustomQuotas,
+      allowed_features: serializeAllowedFeaturesWithOptOuts(genCustomQuotas.allowed_features),
       plan_tier: genPlanTier,
       status: genStatus,
       is_demo: genStatus === "demo",

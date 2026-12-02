@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Shield, ShieldCheck, ShieldAlert, Key, Clock, Check, AlertTriangle, RefreshCw, Copy, Activity, User, PhoneCall, Cpu, Building2, HardDrive } from "lucide-react";
+import { Shield, ShieldCheck, ShieldAlert, Key, Clock, Check, AlertTriangle, RefreshCw, Copy, Activity, User, PhoneCall, Cpu, Building2, HardDrive, BellRing } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import {
@@ -316,6 +316,7 @@ export default function LicenseSettingsPanel({ backendHost }) {
         const isCcLicensed = hasCallCenterModule(licenseStatus);
         const isAiLicensed = hasAIModule(licenseStatus);
         const isOmniLicensed = hasOmnichannelModule(licenseStatus);
+        const isEmergencyAlertsLicensed = isFeatureAllowedByLicense(licenseStatus, "emergency_alerts");
         const isMultiTenantLicensed =
           isFeatureAllowedByLicense(licenseStatus, "tenants") ||
           Number(licenseStatus.limits?.max_tenants || 1) > 1;
@@ -337,7 +338,7 @@ export default function LicenseSettingsPanel({ backendHost }) {
             : [];
         const showAiEnginesCard = isAiLicensed && (sttList.length > 0 || ttsList.length > 0 || llmList.length > 0);
 
-        const visibleQuotaCount = 2 + (isAiLicensed ? 1 : 0) + (isMultiTenantLicensed ? 1 : 0);
+        const visibleQuotaCount = 2 + (isEmergencyAlertsLicensed ? 1 : 0) + (isAiLicensed ? 1 : 0) + (isMultiTenantLicensed ? 1 : 0);
         const quotaGridCols =
           visibleQuotaCount >= 4
             ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-4"
@@ -355,6 +356,7 @@ export default function LicenseSettingsPanel({ backendHost }) {
           { label: "IP Santral (PBX)", active: true },
           { label: isCcLicensed ? "Temsilci Çağrı Paneli" : "Web Telefon", active: isFeatureAllowedByLicense(licenseStatus, "call_panel") },
           { label: "Çalma Grupları", active: isFeatureAllowedByLicense(licenseStatus, "ring_groups") },
+          { label: "Acil Durum Bildirim Merkezi", active: isEmergencyAlertsLicensed },
           { label: "Canlı Çağrı İzleme", active: isFeatureAllowedByLicense(licenseStatus, "realtime_calls") },
           { label: "Oto Provizyon & Hot-Desking", active: isFeatureAllowedByLicense(licenseStatus, "autoprovision") },
           { label: "Santral Raporları", active: isFeatureAllowedByLicense(licenseStatus, "reports_cdr") },
@@ -449,6 +451,37 @@ export default function LicenseSettingsPanel({ backendHost }) {
                       <span className={inTolerance ? "text-amber-600 dark:text-amber-400 font-extrabold" : ""}>
                         {inTolerance ? `⚡ Tolerans Devrede (${used}/${effMax})` : `%${pct} Aktif`}
                       </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Acil Durum Bildirim Merkezi Kotası — Yalnızca Modül Lisanslıysa */}
+              {isEmergencyAlertsLicensed && (() => {
+                const used = licenseStatus.usage.used_emergency_alerts || 0;
+                const rawMax = licenseStatus.limits.max_emergency_alerts;
+                const max = rawMax !== undefined && rawMax !== null ? Number(rawMax) : 10;
+                const isInf = max >= 999;
+                const pct = isInf ? 0 : (max <= 0 ? 100 : Math.min(100, Math.round((used / max) * 100)));
+                return (
+                  <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                      <span className="flex items-center gap-1.5">
+                        <BellRing size={14} className={text} />
+                        <span>Acil Durum Bildirimi</span>
+                      </span>
+                      <span className="font-mono text-slate-900 dark:text-white font-extrabold">
+                        {used} / {isInf ? "♾️" : max}
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${pct >= 100 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`}
+                        style={{ width: `${isInf ? Math.min(100, used > 0 ? 12 : 0) : pct}%` }}
+                      />
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-400 text-right">
+                      {isInf ? `${used} Tanımlı Bildirim (Limitsiz)` : `%${pct} Kullanıldı`}
                     </div>
                   </div>
                 );
