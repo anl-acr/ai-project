@@ -575,6 +575,8 @@ _PUBLIC_PREFIXES = (
     "/SPA",
     "/softkeys",
     "/SOFTKEYS",
+    "/DefaultFP",
+    "/defaultfp",
 )
 
 # Asterisk Dialplan & Localhost-ONLY Internal Daemon Endpoints

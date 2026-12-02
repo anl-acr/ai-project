@@ -199,9 +199,9 @@ export const CISCO_ENTERPRISE_SOFTKEY_TYPES = SOFTKEY_TYPES.filter((s) =>
 
 export const CISCO_DEFAULT_SOFTKEYS = [
   { key_index: 1, type: "new_call", label: "Yeni Arama", value: "" },
-  { key_index: 2, type: "redial", label: "Tekrar Ara", value: "" },
-  { key_index: 3, type: "forward", label: "Yönlendir", value: "" },
-  { key_index: 4, type: "dnd", label: "DND", value: "" },
+  { key_index: 2, type: "forward", label: "Tümünü İlet", value: "" },
+  { key_index: 3, type: "redial", label: "Tekrar Ara", value: "" },
+  { key_index: 4, type: "pickup", label: "Çağrı Çek", value: "" },
 ];
 
 export const GENERIC_DEFAULT_SOFTKEYS = [

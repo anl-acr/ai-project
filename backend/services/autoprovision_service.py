@@ -2467,26 +2467,39 @@ def generate_cisco_dialplan_xml() -> str:
     )
 
 
-def generate_cisco_feature_policy_xml() -> str:
-    """Cisco 89xx / 99xx / 88xx Feature Control Policy (DefaultFP.xml) enabling Redial, Forward All, Pickup, Park, Conference."""
+def generate_cisco_feature_policy_xml(soft_keys: Optional[List[Dict[str, Any]]] = None) -> str:
+    """Cisco 89xx / 99xx Feature Control Policy (DefaultFP.xml / DefaultFP_<MAC>.xml).
+    Cisco 8961/9951/9971 strictly use Feature Control Policy (not legacy 79xx softkey templates)
+    to show/hide On-Hook softkeys. Enabling only the selected On-Hook features avoids 'More/Diğer' overflow.
+    """
+    import uuid as _uuid_fp
+    onhook = set(resolve_cisco_onhook_softkeys(soft_keys))
+    en_cfwd = "true" if "CFwdAll" in onhook else "false"
+    en_redial = "true" if "Redial" in onhook else "false"
+    en_pickup = "true" if "PickUp" in onhook else "false"
+    en_gpickup = "true" if "GPickUp" in onhook else "false"
+    en_callback = "true" if "CallBack" in onhook else "false"
+    en_meetme = "true" if "MeetMe" in onhook else "false"
+    fp_sig = f"fp-v2:{en_cfwd}:{en_redial}:{en_pickup}:{en_gpickup}:{en_callback}:{en_meetme}"
+    fp_ver = str(_uuid_fp.uuid5(_uuid_fp.NAMESPACE_DNS, fp_sig))
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<featurePolicy name="Feature Policy">\n'
-        '  <versionStamp>a64c9b2e-b1fe-4781-ba89-7f8574012eb9</versionStamp>\n'
-        '  <featureDef name="Forward All"><id>1</id><enable>true</enable></featureDef>\n'
+        f'  <versionStamp>{fp_ver}</versionStamp>\n'
+        f'  <featureDef name="Forward All"><id>1</id><enable>{en_cfwd}</enable></featureDef>\n'
         '  <featureDef name="Park"><id>2</id><enable>true</enable></featureDef>\n'
         '  <featureDef name="Divert (Alerting)"><id>3</id><enable>true</enable></featureDef>\n'
         '  <featureDef name="Conference Details"><id>4</id><enable>true</enable></featureDef>\n'
         '  <featureDef name="Speed Dial"><id>5</id><enable>true</enable></featureDef>\n'
-        '  <featureDef name="Call Back"><id>6</id><enable>true</enable></featureDef>\n'
-        '  <featureDef name="Redial"><id>7</id><enable>true</enable></featureDef>\n'
+        f'  <featureDef name="Call Back"><id>6</id><enable>{en_callback}</enable></featureDef>\n'
+        f'  <featureDef name="Redial"><id>7</id><enable>{en_redial}</enable></featureDef>\n'
         '  <featureDef name="Barge"><id>8</id><enable>false</enable></featureDef>\n'
         '  <featureDef name="Divert (Connected)"><id>9</id><enable>true</enable></featureDef>\n'
-        '  <featureDef name="Pickup"><id>10</id><enable>true</enable></featureDef>\n'
-        '  <featureDef name="Other Pick Up"><id>11</id><enable>true</enable></featureDef>\n'
-        '  <featureDef name="Group Pick Up"><id>12</id><enable>true</enable></featureDef>\n'
+        f'  <featureDef name="Pickup"><id>10</id><enable>{en_pickup}</enable></featureDef>\n'
+        '  <featureDef name="Other Pick Up"><id>11</id><enable>false</enable></featureDef>\n'
+        f'  <featureDef name="Group Pick Up"><id>12</id><enable>{en_gpickup}</enable></featureDef>\n'
         '  <featureDef name="Mobility"><id>13</id><enable>false</enable></featureDef>\n'
-        '  <featureDef name="Meet Me"><id>14</id><enable>true</enable></featureDef>\n'
+        f'  <featureDef name="Meet Me"><id>14</id><enable>{en_meetme}</enable></featureDef>\n'
         '  <featureDef name="Quality Reporting Tool"><id>15</id><enable>false</enable></featureDef>\n'
         '  <featureDef name="Malicious Caller ID"><id>16</id><enable>false</enable></featureDef>\n'
         '</featurePolicy>\n'
@@ -2509,7 +2522,7 @@ _CISCO_ONHOOK_SOFTKEY_MAP = {
 
 def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = None) -> List[str]:
     """Maps Nornia UI soft_keys entries to valid Cisco Enterprise `On Hook` softKey keyIDs."""
-    default_keys = ["NewCall", "Redial", "CFwdAll", "DND"]
+    default_keys = ["NewCall", "CFwdAll", "Redial", "PickUp"]
     if not isinstance(soft_keys, list) or not soft_keys:
         return default_keys
     sorted_sk = sorted(
@@ -2517,7 +2530,7 @@ def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = No
         key=lambda x: int(x.get("key_index") or x.get("key") or 99),
     )
     raw_types = [str(s.get("type") or "").strip().lower() for s in sorted_sk]
-    # Untouched Yealink default preset -> map cleanly to Cisco Enterprise default preset
+    # Untouched Yealink default preset -> map cleanly to Cisco 8961 default Feature Policy preset
     if raw_types[:4] == ["history", "directory", "forward", "menu"]:
         return default_keys
     mapped: List[str] = []
@@ -3777,10 +3790,11 @@ def generate_provisioning_config(
                 import uuid as _uuid_c89
                 _sk_89_keys = resolve_cisco_onhook_softkeys(soft_keys)
                 _sk_89_file = f"softkeys_{mac_upper}.xml" if mac_hex else "softkeys.xml"
+                _fp_89_file = f"DefaultFP_{mac_upper}.xml" if mac_hex else "DefaultFP.xml"
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v8-typesoftkey:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
+                        f"v9-fp-8961:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
                     )
                 )
                 _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
@@ -3962,8 +3976,7 @@ def generate_provisioning_config(
     <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
     <dialTemplate>dialplan.xml</dialTemplate>
     <softKeyFile>{_sk_89_file}</softKeyFile>
-    <softkeyControl>1</softkeyControl>
-    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>
+    <featurePolicyFile>{_fp_89_file}</featurePolicyFile>
   </sipProfile>
   <commonProfile>
     <phonePassword></phonePassword>

@@ -375,7 +375,7 @@ async def auto_api_prefix_middleware(request: Request, call_next):
     _p_low = path.lower()
     _skip_auto_api = (
         path.startswith(("/api", "/uploads", "/static", "/sdk/", "/tftp-root/"))
-        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp.xml", "/softkeys", "/xmldefault.cnf.xml", "/xmldefault.xml"))
+        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp", "/softkeys", "/xmldefault.cnf.xml", "/xmldefault.xml"))
     )
     if path and not _skip_auto_api:
         request.scope["path"] = "/api" + path
@@ -19220,10 +19220,12 @@ async def _render_autoprovision_file_for_phone(
         from backend.services.autoprovision_service import generate_cisco_dialplan_xml
         _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, "Cisco dialplan.xml gönderildi", mode=query_mode)
         return Response(content=generate_cisco_dialplan_xml(), media_type="application/xml; charset=utf-8")
-    if fn_low == "defaultfp.xml":
+    if fn_low == "defaultfp.xml" or re.match(r"^defaultfp_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_feature_policy_xml
-        _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, "Cisco DefaultFP.xml gönderildi", mode=query_mode)
-        return Response(content=generate_cisco_feature_policy_xml(), media_type="application/xml; charset=utf-8")
+        _fp_mac_m = re.match(r"^defaultfp_([0-9a-f]{12})\.xml$", fn_low)
+        _dev_sk = _resolve_device_softkeys_by_mac(_fp_mac_m.group(1)) if _fp_mac_m else None
+        _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, f"Cisco {fn_clean} gönderildi", mode=query_mode)
+        return Response(content=generate_cisco_feature_policy_xml(soft_keys=_dev_sk), media_type="application/xml; charset=utf-8")
     if fn_low == "softkeys.xml" or re.match(r"^softkeys_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_softkeys_xml
         _sk_mac_m = re.match(r"^softkeys_([0-9a-f]{12})\.xml$", fn_low)
@@ -20265,9 +20267,11 @@ async def _resolve_cisco_ip_only_file(filename: str, client_ip: str = "127.0.0.1
     if fn_low == "dialplan.xml":
         return generate_cisco_dialplan_xml().encode("utf-8"), "application/xml; charset=utf-8"
 
-    if fn_low == "defaultfp.xml":
+    if fn_low == "defaultfp.xml" or re.match(r"^defaultfp_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_feature_policy_xml
-        return generate_cisco_feature_policy_xml().encode("utf-8"), "application/xml; charset=utf-8"
+        _fp_mac_m = re.match(r"^defaultfp_([0-9a-f]{12})\.xml$", fn_low)
+        _dev_sk = _resolve_device_softkeys_by_mac(_fp_mac_m.group(1)) if _fp_mac_m else None
+        return generate_cisco_feature_policy_xml(soft_keys=_dev_sk).encode("utf-8"), "application/xml; charset=utf-8"
 
     if fn_low == "softkeys.xml" or re.match(r"^softkeys_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_softkeys_xml
@@ -20371,6 +20375,8 @@ async def serve_tftp_root_proxy_file(filename: str, request: Request):
 @app.get("/dialplan.xml")
 @app.get("/DefaultFP.xml")
 @app.get("/defaultfp.xml")
+@app.get("/DefaultFP_{mac_part}.xml")
+@app.get("/defaultfp_{mac_part}.xml")
 @app.get("/softkeys.xml")
 @app.get("/softkeys_{mac_part}.xml")
 @app.get("/XMLDefault.cnf.xml")
