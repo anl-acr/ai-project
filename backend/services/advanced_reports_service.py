@@ -3677,8 +3677,8 @@ async def _build_scheduled_report_bundle(
     peak_hour_cnt = hourly_counts.get(peak_hour, 0) if peak_hour != "-" else 0
 
     sections_plain: List[str] = [
-        "📊 AIDA SANTRAL ZAMANLANMIŞ RAPOR ÖZETİ",
-        f"📅 Dönem: {range_label}",
+        "NORNİA ZAMANLANMIŞ RAPOR ÖZETİ",
+        f"Dönem: {range_label}",
         "",
     ]
     html_rows: List[str] = []
@@ -4114,36 +4114,36 @@ async def _build_scheduled_report_bundle(
             except Exception as _ce:
                 print(f"[Scheduled Custom Report Warning]: {_ce}")
 
+    from backend.services.notification_service import render_nornia_email_html
     plain_body = "\n".join(sections_plain)
-    html_body = f"""
-    <html>
-      <body style="font-family: Arial, sans-serif; color: #1e293b; line-height: 1.5;">
-        <div style="max-width: 720px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
-          <div style="background: #0f172a; color: #ffffff; padding: 18px 24px;">
-            <h2 style="margin: 0; font-size: 18px;">AIDA Santral — Zamanlanmış Yönetici Raporu</h2>
-            <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">Dönem: {range_label} • Dahil Edilen Modül: {len(normalized_selected)}</p>
-          </div>
-          <div style="padding: 20px 24px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-              <thead>
-                <tr style="background: #f8fafc;">
-                  <th style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: left; width: 38%;">Rapor Modülü</th>
-                  <th style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: left;">Özet Metrikler</th>
-                </tr>
-              </thead>
-              <tbody>
-                {''.join(html_rows)}
-              </tbody>
-            </table>
-            {''.join(custom_html_blocks)}
-            <p style="font-size: 12px; color: #64748b; margin-top: 16px;">
-              Detaylı rapor ve çağrı dökümü (CSV/Excel uyumlu) bu e-postanın ekinde yer almaktadır.
-            </p>
-          </div>
+    report_body_html = f"""
+        <p style="margin: 0 0 18px 0; font-size: 13px; color: #64748b; line-height: 1.6;">
+          Dönem: <strong style="color: #0f172a;">{range_label}</strong> &middot; Dahil Edilen Modül: <strong style="color: #0f172a;">{len(normalized_selected)}</strong>
+        </p>
+        <div style="border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 18px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <thead>
+              <tr style="background: #f8fafc;">
+                <th style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; width: 38%; color: #475569; font-weight: 600;">Rapor Modülü</th>
+                <th style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; color: #475569; font-weight: 600;">Özet Metrikler</th>
+              </tr>
+            </thead>
+            <tbody>
+              {''.join(html_rows)}
+            </tbody>
+          </table>
         </div>
-      </body>
-    </html>
-    """
+        {''.join(custom_html_blocks)}
+        <p style="font-size: 12px; color: #64748b; margin: 16px 0 0 0; line-height: 1.6;">
+          Detaylı rapor ve çağrı dökümü (CSV/Excel uyumlu) bu e-postanın ekinde yer almaktadır.
+        </p>"""
+    html_body = render_nornia_email_html(
+        subtitle="Zamanlanmış Yönetici Raporu",
+        title="Özet Performans Raporu",
+        body_html=report_body_html,
+        footer_note="Otomatik Zamanlanmış Rapor",
+        max_width=700,
+    )
 
     # Build UTF-8 BOM CSV attachment for Excel compatibility
     csv_buf = io.StringIO()
@@ -4206,54 +4206,58 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
             legacy_emails_str=legacy_emails,
         )
         if recipients:
+            from backend.services.notification_service import (
+                normalize_smtp_host_and_port,
+                deliver_mime_message_sync,
+                build_nornia_mime_message,
+            )
             notif_cfg = get_tenant_notification_settings(settings_db, tenant_id)
             channels_cfg = settings_db.get("channels", {}) or {}
             use_custom = bool(notif_cfg.get("use_custom_smtp") or notif_cfg.get("smtp_override_enabled"))
             if use_custom and notif_cfg.get("smtp_host") and notif_cfg.get("smtp_user"):
-                smtp_host = str(notif_cfg.get("smtp_host", "")).strip()
-                smtp_port = int(notif_cfg.get("smtp_port") or 587)
+                smtp_host_raw = str(notif_cfg.get("smtp_host", "")).strip()
+                smtp_port_raw = notif_cfg.get("smtp_port") or 587
                 smtp_user = str(notif_cfg.get("smtp_user", "")).strip()
                 smtp_pass = str(notif_cfg.get("smtp_password") or notif_cfg.get("smtp_pass") or "").strip()
                 use_tls = bool(notif_cfg.get("smtp_use_tls", True))
+                from_name = str(notif_cfg.get("smtp_from_name") or "Nornia").strip()
             else:
-                smtp_host = str(channels_cfg.get("email_smtp_host", "")).strip()
-                smtp_port = int(channels_cfg.get("email_smtp_port") or 587)
+                smtp_host_raw = str(channels_cfg.get("email_smtp_host", "")).strip()
+                smtp_port_raw = channels_cfg.get("email_smtp_port") or 587
                 smtp_user = str(channels_cfg.get("email_smtp_user", "")).strip()
                 smtp_pass = str(channels_cfg.get("email_smtp_pass", "")).strip()
                 use_tls = bool(channels_cfg.get("email_use_tls", True))
+                from_name = str(channels_cfg.get("email_from_name") or "Nornia").strip()
+
+            smtp_host, smtp_port = normalize_smtp_host_and_port(smtp_host_raw, smtp_port_raw, smtp_user)
 
             if smtp_host and smtp_user:
                 try:
-                    msg = MIMEMultipart("mixed")
-                    msg["From"] = smtp_user
-                    msg["To"] = ", ".join(recipients)
-                    msg["Subject"] = f"[AIDA Rapor] {title} — {range_label}"
-
-                    alt = MIMEMultipart("alternative")
-                    alt.attach(MIMEText(plain_body, "plain", "utf-8"))
-                    alt.attach(MIMEText(html_body, "html", "utf-8"))
-                    msg.attach(alt)
-
-                    safe_fn = re.sub(r"[^a-zA-Z0-9_-]+", "_", title.lower()) or "aida_rapor"
-                    att = MIMEApplication(csv_bytes, Name=f"{safe_fn}.csv")
-                    att["Content-Disposition"] = f'attachment; filename="{safe_fn}.csv"'
-                    msg.attach(att)
-
-                    def _send_smtp():
-                        if smtp_port == 465:
-                            srv = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=12)
-                        else:
-                            srv = smtplib.SMTP(smtp_host, smtp_port, timeout=12)
-                            if use_tls:
-                                srv.starttls()
-                        if smtp_user and smtp_pass:
-                            srv.login(smtp_user, smtp_pass)
-                        srv.sendmail(smtp_user, recipients, msg.as_string())
-                        srv.quit()
-
-                    await asyncio.to_thread(_send_smtp)
-                    any_ok = True
-                    delivery_results.append(f"E-Posta gönderildi ({', '.join(recipients)})")
+                    safe_fn = re.sub(r"[^a-zA-Z0-9_-]+", "_", title.lower()) or "nornia_rapor"
+                    msg = build_nornia_mime_message(
+                        from_email=smtp_user,
+                        to_list=recipients,
+                        subject=f"Nornia Rapor — {title} ({range_label})",
+                        plain_body=plain_body,
+                        html_body=html_body,
+                        from_name=from_name,
+                        attachments=[(f"{safe_fn}.csv", csv_bytes)],
+                    )
+                    res_mail = await asyncio.to_thread(
+                        deliver_mime_message_sync,
+                        smtp_host,
+                        smtp_port,
+                        smtp_user,
+                        smtp_pass,
+                        use_tls,
+                        recipients,
+                        msg.as_string(),
+                    )
+                    if res_mail.get("status") == "success":
+                        any_ok = True
+                        delivery_results.append(f"E-Posta gönderildi ({', '.join(recipients)})")
+                    else:
+                        delivery_results.append(f"SMTP Hatası: {res_mail.get('message')}")
                 except Exception as e_mail:
                     delivery_results.append(f"SMTP Hatası: {e_mail}")
             else:

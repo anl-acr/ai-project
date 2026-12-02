@@ -8872,20 +8872,27 @@ async def trigger_emergency_call_alert(
                 try:
                     from backend.services.email_service import send_email_message
                     test_tag = "[TEST] " if is_test else ""
-                    subj = f"🚨 {test_tag}ACİL ARAMA ALARMI: Dahili {c_ext} ({caller_name}) -> {emergency_number}"
+                    subj = f"Nornia — {test_tag}Acil Arama Alarmı: Dahili {c_ext} ({caller_name}) -> {emergency_number}"
                     body = (
-                        f"ACİL DURUM ARAMASI TESPİT EDİLDİ!\n\n"
-                        f"• Aranan Acil Numara: {emergency_number}\n"
-                        f"• Arayan Abone: {caller_name} (Dahili: {c_ext or '-'})\n"
-                        f"• Lokasyon / Bina: {loc_name or 'Belirtilmemiş'}\n"
-                        f"• Departman: {dept_name or 'Belirtilmemiş'}\n"
-                        f"• Tarih / Saat: {time_str}\n"
-                        f"{'• NOT: Bu bir test alarmıdır.\n' if is_test else ''}\n"
+                        f"Acil durum araması tespit edildi.\n\n"
+                        f"- Aranan Acil Numara: {emergency_number}\n"
+                        f"- Arayan Abone: {caller_name} (Dahili: {c_ext or '-'})\n"
+                        f"- Lokasyon / Bina: {loc_name or 'Belirtilmemiş'}\n"
+                        f"- Departman: {dept_name or 'Belirtilmemiş'}\n"
+                        f"- Tarih / Saat: {time_str}\n"
+                        f"{'- Not: Bu bir test alarmıdır.\n' if is_test else ''}\n"
                         f"Lütfen acil durum prosedürüne göre ilgili lokasyona yönlendirme yapınız.\n"
-                        f"— Nornia Kurumsal Santral Güvenlik Sistemi"
+                        f"— Nornia"
                     )
                     for to_addr in email_targets:
-                        res_e = await send_email_message(to_email=to_addr, subject=subj, body_text=body)
+                        res_e = await send_email_message(
+                            to_email=to_addr,
+                            subject=subj,
+                            body_text=body,
+                            email_subtitle="Acil Arama Alarmı",
+                            email_title=f"{test_tag}Acil Arama Tespiti ({emergency_number})",
+                            footer_note="Otomatik Güvenlik Bildirimi",
+                        )
                         if isinstance(res_e, dict) and res_e.get("status") == "success":
                             sent_email_count += 1
                 except Exception as e_em:
@@ -9669,7 +9676,7 @@ async def save_channel_settings(payload: ChannelSettingsSchema, request: Request
 @app.post("/api/settings/channels/test-email")
 @app.post("/settings/channels/test-email")
 async def test_channel_email_settings(payload: dict = Body(default={})):
-    from backend.services.notification_service import _send_notification_email
+    from backend.services.notification_service import _send_notification_email, render_nornia_email_html
     channels_cfg = dict(settings_db.get("channels") or {})
     if isinstance(payload, dict):
         for k in ("email_smtp_host", "email_smtp_port", "email_smtp_user", "email_smtp_pass", "email_use_tls", "email_from_name"):
@@ -9679,15 +9686,28 @@ async def test_channel_email_settings(payload: dict = Body(default={})):
     if not to_addr or "@" not in to_addr:
         raise HTTPException(status_code=400, detail="Lütfen önce geçerli bir E-Posta Adresi (Kullanıcı) girin.")
     tr_now = (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M:%S")
-    html_body = f"""
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
-      <h3 style="margin: 0 0 10px 0; color: #0f172a;">Nornia — SMTP E-Posta Testi Başarılı</h3>
-      <p style="font-size: 13px; color: #475569; line-height: 1.6;">
-        Bu test e-postası <strong>Nornia Kanal Entegrasyonları &gt; E-Posta (SMTP)</strong> ayarlarınızın sorunsuz çalıştığını doğrulamak için gönderilmiştir.
-      </p>
-      <p style="font-size: 12px; color: #64748b; margin-top: 14px;">Gönderim Zamanı: {tr_now}</p>
-    </div>
-    """
+    body_html = f"""
+        <p style="margin: 0 0 20px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
+          Bu test e-postası <strong>Nornia Kanal Entegrasyonları &gt; E-Posta (SMTP)</strong> ayarlarınızın sorunsuz çalıştığını doğrulamak için gönderilmiştir.
+        </p>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 18px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; width: 42%; border-bottom: 1px solid #eef2f6;">Durum</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #059669; text-align: right; border-bottom: 1px solid #eef2f6;">Bağlantı Başarılı</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Gönderim Zamanı</td>
+              <td style="padding: 6px 0; font-weight: 500; color: #334155; text-align: right;">{tr_now} (TSİ)</td>
+            </tr>
+          </table>
+        </div>"""
+    html_body = render_nornia_email_html(
+        subtitle="SMTP Bağlantı Testi",
+        title="SMTP E-Posta Testi Başarılı",
+        body_html=body_html,
+        footer_note="Otomatik Sistem Testi",
+    )
     plain_body = f"Nornia SMTP E-Posta Testi Başarılı ({tr_now}). Şifremi Unuttum ve sistem bildirim e-postaları aktif."
     res = await _send_notification_email(
         cfg={"use_custom_smtp": False, "smtp_from_name": str(channels_cfg.get("email_from_name") or "Nornia")},
@@ -30325,18 +30345,25 @@ async def send_subscriber_missed_call_notification(
             if target_email and "@" in target_email and not target_email.lower().endswith("@localhost"):
                 try:
                     from backend.services.email_service import send_email_message
-                    subj = f"Cevapsız Arama Bildirimi: {caller_display}"
+                    subj = f"Nornia — Cevapsız Arama: {caller_display}"
                     body = (
                         f"Merhaba {sub_name},\n\n"
                         f"Dahili hattınıza ({ext_s}) ulaşamayan bir çağrı kaydedildi:\n\n"
-                        f"• Arayan: {caller_display}\n"
-                        f"• Arama Türü: {call_type_tr}\n"
-                        f"• Durum: {reason_tr}\n"
-                        f"• Tarih / Saat: {time_str}\n\n"
+                        f"- Arayan: {caller_display}\n"
+                        f"- Arama Türü: {call_type_tr}\n"
+                        f"- Durum: {reason_tr}\n"
+                        f"- Tarih / Saat: {time_str}\n\n"
                         f"Müsait olduğunuzda geri dönüş yapabilirsiniz.\n"
-                        f"— Nornia Kurumsal Santral"
+                        f"— Nornia"
                     )
-                    em_res = await send_email_message(to_email=target_email, subject=subj, body_text=body)
+                    em_res = await send_email_message(
+                        to_email=target_email,
+                        subject=subj,
+                        body_text=body,
+                        email_subtitle="Cevapsız Arama Bildirimi",
+                        email_title="Cevapsız Çağrınız Var",
+                        footer_note="Otomatik Çağrı Bildirimi",
+                    )
                     if isinstance(em_res, dict) and em_res.get("status") == "success":
                         sent_channels.append(f"E-Posta ({target_email})")
                 except Exception as e_em:
@@ -37574,7 +37601,7 @@ async def send_representative_message(session_id: str, payload: ChatMessageSendS
                 ).order_by(ChatMessage.timestamp.asc())
                 res_subj = await session.execute(stmt_subj)
                 prev_texts = [r[0] for r in res_subj.all() if r and r[0]]
-                email_reply_subject = extract_email_reply_subject(prev_texts, default_subject="AIDA Müşteri Hizmetleri Yanıtı")
+                email_reply_subject = extract_email_reply_subject(prev_texts, default_subject="Nornia Müşteri Hizmetleri Yanıtı")
         
         # Determine stored text & format if media / email headers are present
         text_content = payload.text or ""
@@ -37765,7 +37792,7 @@ async def send_representative_message(session_id: str, payload: ChatMessageSendS
             from backend.services.email_service import send_email_message
             dispatch_res = await send_email_message(
                 chat.sender_info,
-                email_reply_subject or "AIDA Müşteri Hizmetleri Yanıtı",
+                email_reply_subject or "Nornia Müşteri Hizmetleri Yanıtı",
                 payload.text or "Ekteki dosyayı bilgilerinize sunarız.",
                 media_url=payload.media_url,
                 filename=payload.media_filename,
@@ -38111,7 +38138,7 @@ async def compose_new_omnichannel_message(
         if "@" not in raw_recipient:
             raise HTTPException(status_code=400, detail="Geçerli bir e-posta adresi giriniz.")
         primary_to = re.split(r"[,;\s]+", raw_recipient)[0].strip()
-        subj = (payload.subject or "").strip() or "AIDA Bilgilendirme"
+        subj = (payload.subject or "").strip() or "Nornia Bilgilendirme"
         from backend.services.email_service import send_email_message
         dispatch_res = await send_email_message(
             to_email=raw_recipient,
@@ -46918,7 +46945,7 @@ async def startup_event():
         trigger_notification_bg(
             "system_reboot",
             "Sistem Reboot / Servisler Yeniden Başlatıldı",
-            "AIDA Santral, Yapay Zeka ve AudioSocket arka plan servisleri yeniden başlatıldı ve aktif durumda.",
+            "Nornia Santral, Yapay Zeka ve AudioSocket arka plan servisleri yeniden başlatıldı ve aktif durumda.",
             severity="info",
             tenant_id="tenant-default"
         )
@@ -46970,7 +46997,7 @@ async def save_notification_settings_endpoint(payload: dict, user_info: dict = D
         "smtp_user": str(payload.get("smtp_user", "")).strip(),
         "smtp_password": smtp_pw,
         "smtp_pass": smtp_pw,
-        "smtp_from_name": str(payload.get("smtp_from_name", "AIDA Sistem Bildirimleri")).strip(),
+        "smtp_from_name": str(payload.get("smtp_from_name", "Nornia")).strip() or "Nornia",
         "cooldown_minutes": int(payload.get("cooldown_minutes") or 5),
         "events": payload.get("events", existing.get("events", {})),
         "history": history_keep
@@ -46991,10 +47018,12 @@ async def save_notification_settings_endpoint(payload: dict, user_info: dict = D
 async def test_notification_endpoint(payload: dict, user_info: dict = Depends(get_user_info)):
     from backend.services.notification_service import (
         get_tenant_notification_settings,
-        _send_notification_email
+        _send_notification_email,
+        render_nornia_email_html,
     )
     from backend.services.whatsapp_service import send_whatsapp_message
     import datetime
+    import html as _html
 
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     channel = payload.get("channel", "both")  # "email", "whatsapp", "both"
@@ -47009,9 +47038,9 @@ async def test_notification_endpoint(payload: dict, user_info: dict = Depends(ge
         cfg["whatsapp_recipients"] = str(payload.get("whatsapp_recipients")).strip()
         cfg["recipient_whatsapp_numbers"] = cfg["whatsapp_recipients"]
 
-    title = "Test Bildirimi — AIDA Kritik Sistem Uyarısı"
+    title = "Test Bildirimi — Nornia Sistem Uyarısı"
     message = (
-        "Bu mesaj, AIDA Sistem Ayarları > E-Mail ve WhatsApp Bildirimleri ekranından gönderilen bir test bildirimidir.\n"
+        "Bu mesaj, Nornia Sistem Ayarları > E-Mail ve WhatsApp Bildirimleri ekranından gönderilen bir test bildirimidir.\n"
         "Dış hat kopmaları, eş zamanlı çağrı kanalı dolulukları (veya +Tolerans kanalı devreye girmesi), AI sağlayıcı kota/bağlantı sorunları ve lisans uyarıları bu kanal üzerinden tarafınıza anlık iletilecektir."
     )
 
@@ -47026,25 +47055,32 @@ async def test_notification_endpoint(payload: dict, user_info: dict = Depends(ge
         if not recipients:
             errors.append("Alıcı e-posta adresi girilmemiş.")
         else:
-            plain_body = f"AIDA TEST BİLDİRİMİ\nTarih/Saat: {tr_now}\n\n{message}"
-            html_body = f"""
-            <html>
-              <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px; color: #0f172a;">
-                <div style="max-width: 620px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-                  <div style="background: #2563eb; color: #ffffff; padding: 18px 24px; font-weight: 800; font-size: 16px;">
-                    ℹ️ AIDA Sistem Bildirimi — TEST
-                  </div>
-                  <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
-                    <h3 style="margin-top: 0; color: #0f172a; font-size: 17px;">{title}</h3>
-                    <div style="background: #f1f5f9; border-left: 4px solid #2563eb; padding: 14px 16px; border-radius: 8px; margin: 16px 0; white-space: pre-wrap;">{message}</div>
-                    <p style="font-size: 12px; color: #64748b;">Zaman (TR): {tr_now} | Tenant: {target_tenant}</p>
-                  </div>
-                </div>
-              </body>
-            </html>
-            """
+            plain_body = f"Nornia Test Bildirimi\nTarih/Saat: {tr_now} (TSİ)\n\n{message}\n\n— Nornia"
+            safe_msg_html = _html.escape(message).replace("\n", "<br />")
+            body_html = f"""
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; margin-bottom: 20px; font-size: 13.5px; color: #334155; line-height: 1.65;">
+          {safe_msg_html}
+        </div>
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 18px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; width: 42%; border-bottom: 1px solid #eef2f6;">Zaman (TSİ)</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{tr_now}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Tenant</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; text-align: right;">{_html.escape(str(target_tenant))}</td>
+            </tr>
+          </table>
+        </div>"""
+            html_body = render_nornia_email_html(
+                subtitle="Sistem Bildirimi · Test",
+                title=title,
+                body_html=body_html,
+                footer_note="Otomatik Sistem Bildirimi Testi",
+            )
             channels_cfg = settings_db.get("channels", {})
-            email_res = await _send_notification_email(cfg, channels_cfg, recipients, f"ℹ️ [AIDA TEST] {title}", html_body, plain_body)
+            email_res = await _send_notification_email(cfg, channels_cfg, recipients, "Nornia — Sistem Bildirimi Testi", html_body, plain_body)
             if email_res.get("status") == "success":
                 email_ok = True
             else:
@@ -47057,11 +47093,11 @@ async def test_notification_endpoint(payload: dict, user_info: dict = Depends(ge
             errors.append("Alıcı WhatsApp numarası girilmemiş.")
         else:
             wa_text = (
-                f"ℹ️ *AIDA SİSTEM BİLDİRİMİ (TEST)*\n\n"
-                f"📌 *Olay:* {title}\n"
-                f"🕒 *Zaman:* {tr_now}\n"
-                f"🏢 *Tenant:* `{target_tenant}`\n\n"
-                f"📝 *Detay:*\n{message}"
+                f"*NORNİA SİSTEM BİLDİRİMİ (TEST)*\n\n"
+                f"Olay: {title}\n"
+                f"Zaman: {tr_now}\n"
+                f"Tenant: `{target_tenant}`\n\n"
+                f"Detay:\n{message}"
             )
             any_wa_sent = False
             for num in wa_numbers:

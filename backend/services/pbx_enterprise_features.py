@@ -453,7 +453,13 @@ async def send_voicemail_email_notification(
     if not to_addr or "@" not in to_addr:
         return False
     try:
-        from backend.services.notification_service import normalize_smtp_host_and_port, deliver_mime_message_sync
+        import html as _html
+        from backend.services.notification_service import (
+            normalize_smtp_host_and_port,
+            deliver_mime_message_sync,
+            render_nornia_email_html,
+            build_nornia_mime_message,
+        )
         channels_cfg = settings_db.get("channels") or {}
         smtp_user = str(channels_cfg.get("email_smtp_user") or "").strip()
         smtp_pass = str(channels_cfg.get("email_smtp_pass") or "").strip()
@@ -463,52 +469,79 @@ async def send_voicemail_email_notification(
             smtp_user,
         )
         use_tls = bool(channels_cfg.get("email_use_tls", True))
+        from_name = str(channels_cfg.get("email_from_name") or "Nornia").strip()
         if not smtp_host or not smtp_user:
             return False
 
         dt_tr = created_at_utc.replace(tzinfo=datetime.timezone.utc).astimezone(TR_TZ)
         time_str = dt_tr.strftime("%d.%m.%Y %H:%M:%S")
+        safe_name = _html.escape(str(user_full_name or extension).strip())
+        safe_ext = _html.escape(str(extension or "-").strip())
+        safe_caller = _html.escape(str(caller_number or "-").strip())
 
-        msg = MIMEMultipart("mixed")
-        msg["From"] = smtp_user
-        msg["To"] = to_addr
-        msg["Subject"] = f"Yeni Sesli Mesaj (Voicemail) - Arayan: {caller_number} (Dahili {extension})"
-
+        subject = f"Nornia — Yeni Sesli Mesaj ({caller_number})"
         body_plain = (
             f"Merhaba {user_full_name or extension},\n\n"
             f"Dahili hattınıza ({extension}) yeni bir sesli mesaj bırakıldı.\n\n"
-            f"• Arayan Numara: {caller_number}\n"
-            f"• Tarih / Saat: {time_str}\n"
-            f"• Mesaj Süresi: {duration_seconds} saniye\n\n"
-            f"Ses kaydı ekte (.wav) yer almaktadır. Ayrıca Web Çağrı Panelinizdeki 'Sesli Posta' sekmesinden veya masa telefonunuzdan *97 tuşlayarak dinleyebilirsiniz."
+            f"- Arayan Numara: {caller_number}\n"
+            f"- Dahili: {extension}\n"
+            f"- Tarih / Saat: {time_str} (TSİ)\n"
+            f"- Mesaj Süresi: {duration_seconds} saniye\n\n"
+            f"Ses kaydı bu e-postanın ekinde (.wav) yer almaktadır. Ayrıca Web Panel > Sesli Posta sekmesinden veya masa telefonunuzdan *97 tuşlayarak dinleyebilirsiniz.\n"
+            f"— Nornia\n"
         )
-        html_content = f"""
-        <html>
-          <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b;">
-            <div style="max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px;">
-              <h3 style="margin-top: 0; color: #e11d48;">Yeni Sesli Posta (Voicemail)</h3>
-              <p>Merhaba <strong>{user_full_name or extension}</strong>, dahili hattınıza (<strong>{extension}</strong>) yeni bir sesli mesaj bırakıldı:</p>
-              <ul style="background: #f8fafc; padding: 14px 18px 14px 34px; border-radius: 10px; border: 1px solid #e2e8f0;">
-                <li><strong>Arayan Numara:</strong> {caller_number}</li>
-                <li><strong>Tarih / Saat:</strong> {time_str}</li>
-                <li><strong>Mesaj Süresi:</strong> {duration_seconds} saniye</li>
-              </ul>
-              <p style="font-size: 13px; color: #64748b;">Ses kaydı bu e-postanın ekinde yer almaktadır. Dilerseniz Web Panel &gt; Sesli Posta sekmesinden veya masa telefonunuzdan <strong>*97</strong> tuşlayarak da dinleyebilirsiniz.</p>
-            </div>
-          </body>
-        </html>
-        """
-        alt = MIMEMultipart("alternative")
-        alt.attach(MIMEText(body_plain, "plain", "utf-8"))
-        alt.attach(MIMEText(html_content, "html", "utf-8"))
-        msg.attach(alt)
+        body_html = f"""
+        <p style="margin: 0 0 22px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
+          Merhaba <strong>{safe_name}</strong>, dahili hattınıza (<strong>{safe_ext}</strong>) yeni bir sesli mesaj bırakıldı.
+        </p>
 
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 20px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; width: 42%; border-bottom: 1px solid #eef2f6;">Arayan Numara</td>
+              <td style="padding: 6px 0; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_caller}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Dahili Numara</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_ext}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Tarih / Saat</td>
+              <td style="padding: 6px 0; font-weight: 500; color: #334155; text-align: right; border-bottom: 1px solid #eef2f6;">{time_str} (TSİ)</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Mesaj Süresi</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right;">{duration_seconds} saniye</td>
+            </tr>
+          </table>
+        </div>
+
+        <p style="margin: 0; font-size: 12.5px; color: #64748b; line-height: 1.6;">
+          Ses kaydı bu e-postanın ekinde (<strong>.wav</strong>) yer almaktadır. Dilerseniz Web Panel &gt; Sesli Posta sekmesinden veya masa telefonunuzdan <strong>*97</strong> tuşlayarak da dinleyebilirsiniz.
+        </p>"""
+
+        html_content = render_nornia_email_html(
+            subtitle="Sesli Mesaj (Voicemail)",
+            title="Yeni Sesli Mesajınız Var",
+            body_html=body_html,
+            footer_note="Otomatik Sesli Mesaj Bildirimi",
+        )
+
+        attachments = []
         if wav_path and os.path.exists(wav_path) and os.path.isfile(wav_path):
             fname = f"sesli_mesaj_{extension}_{caller_number}_{dt_tr.strftime('%Y%m%d_%H%M%S')}.wav"
             with open(wav_path, "rb") as f:
-                att = MIMEApplication(f.read(), Name=fname)
-            att["Content-Disposition"] = f'attachment; filename="{fname}"'
-            msg.attach(att)
+                attachments.append((fname, f.read()))
+
+        msg = build_nornia_mime_message(
+            from_email=smtp_user,
+            to_list=[to_addr],
+            subject=subject,
+            plain_body=body_plain,
+            html_body=html_content,
+            from_name=from_name,
+            attachments=attachments,
+        )
 
         res = await asyncio.to_thread(
             deliver_mime_message_sync,

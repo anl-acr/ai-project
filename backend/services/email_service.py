@@ -125,7 +125,7 @@ def html_email_to_clean_text(html_str: str) -> str:
     return text_out
 
 
-def extract_email_reply_subject(messages_texts: List[str], default_subject: str = "AIDA Müşteri Hizmetleri Yanıtı") -> str:
+def extract_email_reply_subject(messages_texts: List[str], default_subject: str = "Nornia Müşteri Hizmetleri Yanıtı") -> str:
     """Extracts the latest email subject from session messages and prefixes with 'Re: '."""
     for txt in reversed(messages_texts or []):
         if not txt:
@@ -196,13 +196,22 @@ async def send_email_message(
     filename: str = None,
     cc_emails: str = None,
     bcc_emails: str = None,
+    email_subtitle: str = "İletişim Merkezi",
+    email_title: str = "",
+    footer_note: str = "Nornia İletişim Merkezi üzerinden gönderilmiştir.",
 ) -> Dict[str, Any]:
     """
-    Sends an outbound email via SMTP with optional CC, BCC, signature, and file attachment.
+    Sends an outbound email via SMTP with optional CC, BCC, signature, and file attachment,
+    using the unified minimalist Nornia HTML layout with inline logo.
     """
     try:
         from backend.main import settings_db
-        from backend.services.notification_service import normalize_smtp_host_and_port, deliver_mime_message_sync
+        from backend.services.notification_service import (
+            normalize_smtp_host_and_port,
+            deliver_mime_message_sync,
+            render_nornia_email_html,
+            build_nornia_mime_message,
+        )
         channels_cfg = settings_db.get("channels", {})
 
         smtp_user = str(channels_cfg.get("email_smtp_user") or "").strip()
@@ -213,6 +222,7 @@ async def send_email_message(
             smtp_user
         )
         use_tls = bool(channels_cfg.get("email_use_tls", True))
+        from_name = str(channels_cfg.get("email_from_name") or "Nornia").strip()
 
         if not smtp_host or not smtp_user:
             print("[Email Service] SMTP sunucu veya kullanıcı bilgisi bulunamadı. E-posta gönderilemedi.")
@@ -236,32 +246,17 @@ async def send_email_message(
         if signature_text and signature_text not in effective_body:
             effective_body = f"{effective_body.rstrip()}\n\n--\n{signature_text}" if effective_body.strip() else signature_text
 
-        msg = MIMEMultipart("mixed")
-        msg["From"] = smtp_user
-        msg["To"] = ", ".join(to_list)
-        if cc_list:
-            msg["Cc"] = ", ".join(cc_list)
-        msg["Subject"] = subject or "AIDA Destek Yanıtı"
+        safe_html_body = html.escape(effective_body).replace("\n", "<br />")
+        body_html = f'<div style="font-size: 13.5px; color: #334155; line-height: 1.7;">{safe_html_body}</div>'
+        html_content = render_nornia_email_html(
+            subtitle=email_subtitle or "İletişim Merkezi",
+            title=email_title or "",
+            body_html=body_html,
+            footer_note=footer_note or "Nornia İletişim Merkezi üzerinden gönderilmiştir.",
+            max_width=580,
+        )
 
-        safe_html_body = html.escape(effective_body).replace("\n", "<br>")
-        alt_part = MIMEMultipart("alternative")
-        part1 = MIMEText(effective_body, "plain", "utf-8")
-        html_content = f"""
-        <html>
-          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; line-height: 1.65; color: #1e293b; background-color: #f8fafc; padding: 20px;">
-            <div style="max-width: 620px; margin: 0 auto; padding: 24px 28px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;">
-              <div style="font-size: 14px; color: #1e293b;">{safe_html_body}</div>
-              <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 22px 0 14px;" />
-              <small style="color: #64748b; font-size: 11px;">Bu e-posta AIDA Omnichannel İletişim Merkezi üzerinden gönderilmiştir.</small>
-            </div>
-          </body>
-        </html>
-        """
-        part2 = MIMEText(html_content, "html", "utf-8")
-        alt_part.attach(part1)
-        alt_part.attach(part2)
-        msg.attach(alt_part)
-
+        attachments = []
         if media_url and "/uploads/" in media_url:
             rel_part = "uploads/" + media_url.split("/uploads/", 1)[1]
             base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -270,10 +265,19 @@ async def send_email_message(
                 if os.path.exists(cand) and os.path.isfile(cand):
                     doc_fname = filename or os.path.basename(cand)
                     with open(cand, "rb") as f:
-                        att = MIMEApplication(f.read(), Name=doc_fname)
-                    att["Content-Disposition"] = f'attachment; filename="{doc_fname}"'
-                    msg.attach(att)
+                        attachments.append((doc_fname, f.read()))
                     break
+
+        msg = build_nornia_mime_message(
+            from_email=smtp_user,
+            to_list=to_list,
+            subject=subject or "Nornia Destek Yanıtı",
+            plain_body=effective_body,
+            html_body=html_content,
+            from_name=from_name,
+            cc_list=cc_list or None,
+            attachments=attachments,
+        )
 
         res = await asyncio.to_thread(
             deliver_mime_message_sync,

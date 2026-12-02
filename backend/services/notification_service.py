@@ -1,6 +1,7 @@
 import os
 import re
 import ssl
+import html
 import socket
 import time
 import asyncio
@@ -11,6 +12,7 @@ from email.utils import formataddr
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.image import MIMEImage
+from email.mime.application import MIMEApplication
 from typing import Dict, Any, List, Optional, Tuple
 
 _NORNIA_LOGO_BYTES_CACHE: Optional[bytes] = None
@@ -36,6 +38,137 @@ def _get_nornia_logo_png_bytes() -> Optional[bytes]:
         pass
     _NORNIA_LOGO_BYTES_CACHE = b""
     return None
+
+
+def normalize_nornia_from_name(from_name: Optional[str]) -> str:
+    """Normalizes empty or legacy AIDA sender display names to 'Nornia'."""
+    val = str(from_name or "").strip()
+    low = val.lower()
+    if not val or low in ("aida", "aida pbx", "aida santral", "aida destek") or low.startswith("aida "):
+        return "Nornia"
+    return val
+
+
+def render_nornia_email_html(
+    subtitle: str,
+    title: str,
+    body_html: str,
+    footer_note: str = "Destek gerektiğinde sistem yöneticinizle iletişime geçebilirsiniz.",
+    max_width: int = 560,
+    brand_name: str = "Nornia",
+) -> str:
+    """
+    Renders the unified minimalist Nornia HTML email layout (matching the Welcome email):
+    clean white card on #f8fafc canvas, subtle #e2e8f0 hairline borders, inline Nornia logo
+    header (cid:nornia-logo), clean typography, and understated footer.
+    """
+    safe_brand = html.escape(str(brand_name or "Nornia").strip())
+    safe_subtitle = html.escape(str(subtitle or "").strip())
+    safe_title = html.escape(str(title or "").strip())
+    subtitle_html = (
+        f'<div style="font-size: 12px; color: #64748b; margin-top: 2px; line-height: 1.2;">{safe_subtitle}</div>'
+        if safe_subtitle
+        else ""
+    )
+    title_html = (
+        f'<h1 style="margin: 0 0 10px 0; font-size: 19px; font-weight: 700; letter-spacing: -0.2px; color: #0f172a;">{safe_title}</h1>'
+        if safe_title
+        else ""
+    )
+    footer_text = f"&copy; 2026 {safe_brand}"
+    if footer_note:
+        footer_text += f" &middot; {footer_note}"
+
+    return f"""<!DOCTYPE html>
+<html lang="tr">
+  <body style="margin: 0; padding: 32px 16px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a;">
+    <div style="max-width: {int(max_width)}px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+
+      <!-- Minimal Header with Nornia Logo -->
+      <div style="padding: 22px 32px 18px 32px; border-bottom: 1px solid #f1f5f9;">
+        <table role="presentation" style="border-collapse: collapse;">
+          <tr>
+            <td style="vertical-align: middle; padding-right: 12px;">
+              <img src="cid:nornia-logo" alt="{safe_brand}" width="38" height="38" style="display: block; width: 38px; height: 38px; border-radius: 10px;" />
+            </td>
+            <td style="vertical-align: middle;">
+              <div style="font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #0f172a; line-height: 1.2;">
+                {safe_brand}
+              </div>
+              {subtitle_html}
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Body -->
+      <div style="padding: 28px 32px;">
+        {title_html}
+        {body_html}
+      </div>
+
+      <!-- Footer -->
+      <div style="background: #f8fafc; border-top: 1px solid #f1f5f9; padding: 16px 32px; text-align: center; font-size: 11.5px; color: #94a3b8;">
+        {footer_text}
+      </div>
+    </div>
+  </body>
+</html>"""
+
+
+def build_nornia_mime_message(
+    from_email: str,
+    to_list: List[str],
+    subject: str,
+    plain_body: str,
+    html_body: str,
+    from_name: Optional[str] = "Nornia",
+    cc_list: Optional[List[str]] = None,
+    attachments: Optional[List[Tuple[str, bytes]]] = None,
+) -> MIMEMultipart:
+    """
+    Constructs an RFC-compliant MIME message supporting:
+    - UTF-8 display name & subject
+    - Inline CID Nornia logo (multipart/related -> multipart/alternative + MIMEImage)
+    - Optional file attachments (multipart/mixed outer wrapper)
+    """
+    clean_from_name = normalize_nornia_from_name(from_name)
+    inline_logo_bytes = _get_nornia_logo_png_bytes() if ("cid:nornia-logo" in (html_body or "")) else None
+    has_attachments = bool(attachments)
+
+    alt_part = MIMEMultipart("alternative")
+    alt_part.attach(MIMEText(plain_body or "", "plain", "utf-8"))
+    alt_part.attach(MIMEText(html_body or "", "html", "utf-8"))
+
+    if inline_logo_bytes:
+        rel_part = MIMEMultipart("related")
+        rel_part.attach(alt_part)
+        logo_img = MIMEImage(inline_logo_bytes, _subtype="png")
+        logo_img.add_header("Content-ID", "<nornia-logo>")
+        logo_img.add_header("Content-Disposition", "inline", filename="nornia-logo.png")
+        rel_part.attach(logo_img)
+        content_root = rel_part
+    else:
+        content_root = alt_part
+
+    if has_attachments:
+        msg = MIMEMultipart("mixed")
+        msg.attach(content_root)
+        for fname, file_bytes in (attachments or []):
+            if not file_bytes:
+                continue
+            att = MIMEApplication(file_bytes, Name=fname)
+            att["Content-Disposition"] = f'attachment; filename="{fname}"'
+            msg.attach(att)
+    else:
+        msg = content_root
+
+    msg["From"] = formataddr((str(Header(clean_from_name, "utf-8")), from_email)) if clean_from_name else from_email
+    msg["To"] = ", ".join(to_list)
+    if cc_list:
+        msg["Cc"] = ", ".join(cc_list)
+    msg["Subject"] = Header(subject, "utf-8")
+    return msg
 
 from backend.services.whatsapp_service import send_whatsapp_message
 from backend.services.audit_logger import log_event
@@ -167,7 +300,7 @@ DEFAULT_NOTIFICATION_SETTINGS: Dict[str, Any] = {
     "smtp_user": "",
     "smtp_password": "",
     "smtp_pass": "",
-    "smtp_from_name": "AIDA Sistem Bildirimi",
+    "smtp_from_name": "Nornia",
     "smtp_use_tls": True,
     "cooldown_minutes": 5,
     "events": DEFAULT_NOTIFICATION_EVENTS,
@@ -488,8 +621,7 @@ async def _send_notification_email(
         use_tls = bool(channels_cfg.get("email_use_tls", True))
         from_name = str(channels_cfg.get("email_from_name") or cfg.get("smtp_from_name") or "Nornia").strip()
 
-    if from_name.lower() in ("aida pbx", "aida"):
-        from_name = "Nornia"
+    from_name = normalize_nornia_from_name(from_name)
 
     smtp_host, smtp_port = normalize_smtp_host_and_port(smtp_host, smtp_port_raw, smtp_user)
 
@@ -499,30 +631,14 @@ async def _send_notification_email(
             "message": "SMTP e-posta ayarları henüz yapılandırılmamış. Lütfen Sistem Ayarları > Kanal Entegrasyonları > E-Posta (veya E-Mail ve WhatsApp Bildirimleri) bölümünden SMTP bilgilerinizi tanımlayın."
         }
 
-    inline_logo_bytes = _get_nornia_logo_png_bytes() if ("cid:nornia-logo" in (html_body or "")) else None
-    if inline_logo_bytes:
-        msg = MIMEMultipart("related")
-        msg["From"] = formataddr((str(Header(from_name, "utf-8")), smtp_user)) if from_name else smtp_user
-        msg["To"] = ", ".join(recipients)
-        msg["Subject"] = Header(subject, "utf-8")
-
-        alt_part = MIMEMultipart("alternative")
-        alt_part.attach(MIMEText(plain_body, "plain", "utf-8"))
-        alt_part.attach(MIMEText(html_body, "html", "utf-8"))
-        msg.attach(alt_part)
-
-        logo_img = MIMEImage(inline_logo_bytes, _subtype="png")
-        logo_img.add_header("Content-ID", "<nornia-logo>")
-        logo_img.add_header("Content-Disposition", "inline", filename="nornia-logo.png")
-        msg.attach(logo_img)
-    else:
-        msg = MIMEMultipart("alternative")
-        msg["From"] = formataddr((str(Header(from_name, "utf-8")), smtp_user)) if from_name else smtp_user
-        msg["To"] = ", ".join(recipients)
-        msg["Subject"] = Header(subject, "utf-8")
-
-        msg.attach(MIMEText(plain_body, "plain", "utf-8"))
-        msg.attach(MIMEText(html_body, "html", "utf-8"))
+    msg = build_nornia_mime_message(
+        from_email=smtp_user,
+        to_list=recipients,
+        subject=subject,
+        plain_body=plain_body,
+        html_body=html_body,
+        from_name=from_name,
+    )
     raw_msg_str = msg.as_string()
 
     return await asyncio.to_thread(
@@ -581,12 +697,12 @@ async def dispatch_system_notification(
         time_str = now_tr.strftime("%d.%m.%Y %H:%M:%S")
 
         severity_badges = {
-            "critical": ("KRİTİK ALARM", "#e11d48", "🚨"),
-            "warning": ("UYARI", "#d97706", "⚠️"),
-            "info": ("BİLGİ", "#2563eb", "ℹ️"),
-            "success": ("ÇÖZÜLDÜ / AKTİF", "#059669", "✅")
+            "critical": ("Kritik Alarm", "#e11d48"),
+            "warning": ("Uyarı", "#d97706"),
+            "info": ("Bilgi", "#475569"),
+            "success": ("Çözüldü / Aktif", "#059669")
         }
-        sev_label, sev_color, sev_icon = severity_badges.get(severity, ("BİLDİRİM", "#e11d48", "🔔"))
+        sev_label, sev_dot = severity_badges.get(severity, ("Bildirim", "#475569"))
 
         results = {"email": None, "whatsapp": None}
         channels_sent = []
@@ -595,38 +711,52 @@ async def dispatch_system_notification(
         raw_emails = str(cfg.get("email_recipients") or cfg.get("recipient_emails") or "").strip()
         email_list = [e.strip() for e in raw_emails.replace(";", ",").split(",") if e.strip() and "@" in e]
         if cfg.get("email_enabled", True) and ev.get("email", True) and email_list:
-            subject = f"{sev_icon} [AIDA {sev_label}] {title}"
+            subject = f"Nornia — {sev_label}: {title}"
             plain_body = (
-                f"AIDA SİSTEM BİLDİRİMİ\n"
-                f"=====================\n"
+                f"Nornia Sistem Bildirimi\n"
+                f"-----------------------\n"
                 f"Olay: {title}\n"
                 f"Seviye: {sev_label}\n"
                 f"Tarih/Saat: {time_str}\n"
                 f"Müşteri/Tenant: {tenant_id}\n\n"
-                f"Detay:\n{message}\n"
+                f"Detay:\n{message}\n\n"
+                f"— Nornia\n"
             )
-            html_body = f"""
-            <html>
-              <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px; color: #0f172a;">
-                <div style="max-width: 620px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
-                  <div style="background: {sev_color}; color: #ffffff; padding: 18px 24px; font-weight: 800; font-size: 16px;">
-                    {sev_icon} AIDA Sistem Bildirimi — {sev_label}
-                  </div>
-                  <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
-                    <h3 style="margin-top: 0; color: #0f172a; font-size: 17px;">{title}</h3>
-                    <div style="background: #f1f5f9; border-left: 4px solid {sev_color}; padding: 14px 16px; border-radius: 8px; margin: 16px 0; white-space: pre-wrap; color: #1e293b; font-weight: 500;">{message}</div>
-                    <table style="width: 100%; font-size: 12px; color: #64748b; margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
-                      <tr>
-                        <td><strong>Zaman (TR):</strong> {time_str}</td>
-                        <td><strong>Tenant:</strong> {tenant_id}</td>
-                        <td><strong>Kod:</strong> {event_key}</td>
-                      </tr>
-                    </table>
-                  </div>
-                </div>
-              </body>
-            </html>
-            """
+            safe_msg_html = html.escape(str(message or "")).replace("\n", "<br />")
+            body_html = f"""
+        <div style="margin: 0 0 18px 0;">
+          <span style="display: inline-block; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 999px; padding: 4px 12px; font-size: 11.5px; font-weight: 600; color: #334155;">
+            <span style="display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: {sev_dot}; margin-right: 6px; vertical-align: middle;"></span>
+            {html.escape(sev_label)}
+          </span>
+        </div>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; margin-bottom: 22px; font-size: 13.5px; color: #334155; line-height: 1.65;">
+          {safe_msg_html}
+        </div>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 18px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; width: 40%; border-bottom: 1px solid #eef2f6;">Zaman (TSİ)</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{html.escape(time_str)}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Tenant</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; text-align: right; border-bottom: 1px solid #eef2f6;">{html.escape(str(tenant_id))}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Olay Kodu</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; text-align: right;">{html.escape(str(event_key))}</td>
+            </tr>
+          </table>
+        </div>"""
+            html_body = render_nornia_email_html(
+                subtitle="Sistem Bildirimi",
+                title=title,
+                body_html=body_html,
+                footer_note="Otomatik Sistem Bildirimi",
+            )
             channels_cfg = settings_db.get("channels", {})
             email_res = await _send_notification_email(cfg, channels_cfg, email_list, subject, html_body, plain_body)
             results["email"] = email_res
@@ -638,11 +768,11 @@ async def dispatch_system_notification(
         wa_list = [n.strip() for n in raw_wa.replace(";", ",").split(",") if n.strip()]
         if cfg.get("whatsapp_enabled", False) and ev.get("whatsapp", True) and wa_list:
             wa_text = (
-                f"{sev_icon} *AIDA SİSTEM BİLDİRİMİ ({sev_label})*\n\n"
-                f"📌 *Olay:* {title}\n"
-                f"🕒 *Zaman:* {time_str}\n"
-                f"🏢 *Tenant:* `{tenant_id}`\n\n"
-                f"📝 *Detay:*\n{message}"
+                f"*NORNİA SİSTEM BİLDİRİMİ ({sev_label.upper()})*\n\n"
+                f"Olay: {title}\n"
+                f"Zaman: {time_str}\n"
+                f"Tenant: `{tenant_id}`\n\n"
+                f"Detay:\n{message}"
             )
             wa_results = []
             any_wa_ok = False
@@ -735,7 +865,7 @@ async def monitor_system_health_and_notify():
             if cpu_pct >= 90 or ram_pct >= 90 or disk_pct >= 90:
                 await dispatch_system_notification(
                     event_key="system_resource_high",
-                    title="Sunucu Kaynak Kullanımı Kritik Sede (%90+)",
+                    title="Sunucu Kaynak Kullanımı Kritik Seviyede (%90+)",
                     message=f"Anlık Sistem Kaynak Değerleri:\n• CPU Kullanımı: %{cpu_pct}\n• RAM Kullanımı: %{ram_pct}\n• Disk Doluluğu: %{disk_pct}",
                     severity="warning"
                 )
@@ -748,7 +878,7 @@ async def monitor_system_health_and_notify():
                     await dispatch_system_notification(
                         event_key="service_health_error",
                         title="Asterisk AMI Santral Bağlantısı Koptu!",
-                        message="AIDA Backend ile Asterisk AMI (Port 5038) arasındaki bağlantı kesildi. Sistem otomatik yeniden bağlanmayı deniyor.",
+                        message="Nornia Backend ile Asterisk AMI (Port 5038) arasındaki bağlantı kesildi. Sistem otomatik yeniden bağlanmayı deniyor.",
                         severity="critical"
                     )
                 else:

@@ -1055,7 +1055,7 @@ Yanıtını kesinlikle Türkçe olarak yaz.
                 elif ch_lower in ["email", "mail"]:
                     import asyncio
                     from backend.services.email_service import send_email_message, extract_email_reply_subject
-                    reply_subject = extract_email_reply_subject([text], default_subject="AIDA Yanıtı")
+                    reply_subject = extract_email_reply_subject([text], default_subject="Nornia Yanıtı")
                     if queued_media_items:
                         first_m = queued_media_items[0]
                         asyncio.create_task(

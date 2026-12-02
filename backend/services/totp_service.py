@@ -551,54 +551,71 @@ async def send_2fa_email_otp(
     Sends the 6-digit 2FA verification code via the configured SMTP server
     (checks E-Mail Notifications custom SMTP first, then Channels SMTP).
     """
-    from backend.services.notification_service import get_tenant_notification_settings, _send_notification_email
+    from backend.services.notification_service import (
+        get_tenant_notification_settings,
+        _send_notification_email,
+        render_nornia_email_html,
+    )
     import datetime
+    import html
 
     clean_to = str(to_email or "").strip()
     if not clean_to or "@" not in clean_to:
         return {"status": "error", "message": "Kullanıcıya tanımlı geçerli bir E-Posta adresi bulunamadı."}
 
-    cfg = get_tenant_notification_settings(settings_db, tenant_id or "tenant-default")
-    # If smtp_host and smtp_user are filled in notifications config even if use_custom_smtp toggle was left off, enable it for sending
+    cfg = dict(get_tenant_notification_settings(settings_db, tenant_id or "tenant-default"))
     if cfg.get("smtp_host") and cfg.get("smtp_user"):
-        cfg = dict(cfg)
         cfg["use_custom_smtp"] = True
+    cfg["smtp_from_name"] = "Nornia"
 
-    channels_cfg = settings_db.get("channels", {})
+    channels_cfg = dict(settings_db.get("channels", {}) or {})
+    channels_cfg["email_from_name"] = "Nornia"
     tr_now = (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M:%S")
     minutes_valid = max(1, ttl_seconds // 60)
+    safe_name = html.escape(str(user_name or "Kullanıcı").strip())
+    safe_otp = html.escape(str(otp_code or "").strip())
 
-    subject = f"🔐 [Nornia] İki Faktörlü Doğrulama (2FA) Kodunuz: {otp_code}"
+    subject = f"Nornia — Doğrulama Kodunuz: {otp_code}"
     plain_body = (
         f"Merhaba {user_name or 'Kullanıcı'},\n\n"
-        f"Nornia sistemine giriş için tek kullanımlık 2FA doğrulama kodunuz:\n\n"
+        f"Nornia hesabınıza giriş için tek kullanımlık 2FA doğrulama kodunuz:\n\n"
         f"    {otp_code}\n\n"
         f"Bu kod {minutes_valid} dakika ({ttl_seconds} saniye) boyunca geçerlidir.\n"
-        f"Tarih/Saat: {tr_now}\n\n"
-        f"Eğer bu giriş denemesini siz yapmadıysanız lütfen sistem yöneticinizle iletişime geçiniz."
+        f"Tarih/Saat: {tr_now} (TSİ)\n\n"
+        f"Bu giriş denemesini siz yapmadıysanız lütfen şifrenizi güncelleyiniz veya sistem yöneticinizle iletişime geçiniz.\n"
+        f"— Nornia\n"
     )
-    html_body = f"""
-    <html>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px; color: #0f172a;">
-        <div style="max-width: 540px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);">
-          <div style="background: linear-gradient(135deg, #e11d48, #be123c); color: #ffffff; padding: 18px 24px; font-weight: 800; font-size: 16px;">
-            🔐 Nornia İki Faktörlü Doğrulama (2FA)
-          </div>
-          <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
-            <p style="margin-top: 0; color: #334155;">Merhaba <strong>{user_name or 'Kullanıcı'}</strong>,</p>
-            <p style="color: #475569;">Nornia platformuna güvenli giriş yapabilmek için aşağıdaki 6 haneli doğrulama kodunu kullanabilirsiniz:</p>
-            <div style="background: #f1f5f9; border: 2px dashed #cbd5e1; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0;">
-              <span style="font-family: 'Courier New', monospace; font-size: 32px; font-weight: 900; letter-spacing: 8px; color: #0f172a;">{otp_code}</span>
-            </div>
-            <p style="font-size: 12px; color: #64748b; margin-bottom: 6px;">⏱️ Bu kod <strong>{minutes_valid} dakika ({ttl_seconds} saniye)</strong> boyunca geçerlidir.</p>
-            <p style="font-size: 12px; color: #94a3b8; margin-top: 0;">Zaman (TR): {tr_now}</p>
-            <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 18px 0;" />
-            <p style="font-size: 11px; color: #94a3b8; margin-bottom: 0;">Bu işlemi siz başlatmadıysanız lütfen şifrenizi güncelleyiniz veya sistem yöneticinize bilgi veriniz.</p>
-          </div>
+    body_html = f"""
+        <p style="margin: 0 0 22px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
+          Merhaba <strong>{safe_name}</strong>, <strong>Nornia</strong> hesabınıza güvenli giriş yapmak için aşağıdaki 6 haneli tek kullanımlık doğrulama kodunu kullanabilirsiniz.
+        </p>
+
+        <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 20px; text-align: center; margin: 0 0 22px 0;">
+          <span style="font-family: ui-monospace, SFMono-Regular, Menlo, 'Courier New', monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0f172a;">{safe_otp}</span>
         </div>
-      </body>
-    </html>
-    """
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 18px; margin-bottom: 18px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; width: 45%; border-bottom: 1px solid #eef2f6;">Geçerlilik Süresi</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{minutes_valid} Dakika ({ttl_seconds} sn)</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Talep Zamanı</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #334155; text-align: right;">{tr_now} (TSİ)</td>
+            </tr>
+          </table>
+        </div>
+
+        <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.6;">
+          Bu giriş denemesini siz başlatmadıysanız lütfen şifrenizi güncelleyiniz veya sistem yöneticinize bilgi veriniz.
+        </p>"""
+    html_body = render_nornia_email_html(
+        subtitle="İki Faktörlü Doğrulama (2FA)",
+        title="Doğrulama Kodunuz",
+        body_html=body_html,
+        footer_note="Otomatik Güvenlik Bildirimi",
+    )
     return await _send_notification_email(cfg, channels_cfg, [clean_to], subject, html_body, plain_body)
 
 
@@ -871,19 +888,19 @@ async def send_password_reset_email(
     ttl_seconds: int = 1800
 ) -> Dict[str, Any]:
     """
-    Dispatches a system-theme-styled HTML password reset e-mail containing
-    the user's full name & account summary at the top and the password reset link at the bottom.
+    Dispatches a minimalist Nornia HTML password reset e-mail matching the Welcome email style.
     """
     import datetime
     import html
-    from backend.services.notification_service import get_tenant_notification_settings, _send_notification_email
+    from backend.services.notification_service import (
+        get_tenant_notification_settings,
+        _send_notification_email,
+        render_nornia_email_html,
+    )
 
     clean_to = str(to_email or "").strip()
     if not clean_to or "@" not in clean_to:
         return {"status": "error", "message": "Geçerli bir e-posta adresi bulunamadı."}
-
-    theme_key = str(theme_color or "indigo").strip().lower()
-    primary_hex, secondary_hex, soft_bg_hex = _THEME_HEX_MAP.get(theme_key, ("#4f46e5", "#7c3aed", "#eef2ff"))
 
     safe_name = html.escape(str(full_name or "Kullanıcı").strip())
     safe_email = html.escape(clean_to)
@@ -911,100 +928,86 @@ async def send_password_reset_email(
                     cfg = dict(cfg)
                     cfg.update(_t_cfg)
                     break
+    cfg = dict(cfg)
     if str(cfg.get("smtp_host") or "").strip() and str(cfg.get("smtp_user") or "").strip():
-        cfg = dict(cfg)
         cfg["use_custom_smtp"] = True
-    channels_cfg = settings_db.get("channels", {})
+    cfg["smtp_from_name"] = "Nornia"
+    channels_cfg = dict(settings_db.get("channels", {}) or {})
+    channels_cfg["email_from_name"] = "Nornia"
 
-    subject = "🔐 AIDA PBX — Şifre Sıfırlama Bağlantınız"
+    subject = "Nornia — Şifre Sıfırlama Bağlantınız"
     plain_body = (
-        f"Sayın {full_name or 'Kullanıcı'},\n\n"
-        f"AIDA PBX hesabınız için şifre sıfırlama talebinde bulunuldu.\n\n"
-        f"Kullanıcı Ön Bilgileri:\n"
+        f"Merhaba {full_name or 'Kullanıcı'},\n\n"
+        f"Nornia hesabınız için şifre sıfırlama talebi alındı.\n\n"
+        f"Hesap Bilgileri:\n"
         f"- Ad Soyad: {full_name or 'Kullanıcı'}\n"
         f"- E-Posta: {clean_to}\n"
-        f"- Dahili / Rol: {extension or '-'} / {safe_role}\n"
-        f"- Talep Zamanı: {tr_now}\n"
+        f"- Dahili Numara: {extension or '-'}\n"
+        f"- Rol: {safe_role}\n"
+        f"- Talep Zamanı: {tr_now} (TSİ)\n"
         f"- Geçerlilik Süresi: {minutes_valid} dakika (Tek Kullanımlık)\n\n"
-        f"Yeni şifrenizi belirlemek için lütfen aşağıdaki şifre sıfırlama bağlantısını açın:\n"
-        f"{reset_url}\n"
+        f"Yeni şifrenizi oluşturmak için aşağıdaki bağlantıyı açabilirsiniz:\n"
+        f"{reset_url}\n\n"
+        f"Bu talebi siz oluşturmadıysanız bu e-postayı dikkate almayabilirsiniz.\n"
+        f"— Nornia\n"
     )
 
-    html_body = f"""<!DOCTYPE html>
-<html lang="tr">
-  <body style="margin: 0; padding: 28px 14px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a;">
-    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.10);">
-      
-      <!-- AIDA System-Themed Header -->
-      <div style="background: linear-gradient(135deg, {primary_hex} 0%, {secondary_hex} 100%); padding: 28px 32px; text-align: center; color: #ffffff;">
-        <div style="display: inline-block; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 14px; padding: 8px 16px; font-size: 18px; font-weight: 900; letter-spacing: 0.5px; margin-bottom: 10px;">
-          <span style="color: #fda4af;">AI</span>DA PBX
-        </div>
-        <div style="font-size: 18px; font-weight: 800; letter-spacing: -0.2px;">Şifre Sıfırlama Talebi</div>
-        <div style="font-size: 11px; opacity: 0.86; text-transform: uppercase; letter-spacing: 2px; margin-top: 4px;">Çok Kanallı Yapay Zeka Santral Platformu</div>
-      </div>
-
-      <!-- Content Body -->
-      <div style="padding: 30px 32px; font-size: 14px; line-height: 1.65; color: #334155;">
-        <p style="margin: 0 0 14px 0; font-size: 15px; color: #0f172a;">
-          Sayın <strong>{safe_name}</strong>,
-        </p>
-        <p style="margin: 0 0 20px 0; color: #475569;">
-          <strong>AIDA PBX</strong> sistemindeki kullanıcı hesabınız için şifre sıfırlama talebi alınmıştır. İşleme devam etmeden önce aşağıdaki hesap ön bilgilerinizi kontrol edebilirsiniz:
+    body_html = f"""
+        <p style="margin: 0 0 22px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
+          Merhaba <strong>{safe_name}</strong>, <strong>Nornia</strong> hesabınız için şifre sıfırlama talebi alınmıştır. Aşağıdan yeni şifrenizi oluşturabilirsiniz.
         </p>
 
-        <!-- User Pre-Info Summary Card -->
-        <div style="background-color: {soft_bg_hex}; border: 1px solid #e2e8f0; border-left: 4px solid {primary_hex}; border-radius: 14px; padding: 16px 20px; margin: 0 0 24px 0;">
-          <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: {primary_hex}; margin-bottom: 10px;">
-            Kullanıcı Ön Bilgisi
-          </div>
-          <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #1e293b;">
+        <!-- Account Summary -->
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 24px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
             <tr>
-              <td style="padding: 4px 0; color: #64748b; width: 135px;">Ad Soyad:</td>
-              <td style="padding: 4px 0; font-weight: 700; color: #0f172a;">{safe_name}</td>
+              <td style="padding: 6px 0; color: #64748b; width: 42%; border-bottom: 1px solid #eef2f6;">Ad Soyad</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_name}</td>
             </tr>
             <tr>
-              <td style="padding: 4px 0; color: #64748b;">E-Posta Adresi:</td>
-              <td style="padding: 4px 0; font-weight: 600;">{safe_email}</td>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">E-Posta</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_email}</td>
             </tr>
             <tr>
-              <td style="padding: 4px 0; color: #64748b;">Dahili / Rol:</td>
-              <td style="padding: 4px 0; font-weight: 600;">{safe_ext} &bull; {safe_role}</td>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Dahili Numara</td>
+              <td style="padding: 6px 0; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_ext}</td>
             </tr>
             <tr>
-              <td style="padding: 4px 0; color: #64748b;">Talep Zamanı:</td>
-              <td style="padding: 4px 0;">{tr_now} (TSİ)</td>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Rol</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #334155; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_role}</td>
             </tr>
             <tr>
-              <td style="padding: 4px 0; color: #64748b;">Geçerlilik:</td>
-              <td style="padding: 4px 0; font-weight: 600;">{minutes_valid} Dakika (Tek Kullanımlık)</td>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Talep Zamanı</td>
+              <td style="padding: 6px 0; font-weight: 500; color: #334155; text-align: right; border-bottom: 1px solid #eef2f6;">{tr_now} (TSİ)</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Geçerlilik</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right;">{minutes_valid} Dakika (Tek Kullanımlık)</td>
             </tr>
           </table>
         </div>
 
-        <p style="margin: 0 0 22px 0; font-size: 13px; color: #64748b;">
-          Bu talebi siz oluşturmadıysanız bu e-postayı dikkate almayabilirsiniz; mevcut şifreniz güvenle korunmaya devam edecektir. Yeni şifrenizi oluşturmak için aşağıdaki bağlantıyı kullanabilirsiniz:
-        </p>
-
-        <!-- Bottom Password Reset CTA & Link -->
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 24px; text-align: center;">
-          <a href="{safe_url}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, {primary_hex} 0%, {secondary_hex} 100%); color: #ffffff; text-decoration: none; font-weight: 800; font-size: 14px; padding: 14px 32px; border-radius: 14px; box-shadow: 0 8px 20px -6px rgba(79, 70, 229, 0.45);">
+        <!-- Primary Action -->
+        <div style="text-align: left;">
+          <a href="{safe_url}" target="_blank" style="display: inline-block; background: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 13.5px; padding: 12px 26px; border-radius: 10px;">
             Yeni Şifre Oluştur &rarr;
           </a>
-          <div style="margin-top: 16px; font-size: 11px; color: #64748b; word-break: break-all;">
-            Şifre Sıfırlama Linki:<br />
-            <a href="{safe_url}" target="_blank" style="color: {primary_hex}; text-decoration: underline; font-weight: 600;">{safe_url}</a>
-          </div>
+          <p style="margin: 14px 0 0 0; font-size: 12px; color: #64748b; line-height: 1.6;">
+            Bu talebi siz oluşturmadıysanız bu e-postayı dikkate almayabilirsiniz; mevcut şifreniz güvenle korunmaya devam edecektir.
+          </p>
         </div>
-      </div>
 
-      <!-- Footer -->
-      <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px; text-align: center; font-size: 11px; color: #94a3b8;">
-        &copy; 2026 AIDA PBX &mdash; Otomatik Güvenlik Bildirimi
-      </div>
-    </div>
-  </body>
-</html>"""
+        <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; margin-top: 22px; font-size: 11.5px; color: #64748b; word-break: break-all; line-height: 1.6;">
+          Buton çalışmıyorsa aşağıdaki bağlantıyı tarayıcınıza yapıştırabilirsiniz:<br />
+          <a href="{safe_url}" target="_blank" style="color: #0f172a; text-decoration: underline;">{safe_url}</a>
+        </div>"""
+
+    html_body = render_nornia_email_html(
+        subtitle="Şifre Sıfırlama",
+        title="Şifre Sıfırlama Talebi",
+        body_html=body_html,
+        footer_note="Otomatik Güvenlik Bildirimi",
+    )
 
     return await _send_notification_email(cfg, channels_cfg, [clean_to], subject, html_body, plain_body)
 
@@ -1128,22 +1131,22 @@ async def send_app_onboarding_email(
     ttl_seconds: int = 86400
 ) -> Dict[str, Any]:
     """
-    Sends a rich, system-themed HTML email containing Desktop & Mobile app download links,
-    1-click Desktop deep link (`aida-agent://`), and the expiring Magic Login URL.
+    Sends a minimalist Nornia HTML email containing Desktop & Mobile app download links
+    and the expiring Magic Login URL.
     """
     import datetime
     import html
-    from backend.services.notification_service import get_tenant_notification_settings, _send_notification_email
+    from backend.services.notification_service import (
+        get_tenant_notification_settings,
+        _send_notification_email,
+        render_nornia_email_html,
+    )
 
     clean_to = str(to_email or "").strip()
     if not clean_to or "@" not in clean_to:
         return {"status": "error", "message": "Kullanıcıya tanımlı geçerli bir e-posta adresi bulunamadı."}
 
-    theme_key = str(theme_color or "indigo").strip().lower()
-    primary_hex, secondary_hex, soft_bg_hex = _THEME_HEX_MAP.get(theme_key, ("#4f46e5", "#7c3aed", "#eef2ff"))
-
     safe_name = html.escape(str(full_name or "Kullanıcı").strip())
-    safe_email = html.escape(clean_to)
     safe_ext = html.escape(str(extension or "-").strip())
     role_tr_map = {
         "admin": "Sistem Yöneticisi",
@@ -1155,7 +1158,6 @@ async def send_app_onboarding_email(
     clean_origin = str(server_origin or "").rstrip("/")
     safe_origin = html.escape(clean_origin)
     safe_magic_url = html.escape(str(magic_url))
-    safe_deep_link = html.escape(str(deep_link_url))
 
     win_download_url = html.escape(f"{clean_origin}/api/downloads/desktop/win")
     mac_arm_download_url = html.escape(f"{clean_origin}/api/downloads/desktop/mac-arm64")
@@ -1175,123 +1177,101 @@ async def send_app_onboarding_email(
                     cfg = dict(cfg)
                     cfg.update(_t_cfg)
                     break
+    cfg = dict(cfg)
     if str(cfg.get("smtp_host") or "").strip() and str(cfg.get("smtp_user") or "").strip():
-        cfg = dict(cfg)
         cfg["use_custom_smtp"] = True
-    channels_cfg = settings_db.get("channels", {})
+    cfg["smtp_from_name"] = "Nornia"
+    channels_cfg = dict(settings_db.get("channels", {}) or {})
+    channels_cfg["email_from_name"] = "Nornia"
 
-    subject = "🚀 Runa — Masaüstü & Mobil Uygulama Kurulum ve Kolay Giriş Bağlantınız"
+    subject = "Nornia — Uygulama Kurulum ve Kolay Giriş Bağlantınız"
     plain_body = (
-        f"Sayın {full_name or 'Kullanıcı'},\n\n"
-        f"Runa Masaüstü ve Mobil uygulamalarına şifre girmeden hızlıca bağlanabilmeniz için kurulum ve kolay giriş bilgileriniz aşağıdadır:\n\n"
-        f"Kullanıcı Bilgileri:\n"
+        f"Merhaba {full_name or 'Kullanıcı'},\n\n"
+        f"Nornia uygulamalarına hızlıca bağlanabilmeniz için kurulum ve kolay giriş bilgileriniz aşağıdadır:\n\n"
+        f"Hesap Bilgileri:\n"
         f"- Ad Soyad: {full_name or 'Kullanıcı'}\n"
         f"- Dahili / Rol: {extension or '-'} / {safe_role}\n"
         f"- Sunucu Adresi: {clean_origin}\n"
-        f"- Kolay Giriş Linki Geçerlilik Süresi: {ttl_label}\n\n"
-        f"1) MASAÜSTÜ UYGULAMASINI İNDİRİN:\n"
-        f"- Windows (.exe Kurulum): {clean_origin}/api/downloads/desktop/win\n"
-        f"- macOS Apple Silicon (M1/M2/M3/M4 .dmg): {clean_origin}/api/downloads/desktop/mac-arm64\n"
+        f"- Geçerlilik Süresi: {ttl_label} ({tr_now} TSİ itibarıyla)\n\n"
+        f"1) Masaüstü Uygulaması İndirme Bağlantıları:\n"
+        f"- Windows (.exe): {clean_origin}/api/downloads/desktop/win\n"
+        f"- macOS Apple Silicon (.dmg): {clean_origin}/api/downloads/desktop/mac-arm64\n"
         f"- macOS Intel (.dmg): {clean_origin}/api/downloads/desktop/mac-x64\n\n"
-        f"2) KOLAY GİRİŞ BAĞLANTISI (Masaüstü & Mobil Uygulama URL Alanı İçin):\n"
+        f"2) Kolay Giriş Bağlantısı:\n"
         f"{magic_url}\n\n"
-        f"Uygulamayı açtıktan sonra 'Kolay Giriş Linki (URL) ile Bağlan' alanına yukarıdaki bağlantıyı yapıştırarak veya web ekranından tek tıkla otomatik giriş yapabilirsiniz.\n"
+        f"— Nornia\n"
     )
 
-    html_body = f"""<!DOCTYPE html>
-<html lang="tr">
-  <body style="margin: 0; padding: 28px 14px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a;">
-    <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.10);">
-      
-      <!-- Header -->
-      <div style="background: linear-gradient(135deg, {primary_hex} 0%, {secondary_hex} 100%); padding: 28px 32px; text-align: center; color: #ffffff;">
-        <div style="display: inline-block; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 14px; padding: 8px 16px; font-size: 18px; font-weight: 900; letter-spacing: 0.5px; margin-bottom: 10px;">
-          Runa
-        </div>
-        <div style="font-size: 18px; font-weight: 800; letter-spacing: -0.2px;">Masaüstü &amp; Mobil Uygulama Kurulumu</div>
-        <div style="font-size: 11px; opacity: 0.88; text-transform: uppercase; letter-spacing: 1.8px; margin-top: 4px;">Kolay Giriş &amp; Hızlı Eşleştirme Davetiyesi</div>
-      </div>
-
-      <!-- Content -->
-      <div style="padding: 30px 32px; font-size: 14px; line-height: 1.65; color: #334155;">
-        <p style="margin: 0 0 14px 0; font-size: 15px; color: #0f172a;">
-          Sayın <strong>{safe_name}</strong>,
-        </p>
-        <p style="margin: 0 0 20px 0; color: #475569;">
-          <strong>Runa</strong> masaüstü ve mobil uygulamalarını bilgisayarınıza veya telefonunuza kurarak sunucu adresi ya da şifre yazmanıza gerek kalmadan <strong>Kolay Giriş Linkiniz</strong> ile tek adımda oturum açabilirsiniz.
+    body_html = f"""
+        <p style="margin: 0 0 22px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
+          Merhaba <strong>{safe_name}</strong>, <strong>Nornia</strong> masaüstü ve mobil uygulamalarını kurarak <strong>Kolay Giriş Linkiniz</strong> ile tek adımda oturum açabilirsiniz.
         </p>
 
         <!-- Account Summary -->
-        <div style="background-color: {soft_bg_hex}; border: 1px solid #e2e8f0; border-left: 4px solid {primary_hex}; border-radius: 14px; padding: 16px 20px; margin: 0 0 24px 0;">
-          <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: {primary_hex}; margin-bottom: 10px;">
-            Temsilci &amp; Bağlantı Özeti
-          </div>
-          <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #1e293b;">
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 24px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
             <tr>
-              <td style="padding: 4px 0; color: #64748b; width: 140px;">Ad Soyad:</td>
-              <td style="padding: 4px 0; font-weight: 700; color: #0f172a;">{safe_name}</td>
+              <td style="padding: 6px 0; color: #64748b; width: 42%; border-bottom: 1px solid #eef2f6;">Ad Soyad</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_name}</td>
             </tr>
             <tr>
-              <td style="padding: 4px 0; color: #64748b;">Dahili / Rol:</td>
-              <td style="padding: 4px 0; font-weight: 700;">{safe_ext} &bull; {safe_role}</td>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Dahili Numara</td>
+              <td style="padding: 6px 0; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_ext}</td>
             </tr>
             <tr>
-              <td style="padding: 4px 0; color: #64748b;">Sunucu Adresi:</td>
-              <td style="padding: 4px 0; font-family: monospace; font-weight: 600;">{safe_origin}</td>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Rol</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #334155; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_role}</td>
             </tr>
             <tr>
-              <td style="padding: 4px 0; color: #64748b;">Link Geçerlilik Süresi:</td>
-              <td style="padding: 4px 0; font-weight: 700; color: #059669;">{ttl_label} ({tr_now} itibarıyla)</td>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Sunucu Adresi</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_origin}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Link Geçerliliği</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right;">{ttl_label} ({tr_now} TSİ)</td>
             </tr>
           </table>
         </div>
 
-        <!-- Step 1: Download Desktop App -->
-        <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 18px 20px; margin-bottom: 20px; background: #f8fafc;">
-          <div style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; color: #0f172a; margin-bottom: 8px;">
-            1. Adım: Masaüstü Uygulamasını İndirin (Runa v2.9.3)
-          </div>
-          <p style="margin: 0 0 14px 0; font-size: 12.5px; color: #64748b;">
-            İşletim sisteminize uygun kurulum paketini indirip bilgisayarınıza kurun:
-          </p>
-          <div style="text-align: center;">
-            <a href="{win_download_url}" target="_blank" style="display: inline-block; margin: 4px; background: #0f172a; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 10px 16px; border-radius: 10px;">
-              🪟 Windows İndir (.exe)
-            </a>
-            <a href="{mac_arm_download_url}" target="_blank" style="display: inline-block; margin: 4px; background: #334155; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 10px 16px; border-radius: 10px;">
-              🍎 macOS İndir (Apple Silicon .dmg)
-            </a>
-            <a href="{mac_intel_download_url}" target="_blank" style="display: inline-block; margin: 4px; background: #475569; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 10px 16px; border-radius: 10px;">
-              💻 macOS İndir (Intel .dmg)
-            </a>
-          </div>
-        </div>
-
-        <!-- Step 2: Magic Login URL for Desktop & Mobile -->
-        <div style="border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; background: #ffffff; text-align: center;">
-          <div style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; color: {primary_hex}; margin-bottom: 8px;">
-            2. Adım: Kolay Giriş Linki (Masaüstü &amp; Mobil Otomatik Giriş)
-          </div>
-          <p style="margin: 0 0 16px 0; font-size: 12.5px; color: #475569;">
-            Aşağıdaki butona tıklayarak veya <strong>Kolay Giriş URL'ini</strong> kopyalayıp masaüstü/mobil uygulamadaki <em>"Kolay Giriş Linki (URL) ile Bağlan"</em> alanına yapıştırarak anında giriş yapabilirsiniz:
-          </p>
-          <a href="{safe_magic_url}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, {primary_hex} 0%, {secondary_hex} 100%); color: #ffffff; text-decoration: none; font-weight: 800; font-size: 14px; padding: 13px 28px; border-radius: 12px; box-shadow: 0 8px 20px -6px rgba(79, 70, 229, 0.45);">
+        <!-- Step 1: Kolay Giriş -->
+        <div style="text-align: left;">
+          <a href="{safe_magic_url}" target="_blank" style="display: inline-block; background: #0f172a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 13.5px; padding: 12px 26px; border-radius: 10px;">
             Kolay Giriş Ekranını Aç &rarr;
           </a>
-          <div style="margin-top: 16px; padding: 12px; background: #f1f5f9; border: 1px dashed #cbd5e1; border-radius: 10px; font-family: monospace; font-size: 11px; color: #0f172a; word-break: break-all; text-align: left;">
-            <strong>Kolay Giriş URL'i (Kopyala &amp; Uygulamaya Yapıştır):</strong><br />
-            <a href="{safe_magic_url}" target="_blank" style="color: {primary_hex}; text-decoration: underline;">{safe_magic_url}</a>
+          <p style="margin: 12px 0 0 0; font-size: 12px; color: #64748b; line-height: 1.6;">
+            Bu bağlantı güvenliğiniz için <strong>{ttl_label}</strong> süreyle geçerlidir.
+          </p>
+        </div>
+
+        <!-- Step 2: Downloads -->
+        <div style="border-top: 1px solid #f1f5f9; padding-top: 20px; margin-top: 22px;">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; color: #64748b; margin-bottom: 10px;">
+            Masaüstü Uygulaması İndirme Bağlantıları
+          </div>
+          <div>
+            <a href="{win_download_url}" target="_blank" style="display: inline-block; margin: 0 6px 8px 0; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; text-decoration: none; font-weight: 600; font-size: 12.5px; padding: 8px 14px; border-radius: 9px;">
+              Windows (.exe)
+            </a>
+            <a href="{mac_arm_download_url}" target="_blank" style="display: inline-block; margin: 0 6px 8px 0; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; text-decoration: none; font-weight: 600; font-size: 12.5px; padding: 8px 14px; border-radius: 9px;">
+              macOS Apple Silicon (.dmg)
+            </a>
+            <a href="{mac_intel_download_url}" target="_blank" style="display: inline-block; margin: 0 0 8px 0; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; text-decoration: none; font-weight: 600; font-size: 12.5px; padding: 8px 14px; border-radius: 9px;">
+              macOS Intel (.dmg)
+            </a>
           </div>
         </div>
-      </div>
 
-      <!-- Footer -->
-      <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px; text-align: center; font-size: 11px; color: #94a3b8;">
-        &copy; 2026 NORNİA &mdash; Bu bağlantı güvenliğiniz için <strong>{ttl_label}</strong> süreyle geçerlidir.
-      </div>
-    </div>
-  </body>
-</html>"""
+        <div style="border-top: 1px solid #f1f5f9; padding-top: 16px; margin-top: 16px; font-size: 11.5px; color: #64748b; word-break: break-all; line-height: 1.6;">
+          Kolay Giriş URL&rsquo;i:<br />
+          <a href="{safe_magic_url}" target="_blank" style="color: #0f172a; text-decoration: underline;">{safe_magic_url}</a>
+        </div>"""
+
+    html_body = render_nornia_email_html(
+        subtitle="Uygulama Kurulumu & Kolay Giriş",
+        title="Uygulama Kurulum ve Kolay Giriş",
+        body_html=body_html,
+        footer_note=f"Bu bağlantı güvenliğiniz için {ttl_label} süreyle geçerlidir.",
+    )
 
     return await _send_notification_email(cfg, channels_cfg, [clean_to], subject, html_body, plain_body)
 
@@ -1320,7 +1300,11 @@ async def send_user_welcome_onboarding_email(
     - Dynamically includes ONLY the platforms enabled for this user (Web / Desktop / Mobile / Deskphone).
     """
     import html
-    from backend.services.notification_service import get_tenant_notification_settings, _send_notification_email
+    from backend.services.notification_service import (
+        get_tenant_notification_settings,
+        _send_notification_email,
+        render_nornia_email_html,
+    )
 
     clean_to = str(to_email or "").strip()
     if not clean_to or "@" not in clean_to:
@@ -1408,35 +1392,7 @@ async def send_user_welcome_onboarding_email(
           </a>
         </div>"""
 
-    html_body = f"""<!DOCTYPE html>
-<html lang="tr">
-  <body style="margin: 0; padding: 32px 16px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a;">
-    <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-
-      <!-- Minimal Header with Nornia Logo -->
-      <div style="padding: 22px 32px 18px 32px; border-bottom: 1px solid #f1f5f9;">
-        <table role="presentation" style="border-collapse: collapse;">
-          <tr>
-            <td style="vertical-align: middle; padding-right: 12px;">
-              <img src="cid:nornia-logo" alt="{safe_brand}" width="38" height="38" style="display: block; width: 38px; height: 38px; border-radius: 10px;" />
-            </td>
-            <td style="vertical-align: middle;">
-              <div style="font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #0f172a; line-height: 1.2;">
-                {safe_brand}
-              </div>
-              <div style="font-size: 12px; color: #64748b; margin-top: 2px; line-height: 1.2;">
-                Hesap Aktivasyonu
-              </div>
-            </td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- Body -->
-      <div style="padding: 28px 32px;">
-        <h1 style="margin: 0 0 10px 0; font-size: 19px; font-weight: 700; letter-spacing: -0.2px; color: #0f172a;">
-          Hoş geldiniz, {safe_name}
-        </h1>
+    body_html = f"""
         <p style="margin: 0 0 22px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
           <strong>{safe_brand}</strong> hesabınız kullanıma hazırlandı. Hesabınızı aktif etmek için aşağıdan kişisel şifrenizi oluşturabilirsiniz.
         </p>
@@ -1473,15 +1429,14 @@ async def send_user_welcome_onboarding_email(
           </p>
         </div>
 
-        {web_login_block_html}
-      </div>
+        {web_login_block_html}"""
 
-      <!-- Footer -->
-      <div style="background: #f8fafc; border-top: 1px solid #f1f5f9; padding: 16px 32px; text-align: center; font-size: 11.5px; color: #94a3b8;">
-        &copy; 2026 {safe_brand} &middot; Destek gerektiğinde sistem yöneticinizle iletişime geçebilirsiniz.
-      </div>
-    </div>
-  </body>
-</html>"""
+    html_body = render_nornia_email_html(
+        subtitle="Hesap Aktivasyonu",
+        title=f"Hoş geldiniz, {str(full_name or 'Kullanıcı').strip()}",
+        body_html=body_html,
+        footer_note="Destek gerektiğinde sistem yöneticinizle iletişime geçebilirsiniz.",
+        brand_name=brand_name,
+    )
 
     return await _send_notification_email(cfg, channels_cfg, [clean_to], subject, html_body, plain_body)

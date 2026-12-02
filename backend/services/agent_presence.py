@@ -1168,8 +1168,13 @@ async def _send_auto_pause_user_notification(
 ):
     """Dispatches Email and/or WhatsApp notification to the agent (and fallback recipients) when Auto-Pause triggers."""
     try:
+        import html as _html
         from backend.main import settings_db, add_system_log
-        from backend.services.notification_service import get_tenant_notification_settings, _send_notification_email
+        from backend.services.notification_service import (
+            get_tenant_notification_settings,
+            _send_notification_email,
+            render_nornia_email_html,
+        )
         from backend.services.whatsapp_service import send_whatsapp_message
 
         full_name = str(user_dict.get("full_name") or user_dict.get("name") or f"Dahili {user_dict.get('extension')}").strip()
@@ -1200,13 +1205,13 @@ async def _send_auto_pause_user_notification(
                 wa_targets = [n.strip() for n in raw_wa.replace(";", ",").split(",") if n.strip()]
 
             wa_text = (
-                f"⚠️ *AIDA OTOMATİK MOLA BİLDİRİMİ*\n\n"
-                f"👤 *Temsilci:* {full_name} (Dahili: `{ext_s}`)\n"
-                f"📌 *Durum:* {break_name}\n"
-                f"🏢 *Kuyruk:* {q_label}\n"
-                f"🕒 *Zaman:* {now_tr}\n\n"
-                f"📝 *Detay:*\n{reason_detail}\n\n"
-                f"▶️ Çağrı almaya devam edebilmek için lütfen AIDA panelinizden *Molayı Bitir (Müsait)* durumuna geçiniz."
+                f"*NORNİA OTOMATİK MOLA BİLDİRİMİ*\n\n"
+                f"Temsilci: {full_name} (Dahili: `{ext_s}`)\n"
+                f"Durum: {break_name}\n"
+                f"Kuyruk: {q_label}\n"
+                f"Zaman: {now_tr}\n\n"
+                f"Detay:\n{reason_detail}\n\n"
+                f"Çağrı almaya devam edebilmek için lütfen Nornia panelinizden *Molayı Bitir (Müsait)* durumuna geçiniz."
             )
             for num in wa_targets:
                 clean_num = "".join(ch for ch in str(num) if ch.isdigit())
@@ -1230,44 +1235,56 @@ async def _send_auto_pause_user_notification(
                 email_targets = [e.strip() for e in raw_em.replace(";", ",").split(",") if e.strip() and "@" in e]
 
             if email_targets:
-                subject = f"⚠️ [AIDA Otomatik Mola] {full_name} ({ext_s}) — {break_name}"
+                safe_full_name = _html.escape(full_name)
+                safe_ext = _html.escape(ext_s)
+                safe_break = _html.escape(str(break_name or "Otomatik Mola"))
+                safe_reason = _html.escape(str(reason_detail or "")).replace("\n", "<br />")
+                safe_queue = _html.escape(str(q_label))
+
+                subject = f"Nornia — Otomatik Mola: {full_name} ({ext_s})"
                 plain_body = (
-                    f"AIDA OTOMATİK MOLA BİLDİRİMİ\n"
-                    f"============================\n"
+                    f"Nornia Otomatik Mola Bildirimi\n"
+                    f"------------------------------\n"
                     f"Temsilci: {full_name} (Dahili: {ext_s})\n"
                     f"Durum: {break_name}\n"
                     f"Kuyruk: {q_label}\n"
-                    f"Tarih/Saat: {now_tr}\n\n"
+                    f"Tarih/Saat: {now_tr} (TSİ)\n\n"
                     f"Açıklama:\n{reason_detail}\n\n"
-                    f"Çağrı almaya devam edebilmek için lütfen AIDA panelinizden 'Molayı Bitir (Müsait)' durumuna geçiniz."
+                    f"Çağrı almaya devam edebilmek için lütfen Nornia panelinizden 'Molayı Bitir (Müsait)' durumuna geçiniz.\n"
+                    f"— Nornia\n"
                 )
-                html_body = f"""
-                <html>
-                  <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 24px; color: #0f172a;">
-                    <div style="max-width: 620px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08);">
-                      <div style="background: #1e293b; color: #ffffff; padding: 18px 24px; font-weight: 800; font-size: 16px;">
-                        ⚠️ AIDA Otomatik Mola Bildirimi
-                      </div>
-                      <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
-                        <p style="margin-top: 0; color: #0f172a; font-size: 15px;">Sayın <strong>{full_name}</strong> (Dahili: <strong>{ext_s}</strong>),</p>
-                        <div style="background: #f1f5f9; border-left: 4px solid #334155; padding: 14px 16px; border-radius: 8px; margin: 16px 0; color: #1e293b; font-weight: 500;">
-                          <strong>{break_name}</strong><br/>
-                          {reason_detail}
-                        </div>
-                        <p style="color: #334155; font-size: 13px;">
-                          Kuyruktan yeni çağrı almaya devam edebilmek için lütfen AIDA Temsilci Paneliniz üzerinden <strong>"Molayı Bitir (Müsait)"</strong> butonuna tıklayınız.
-                        </p>
-                        <table style="width: 100%; font-size: 12px; color: #64748b; margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
-                          <tr>
-                            <td><strong>Kuyruk:</strong> {q_label}</td>
-                            <td><strong>Zaman (TR):</strong> {now_tr}</td>
-                          </tr>
-                        </table>
-                      </div>
-                    </div>
-                  </body>
-                </html>
-                """
+                body_html = f"""
+        <p style="margin: 0 0 20px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
+          Merhaba <strong>{safe_full_name}</strong> (Dahili <strong>{safe_ext}</strong>), hesabınız otomatik mola durumuna alındı.
+        </p>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; font-size: 13.5px; color: #334155; line-height: 1.65;">
+          <div style="font-weight: 700; color: #0f172a; margin-bottom: 4px;">{safe_break}</div>
+          <div>{safe_reason}</div>
+        </div>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 18px; margin-bottom: 18px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; width: 40%; border-bottom: 1px solid #eef2f6;">Kuyruk</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_queue}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Zaman (TSİ)</td>
+              <td style="padding: 6px 0; font-weight: 500; color: #334155; text-align: right;">{now_tr}</td>
+            </tr>
+          </table>
+        </div>
+
+        <p style="margin: 0; font-size: 12.5px; color: #64748b; line-height: 1.6;">
+          Kuyruktan yeni çağrı almaya devam edebilmek için lütfen Nornia Temsilci Paneliniz üzerinden <strong>&ldquo;Molayı Bitir (Müsait)&rdquo;</strong> butonuna tıklayınız.
+        </p>"""
+                html_body = render_nornia_email_html(
+                    subtitle="Otomatik Mola Bildirimi",
+                    title="Otomatik Mola Durumuna Alındınız",
+                    body_html=body_html,
+                    footer_note="Otomatik Temsilci Bildirimi",
+                )
                 try:
                     await _send_notification_email(cfg, channels_cfg, email_targets, subject, html_body, plain_body)
                 except Exception as e_em:
