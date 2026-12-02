@@ -34,6 +34,9 @@ import ConfirmDeleteModal from "../../dashboard/ConfirmDeleteModal";
 import DeskphoneVisualSimulator, {
   DSS_KEY_TYPES,
   SOFTKEY_TYPES,
+  CISCO_ENTERPRISE_SOFTKEY_TYPES,
+  isCiscoEnterpriseModel,
+  normalizeSoftKeysForModel,
 } from "./DeskphoneVisualSimulator";
 
 const DEFAULT_PHONE_PREFS = {
@@ -280,7 +283,7 @@ export default function AgentDeskphoneTab({ backendHost, currentUser }) {
       setLastProvisionedAt(String(dev.last_provisioned_at || ""));
       setLastProvisionedIp(String(dev.last_provisioned_ip || ""));
       setDssKeys(buildDssArray(ext, spec.max_dss || 27, dev.dss_keys || []));
-      setSoftKeys(buildSoftKeys(dev.soft_keys || []));
+      setSoftKeys(normalizeSoftKeysForModel(dev.soft_keys || [], dev.brand || spec.brand, dev.model || spec.model));
       setPhonePrefs({ ...DEFAULT_PHONE_PREFS, ...(dev.phone_prefs || {}) });
 
       const mods = (Array.isArray(dev.expansion_modules) ? dev.expansion_modules : []).map((mod, idx) => {
@@ -1288,7 +1291,7 @@ export default function AgentDeskphoneTab({ backendHost, currentUser }) {
                       onChange={(e) => updateCurrentKeyField("type", e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white"
                     >
-                      {SOFTKEY_TYPES.map((st) => (
+                      {(isCiscoEnterpriseModel(brand, model) ? CISCO_ENTERPRISE_SOFTKEY_TYPES : SOFTKEY_TYPES).map((st) => (
                         <option key={st.id} value={st.id}>
                           {st.name}
                         </option>

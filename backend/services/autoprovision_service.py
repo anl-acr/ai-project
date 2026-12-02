@@ -2335,20 +2335,61 @@ def generate_cisco_feature_policy_xml() -> str:
     )
 
 
-def generate_cisco_softkeys_xml() -> str:
-    """Cisco Enterprise SIP Softkey Layout (softkeys.xml) for 89xx / 99xx / 88xx / 78xx."""
+_CISCO_ONHOOK_SOFTKEY_MAP = {
+    "new_call": "NewCall",
+    "newcall": "NewCall",
+    "redial": "Redial",
+    "forward": "CFwdALL",
+    "cfwdall": "CFwdALL",
+    "dnd": "DND",
+    "pickup": "PickUp",
+    "gpickup": "GPickUp",
+    "opickup": "OPickUp",
+    "callback": "CallBack",
+    "meetme": "MeetMe",
+    "hlog": "HLog",
+}
+
+
+def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = None) -> List[str]:
+    """Maps Nornia UI soft_keys entries to valid Cisco Enterprise `On Hook` softKey keyIDs."""
+    default_keys = ["NewCall", "Redial", "CFwdALL", "DND"]
+    if not isinstance(soft_keys, list) or not soft_keys:
+        return default_keys
+    sorted_sk = sorted(
+        [s for s in soft_keys if isinstance(s, dict)],
+        key=lambda x: int(x.get("key_index") or x.get("key") or 99),
+    )
+    raw_types = [str(s.get("type") or "").strip().lower() for s in sorted_sk]
+    # Untouched Yealink default preset -> map cleanly to Cisco Enterprise default preset
+    if raw_types[:4] == ["history", "directory", "forward", "menu"]:
+        return default_keys
+    mapped: List[str] = []
+    for t in raw_types:
+        cid = _CISCO_ONHOOK_SOFTKEY_MAP.get(t)
+        if cid and cid not in mapped:
+            mapped.append(cid)
+    if not mapped:
+        return default_keys
+    # Cisco Enterprise firmware requires NewCall in the On Hook set
+    if "NewCall" not in mapped:
+        mapped.insert(0, "NewCall")
+    return mapped[:6]
+
+
+def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None) -> str:
+    """Cisco Enterprise SIP Softkey Layout (softkeys.xml / softkeys_<MAC>.xml) for 89xx / 99xx / 88xx / 78xx."""
+    import uuid as _uuid_sk
+    onhook_keys = resolve_cisco_onhook_softkeys(soft_keys)
+    sk_ver = str(_uuid_sk.uuid5(_uuid_sk.NAMESPACE_DNS, "cisco-softkeys-v2:" + ",".join(onhook_keys)))
+    onhook_xml = "\n".join(f'      <softKey keyID="{k}"/>' for k in onhook_keys)
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<softKeyCfg>\n'
-        '  <versionStamp>c58e2a10-4b31-4e92-9f0a-7c1d88961002</versionStamp>\n'
+        f'  <versionStamp>{sk_ver}</versionStamp>\n'
         '  <softKeySets>\n'
         '    <softKeySet id="On Hook">\n'
-        '      <softKey keyID="NewCall"/>\n'
-        '      <softKey keyID="Redial"/>\n'
-        '      <softKey keyID="CFwdALL"/>\n'
-        '      <softKey keyID="DND"/>\n'
-        '      <softKey keyID="PickUp"/>\n'
-        '      <softKey keyID="GPickUp"/>\n'
+        f'{onhook_xml}\n'
         '    </softKeySet>\n'
         '    <softKeySet id="Off Hook">\n'
         '      <softKey keyID="Redial"/>\n'
@@ -3555,10 +3596,12 @@ def generate_provisioning_config(
 
             if is_cisco_89xx_99xx:
                 import uuid as _uuid_c89
+                _sk_89_keys = resolve_cisco_onhook_softkeys(soft_keys)
+                _sk_89_file = f"softkeys_{mac_upper}.xml" if mac_hex else "softkeys.xml"
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v5-transfer:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
+                        f"v6-custom-sk:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
                     )
                 )
                 _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
@@ -3739,7 +3782,7 @@ def generate_provisioning_config(
     <dscpForAudio>184</dscpForAudio>
     <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
     <dialTemplate>dialplan.xml</dialTemplate>
-    <softKeyFile>softkeys.xml</softKeyFile>
+    <softKeyFile>{_sk_89_file}</softKeyFile>
     <featurePolicyFile>DefaultFP.xml</featurePolicyFile>
   </sipProfile>
   <commonProfile>

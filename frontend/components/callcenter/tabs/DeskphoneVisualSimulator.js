@@ -166,17 +166,87 @@ export const DSS_KEY_TYPES = [
 ];
 
 export const SOFTKEY_TYPES = [
+  { id: "new_call", name: "Yeni Arama (NewCall)", defaultLabel: "Yeni Arama" },
+  { id: "redial", name: "Son Numarayı Ara (Redial)", defaultLabel: "Tekrar Ara" },
+  { id: "forward", name: "Yönlendir (Forward)", defaultLabel: "Yönlendir" },
+  { id: "dnd", name: "Rahatsız Etmeyin (DND)", defaultLabel: "DND" },
+  { id: "pickup", name: "Çağrı Çek (PickUp)", defaultLabel: "Çağrı Çek" },
+  { id: "gpickup", name: "Grup Çağrı Çek (GPickUp)", defaultLabel: "Grup Çek" },
+  { id: "callback", name: "Geri Ara (CallBack)", defaultLabel: "Geri Ara" },
+  { id: "meetme", name: "Konferans (MeetMe)", defaultLabel: "Konferans" },
   { id: "history", name: "Çağrı Geçmişi (History)", defaultLabel: "Geçmiş" },
   { id: "directory", name: "Kurumsal Rehber (Directory)", defaultLabel: "Rehber" },
-  { id: "dnd", name: "Rahatsız Etmeyin (DND)", defaultLabel: "DND" },
   { id: "transfer", name: "Çağrı Aktar (Transfer)", defaultLabel: "Aktar" },
-  { id: "forward", name: "Yönlendir (Forward)", defaultLabel: "Yönlendir" },
   { id: "speed_dial", name: "Özel Hızlı Arama (Speed Dial)", defaultLabel: "Hızlı Ara" },
-  { id: "redial", name: "Son Numarayı Ara (Redial)", defaultLabel: "Tekrar Ara" },
-  { id: "pickup", name: "Çağrı Çek (*8)", defaultLabel: "Çek" },
   { id: "voicemail", name: "Sesli Posta (*97)", defaultLabel: "Mesajlar" },
   { id: "menu", name: "Telefon Menüsü (Menu)", defaultLabel: "Menü" },
 ];
+
+export const CISCO_ENTERPRISE_SOFTKEY_IDS = new Set([
+  "new_call",
+  "redial",
+  "forward",
+  "dnd",
+  "pickup",
+  "gpickup",
+  "callback",
+  "meetme",
+]);
+
+export const CISCO_ENTERPRISE_SOFTKEY_TYPES = SOFTKEY_TYPES.filter((s) =>
+  CISCO_ENTERPRISE_SOFTKEY_IDS.has(s.id)
+);
+
+export const CISCO_DEFAULT_SOFTKEYS = [
+  { key_index: 1, type: "new_call", label: "Yeni Arama", value: "" },
+  { key_index: 2, type: "redial", label: "Tekrar Ara", value: "" },
+  { key_index: 3, type: "forward", label: "Yönlendir", value: "" },
+  { key_index: 4, type: "dnd", label: "DND", value: "" },
+];
+
+export const GENERIC_DEFAULT_SOFTKEYS = [
+  { key_index: 1, type: "history", label: "Geçmiş", value: "" },
+  { key_index: 2, type: "directory", label: "Rehber", value: "" },
+  { key_index: 3, type: "forward", label: "Yönlendir", value: "" },
+  { key_index: 4, type: "menu", label: "Menü", value: "" },
+];
+
+export function isCiscoEnterpriseModel(brand = "", model = "") {
+  const b = String(brand || "").toLowerCase();
+  const m = String(model || "").toLowerCase();
+  return b.includes("cisco") && !m.includes("spa") && !m.includes("mpp") && !m.includes("3pcc");
+}
+
+export function normalizeSoftKeysForModel(existing = [], brand = "", model = "") {
+  const isCisco = isCiscoEnterpriseModel(brand, model);
+  const defaults = isCisco ? CISCO_DEFAULT_SOFTKEYS : GENERIC_DEFAULT_SOFTKEYS;
+  const arr = Array.isArray(existing) ? existing : [];
+  if (isCisco) {
+    const rawTypes = [1, 2, 3, 4].map((idx) => {
+      const f = arr.find((s) => Number(s?.key_index || s?.key) === idx);
+      return String(f?.type || "").toLowerCase();
+    });
+    const isUntouchedGeneric =
+      rawTypes[0] === "history" &&
+      rawTypes[1] === "directory" &&
+      rawTypes[2] === "forward" &&
+      rawTypes[3] === "menu";
+    if (isUntouchedGeneric || arr.length === 0) {
+      return defaults.map((d) => ({ ...d }));
+    }
+    return defaults.map((def) => {
+      const found = arr.find((s) => Number(s?.key_index || s?.key) === def.key_index);
+      if (found && CISCO_ENTERPRISE_SOFTKEY_IDS.has(String(found.type || "").toLowerCase())) {
+        return { ...def, ...found, key_index: def.key_index };
+      }
+      return { ...def };
+    });
+  }
+  return defaults.map((def) => {
+    const found = arr.find((s) => Number(s?.key_index || s?.key) === def.key_index);
+    return found ? { ...def, ...found, key_index: def.key_index } : { ...def };
+  });
+}
 
 const BRAND_ACCENTS = {
   Yealink: { chassis: "from-slate-800 via-slate-900 to-slate-950", badge: "text-sky-300", screenBg: "from-slate-900 via-[#0d1b2a] to-slate-950" },

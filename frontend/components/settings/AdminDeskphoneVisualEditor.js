@@ -18,6 +18,9 @@ import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import DeskphoneVisualSimulator, {
   DSS_KEY_TYPES,
   SOFTKEY_TYPES,
+  CISCO_ENTERPRISE_SOFTKEY_TYPES,
+  isCiscoEnterpriseModel,
+  normalizeSoftKeysForModel,
 } from "../callcenter/tabs/DeskphoneVisualSimulator";
 
 const FALLBACK_MODEL_SPECS = {
@@ -292,9 +295,19 @@ export default function AdminDeskphoneVisualEditor({
     [extension, activeModelSpec.max_dss, inspectDraft?.dss_keys]
   );
 
+  const isCiscoEnterprise = useMemo(
+    () => isCiscoEnterpriseModel(activeModelSpec.brand, activeModelSpec.model),
+    [activeModelSpec.brand, activeModelSpec.model]
+  );
+
+  const availableSoftkeyTypes = useMemo(
+    () => (isCiscoEnterprise ? CISCO_ENTERPRISE_SOFTKEY_TYPES : SOFTKEY_TYPES),
+    [isCiscoEnterprise]
+  );
+
   const softKeys = useMemo(
-    () => normalizeSoftKeys(inspectDraft?.soft_keys || []),
-    [inspectDraft?.soft_keys]
+    () => normalizeSoftKeysForModel(inspectDraft?.soft_keys || [], activeModelSpec.brand, activeModelSpec.model),
+    [inspectDraft?.soft_keys, activeModelSpec.brand, activeModelSpec.model]
   );
 
   const expansionModules = useMemo(() => {
@@ -854,7 +867,7 @@ export default function AdminDeskphoneVisualEditor({
                       onChange={(e) => updateCurrentKeyField("type", e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white"
                     >
-                      {SOFTKEY_TYPES.map((st) => (
+                      {availableSoftkeyTypes.map((st) => (
                         <option key={st.id} value={st.id}>
                           {st.name}
                         </option>

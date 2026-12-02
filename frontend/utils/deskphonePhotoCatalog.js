@@ -317,6 +317,9 @@ export function resolvePhonePhotoSpec(brand = "Yealink", model = "T46U") {
 
   if (b.includes("cisco")) {
     if (m.includes("78")) return CHASSIS_SPECS["cisco-7841"];
+    if (m.includes("8941") || m.includes("8945") || m.includes("8961")) {
+      return { ...CHASSIS_SPECS["cisco-8851"], btnMode: "left_only" };
+    }
     return CHASSIS_SPECS["cisco-8851"];
   }
 

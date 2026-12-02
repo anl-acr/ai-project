@@ -375,7 +375,7 @@ async def auto_api_prefix_middleware(request: Request, call_next):
     _p_low = path.lower()
     _skip_auto_api = (
         path.startswith(("/api", "/uploads", "/static", "/sdk/", "/tftp-root/"))
-        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp.xml", "/softkeys.xml", "/xmldefault.cnf.xml", "/xmldefault.xml"))
+        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp.xml", "/softkeys", "/xmldefault.cnf.xml", "/xmldefault.xml"))
     )
     if path and not _skip_auto_api:
         request.scope["path"] = "/api" + path
@@ -19224,10 +19224,12 @@ async def _render_autoprovision_file_for_phone(
         from backend.services.autoprovision_service import generate_cisco_feature_policy_xml
         _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, "Cisco DefaultFP.xml gönderildi", mode=query_mode)
         return Response(content=generate_cisco_feature_policy_xml(), media_type="application/xml; charset=utf-8")
-    if fn_low == "softkeys.xml":
+    if fn_low == "softkeys.xml" or re.match(r"^softkeys_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_softkeys_xml
-        _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, "Cisco softkeys.xml gönderildi", mode=query_mode)
-        return Response(content=generate_cisco_softkeys_xml(), media_type="application/xml; charset=utf-8")
+        _sk_mac_m = re.match(r"^softkeys_([0-9a-f]{12})\.xml$", fn_low)
+        _dev_sk = _resolve_device_softkeys_by_mac(_sk_mac_m.group(1)) if _sk_mac_m else None
+        _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, f"Cisco {fn_clean} gönderildi", mode=query_mode)
+        return Response(content=generate_cisco_softkeys_xml(soft_keys=_dev_sk), media_type="application/xml; charset=utf-8")
     if fn_low == "xmldefault.cnf.xml":
         from backend.services.autoprovision_service import generate_cisco_xml_default, resolve_provisioning_endpoints
         _net_ep = resolve_provisioning_endpoints(settings_db, tenant_id, request_host=req_host, request_scheme=req_scheme)
@@ -19970,6 +19972,45 @@ def _find_registered_tenant_token_for_mac(mac_hex: str) -> Tuple[Optional[str], 
     return found_tid, tok
 
 
+def _resolve_device_softkeys_by_mac(mac_hex: str) -> Optional[List[Dict[str, Any]]]:
+    """Finds the configured soft_keys list for a Cisco device by its 12-char lowercase hex MAC."""
+    from backend.services.autoprovision_service import normalize_mac_address
+    target_hex = re.sub(r"[^a-f0-9]", "", str(mac_hex or "").lower())
+    if len(target_hex) != 12:
+        return None
+    for u in (settings_db.get("users") or []):
+        if not isinstance(u, dict):
+            continue
+        for d in (u.get("sip_devices") or []):
+            if isinstance(d, dict):
+                _, mh = normalize_mac_address(d.get("mac") or "")
+                if mh == target_hex and isinstance(d.get("soft_keys"), list):
+                    return d.get("soft_keys")
+    for _dv in (settings_db.get("user_deskphone_configs") or {}).values():
+        if isinstance(_dv, dict):
+            _, mh = normalize_mac_address(_dv.get("mac") or "")
+            if mh == target_hex and isinstance(_dv.get("soft_keys"), list):
+                return _dv.get("soft_keys")
+    try:
+        from backend.database.config import SyncSessionLocal
+        with SyncSessionLocal() as sess:
+            for r in sess.query(SystemUser).all():
+                sdevs = getattr(r, "sip_devices", None)
+                if isinstance(sdevs, str) and sdevs.strip().startswith("["):
+                    try:
+                        sdevs = json.loads(sdevs)
+                    except Exception:
+                        sdevs = []
+                for d in (sdevs or []):
+                    if isinstance(d, dict):
+                        _, mh = normalize_mac_address(d.get("mac") or "")
+                        if mh == target_hex and isinstance(d.get("soft_keys"), list):
+                            return d.get("soft_keys")
+    except Exception:
+        pass
+    return None
+
+
 TFTP_LIVE_LOGS: List[Dict[str, Any]] = []
 TFTP_IP_TO_MAC_CACHE: Dict[str, str] = {}
 _TFTP_LOG_SEQ: int = 0
@@ -20228,9 +20269,11 @@ async def _resolve_cisco_ip_only_file(filename: str, client_ip: str = "127.0.0.1
         from backend.services.autoprovision_service import generate_cisco_feature_policy_xml
         return generate_cisco_feature_policy_xml().encode("utf-8"), "application/xml; charset=utf-8"
 
-    if fn_low == "softkeys.xml":
+    if fn_low == "softkeys.xml" or re.match(r"^softkeys_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_softkeys_xml
-        return generate_cisco_softkeys_xml().encode("utf-8"), "application/xml; charset=utf-8"
+        _sk_mac_m = re.match(r"^softkeys_([0-9a-f]{12})\.xml$", fn_low)
+        _dev_sk = _resolve_device_softkeys_by_mac(_sk_mac_m.group(1)) if _sk_mac_m else None
+        return generate_cisco_softkeys_xml(soft_keys=_dev_sk).encode("utf-8"), "application/xml; charset=utf-8"
 
     if fn_low in ("xmldefault.cnf.xml", "xmldefault.xml"):
         net_ep = resolve_provisioning_endpoints(settings_db, "tenant-default")
@@ -20329,6 +20372,7 @@ async def serve_tftp_root_proxy_file(filename: str, request: Request):
 @app.get("/DefaultFP.xml")
 @app.get("/defaultfp.xml")
 @app.get("/softkeys.xml")
+@app.get("/softkeys_{mac_part}.xml")
 @app.get("/XMLDefault.cnf.xml")
 @app.get("/xmldefault.cnf.xml")
 @app.get("/XMLDefault.xml")
