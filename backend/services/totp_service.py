@@ -1413,14 +1413,23 @@ async def send_user_welcome_onboarding_email(
   <body style="margin: 0; padding: 32px 16px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a;">
     <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
 
-      <!-- Minimal Header -->
-      <div style="padding: 24px 32px 20px 32px; border-bottom: 1px solid #f1f5f9;">
-        <div style="font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #0f172a;">
-          {safe_brand}
-        </div>
-        <div style="font-size: 12px; color: #64748b; margin-top: 3px;">
-          Hesap Aktivasyonu
-        </div>
+      <!-- Minimal Header with Nornia Logo -->
+      <div style="padding: 22px 32px 18px 32px; border-bottom: 1px solid #f1f5f9;">
+        <table role="presentation" style="border-collapse: collapse;">
+          <tr>
+            <td style="vertical-align: middle; padding-right: 12px;">
+              <img src="cid:nornia-logo" alt="{safe_brand}" width="38" height="38" style="display: block; width: 38px; height: 38px; border-radius: 10px;" />
+            </td>
+            <td style="vertical-align: middle;">
+              <div style="font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #0f172a; line-height: 1.2;">
+                {safe_brand}
+              </div>
+              <div style="font-size: 12px; color: #64748b; margin-top: 2px; line-height: 1.2;">
+                Hesap Aktivasyonu
+              </div>
+            </td>
+          </tr>
+        </table>
       </div>
 
       <!-- Body -->

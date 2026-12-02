@@ -10,7 +10,32 @@ from email.header import Header
 from email.utils import formataddr
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.mime.image import MIMEImage
 from typing import Dict, Any, List, Optional, Tuple
+
+_NORNIA_LOGO_BYTES_CACHE: Optional[bytes] = None
+
+
+def _get_nornia_logo_png_bytes() -> Optional[bytes]:
+    global _NORNIA_LOGO_BYTES_CACHE
+    if _NORNIA_LOGO_BYTES_CACHE is not None:
+        return _NORNIA_LOGO_BYTES_CACHE or None
+    try:
+        svc_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(os.path.dirname(svc_dir))
+        candidates = [
+            os.path.join(project_root, "frontend", "public", "apple-touch-icon.png"),
+            "/opt/ai-project/frontend/public/apple-touch-icon.png",
+        ]
+        for p in candidates:
+            if os.path.exists(p) and os.path.isfile(p):
+                with open(p, "rb") as f:
+                    _NORNIA_LOGO_BYTES_CACHE = f.read()
+                    return _NORNIA_LOGO_BYTES_CACHE
+    except Exception:
+        pass
+    _NORNIA_LOGO_BYTES_CACHE = b""
+    return None
 
 from backend.services.whatsapp_service import send_whatsapp_message
 from backend.services.audit_logger import log_event
@@ -474,13 +499,30 @@ async def _send_notification_email(
             "message": "SMTP e-posta ayarları henüz yapılandırılmamış. Lütfen Sistem Ayarları > Kanal Entegrasyonları > E-Posta (veya E-Mail ve WhatsApp Bildirimleri) bölümünden SMTP bilgilerinizi tanımlayın."
         }
 
-    msg = MIMEMultipart("alternative")
-    msg["From"] = formataddr((str(Header(from_name, "utf-8")), smtp_user)) if from_name else smtp_user
-    msg["To"] = ", ".join(recipients)
-    msg["Subject"] = Header(subject, "utf-8")
+    inline_logo_bytes = _get_nornia_logo_png_bytes() if ("cid:nornia-logo" in (html_body or "")) else None
+    if inline_logo_bytes:
+        msg = MIMEMultipart("related")
+        msg["From"] = formataddr((str(Header(from_name, "utf-8")), smtp_user)) if from_name else smtp_user
+        msg["To"] = ", ".join(recipients)
+        msg["Subject"] = Header(subject, "utf-8")
 
-    msg.attach(MIMEText(plain_body, "plain", "utf-8"))
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
+        alt_part = MIMEMultipart("alternative")
+        alt_part.attach(MIMEText(plain_body, "plain", "utf-8"))
+        alt_part.attach(MIMEText(html_body, "html", "utf-8"))
+        msg.attach(alt_part)
+
+        logo_img = MIMEImage(inline_logo_bytes, _subtype="png")
+        logo_img.add_header("Content-ID", "<nornia-logo>")
+        logo_img.add_header("Content-Disposition", "inline", filename="nornia-logo.png")
+        msg.attach(logo_img)
+    else:
+        msg = MIMEMultipart("alternative")
+        msg["From"] = formataddr((str(Header(from_name, "utf-8")), smtp_user)) if from_name else smtp_user
+        msg["To"] = ", ".join(recipients)
+        msg["Subject"] = Header(subject, "utf-8")
+
+        msg.attach(MIMEText(plain_body, "plain", "utf-8"))
+        msg.attach(MIMEText(html_body, "html", "utf-8"))
     raw_msg_str = msg.as_string()
 
     return await asyncio.to_thread(
