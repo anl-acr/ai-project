@@ -4501,9 +4501,15 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     if (getPickupMetadata(call)) return "Başarılı";
     const st = call.status ? String(call.status).toLowerCase() : "";
     
-    // Check actual DB status (including unanswered calls routed to Sesli Posta / voicemail)
+    // Check actual DB status (including unanswered calls routed to Sesli Posta / voicemail and limit/error blocks)
+    const hsrcLower = String(call.hangup_source || "").toLowerCase();
+    const idLower = String(call.id || "").toLowerCase();
     if (
       st === "blocked" ||
+      st === "rejected_limit" ||
+      st === "rejected" ||
+      st.startsWith("rejected") ||
+      st === "error" ||
       st === "failed" ||
       st === "no answer" ||
       st === "no_answer" ||
@@ -4512,6 +4518,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       st === "cancelled" ||
       st === "missed" ||
       st === "voicemail" ||
+      hsrcLower.startsWith("call_error:") ||
+      idLower.startsWith("err-") ||
       isVoicemailCall(call)
     ) {
       return "Başarısız";

@@ -7454,7 +7454,9 @@ same => n(outbound_start),Set(GROUP(sub_out)=${{CALLERID(num)}})
 same => n,Set(SUB_OUT_CNT=${{GROUP_COUNT(${{CALLERID(num)}}@sub_out)}})
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{PJSIP_HEADER(read,Via)}})}}&ua=${{URIENCODE(${{PJSIP_HEADER(read,User-Agent)}})}})}})
+same => n,Set(OB_HDR_VIA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,Via)}}:${{SIP_HEADER(Via)}})}})
+same => n,Set(OB_HDR_UA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,User-Agent)}}:${{SIP_HEADER(User-Agent)}})}})
+same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{OB_HDR_VIA}})}}&ua=${{URIENCODE(${{OB_HDR_UA}})}})}})
 same => n,GotoIf($["${{OUT_ACL}}" = "ALLOW" | "${{OUT_ACL}}" = ""]?allow_out)
 same => n,GotoIf($["${{CUT(OUT_ACL,:,1)}}" = "PIN_REQUIRED"]?pin_check_out:deny_out)
 same => n(pin_check_out),Gosub(outbound_pin_auth_sub,s,1(${{CUT(OUT_ACL,:,2)}},${{EXTEN}}))
@@ -7570,7 +7572,9 @@ same => n,Set(GROUP(sub_out)=${{CALLERID(num)}})
 same => n,Set(SUB_OUT_CNT=${{GROUP_COUNT(${{CALLERID(num)}}@sub_out)}})
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{PJSIP_HEADER(read,Via)}})}}&ua=${{URIENCODE(${{PJSIP_HEADER(read,User-Agent)}})}})}})
+same => n,Set(OB_HDR_VIA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,Via)}}:${{SIP_HEADER(Via)}})}})
+same => n,Set(OB_HDR_UA=${{IF($["${{CHANNEL(channeltype)}}"="PJSIP"]?${{PJSIP_HEADER(read,User-Agent)}}:${{SIP_HEADER(User-Agent)}})}})
+same => n,Set(OUT_ACL=${{CURL(http://{backend_host}/api/acl/check_outbound_call?caller=${{CALLERID(num)}}&callee=${{EXTEN}}&sub_active=${{SUB_OUT_CNT}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&via=${{URIENCODE(${{OB_HDR_VIA}})}}&ua=${{URIENCODE(${{OB_HDR_UA}})}})}})
 same => n,GotoIf($["${{OUT_ACL}}" = "ALLOW" | "${{OUT_ACL}}" = ""]?allow_out_ext)
 same => n,GotoIf($["${{CUT(OUT_ACL,:,1)}}" = "PIN_REQUIRED"]?pin_check_out_ext:deny_out_ext)
 same => n(pin_check_out_ext),Gosub(outbound_pin_auth_sub,s,1(${{CUT(OUT_ACL,:,2)}},${{EXTEN}}))
@@ -7954,6 +7958,14 @@ same => n(ob_exhausted),NoOp(Tum Dis Hat Trunk Secenekleri Tukendi: ${{OB_CALLEE
 same => n,GotoIf($["${{DIALSTATUS}}" = ""]?ob_set_cong:ob_ret_end)
 same => n(ob_set_cong),Set(DIALSTATUS=CONGESTION)
 same => n(ob_ret_end),Return()
+
+exten => h,1,NoOp(Dis Arama Failover Sonlandi. Call ID: ${{CALL_UUID}}, Status: ${{DIALSTATUS}}, Trunk: ${{OUT_TRUNK_NAME}}, Cause: ${{HANGUPCAUSE}})
+same => n,StopMixMonitor()
+same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_ob_h)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n(done_ob_h),NoOp(Dis Arama Failover Hangup tamamlandi)
 
 [voicemail_record_sub]
 ; ARG1 = hedef dahili / kuyruk uzantisi
@@ -46852,8 +46864,31 @@ async def startup_event():
     # 2. Auto-seed tables if empty & cleanup stale / fraudulent scanner calls
     async def seed_db_tables():
         async with AsyncSessionLocal() as session:
-            stmt = update(Call).where(Call.status == "in_progress").values(status="no_answer", end_time=datetime.datetime.utcnow())
-            await session.execute(stmt)
+            # Recover any in_progress calls whose MixMonitor WAV recording exists on disk before marking unanswered
+            try:
+                res_inprog = await session.execute(select(Call).where(Call.status == "in_progress"))
+                inprog_calls = res_inprog.scalars().all()
+                now_boot_utc = datetime.datetime.utcnow()
+                for ipc in inprog_calls:
+                    wav_s = _get_call_wav_duration_seconds(ipc.id)
+                    if wav_s is not None and wav_s > 0:
+                        ipc.status = "completed"
+                        ipc.talk_duration = int(wav_s)
+                        if not ipc.recording_path:
+                            ipc.recording_path = f"/api/recordings/{ipc.id}.wav"
+                        if ipc.start_time:
+                            ipc.end_time = ipc.start_time + datetime.timedelta(seconds=int(wav_s))
+                            if not ipc.answered_at:
+                                ipc.answered_at = ipc.start_time
+                        else:
+                            ipc.end_time = now_boot_utc
+                    else:
+                        ipc.status = "no_answer"
+                        ipc.talk_duration = 0
+                        ipc.end_time = ipc.start_time or now_boot_utc
+            except Exception:
+                stmt = update(Call).where(Call.status == "in_progress").values(status="no_answer", end_time=datetime.datetime.utcnow())
+                await session.execute(stmt)
 
             # Sızma / SIP Scanner sahte çağrı kayıtlarını (097..., 098..., 099..., 0900...) CDR tablosundan otomatik temizle
             try:
