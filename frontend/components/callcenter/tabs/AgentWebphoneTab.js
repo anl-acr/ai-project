@@ -1523,8 +1523,8 @@ export default function AgentWebphoneTab({
                     recentCalls.map((c) => {
                       const isOutbound = c.caller_number === myExt && c.callee_number && c.callee_number !== myExt;
                       const rawNum = isOutbound
-                        ? c.callee_number
-                        : c.caller_number || c.callee_number || "";
+                        ? (c.redial_number || c.callee_number)
+                        : (c.caller_number || c.redial_number || c.callee_number || "");
                       const m = findContactByPhone(rawNum, contacts, directory);
                       const shownNum = maskPhoneNumbers ? maskPhoneLast4(rawNum, true) : rawNum;
                       const stLower = String(c.status || "").toLowerCase();

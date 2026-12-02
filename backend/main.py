@@ -8690,7 +8690,20 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
 
     pre_prepend = working
     if prepend_val:
-        working = prepend_val + working
+        # Idempotent guard: if caller (e.g. clicking an older Call History redial entry)
+        # already dialed the rule's prepend prefix in front of a valid destination number
+        # (e.g. '43205071796372' when prepend='432'), strip it for ACL and avoid double-prepending ('432432...').
+        already_prefixed = False
+        if working.startswith(prepend_val) and len(working) > len(prepend_val):
+            rem_after_prep = working[len(prepend_val):]
+            rem_norm = ("0" + rem_after_prep) if re.match(r"^([2345]\d{9}|850\d{7}|800\d{7})$", rem_after_prep) else rem_after_prep
+            rem_bad, _ = is_suspicious_or_fraud_outbound_number(rem_norm, allow_international=True)
+            if not rem_bad:
+                pre_prepend = rem_after_prep
+                working = prepend_val + rem_after_prep
+                already_prefixed = True
+        if not already_prefixed:
+            working = prepend_val + working
 
     # acl_number: evaluate the real destination number BEFORE gluing on an admin-configured
     # trunk routing prefix (prepend), so e.g. prepend="77"/"99"/"09"/"*1" is not falsely
@@ -8731,6 +8744,44 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
         "acl_number": acl_number,
         "trunk_dial_number": trunk_dial_number,
     }
+
+
+def _strip_configured_outbound_prefix(raw_num: str, outbound_rules: list = None) -> Optional[str]:
+    """
+    If `raw_num` begins with a configured outbound rule routing prefix (`prepend` or fixed
+    pattern prefix such as `432` or `998`) and stripping that prefix leaves a valid
+    destination phone number (e.g. `05071796372`), returns the clean dialable number so
+    Call History displays & redials the clean destination instead of the prefixed string.
+    """
+    num = str(raw_num or "").strip()
+    if not num or len(num) < 11:
+        return None
+    rules = outbound_rules if outbound_rules is not None else (settings_db.get("outbound_rules", []) or [])
+    prefixes = set()
+    for r in rules:
+        if not isinstance(r, dict) or r.get("is_active", True) is False:
+            continue
+        for p in (r.get("patterns") or []):
+            if isinstance(p, dict):
+                prep = str(p.get("prepend") or "").strip()
+                if prep and prep not in ("0", "90", "00"):
+                    prefixes.add(prep)
+                pat_s = str(p.get("pattern") or "").strip()
+                _, fixed_p = _asterisk_pattern_to_regex(pat_s)
+                if fixed_p and 1 <= len(fixed_p) <= 6 and fixed_p not in ("0", "90", "00"):
+                    prefixes.add(fixed_p)
+            elif isinstance(p, str) and p.strip():
+                _, fixed_p = _asterisk_pattern_to_regex(p.strip())
+                if fixed_p and 1 <= len(fixed_p) <= 6 and fixed_p not in ("0", "90", "00"):
+                    prefixes.add(fixed_p)
+    for pref in sorted(prefixes, key=len, reverse=True):
+        if num.startswith(pref) and len(num) > len(pref):
+            rem = num[len(pref):]
+            if re.match(r"^(?:0[2345]\d{9}|0850\d{7}|0800\d{7}|0?444\d{4}|90[23458]\d{9}|[2345]\d{9}|850\d{7}|800\d{7}|00\d{7,15})$", rem):
+                if re.match(r"^([2345]\d{9}|850\d{7}|800\d{7})$", rem):
+                    return "0" + rem
+                return rem
+    return None
 
 
 @app.get("/api/trunks/check_emergency", response_class=PlainTextResponse)
@@ -32966,6 +33017,7 @@ async def list_calls(
                 c.error_category = err_cat_val
                 c.error_direction = err_dir_val
                 c.error_reason = err_rsn_val
+                c.redial_number = _strip_configured_outbound_prefix(c_callee) or None
 
                 raw_ivr_ev = getattr(c, "ivr_events", None)
                 if isinstance(raw_ivr_ev, str):

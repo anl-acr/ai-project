@@ -248,7 +248,7 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
         call.picked_up_by_ext || (hs.startsWith("pickup:") ? hs.split(":", 2)[1] : "") || ""
       ).trim();
       const isOutbound = !isPickedUp && call.caller_number === ext;
-      const contactNumber = isOutbound ? call.callee_number : call.caller_number;
+      const contactNumber = isOutbound ? (call.redial_number || call.callee_number) : call.caller_number;
       const matchedContact = findContactByPhone(contactNumber, contacts, directory);
       return {
         ...call,
