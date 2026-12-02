@@ -86,7 +86,10 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl(backendHost);
 
-  const hasWildcard = !Array.isArray(userPermissions) || userPermissions.length === 0;
+  const hasWildcard =
+    !Array.isArray(userPermissions) ||
+    userPermissions.length === 0 ||
+    userPermissions.includes("*");
   const canWrite = hasWildcard || userPermissions.includes("emergency_alerts:write");
   const canDelete = hasWildcard || userPermissions.includes("emergency_alerts:delete");
 
@@ -507,7 +510,18 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
             })}
           </div>
 
-          {canWrite && (
+          {activeTab !== "live" && (
+            <button
+              type="button"
+              onClick={() => (activeTab === "reports" ? fetchReports() : fetchStaticData())}
+              className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center shrink-0 transition cursor-pointer"
+              title="Yenile"
+            >
+              <RefreshCw size={14} className={loading || reportLoading ? "animate-spin" : ""} />
+            </button>
+          )}
+
+          {activeTab !== "live" && canWrite && (
             <button
               type="button"
               onClick={openCreateModal}
@@ -600,11 +614,21 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
               <button
                 type="button"
                 onClick={() => fetchLive()}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center shrink-0 transition cursor-pointer"
                 title="Canlı veriyi yenile"
               >
                 <RefreshCw size={14} className={isRunActive ? "animate-spin" : ""} />
               </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  title="Yeni Acil Durum Bildirimi Ekle"
+                  className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition cursor-pointer"
+                >
+                  <Plus size={16} />
+                </button>
+              )}
             </div>
           </div>
 
