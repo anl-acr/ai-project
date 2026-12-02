@@ -58,6 +58,7 @@ const EMPTY_FORM = {
   targets: [],
   dtmf_enabled: true,
   dtmf_options: { ...DEFAULT_DTMF_OPTS },
+  dtmf_actions: {},
   dtmf_timeout_sec: 8,
   announcement_repeat: 2,
   ring_timeout_sec: 30,
@@ -101,6 +102,8 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const [contacts, setContacts] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [trunks, setTrunks] = useState([]);
+  const [queues, setQueues] = useState([]);
+  const [ringGroups, setRingGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
@@ -126,6 +129,7 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const [manualGsmNum, setManualGsmNum] = useState("");
   const [newDtmfKey, setNewDtmfKey] = useState("4");
   const [newDtmfLabel, setNewDtmfLabel] = useState("");
+  const [editingDtmfKey, setEditingDtmfKey] = useState(null);
 
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -151,12 +155,14 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const fetchBaseData = useCallback(async () => {
     setLoading(true);
     try {
-      const [resProf, resUsers, resContacts, resAnn, resTrunks] = await Promise.all([
+      const [resProf, resUsers, resContacts, resAnn, resTrunks, resQueues, resRingGroups] = await Promise.all([
         tenantFetch(`${API_BASE}/api/emergency-alerts/profiles`).catch(() => null),
         tenantFetch(`${API_BASE}/api/settings/users`).catch(() => null),
         tenantFetch(`${API_BASE}/api/contacts`).catch(() => null),
         tenantFetch(`${API_BASE}/api/settings/announcements`).catch(() => null),
-        tenantFetch(`${API_BASE}/api/settings/trunks`).catch(() => null)
+        tenantFetch(`${API_BASE}/api/settings/trunks`).catch(() => null),
+        tenantFetch(`${API_BASE}/api/settings/queues`).catch(() => null),
+        tenantFetch(`${API_BASE}/api/settings/ring-groups`).catch(() => null)
       ]);
 
       if (resProf && resProf.ok) {
@@ -202,6 +208,16 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
       if (resTrunks && resTrunks.ok) {
         const tRaw = await resTrunks.json();
         if (Array.isArray(tRaw)) setTrunks(tRaw);
+      }
+      if (resQueues && resQueues.ok) {
+        const qRaw = await resQueues.json();
+        const qArr = Array.isArray(qRaw) ? qRaw : (qRaw?.queues || []);
+        setQueues(qArr);
+      }
+      if (resRingGroups && resRingGroups.ok) {
+        const rgRaw = await resRingGroups.json();
+        const rgArr = Array.isArray(rgRaw) ? rgRaw : (rgRaw?.ring_groups || []);
+        setRingGroups(rgArr);
       }
     } catch (err) {
       console.error("[EmergencyAlerts] Load error:", err);
@@ -274,11 +290,13 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
       ...EMPTY_FORM,
       dtmf_enabled: true,
       dtmf_options: { ...DEFAULT_DTMF_OPTS },
+      dtmf_actions: {},
       extension: String(suggested),
       announcement_file: announcements[0]?.filename || announcements[0]?.id || ""
     });
     setModalTab("general");
     setModalError("");
+    setEditingDtmfKey(null);
     setTargetSearch("");
     setManualGsmName("");
     setManualGsmNum("");
@@ -292,10 +310,12 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
       ...prof,
       dtmf_enabled: true,
       targets: Array.isArray(prof.targets) ? [...prof.targets] : [],
-      dtmf_options: prof.dtmf_options && typeof prof.dtmf_options === "object" ? { ...prof.dtmf_options } : { ...DEFAULT_DTMF_OPTS }
+      dtmf_options: prof.dtmf_options && typeof prof.dtmf_options === "object" ? { ...prof.dtmf_options } : { ...DEFAULT_DTMF_OPTS },
+      dtmf_actions: prof.dtmf_actions && typeof prof.dtmf_actions === "object" ? { ...prof.dtmf_actions } : {}
     });
     setModalTab("general");
     setModalError("");
+    setEditingDtmfKey(null);
     setTargetSearch("");
     setManualGsmName("");
     setManualGsmNum("");
@@ -501,6 +521,85 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
       dtmf_options: { ...(p.dtmf_options || {}), [effectiveNewDtmfKey]: newDtmfLabel.trim() }
     }));
     setNewDtmfLabel("");
+  };
+
+  const getDtmfAction = (dk) => {
+    const raw = (form.dtmf_actions || {})[dk] || {};
+    return {
+      confirm_type: raw.confirm_type || "none",
+      confirm_file: raw.confirm_file || "",
+      confirm_text: raw.confirm_text || "",
+      action_type: raw.action_type || "hangup",
+      action_target: raw.action_target || ""
+    };
+  };
+
+  const updateDtmfAction = (dk, patch) => {
+    setForm((p) => {
+      const prevActs = p.dtmf_actions || {};
+      const cur = prevActs[dk] || {
+        confirm_type: "none",
+        confirm_file: "",
+        confirm_text: "",
+        action_type: "hangup",
+        action_target: ""
+      };
+      return {
+        ...p,
+        dtmf_actions: {
+          ...prevActs,
+          [dk]: { ...cur, ...patch }
+        }
+      };
+    });
+  };
+
+  const remapDtmfKey = (oldKey, newKey) => {
+    if (!newKey || oldKey === newKey) return;
+    setForm((p) => {
+      const nextOpts = {};
+      for (const [k, v] of Object.entries(p.dtmf_options || {})) {
+        if (k === oldKey) {
+          nextOpts[newKey] = v;
+        } else {
+          nextOpts[k] = v;
+        }
+      }
+      const nextActs = { ...(p.dtmf_actions || {}) };
+      if (Object.prototype.hasOwnProperty.call(nextActs, oldKey)) {
+        nextActs[newKey] = nextActs[oldKey];
+        delete nextActs[oldKey];
+      }
+      return {
+        ...p,
+        dtmf_options: nextOpts,
+        dtmf_actions: nextActs
+      };
+    });
+    if (editingDtmfKey === oldKey) {
+      setEditingDtmfKey(newKey);
+    }
+  };
+
+  const getDtmfActionSummary = (dk) => {
+    const act = getDtmfAction(dk);
+    const chips = [];
+    if (act.confirm_type === "recorded" && act.confirm_file) {
+      chips.push({ kind: "confirm", text: "Onay Anonsu" });
+    } else if (act.confirm_type === "tts" && act.confirm_text.trim()) {
+      chips.push({ kind: "confirm", text: "Onay TTS" });
+    }
+    if (act.action_type === "extension" && act.action_target) {
+      const u = users.find((x) => String(x.extension) === String(act.action_target));
+      chips.push({ kind: "action", text: `Dahili ${act.action_target}${u?.full_name ? ` (${u.full_name})` : ""}` });
+    } else if (act.action_type === "queue" && act.action_target) {
+      const q = queues.find((x) => String(x.extension || x.number || x.id) === String(act.action_target));
+      chips.push({ kind: "action", text: `Kuyruk ${act.action_target}${q?.name ? ` (${q.name})` : ""}` });
+    } else if (act.action_type === "ring_group" && act.action_target) {
+      const rg = ringGroups.find((x) => String(x.extension || x.number || x.id) === String(act.action_target));
+      chips.push({ kind: "action", text: `Çalma Grubu ${act.action_target}${rg?.name ? ` (${rg.name})` : ""}` });
+    }
+    return chips;
   };
 
   const kpis = liveData?.kpis || {};
@@ -1489,11 +1588,11 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                         </div>
                       </div>
 
-                      {/* DTMF Options List (Inline Editable) */}
+                      {/* DTMF Options List (Editable Key + Label + Per-Key Confirmation & Action) */}
                       <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <div className="flex items-center justify-between">
                           <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                            Tanımlı Tuş Seçenekleri (İsmini doğrudan düzenleyebilirsiniz)
+                            Tanımlı Tuş Seçenekleri, Onay Anonsu &amp; Aksiyonlar
                           </label>
                           <span className="text-[10px] font-mono font-bold text-slate-400">
                             {Object.keys(form.dtmf_options || {}).length} tuş aktif
@@ -1506,42 +1605,245 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                               Henüz tuş seçeneği tanımlanmadı. Aşağıdan ekleyebilirsiniz.
                             </div>
                           ) : (
-                            Object.entries(form.dtmf_options || {}).map(([dk, dlbl]) => (
-                              <div
-                                key={dk}
-                                className="flex items-center gap-2 p-2 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800"
-                              >
-                                <span className={`w-7 h-7 rounded-lg font-mono text-xs font-black text-white flex items-center justify-center shrink-0 ${bg}`}>
-                                  {dk}
-                                </span>
-                                <input
-                                  type="text"
-                                  value={dlbl}
-                                  onChange={(e) =>
-                                    setForm((p) => ({
-                                      ...p,
-                                      dtmf_options: { ...(p.dtmf_options || {}), [dk]: e.target.value }
-                                    }))
-                                  }
-                                  placeholder={`Tuş ${dk} anlamını yazın...`}
-                                  className={`flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                                />
-                                <button
-                                  type="button"
-                                  title={`Tuş ${dk} seçeneğini kaldır`}
-                                  onClick={() => {
-                                    setForm((p) => {
-                                      const next = { ...(p.dtmf_options || {}) };
-                                      delete next[dk];
-                                      return { ...p, dtmf_options: next };
-                                    });
-                                  }}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer shrink-0"
+                            Object.entries(form.dtmf_options || {}).map(([dk, dlbl]) => {
+                              const isEditingRow = editingDtmfKey === dk;
+                              const act = getDtmfAction(dk);
+                              const chips = getDtmfActionSummary(dk);
+                              const rowKeyChoices = ALL_DTMF_KEYS.filter(
+                                (k) => k === dk || !Object.prototype.hasOwnProperty.call(form.dtmf_options || {}, k)
+                              );
+                              return (
+                                <div
+                                  key={dk}
+                                  className={`rounded-2xl border transition-all ${
+                                    isEditingRow
+                                      ? `${borderLight} ${lightBg} shadow-sm`
+                                      : "bg-slate-50/80 dark:bg-slate-950/50 border-slate-200/80 dark:border-slate-800"
+                                  }`}
                                 >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
-                            ))
+                                  {/* Row Summary Bar */}
+                                  <div className="flex items-center justify-between gap-2.5 px-3 py-2.5">
+                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                      <span className={`w-7 h-7 rounded-lg font-mono text-xs font-black text-white flex items-center justify-center shrink-0 ${bg}`}>
+                                        {dk}
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                                          {dlbl || `Tuş ${dk}`}
+                                        </div>
+                                        {chips.length > 0 && (
+                                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                                            {chips.map((ch, idx) => (
+                                              <span
+                                                key={idx}
+                                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
+                                                  ch.kind === "confirm"
+                                                    ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                                    : `bg-white dark:bg-slate-900 ${text} ${borderLight}`
+                                                }`}
+                                              >
+                                                {ch.kind === "confirm" ? <Volume2 size={10} /> : <PhoneCall size={10} />}
+                                                <span>{ch.text}</span>
+                                              </span>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        title={`Tuş ${dk} düzenle (numara, isim, onay anonsu ve aksiyon)`}
+                                        onClick={() => setEditingDtmfKey(isEditingRow ? null : dk)}
+                                        className={`p-1.5 rounded-lg transition cursor-pointer ${
+                                          isEditingRow
+                                            ? `${bg} text-white shadow-sm`
+                                            : "text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800"
+                                        }`}
+                                      >
+                                        <Edit2 size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title={`Tuş ${dk} seçeneğini kaldır`}
+                                        onClick={() => {
+                                          if (editingDtmfKey === dk) setEditingDtmfKey(null);
+                                          setForm((p) => {
+                                            const nextOpts = { ...(p.dtmf_options || {}) };
+                                            delete nextOpts[dk];
+                                            const nextActs = { ...(p.dtmf_actions || {}) };
+                                            delete nextActs[dk];
+                                            return { ...p, dtmf_options: nextOpts, dtmf_actions: nextActs };
+                                          });
+                                        }}
+                                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {/* Expanded Inline Editor */}
+                                  {isEditingRow && (
+                                    <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 rounded-b-2xl space-y-3">
+                                      {/* Key Number + Key Label */}
+                                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                                        <div className="sm:col-span-3 flex flex-col gap-1">
+                                          <label className="text-[10px] font-extrabold uppercase text-slate-500">Tuş Numarası</label>
+                                          <select
+                                            value={dk}
+                                            onChange={(e) => remapDtmfKey(dk, e.target.value)}
+                                            className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-xs font-black text-slate-800 dark:text-white"
+                                          >
+                                            {rowKeyChoices.map((k) => (
+                                              <option key={k} value={k}>Tuş {k}</option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                        <div className="sm:col-span-9 flex flex-col gap-1">
+                                          <label className="text-[10px] font-extrabold uppercase text-slate-500">Tuş İsmi / Rapor Anlamı</label>
+                                          <input
+                                            type="text"
+                                            value={dlbl}
+                                            onChange={(e) =>
+                                              setForm((p) => ({
+                                                ...p,
+                                                dtmf_options: { ...(p.dtmf_options || {}), [dk]: e.target.value }
+                                              }))
+                                            }
+                                            placeholder={`Tuş ${dk} anlamını yazın...`}
+                                            className={`px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                                          />
+                                        </div>
+                                      </div>
+
+                                      {/* Confirmation Announcement */}
+                                      <div className="space-y-2 pt-1">
+                                        <label className="text-[10px] font-extrabold uppercase text-slate-500 block">
+                                          Tuşlama Sonrası Onay Anonsu
+                                        </label>
+                                        <div className="grid grid-cols-3 gap-1.5">
+                                          {[
+                                            { id: "none", lbl: "Yok (Bip Sesi)" },
+                                            { id: "recorded", lbl: "Kayıtlı Anons" },
+                                            { id: "tts", lbl: "Ses Sentezleme (TTS)" }
+                                          ].map((cm) => (
+                                            <button
+                                              key={cm.id}
+                                              type="button"
+                                              onClick={() => updateDtmfAction(dk, { confirm_type: cm.id })}
+                                              className={`py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                                                act.confirm_type === cm.id
+                                                  ? `${lightBg} ${text} ${borderLight}`
+                                                  : "bg-slate-50 dark:bg-slate-950 text-slate-500 border-slate-200 dark:border-slate-800"
+                                              }`}
+                                            >
+                                              {cm.lbl}
+                                            </button>
+                                          ))}
+                                        </div>
+
+                                        {act.confirm_type === "recorded" && (
+                                          <select
+                                            value={act.confirm_file}
+                                            onChange={(e) => updateDtmfAction(dk, { confirm_file: e.target.value })}
+                                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white"
+                                          >
+                                            <option value="">-- Onay Anonsu Seçin --</option>
+                                            {announcements.map((a) => (
+                                              <option key={a.id || a.filename} value={a.filename || a.id}>
+                                                {a.name || a.title || a.filename} ({a.filename || a.id})
+                                              </option>
+                                            ))}
+                                          </select>
+                                        )}
+
+                                        {act.confirm_type === "tts" && (
+                                          <input
+                                            type="text"
+                                            value={act.confirm_text}
+                                            onChange={(e) => updateDtmfAction(dk, { confirm_text: e.target.value })}
+                                            placeholder="Örn: Onayınız kaydedildi, teşekkür ederiz."
+                                            className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                                          />
+                                        )}
+                                      </div>
+
+                                      {/* Post-DTMF Action */}
+                                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
+                                        <div className="sm:col-span-5 flex flex-col gap-1">
+                                          <label className="text-[10px] font-extrabold uppercase text-slate-500">Tuşlama Sonrası Aksiyon</label>
+                                          <select
+                                            value={act.action_type}
+                                            onChange={(e) => updateDtmfAction(dk, { action_type: e.target.value, action_target: "" })}
+                                            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white"
+                                          >
+                                            <option value="hangup">Çağrıyı Kapat (Varsayılan)</option>
+                                            <option value="extension">Dahiliye Bağla</option>
+                                            <option value="queue">Kuyruğa Bağla</option>
+                                            <option value="ring_group">Çalma Grubuna Bağla</option>
+                                          </select>
+                                        </div>
+
+                                        {act.action_type !== "hangup" && (
+                                          <div className="sm:col-span-7 flex flex-col gap-1">
+                                            <label className="text-[10px] font-extrabold uppercase text-slate-500">
+                                              {act.action_type === "extension"
+                                                ? "Hedef Dahili"
+                                                : act.action_type === "queue"
+                                                ? "Hedef Kuyruk"
+                                                : "Hedef Çalma Grubu"}
+                                            </label>
+                                            <select
+                                              value={act.action_target}
+                                              onChange={(e) => updateDtmfAction(dk, { action_target: e.target.value })}
+                                              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white"
+                                            >
+                                              <option value="">-- Hedef Seçin --</option>
+                                              {act.action_type === "extension" &&
+                                                users.map((u) => (
+                                                  <option key={u.extension} value={String(u.extension)}>
+                                                    {u.extension} — {u.full_name || u.username || `Dahili ${u.extension}`}
+                                                  </option>
+                                                ))}
+                                              {act.action_type === "queue" &&
+                                                queues.map((q) => {
+                                                  const qExt = String(q.extension || q.number || q.id || "");
+                                                  return (
+                                                    <option key={q.id || qExt} value={qExt}>
+                                                      {qExt} — {q.name || `Kuyruk ${qExt}`}
+                                                    </option>
+                                                  );
+                                                })}
+                                              {act.action_type === "ring_group" &&
+                                                ringGroups.map((rg) => {
+                                                  const rgExt = String(rg.extension || rg.number || rg.id || "");
+                                                  return (
+                                                    <option key={rg.id || rgExt} value={rgExt}>
+                                                      {rgExt} — {rg.name || `Çalma Grubu ${rgExt}`}
+                                                    </option>
+                                                  );
+                                                })}
+                                            </select>
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <div className="flex justify-end pt-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingDtmfKey(null)}
+                                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white ${bg} ${hover} transition cursor-pointer`}
+                                        >
+                                          <CheckCircle size={13} />
+                                          <span>Tamam</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
                           )}
                         </div>
 

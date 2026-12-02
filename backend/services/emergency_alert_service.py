@@ -83,6 +83,28 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
         if ks in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#"):
             clean_dtmf[ks] = str(v or f"Tuş {ks}").strip() or f"Tuş {ks}"
 
+    raw_actions = d.get("dtmf_actions") if isinstance(d.get("dtmf_actions"), dict) else {}
+    clean_actions: Dict[str, Dict[str, str]] = {}
+    for k, act in raw_actions.items():
+        ks = str(k or "").strip()
+        if ks not in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#"):
+            continue
+        if not isinstance(act, dict):
+            continue
+        c_type = str(act.get("confirm_type") or "none").strip().lower()
+        if c_type not in ("none", "recorded", "tts"):
+            c_type = "none"
+        a_type = str(act.get("action_type") or "hangup").strip().lower()
+        if a_type not in ("hangup", "extension", "queue", "ring_group"):
+            a_type = "hangup"
+        clean_actions[ks] = {
+            "confirm_type": c_type,
+            "confirm_file": str(act.get("confirm_file") or "").strip(),
+            "confirm_text": str(act.get("confirm_text") or "").strip(),
+            "action_type": a_type,
+            "action_target": re.sub(r"[^\d]", "", str(act.get("action_target") or "").strip()),
+        }
+
     return {
         "id": d.get("id"),
         "tenant_id": str(d.get("tenant_id") or "tenant-default").strip() or "tenant-default",
@@ -95,6 +117,7 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
         "targets": clean_targets,
         "dtmf_enabled": bool(d.get("dtmf_enabled", True)),
         "dtmf_options": clean_dtmf or dict(DEFAULT_DTMF_OPTIONS),
+        "dtmf_actions": clean_actions,
         "dtmf_timeout_sec": max(3, min(30, int(d.get("dtmf_timeout_sec") or 8))),
         "announcement_repeat": max(1, min(5, int(d.get("announcement_repeat") or 2))),
         "ring_timeout_sec": max(10, min(90, int(d.get("ring_timeout_sec") or 30))),
@@ -156,26 +179,17 @@ def _convert_to_asterisk_wav(src_path: str, dst_wav_path: str) -> bool:
     return False
 
 
-def prepare_profile_audio_wav(profile: Dict[str, Any]) -> str:
-    """
-    Prepares the Asterisk playback path (without .wav suffix) for an EmergencyAlertProfile.
-    Supports both recorded announcements and Turkish TTS generation.
-    Returns Asterisk sound path (e.g. '/var/spool/asterisk/monitor/ea_profile_1' or 'beep').
-    """
-    pid = profile.get("id") or "tmp"
-    out_dir = ASTERISK_MONITOR_DIR if os.path.isdir(ASTERISK_MONITOR_DIR) else ANNOUNCEMENTS_DIR
-    try:
-        os.makedirs(out_dir, exist_ok=True)
-    except Exception:
-        out_dir = ANNOUNCEMENTS_DIR
-        os.makedirs(out_dir, exist_ok=True)
-
-    dst_base = os.path.join(out_dir, f"ea_profile_{pid}")
+def _synthesize_or_resolve_audio(
+    dst_base: str,
+    audio_type: str,
+    audio_file: str,
+    tts_text: str,
+) -> str:
+    """Resolves a recorded file or synthesizes Turkish TTS into an 8kHz mono PCM WAV at dst_base.wav."""
     dst_wav = f"{dst_base}.wav"
-
-    ann_type = str(profile.get("announcement_type") or "recorded").strip().lower()
-    if ann_type == "recorded":
-        ann_file = str(profile.get("announcement_file") or "").strip()
+    a_type = str(audio_type or "recorded").strip().lower()
+    if a_type == "recorded":
+        ann_file = str(audio_file or "").strip()
         if ann_file:
             base_name = os.path.basename(ann_file)
             candidates = [
@@ -191,11 +205,12 @@ def prepare_profile_audio_wav(profile: Dict[str, Any]) -> str:
                         return dst_base
                     if c_path.lower().endswith(".wav"):
                         return c_path[:-4]
-    else:
-        tts_txt = str(profile.get("tts_text") or "").strip()
+    elif a_type == "tts":
+        tts_txt = str(tts_text or "").strip()
         if tts_txt:
-            tmp_mp3 = os.path.join("/tmp", f"ea_tts_{pid}_{int(time.time())}.mp3")
-            tmp_wav = os.path.join("/tmp", f"ea_tts_{pid}_{int(time.time())}.wav")
+            ts_tag = f"{int(time.time() * 1000)}"
+            tmp_mp3 = os.path.join("/tmp", f"ea_tts_{ts_tag}.mp3")
+            tmp_wav = os.path.join("/tmp", f"ea_tts_{ts_tag}.wav")
             generated = False
             try:
                 from gtts import gTTS
@@ -226,6 +241,70 @@ def prepare_profile_audio_wav(profile: Dict[str, Any]) -> str:
                     pass
             if generated and os.path.isfile(dst_wav):
                 return dst_base
+    return ""
+
+
+def prepare_dtmf_confirm_audio_wav(profile_id: Any, digit: str, action_cfg: Dict[str, Any], force_rebuild: bool = False) -> str:
+    """Prepares optional per-DTMF-key confirmation announcement WAV (without .wav suffix)."""
+    if not isinstance(action_cfg, dict):
+        return ""
+    c_type = str(action_cfg.get("confirm_type") or "none").strip().lower()
+    if c_type not in ("recorded", "tts"):
+        return ""
+    safe_dig = {"*": "star", "#": "hash"}.get(str(digit), re.sub(r"[^0-9]", "", str(digit)))
+    if not safe_dig:
+        return ""
+    out_dir = ASTERISK_MONITOR_DIR if os.path.isdir(ASTERISK_MONITOR_DIR) else ANNOUNCEMENTS_DIR
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except Exception:
+        out_dir = ANNOUNCEMENTS_DIR
+        os.makedirs(out_dir, exist_ok=True)
+    dst_base = os.path.join(out_dir, f"ea_profile_{profile_id or 'tmp'}_dtmf_{safe_dig}")
+    dst_wav = f"{dst_base}.wav"
+    if not force_rebuild and os.path.isfile(dst_wav) and os.path.getsize(dst_wav) > 64:
+        return dst_base
+    return _synthesize_or_resolve_audio(
+        dst_base=dst_base,
+        audio_type=c_type,
+        audio_file=str(action_cfg.get("confirm_file") or ""),
+        tts_text=str(action_cfg.get("confirm_text") or ""),
+    )
+
+
+def prepare_profile_audio_wav(profile: Dict[str, Any]) -> str:
+    """
+    Prepares the Asterisk playback path (without .wav suffix) for an EmergencyAlertProfile.
+    Also pre-generates any per-DTMF confirmation announcement WAVs.
+    Returns Asterisk sound path (e.g. '/var/spool/asterisk/monitor/ea_profile_1' or 'beep').
+    """
+    pid = profile.get("id") or "tmp"
+    out_dir = ASTERISK_MONITOR_DIR if os.path.isdir(ASTERISK_MONITOR_DIR) else ANNOUNCEMENTS_DIR
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except Exception:
+        out_dir = ANNOUNCEMENTS_DIR
+        os.makedirs(out_dir, exist_ok=True)
+
+    dst_base = os.path.join(out_dir, f"ea_profile_{pid}")
+    dst_wav = f"{dst_base}.wav"
+
+    res_main = _synthesize_or_resolve_audio(
+        dst_base=dst_base,
+        audio_type=str(profile.get("announcement_type") or "recorded"),
+        audio_file=str(profile.get("announcement_file") or ""),
+        tts_text=str(profile.get("tts_text") or ""),
+    )
+
+    dtmf_actions = profile.get("dtmf_actions") if isinstance(profile.get("dtmf_actions"), dict) else {}
+    for dk, act_cfg in dtmf_actions.items():
+        try:
+            prepare_dtmf_confirm_audio_wav(pid, dk, act_cfg, force_rebuild=True)
+        except Exception as e_conf:
+            print(f"[EmergencyAlert Confirm Audio Notice] digit={dk}: {e_conf}")
+
+    if res_main:
+        return res_main
 
     if os.path.isfile(dst_wav):
         return dst_base
@@ -616,22 +695,24 @@ async def handle_asterisk_attempt_event(
     event: str,
     digit: str = "",
     dialstatus: str = "",
-) -> bool:
+) -> str:
     ev = str(event or "").strip().lower()
     ds = str(dialstatus or "").strip().upper()
     dig = re.sub(r"[^0-9*#]", "", str(digit or "").strip())[:1]
     now_utc = datetime.datetime.utcnow()
+    response_directive = "OK"
 
     async with AsyncSessionLocal() as sess:
         att = await sess.get(EmergencyAlertAttempt, attempt_id)
         if not att or att.run_id != run_id:
-            return False
+            return "IGNORED"
         prof = await sess.get(EmergencyAlertProfile, att.profile_id)
         prof_d = normalize_emergency_profile_dict(prof) if prof else {}
         max_retries = int(prof_d.get("max_retries", 3))
         retry_interval = int(prof_d.get("retry_interval_sec", 45))
         retry_on_no_dtmf = bool(prof_d.get("retry_on_no_dtmf", False))
         dtmf_opts = prof_d.get("dtmf_options") if isinstance(prof_d.get("dtmf_options"), dict) else {}
+        dtmf_acts = prof_d.get("dtmf_actions") if isinstance(prof_d.get("dtmf_actions"), dict) else {}
 
         if ev == "ringing":
             if att.status in ("queued", "dialing"):
@@ -650,6 +731,23 @@ async def handle_asterisk_attempt_event(
             if not att.answered_at:
                 att.answered_at = now_utc
             att.next_retry_at = None
+
+            act_cfg = dtmf_acts.get(dig) if isinstance(dtmf_acts.get(dig), dict) else {}
+            conf_wav = ""
+            if act_cfg.get("confirm_type") in ("recorded", "tts"):
+                try:
+                    conf_wav = await asyncio.to_thread(
+                        prepare_dtmf_confirm_audio_wav,
+                        prof_d.get("id") or att.profile_id,
+                        dig,
+                        act_cfg,
+                        False,
+                    )
+                except Exception as e_cw:
+                    print(f"[EmergencyAlert Confirm WAV Error]: {e_cw}")
+            act_type = str(act_cfg.get("action_type") or "hangup").strip().lower()
+            act_target = re.sub(r"[^\d]", "", str(act_cfg.get("action_target") or "").strip())
+            response_directive = f"ACTION|{conf_wav}|{act_type}|{act_target}"
         elif ev in ("hangup", "done", "dial_end"):
             if att.status == "dtmf_received":
                 att.ended_at = now_utc
@@ -679,7 +777,7 @@ async def handle_asterisk_attempt_event(
     reg = _active_run_registry.get(run_id)
     if reg and reg.get("wakeup"):
         reg["wakeup"].set()
-    return True
+    return response_directive
 
 
 async def build_live_dashboard_payload(tenant_id: str, run_id: Optional[int] = None) -> Dict[str, Any]:

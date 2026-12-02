@@ -8434,9 +8434,22 @@ same => n,Set(EA_DTO=${{IF($["${{EA_DTMF_TO}}" != ""]?${{EA_DTMF_TO}}:8)}})
 same => n,GotoIf($["${{EA_DTMF_EN}}" = "0"]?ea_play_only)
 same => n,Read(EA_DIGIT,${{EA_W}},1,,${{EA_REP}},${{EA_DTO}})
 same => n,GotoIf($["${{EA_DIGIT}}" = ""]?ea_pb_end)
+same => n,Set(CURLOPT(httptimeout)=5)
 same => n,Set(_EA_D=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=dtmf&digit=${{URIENCODE(${{EA_DIGIT}})}})}})
-same => n,Playback(beep)
+same => n,Set(EA_CONF_WAV=${{CUT(_EA_D,|,2)}})
+same => n,Set(EA_ACT_TYPE=${{CUT(_EA_D,|,3)}})
+same => n,Set(EA_ACT_TARGET=${{CUT(_EA_D,|,4)}})
+same => n,GotoIf($["${{EA_CONF_WAV}}" = ""]?ea_no_conf)
+same => n,Playback(${{EA_CONF_WAV}})
+same => n,Goto(ea_after_conf)
+same => n(ea_no_conf),Playback(beep)
+same => n(ea_after_conf),GotoIf($["${{EA_ACT_TARGET}}" = ""]?ea_pb_end)
+same => n,GotoIf($["${{EA_ACT_TYPE}}" = "extension"]?ea_xfer_target)
+same => n,GotoIf($["${{EA_ACT_TYPE}}" = "queue"]?ea_xfer_target)
+same => n,GotoIf($["${{EA_ACT_TYPE}}" = "ring_group"]?ea_xfer_target)
 same => n,Goto(ea_pb_end)
+same => n(ea_xfer_target),NoOp(Acil Durum DTMF Transfer: Type=${{EA_ACT_TYPE}} Target=${{EA_ACT_TARGET}})
+same => n,Goto(webrtc_agents,${{EA_ACT_TARGET}},1)
 same => n(ea_play_only),Playback(${{EA_W}})
 same => n(ea_pb_end),Hangup()
 exten => h,1,NoOp(Acil Durum Cagri Bitti: Run=${{EA_RUN_ID}} Att=${{EA_ATTEMPT_ID}})
@@ -47023,6 +47036,7 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS periodic_announcement_interval INTEGER DEFAULT 30;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_post_announcement_action VARCHAR DEFAULT 'hangup';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_post_announcement_target VARCHAR DEFAULT '';",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS dtmf_actions JSON DEFAULT '{}';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_action VARCHAR DEFAULT 'hangup';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_target VARCHAR DEFAULT '';",
                 "ALTER TABLE queue_survey_responses ADD COLUMN IF NOT EXISTS question_answers JSON DEFAULT '[]';",
@@ -63545,6 +63559,7 @@ async def create_emergency_alert_profile(
         targets=norm["targets"],
         dtmf_enabled=norm["dtmf_enabled"],
         dtmf_options=norm["dtmf_options"],
+        dtmf_actions=norm["dtmf_actions"],
         dtmf_timeout_sec=norm["dtmf_timeout_sec"],
         announcement_repeat=norm["announcement_repeat"],
         ring_timeout_sec=norm["ring_timeout_sec"],
@@ -63606,7 +63621,7 @@ async def update_emergency_alert_profile(
 
     for fld in (
         "extension", "name", "description", "announcement_type", "announcement_file", "tts_text",
-        "targets", "dtmf_enabled", "dtmf_options", "dtmf_timeout_sec", "announcement_repeat",
+        "targets", "dtmf_enabled", "dtmf_options", "dtmf_actions", "dtmf_timeout_sec", "announcement_repeat",
         "ring_timeout_sec", "max_retries", "retry_interval_sec", "retry_on_no_dtmf",
         "pin_enabled", "pin_code", "concurrency_limit_enabled", "max_concurrent_calls",
         "outbound_trunk_id", "is_active",
@@ -63614,6 +63629,7 @@ async def update_emergency_alert_profile(
         setattr(row, fld, norm[fld])
     flag_modified(row, "targets")
     flag_modified(row, "dtmf_options")
+    flag_modified(row, "dtmf_actions")
     row.updated_at = datetime.datetime.utcnow()
     await db.commit()
     await db.refresh(row)
@@ -63762,14 +63778,14 @@ async def internal_emergency_alert_event(
     if not run_id or not attempt_id:
         return PlainTextResponse("IGNORED")
     try:
-        await handle_asterisk_attempt_event(
+        directive = await handle_asterisk_attempt_event(
             run_id=run_id,
             attempt_id=attempt_id,
             event=event,
             digit=digit,
             dialstatus=dialstatus,
         )
-        return PlainTextResponse("OK")
+        return PlainTextResponse(str(directive or "OK"))
     except Exception as e:
         print(f"[EmergencyAlert Event Error]: {e}")
         return PlainTextResponse("ERROR")

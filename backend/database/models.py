@@ -789,6 +789,7 @@ class EmergencyAlertProfile(Base):
     targets = Column(JSON, default=list)  # [{"type":"internal"|"gsm", "number":"...", "name":"...", "contact_id":...}]
     dtmf_enabled = Column(Boolean, default=True)
     dtmf_options = Column(JSON, default=dict)  # {"1": "Onaylıyorum", "2": "Müsait Değilim", "3": "Destek Lazım"}
+    dtmf_actions = Column(JSON, default=dict)  # {"1": {"confirm_type": "none|recorded|tts", "confirm_file": "", "confirm_text": "", "action_type": "hangup|extension|queue|ring_group", "action_target": ""}}
     dtmf_timeout_sec = Column(Integer, default=8)
     announcement_repeat = Column(Integer, default=2)
     ring_timeout_sec = Column(Integer, default=30)
