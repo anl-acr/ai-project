@@ -22,6 +22,7 @@ export const TAB_TURKISH_SLUGS = {
   "contacts": "rehber",
   "trunks": "dis-hatlar-sip-trunk",
   "conferences": "konferans-odalari",
+  "emergency-alerts": "acil-durum-bildirim-merkezi",
   "speed-dial": "hizli-arama",
   "blacklist": "karaliste",
   "scheduled-reports": "zamanlanmis-raporlar",

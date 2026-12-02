@@ -1,0 +1,1729 @@
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  Play,
+  Square,
+  RefreshCw,
+  Radio,
+  BellRing,
+  PhoneCall,
+  PhoneOff,
+  PhoneIncoming,
+  Users,
+  Smartphone,
+  Clock,
+  CheckCircle,
+  AlertTriangle,
+  Lock,
+  Layers,
+  Search,
+  ArrowRight,
+  ArrowLeft,
+  ChevronsRight,
+  ChevronsLeft,
+  X,
+  Trophy,
+  AlertCircle,
+  Zap,
+  Hash,
+  BarChart3,
+  Download,
+  Volume2,
+  ChevronDown,
+  ChevronUp,
+  Save
+} from "lucide-react";
+import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import { useTheme } from "../../utils/theme";
+
+const DEFAULT_DTMF_OPTS = {
+  "1": "Onaylıyorum / Yoldayım",
+  "2": "Müsait Değilim",
+  "3": "Acil Destek Gerekiyor"
+};
+
+const EMPTY_FORM = {
+  id: null,
+  extension: "",
+  name: "",
+  description: "",
+  announcement_type: "recorded",
+  announcement_file: "",
+  tts_text: "",
+  targets: [],
+  dtmf_enabled: true,
+  dtmf_options: { ...DEFAULT_DTMF_OPTS },
+  dtmf_timeout_sec: 8,
+  announcement_repeat: 2,
+  ring_timeout_sec: 30,
+  max_retries: 3,
+  retry_interval_sec: 45,
+  retry_on_no_dtmf: false,
+  pin_enabled: false,
+  pin_code: "",
+  concurrency_limit_enabled: false,
+  max_concurrent_calls: 10,
+  outbound_trunk_id: "auto",
+  is_active: true
+};
+
+const STATUS_META = {
+  queued: { label: "Sırada", cls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700" },
+  dialing: { label: "Aranıyor...", cls: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30" },
+  ringing: { label: "Çalıyor", cls: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30 animate-pulse" },
+  answered: { label: "Açtı", cls: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30" },
+  dtmf_received: { label: "Tuşlama Yaptı", cls: "bg-emerald-100 dark:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-500/40" },
+  no_answer: { label: "Açmadı", cls: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30" },
+  busy: { label: "Meşgul", cls: "bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-500/30" },
+  failed: { label: "Başarısız", cls: "bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800" },
+  cancelled: { label: "Durduruldu", cls: "bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700" }
+};
+
+export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", userPermissions = [] }) {
+  const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const API_BASE = getApiBaseUrl(backendHost);
+
+  const hasWildcard = !Array.isArray(userPermissions) || userPermissions.length === 0;
+  const canWrite = hasWildcard || userPermissions.includes("emergency_alerts:write");
+  const canDelete = hasWildcard || userPermissions.includes("emergency_alerts:delete");
+
+  const [activeTab, setActiveTab] = useState("live"); // live | profiles | reports
+  const [profiles, setProfiles] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [contacts, setContacts] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [trunks, setTrunks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [banner, setBanner] = useState(null);
+
+  // Live dashboard state
+  const [liveData, setLiveData] = useState({ active_run: null, recent_runs: [], kpis: {}, dtmf_breakdown: [], targets: [] });
+  const [selectedRunId, setSelectedRunId] = useState(null);
+  const [quickTriggerProfileId, setQuickTriggerProfileId] = useState("");
+  const [triggerBusy, setTriggerBusy] = useState(false);
+
+  // PIN prompt modal for manual trigger
+  const [pinModalProfile, setPinModalProfile] = useState(null);
+  const [pinInputVal, setPinInputVal] = useState("");
+
+  // Add/Edit Profile Modal state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [targetPickerTab, setTargetPickerTab] = useState("internal"); // internal | contacts
+  const [targetSearch, setTargetSearch] = useState("");
+  const [manualGsmName, setManualGsmName] = useState("");
+  const [manualGsmNum, setManualGsmNum] = useState("");
+  const [newDtmfKey, setNewDtmfKey] = useState("4");
+  const [newDtmfLabel, setNewDtmfLabel] = useState("");
+
+  // Delete confirmation modal
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  // Reports state
+  const [reportData, setReportData] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [repStartDate, setRepStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [repEndDate, setRepEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [repProfileId, setRepProfileId] = useState("");
+  const [repTargetType, setRepTargetType] = useState("all");
+  const [expandedRunId, setExpandedRunId] = useState(null);
+
+  const showBanner = (ok, message) => {
+    setBanner({ ok, message });
+    setTimeout(() => setBanner(null), 4000);
+  };
+
+  const fetchBaseData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [resProf, resUsers, resContacts, resAnn, resTrunks] = await Promise.all([
+        tenantFetch(`${API_BASE}/api/emergency-alerts/profiles`).catch(() => null),
+        tenantFetch(`${API_BASE}/api/settings/users`).catch(() => null),
+        tenantFetch(`${API_BASE}/api/contacts`).catch(() => null),
+        tenantFetch(`${API_BASE}/api/settings/announcements`).catch(() => null),
+        tenantFetch(`${API_BASE}/api/settings/trunks`).catch(() => null)
+      ]);
+
+      if (resProf && resProf.ok) {
+        const pList = await resProf.json();
+        if (Array.isArray(pList)) {
+          setProfiles(pList);
+          if (pList.length > 0 && !quickTriggerProfileId) {
+            setQuickTriggerProfileId(String(pList[0].id));
+          }
+        }
+      }
+      if (resUsers && resUsers.ok) {
+        const uRaw = await resUsers.json();
+        const uArr = Array.isArray(uRaw) ? uRaw : (uRaw?.users || []);
+        setUsers(
+          uArr.filter((u) => {
+            const ext = String(u?.extension || "").trim();
+            const uid = String(u?.id || "").trim().toLowerCase();
+            return /^\d+$/.test(ext) && ext !== "9999" && uid !== "admin" && uid !== "9999";
+          })
+        );
+      }
+      if (resContacts && resContacts.ok) {
+        const cRaw = await resContacts.json();
+        const cArr = Array.isArray(cRaw) ? cRaw : (cRaw?.contacts || []);
+        setContacts(cArr.filter((c) => c && (c.phone || c.mobile || c.gsm)));
+      }
+      if (resAnn && resAnn.ok) {
+        const aRaw = await resAnn.json();
+        if (Array.isArray(aRaw)) {
+          setAnnouncements(
+            aRaw.filter((a) => {
+              const t = String(a?.type || "").trim().toLowerCase();
+              return t !== "moh" && t !== "music" && t !== "hold_music" && t !== "system" && t !== "sistem";
+            })
+          );
+        }
+      }
+      if (resTrunks && resTrunks.ok) {
+        const tRaw = await resTrunks.json();
+        if (Array.isArray(tRaw)) setTrunks(tRaw);
+      }
+    } catch (err) {
+      console.error("[EmergencyAlerts] Load error:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [API_BASE, quickTriggerProfileId]);
+
+  const fetchLive = useCallback(async (runIdOverride = undefined) => {
+    try {
+      const targetRid = runIdOverride !== undefined ? runIdOverride : selectedRunId;
+      const qs = targetRid ? `?run_id=${encodeURIComponent(targetRid)}` : "";
+      const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/live${qs}`);
+      if (res.ok) {
+        const d = await res.json();
+        setLiveData(d);
+      }
+    } catch (err) {
+      // silent polling retry
+    }
+  }, [API_BASE, selectedRunId]);
+
+  const fetchReports = useCallback(async () => {
+    setReportLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (repStartDate) params.set("start_date", repStartDate);
+      if (repEndDate) params.set("end_date", repEndDate);
+      if (repProfileId) params.set("profile_id", repProfileId);
+      if (repTargetType && repTargetType !== "all") params.set("target_type", repTargetType);
+      const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/reports?${params.toString()}`);
+      if (res.ok) {
+        setReportData(await res.json());
+      }
+    } catch (err) {
+      console.error("[EmergencyAlerts] Report load error:", err);
+    } finally {
+      setReportLoading(false);
+    }
+  }, [API_BASE, repStartDate, repEndDate, repProfileId, repTargetType]);
+
+  useEffect(() => {
+    fetchBaseData();
+    fetchLive(null);
+  }, []);
+
+  // Real-time polling on Live Dashboard tab
+  const isRunActive = liveData?.active_run?.status === "running";
+  useEffect(() => {
+    if (activeTab !== "live") return;
+    fetchLive();
+    const intervalMs = isRunActive ? 2000 : 6000;
+    const timer = setInterval(() => {
+      fetchLive();
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [activeTab, isRunActive, fetchLive]);
+
+  useEffect(() => {
+    if (activeTab === "reports") {
+      fetchReports();
+    }
+  }, [activeTab, fetchReports]);
+
+  const openCreateModal = () => {
+    const usedExts = new Set(profiles.map((p) => String(p.extension)));
+    let suggested = 9000;
+    while (usedExts.has(String(suggested))) suggested += 1;
+    setForm({
+      ...EMPTY_FORM,
+      extension: String(suggested),
+      announcement_file: announcements[0]?.filename || announcements[0]?.id || ""
+    });
+    setTargetSearch("");
+    setManualGsmName("");
+    setManualGsmNum("");
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (prof) => {
+    setForm({
+      ...EMPTY_FORM,
+      ...prof,
+      targets: Array.isArray(prof.targets) ? [...prof.targets] : [],
+      dtmf_options: prof.dtmf_options && typeof prof.dtmf_options === "object" ? { ...prof.dtmf_options } : { ...DEFAULT_DTMF_OPTS }
+    });
+    setTargetSearch("");
+    setManualGsmName("");
+    setManualGsmNum("");
+    setIsModalOpen(true);
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    if (!canWrite) return;
+    if (!form.extension.trim() || !form.name.trim()) {
+      showBanner(false, "Bildirim numarası ve adı zorunludur.");
+      return;
+    }
+    if (form.pin_enabled && !form.pin_code.trim()) {
+      showBanner(false, "PIN koruması açıkken sayısal bir PIN kodu girmelisiniz.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const isEdit = Boolean(form.id);
+      const url = isEdit
+        ? `${API_BASE}/api/emergency-alerts/profiles/${form.id}`
+        : `${API_BASE}/api/emergency-alerts/profiles`;
+      const res = await tenantFetch(url, {
+        method: isEdit ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Profil kaydedilemedi.");
+      setIsModalOpen(false);
+      showBanner(true, isEdit ? "Bildirim profili güncellendi." : "Yeni acil durum bildirimi oluşturuldu.");
+      await fetchBaseData();
+    } catch (err) {
+      showBanner(false, err?.message || "Kaydetme hatası.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !canDelete) return;
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/profiles/${deleteTarget.id}`, {
+        method: "DELETE"
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.detail || "Silinemedi.");
+      }
+      setDeleteTarget(null);
+      showBanner(true, `"${deleteTarget.name}" bildirimi silindi.`);
+      await fetchBaseData();
+    } catch (err) {
+      showBanner(false, err?.message || "Silme hatası.");
+      setDeleteTarget(null);
+    }
+  };
+
+  const executeTrigger = async (prof, suppliedPin = "") => {
+    setTriggerBusy(true);
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/profiles/${prof.id}/trigger`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin_code: suppliedPin })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Bildirim başlatılamadı.");
+      setPinModalProfile(null);
+      setPinInputVal("");
+      setSelectedRunId(data.run_id);
+      setActiveTab("live");
+      showBanner(true, `"${prof.name}" (${prof.extension}) başlatıldı — ${data.total_targets} hedef aranıyor.`);
+      await fetchLive(data.run_id);
+    } catch (err) {
+      showBanner(false, err?.message || "Başlatma hatası.");
+    } finally {
+      setTriggerBusy(false);
+    }
+  };
+
+  const handleRequestTrigger = (prof) => {
+    if (!prof) return;
+    if (prof.pin_enabled && prof.pin_code) {
+      setPinInputVal("");
+      setPinModalProfile(prof);
+    } else {
+      executeTrigger(prof, "");
+    }
+  };
+
+  const handleStopRun = async (runId) => {
+    if (!runId) return;
+    setTriggerBusy(true);
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/runs/${runId}/stop`, { method: "POST" });
+      if (!res.ok) throw new Error("Bildirim durdurulamadı.");
+      showBanner(true, "Aktif acil durum bildirimi durduruldu.");
+      await fetchLive(runId);
+    } catch (err) {
+      showBanner(false, err?.message || "Durdurma hatası.");
+    } finally {
+      setTriggerBusy(false);
+    }
+  };
+
+  // Target helper functions inside Modal
+  const addTarget = (tgt) => {
+    const numClean = String(tgt.number || "").replace(/[^\d+]/g, "").trim();
+    if (!numClean) return;
+    setForm((prev) => {
+      const exists = (prev.targets || []).some((x) => x.type === tgt.type && x.number === numClean);
+      if (exists) return prev;
+      return {
+        ...prev,
+        targets: [...(prev.targets || []), { type: tgt.type, number: numClean, name: tgt.name || numClean, contact_id: tgt.contact_id || null }]
+      };
+    });
+  };
+
+  const removeTarget = (tType, num) => {
+    setForm((prev) => ({
+      ...prev,
+      targets: (prev.targets || []).filter((x) => !(x.type === tType && x.number === num))
+    }));
+  };
+
+  const handleAddManualGsm = () => {
+    const clean = manualGsmNum.replace(/[^\d+]/g, "").trim();
+    if (!clean) return;
+    addTarget({ type: "gsm", number: clean, name: manualGsmName.trim() || clean });
+    setManualGsmName("");
+    setManualGsmNum("");
+  };
+
+  const exportReportCsv = () => {
+    const rows = reportData?.recipient_stats || [];
+    if (rows.length === 0) return;
+    const header = ["Ad", "Numara", "Tür", "Toplam Aranma", "Toplam Deneme", "Açtığı", "Açmadığı", "Başarı (%)", "Ort. Açma (sn)", "En Sık Tuşlama"];
+    const csvLines = [
+      header.join(";"),
+      ...rows.map((r) => [
+        `"${String(r.target_name || "").replace(/"/g, '""')}"`,
+        r.target_number,
+        r.target_type === "internal" ? "Dahili" : "GSM",
+        r.total_calls,
+        r.total_attempts,
+        r.answered_calls,
+        r.missed_calls,
+        r.answer_rate,
+        r.avg_ring_sec ?? "-",
+        `"${r.top_dtmf || "-"}"`
+      ].join(";"))
+    ];
+    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `acil-durum-rapor-${repStartDate}_${repEndDate}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const selectedKeysSet = new Set((form.targets || []).map((t) => `${t.type}:${t.number}`));
+  const qLower = targetSearch.trim().toLowerCase();
+
+  const availableInternals = users
+    .map((u) => ({ type: "internal", number: String(u.extension).trim(), name: u.full_name || u.username || `Dahili ${u.extension}` }))
+    .filter((item) => !selectedKeysSet.has(`internal:${item.number}`))
+    .filter((item) => !qLower || item.number.includes(qLower) || item.name.toLowerCase().includes(qLower));
+
+  const availableContacts = contacts
+    .map((c) => {
+      const num = String(c.phone || c.mobile || c.gsm || "").replace(/[^\d+]/g, "").trim();
+      return { type: "gsm", number: num, name: c.name || c.full_name || num, contact_id: c.id };
+    })
+    .filter((item) => item.number && !selectedKeysSet.has(`gsm:${item.number}`))
+    .filter((item) => !qLower || item.number.includes(qLower) || item.name.toLowerCase().includes(qLower));
+
+  const kpis = liveData?.kpis || {};
+  const activeRun = liveData?.active_run || null;
+
+  return (
+    <div className="w-full space-y-5">
+      {/* Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-white flex items-center gap-2.5">
+            <div className={`p-2 rounded-xl ${lightBg} ${text} border ${borderLight}`}>
+              <BellRing size={19} />
+            </div>
+            <span>Acil Durum Bildirim Merkezi</span>
+            {isRunActive && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 animate-pulse">
+                <Radio size={11} /> CANLI YAYIN AKTİF
+              </span>
+            )}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Dahili veya DID üzerinden tetiklenebilen eşzamanlı acil anons, DTMF onay toplama, otomatik tekrar arama ve canlı izleme merkezi.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Sub-navigation pills */}
+          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+            {[
+              { id: "live", label: "Canlı Dashboard", icon: Radio },
+              { id: "profiles", label: `Bildirimler (${profiles.length})`, icon: BellRing },
+              { id: "reports", label: "Raporlar & En'ler", icon: BarChart3 }
+            ].map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    active ? `${bg} text-white shadow-sm` : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {canWrite && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              title="Yeni Acil Durum Bildirimi Ekle"
+              className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition cursor-pointer"
+            >
+              <Plus size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+            banner.ok
+              ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+              : "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300"
+          }`}
+        >
+          {banner.ok ? <CheckCircle size={15} /> : <AlertCircle size={15} />}
+          <span>{banner.message}</span>
+        </div>
+      )}
+
+      {/* ==================== TAB 1: REAL-TIME DASHBOARD ==================== */}
+      {activeTab === "live" && (
+        <div className="space-y-4">
+          {/* Quick Control Bar */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Hızlı Başlat:</span>
+              <select
+                value={quickTriggerProfileId}
+                onChange={(e) => setQuickTriggerProfileId(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white focus:outline-none min-w-[220px]"
+              >
+                {profiles.length === 0 && <option value="">Önce + ile bildirim oluşturun</option>}
+                {profiles.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    [{p.extension}] {p.name} ({(p.targets || []).length} hedef)
+                  </option>
+                ))}
+              </select>
+              {canWrite && (
+                <button
+                  type="button"
+                  disabled={triggerBusy || !quickTriggerProfileId}
+                  onClick={() => {
+                    const prof = profiles.find((p) => String(p.id) === String(quickTriggerProfileId));
+                    if (prof) handleRequestTrigger(prof);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} shadow-sm transition cursor-pointer disabled:opacity-40`}
+                >
+                  <Play size={13} className="fill-current" />
+                  <span>Şimdi Tetikle</span>
+                </button>
+              )}
+              {isRunActive && canWrite && (
+                <button
+                  type="button"
+                  disabled={triggerBusy}
+                  onClick={() => handleStopRun(activeRun.id)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white bg-rose-600 hover:bg-rose-500 shadow-sm transition cursor-pointer disabled:opacity-40"
+                >
+                  <Square size={12} className="fill-current" />
+                  <span>Durdur</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {(liveData.recent_runs || []).length > 0 && (
+                <select
+                  value={activeRun?.id || ""}
+                  onChange={(e) => {
+                    const rid = Number(e.target.value) || null;
+                    setSelectedRunId(rid);
+                    fetchLive(rid);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none"
+                >
+                  {liveData.recent_runs.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      #{r.id} [{r.profile_extension}] {r.profile_name} — {r.started_at} ({r.status === "running" ? "AKTİF" : r.status === "completed" ? "Tamamlandı" : "Durduruldu"})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => fetchLive()}
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                title="Canlı veriyi yenile"
+              >
+                <RefreshCw size={14} className={isRunActive ? "animate-spin" : ""} />
+              </button>
+            </div>
+          </div>
+
+          {!activeRun ? (
+            <div className="p-12 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center space-y-2">
+              <BellRing size={28} className={`mx-auto ${text} opacity-60`} />
+              <div className="text-sm font-extrabold text-slate-700 dark:text-slate-200">
+                Henüz tetiklenmiş bir acil durum bildirimi yok
+              </div>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Sağ üstteki <strong>+</strong> butonundan bir bildirim numarası (örn. <code>9000</code>) oluşturup dahili telefondan, DID yönlendirmesinden veya yukarıdaki <strong>Şimdi Tetikle</strong> butonundan başlattığınızda tüm çağrılar burada canlı olarak görünür.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Active Run Meta + KPIs */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {[
+                  { label: "Toplam Hedef", val: kpis.total || 0, icon: Users, sub: `Oturum #${activeRun.id}` },
+                  { label: "Çalıyor / Aranıyor", val: kpis.ringing || 0, icon: PhoneCall, sub: isRunActive ? "Canlı çalıyor" : "Bitti", highlight: (kpis.ringing || 0) > 0 },
+                  { label: "Açanlar", val: kpis.answered || 0, icon: CheckCircle, sub: kpis.total ? `%${Math.round(((kpis.answered || 0) / kpis.total) * 100)}` : "%0" },
+                  { label: "Tuşlama Yapan", val: kpis.dtmf_received || 0, icon: Hash, sub: "DTMF Onayı" },
+                  { label: "Tekrar Bekleyen", val: kpis.retry_pending || 0, icon: Clock, sub: "Otomatik Retry" },
+                  { label: "Cevapsız / Hata", val: (kpis.unanswered || 0) + (kpis.failed || 0), icon: PhoneOff, sub: "Ulaşılamadı" }
+                ].map((c, idx) => {
+                  const Icon = c.icon;
+                  return (
+                    <div
+                      key={idx}
+                      className={`p-3.5 rounded-2xl border bg-white dark:bg-slate-900 shadow-sm ${
+                        c.highlight ? `${borderLight} ${lightBg}` : "border-slate-200 dark:border-slate-800"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-slate-400">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider">{c.label}</span>
+                        <Icon size={14} className={c.highlight ? text : "text-slate-400"} />
+                      </div>
+                      <div className="text-2xl font-black text-slate-800 dark:text-white mt-1 font-mono">{c.val}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">{c.sub}</div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* DTMF Distribution Strip */}
+              {(liveData.dtmf_breakdown || []).length > 0 && (
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
+                  <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <Hash size={14} className={text} />
+                    <span>Canlı Tuşlama (DTMF) Dağılımı</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {liveData.dtmf_breakdown.map((d) => {
+                      const pct = kpis.total ? Math.round((d.count / kpis.total) * 100) : 0;
+                      return (
+                        <div key={d.digit} className={`p-2.5 rounded-xl border ${borderLight} ${lightBg} flex flex-col gap-1.5`}>
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span className="flex items-center gap-1.5 text-slate-800 dark:text-white">
+                              <span className={`px-2 py-0.5 rounded-md font-mono font-black text-white ${bg}`}>{d.digit}</span>
+                              <span>{d.label}</span>
+                            </span>
+                            <span className={`font-mono font-black ${text}`}>{d.count} kişi ({pct}%)</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-white/80 dark:bg-slate-900 overflow-hidden">
+                            <div className={`h-full rounded-full ${bg} transition-all duration-300`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Real-Time Target Status Table */}
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-white">
+                    <span>[{activeRun.profile_extension}] {activeRun.profile_name}</span>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      • Başlatan: {activeRun.triggered_by} ({activeRun.trigger_source === "internal_call" ? "Dahili Arama" : activeRun.trigger_source === "did_inbound" ? "DID Yönlendirme" : "Web Panel"})
+                    </span>
+                    {activeRun.concurrency_limit_enabled && (
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                        Eşzamanlı Limit: {activeRun.max_concurrent_calls}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400">{activeRun.started_at}</span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-950/60 text-[10px] uppercase tracking-wider text-slate-500 font-extrabold">
+                      <tr>
+                        <th className="px-4 py-2.5">Alıcı</th>
+                        <th className="px-4 py-2.5">Numara</th>
+                        <th className="px-4 py-2.5">Tür</th>
+                        <th className="px-4 py-2.5">Deneme</th>
+                        <th className="px-4 py-2.5">Anlık Durum</th>
+                        <th className="px-4 py-2.5">Tuşlama (DTMF)</th>
+                        <th className="px-4 py-2.5">Süre</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {(liveData.targets || []).map((t) => {
+                        const meta = STATUS_META[t.status] || STATUS_META.queued;
+                        return (
+                          <tr key={t.attempt_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+                            <td className="px-4 py-2.5 font-bold text-slate-800 dark:text-white">{t.target_name}</td>
+                            <td className="px-4 py-2.5 font-mono font-bold text-slate-600 dark:text-slate-300">{t.target_number}</td>
+                            <td className="px-4 py-2.5">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${t.target_type === "internal" ? `${lightBg} ${text} ${borderLight}` : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"}`}>
+                                {t.target_type === "internal" ? <PhoneIncoming size={10} /> : <Smartphone size={10} />}
+                                {t.target_type === "internal" ? "Dahili" : "GSM"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-[11px] font-bold text-slate-500">
+                              {t.attempt_no} / {t.max_attempts}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${meta.cls}`}>
+                                  {meta.label}
+                                </span>
+                                {t.retry_in_sec !== null && t.retry_in_sec !== undefined && (
+                                  <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 font-bold">
+                                    ⏱ {t.retry_in_sec} sn sonra tekrar
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              {t.dtmf_digit ? (
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold border ${lightBg} ${text} ${borderLight}`}>
+                                  <span className={`px-1.5 rounded font-mono text-white ${bg}`}>{t.dtmf_digit}</span>
+                                  <span>{t.dtmf_label}</span>
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 text-[11px]">—</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500">
+                              {t.talk_duration_sec > 0 ? `${t.talk_duration_sec} sn` : (t.ring_duration_sec > 0 ? `${t.ring_duration_sec} sn çaldı` : "—")}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ==================== TAB 2: PROFILES MANAGEMENT ==================== */}
+      {activeTab === "profiles" && (
+        <div className="space-y-4">
+          {loading ? (
+            <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex justify-center">
+              <div className={`animate-spin rounded-full h-7 w-7 border-b-2 ${border}`} />
+            </div>
+          ) : profiles.length === 0 ? (
+            <div className="p-12 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center space-y-2">
+              <BellRing size={28} className={`mx-auto ${text} opacity-60`} />
+              <div className="text-sm font-extrabold text-slate-700 dark:text-slate-200">
+                Henüz acil durum bildirimi tanımlanmadı
+              </div>
+              <p className="text-xs text-slate-500">
+                Sağ üstteki kırmızı <strong>+</strong> butonuna basarak ilk bildirim numaranızı (örn. 9000) oluşturabilirsiniz.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {profiles.map((p) => {
+                const intCnt = (p.targets || []).filter((t) => t.type === "internal").length;
+                const gsmCnt = (p.targets || []).filter((t) => t.type === "gsm").length;
+                return (
+                  <div
+                    key={p.id}
+                    className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className={`px-3 py-1 rounded-xl font-mono text-sm font-black border ${lightBg} ${text} ${borderLight}`}>
+                            {p.extension}
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">{p.name}</h3>
+                            {p.description && <p className="text-[11px] text-slate-500">{p.description}</p>}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {p.pin_enabled && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800" title="PIN Korumalı">
+                              <Lock size={10} /> PIN
+                            </span>
+                          )}
+                          {p.concurrency_limit_enabled && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              <Layers size={10} /> Maks {p.max_concurrent_calls}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                        <span className={`px-2 py-0.5 rounded-lg border ${lightBg} ${text} ${borderLight}`}>
+                          {intCnt} Dahili • {gsmCnt} GSM
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <Volume2 size={10} className="inline mr-1" />
+                          {p.announcement_type === "tts" ? "TTS Anons" : (p.announcement_file || "Anons seçilmedi")}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <Clock size={10} className="inline mr-1" />
+                          {p.ring_timeout_sec}sn çal • {p.max_retries} tekrar ({p.retry_interval_sec}sn)
+                        </span>
+                        {p.dtmf_enabled && (
+                          <span className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20">
+                            DTMF: {Object.keys(p.dtmf_options || {}).join(", ")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                      {canWrite ? (
+                        <button
+                          type="button"
+                          disabled={triggerBusy}
+                          onClick={() => handleRequestTrigger(p)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} transition cursor-pointer disabled:opacity-50`}
+                        >
+                          <Play size={12} className="fill-current" />
+                          <span>Tetikle</span>
+                        </button>
+                      ) : <span />}
+
+                      <div className="flex items-center gap-1.5">
+                        {canWrite && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(p)}
+                            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                            title="Düzenle"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(p)}
+                            className="p-2 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                            title="Sil"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== TAB 3: REPORTS & "EN'LER" ==================== */}
+      {activeTab === "reports" && (
+        <div className="space-y-5">
+          {/* Filter Bar */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-bold uppercase text-slate-400">Başlangıç</span>
+              <input
+                type="date"
+                value={repStartDate}
+                onChange={(e) => setRepStartDate(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-bold uppercase text-slate-400">Bitiş</span>
+              <input
+                type="date"
+                value={repEndDate}
+                onChange={(e) => setRepEndDate(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-bold uppercase text-slate-400">Bildirim Profili</span>
+              <select
+                value={repProfileId}
+                onChange={(e) => setRepProfileId(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white"
+              >
+                <option value="">Tüm Bildirimler</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={String(p.id)}>[{p.extension}] {p.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-bold uppercase text-slate-400">Hedef Türü</span>
+              <select
+                value={repTargetType}
+                onChange={(e) => setRepTargetType(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white"
+              >
+                <option value="all">Tümü (GSM + Dahili)</option>
+                <option value="gsm">Sadece GSM Numaraları</option>
+                <option value="internal">Sadece Dahili Numaralar</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={fetchReports}
+              className={`px-4 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} cursor-pointer h-[34px]`}
+            >
+              Filtrele
+            </button>
+            <button
+              type="button"
+              onClick={exportReportCsv}
+              disabled={!reportData?.recipient_stats?.length}
+              className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer h-[34px] disabled:opacity-40"
+            >
+              <Download size={13} /> CSV İndir
+            </button>
+          </div>
+
+          {reportLoading ? (
+            <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex justify-center">
+              <div className={`animate-spin rounded-full h-7 w-7 border-b-2 ${border}`} />
+            </div>
+          ) : !reportData ? null : (
+            <>
+              {/* Summary Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {[
+                  { label: "Toplam Tetikleme", val: reportData.summary?.total_runs || 0 },
+                  { label: "Toplam Aranan", val: reportData.summary?.total_recipients || 0 },
+                  { label: "Açılan Çağrı", val: reportData.summary?.answered || 0 },
+                  { label: "Açılmayan Çağrı", val: reportData.summary?.missed || 0 },
+                  { label: "Genel Cevaplama %", val: `%${reportData.summary?.answer_rate || 0}` }
+                ].map((s, i) => (
+                  <div key={i} className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div className="text-[10px] font-extrabold uppercase text-slate-400">{s.label}</div>
+                    <div className="text-xl font-black font-mono text-slate-800 dark:text-white mt-1">{s.val}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* "EN'LER" TOP RANKING CARDS */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {/* En Çok Çağrıyı Açanlar */}
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-900/50 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                      <Trophy size={15} /> En Çok Çağrıyı Açanlar
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-400">Top 5</span>
+                  </div>
+                  {(reportData.rankings?.top_answered || []).length === 0 ? (
+                    <div className="text-xs text-slate-400 italic py-4 text-center">Henüz kayıt yok</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {reportData.rankings.top_answered.map((r, i) => (
+                        <div key={r.target_number} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                              {i + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{r.target_name}</div>
+                              <div className="text-[10px] font-mono text-slate-500">{r.target_number}</div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-black font-mono text-emerald-700 dark:text-emerald-300">{r.answered_calls} açtı</div>
+                            <div className="text-[10px] text-slate-400">%{r.answer_rate}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* En Çok Çağrıyı Açmayanlar */}
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-900/50 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                      <AlertTriangle size={15} /> En Çok Çağrıyı Açmayanlar
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-400">Top 5</span>
+                  </div>
+                  {(reportData.rankings?.top_missed || []).length === 0 ? (
+                    <div className="text-xs text-slate-400 italic py-4 text-center">Henüz cevapsız kayıt yok</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {reportData.rankings.top_missed.map((r, i) => (
+                        <div key={r.target_number} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/40">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                              {i + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{r.target_name}</div>
+                              <div className="text-[10px] font-mono text-slate-500">{r.target_number}</div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-black font-mono text-rose-700 dark:text-rose-300">{r.missed_calls} açmadı</div>
+                            <div className="text-[10px] text-slate-400">{r.answered_calls}/{r.total_calls} açtı</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* En Hızlı Yanıt Verenler & Tuşlama Dağılımı */}
+                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-extrabold ${text} flex items-center gap-1.5`}>
+                      <Zap size={15} /> En Hızlı Yanıt Verenler
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-400">Ort. Çalma</span>
+                  </div>
+                  {(reportData.rankings?.fastest_responders || []).length === 0 ? (
+                    <div className="text-xs text-slate-400 italic py-4 text-center">Henüz süre verisi yok</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {reportData.rankings.fastest_responders.map((r, i) => (
+                        <div key={r.target_number} className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${lightBg} ${borderLight}`}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className={`w-5 h-5 rounded-full ${bg} text-white text-[10px] font-black flex items-center justify-center shrink-0`}>
+                              {i + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{r.target_name}</div>
+                              <div className="text-[10px] font-mono text-slate-500">{r.target_number}</div>
+                            </div>
+                          </div>
+                          <span className={`text-xs font-black font-mono ${text}`}>{r.avg_ring_sec} sn</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Per-Number (GSM & Internal) Breakdown Table */}
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 text-xs font-extrabold text-slate-800 dark:text-white">
+                  Numara Bazlı Açma / Açmama ve Tuşlama Performansı
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-950/60 text-[10px] uppercase tracking-wider text-slate-500 font-extrabold">
+                      <tr>
+                        <th className="px-4 py-2.5">Kişi</th>
+                        <th className="px-4 py-2.5">Numara</th>
+                        <th className="px-4 py-2.5">Tür</th>
+                        <th className="px-4 py-2.5">Toplam Bildirim</th>
+                        <th className="px-4 py-2.5">Açtığı</th>
+                        <th className="px-4 py-2.5">Açmadığı</th>
+                        <th className="px-4 py-2.5">Başarı %</th>
+                        <th className="px-4 py-2.5">En Sık Tuşlama</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {(reportData.recipient_stats || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-8 text-center text-slate-400 italic">Seçili aralıkta kayıt bulunamadı.</td>
+                        </tr>
+                      ) : (
+                        reportData.recipient_stats.map((r) => (
+                          <tr key={`${r.target_type}:${r.target_number}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td className="px-4 py-2.5 font-bold text-slate-800 dark:text-white">{r.target_name}</td>
+                            <td className="px-4 py-2.5 font-mono font-bold text-slate-600 dark:text-slate-300">{r.target_number}</td>
+                            <td className="px-4 py-2.5">{r.target_type === "internal" ? "Dahili" : "GSM"}</td>
+                            <td className="px-4 py-2.5 font-mono font-bold">{r.total_calls} <span className="text-[10px] text-slate-400">({r.total_attempts} deneme)</span></td>
+                            <td className="px-4 py-2.5 font-mono font-extrabold text-emerald-600 dark:text-emerald-400">{r.answered_calls}</td>
+                            <td className="px-4 py-2.5 font-mono font-extrabold text-rose-600 dark:text-rose-400">{r.missed_calls}</td>
+                            <td className="px-4 py-2.5 font-mono font-bold">%{r.answer_rate}</td>
+                            <td className="px-4 py-2.5 font-mono text-[11px]">{r.top_dtmf || "—"}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Historical Runs Accordion */}
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 text-xs font-extrabold text-slate-800 dark:text-white">
+                  Geçmiş Bildirim Oturumları ({(reportData.runs || []).length})
+                </div>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {(reportData.runs || []).map((run) => {
+                    const isOpen = expandedRunId === run.id;
+                    return (
+                      <div key={run.id}>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedRunId(isOpen ? null : run.id)}
+                          className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span className={`px-2 py-0.5 rounded-lg font-mono text-[11px] font-black border ${lightBg} ${text} ${borderLight}`}>
+                              #{run.id} • {run.profile_extension}
+                            </span>
+                            <span className="text-xs font-bold text-slate-800 dark:text-white">{run.profile_name}</span>
+                            <span className="text-[10px] text-slate-400">({run.triggered_by} • {run.started_at})</span>
+                          </div>
+                          <div className="flex items-center gap-3 text-[11px] font-mono font-bold">
+                            <span className="text-emerald-600 dark:text-emerald-400">{run.answered_count} açtı</span>
+                            <span className="text-rose-600 dark:text-rose-400">{run.missed_count} açmadı</span>
+                            <span className={text}>{run.dtmf_count} tuşlama</span>
+                            {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          </div>
+                        </button>
+                        {isOpen && (
+                          <div className="px-4 pb-3 bg-slate-50/70 dark:bg-slate-950/40">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-2">
+                              {(run.attempts || []).map((a) => {
+                                const m = STATUS_META[a.status] || STATUS_META.queued;
+                                return (
+                                  <div key={a.id} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <div className="font-bold text-slate-800 dark:text-white truncate">{a.target_name} <span className="text-[10px] text-slate-400">(#{a.attempt_no})</span></div>
+                                      <div className="font-mono text-[10px] text-slate-500">{a.target_number}</div>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border ${m.cls}`}>{m.label}</span>
+                                      {a.dtmf_digit && (
+                                        <div className={`text-[10px] font-bold mt-0.5 ${text}`}>Tuş {a.dtmf_digit}: {a.dtmf_label}</div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ==================== ADD / EDIT PROFILE MODAL ==================== */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className={`p-2 rounded-xl text-white ${bg}`}>
+                  <BellRing size={16} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">
+                    {form.id ? "Acil Durum Bildirimini Düzenle" : "Yeni Acil Durum Bildirimi Ekle"}
+                  </h3>
+                  <p className="text-[10px] text-slate-400">
+                    Numara dahili telefonlardan aranabilir veya Gelen Arama Kuralından (DID) doğrudan yönlendirilebilir.
+                  </p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="flex-1 overflow-y-auto p-6 space-y-5">
+              {/* 1. Core Info */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-3 flex flex-col gap-1">
+                  <label className="text-[10px] font-extrabold uppercase text-slate-500">Bildirim Numarası *</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.extension}
+                    onChange={(e) => setForm((p) => ({ ...p, extension: e.target.value.replace(/[^\d]/g, "") }))}
+                    placeholder="Örn: 9000"
+                    className={`px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-xs font-black text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+                <div className="sm:col-span-5 flex flex-col gap-1">
+                  <label className="text-[10px] font-extrabold uppercase text-slate-500">Bildirim Adı *</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Örn: Yangın Tahliye / Nöbetçi Ekip"
+                    className={`px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+                <div className="sm:col-span-4 flex flex-col gap-1">
+                  <label className="text-[10px] font-extrabold uppercase text-slate-500">GSM Dış Hat (Trunk)</label>
+                  <select
+                    value={form.outbound_trunk_id}
+                    onChange={(e) => setForm((p) => ({ ...p, outbound_trunk_id: e.target.value }))}
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                  >
+                    <option value="auto">Otomatik (Giden Arama Kuralı)</option>
+                    {trunks.map((tr) => (
+                      <option key={tr.id} value={String(tr.trunk_name || tr.name || tr.id)}>
+                        {tr.name || tr.trunk_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 2. Security PIN + Concurrency Limit Toggles */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* PIN Protection */}
+                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Lock size={14} className={text} />
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-800 dark:text-white">PIN Koruması</div>
+                        <div className="text-[10px] text-slate-400">Yanlışlıkla tetiklemeyi önlemek için PIN iste</div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={form.pin_enabled}
+                      onClick={() => setForm((p) => ({ ...p, pin_enabled: !p.pin_enabled }))}
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${form.pin_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                    >
+                      <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${form.pin_enabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                    </button>
+                  </div>
+                  {form.pin_enabled && (
+                    <input
+                      type="text"
+                      value={form.pin_code}
+                      onChange={(e) => setForm((p) => ({ ...p, pin_code: e.target.value.replace(/[^\d]/g, "").slice(0, 10) }))}
+                      placeholder="Sayısal PIN Kodu (örn: 1905)"
+                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-black text-slate-800 dark:text-white focus:outline-none"
+                    />
+                  )}
+                </div>
+
+                {/* Concurrency Limit */}
+                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Layers size={14} className={text} />
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-800 dark:text-white">Eşzamanlı Arama Limiti</div>
+                        <div className="text-[10px] text-slate-400">Kapanan kanal anında sıradaki numarayı arar</div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={form.concurrency_limit_enabled}
+                      onClick={() => setForm((p) => ({ ...p, concurrency_limit_enabled: !p.concurrency_limit_enabled }))}
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${form.concurrency_limit_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                    >
+                      <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${form.concurrency_limit_enabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                    </button>
+                  </div>
+                  {form.concurrency_limit_enabled && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={form.max_concurrent_calls}
+                        onChange={(e) => setForm((p) => ({ ...p, max_concurrent_calls: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                        className="w-24 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-black text-slate-800 dark:text-white focus:outline-none"
+                      />
+                      <span className="text-[11px] font-semibold text-slate-500">numarayı aynı anda ara</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. Announcement & DTMF */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <Volume2 size={13} className={text} /> Okunacak Anons &amp; Tuşlama (DTMF) Seçenekleri
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: "recorded", lbl: "Kayıtlı Anons Dosyası" },
+                    { id: "tts", lbl: "Ses Sentezleme (TTS)" }
+                  ].map((at) => (
+                    <button
+                      key={at.id}
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, announcement_type: at.id }))}
+                      className={`py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                        form.announcement_type === at.id
+                          ? `${lightBg} ${text} ${borderLight}`
+                          : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
+                      }`}
+                    >
+                      {at.lbl}
+                    </button>
+                  ))}
+                </div>
+
+                {form.announcement_type === "recorded" ? (
+                  <select
+                    value={form.announcement_file}
+                    onChange={(e) => setForm((p) => ({ ...p, announcement_file: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                  >
+                    <option value="">-- Anons Dosyası Seçin --</option>
+                    {announcements.map((a) => (
+                      <option key={a.id || a.filename} value={a.filename || a.id}>
+                        {a.name || a.title || a.filename} ({a.filename || a.id})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <textarea
+                    rows={2}
+                    value={form.tts_text}
+                    onChange={(e) => setForm((p) => ({ ...p, tts_text: e.target.value }))}
+                    placeholder="Örn: Acil durum bildirimi! Onaylamak için 1'e, müsait değilseniz 2'ye, destek gerekiyorsa 3'e basınız."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white"
+                  />
+                )}
+
+                {/* DTMF Options */}
+                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={form.dtmf_enabled}
+                        onChange={(e) => setForm((p) => ({ ...p, dtmf_enabled: e.target.checked }))}
+                        className="h-4 w-4 rounded accent-primary"
+                      />
+                      <span>Anons içinde 1-2-3 tuşlamaları toplansın ve raporlansın</span>
+                    </label>
+                    {form.dtmf_enabled && (
+                      <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                        <span>Anons Tekrarı:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={5}
+                          value={form.announcement_repeat}
+                          onChange={(e) => setForm((p) => ({ ...p, announcement_repeat: Math.max(1, Math.min(5, parseInt(e.target.value, 10) || 2)) }))}
+                          className="w-12 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-center"
+                        />
+                        <span>Bekleme (sn):</span>
+                        <input
+                          type="number"
+                          min={3}
+                          max={30}
+                          value={form.dtmf_timeout_sec}
+                          onChange={(e) => setForm((p) => ({ ...p, dtmf_timeout_sec: Math.max(3, Math.min(30, parseInt(e.target.value, 10) || 8)) }))}
+                          className="w-12 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-center"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {form.dtmf_enabled && (
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {Object.entries(form.dtmf_options || {}).map(([dk, dlbl]) => (
+                          <div key={dk} className="flex items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                            <span className={`px-2 py-0.5 rounded-lg font-mono text-xs font-black text-white ${bg}`}>{dk}</span>
+                            <input
+                              type="text"
+                              value={dlbl}
+                              onChange={(e) =>
+                                setForm((p) => ({
+                                  ...p,
+                                  dtmf_options: { ...(p.dtmf_options || {}), [dk]: e.target.value }
+                                }))
+                              }
+                              className="flex-1 bg-transparent text-xs font-semibold text-slate-800 dark:text-white focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setForm((p) => {
+                                  const next = { ...(p.dtmf_options || {}) };
+                                  delete next[dk];
+                                  return { ...p, dtmf_options: next };
+                                });
+                              }}
+                              className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={newDtmfKey}
+                          onChange={(e) => setNewDtmfKey(e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold"
+                        >
+                          {["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#"].map((k) => (
+                            <option key={k} value={k}>Tuş {k}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          value={newDtmfLabel}
+                          onChange={(e) => setNewDtmfLabel(e.target.value)}
+                          placeholder="Tuş anlamı (örn: Güvenli Bölgedeyim)"
+                          className="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newDtmfLabel.trim()) return;
+                            setForm((p) => ({
+                              ...p,
+                              dtmf_options: { ...(p.dtmf_options || {}), [newDtmfKey]: newDtmfLabel.trim() }
+                            }));
+                            setNewDtmfLabel("");
+                          }}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold text-white ${bg} ${hover} cursor-pointer`}
+                        >
+                          Tuş Ekle
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 4. Targets Picker (Internal + Contacts GSM + Manual GSM) */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <Users size={13} className={text} /> Aranacak Numaralar (Dahili &amp; Rehber GSM)
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const src = targetPickerTab === "internal" ? availableInternals : availableContacts;
+                        src.forEach((item) => addTarget(item));
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold text-white ${bg} ${hover} cursor-pointer`}
+                    >
+                      <ChevronsRight size={12} /> Tümünü Ekle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, targets: [] }))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      <ChevronsLeft size={12} /> Tümünü Kaldır
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Left: Available Internal / Contacts */}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden flex flex-col">
+                    <div className="p-2 border-b border-slate-100 dark:border-slate-800 space-y-1.5 bg-slate-50 dark:bg-slate-950/50">
+                      <div className="grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setTargetPickerTab("internal")}
+                          className={`py-1 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                            targetPickerTab === "internal" ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
+                          }`}
+                        >
+                          Dahililer ({availableInternals.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTargetPickerTab("contacts")}
+                          className={`py-1 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                            targetPickerTab === "contacts" ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
+                          }`}
+                        >
+                          Rehber GSM ({availableContacts.length})
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={targetSearch}
+                          onChange={(e) => setTargetSearch(e.target.value)}
+                          placeholder="İsim veya numara ara..."
+                          className="w-full pl-7 pr-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {(targetPickerTab === "internal" ? availableInternals : availableContacts).length === 0 ? (
+                        <div className="py-6 text-center text-[10px] text-slate-400 italic">Eklenecek kayıt bulunamadı</div>
+                      ) : (
+                        (targetPickerTab === "internal" ? availableInternals : availableContacts).map((item) => (
+                          <button
+                            key={`${item.type}:${item.number}`}
+                            type="button"
+                            onClick={() => addTarget(item)}
+                            className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition cursor-pointer"
+                          >
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span className="font-mono text-[10px] font-black text-slate-700 dark:text-slate-200 shrink-0">{item.number}</span>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.name}</span>
+                            </div>
+                            <ArrowRight size={12} className={`shrink-0 ${text}`} />
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right: Selected Targets */}
+                  <div className={`rounded-xl border ${borderLight} bg-white dark:bg-slate-900 overflow-hidden flex flex-col`}>
+                    <div className={`px-3 py-2 border-b ${borderLight} ${lightBg} flex items-center justify-between`}>
+                      <span className={`text-[10px] font-extrabold uppercase ${lightText}`}>Aranacak Seçili Numaralar</span>
+                      <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-black bg-white dark:bg-slate-900 ${text} border ${borderLight}`}>
+                        {(form.targets || []).length}
+                      </span>
+                    </div>
+                    <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 flex-1">
+                      {(form.targets || []).length === 0 ? (
+                        <div className="py-8 text-center text-[10px] text-slate-400 italic">Soldan dahili veya rehber GSM seçin</div>
+                      ) : (
+                        form.targets.map((t) => (
+                          <button
+                            key={`${t.type}:${t.number}`}
+                            type="button"
+                            onClick={() => removeTarget(t.type, t.number)}
+                            className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition cursor-pointer"
+                          >
+                            <div className="min-w-0 flex items-center gap-1.5">
+                              <ArrowLeft size={11} className="text-slate-400 shrink-0" />
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                {t.type === "internal" ? "DAHİLİ" : "GSM"}
+                              </span>
+                              <span className={`font-mono text-[10px] font-black shrink-0 ${text}`}>{t.number}</span>
+                              <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate">{t.name}</span>
+                            </div>
+                            <X size={11} className="text-slate-400 shrink-0" />
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Manual GSM Quick Add */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={manualGsmName}
+                    onChange={(e) => setManualGsmName(e.target.value)}
+                    placeholder="Manuel Kişi Adı"
+                    className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={manualGsmNum}
+                    onChange={(e) => setManualGsmNum(e.target.value)}
+                    placeholder="GSM Numarası (örn: 05321234567)"
+                    className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddManualGsm}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold text-white ${bg} ${hover} cursor-pointer`}
+                  >
+                    GSM Ekle
+                  </button>
+                </div>
+              </div>
+
+              {/* 5. Per-Profile Ring & Retry Policy */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <Clock size={13} className={text} /> Arama Süresi &amp; Tekrar Deneme (Retry) Politikası
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-slate-500">Çaldırma Süresi (sn)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={90}
+                      value={form.ring_timeout_sec}
+                      onChange={(e) => setForm((p) => ({ ...p, ring_timeout_sec: Math.max(10, parseInt(e.target.value, 10) || 30) }))}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-slate-500">Açmazsa Tekrar Arama Adedi</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={form.max_retries}
+                      onChange={(e) => setForm((p) => ({ ...p, max_retries: Math.max(0, parseInt(e.target.value, 10) || 0) }))}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-slate-500">Tekrar Arama Aralığı (sn)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={600}
+                      value={form.retry_interval_sec}
+                      onChange={(e) => setForm((p) => ({ ...p, retry_interval_sec: Math.max(10, parseInt(e.target.value, 10) || 45) }))}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold"
+                    />
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.retry_on_no_dtmf}
+                    onChange={(e) => setForm((p) => ({ ...p, retry_on_no_dtmf: e.target.checked }))}
+                    className="h-4 w-4 rounded accent-primary"
+                  />
+                  <span>Çağrıyı açıp tuşlama yapmadan kapatanları da tekrar ara</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className={`inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} shadow-sm cursor-pointer disabled:opacity-50`}
+                >
+                  <Save size={14} />
+                  <span>{saving ? "Kaydediliyor..." : "Kaydet"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PIN Prompt Modal for Manual Trigger */}
+      {pinModalProfile && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className={`p-2 rounded-xl ${lightBg} ${text}`}>
+                <Lock size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">PIN Doğrulaması</h3>
+                <p className="text-[11px] text-slate-500">[{pinModalProfile.extension}] {pinModalProfile.name}</p>
+              </div>
+            </div>
+            <input
+              type="password"
+              autoFocus
+              value={pinInputVal}
+              onChange={(e) => setPinInputVal(e.target.value.replace(/[^\d]/g, ""))}
+              placeholder="PIN kodunu giriniz..."
+              className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-sm font-black tracking-widest text-center focus:outline-none focus:ring-2 ${ring}`}
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPinModalProfile(null)}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                disabled={triggerBusy || !pinInputVal}
+                onClick={() => executeTrigger(pinModalProfile, pinInputVal)}
+                className={`px-4 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} cursor-pointer disabled:opacity-40`}
+              >
+                Onayla &amp; Başlat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Confirmation Modal */}
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Acil Durum Bildirimini Sil"
+        message={deleteTarget ? `"${deleteTarget.name}" (${deleteTarget.extension}) bildirim profilini silmek istediğinize emin misiniz?` : ""}
+      />
+    </div>
+  );
+}

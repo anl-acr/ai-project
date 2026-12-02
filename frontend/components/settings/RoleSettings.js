@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Edit2, X, Shield, Search, Check, CheckCircle, Smartphone, Server, Coffee, User, Users, UserCheck, Terminal, HardDrive, Lock, Unlock, Eye, Edit3, Trash, GitBranch, Bot, MessageSquare, BookOpen, FileText, Cable, Fingerprint, Volume2, ArrowUpRight, PhoneCall, Network, Mail, RotateCcw, Activity, Monitor, Database, Sliders, Calendar, Clock, MapPin, Hash, Shuffle, Languages, Heart, Sparkles, Headphones, Mic, AlertTriangle, Power, Building2 } from "lucide-react";
+import { Plus, Trash2, Edit2, X, Shield, Search, Check, CheckCircle, Smartphone, Server, Coffee, User, Users, UserCheck, Terminal, HardDrive, Lock, Unlock, Eye, Edit3, Trash, GitBranch, Bot, MessageSquare, BookOpen, FileText, Cable, Fingerprint, Volume2, ArrowUpRight, PhoneCall, Network, Mail, RotateCcw, Activity, Monitor, Database, Sliders, Calendar, Clock, MapPin, Hash, Shuffle, Languages, Heart, Sparkles, Headphones, Mic, AlertTriangle, Power, Building2, BellRing } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
 
@@ -174,6 +174,7 @@ const SYSTEM_FEATURES = [
   { id: "contacts", name: "Rehber", icon: BookOpen, type: "crud", color: "blue" },
   { id: "trunks", name: "Dış Hat Tanımı", icon: Cable, type: "crud", color: "indigo" },
   { id: "conferences", name: "Konferans", icon: Users, type: "crud", color: "blue" },
+  { id: "emergency_alerts", name: "Acil Durum Bildirim Merkezi", icon: BellRing, type: "crud", color: "rose" },
   { id: "speed_dials", name: "Hızlı Arama", icon: PhoneCall, type: "crud", color: "rose" },
   { id: "blacklist", name: "Numara Engelleme", icon: Shield, type: "crud", color: "rose" },
   { id: "scheduled_reports", name: "Zamanlanmış Raporlar", icon: Calendar, type: "crud", color: "indigo" },
@@ -451,7 +452,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     if (hideProviderInfra && PROVIDER_INFRA_FEATURE_IDS.includes(featId)) return false;
     if (featId === "phone_firmware" || featId === "system_version" || featId === "tenant_license") return true;
     if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
-    if (["ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
         licensedFeatures.includes(featId) ||
@@ -692,6 +693,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "call_pickup_groups",
         "subscriber_groups",
         "conferences",
+        "emergency_alerts",
         "contacts",
         "speed_dials",
         "blacklist",

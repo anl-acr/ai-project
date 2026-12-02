@@ -48,7 +48,7 @@ def add_system_log(source: str, level: str, message: str):
 add_system_log("SYSTEM", "INFO", "FastAPI Sunucusu başlatıldı.")
 add_system_log("DATABASE", "INFO", "Veritabanı bağlantısı kuruldu.")
 from backend.database.config import get_db, Base, engine, AsyncSessionLocal
-from backend.database.models import Rule, Call, Transcript, Appointment, ChatSession, ChatMessage, Contact, CannedResponse, BlacklistItem, BlockWord, SystemUser, SystemRole, PBXQueue, RingGroup, Trunk, AIAgent, BreakType, AgentBreakLog, SystemSetting, EventLog, QueueSurveyResponse, VoipQualityLog, VoicemailMessage, UserConsentLog, BreakApprovalRequest, AgentSessionLog
+from backend.database.models import Rule, Call, Transcript, Appointment, ChatSession, ChatMessage, Contact, CannedResponse, BlacklistItem, BlockWord, SystemUser, SystemRole, PBXQueue, RingGroup, Trunk, AIAgent, BreakType, AgentBreakLog, SystemSetting, EventLog, QueueSurveyResponse, VoipQualityLog, VoicemailMessage, UserConsentLog, BreakApprovalRequest, AgentSessionLog, EmergencyAlertProfile, EmergencyAlertRun, EmergencyAlertAttempt
 from backend.services.agent_presence import get_agent_state
 from backend.services.rag_service import index_pdf_file, index_website_url, query_vector_search, index_manual_text, delete_indexed_source, get_genai_client
 from backend.services.license_service import verify_license_key, generate_license_key, generate_tenant_serial_number
@@ -1909,6 +1909,7 @@ DEFAULT_SETTINGS = {
                 "mobile_transfer:read", "mobile_transfer:write",
                 "numbering_plan:read", "numbering_plan:write",
                 "sticky_routing:read", "sticky_routing:write",
+                "emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete",
                 # Raporlar & Analiz
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
@@ -2973,6 +2974,18 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 print(f"[RingGroups Load Warning]: {_rg_load_err}")
 
             try:
+                db_eas = session.query(EmergencyAlertProfile).order_by(EmergencyAlertProfile.id).all()
+                if db_eas:
+                    from backend.services.emergency_alert_service import normalize_emergency_profile_dict
+                    db["emergency_alerts"] = [normalize_emergency_profile_dict(ea_row) for ea_row in db_eas]
+                elif "emergency_alerts" not in db or not isinstance(db.get("emergency_alerts"), list):
+                    db["emergency_alerts"] = []
+            except Exception as _ea_load_err:
+                if "emergency_alerts" not in db or not isinstance(db.get("emergency_alerts"), list):
+                    db["emergency_alerts"] = []
+                print(f"[EmergencyAlerts Load Warning]: {_ea_load_err}")
+
+            try:
                 from backend.database.models import Trunk as _TrunkModel
                 db_trunks_rows = session.query(_TrunkModel).order_by(_TrunkModel.id).all()
                 if db_trunks_rows:
@@ -3137,7 +3150,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     new_perms.append("ai_task_routing:read")
                 if r.get("role_code") == "admin" and "ai_task_routing:write" not in new_perms:
                     new_perms.append("ai_task_routing:write")
-                for hp_perm in ["hotel_pms:read", "hotel_pms:write", "hotel_pms:delete", "omnichannel_csat:read", "omnichannel_csat:write", "sticky_routing:read", "sticky_routing:write"]:
+                for hp_perm in ["hotel_pms:read", "hotel_pms:write", "hotel_pms:delete", "omnichannel_csat:read", "omnichannel_csat:write", "sticky_routing:read", "sticky_routing:write", "emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete"]:
                     if hp_perm not in new_perms:
                         new_perms.append(hp_perm)
                 for rep_perm in [
@@ -7571,6 +7584,7 @@ same => n,Set(SPEC_TARGET=${{CURL(http://{backend_host}/api/conferences/resolve_
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "CONF"]?conf_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "QUEUE"]?queue_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "RINGGROUP"]?ringgroup_route_ext)
+same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "EMERG_ALERT"]?emerg_alert_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "SPEEDDIAL"]?speeddial_route_ext)
 same => n,GotoIf($[${{LEN(${{EXTEN}})}} >= 7]?outbound_route_ext)
 same => n,NoOp(Dahili arama basladi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}}, FwdChain=${{FWD_CHAIN}}, FwdHop=${{FWD_HOP}}, RDNIS=${{CALLERID(rdnis)}})
@@ -7632,6 +7646,9 @@ same => n,Set(TR_MARK=${{CURL(http://{backend_host}/api/calls/mark_transfer_leg?
 same => n(rg_ext_do_mix),StopMixMonitor()
 same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,${{IF($["${{APPEND_REC}}"="1"]?ab:b)}}r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Gosub(ring_group_router_sub,s,1(${{CUT(SPEC_TARGET,|,2)}}))
+same => n,Hangup()
+same => n(emerg_alert_route_ext),NoOp(ACIL DURUM BILDIRIM MERKEZI TETIKLEME: ID=${{CUT(SPEC_TARGET,|,2)}} Ext=${{CUT(SPEC_TARGET,|,3)}} Arayan=${{CALLERID(num)}})
+same => n,Gosub(emergency_alert_trigger_sub,s,1(${{CUT(SPEC_TARGET,|,2)}},${{CUT(SPEC_TARGET,|,3)}},${{CUT(SPEC_TARGET,|,4)}},${{CUT(SPEC_TARGET,|,5)}}))
 same => n,Hangup()
 same => n(speeddial_route_ext),NoOp(HIZLI ARAMA YONLENDIRMESI: Kod=${{EXTEN}} -> Hedef=${{CUT(SPEC_TARGET,|,2)}} Hop=${{SD_HOP}})
 same => n,Set(__SD_HOP=$[${{IF($["${{SD_HOP}}"=""]?0:${{SD_HOP}})}} + 1])
@@ -8349,6 +8366,84 @@ same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=ANSWER&hangupcause=${{HANGUPCAUSE}}&hangupsource=${{URIENCODE(conference:${{EXTEN}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}})}})
 same => n(cj_h_done),Hangup()
+
+; ==========================================
+; ACIL DURUM BILDIRIM MERKEZI (EMERGENCY BROADCAST ENGINE)
+; ==========================================
+[emergency_alert_trigger_sub]
+exten => s,1,NoOp(Acil Durum Bildirim Tetikleniyor: ProfileID=${{ARG1}} Ext=${{ARG2}} PinEn=${{ARG3}} Arayan=${{CALLERID(num)}})
+same => n,Answer()
+same => n,Wait(0.3)
+same => n,GotoIf($["${{ARG3}}" != "1" | "${{ARG4}}" = ""]?ea_trig_go)
+same => n,Read(EA_IN_PIN,/var/spool/asterisk/monitor/tr_giden_parola,10,,2,10)
+same => n,GotoIf($["${{EA_IN_PIN}}" = "${{ARG4}}"]?ea_trig_go)
+same => n,Playback(/var/spool/asterisk/monitor/tr_hatali_parola)
+same => n,Hangup()
+same => n(ea_trig_go),Set(CURLOPT(conntimeout)=2)
+same => n,Set(CURLOPT(httptimeout)=4)
+same => n,Set(EA_SRC=${{IF($["${{INBOUND_TRUNK_NAME}}" != ""]?did_inbound:internal_call)}})
+same => n,Set(EA_TRIG_RES=${{CURL(http://{backend_host}/api/emergency-alerts/internal/trigger?profile_id=${{URIENCODE(${{ARG1}})}}&ext=${{URIENCODE(${{ARG2}})}}&source=${{EA_SRC}}&by=${{URIENCODE(${{CALLERID(num)}})}})}})
+same => n,NoOp(Acil Durum Tetikleme Sonucu: ${{EA_TRIG_RES}})
+same => n,Playback(beep)
+same => n,Wait(0.25)
+same => n,Playback(beep)
+same => n,Hangup()
+
+[emergency_alert_dial_int]
+exten => _X.,1,NoOp(Acil Durum Dahili Arama: Hedef=${{EXTEN}} Run=${{EA_RUN_ID}} Att=${{EA_ATTEMPT_ID}})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(_EA_R=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=ringing)}})
+same => n,Set(EA_RTO=${{IF($["${{EA_RING_TO}}" != ""]?${{EA_RING_TO}}:30)}})
+same => n,Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list)}})
+same => n,GotoIf($["${{AG_EP_LIST}}" = "NONE" | "${{AG_EP_LIST}}" = ""]?ea_int_fail)
+same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
+same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?ea_int_fail)
+same => n,Dial(${{MULTI_DIAL_STR}},${{EA_RTO}},g)
+same => n,Set(_EA_E=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=dial_end&dialstatus=${{DIALSTATUS}})}})
+same => n,Hangup()
+same => n(ea_int_fail),Set(_EA_E=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=dial_end&dialstatus=CHANUNAVAIL)}})
+same => n,Hangup()
+
+[emergency_alert_dial_ext]
+exten => _X.,1,NoOp(Acil Durum GSM Arama: Hedef=${{EXTEN}} Run=${{EA_RUN_ID}} Att=${{EA_ATTEMPT_ID}})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(_EA_R=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=ringing)}})
+same => n,Set(EA_RTO=${{IF($["${{EA_RING_TO}}" != ""]?${{EA_RING_TO}}:30)}})
+same => n,Set(CALLERID(num)=${{IF($["${{CALLERID(num)}}"=""]?908503607390:${{CALLERID(num)}})}})
+same => n,Set(CALLERID(name)=${{IF($["${{CALLERID(name)}}"=""]?908503607390:${{CALLERID(name)}})}})
+same => n,Set(MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}}${{EXTEN}})}})
+same => n,Set(__CALL_UUID=${{MD5_VAL:0:8}}-${{MD5_VAL:8:4}}-4${{MD5_VAL:13:3}}-a${{MD5_VAL:17:3}}-${{MD5_VAL:20:12}})
+same => n,Set(RAW_EXT=${{IF($[${{LEN(${{EXTEN}})}}=10]?0${{EXTEN}}:${{EXTEN}})}})
+same => n,Set(DIAL_NUM=${{IF($["${{RAW_EXT:0:1}}"="0"]?90${{RAW_EXT:1}}:${{RAW_EXT}})}})
+same => n,Gosub(outbound_failover_dial_sub,s,1(${{RAW_EXT}},${{DIAL_NUM}},${{EA_RTO}},0))
+same => n,Set(_EA_E=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=dial_end&dialstatus=${{DIALSTATUS}})}})
+same => n,Hangup()
+
+[emergency_alert_playback]
+exten => s,1,NoOp(Acil Durum Anons Oynatma: Run=${{EA_RUN_ID}} Att=${{EA_ATTEMPT_ID}} Wav=${{EA_WAV}} DtmfEn=${{EA_DTMF_EN}})
+same => n,Answer()
+same => n,Wait(0.4)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(_EA_ANS=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=answered)}})
+same => n,Set(EA_W=${{IF($["${{EA_WAV}}" != ""]?${{EA_WAV}}:beep)}})
+same => n,Set(EA_REP=${{IF($["${{EA_REPEAT}}" != ""]?${{EA_REPEAT}}:2)}})
+same => n,Set(EA_DTO=${{IF($["${{EA_DTMF_TO}}" != ""]?${{EA_DTMF_TO}}:8)}})
+same => n,GotoIf($["${{EA_DTMF_EN}}" = "0"]?ea_play_only)
+same => n,Read(EA_DIGIT,${{EA_W}},1,,${{EA_REP}},${{EA_DTO}})
+same => n,GotoIf($["${{EA_DIGIT}}" = ""]?ea_pb_end)
+same => n,Set(_EA_D=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=dtmf&digit=${{URIENCODE(${{EA_DIGIT}})}})}})
+same => n,Playback(beep)
+same => n,Goto(ea_pb_end)
+same => n(ea_play_only),Playback(${{EA_W}})
+same => n(ea_pb_end),Hangup()
+exten => h,1,NoOp(Acil Durum Cagri Bitti: Run=${{EA_RUN_ID}} Att=${{EA_ATTEMPT_ID}})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(_EA_H=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=hangup)}})
+same => n,Hangup()
 """
 
     confbridge_conf_content = """; ==========================================
@@ -25365,6 +25460,16 @@ async def resolve_special_extension_dial(exten: str = "", caller: str = "", call
             rg_name = str(rg.get("name") or rg_ext).strip()
             if rg_ext and ext_s in (rg_ext, rg_name):
                 return PlainTextResponse(f"RINGGROUP|{rg_ext}")
+
+    # 2.6 Check Emergency Alert Profiles (Acil Durum Bildirim Merkezi)
+    for ea in (settings_db.get("emergency_alerts", []) or []):
+        if isinstance(ea, dict) and ea.get("is_active") is not False:
+            ea_ext = str(ea.get("extension") or "").strip()
+            if ea_ext and ea_ext == ext_s:
+                ea_id = ea.get("id") or ""
+                pin_en = "1" if (ea.get("pin_enabled") and str(ea.get("pin_code") or "").strip()) else "0"
+                pin_c = re.sub(r"[^\d]", "", str(ea.get("pin_code") or "").strip())
+                return PlainTextResponse(f"EMERG_ALERT|{ea_id}|{ea_ext}|{pin_en}|{pin_c}")
 
     # 3. Check Speed Dials
     for sd in (settings_db.get("speed_dials", []) or []):
@@ -63359,6 +63464,315 @@ async def get_direct_missed_report_endpoint(
         search=str(search or ""),
     )
 
+
+
+# ==============================================================================
+# ACİL DURUM BİLDİRİM MERKEZİ (EMERGENCY BROADCAST & MASS ALERTING CENTER)
+# ==============================================================================
+
+async def _sync_emergency_alerts_cache(db: AsyncSession):
+    from backend.services.emergency_alert_service import normalize_emergency_profile_dict
+    res = await db.execute(select(EmergencyAlertProfile).order_by(EmergencyAlertProfile.id))
+    rows = res.scalars().all()
+    settings_db["emergency_alerts"] = [normalize_emergency_profile_dict(r) for r in rows]
+    try:
+        save_settings(settings_db)
+    except Exception:
+        pass
+
+
+def _check_emergency_ext_conflict(ext_clean: str, tenant_id: str, exclude_profile_id: Optional[int] = None) -> Optional[str]:
+    for u in (settings_db.get("users", []) or []):
+        if isinstance(u, dict) and str(u.get("extension") or "").strip() == ext_clean and _tenant_owns_record(u.get("tenant_id"), tenant_id):
+            return f"'{ext_clean}' numarası zaten bir dahili abone tarafından kullanılıyor."
+    for q in (settings_db.get("queues", []) or []):
+        if isinstance(q, dict) and str(q.get("extension") or "").strip() == ext_clean and _tenant_owns_record(q.get("tenant_id"), tenant_id):
+            return f"'{ext_clean}' numarası zaten bir kuyruk tarafından kullanılıyor."
+    for rg in (settings_db.get("ring_groups", []) or []):
+        if isinstance(rg, dict) and str(rg.get("extension") or "").strip() == ext_clean and _tenant_owns_record(rg.get("tenant_id"), tenant_id):
+            return f"'{ext_clean}' numarası zaten bir çalma grubu tarafından kullanılıyor."
+    for cf in (settings_db.get("conferences", []) or []):
+        if isinstance(cf, dict) and str(cf.get("room_number") or cf.get("extension") or "").strip() == ext_clean and _tenant_owns_record(cf.get("tenant_id"), tenant_id):
+            return f"'{ext_clean}' numarası zaten bir konferans odası tarafından kullanılıyor."
+    for ea in (settings_db.get("emergency_alerts", []) or []):
+        if isinstance(ea, dict) and str(ea.get("extension") or "").strip() == ext_clean and _tenant_owns_record(ea.get("tenant_id"), tenant_id):
+            if exclude_profile_id is None or str(ea.get("id")) != str(exclude_profile_id):
+                return f"'{ext_clean}' numarası zaten başka bir acil durum bildirim profilinde tanımlı."
+    return None
+
+
+@app.get("/api/emergency-alerts/profiles")
+async def list_emergency_alert_profiles(user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+    from backend.services.emergency_alert_service import normalize_emergency_profile_dict
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    res = await db.execute(select(EmergencyAlertProfile).order_by(EmergencyAlertProfile.id))
+    rows = res.scalars().all()
+    out = [
+        normalize_emergency_profile_dict(r)
+        for r in rows
+        if is_global_tenant(target_tenant) or _tenant_owns_record(r.tenant_id, target_tenant)
+    ]
+    return out
+
+
+@app.post("/api/emergency-alerts/profiles")
+async def create_emergency_alert_profile(
+    payload: dict = Body(...),
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    from backend.services.emergency_alert_service import normalize_emergency_profile_dict, prepare_profile_audio_wav
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    norm = normalize_emergency_profile_dict({**payload, "tenant_id": target_tenant})
+    if not norm["extension"] or len(norm["extension"]) < 2:
+        raise HTTPException(status_code=400, detail="Geçerli bir bildirim numarası giriniz (en az 2 haneli rakam, örn: 9000).")
+    if not norm["name"]:
+        raise HTTPException(status_code=400, detail="Bildirim adı zorunludur.")
+    if norm["pin_enabled"] and not norm["pin_code"]:
+        raise HTTPException(status_code=400, detail="PIN koruması açıkken sayısal bir PIN kodu girmelisiniz.")
+    conflict = _check_emergency_ext_conflict(norm["extension"], target_tenant)
+    if conflict:
+        raise HTTPException(status_code=409, detail=conflict)
+
+    row = EmergencyAlertProfile(
+        tenant_id=target_tenant,
+        extension=norm["extension"],
+        name=norm["name"],
+        description=norm["description"],
+        announcement_type=norm["announcement_type"],
+        announcement_file=norm["announcement_file"],
+        tts_text=norm["tts_text"],
+        targets=norm["targets"],
+        dtmf_enabled=norm["dtmf_enabled"],
+        dtmf_options=norm["dtmf_options"],
+        dtmf_timeout_sec=norm["dtmf_timeout_sec"],
+        announcement_repeat=norm["announcement_repeat"],
+        ring_timeout_sec=norm["ring_timeout_sec"],
+        max_retries=norm["max_retries"],
+        retry_interval_sec=norm["retry_interval_sec"],
+        retry_on_no_dtmf=norm["retry_on_no_dtmf"],
+        pin_enabled=norm["pin_enabled"],
+        pin_code=norm["pin_code"],
+        concurrency_limit_enabled=norm["concurrency_limit_enabled"],
+        max_concurrent_calls=norm["max_concurrent_calls"],
+        outbound_trunk_id=norm["outbound_trunk_id"],
+        is_active=norm["is_active"],
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    out = normalize_emergency_profile_dict(row)
+    await _sync_emergency_alerts_cache(db)
+    try:
+        await asyncio.to_thread(prepare_profile_audio_wav, out)
+    except Exception:
+        pass
+    try:
+        await log_event(
+            user_id=user_info.get("user_id", "admin"),
+            action="CREATE_EMERGENCY_ALERT",
+            details=f"Acil durum bildirimi oluşturuldu: {out['name']} ({out['extension']})",
+            tenant_id=target_tenant,
+        )
+    except Exception:
+        pass
+    return {"status": "success", "profile": out}
+
+
+@app.put("/api/emergency-alerts/profiles/{profile_id}")
+async def update_emergency_alert_profile(
+    profile_id: int,
+    payload: dict = Body(...),
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    from backend.services.emergency_alert_service import normalize_emergency_profile_dict, prepare_profile_audio_wav
+    from sqlalchemy.orm.attributes import flag_modified
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    row = await db.get(EmergencyAlertProfile, profile_id)
+    if not row or (not is_global_tenant(target_tenant) and not _tenant_owns_record(row.tenant_id, target_tenant)):
+        raise HTTPException(status_code=404, detail="Bildirim profili bulunamadı.")
+
+    norm = normalize_emergency_profile_dict({**payload, "id": profile_id, "tenant_id": row.tenant_id})
+    if not norm["extension"] or len(norm["extension"]) < 2:
+        raise HTTPException(status_code=400, detail="Geçerli bir bildirim numarası giriniz (en az 2 haneli rakam).")
+    if not norm["name"]:
+        raise HTTPException(status_code=400, detail="Bildirim adı zorunludur.")
+    if norm["pin_enabled"] and not norm["pin_code"]:
+        raise HTTPException(status_code=400, detail="PIN koruması açıkken sayısal bir PIN kodu girmelisiniz.")
+    conflict = _check_emergency_ext_conflict(norm["extension"], row.tenant_id, exclude_profile_id=profile_id)
+    if conflict:
+        raise HTTPException(status_code=409, detail=conflict)
+
+    for fld in (
+        "extension", "name", "description", "announcement_type", "announcement_file", "tts_text",
+        "targets", "dtmf_enabled", "dtmf_options", "dtmf_timeout_sec", "announcement_repeat",
+        "ring_timeout_sec", "max_retries", "retry_interval_sec", "retry_on_no_dtmf",
+        "pin_enabled", "pin_code", "concurrency_limit_enabled", "max_concurrent_calls",
+        "outbound_trunk_id", "is_active",
+    ):
+        setattr(row, fld, norm[fld])
+    flag_modified(row, "targets")
+    flag_modified(row, "dtmf_options")
+    row.updated_at = datetime.datetime.utcnow()
+    await db.commit()
+    await db.refresh(row)
+    out = normalize_emergency_profile_dict(row)
+    await _sync_emergency_alerts_cache(db)
+    try:
+        await asyncio.to_thread(prepare_profile_audio_wav, out)
+    except Exception:
+        pass
+    return {"status": "success", "profile": out}
+
+
+@app.delete("/api/emergency-alerts/profiles/{profile_id}")
+async def delete_emergency_alert_profile(
+    profile_id: int,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    row = await db.get(EmergencyAlertProfile, profile_id)
+    if not row or (not is_global_tenant(target_tenant) and not _tenant_owns_record(row.tenant_id, target_tenant)):
+        raise HTTPException(status_code=404, detail="Bildirim profili bulunamadı.")
+    del_name = f"{row.name} ({row.extension})"
+    await db.delete(row)
+    await db.commit()
+    await _sync_emergency_alerts_cache(db)
+    try:
+        await log_event(
+            user_id=user_info.get("user_id", "admin"),
+            action="DELETE_EMERGENCY_ALERT",
+            details=f"Acil durum bildirimi silindi: {del_name}",
+            tenant_id=target_tenant,
+        )
+    except Exception:
+        pass
+    return {"status": "success", "deleted": del_name}
+
+
+@app.post("/api/emergency-alerts/profiles/{profile_id}/trigger")
+async def trigger_emergency_alert_manual(
+    profile_id: int,
+    payload: dict = Body(default={}),
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    from backend.services.emergency_alert_service import start_emergency_alert_run
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    row = await db.get(EmergencyAlertProfile, profile_id)
+    if not row or (not is_global_tenant(target_tenant) and not _tenant_owns_record(row.tenant_id, target_tenant)):
+        raise HTTPException(status_code=404, detail="Bildirim profili bulunamadı.")
+    if row.pin_enabled and str(row.pin_code or "").strip():
+        supplied_pin = re.sub(r"[^\d]", "", str((payload or {}).get("pin_code") or "").strip())
+        if supplied_pin != str(row.pin_code).strip():
+            raise HTTPException(status_code=403, detail="PIN kodu hatalı veya girilmedi.")
+    try:
+        res_run = await start_emergency_alert_run(
+            profile_id=profile_id,
+            trigger_source="web_panel",
+            triggered_by=str(user_info.get("full_name") or user_info.get("username") or user_info.get("user_id") or "admin"),
+            tenant_id=row.tenant_id or target_tenant,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    return {"status": "success", **res_run}
+
+
+@app.post("/api/emergency-alerts/runs/{run_id}/stop")
+async def stop_emergency_alert_endpoint(
+    run_id: int,
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.emergency_alert_service import stop_emergency_alert_run
+    ok = await stop_emergency_alert_run(run_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+    return {"status": "success", "run_id": run_id}
+
+
+@app.get("/api/emergency-alerts/live")
+async def get_emergency_alert_live(
+    run_id: Optional[int] = None,
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.emergency_alert_service import build_live_dashboard_payload
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return await build_live_dashboard_payload(target_tenant, run_id=run_id)
+
+
+@app.get("/api/emergency-alerts/reports")
+async def get_emergency_alert_reports(
+    start_date: str = "",
+    end_date: str = "",
+    profile_id: Optional[int] = None,
+    target_type: str = "all",
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.emergency_alert_service import build_reports_payload
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return await build_reports_payload(
+        tenant_id=target_tenant,
+        start_date=start_date,
+        end_date=end_date,
+        profile_id=profile_id,
+        target_type=target_type,
+    )
+
+
+@app.get("/api/emergency-alerts/internal/trigger", response_class=PlainTextResponse)
+async def internal_trigger_emergency_alert(
+    profile_id: Optional[int] = None,
+    ext: str = "",
+    source: str = "internal_call",
+    by: str = "",
+    db: AsyncSession = Depends(get_db),
+):
+    from backend.services.emergency_alert_service import start_emergency_alert_run
+    target_pid = profile_id
+    if not target_pid and ext:
+        res = await db.execute(select(EmergencyAlertProfile).where(EmergencyAlertProfile.extension == str(ext).strip()))
+        row = res.scalars().first()
+        if row:
+            target_pid = row.id
+    if not target_pid:
+        return PlainTextResponse("ERROR:NOT_FOUND")
+    try:
+        res_r = await start_emergency_alert_run(
+            profile_id=int(target_pid),
+            trigger_source=str(source or "internal_call"),
+            triggered_by=str(by or "PBX"),
+        )
+        return PlainTextResponse(f"OK:{res_r['run_id']}")
+    except Exception as e:
+        print(f"[EmergencyAlert Internal Trigger Error]: {e}")
+        return PlainTextResponse("ERROR:FAILED")
+
+
+@app.get("/api/emergency-alerts/internal/event", response_class=PlainTextResponse)
+async def internal_emergency_alert_event(
+    run_id: int = 0,
+    attempt_id: int = 0,
+    event: str = "",
+    digit: str = "",
+    dialstatus: str = "",
+):
+    from backend.services.emergency_alert_service import handle_asterisk_attempt_event
+    if not run_id or not attempt_id:
+        return PlainTextResponse("IGNORED")
+    try:
+        await handle_asterisk_attempt_event(
+            run_id=run_id,
+            attempt_id=attempt_id,
+            event=event,
+            digit=digit,
+            dialstatus=dialstatus,
+        )
+        return PlainTextResponse("OK")
+    except Exception as e:
+        print(f"[EmergencyAlert Event Error]: {e}")
+        return PlainTextResponse("ERROR")
 
 
 if __name__ == "__main__":

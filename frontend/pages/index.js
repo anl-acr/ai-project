@@ -264,6 +264,7 @@ const SubscriberGroupsPanel = dynamicPanel(() => import("../components/settings/
 const BulkConfigPanel = dynamicPanel(() => import("../components/settings/BulkConfigPanel"));
 const SpeedDialsPanel = dynamicPanel(() => import("../components/settings/SpeedDialsPanel"));
 const ConferencesPanel = dynamicPanel(() => import("../components/settings/ConferencesPanel"));
+const EmergencyAlertsPanel = dynamicPanel(() => import("../components/settings/EmergencyAlertsPanel"));
 const WorkHoursSettingsPanel = dynamicPanel(() => import("../components/settings/WorkHoursSettingsPanel"));
 const EventLogsPanel = dynamicPanel(() => import("../components/settings/EventLogsPanel"));
 const SecurityPanel = dynamicPanel(() => import("../components/security/SecurityPanel"));
@@ -467,6 +468,7 @@ export default function Home() {
   const [hasSubscriberGroupsPermission, setHasSubscriberGroupsPermission] = useState(false);
   const [hasTrunksPermission, setHasTrunksPermission] = useState(false);
   const [hasConferencesPermission, setHasConferencesPermission] = useState(false);
+  const [hasEmergencyAlertsPermission, setHasEmergencyAlertsPermission] = useState(false);
   const [hasSpeedDialPermission, setHasSpeedDialPermission] = useState(false);
   const [hasScheduledReportsPermission, setHasScheduledReportsPermission] = useState(false);
   const [hasWorkHoursPermission, setHasWorkHoursPermission] = useState(true);
@@ -3059,10 +3061,10 @@ export default function Home() {
 
       const isModAllowedByLicense = (modId) => {
         if (isNorniaRoot || licTeaserMode || licAllowedList.includes("*")) return true;
-        if (modId === "ring_groups") {
-          if (licAllowedList.includes("-ring_groups")) return false;
+        if (modId === "ring_groups" || modId === "emergency_alerts") {
+          if (licAllowedList.includes(`-${modId}`)) return false;
           return (
-            licAllowedList.includes("ring_groups") ||
+            licAllowedList.includes(modId) ||
             licAllowedList.includes("users") ||
             licAllowedList.includes("pbx") ||
             licAllowedList.includes("inbound_rules") ||
@@ -3125,6 +3127,7 @@ export default function Home() {
         setHasSubscriberGroupsPermission(isModAllowedByLicense("subscriber_groups"));
         setHasTrunksPermission(isModAllowedByLicense("trunks"));
         setHasConferencesPermission(isModAllowedByLicense("conferences"));
+        setHasEmergencyAlertsPermission(isModAllowedByLicense("emergency_alerts"));
         setHasSpeedDialPermission(isModAllowedByLicense("speed_dials"));
         setHasScheduledReportsPermission(isModAllowedByLicense("scheduled_reports"));
         setHasWorkHoursPermission(isModAllowedByLicense("work_hours"));
@@ -3167,6 +3170,7 @@ export default function Home() {
         setHasSubscriberGroupsPermission(false);
         setHasTrunksPermission(false);
         setHasConferencesPermission(false);
+        setHasEmergencyAlertsPermission(false);
         setHasSpeedDialPermission(false);
         setHasScheduledReportsPermission(false);
         setHasWorkHoursPermission(false);
@@ -3199,6 +3203,7 @@ export default function Home() {
         const canSubGroups = hasPerm('subscriber_groups');
         const canTrunks = hasPerm('trunks');
         const canConfs = hasPerm('conferences');
+        const canEmergencyAlerts = hasPerm('emergency_alerts');
         const canSpeedDial = hasPerm('speed_dials');
         const canScheduledReports = hasPerm('scheduled_reports');
         const canWorkHours = hasPerm('work_hours');
@@ -3219,6 +3224,7 @@ export default function Home() {
         setHasSubscriberGroupsPermission(canSubGroups);
         setHasTrunksPermission(canTrunks);
         setHasConferencesPermission(canConfs);
+        setHasEmergencyAlertsPermission(canEmergencyAlerts);
         setHasSpeedDialPermission(canSpeedDial);
         setHasScheduledReportsPermission(canScheduledReports);
         setHasWorkHoursPermission(canWorkHours);
@@ -3239,6 +3245,7 @@ export default function Home() {
           canSubGroups ||
           canTrunks ||
           canConfs ||
+          canEmergencyAlerts ||
           canSpeedDial ||
           canScheduledReports ||
           canWorkHours ||
@@ -3675,6 +3682,7 @@ export default function Home() {
       "contacts": "Telefon Rehberi",
       "trunks": "Dış Hat Tanımı (SIP Trunk)",
       "conferences": "Konferans Odaları",
+      "emergency-alerts": "Acil Durum Bildirim Merkezi",
       "speed-dial": "Hızlı Arama",
       "blacklist": "Numara Engelleme & Kara Liste",
       "scheduled-reports": "Zamanlanmış Raporlar",
@@ -4065,7 +4073,7 @@ export default function Home() {
     if (featId === "event_logs") return af.includes("logs") || af.includes("event_logs");
     if (featId === "budget") return af.includes("api_budgets");
     if (featId === "system_settings") return true;
-    if (["locations", "ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["locations", "ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }
@@ -4130,6 +4138,7 @@ export default function Home() {
     contacts: "contacts",
     trunks: "trunks",
     conferences: "conferences",
+    "emergency-alerts": "emergency_alerts",
     "speed-dial": "speed_dials",
     blacklist: "blacklist",
     "scheduled-reports": "scheduled_reports",
@@ -4193,6 +4202,7 @@ export default function Home() {
     { id: "announcements", group: "Santral & Yönlendirme", label: "Anons Yönetimi", shortLabel: "Anonslar", icon: Volume2, allowed: hasAnnouncementsPermission },
     { id: "work-hours", group: "Santral & Yönlendirme", label: "Mesai & Resmi Tatiller", shortLabel: "Mesai", icon: Clock, allowed: hasWorkHoursPermission && !isAgentOnlyUser && !isWallboardOnlyUser },
     { id: "conferences", group: "Santral & Yönlendirme", label: "Konferans Odaları", shortLabel: "Konferans", icon: Users, allowed: hasConferencesPermission },
+    { id: "emergency-alerts", group: "Santral & Yönlendirme", label: "Acil Durum Bildirim Merkezi", shortLabel: "Acil Bildirim", icon: BellRing, allowed: hasEmergencyAlertsPermission },
     { id: "speed-dial", group: "Santral & Yönlendirme", label: "Hızlı Arama Kodları", shortLabel: "Hızlı Arama", icon: PhoneCall, allowed: hasSpeedDialPermission },
     { id: "blacklist", group: "Santral & Yönlendirme", label: "Numara Engelleme", shortLabel: "Kara Liste", icon: ShieldAlert, allowed: hasBlacklistPermission },
 
@@ -5037,6 +5047,22 @@ export default function Home() {
                 >
                   <Users size={16} className={`shrink-0 ${activeTab === "conferences" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Konferans</span>
+                </button>
+              )}
+
+              {hasEmergencyAlertsPermission && (
+                <button
+                  onClick={() => setActiveTab("emergency-alerts")}
+                  aria-current={activeTab === "emergency-alerts" ? "page" : undefined}
+                  title="Acil Durum Bildirim Merkezi"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "emergency-alerts" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <BellRing size={16} className={`shrink-0 ${activeTab === "emergency-alerts" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Acil Durum Bildirim</span>
                 </button>
               )}
 
@@ -6076,7 +6102,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "conferences", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -6213,6 +6239,13 @@ export default function Home() {
 
           {activeTab === "conferences" && (
             <ConferencesPanel backendHost={backendHost} />
+          )}
+
+          {activeTab === "emergency-alerts" && (
+            <EmergencyAlertsPanel
+              backendHost={backendHost}
+              userPermissions={isAdminRole ? ["*"] : currentRolePermissions}
+            />
           )}
 
           {activeTab === "speed-dial" && (

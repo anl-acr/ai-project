@@ -231,6 +231,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
   const [subscriberGroups, setSubscriberGroups] = useState([]);
   const [queues, setQueues] = useState([]);
   const [ringGroups, setRingGroups] = useState([]);
+  const [emergencyAlerts, setEmergencyAlerts] = useState([]);
   const [callFlows, setCallFlows] = useState([]);
   
   const [loading, setLoading] = useState(true);
@@ -259,12 +260,13 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
   const fetchData = async () => {
     try {
       const protocol = window.location.protocol === "https:" ? "https:" : "http:";
-      const [resRules, resTrunks, resUsers, resQueues, resRingGroups, resCallFlows, resGroups] = await Promise.all([
+      const [resRules, resTrunks, resUsers, resQueues, resRingGroups, resEmergAlerts, resCallFlows, resGroups] = await Promise.all([
         fetch(`${protocol}//${apiHost}/api/settings/inbound_rules`),
         fetch(`${protocol}//${apiHost}/api/settings/trunks`),
         fetch(`${protocol}//${apiHost}/api/settings/users`),
         fetch(`${protocol}//${apiHost}/api/settings/queues`),
         fetch(`${protocol}//${apiHost}/api/settings/ring-groups`).catch(() => null),
+        fetch(`${protocol}//${apiHost}/api/emergency-alerts/profiles`).catch(() => null),
         fetch(`${protocol}//${apiHost}/api/settings/call-flow/workflows`),
         fetch(`${protocol}//${apiHost}/api/settings/subscriber_groups`)
       ]);
@@ -283,6 +285,10 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
       }
       if (resQueues.ok) setQueues(await resQueues.json());
       if (resRingGroups && resRingGroups.ok) setRingGroups(await resRingGroups.json());
+      if (resEmergAlerts && resEmergAlerts.ok) {
+        const eaArr = await resEmergAlerts.json();
+        if (Array.isArray(eaArr)) setEmergencyAlerts(eaArr);
+      }
       if (resCallFlows.ok) setCallFlows(await resCallFlows.json());
       if (resGroups.ok) setSubscriberGroups(await resGroups.json());
 
@@ -715,6 +721,9 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                   } else if (rule.destination_type === "ring_group") {
                     const rg = ringGroups.find(x => String(x.id) === String(rule.destination_id) || String(x.extension) === String(rule.destination_id));
                     destName = rg ? `Çalma Grubu: ${rg.name} (${rg.extension})` : "Çalma Grubu (Silinmiş)";
+                  } else if (rule.destination_type === "emergency_alert") {
+                    const ea = emergencyAlerts.find(x => String(x.id) === String(rule.destination_id) || String(x.extension) === String(rule.destination_id));
+                    destName = ea ? `Acil Durum Bildirimi: ${ea.name} (${ea.extension})` : `Acil Durum Bildirimi (${rule.destination_id})`;
                   } else if (rule.destination_type === "call_flow") {
                     const cf = callFlows.find(x => x.id === rule.destination_id);
                     destName = cf ? `Akış: ${cf.name}` : "Akış (Silinmiş)";
@@ -937,6 +946,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                       <option value="user">Kullanıcı / Abone Grubu</option>
                       <option value="ring_group">Çalma Grubu</option>
                       {hasQueuesLicense && <option value="queue">Kuyruk</option>}
+                      <option value="emergency_alert">Acil Durum Bildirim Merkezi</option>
                       <option value="call_flow">Arama Akış Yönetimi</option>
                       <option value="trunk">Dış Hat / Diğer Santral (SIP Trunk - Şeffaf İletim)</option>
                     </select>
@@ -1001,6 +1011,21 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                         {ringGroups.map(rg => (
                           <option key={rg.id || rg.extension} value={String(rg.extension || rg.id)}>
                             {rg.name} ({rg.extension})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {formData.destination_type === "emergency_alert" && (
+                      <select
+                        name="destination_id"
+                        value={formData.destination_id}
+                        onChange={handleChange}
+                        className={`w-full text-sm px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white transition-all`}
+                      >
+                        <option value="">Acil Durum Bildirim Numarası Seçiniz...</option>
+                        {emergencyAlerts.map(ea => (
+                          <option key={ea.id || ea.extension} value={String(ea.extension || ea.id)}>
+                            [{ea.extension}] {ea.name} ({(ea.targets || []).length} hedef)
                           </option>
                         ))}
                       </select>

@@ -2435,6 +2435,14 @@ def evaluate_call_flow_action(did: str) -> dict:
         )
         rg_ext = str(rg_match.get("extension") or dest_id or "") if rg_match else str(dest_id or "")
         return {"action": "transfer", "target": rg_ext, "context": "webrtc_agents", "is_queue": False, "is_ring_group": True}
+    elif dest_type == "emergency_alert":
+        all_eas = settings.get("emergency_alerts", [])
+        ea_match = next(
+            (ea for ea in all_eas if str(ea.get("id")) == str(dest_id) or str(ea.get("extension")) == str(dest_id) or str(ea.get("name")) == str(dest_id)),
+            None
+        )
+        ea_ext = str(ea_match.get("extension") or dest_id or "") if ea_match else str(dest_id or "")
+        return {"action": "transfer", "target": ea_ext, "context": "webrtc_agents", "is_queue": False, "is_ring_group": False}
     elif dest_type == "hangup":
         return {"action": "hangup"}
     elif dest_type in ["ai", "ai_agent"]:

@@ -774,6 +774,81 @@ class RingGroup(Base):
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
 
+class EmergencyAlertProfile(Base):
+    __tablename__ = "emergency_alert_profiles"
+    __table_args__ = (UniqueConstraint("tenant_id", "extension", name="uq_emergency_alerts_tenant_ext"),)
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    extension = Column(String, nullable=False, index=True)  # e.g. "9000"
+    name = Column(String, nullable=False)
+    description = Column(Text, default="")
+    announcement_type = Column(String, default="recorded")  # "recorded" | "tts"
+    announcement_file = Column(String, default="")
+    tts_text = Column(Text, default="")
+    targets = Column(JSON, default=list)  # [{"type":"internal"|"gsm", "number":"...", "name":"...", "contact_id":...}]
+    dtmf_enabled = Column(Boolean, default=True)
+    dtmf_options = Column(JSON, default=dict)  # {"1": "Onaylıyorum", "2": "Müsait Değilim", "3": "Destek Lazım"}
+    dtmf_timeout_sec = Column(Integer, default=8)
+    announcement_repeat = Column(Integer, default=2)
+    ring_timeout_sec = Column(Integer, default=30)
+    max_retries = Column(Integer, default=3)
+    retry_interval_sec = Column(Integer, default=45)
+    retry_on_no_dtmf = Column(Boolean, default=False)
+    pin_enabled = Column(Boolean, default=False)
+    pin_code = Column(String, default="")
+    concurrency_limit_enabled = Column(Boolean, default=False)
+    max_concurrent_calls = Column(Integer, default=10)
+    outbound_trunk_id = Column(String, default="auto")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class EmergencyAlertRun(Base):
+    __tablename__ = "emergency_alert_runs"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    profile_id = Column(Integer, index=True, nullable=False)
+    profile_extension = Column(String, default="", index=True)
+    profile_name = Column(String, default="")
+    trigger_source = Column(String, default="web_panel")  # "internal_call" | "did_inbound" | "web_panel"
+    triggered_by = Column(String, default="admin")
+    status = Column(String, default="running", index=True)  # "running" | "completed" | "stopped"
+    total_targets = Column(Integer, default=0)
+    answered_count = Column(Integer, default=0)
+    dtmf_count = Column(Integer, default=0)
+    unanswered_count = Column(Integer, default=0)
+    failed_count = Column(Integer, default=0)
+    started_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    completed_at = Column(DateTime, nullable=True)
+
+
+class EmergencyAlertAttempt(Base):
+    __tablename__ = "emergency_alert_attempts"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    run_id = Column(Integer, index=True, nullable=False)
+    profile_id = Column(Integer, index=True, nullable=False)
+    target_type = Column(String, default="gsm")  # "internal" | "gsm"
+    target_number = Column(String, nullable=False, index=True)
+    target_name = Column(String, default="")
+    attempt_no = Column(Integer, default=1)
+    status = Column(String, default="queued", index=True)  # queued|dialing|ringing|answered|dtmf_received|no_answer|busy|failed|cancelled
+    dtmf_digit = Column(String, default="")
+    dtmf_label = Column(String, default="")
+    ring_duration_sec = Column(Integer, default=0)
+    talk_duration_sec = Column(Integer, default=0)
+    next_retry_at = Column(DateTime, nullable=True)
+    started_at = Column(DateTime, nullable=True)
+    answered_at = Column(DateTime, nullable=True)
+    ended_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+
 
 
 
