@@ -1419,7 +1419,12 @@ remove_existing=yes
                     csip_tr_raw_s = str(dev_obj.get("transport") or "TCP").strip().upper()
                     csip_tr_s = "udp,tcp" if csip_tr_raw_s == "UDP" else "tcp,udp"
                     csip_allow_lines_s = "\n".join([f"allow={c.strip()}" for c in d_allow.split(",") if c.strip()])
-                    csip_pg_s = f"namedcallgroup={pg_names}\nnamedpickupgroup={pg_names}\n" if pg_names else ""
+                    csip_pg_s = (
+                        f"namedcallgroup={pg_names}\n"
+                        f"namedpickupgroup={pg_names}\n"
+                        f"cisco_pickupnotify_alert=from,to\n"
+                        f"cisco_pickupnotify_timer=5\n"
+                    ) if pg_names else ""
                     csip_pid_s = ext if (ext and ext not in seen_csip_peers_s) else d_su
                     seen_csip_peers_s.add(csip_pid_s)
                     # Collect all BLF targets for Cisco UseCallManager `subscribe=ext1,ext2`
@@ -1488,6 +1493,11 @@ remove_existing=yes
                         f"allowtransfer=yes\n"
                         f"call-limit=6\n"
                         f"busylevel=3\n"
+                        f"sendrpid=rpid\n"
+                        f"trustrpid=yes\n"
+                        f"rpid_update=yes\n"
+                        f"rpid_immediate=yes\n"
+                        f"send_diversion=yes\n"
                         f"subscribecontext=webrtc_agents\n"
                         f"cisco_usecallmanager=yes\n"
                         f"dndbusy=yes\n"
@@ -1659,6 +1669,11 @@ notifyringing=yes
 notifyhold=yes
 notifycid=yes
 limitonpeers=yes
+sendrpid=rpid
+trustrpid=yes
+rpid_update=yes
+rpid_immediate=yes
+send_diversion=yes
 cisco_usecallmanager=yes
 supportpath=yes
 match_auth_username=yes
