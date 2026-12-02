@@ -297,7 +297,6 @@ def deliver_mime_message_sync(
         attempts.append((smtp_host, 465, "ssl", strict_ctx))
         attempts.append((smtp_host, 587, "starttls", strict_ctx))
     elif smtp_port == 587:
-        # Try 465 SSL right after 587 STARTTLS (many Turkish ISPs/firewalls close plaintext 587!)
         attempts.append((smtp_host, 587, "starttls", strict_ctx))
         attempts.append((smtp_host, 465, "ssl", strict_ctx))
     else:
@@ -309,59 +308,61 @@ def deliver_mime_message_sync(
         attempts.append((smtp_host, 465, "ssl", strict_ctx))
         attempts.append((smtp_host, 587, "starttls", strict_ctx))
 
-    # Corporate self-signed cert fallback for non-Gmail hosts
-    if "gmail.com" not in smtp_host.lower():
-        attempts.append((smtp_host, 465 if smtp_port == 465 else smtp_port, "ssl" if smtp_port == 465 else "starttls", unverified_ctx))
-        if smtp_port != 465:
-            attempts.append((smtp_host, 465, "ssl", unverified_ctx))
-
-        # If user entered mail.<domain> or smtp.<domain> or <domain> for a Google Workspace account, try smtp.gmail.com as last resort
-        user_dom = smtp_user.split("@", 1)[-1].lower() if "@" in smtp_user else ""
-        if user_dom and smtp_host.lower() in (user_dom, f"mail.{user_dom}", f"smtp.{user_dom}"):
-            attempts.append(("smtp.gmail.com", 465, "ssl", strict_ctx))
-            attempts.append(("smtp.gmail.com", 587, "starttls", strict_ctx))
-
     tried_labels: List[str] = []
     last_exc: Optional[Exception] = None
+    is_user_gmail_host = "gmail.com" in smtp_host.lower()
+    unresolvable_hosts = set()
+    ssl_failed_endpoints = set()
 
-    for h, p, mode, ctx in attempts:
-        label = f"{h}:{p} ({mode.upper()})"
-        server = None
+    def _run_attempt(h: str, p: int, mode: str, ctx: ssl.SSLContext):
+        pw_use = _effective_pass_for_host(h, smtp_pass)
+        srv = None
         try:
-            pw_use = _effective_pass_for_host(h, smtp_pass)
             if mode == "ssl":
-                server = _IPv4SMTP_SSL(h, p, local_hostname="aida-pbx.local", timeout=9, context=ctx)
-                server.ehlo("aida-pbx.local")
+                srv = _IPv4SMTP_SSL(h, p, local_hostname="aida-pbx.local", timeout=9, context=ctx)
+                srv.ehlo("aida-pbx.local")
             else:
-                server = _IPv4SMTP(h, p, local_hostname="aida-pbx.local", timeout=9)
-                server.ehlo("aida-pbx.local")
+                srv = _IPv4SMTP(h, p, local_hostname="aida-pbx.local", timeout=9)
+                srv.ehlo("aida-pbx.local")
                 if mode == "starttls":
-                    server.starttls(context=ctx)
-                    server.ehlo("aida-pbx.local")
+                    srv.starttls(context=ctx)
+                    srv.ehlo("aida-pbx.local")
 
             if smtp_user and pw_use:
-                auth_adv = str(server.esmtp_features.get("auth", "")).upper()
+                auth_adv = str(srv.esmtp_features.get("auth", "")).upper()
                 if "PLAIN" in auth_adv:
-                    server.user, server.password = smtp_user, pw_use
-                    server.auth("PLAIN", server.auth_plain, initial_response_ok=True)
+                    srv.user, srv.password = smtp_user, pw_use
+                    srv.auth("PLAIN", srv.auth_plain, initial_response_ok=True)
                 else:
-                    server.login(smtp_user, pw_use)
-            server.sendmail(smtp_user, recipients, raw_msg_str)
+                    srv.login(smtp_user, pw_use)
+            srv.sendmail(smtp_user, recipients, raw_msg_str)
             try:
-                server.quit()
+                srv.quit()
             except Exception:
                 pass
+            return True, None
+        except Exception as exc:
+            try:
+                if srv:
+                    srv.close()
+            except Exception:
+                pass
+            return False, exc
+
+    # 1. Try user's configured SMTP host first (with SSL cert fallback ONLY on actual SSL errors)
+    for h, p, mode, ctx in attempts:
+        if h.lower() in unresolvable_hosts:
+            continue
+        label = f"{h}:{p} ({mode.upper()})"
+        ok, exc = _run_attempt(h, p, mode, ctx)
+        if ok:
             return {
                 "status": "success",
                 "used_endpoint": label,
                 "message": f"E-posta gönderildi ({', '.join(recipients)})"
             }
-        except smtplib.SMTPAuthenticationError as auth_err:
-            try:
-                if server:
-                    server.close()
-            except Exception:
-                pass
+
+        if isinstance(exc, smtplib.SMTPAuthenticationError):
             if "gmail.com" in h.lower():
                 return {
                     "status": "error",
@@ -374,29 +375,64 @@ def deliver_mime_message_sync(
                 }
             return {
                 "status": "error",
-                "message": f"SMTP Kimlik Doğrulama Hatası ({h}:{p}): Kullanıcı adı veya şifre hatalı ({str(auth_err)})."
+                "message": f"SMTP Kimlik Doğrulama Hatası ({h}:{p}): Kullanıcı adı veya şifre hatalı ({str(exc)})."
             }
-        except Exception as conn_err:
-            tried_labels.append(f"{label} -> {conn_err}")
-            last_exc = conn_err
-            try:
-                if server:
-                    server.close()
-            except Exception:
-                pass
-            continue
 
-    err_text = str(last_exc) if last_exc else "Bilinmeyen bağlantı hatası"
+        if isinstance(exc, ssl.SSLError) and not is_user_gmail_host and (h, p, mode) not in ssl_failed_endpoints:
+            ssl_failed_endpoints.add((h, p, mode))
+            ok_unv, exc_unv = _run_attempt(h, p, mode, unverified_ctx)
+            if ok_unv:
+                return {
+                    "status": "success",
+                    "used_endpoint": f"{label} [unverified-cert]",
+                    "message": f"E-posta gönderildi ({', '.join(recipients)})"
+                }
+            if isinstance(exc_unv, smtplib.SMTPAuthenticationError):
+                return {
+                    "status": "error",
+                    "message": f"SMTP Kimlik Doğrulama Hatası ({h}:{p}): Kullanıcı adı veya şifre hatalı ({str(exc_unv)})."
+                }
+            exc = exc_unv or exc
+
+        if isinstance(exc, socket.gaierror):
+            unresolvable_hosts.add(h.lower())
+
+        tried_labels.append(f"{label} -> {exc}")
+        last_exc = exc
+
+    # 2. Only if the user entered mail.<domain>/smtp.<domain> and it failed to connect, try smtp.gmail.com
+    #    ONLY as a silent success helper — if Gmail rejects auth, report the REAL primary host error!
+    user_dom = smtp_user.split("@", 1)[-1].lower() if "@" in smtp_user else ""
+    if not is_user_gmail_host and user_dom and smtp_host.lower() in (user_dom, f"mail.{user_dom}", f"smtp.{user_dom}"):
+        ok_gm, _ = _run_attempt("smtp.gmail.com", 465, "ssl", strict_ctx)
+        if ok_gm:
+            return {
+                "status": "success",
+                "used_endpoint": "smtp.gmail.com:465 (SSL)",
+                "message": f"E-posta gönderildi ({', '.join(recipients)})"
+            }
+
+    err_summary = " | ".join(tried_labels[:3]) if tried_labels else (str(last_exc) if last_exc else "Bilinmeyen bağlantı hatası")
+    err_text = str(last_exc) if last_exc else err_summary
+    if isinstance(last_exc, socket.gaierror) or "Name or service not known" in err_text or "nodename nor servname" in err_text:
+        return {
+            "status": "error",
+            "message": (
+                f"SMTP sunucu adresi ({smtp_host}) DNS üzerinden çözümlenemedi ({err_text}). "
+                f"Lütfen doğru SMTP sunucu adresini girin (ör. Google Workspace için 'smtp.gmail.com', "
+                f"Yandex için 'smtp.yandex.com', Microsoft 365 için 'smtp.office365.com' veya hosting sağlayıcınızın SMTP adresi)."
+            )
+        }
     if "Connection unexpectedly closed" in err_text or "timed out" in err_text.lower() or "Connection refused" in err_text:
         return {
             "status": "error",
             "message": (
-                f"SMTP bağlantısı kurulamadı ({smtp_host} — 587 ve 465 portları denendi: {err_text}). "
-                f"Lütfen SMTP Sunucu Adresinin doğru olduğundan (Google / Google Workspace için 'smtp.gmail.com') "
-                f"ve sunucu güvenlik duvarının (Firewall) dışarıya giden 465 / 587 portlarına izin verdiğinden emin olun."
+                f"SMTP sunucusuna ({smtp_host}) bağlanılamadı ({err_summary}). "
+                f"Lütfen SMTP sunucu adresi/portunu kontrol edin (Google Workspace kullanıyorsanız 'smtp.gmail.com' / Port 465 + Uygulama Şifresi) "
+                f"ve sunucu güvenlik duvarının dışarıya giden 587 / 465 portlarına izin verdiğinden emin olun."
             )
         }
-    return {"status": "error", "message": f"SMTP Hatası ({smtp_host}:{smtp_port}): {err_text}"}
+    return {"status": "error", "message": f"SMTP Hatası ({smtp_host}:{smtp_port}): {err_summary}"}
 
 
 async def _send_notification_email(
