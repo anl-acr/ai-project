@@ -562,7 +562,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
   // Snapping helpers
   const snapToGrid = (val) => Math.round(val / 10) * 10;
 
-  // Expand MENU options into rendered ports (supports per-digit time schedule split: `1:active` / `1:inactive`)
+  // Expand MENU options into rendered ports (Mesai İçi stays on main digit port `key`; optional `:inactive` / `:holiday` only when canvas_port selected)
   const getMenuRenderedPorts = (node) => {
     const opts = Array.isArray(node?.options) ? node.options : [];
     const dtr = (node?.extra_fields && typeof node.extra_fields.digit_time_rules === "object" && node.extra_fields.digit_time_rules) || {};
@@ -576,19 +576,30 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
           ? "Mesai"
           : `${trCfg.start_time || "09:00"}-${trCfg.end_time || "18:00"}`;
         list.push({
-          id: `${key}:active`,
+          id: key,
           digit: key,
           variant: "active",
-          label: `${key} • İçi (${timeTag})`,
-          tooltip: `Tuş ${key} — Zaman Dilimi İçi (${timeTag}) çıkışı`,
+          label: `${key} (${timeTag})`,
+          tooltip: `Tuş ${key} — Mesai İçi (${timeTag}) varsayılan çıkışı`,
         });
-        list.push({
-          id: `${key}:inactive`,
-          digit: key,
-          variant: "inactive",
-          label: `${key} • Dışı`,
-          tooltip: `Tuş ${key} — Zaman Dilimi Dışı çıkışı`,
-        });
+        if (trCfg.after_hours_action === "canvas_port") {
+          list.push({
+            id: `${key}:inactive`,
+            digit: key,
+            variant: "inactive",
+            label: `${key} • Dışı`,
+            tooltip: `Tuş ${key} — Mesai Dışı çıkışı`,
+          });
+        }
+        if (trCfg.holiday_action === "canvas_port") {
+          list.push({
+            id: `${key}:holiday`,
+            digit: key,
+            variant: "holiday",
+            label: `${key} • Tatil`,
+            tooltip: `Tuş ${key} — Resmi Tatil çıkışı`,
+          });
+        }
       } else {
         list.push({
           id: key,
@@ -613,8 +624,8 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
         const hasBadge = !!node.value;
         const baseHeight = 56 + (hasBadge ? 24 : 0);
         const menuPorts = getMenuRenderedPorts(node);
-        const hasAnyTimePort = menuPorts.some((p) => p.variant === "active" || p.variant === "inactive");
-        return { w: hasAnyTimePort ? 192 : 155, h: baseHeight + (menuPorts.length || 4) * 34 };
+        const hasAnyTimePort = menuPorts.some((p) => p.variant === "active" || p.variant === "inactive" || p.variant === "holiday");
+        return { w: hasAnyTimePort ? 185 : 155, h: baseHeight + (menuPorts.length || 4) * 34 };
       }
       case "user_input": return { w: 185, h: 138 };
       case "http_request": return { w: 195, h: 138 };
@@ -1916,7 +1927,9 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                   ? `${lightBg} ${borderLight}`
                                   : mp.variant === "inactive"
                                     ? "bg-amber-50/60 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/50"
-                                    : "bg-slate-50/60 dark:bg-slate-950/30 border-slate-100/60 dark:border-slate-850"
+                                    : mp.variant === "holiday"
+                                      ? "bg-rose-50/60 dark:bg-rose-950/20 border-rose-200/70 dark:border-rose-900/50"
+                                      : "bg-slate-50/60 dark:bg-slate-950/30 border-slate-100/60 dark:border-slate-850"
                               }`}
                             >
                               <span
@@ -1925,16 +1938,18 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                     ? `${text} font-extrabold`
                                     : mp.variant === "inactive"
                                       ? "text-amber-700 dark:text-amber-400 font-bold"
-                                      : "text-slate-600 dark:text-slate-400"
+                                      : mp.variant === "holiday"
+                                        ? "text-rose-700 dark:text-rose-400 font-bold"
+                                        : "text-slate-600 dark:text-slate-400"
                                 }`}
                               >
-                                {(mp.variant === "active" || mp.variant === "inactive") && <Clock size={9} className="shrink-0" />}
+                                {(mp.variant === "active" || mp.variant === "inactive" || mp.variant === "holiday") && <Clock size={9} className="shrink-0" />}
                                 {mp.label}
                               </span>
                               <div
                                 data-port-id={mp.id}
                                 className={`port absolute -right-[11px] top-1/2 transform translate-x-1/2 -translate-y-1/2 w-3 h-3 border-2 border-white dark:border-slate-900 rounded-full cursor-pointer z-20 hover:scale-125 transition ${
-                                  mp.variant === "inactive" ? "bg-amber-500" : bg
+                                  mp.variant === "inactive" ? "bg-amber-500" : mp.variant === "holiday" ? "bg-rose-500" : bg
                                 }`}
                                 onMouseDown={(e) => handlePortMouseDown(e, node.id, mp.id)}
                                 onMouseUp={(e) => handlePortMouseUp(e, node.id, mp.id)}
@@ -2462,7 +2477,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                       (c) =>
                                         !(
                                           c.fromNode === node.id &&
-                                          (c.fromPort === key || c.fromPort === `${key}:active` || c.fromPort === `${key}:inactive`)
+                                          (c.fromPort === key || c.fromPort === `${key}:active` || c.fromPort === `${key}:inactive` || c.fromPort === `${key}:holiday`)
                                         )
                                     )
                                   );
@@ -2501,40 +2516,45 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                           const prevRule = digitTimeRules[key] || {
                             enabled: false,
                             use_system_work_hours: true,
+                            check_system_holidays: true,
                             start_time: "09:00",
                             end_time: "18:00",
                             days: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+                            after_hours_action: "announcement_hangup",
+                            after_hours_announcement_type: "tts",
+                            after_hours_target: "",
+                            after_hours_tts: "Şu an mesai saatleri dışındayız. Mesai saatlerimiz içinde tekrar arayabilirsiniz.",
+                            holiday_action: "same_as_after_hours",
+                            holiday_announcement_type: "tts",
+                            holiday_target: "",
+                            holiday_tts: "Resmi tatil nedeniyle şu an hizmet veremiyoruz.",
                           };
                           const nextRule = { ...prevRule, ...patch };
                           const nextMap = { ...digitTimeRules, [key]: nextRule };
                           handleUpdateNodeExtraField("digit_time_rules", nextMap);
+                          // Clean up optional canvas sub-ports if switched away from canvas_port
+                          if (patch.after_hours_action && patch.after_hours_action !== "canvas_port") {
+                            setConnections((prev) => prev.filter((c) => !(c.fromNode === node.id && c.fromPort === `${key}:inactive`)));
+                          }
+                          if (patch.holiday_action && patch.holiday_action !== "canvas_port") {
+                            setConnections((prev) => prev.filter((c) => !(c.fromNode === node.id && c.fromPort === `${key}:holiday`)));
+                          }
                         };
 
                         const toggleDigitTimeRule = (key) => {
                           const prevRule = digitTimeRules[key];
                           const willEnable = !(prevRule && prevRule.enabled);
                           updateDigitTimeRule(key, { enabled: willEnable });
-                          if (willEnable) {
-                            // Preserve existing wire on single port -> map to `:active` (Zaman Dilimi İçi)
-                            setConnections((prev) =>
-                              prev.map((c) =>
-                                c.fromNode === node.id && c.fromPort === key
-                                  ? { ...c, fromPort: `${key}:active` }
+                          // Keep main digit port `key` intact (normalize any legacy `:active` back to `key`)
+                          setConnections((prev) =>
+                            prev
+                              .filter((c) => !(c.fromNode === node.id && !willEnable && (c.fromPort === `${key}:inactive` || c.fromPort === `${key}:holiday`)))
+                              .map((c) =>
+                                c.fromNode === node.id && c.fromPort === `${key}:active`
+                                  ? { ...c, fromPort: key }
                                   : c
                               )
-                            );
-                          } else {
-                            // Restore `:active` wire back to single port & remove `:inactive`
-                            setConnections((prev) =>
-                              prev
-                                .filter((c) => !(c.fromNode === node.id && c.fromPort === `${key}:inactive`))
-                                .map((c) =>
-                                  c.fromNode === node.id && c.fromPort === `${key}:active`
-                                    ? { ...c, fromPort: key }
-                                    : c
-                                )
-                            );
-                          }
+                          );
                         };
 
                         const dayOpts = [
@@ -2547,6 +2567,202 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                           { id: "Sun", label: "Paz" },
                         ];
 
+                        const extChoices = (systemUsers || []).map((u) => ({
+                          id: String(u.extension || u.id),
+                          label: `${u.extension || u.id} - ${u.full_name || u.username || "Abone"}`,
+                        }));
+                        const queueChoices = (queues || []).map((q) => ({
+                          id: String(q.extension || q.id),
+                          label: `${q.extension || q.id} - ${q.name || "Kuyruk"}`,
+                        }));
+                        const rgChoices = (ringGroups || []).map((rg) => ({
+                          id: String(rg.extension || rg.id),
+                          label: `${rg.extension || rg.id} - ${rg.name || "Çalma Grubu"}`,
+                        }));
+                        const aiChoices = (aiAgents || []).map((a) => ({
+                          id: String(a.id),
+                          label: a.name || `AI #${a.id}`,
+                        }));
+                        const wfChoices = (workflows || [])
+                          .filter((w) => String(w.id) !== String(currentWfId))
+                          .map((w) => ({ id: String(w.id), label: w.name || w.id }));
+
+                        const renderOffhoursActionEditor = ({
+                          key,
+                          prefix,
+                          title,
+                          badgeColorCls,
+                          allowSameAsAfterHours,
+                          actionVal,
+                          annTypeVal,
+                          targetVal,
+                          ttsVal,
+                        }) => {
+                          const fAct = `${prefix}_action`;
+                          const fAnnType = `${prefix}_announcement_type`;
+                          const fTarget = `${prefix}_target`;
+                          const fTts = `${prefix}_tts`;
+                          const portHintLabel = prefix === "holiday" ? `${key} • Tatil` : `${key} • Dışı`;
+
+                          return (
+                            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 flex flex-col gap-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md border ${badgeColorCls}`}>
+                                  {title}
+                                </span>
+                                <select
+                                  value={actionVal}
+                                  onChange={(e) => {
+                                    const nextAct = e.target.value;
+                                    const patch = { [fAct]: nextAct };
+                                    if (nextAct === "transfer_ext" && extChoices.length > 0) patch[fTarget] = extChoices[0].id;
+                                    else if (nextAct === "transfer_queue" && queueChoices.length > 0) patch[fTarget] = queueChoices[0].id;
+                                    else if (nextAct === "transfer_ring_group" && rgChoices.length > 0) patch[fTarget] = rgChoices[0].id;
+                                    else if (nextAct === "ai_agent" && aiChoices.length > 0) patch[fTarget] = aiChoices[0].id;
+                                    else if (nextAct === "call_flow" && wfChoices.length > 0) patch[fTarget] = wfChoices[0].id;
+                                    else if (nextAct === "announcement_hangup" && annTypeVal === "recorded" && announcementsList.length > 0) patch[fTarget] = announcementsList[0].id;
+                                    updateDigitTimeRule(key, patch);
+                                  }}
+                                  className="flex-1 min-w-[180px] px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                                >
+                                  {allowSameAsAfterHours && (
+                                    <option value="same_as_after_hours">Mesai Dışı İşlemiyle Aynı</option>
+                                  )}
+                                  <option value="announcement_hangup">Anons Çal &amp; Kapat</option>
+                                  <option value="transfer_ext">Dahiliye Aktar</option>
+                                  {hasQueuesLicense && <option value="transfer_queue">Kuyruğa Aktar</option>}
+                                  <option value="transfer_ring_group">Çalma Grubuna Aktar</option>
+                                  {hasAiLicense && <option value="ai_agent">AI Asistana Aktar</option>}
+                                  <option value="call_flow">Başka Arama Akışına Gönder</option>
+                                  <option value="hangup">Doğrudan Kapat</option>
+                                  <option value="canvas_port">Akışta Ayrı Çıkış Portu Aç ({portHintLabel})</option>
+                                </select>
+                              </div>
+
+                              {actionVal === "announcement_hangup" && (
+                                <div className="flex flex-col gap-1.5 pt-1">
+                                  <div className="grid grid-cols-2 gap-1.5">
+                                    {[
+                                      { id: "recorded", lbl: "Kayıtlı Anons Dosyası" },
+                                      { id: "tts", lbl: "Ses Sentezleme (TTS)" },
+                                    ].map((at) => (
+                                      <button
+                                        key={at.id}
+                                        type="button"
+                                        onClick={() => {
+                                          const p = { [fAnnType]: at.id };
+                                          if (at.id === "recorded" && !targetVal && announcementsList.length > 0) {
+                                            p[fTarget] = announcementsList[0].id;
+                                          }
+                                          updateDigitTimeRule(key, p);
+                                        }}
+                                        className={`py-1 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
+                                          annTypeVal === at.id
+                                            ? `${lightBg} ${text} ${borderLight}`
+                                            : "bg-slate-50 dark:bg-slate-950 text-slate-500 border-slate-200 dark:border-slate-800"
+                                        }`}
+                                      >
+                                        {at.lbl}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  {annTypeVal === "recorded" ? (
+                                    <select
+                                      value={targetVal}
+                                      onChange={(e) => updateDigitTimeRule(key, { [fTarget]: e.target.value })}
+                                      className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                                    >
+                                      <option value="">-- Anons Dosyası Seçin --</option>
+                                      {announcementsList.map((a) => (
+                                        <option key={a.id} value={a.id}>{a.name} ({a.id})</option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <input
+                                      type="text"
+                                      value={ttsVal}
+                                      onChange={(e) => updateDigitTimeRule(key, { [fTts]: e.target.value })}
+                                      placeholder="Okunacak sesli mesaj metni..."
+                                      className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] text-slate-800 dark:text-white focus:outline-none"
+                                    />
+                                  )}
+                                </div>
+                              )}
+
+                              {actionVal === "transfer_ext" && (
+                                <select
+                                  value={targetVal}
+                                  onChange={(e) => updateDigitTimeRule(key, { [fTarget]: e.target.value })}
+                                  className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                                >
+                                  <option value="">-- Dahili Seçin --</option>
+                                  {extChoices.map((o) => (
+                                    <option key={o.id} value={o.id}>{o.label}</option>
+                                  ))}
+                                </select>
+                              )}
+
+                              {actionVal === "transfer_queue" && (
+                                <select
+                                  value={targetVal}
+                                  onChange={(e) => updateDigitTimeRule(key, { [fTarget]: e.target.value })}
+                                  className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                                >
+                                  <option value="">-- Kuyruk Seçin --</option>
+                                  {queueChoices.map((o) => (
+                                    <option key={o.id} value={o.id}>{o.label}</option>
+                                  ))}
+                                </select>
+                              )}
+
+                              {actionVal === "transfer_ring_group" && (
+                                <select
+                                  value={targetVal}
+                                  onChange={(e) => updateDigitTimeRule(key, { [fTarget]: e.target.value })}
+                                  className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                                >
+                                  <option value="">-- Çalma Grubu Seçin --</option>
+                                  {rgChoices.map((o) => (
+                                    <option key={o.id} value={o.id}>{o.label}</option>
+                                  ))}
+                                </select>
+                              )}
+
+                              {actionVal === "ai_agent" && (
+                                <select
+                                  value={targetVal}
+                                  onChange={(e) => updateDigitTimeRule(key, { [fTarget]: e.target.value })}
+                                  className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                                >
+                                  <option value="">-- AI Asistan Seçin --</option>
+                                  {aiChoices.map((o) => (
+                                    <option key={o.id} value={o.id}>{o.label}</option>
+                                  ))}
+                                </select>
+                              )}
+
+                              {actionVal === "call_flow" && (
+                                <select
+                                  value={targetVal}
+                                  onChange={(e) => updateDigitTimeRule(key, { [fTarget]: e.target.value })}
+                                  className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                                >
+                                  <option value="">-- Arama Akışı Seçin --</option>
+                                  {wfChoices.map((o) => (
+                                    <option key={o.id} value={o.id}>{o.label}</option>
+                                  ))}
+                                </select>
+                              )}
+
+                              {actionVal === "canvas_port" && (
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  Akış tuvalinde <strong>{portHintLabel}</strong> çıkışı açılır; istediğiniz düğüme çizgi çekerek bağlayabilirsiniz.
+                                </span>
+                              )}
+                            </div>
+                          );
+                        };
+
                         return (
                           <div className="mt-2 pt-3 border-t border-slate-200/70 dark:border-slate-800/80 flex flex-col gap-2">
                             <div className="flex items-center justify-between">
@@ -2556,7 +2772,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                   Tuş Bazlı Zaman Dilimi Bağlama
                                 </span>
                                 <span className="text-[9px] text-slate-400">
-                                  Zaman dilimi açılan tuşlar akış ekranında doğrudan &quot;İçi&quot; ve &quot;Dışı&quot; olarak iki çıkışa ayrılır.
+                                  Mesai içinde tuşun bağlı olduğu hedefe gider; mesai dışı ve resmi tatilde yapılacak işlemi buradan yönetebilirsiniz.
                                 </span>
                               </div>
                             </div>
@@ -2566,13 +2782,31 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                 const trCfg = digitTimeRules[key] || {
                                   enabled: false,
                                   use_system_work_hours: true,
+                                  check_system_holidays: true,
                                   start_time: "09:00",
                                   end_time: "18:00",
                                   days: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+                                  after_hours_action: "announcement_hangup",
+                                  after_hours_announcement_type: "tts",
+                                  after_hours_target: "",
+                                  after_hours_tts: "Şu an mesai saatleri dışındayız. Mesai saatlerimiz içinde tekrar arayabilirsiniz.",
+                                  holiday_action: "same_as_after_hours",
+                                  holiday_announcement_type: "tts",
+                                  holiday_target: "",
+                                  holiday_tts: "Resmi tatil nedeniyle şu an hizmet veremiyoruz.",
                                 };
                                 const isTrOn = Boolean(trCfg.enabled);
                                 const useCentral = trCfg.use_system_work_hours !== false;
+                                const checkSysHol = trCfg.check_system_holidays !== false;
                                 const trDays = Array.isArray(trCfg.days) ? trCfg.days : ["Mon", "Tue", "Wed", "Thu", "Fri"];
+                                const ahAction = trCfg.after_hours_action || "announcement_hangup";
+                                const ahAnnType = trCfg.after_hours_announcement_type || "tts";
+                                const ahTarget = trCfg.after_hours_target || "";
+                                const ahTts = trCfg.after_hours_tts ?? "Şu an mesai saatleri dışındayız. Mesai saatlerimiz içinde tekrar arayabilirsiniz.";
+                                const holAction = trCfg.holiday_action || "same_as_after_hours";
+                                const holAnnType = trCfg.holiday_announcement_type || "tts";
+                                const holTarget = trCfg.holiday_target || "";
+                                const holTts = trCfg.holiday_tts ?? "Resmi tatil nedeniyle şu an hizmet veremiyoruz.";
 
                                 return (
                                   <div
@@ -2648,7 +2882,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                                 : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
                                             }`}
                                           >
-                                            Özel Saat & Günler
+                                            Özel Saat &amp; Günler
                                           </button>
                                         </div>
 
@@ -2742,20 +2976,53 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                                 </div>
                                               </div>
                                             </div>
+
+                                            <label className="inline-flex items-center gap-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer pt-0.5">
+                                              <input
+                                                type="checkbox"
+                                                checked={checkSysHol}
+                                                onChange={(e) => updateDigitTimeRule(key, { check_system_holidays: e.target.checked })}
+                                                className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
+                                              />
+                                              <span>Sistem Resmi Tatil Takvimini de Kontrol Et</span>
+                                            </label>
                                           </div>
                                         )}
 
-                                        {/* Output Ports Hint */}
-                                        <div className="flex flex-wrap items-center gap-2 text-[9px] text-slate-500 dark:text-slate-400">
-                                          <span className="font-bold">Akış Çıkışları:</span>
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold border ${lightBg} ${text} ${borderLight}`}>
-                                            <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
-                                            {key} • İçi
+                                        {/* Mesai İçi Default Info */}
+                                        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 px-1">
+                                          <span className={`w-2 h-2 rounded-full shrink-0 ${bg}`} />
+                                          <span>
+                                            <strong>Mesai İçinde:</strong> Akışta <strong>Tuş {key}</strong> çıkışına bağlı hedefe gider.
                                           </span>
-                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold border bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                            {key} • Dışı
-                                          </span>
+                                        </div>
+
+                                        {/* Mesai Dışı & Resmi Tatil Action Configurators */}
+                                        <div className="flex flex-col gap-2">
+                                          {renderOffhoursActionEditor({
+                                            key,
+                                            prefix: "after_hours",
+                                            title: "Mesai Dışı İşlemi",
+                                            badgeColorCls: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+                                            allowSameAsAfterHours: false,
+                                            actionVal: ahAction,
+                                            annTypeVal: ahAnnType,
+                                            targetVal: ahTarget,
+                                            ttsVal: ahTts,
+                                          })}
+
+                                          {(useCentral || checkSysHol) &&
+                                            renderOffhoursActionEditor({
+                                              key,
+                                              prefix: "holiday",
+                                              title: "Resmi Tatil İşlemi",
+                                              badgeColorCls: "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800",
+                                              allowSameAsAfterHours: true,
+                                              actionVal: holAction,
+                                              annTypeVal: holAnnType,
+                                              targetVal: holTarget,
+                                              ttsVal: holTts,
+                                            })}
                                         </div>
                                       </div>
                                     )}

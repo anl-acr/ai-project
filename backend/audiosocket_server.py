@@ -1057,25 +1057,53 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
     return None
 
 
-def _evaluate_digit_time_rule(tr_cfg: dict, settings: dict) -> tuple[bool, str]:
+def _evaluate_digit_time_rule(tr_cfg: dict, settings: dict) -> tuple[str, str]:
     """
     Evaluates a per-digit menu time schedule (`digit_time_rules[key]`).
-    Returns (is_in_time: bool, description: str).
+    Returns (state: 'active' | 'inactive' | 'holiday', description: str).
     """
     if not isinstance(tr_cfg, dict):
-        return True, "Her Zaman"
+        return "active", "Her Zaman"
     use_central = tr_cfg.get("use_system_work_hours", True) is not False
-    if use_central:
+    check_sys_holidays = tr_cfg.get("check_system_holidays", True) is not False
+
+    sys_eval = None
+    if use_central or check_sys_holidays:
         try:
             from backend.main import evaluate_system_work_hours
             sys_eval = evaluate_system_work_hours(settings)
-            if isinstance(sys_eval, dict):
-                is_open = bool(sys_eval.get("is_open"))
-                reason = str(sys_eval.get("reason") or ("Merkezi Mesai İçi" if is_open else "Merkezi Mesai Dışı"))
-                return is_open, reason
         except Exception:
-            pass
+            sys_eval = None
+
+    if isinstance(sys_eval, dict) and sys_eval.get("is_holiday") and not sys_eval.get("is_open"):
+        if use_central or check_sys_holidays:
+            return "holiday", str(sys_eval.get("reason") or "Resmi Tatil")
+
     now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+    if sys_eval is None and (use_central or check_sys_holidays):
+        # Fallback direct holiday scan from settings["work_hours"]["holidays"]
+        wh_fb = settings.get("work_hours") if isinstance(settings, dict) and isinstance(settings.get("work_hours"), dict) else {}
+        today_iso = now_tr.strftime("%Y-%m-%d")
+        today_mm_dd = now_tr.strftime("%m-%d")
+        for _h in (wh_fb.get("holidays") or []):
+            if not isinstance(_h, dict) or _h.get("active") is False:
+                continue
+            _matched_h = False
+            if _h.get("recurring") and str(_h.get("month_day") or "").strip() == today_mm_dd:
+                _matched_h = True
+            elif _h.get("start_date"):
+                _sd = str(_h.get("start_date")).strip()
+                _ed = str(_h.get("end_date") or _sd).strip()
+                if _sd <= today_iso <= _ed:
+                    _matched_h = True
+            if _matched_h and str(_h.get("mode") or "closed").strip().lower() == "closed":
+                return "holiday", str(_h.get("name") or "Resmi Tatil")
+
+    if use_central and isinstance(sys_eval, dict):
+        is_open = bool(sys_eval.get("is_open"))
+        reason = str(sys_eval.get("reason") or ("Merkezi Mesai İçi" if is_open else "Merkezi Mesai Dışı"))
+        return ("active" if is_open else "inactive"), reason
+
     day_map = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     cur_day_code = day_map[now_tr.weekday()]
     allowed_days = tr_cfg.get("days") if isinstance(tr_cfg.get("days"), list) and tr_cfg.get("days") else ["Mon", "Tue", "Wed", "Thu", "Fri"]
@@ -1091,7 +1119,30 @@ def _evaluate_digit_time_rule(tr_cfg: dict, settings: dict) -> tuple[bool, str]:
     now_m = now_tr.hour * 60 + now_tr.minute
     in_hours = (s_m <= now_m < e_m) if s_m <= e_m else (now_m >= s_m or now_m < e_m)
     is_work_time = (cur_day_code in allowed_days) and in_hours
-    return is_work_time, f"{s_raw}-{e_raw}"
+    return ("active" if is_work_time else "inactive"), f"{s_raw}-{e_raw}"
+
+
+def _resolve_digit_offhours_spec(tr_cfg: dict, state: str) -> dict:
+    """
+    Returns normalized off-hours / holiday action specification for a digit time rule:
+    {action, announcement_type, target, tts}
+    """
+    if state == "holiday":
+        h_act = str(tr_cfg.get("holiday_action") or "same_as_after_hours").strip().lower()
+        if h_act and h_act != "same_as_after_hours":
+            return {
+                "action": h_act,
+                "announcement_type": str(tr_cfg.get("holiday_announcement_type") or "tts").strip().lower(),
+                "target": str(tr_cfg.get("holiday_target") or "").strip(),
+                "tts": str(tr_cfg.get("holiday_tts") or "Resmi tatil nedeniyle şu an hizmet veremiyoruz.").strip(),
+            }
+    ah_act = str(tr_cfg.get("after_hours_action") or "announcement_hangup").strip().lower()
+    return {
+        "action": ah_act,
+        "announcement_type": str(tr_cfg.get("after_hours_announcement_type") or "tts").strip().lower(),
+        "target": str(tr_cfg.get("after_hours_target") or "").strip(),
+        "tts": str(tr_cfg.get("after_hours_tts") or "Şu an mesai saatleri dışındayız. Mesai saatlerimiz içinde tekrar arayabilirsiniz.").strip(),
+    }
 
 
 def _evaluate_workflow_object(workflow: dict, settings: dict, flow_vars: dict = None) -> dict:
@@ -1727,20 +1778,104 @@ async def run_interactive_callflow_menus(
             digit_tr_cfg = dtr_map.get(pressed_digit) if len(pressed_digit) == 1 else None
             has_digit_tr = isinstance(digit_tr_cfg, dict) and bool(digit_tr_cfg.get("enabled"))
             time_suffix_lbl = ""
+            digit_time_state = "active"
 
             if has_digit_tr:
-                is_in_time, time_desc = _evaluate_digit_time_rule(digit_tr_cfg, settings)
-                desired_subport = f"{pressed_digit}:active" if is_in_time else f"{pressed_digit}:inactive"
-                digit_conn = (
-                    next((c for c in out_conns if str(c.get("fromPort")) == desired_subport), None)
-                    or (next((c for c in out_conns if str(c.get("fromPort")) == pressed_digit), None) if is_in_time else None)
-                )
-                time_suffix_lbl = f" ({'Zaman Dilimi İçi' if is_in_time else 'Zaman Dilimi Dışı'}: {time_desc})"
+                digit_time_state, time_desc = _evaluate_digit_time_rule(digit_tr_cfg, settings)
+                state_tr_lbl = "Resmi Tatil" if digit_time_state == "holiday" else ("Mesai İçi" if digit_time_state == "active" else "Mesai Dışı")
+                time_suffix_lbl = f" ({state_tr_lbl}: {time_desc})"
+                if digit_time_state == "active":
+                    digit_conn = (
+                        next((c for c in out_conns if str(c.get("fromPort")) == pressed_digit), None)
+                        or next((c for c in out_conns if str(c.get("fromPort")) == f"{pressed_digit}:active"), None)
+                    )
+                else:
+                    off_spec = _resolve_digit_offhours_spec(digit_tr_cfg, digit_time_state)
+                    off_act = off_spec["action"]
+                    if off_act == "canvas_port":
+                        sub_p = f"{pressed_digit}:holiday" if digit_time_state == "holiday" else f"{pressed_digit}:inactive"
+                        digit_conn = (
+                            next((c for c in out_conns if str(c.get("fromPort")) == sub_p), None)
+                            or next((c for c in out_conns if str(c.get("fromPort")) == f"{pressed_digit}:inactive"), None)
+                        )
+                    else:
+                        flow_vars["tuslanan_numara"] = pressed_digit
+                        flow_vars["dtmf_input"] = pressed_digit
+                        flow_vars["input_length"] = len(pressed_digit)
+                        off_target = off_spec["target"]
+                        if off_act == "announcement_hangup":
+                            if off_spec["announcement_type"] == "recorded" and off_target:
+                                tmp_ann = {"type": "play", "value": off_target, "extra_fields": {"announcement_type": "recorded"}}
+                                pcm_off = await asyncio.to_thread(_load_menu_prompt_pcm_8k, tmp_ann, settings, flow_vars)
+                                if pcm_off:
+                                    await _play_pcm_or_wait(pcm_off, wait_after_sec=0.1, allow_barge_in=False)
+                            elif off_spec["tts"]:
+                                await _play_tts_text_inline(off_spec["tts"])
+                            await append_call_ivr_event(call_id, {
+                                "workflow_id": wf_id, "workflow_name": wf_name, "menu_id": m_id, "menu_name": m_name,
+                                "digit": pressed_digit, "outcome": digit_time_state,
+                                "target_type": "hangup", "target_value": off_target or "tts",
+                                "target_label": f"Anons & Kapat{time_suffix_lbl}", "duration_sec": spent_sec,
+                            })
+                            return {"action": "hangup"}
+                        elif off_act == "hangup":
+                            await append_call_ivr_event(call_id, {
+                                "workflow_id": wf_id, "workflow_name": wf_name, "menu_id": m_id, "menu_name": m_name,
+                                "digit": pressed_digit, "outcome": digit_time_state,
+                                "target_type": "hangup", "target_value": "hangup",
+                                "target_label": f"Çağrı Sonlandırıldı{time_suffix_lbl}", "duration_sec": spent_sec,
+                            })
+                            return {"action": "hangup"}
+                        elif off_act in ("transfer_ext", "transfer_queue", "transfer_ring_group") and off_target:
+                            is_q = off_act == "transfer_queue"
+                            is_rg = off_act == "transfer_ring_group"
+                            await append_call_ivr_event(call_id, {
+                                "workflow_id": wf_id, "workflow_name": wf_name, "menu_id": m_id, "menu_name": m_name,
+                                "digit": pressed_digit, "outcome": digit_time_state,
+                                "target_type": "queue" if is_q else ("ring_group" if is_rg else "extension"),
+                                "target_value": off_target,
+                                "target_label": f"{off_target}{time_suffix_lbl}", "duration_sec": spent_sec,
+                            })
+                            return {"action": "transfer", "target": off_target, "is_queue": is_q, "is_ring_group": is_rg}
+                        elif off_act == "ai_agent" and off_target:
+                            await append_call_ivr_event(call_id, {
+                                "workflow_id": wf_id, "workflow_name": wf_name, "menu_id": m_id, "menu_name": m_name,
+                                "digit": pressed_digit, "outcome": digit_time_state,
+                                "target_type": "ai_agent", "target_value": off_target,
+                                "target_label": f"AI Asistan ({off_target}){time_suffix_lbl}", "duration_sec": spent_sec,
+                            })
+                            return {"action": "ai_agent", "agent_id": off_target}
+                        elif off_act == "call_flow" and off_target:
+                            sub_wf = next((w for w in (settings.get("workflows") or []) if str(w.get("id")) == off_target), None)
+                            await append_call_ivr_event(call_id, {
+                                "workflow_id": wf_id, "workflow_name": wf_name, "menu_id": m_id, "menu_name": m_name,
+                                "digit": pressed_digit, "outcome": digit_time_state,
+                                "target_type": "call_flow", "target_value": off_target,
+                                "target_label": f"Akış: {(sub_wf.get('name') if sub_wf else off_target)}{time_suffix_lbl}", "duration_sec": spent_sec,
+                            })
+                            if sub_wf:
+                                sub_eval = _evaluate_workflow_object(sub_wf, settings, flow_vars)
+                                if sub_eval:
+                                    for pa in (sub_eval.get("pre_announcements") or []):
+                                        pcm_pa = await asyncio.to_thread(_load_menu_prompt_pcm_8k, pa, settings, flow_vars)
+                                        if pcm_pa:
+                                            res_pa = await _play_pcm_or_wait(pcm_pa, wait_after_sec=0.1, allow_barge_in=False)
+                                            if res_pa == "__HANGUP__":
+                                                return {"action": "already_hungup"}
+                                    if sub_eval.get("action") == "interactive_workflow":
+                                        cur_wf = sub_eval.get("workflow") or sub_wf
+                                        cur_menu = sub_eval.get("menu_node")
+                                        invalid_retries = 0
+                                        continue
+                                    return sub_eval
+                            return {"action": "hangup"}
+                        else:
+                            return {"action": "hangup"}
             else:
                 digit_conn = next((c for c in out_conns if str(c.get("fromPort")) == pressed_digit), None)
 
             has_any_port_for_digit = bool(digit_conn) or any(
-                str(c.get("fromPort")) in (pressed_digit, f"{pressed_digit}:active", f"{pressed_digit}:inactive")
+                str(c.get("fromPort")) in (pressed_digit, f"{pressed_digit}:active", f"{pressed_digit}:inactive", f"{pressed_digit}:holiday")
                 for c in out_conns
             )
 
@@ -1999,18 +2134,57 @@ async def simulate_call_flow_execution(
                 sim_dtr_map = ef.get("digit_time_rules") if isinstance(ef.get("digit_time_rules"), dict) else {}
                 sim_tr_cfg = sim_dtr_map.get(sim_digit) if len(sim_digit) == 1 else None
                 if isinstance(sim_tr_cfg, dict) and sim_tr_cfg.get("enabled"):
-                    is_in_t, t_desc = _evaluate_digit_time_rule(sim_tr_cfg, settings)
-                    sub_p = f"{sim_digit}:active" if is_in_t else f"{sim_digit}:inactive"
-                    d_conn = (
-                        next((c for c in out_conns if str(c.get("fromPort")) == sub_p), None)
-                        or (next((c for c in out_conns if str(c.get("fromPort")) == sim_digit), None) if is_in_t else None)
-                    )
+                    t_state, t_desc = _evaluate_digit_time_rule(sim_tr_cfg, settings)
+                    st_lbl = "Resmi Tatil" if t_state == "holiday" else ("Mesai İçi" if t_state == "active" else "Mesai Dışı")
                     flow_vars["tuslanan_numara"] = sim_digit
                     flow_vars["dtmf_input"] = sim_digit
                     flow_vars["input_length"] = len(sim_digit)
-                    chosen_port = sub_p
-                    step_detail = f"Menüde '{sim_digit}' tuşlandı -> Zaman Dilimi ({'İçi' if is_in_t else 'Dışı'}: {t_desc})"
-                    chosen_conn = d_conn
+                    if t_state == "active":
+                        d_conn = (
+                            next((c for c in out_conns if str(c.get("fromPort")) == sim_digit), None)
+                            or next((c for c in out_conns if str(c.get("fromPort")) == f"{sim_digit}:active"), None)
+                        )
+                        chosen_port = sim_digit
+                        step_detail = f"Menüde '{sim_digit}' tuşlandı -> {st_lbl} ({t_desc}) — normal tuş hedefine gider"
+                        chosen_conn = d_conn
+                    else:
+                        off_spec = _resolve_digit_offhours_spec(sim_tr_cfg, t_state)
+                        off_act = off_spec["action"]
+                        off_t = off_spec["target"]
+                        if off_act == "canvas_port":
+                            sub_p = f"{sim_digit}:holiday" if t_state == "holiday" else f"{sim_digit}:inactive"
+                            d_conn = (
+                                next((c for c in out_conns if str(c.get("fromPort")) == sub_p), None)
+                                or next((c for c in out_conns if str(c.get("fromPort")) == f"{sim_digit}:inactive"), None)
+                            )
+                            chosen_port = sub_p
+                            step_detail = f"Menüde '{sim_digit}' tuşlandı -> {st_lbl} ({t_desc}) — akış çıkışına yönlendi"
+                            chosen_conn = d_conn
+                        else:
+                            act_map = {
+                                "announcement_hangup": ({"action": "hangup"}, f"Anons & Kapat ({off_t or off_spec['tts'][:40]})"),
+                                "hangup": ({"action": "hangup"}, "Çağrıyı Sonlandır"),
+                                "transfer_ext": ({"action": "transfer", "target": off_t, "is_queue": False, "is_ring_group": False}, f"Dahiliye Aktar: {off_t}"),
+                                "transfer_queue": ({"action": "transfer", "target": off_t, "is_queue": True, "is_ring_group": False}, f"Kuyruğa Aktar: {off_t}"),
+                                "transfer_ring_group": ({"action": "transfer", "target": off_t, "is_queue": False, "is_ring_group": True}, f"Çalma Grubuna Aktar: {off_t}"),
+                                "ai_agent": ({"action": "ai_agent", "agent_id": off_t}, f"AI Asistana Aktar: {off_t}"),
+                                "call_flow": ({"action": "call_flow", "target": off_t}, f"Arama Akışına Aktar: {off_t}"),
+                            }
+                            final_act_obj, act_desc = act_map.get(off_act, ({"action": "hangup"}, "Kapat"))
+                            trace_steps.append({
+                                "node_id": nid,
+                                "node_type": ntype,
+                                "title": ntitle,
+                                "detail": f"Menüde '{sim_digit}' tuşlandı -> {st_lbl} ({t_desc}) -> {act_desc}",
+                                "port": t_state,
+                            })
+                            return {
+                                "status": "success",
+                                "steps": trace_steps,
+                                "visited_node_ids": visited_node_ids,
+                                "flow_vars": {k: v for k, v in flow_vars.items() if k != "visited_workflows"},
+                                "final_action": final_act_obj,
+                            }
                 else:
                     d_conn = next((c for c in out_conns if str(c.get("fromPort")) == sim_digit), None)
                     if d_conn:
