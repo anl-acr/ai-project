@@ -19505,9 +19505,10 @@ async def _render_autoprovision_file_for_phone(
                             )
                     except Exception:
                         pass
+                    _log_sip_port = 5160 if str(dev.get("sip_driver") or ap_rec.get("sip_driver") or "pjsip").strip().lower() in ("chan_sip", "sip", "cisco_sip") else 5060
                     _log_autoprovision_hit(
                         tenant_id, fn_clean, client_ip, user_agent, 200,
-                        f"Konfigürasyon gönderildi ({prov_ep['effective_mode'].upper()} • SIP: {prov_ep['pbx_host']}:5060 {eff_transport})",
+                        f"Konfigürasyon gönderildi ({prov_ep['effective_mode'].upper()} • SIP: {prov_ep['pbx_host']}:{_log_sip_port} {eff_transport})",
                         mode=prov_ep["effective_mode"],
                         mac_hex=dev_mac_hex or mac_hex,
                         ext=ext_s,
