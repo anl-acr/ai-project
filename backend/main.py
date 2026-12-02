@@ -36141,6 +36141,137 @@ async def save_user_wallboard_layout(
 
     return {"status": "success", "layout": merged_layout}
 
+WALLBOARD_FAILED_CALL_STATUSES = (
+    "missed", "no_answer", "no answer", "busy", "cancelled", "canceled",
+    "failed", "abandoned", "blocked", "rejected_limit"
+)
+
+
+def _extract_call_transfer_hops_for_wallboard(tc) -> List[Dict[str, Any]]:
+    """Extracts normalized transfer hops (from_ext -> to_ext) for a Call record."""
+    td = tc.transfer_details if isinstance(getattr(tc, "transfer_details", None), dict) else {}
+    if td.get("is_consultation_leg"):
+        return []
+
+    hops: List[Dict[str, Any]] = []
+    raw_chain = td.get("transfer_chain")
+    if isinstance(raw_chain, list) and raw_chain:
+        for idx, h in enumerate(raw_chain):
+            if not isinstance(h, dict):
+                continue
+            f_ext = str(h.get("from_ext") or "").strip()
+            t_ext = str(h.get("to_ext") or "").strip()
+            if not f_ext and not t_ext:
+                continue
+            if f_ext and t_ext and f_ext == t_ext:
+                continue
+            ttype = str(h.get("type") or "blind").strip().lower()
+            hops.append({
+                "hop": int(h.get("hop") or (idx + 1)),
+                "type": ttype,
+                "type_label": str(h.get("type_label") or ("Ön Görüşmeli (Attended) Transfer" if ttype == "attended" else "Kör (Blind) Transfer")),
+                "from_ext": f_ext,
+                "from_name": str(h.get("from_name") or "").strip(),
+                "to_ext": t_ext,
+                "to_name": str(h.get("to_name") or "").strip(),
+                "customer_number": str(h.get("customer_number") or "").strip(),
+                "device_source": str(h.get("device_source") or "").strip(),
+                "timestamp": str(h.get("timestamp") or "").strip(),
+            })
+        return hops
+
+    tc_hsrc = str(getattr(tc, "hangup_source", "") or "").strip()
+    tc_st = str(getattr(tc, "status", "") or "").lower().strip()
+    if tc_hsrc.startswith("transfer:") or tc_st == "transferred":
+        t_ext = tc_hsrc.split(":", 1)[1].split(":", 1)[0].strip() if tc_hsrc.startswith("transfer:") else ""
+        f_ext = ""
+        ag_nm = str(getattr(tc, "agent_name", "") or "").strip()
+        m_pair = re.search(r"\((\d{2,6})\)\s*(?:➔|->)\s*.*?\((\d{2,6})\)", ag_nm)
+        if m_pair:
+            f_ext = m_pair.group(1).strip()
+            if not t_ext:
+                t_ext = m_pair.group(2).strip()
+        if not f_ext:
+            c_from = str(getattr(tc, "caller_number", "") or "").strip()
+            c_to = str(getattr(tc, "callee_number", "") or "").strip()
+            if c_to and c_to != t_ext and len(c_to) <= 6 and c_to.isdigit():
+                f_ext = c_to
+            elif c_from and c_from != t_ext and len(c_from) <= 6 and c_from.isdigit():
+                f_ext = c_from
+        if (f_ext or t_ext) and f_ext != t_ext:
+            cust_num = str(getattr(tc, "caller_number", "") or "").strip()
+            if cust_num in (f_ext, t_ext):
+                cust_num = str(getattr(tc, "callee_number", "") or "").strip()
+            hops.append({
+                "hop": 1,
+                "type": "blind",
+                "type_label": "Transfer",
+                "from_ext": f_ext,
+                "from_name": "",
+                "to_ext": t_ext,
+                "to_name": "",
+                "customer_number": cust_num,
+                "device_source": "",
+                "timestamp": (tc.end_time.replace(tzinfo=None).isoformat() + "Z") if getattr(tc, "end_time", None) else "",
+            })
+    return hops
+
+
+def _classify_wallboard_call(tc) -> Dict[str, Any]:
+    """Single source of truth for wallboard per-agent inbound/outbound/missed/transfer classification."""
+    tc_st = str(tc.status or "").lower().strip()
+    tc_hsrc = str(tc.hangup_source or "").strip()
+    c_from = str(tc.caller_number or "").strip()
+    c_to = str(tc.callee_number or "").strip()
+    ans_q_ext = ""
+    if ":answered:" in tc_hsrc:
+        ans_q_ext = tc_hsrc.split(":answered:", 1)[1].split(":", 1)[0].strip()
+    elif tc_hsrc.startswith("pickup:"):
+        ans_q_ext = tc_hsrc.split(":", 1)[1].strip()
+    elif tc_hsrc.startswith("transfer:"):
+        ans_q_ext = tc_hsrc.split(":", 1)[1].strip()
+
+    is_unanswered_src = tc_hsrc.startswith("webrtc:unanswered") or tc_hsrc.startswith("call_error:")
+    is_connected = (
+        tc_st in ("completed", "transferred", "answered")
+        and not is_unanswered_src
+    ) or (
+        tc_st == "in_progress"
+        and (
+            tc.answered_at is not None
+            or (tc.talk_duration or 0) > 0
+            or ":answered:" in tc_hsrc
+            or tc_hsrc == "webrtc:callee_answered"
+        )
+    )
+
+    eff_to = ans_q_ext or c_to
+    outbound_ext = c_from if (is_connected and c_from) else ""
+    inbound_ext = eff_to if (is_connected and eff_to and eff_to != c_from) else ""
+    missed_ext = (
+        eff_to
+        if (
+            not is_connected
+            and (tc_st in WALLBOARD_FAILED_CALL_STATUSES or is_unanswered_src)
+            and not tc_hsrc.startswith("queue:")
+            and eff_to
+            and eff_to != c_from
+        )
+        else ""
+    )
+    transfer_hops = _extract_call_transfer_hops_for_wallboard(tc)
+    return {
+        "is_connected": is_connected,
+        "c_from": c_from,
+        "c_to": c_to,
+        "eff_to": eff_to,
+        "outbound_ext": outbound_ext,
+        "inbound_ext": inbound_ext,
+        "missed_ext": missed_ext,
+        "transfer_hops": transfer_hops,
+    }
+
+
 @app.get("/api/reports/agents")
 async def get_reports_agents(user_info: dict = Depends(get_user_info)):
     from backend.database.models import SystemUser, Call, AgentBreakLog, AgentSessionLog
@@ -36219,50 +36350,32 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
         except Exception:
             today_session_logs = []
 
-        failed_statuses = ("missed", "no_answer", "no answer", "busy", "cancelled", "canceled", "failed", "abandoned", "blocked", "rejected_limit")
         ext_call_counts = {}
         ext_inbound_counts = {}
         ext_outbound_counts = {}
         ext_missed_counts = {}
+        ext_transfer_out_counts = {}
+        ext_transfer_in_counts = {}
         for tc in today_calls:
-            tc_st = str(tc.status or "").lower().strip()
-            tc_hsrc = str(tc.hangup_source or "").strip()
-            c_from = str(tc.caller_number or "").strip()
-            c_to = str(tc.callee_number or "").strip()
-            ans_q_ext = ""
-            if ":answered:" in tc_hsrc:
-                ans_q_ext = tc_hsrc.split(":answered:", 1)[1].split(":", 1)[0].strip()
-            elif tc_hsrc.startswith("pickup:"):
-                ans_q_ext = tc_hsrc.split(":", 1)[1].strip()
-            elif tc_hsrc.startswith("transfer:"):
-                ans_q_ext = tc_hsrc.split(":", 1)[1].strip()
-
-            is_unanswered_src = tc_hsrc.startswith("webrtc:unanswered") or tc_hsrc.startswith("call_error:")
-            is_connected = (
-                tc_st in ("completed", "transferred", "answered")
-                and not is_unanswered_src
-            ) or (
-                tc_st == "in_progress"
-                and (
-                    tc.answered_at is not None
-                    or (tc.talk_duration or 0) > 0
-                    or ":answered:" in tc_hsrc
-                    or tc_hsrc == "webrtc:callee_answered"
-                )
-            )
-
-            eff_to = ans_q_ext or c_to
-            if is_connected:
-                if c_from:
-                    ext_outbound_counts[c_from] = ext_outbound_counts.get(c_from, 0) + 1
-                    ext_call_counts[c_from] = ext_call_counts.get(c_from, 0) + 1
-                if eff_to and eff_to != c_from:
-                    ext_inbound_counts[eff_to] = ext_inbound_counts.get(eff_to, 0) + 1
-                    ext_call_counts[eff_to] = ext_call_counts.get(eff_to, 0) + 1
-            elif (tc_st in failed_statuses or is_unanswered_src):
-                # Never count an unanswered queue-wide call as a single agent's personal missed call
-                if not tc_hsrc.startswith("queue:") and eff_to and eff_to != c_from:
-                    ext_missed_counts[eff_to] = ext_missed_counts.get(eff_to, 0) + 1
+            cls = _classify_wallboard_call(tc)
+            if cls["outbound_ext"]:
+                out_e = cls["outbound_ext"]
+                ext_outbound_counts[out_e] = ext_outbound_counts.get(out_e, 0) + 1
+                ext_call_counts[out_e] = ext_call_counts.get(out_e, 0) + 1
+            if cls["inbound_ext"]:
+                in_e = cls["inbound_ext"]
+                ext_inbound_counts[in_e] = ext_inbound_counts.get(in_e, 0) + 1
+                ext_call_counts[in_e] = ext_call_counts.get(in_e, 0) + 1
+            if cls["missed_ext"]:
+                m_e = cls["missed_ext"]
+                ext_missed_counts[m_e] = ext_missed_counts.get(m_e, 0) + 1
+            for hop in cls["transfer_hops"]:
+                f_ext = hop.get("from_ext") or ""
+                t_ext = hop.get("to_ext") or ""
+                if f_ext and f_ext != t_ext:
+                    ext_transfer_out_counts[f_ext] = ext_transfer_out_counts.get(f_ext, 0) + 1
+                if t_ext and t_ext != f_ext:
+                    ext_transfer_in_counts[t_ext] = ext_transfer_in_counts.get(t_ext, 0) + 1
 
         agents_state = {}
         for u in users:
@@ -36667,6 +36780,8 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
                 "inboundCalls": ext_inbound_counts.get(u_ext_str, 0),
                 "outboundCalls": ext_outbound_counts.get(u_ext_str, 0),
                 "missedCalls": ext_missed_counts.get(u_ext_str, 0),
+                "transferredOutCalls": ext_transfer_out_counts.get(u_ext_str, 0),
+                "transferredInCalls": ext_transfer_in_counts.get(u_ext_str, 0),
                 "breakBreakdown": break_breakdown_list,
                 "totalBreakSeconds": total_break_sec
             }
@@ -36675,6 +36790,259 @@ async def get_reports_agents(user_info: dict = Depends(get_user_info)):
             agents_state[u_ext_str] = ag_info
 
         return agents_state
+
+
+@app.get("/api/reports/agents/{extension}/calls")
+async def get_wallboard_agent_call_details(
+    extension: str,
+    category: str = "all",
+    user_info: dict = Depends(get_user_info)
+):
+    """Returns today's detailed call list for a single agent by wallboard category (inbound/outbound/missed/transfer_out/transfer_in/all)."""
+    from backend.database.models import Call, Contact
+    import datetime
+
+    ext_s = str(extension or "").strip()
+    cat_s = str(category or "all").strip().lower()
+    if cat_s not in ("all", "inbound", "outbound", "missed", "transfer_out", "transfer_in"):
+        cat_s = "all"
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    now_utc = datetime.datetime.utcnow()
+    today_start_utc = (now_utc + datetime.timedelta(hours=3)).replace(hour=0, minute=0, second=0, microsecond=0) - datetime.timedelta(hours=3)
+
+    users_cfg = settings_db.get("users", []) or []
+    user_name_by_ext: Dict[str, str] = {}
+    target_agent_info = {"extension": ext_s, "name": f"Dahili {ext_s}", "avatar": ""}
+    for u_cfg in users_cfg:
+        if not isinstance(u_cfg, dict):
+            continue
+        u_ext = str(u_cfg.get("extension") or "").strip()
+        u_nm = str(u_cfg.get("full_name") or u_cfg.get("name") or "").strip()
+        if u_ext:
+            user_name_by_ext[u_ext] = u_nm or f"Dahili {u_ext}"
+            if u_ext == ext_s:
+                target_agent_info = {
+                    "extension": ext_s,
+                    "name": u_nm or f"Dahili {ext_s}",
+                    "avatar": str(u_cfg.get("avatar") or ""),
+                }
+
+    async with AsyncSessionLocal() as session:
+        stmt_today = select(Call).where(Call.start_time >= today_start_utc).order_by(Call.start_time.desc())
+        if target_tenant not in ("all", "global"):
+            if is_default_tenant(target_tenant):
+                stmt_today = stmt_today.where((Call.tenant_id == "tenant-default") | (Call.tenant_id == "default") | (Call.tenant_id.is_(None)))
+            else:
+                stmt_today = stmt_today.where(Call.tenant_id == target_tenant)
+        res_today = await session.execute(stmt_today)
+        today_calls = res_today.scalars().all()
+
+        # Batch-load contacts for phone -> name lookup
+        contact_name_by_digits: Dict[str, str] = {}
+        try:
+            stmt_c = select(Contact)
+            if target_tenant not in ("all", "global"):
+                if is_default_tenant(target_tenant):
+                    stmt_c = stmt_c.where((Contact.tenant_id == "tenant-default") | (Contact.tenant_id == "default") | (Contact.tenant_id.is_(None)))
+                else:
+                    stmt_c = stmt_c.where(Contact.tenant_id == target_tenant)
+            res_c = await session.execute(stmt_c)
+            for ct in res_c.scalars().all():
+                full_nm = f"{ct.first_name or ''} {ct.last_name or ''}".strip()
+                digits = re.sub(r"\D", "", str(ct.phone_number or ""))
+                if full_nm and digits:
+                    contact_name_by_digits[digits] = full_nm
+                    if len(digits) >= 10:
+                        contact_name_by_digits[digits[-10:]] = full_nm
+        except Exception:
+            pass
+
+    def _resolve_party_name(num_str: str) -> str:
+        n_clean = str(num_str or "").strip()
+        if not n_clean:
+            return ""
+        if n_clean in user_name_by_ext:
+            return user_name_by_ext[n_clean]
+        digits = re.sub(r"\D", "", n_clean)
+        if digits:
+            if digits in contact_name_by_digits:
+                return contact_name_by_digits[digits]
+            if len(digits) >= 10 and digits[-10:] in contact_name_by_digits:
+                return contact_name_by_digits[digits[-10:]]
+        return ""
+
+    status_labels_tr = {
+        "completed": "Tamamlandı",
+        "answered": "Cevaplandı",
+        "transferred": "Transfer Edildi",
+        "in_progress": "Görüşmede",
+        "ongoing": "Görüşmede",
+        "no_answer": "Cevapsız",
+        "no answer": "Cevapsız",
+        "missed": "Cevapsız",
+        "busy": "Meşgul",
+        "cancelled": "İptal Edildi",
+        "canceled": "İptal Edildi",
+        "failed": "Başarısız",
+        "abandoned": "Terk Edildi",
+        "blocked": "Engellendi",
+    }
+
+    counts = {
+        "all": 0,
+        "inbound": 0,
+        "outbound": 0,
+        "missed": 0,
+        "transfer_out": 0,
+        "transfer_in": 0,
+    }
+    rows: List[Dict[str, Any]] = []
+
+    def _build_base_row(tc, cls_obj, row_key: str, row_cats: List[str], direction: str, transfer_info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        c_from = cls_obj["c_from"]
+        eff_to = cls_obj["eff_to"]
+        if transfer_info and transfer_info.get("customer_number"):
+            remote_num = transfer_info["customer_number"]
+        elif direction == "outbound":
+            remote_num = eff_to or cls_obj["c_to"]
+        else:
+            remote_num = c_from if c_from != ext_s else (eff_to or cls_obj["c_to"])
+
+        st_low = str(tc.status or "").lower().strip()
+        start_dt = tc.start_time.replace(tzinfo=None) if tc.start_time else None
+        start_tr = (start_dt + datetime.timedelta(hours=3)).strftime("%H:%M:%S") if start_dt else "-"
+        talk_sec = _resolve_authoritative_talk_seconds(tc) if cls_obj["is_connected"] else 0
+
+        return {
+            "row_key": row_key,
+            "id": str(tc.id),
+            "start_time": (start_dt.isoformat() + "Z") if start_dt else None,
+            "start_time_tr": start_tr,
+            "caller_number": c_from,
+            "callee_number": eff_to or cls_obj["c_to"],
+            "remote_number": remote_num or "-",
+            "remote_name": _resolve_party_name(remote_num),
+            "direction": direction,
+            "status": st_low,
+            "status_label": status_labels_tr.get(st_low, st_low.capitalize() if st_low else "-"),
+            "talk_duration": max(0, int(talk_sec or 0)),
+            "summary": str(tc.summary or "").strip(),
+            "hangup_source": str(tc.hangup_source or "").strip(),
+            "categories": row_cats,
+            "transfer_info": transfer_info,
+            "has_recording": False,
+            "recording_url": None,
+        }
+
+    def _format_hop_info(hop: Dict[str, Any], direction_flag: str) -> Dict[str, Any]:
+        f_e = str(hop.get("from_ext") or "").strip()
+        t_e = str(hop.get("to_ext") or "").strip()
+        cust_n = str(hop.get("customer_number") or "").strip()
+        ts_raw = str(hop.get("timestamp") or "").strip()
+        ts_tr = ""
+        if ts_raw:
+            try:
+                dt_h = datetime.datetime.fromisoformat(ts_raw.replace("Z", "")).replace(tzinfo=None)
+                ts_tr = (dt_h + datetime.timedelta(hours=3)).strftime("%H:%M:%S")
+            except Exception:
+                ts_tr = ""
+        return {
+            "direction": direction_flag,
+            "type": hop.get("type") or "blind",
+            "type_label": hop.get("type_label") or "Transfer",
+            "from_ext": f_e,
+            "from_name": hop.get("from_name") or _resolve_party_name(f_e) or (f"Dahili {f_e}" if f_e else "-"),
+            "to_ext": t_e,
+            "to_name": hop.get("to_name") or _resolve_party_name(t_e) or (f"Dahili {t_e}" if t_e else "-"),
+            "customer_number": cust_n,
+            "customer_name": _resolve_party_name(cust_n),
+            "device_source": str(hop.get("device_source") or "").strip(),
+            "timestamp_tr": ts_tr,
+        }
+
+    for tc in today_calls:
+        cls = _classify_wallboard_call(tc)
+        is_in = cls["inbound_ext"] == ext_s
+        is_out = cls["outbound_ext"] == ext_s
+        is_miss = cls["missed_ext"] == ext_s
+
+        hops_out = [h for h in cls["transfer_hops"] if h.get("from_ext") == ext_s and h.get("to_ext") != ext_s]
+        hops_in = [h for h in cls["transfer_hops"] if h.get("to_ext") == ext_s and h.get("from_ext") != ext_s]
+
+        if is_in:
+            counts["inbound"] += 1
+            counts["all"] += 1
+        if is_out:
+            counts["outbound"] += 1
+            counts["all"] += 1
+        if is_miss:
+            counts["missed"] += 1
+        counts["transfer_out"] += len(hops_out)
+        counts["transfer_in"] += len(hops_in)
+
+        base_cats = []
+        if is_in:
+            base_cats.append("inbound")
+        if is_out:
+            base_cats.append("outbound")
+        if is_miss:
+            base_cats.append("missed")
+        if hops_out:
+            base_cats.append("transfer_out")
+        if hops_in:
+            base_cats.append("transfer_in")
+
+        if cat_s == "inbound" and is_in:
+            first_hop = _format_hop_info(hops_in[0], "in") if hops_in else (_format_hop_info(hops_out[0], "out") if hops_out else None)
+            rows.append(_build_base_row(tc, cls, f"{tc.id}:in", base_cats, "inbound", first_hop))
+        elif cat_s == "outbound" and is_out:
+            first_hop = _format_hop_info(hops_out[0], "out") if hops_out else None
+            rows.append(_build_base_row(tc, cls, f"{tc.id}:out", base_cats, "outbound", first_hop))
+        elif cat_s == "missed" and is_miss:
+            rows.append(_build_base_row(tc, cls, f"{tc.id}:miss", base_cats, "inbound", None))
+        elif cat_s == "transfer_out" and hops_out:
+            for h_idx, h in enumerate(hops_out):
+                h_info = _format_hop_info(h, "out")
+                rows.append(_build_base_row(tc, cls, f"{tc.id}:tout:{h_idx}", base_cats, "outbound" if is_out else "inbound", h_info))
+        elif cat_s == "transfer_in" and hops_in:
+            for h_idx, h in enumerate(hops_in):
+                h_info = _format_hop_info(h, "in")
+                rows.append(_build_base_row(tc, cls, f"{tc.id}:tin:{h_idx}", base_cats, "inbound", h_info))
+        elif cat_s == "all" and (is_in or is_out):
+            first_hop = _format_hop_info(hops_out[0], "out") if hops_out else (_format_hop_info(hops_in[0], "in") if hops_in else None)
+            if is_in:
+                rows.append(_build_base_row(tc, cls, f"{tc.id}:all:in", base_cats, "inbound", first_hop))
+            if is_out:
+                rows.append(_build_base_row(tc, cls, f"{tc.id}:all:out", base_cats, "outbound", first_hop))
+
+    # Check actual recording availability on disk for returned rows
+    if rows:
+        unique_cids = list({r["id"] for r in rows})
+        rec_map: Dict[str, bool] = {}
+
+        def _check_recordings_batch(cids: List[str]) -> Dict[str, bool]:
+            out_m: Dict[str, bool] = {}
+            for cid in cids:
+                try:
+                    out_m[cid] = bool(_find_existing_wav_file_sync(cid))
+                except Exception:
+                    out_m[cid] = False
+            return out_m
+
+        rec_map = await asyncio.to_thread(_check_recordings_batch, unique_cids)
+        for r in rows:
+            if rec_map.get(r["id"]):
+                r["has_recording"] = True
+                r["recording_url"] = f"/api/recordings/{r['id']}.wav"
+
+    return {
+        "extension": ext_s,
+        "agent": target_agent_info,
+        "category": cat_s,
+        "counts": counts,
+        "calls": rows,
+    }
 
 TECHNICAL_LOG_SOURCES = {
     "SYSTEM", "System", "DATABASE", "ASTERISK", "BROWSER", "WHATSAPP", "WhatsApp",

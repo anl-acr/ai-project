@@ -28,6 +28,11 @@ import {
   PhoneMissed,
   PhoneIncoming,
   PhoneOutgoing,
+  PhoneForwarded,
+  ArrowUpRight,
+  ArrowDownLeft,
+  SlidersHorizontal,
+  Loader2,
   Timer,
   Search,
   AlertTriangle,
@@ -201,6 +206,8 @@ export const DEFAULT_AGENT_CARD_FIELDS = {
   department: true,
   subscriber_group: true,
   call_stats: true,
+  transfer_out: true,
+  transfer_in: true,
   total_calls: true,
   break_usage: true
 };
@@ -214,6 +221,8 @@ export const AGENT_CARD_FIELD_OPTIONS = [
   { id: "department", label: "Departman", desc: "Temsilcinin bağlı olduğu departman" },
   { id: "subscriber_group", label: "Abone Grubu", desc: "Üye olduğu abone grubu bilgisi" },
   { id: "call_stats", label: "Gelen / Giden / Yanıtsız", desc: "Günlük çağrı yönü sayaçları" },
+  { id: "transfer_out", label: "Transfer Ettiği", desc: "Temsilcinin başka dahiliye aktardığı çağrı adedi" },
+  { id: "transfer_in", label: "Transferden Aldığı", desc: "Temsilcinin transfer ile devraldığı çağrı adedi" },
   { id: "total_calls", label: "Toplam Çağrı", desc: "Bugün karşılanan toplam çağrı adedi" },
   { id: "break_usage", label: "Mola Kullanım Süreleri", desc: "Hangi molayı ne kadar süre kullandığı" }
 ];
@@ -226,6 +235,8 @@ export const DEFAULT_AGENT_LIST_COLUMNS = [
   { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, minPx: 120, track: "minmax(120px, 1.1fr)" },
   { id: "login_shift", label: "Login / Mesai", desc: "Giriş saati ve canlı toplam mesai süresi", enabled: true, minPx: 112, track: "minmax(112px, 0.95fr)" },
   { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, minPx: 138, track: "minmax(138px, 1.05fr)" },
+  { id: "transfer_out", label: "Trf. Etti", desc: "Temsilcinin transfer ettiği çağrı adedi", enabled: true, minPx: 84, track: "minmax(84px, 0.7fr)" },
+  { id: "transfer_in", label: "Trf. Aldı", desc: "Temsilcinin transferden aldığı çağrı adedi", enabled: true, minPx: 84, track: "minmax(84px, 0.7fr)" },
   { id: "total_calls", label: "Toplam", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, minPx: 74, track: "minmax(74px, 0.6fr)" },
   { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, minPx: 72, track: "72px" }
 ];
@@ -292,14 +303,26 @@ export function resolveEffectiveListColumns(savedColumns, systemBreaks = []) {
     }
   });
 
-  // Append any newly discovered columns (e.g. newly added break types) right before "actions"
+  // Append any newly discovered columns (place transfer columns right after "calls", others before "actions")
   const missingCols = defaultCatalog.filter((c) => !usedCanonicalIds.has(c.id));
   if (missingCols.length > 0) {
-    const actionsIdx = ordered.findIndex((c) => c.id === "actions");
-    if (actionsIdx >= 0) {
-      ordered.splice(actionsIdx, 0, ...missingCols);
-    } else {
-      ordered.push(...missingCols);
+    const missingTransferCols = missingCols.filter((c) => c.id === "transfer_out" || c.id === "transfer_in");
+    const otherMissingCols = missingCols.filter((c) => c.id !== "transfer_out" && c.id !== "transfer_in");
+    if (missingTransferCols.length > 0) {
+      const callsIdx = ordered.findIndex((c) => c.id === "calls");
+      if (callsIdx >= 0) {
+        ordered.splice(callsIdx + 1, 0, ...missingTransferCols);
+      } else {
+        otherMissingCols.unshift(...missingTransferCols);
+      }
+    }
+    if (otherMissingCols.length > 0) {
+      const actionsIdx = ordered.findIndex((c) => c.id === "actions");
+      if (actionsIdx >= 0) {
+        ordered.splice(actionsIdx, 0, ...otherMissingCols);
+      } else {
+        ordered.push(...otherMissingCols);
+      }
     }
   }
 
@@ -680,6 +703,8 @@ export function WallboardStudioSettings({
         next.live_duration = on;
       } else if (c.id === "login_shift") next.login_shift = on;
       else if (c.id === "calls") next.call_stats = on;
+      else if (c.id === "transfer_out") next.transfer_out = on;
+      else if (c.id === "transfer_in") next.transfer_in = on;
       else if (c.id === "total_calls") next.total_calls = on;
       else if (c.isBreak || String(c.id).startsWith("break:")) {
         hasBreakCols = true;
@@ -1775,16 +1800,136 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [agentListColumns, setAgentListColumns] = useState(() => initialPanelNorm?.agentListColumns || null);
   const [agentSearchQuery, setAgentSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
+  const filterMenuRef = useRef(null);
+  const [agentCallModal, setAgentCallModal] = useState(null); // { user, state, category }
+  const [agentCallDetailData, setAgentCallDetailData] = useState(null);
+  const [agentCallDetailLoading, setAgentCallDetailLoading] = useState(false);
+  const [agentCallDetailSearch, setAgentCallDetailSearch] = useState("");
+  const [playingDetailCallId, setPlayingDetailCallId] = useState(null);
   const [thresholds, setThresholds] = useState(() => initialPanelNorm?.thresholds || DEFAULT_THRESHOLDS);
   const [statusColors, setStatusColors] = useState(() => initialPanelNorm?.statusColors || { ...DEFAULT_STATUS_COLORS, breakColors: {} });
 
   const API_BASE = `${window.location.protocol}//${backendHost}`;
+
+  const persistPanelLayoutPatch = (patch = {}) => {
+    const effectiveUid = String(
+      currentUserId ||
+        propCurrentUser?.id ||
+        (typeof window !== "undefined" ? sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id") : null) ||
+        "admin"
+    );
+    const payload = {
+      kpiCards: patch.kpiCards ?? kpiCards,
+      mainWidgets: patch.mainWidgets ?? mainWidgets,
+      agentCardDensity: patch.agentCardDensity ?? agentCardDensity,
+      agentSortBy: patch.agentSortBy ?? agentSortBy,
+      agentGroupBy: patch.agentGroupBy ?? agentGroupBy,
+      agentStatusFilter: patch.agentStatusFilter ?? agentStatusFilter,
+      agentCardFields: patch.agentCardFields ?? agentCardFields,
+      agentListColumns: "agentListColumns" in patch ? patch.agentListColumns : agentListColumns,
+      thresholds: patch.thresholds ?? thresholds,
+      statusColors: patch.statusColors ?? statusColors
+    };
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`wallboard_layout_${effectiveUid}`, JSON.stringify(payload));
+        window.dispatchEvent(new CustomEvent("wallboard-layout-updated", { detail: payload }));
+      } catch (e) {}
+    }
+    fetch(`${API_BASE}/api/wallboard/layout`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-User-ID": effectiveUid
+      },
+      body: JSON.stringify({
+        user_id: effectiveUid,
+        layout: payload
+      })
+    }).catch(() => {});
+  };
+
+  const togglePanelField = (fieldKey) => {
+    const nextVal = !(agentCardFields?.[fieldKey] !== false);
+    const nextFields = { ...DEFAULT_AGENT_CARD_FIELDS, ...(agentCardFields || {}), [fieldKey]: nextVal };
+
+    const effectiveCols = resolveEffectiveListColumns(agentListColumns, breaks);
+    const colIdMap = {
+      call_stats: "calls",
+      transfer_out: "transfer_out",
+      transfer_in: "transfer_in",
+      total_calls: "total_calls",
+      login_shift: "login_shift",
+      department: "department",
+      subscriber_group: "subscriber_group"
+    };
+    const mappedColId = colIdMap[fieldKey];
+    const nextCols = effectiveCols.map((c) => {
+      if (mappedColId && c.id === mappedColId) {
+        return { id: c.id, enabled: nextVal };
+      }
+      if (fieldKey === "break_usage" && (c.isBreak || String(c.id).startsWith("break:"))) {
+        nextFields[c.id] = nextVal;
+        if (c.altId) nextFields[c.altId] = nextVal;
+        return { id: c.id, enabled: nextVal };
+      }
+      return { id: c.id, enabled: c.enabled !== false };
+    });
+
+    setAgentCardFields(nextFields);
+    setAgentListColumns(nextCols);
+    persistPanelLayoutPatch({ agentCardFields: nextFields, agentListColumns: nextCols });
+  };
+
+  const fetchAgentCallDetail = async (extension, category = "all") => {
+    if (!extension) return;
+    setAgentCallDetailLoading(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/reports/agents/${encodeURIComponent(String(extension))}/calls?category=${encodeURIComponent(category)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setAgentCallDetailData(data);
+      } else {
+        setAgentCallDetailData({ extension: String(extension), category, counts: {}, calls: [] });
+      }
+    } catch (err) {
+      console.error("Failed to fetch agent call details:", err);
+      setAgentCallDetailData({ extension: String(extension), category, counts: {}, calls: [] });
+    } finally {
+      setAgentCallDetailLoading(false);
+    }
+  };
+
+  const openAgentCallDetailModal = (u, state, category = "inbound") => {
+    setOpenMenuCardId(null);
+    setOpenSupMenuCardId(null);
+    setIsFilterMenuOpen(false);
+    setAgentCallDetailSearch("");
+    setPlayingDetailCallId(null);
+    setAgentCallModal({ user: u, state, category });
+    setAgentCallDetailData(null);
+    fetchAgentCallDetail(u?.extension || state?.extension, category);
+  };
+
+  const handleSwitchDetailCategory = (nextCat) => {
+    if (!agentCallModal) return;
+    setPlayingDetailCallId(null);
+    setAgentCallModal((prev) => (prev ? { ...prev, category: nextCat } : null));
+    fetchAgentCallDetail(agentCallModal.user?.extension || agentCallModal.state?.extension, nextCat);
+  };
 
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
         setOpenMenuCardId(null);
         setOpenSupMenuCardId(null);
+      }
+      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target)) {
+        setIsFilterMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -3033,43 +3178,92 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                 );
               };
 
-              const renderCallStatsBadges = (state, mode = "standard") => {
-                if (!showField("call_stats")) return null;
+              const renderCallStatsBadges = (u, state, mode = "standard") => {
+                const showCallStats = showField("call_stats");
+                const showTransferOut = showField("transfer_out");
+                const showTransferIn = showField("transfer_in");
+                if (!showCallStats && !showTransferOut && !showTransferIn) return null;
+
                 const inCnt = Number(state.inboundCalls) || 0;
                 const outCnt = Number(state.outboundCalls) || 0;
                 const missCnt = Number(state.missedCalls) || 0;
+                const trOutCnt = Number(state.transferredOutCalls) || 0;
+                const trInCnt = Number(state.transferredInCalls) || 0;
                 const isWide = mode === "detailed" || mode === "list";
                 const isTiny = mode === "compact";
+                const sizeCls = isTiny ? "px-1 py-0.5 text-[8px]" : "px-1.5 py-0.5 text-[9px]";
+                const iconSz = isTiny ? 9 : 10;
 
                 return (
                   <div className={`flex flex-wrap items-center ${isTiny ? "gap-1" : "gap-1.5"}`}>
-                    <span
-                      title={`Gelen Çağrı: ${inCnt}`}
-                      className={`inline-flex items-center gap-1 rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-extrabold font-mono ${
-                        isTiny ? "px-1 py-0.5 text-[8px]" : "px-1.5 py-0.5 text-[9px]"
-                      }`}
-                    >
-                      <PhoneIncoming size={isTiny ? 9 : 10} className="shrink-0" />
-                      <span>{isWide ? `Gelen: ${inCnt}` : `G:${inCnt}`}</span>
-                    </span>
-                    <span
-                      title={`Giden Çağrı: ${outCnt}`}
-                      className={`inline-flex items-center gap-1 rounded-md bg-sky-500/10 dark:bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-sky-300 font-extrabold font-mono ${
-                        isTiny ? "px-1 py-0.5 text-[8px]" : "px-1.5 py-0.5 text-[9px]"
-                      }`}
-                    >
-                      <PhoneOutgoing size={isTiny ? 9 : 10} className="shrink-0" />
-                      <span>{isWide ? `Giden: ${outCnt}` : `Ç:${outCnt}`}</span>
-                    </span>
-                    <span
-                      title={`Yanıtsız Çağrı: ${missCnt}`}
-                      className={`inline-flex items-center gap-1 rounded-md bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 font-extrabold font-mono ${
-                        isTiny ? "px-1 py-0.5 text-[8px]" : "px-1.5 py-0.5 text-[9px]"
-                      }`}
-                    >
-                      <PhoneMissed size={isTiny ? 9 : 10} className="shrink-0" />
-                      <span>{isWide ? `Yanıtsız: ${missCnt}` : `Y:${missCnt}`}</span>
-                    </span>
+                    {showCallStats && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openAgentCallDetailModal(u, state, "inbound");
+                          }}
+                          title={`Gelen Çağrı: ${inCnt} — Detay için tıklayın`}
+                          className={`inline-flex items-center gap-1 rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 hover:bg-emerald-500/20 dark:hover:bg-emerald-500/25 border border-emerald-500/30 hover:border-emerald-500/60 text-emerald-700 dark:text-emerald-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
+                        >
+                          <PhoneIncoming size={iconSz} className="shrink-0" />
+                          <span>{isWide ? `Gelen: ${inCnt}` : `G:${inCnt}`}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openAgentCallDetailModal(u, state, "outbound");
+                          }}
+                          title={`Giden Çağrı: ${outCnt} — Detay için tıklayın`}
+                          className={`inline-flex items-center gap-1 rounded-md bg-sky-500/10 dark:bg-sky-500/15 hover:bg-sky-500/20 dark:hover:bg-sky-500/25 border border-sky-500/30 hover:border-sky-500/60 text-sky-700 dark:text-sky-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
+                        >
+                          <PhoneOutgoing size={iconSz} className="shrink-0" />
+                          <span>{isWide ? `Giden: ${outCnt}` : `Ç:${outCnt}`}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openAgentCallDetailModal(u, state, "missed");
+                          }}
+                          title={`Cevapsız Çağrı: ${missCnt} — Detay için tıklayın`}
+                          className={`inline-flex items-center gap-1 rounded-md bg-rose-500/10 dark:bg-rose-500/15 hover:bg-rose-500/20 dark:hover:bg-rose-500/25 border border-rose-500/30 hover:border-rose-500/60 text-rose-700 dark:text-rose-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
+                        >
+                          <PhoneMissed size={iconSz} className="shrink-0" />
+                          <span>{isWide ? `Cevapsız: ${missCnt}` : `Y:${missCnt}`}</span>
+                        </button>
+                      </>
+                    )}
+                    {showTransferOut && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openAgentCallDetailModal(u, state, "transfer_out");
+                        }}
+                        title={`Transfer Ettiği Çağrı: ${trOutCnt} — Detay için tıklayın`}
+                        className={`inline-flex items-center gap-1 rounded-md bg-amber-500/10 dark:bg-amber-500/15 hover:bg-amber-500/20 dark:hover:bg-amber-500/25 border border-amber-500/35 hover:border-amber-500/65 text-amber-700 dark:text-amber-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
+                      >
+                        <ArrowUpRight size={iconSz} className="shrink-0" />
+                        <span>{isWide ? `Trf. Etti: ${trOutCnt}` : `T↗:${trOutCnt}`}</span>
+                      </button>
+                    )}
+                    {showTransferIn && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openAgentCallDetailModal(u, state, "transfer_in");
+                        }}
+                        title={`Transferden Aldığı Çağrı: ${trInCnt} — Detay için tıklayın`}
+                        className={`inline-flex items-center gap-1 rounded-md bg-violet-500/10 dark:bg-violet-500/15 hover:bg-violet-500/20 dark:hover:bg-violet-500/25 border border-violet-500/35 hover:border-violet-500/65 text-violet-700 dark:text-violet-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
+                      >
+                        <ArrowDownLeft size={iconSz} className="shrink-0" />
+                        <span>{isWide ? `Trf. Aldı: ${trInCnt}` : `T↙:${trInCnt}`}</span>
+                      </button>
+                    )}
                   </div>
                 );
               };
@@ -3469,7 +3663,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       </span>
                     </div>
 
-                    {/* Right-aligned Magnifying Glass Icon */}
+                    {/* Right-aligned Filter & Magnifying Glass Search Controls */}
                     <div className="flex items-center gap-1.5">
                       {(isSearchOpen || agentSearchQuery) && (
                         <div className="relative flex items-center animate-in fade-in duration-150">
@@ -3504,7 +3698,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                           setIsSearchOpen(!isSearchOpen);
                         }}
                         title="Temsilci Ara"
-                        className={`h-7 w-7 rounded-xl border flex items-center justify-center transition-all ${
+                        className={`h-7 w-7 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
                           isSearchOpen || agentSearchQuery
                             ? `${bg} text-white border-transparent shadow-sm`
                             : "bg-slate-50 dark:bg-slate-950 text-slate-500 hover:text-slate-800 dark:hover:text-white border-slate-200/70 dark:border-slate-800"
@@ -3512,6 +3706,176 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       >
                         <Search size={13} />
                       </button>
+
+                      {/* Filter & Field Visibility Popover */}
+                      <div ref={filterMenuRef} className="relative">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsFilterMenuOpen((prev) => !prev);
+                          }}
+                          title="Durum Filtresi ve Gösterilecek Alanları Aç/Kapat"
+                          className={`h-7 px-2.5 rounded-xl border flex items-center gap-1.5 text-[10px] font-extrabold transition-all cursor-pointer ${
+                            isFilterMenuOpen ||
+                            agentStatusFilter !== "ALL" ||
+                            !showField("transfer_out") ||
+                            !showField("transfer_in") ||
+                            !showField("call_stats")
+                              ? `${bg} text-white border-transparent shadow-sm`
+                              : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-slate-200/70 dark:border-slate-800"
+                          }`}
+                        >
+                          <SlidersHorizontal size={12} />
+                          <span className="hidden sm:inline">Filtre</span>
+                        </button>
+
+                        {isFilterMenuOpen && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute right-0 top-9 z-50 w-72 sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-3.5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150"
+                          >
+                            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                              <div className="flex items-center gap-1.5">
+                                <SlidersHorizontal size={13} className={text} />
+                                <span className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
+                                  Filtre &amp; Gösterilecek Alanlar
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setIsFilterMenuOpen(false)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+
+                            {/* Status Filter */}
+                            <div className="space-y-1.5">
+                              <span className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                Temsilci Durumu
+                              </span>
+                              <div className="grid grid-cols-4 gap-1">
+                                {[
+                                  { id: "ALL", label: "Tümü" },
+                                  { id: "Müsait", label: "Müsait" },
+                                  { id: "Görüşmede", label: "Görüşmede" },
+                                  { id: "Molada", label: "Molada" }
+                                ].map((stOpt) => (
+                                  <button
+                                    key={stOpt.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setAgentStatusFilter(stOpt.id);
+                                      persistPanelLayoutPatch({ agentStatusFilter: stOpt.id });
+                                    }}
+                                    className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer ${
+                                      agentStatusFilter === stOpt.id
+                                        ? `${bg} text-white border-transparent shadow-xs`
+                                        : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                                    }`}
+                                  >
+                                    {stOpt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Call & Transfer Counters Visibility */}
+                            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                              <span className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                Çağrı &amp; Transfer Sayaçları
+                              </span>
+                              <div className="space-y-1">
+                                {[
+                                  {
+                                    key: "call_stats",
+                                    label: "Gelen / Giden / Cevapsız",
+                                    icon: <PhoneCall size={12} className="text-emerald-500 shrink-0" />
+                                  },
+                                  {
+                                    key: "transfer_out",
+                                    label: "Transfer Ettiği Çağrı Adedi",
+                                    icon: <ArrowUpRight size={12} className="text-amber-500 shrink-0" />
+                                  },
+                                  {
+                                    key: "transfer_in",
+                                    label: "Transferden Aldığı Çağrı Adedi",
+                                    icon: <ArrowDownLeft size={12} className="text-violet-500 shrink-0" />
+                                  },
+                                  {
+                                    key: "total_calls",
+                                    label: "Toplam Çağrı Adedi",
+                                    icon: <PhoneIncoming size={12} className="text-sky-500 shrink-0" />
+                                  }
+                                ].map((item) => {
+                                  const isOn = showField(item.key);
+                                  return (
+                                    <button
+                                      key={item.key}
+                                      type="button"
+                                      onClick={() => togglePanelField(item.key)}
+                                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                        isOn
+                                          ? `${lightBg} ${borderLight} text-slate-800 dark:text-white`
+                                          : "bg-slate-50/70 dark:bg-slate-950/50 border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400"
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 text-[11px] font-bold truncate">
+                                        {item.icon}
+                                        <span className="truncate">{item.label}</span>
+                                      </span>
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold shrink-0 ${
+                                          isOn
+                                            ? `${bg} text-white`
+                                            : "bg-slate-200 dark:bg-slate-800 text-slate-500"
+                                        }`}
+                                      >
+                                        {isOn ? <Eye size={9} /> : <EyeOff size={9} />}
+                                        {isOn ? "Açık" : "Gizli"}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Other Card/Column Fields */}
+                            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                              <span className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                Diğer Bilgiler
+                              </span>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {[
+                                  { key: "login_shift", label: "Login / Mesai" },
+                                  { key: "department", label: "Departman" },
+                                  { key: "subscriber_group", label: "Abone Grubu" },
+                                  { key: "break_usage", label: "Mola Süreleri" }
+                                ].map((fItem) => {
+                                  const isOn = showField(fItem.key);
+                                  return (
+                                    <button
+                                      key={fItem.key}
+                                      type="button"
+                                      onClick={() => togglePanelField(fItem.key)}
+                                      className={`flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
+                                        isOn
+                                          ? `${lightBg} ${text} ${borderLight}`
+                                          : "bg-slate-50 dark:bg-slate-950 text-slate-400 border-slate-200/70 dark:border-slate-800"
+                                      }`}
+                                    >
+                                      <span className="truncate">{fItem.label}</span>
+                                      {isOn ? <Check size={11} className="shrink-0" /> : <EyeOff size={10} className="shrink-0 opacity-60" />}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -3559,7 +3923,11 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             >
                               {visibleCols.map((col) => {
                                 const isRight = col.id === "actions";
-                                const isCenter = col.id === "total_calls" || col.isBreak;
+                                const isCenter =
+                                  col.id === "total_calls" ||
+                                  col.id === "transfer_out" ||
+                                  col.id === "transfer_in" ||
+                                  col.isBreak;
                                 const bHex = col.isBreak ? resolveBreakColHex(col) : "";
                                 return (
                                   <div
@@ -3684,7 +4052,12 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                         <div
                                           key={col.id}
                                           className={`text-[10px] font-bold text-slate-400 ${
-                                            col.id === "total_calls" || col.isBreak ? "text-center" : ""
+                                            col.id === "total_calls" ||
+                                            col.id === "transfer_out" ||
+                                            col.id === "transfer_in" ||
+                                            col.isBreak
+                                              ? "text-center"
+                                              : ""
                                           }`}
                                         >
                                           —
@@ -3738,6 +4111,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               const inCnt = Number(state.inboundCalls) || 0;
                               const outCnt = Number(state.outboundCalls) || 0;
                               const missCnt = Number(state.missedCalls) || 0;
+                              const trOutCnt = Number(state.transferredOutCalls) || 0;
+                              const trInCnt = Number(state.transferredInCalls) || 0;
 
                               return (
                                 <div
@@ -3903,27 +4278,82 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     if (col.id === "calls") {
                                       return (
                                         <div key={col.id} className="flex flex-wrap items-center gap-1">
-                                          <span
-                                            title={`Gelen Çağrı: ${inCnt}`}
-                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold font-mono"
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openAgentCallDetailModal(u, state, "inbound");
+                                            }}
+                                            title={`Gelen Çağrı: ${inCnt} — Detay için tıklayın`}
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 hover:bg-emerald-500/20 dark:hover:bg-emerald-500/25 border border-emerald-500/30 hover:border-emerald-500/60 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.04] active:scale-95"
                                           >
                                             <PhoneIncoming size={10} className="shrink-0" />
                                             <span>G:{inCnt}</span>
-                                          </span>
-                                          <span
-                                            title={`Giden Çağrı: ${outCnt}`}
-                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/10 dark:bg-sky-500/15 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-[9px] font-extrabold font-mono"
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openAgentCallDetailModal(u, state, "outbound");
+                                            }}
+                                            title={`Giden Çağrı: ${outCnt} — Detay için tıklayın`}
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/10 dark:bg-sky-500/15 hover:bg-sky-500/20 dark:hover:bg-sky-500/25 border border-sky-500/30 hover:border-sky-500/60 text-sky-700 dark:text-sky-300 text-[9px] font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.04] active:scale-95"
                                           >
                                             <PhoneOutgoing size={10} className="shrink-0" />
                                             <span>Ç:{outCnt}</span>
-                                          </span>
-                                          <span
-                                            title={`Yanıtsız Çağrı: ${missCnt}`}
-                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[9px] font-extrabold font-mono"
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openAgentCallDetailModal(u, state, "missed");
+                                            }}
+                                            title={`Cevapsız Çağrı: ${missCnt} — Detay için tıklayın`}
+                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-500/10 dark:bg-rose-500/15 hover:bg-rose-500/20 dark:hover:bg-rose-500/25 border border-rose-500/30 hover:border-rose-500/60 text-rose-700 dark:text-rose-300 text-[9px] font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.04] active:scale-95"
                                           >
                                             <PhoneMissed size={10} className="shrink-0" />
                                             <span>Y:{missCnt}</span>
-                                          </span>
+                                          </button>
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 6b. TRANSFER ETTİĞİ ÇAĞRILAR */
+                                    if (col.id === "transfer_out") {
+                                      return (
+                                        <div key={col.id} className="flex items-center justify-center">
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openAgentCallDetailModal(u, state, "transfer_out");
+                                            }}
+                                            title={`Transfer Ettiği Çağrı: ${trOutCnt} — Detay için tıklayın`}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 dark:bg-amber-500/15 hover:bg-amber-500/20 dark:hover:bg-amber-500/25 border border-amber-500/35 hover:border-amber-500/65 text-amber-700 dark:text-amber-300 text-[9px] font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.04] active:scale-95"
+                                          >
+                                            <ArrowUpRight size={10} className="shrink-0" />
+                                            <span>{trOutCnt}</span>
+                                          </button>
+                                        </div>
+                                      );
+                                    }
+
+                                    /* 6c. TRANSFERDEN ALDIĞI ÇAĞRILAR */
+                                    if (col.id === "transfer_in") {
+                                      return (
+                                        <div key={col.id} className="flex items-center justify-center">
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openAgentCallDetailModal(u, state, "transfer_in");
+                                            }}
+                                            title={`Transferden Aldığı Çağrı: ${trInCnt} — Detay için tıklayın`}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-500/10 dark:bg-violet-500/15 hover:bg-violet-500/20 dark:hover:bg-violet-500/25 border border-violet-500/35 hover:border-violet-500/65 text-violet-700 dark:text-violet-300 text-[9px] font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.04] active:scale-95"
+                                          >
+                                            <ArrowDownLeft size={10} className="shrink-0" />
+                                            <span>{trInCnt}</span>
+                                          </button>
                                         </div>
                                       );
                                     }
@@ -3932,9 +4362,17 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     if (col.id === "total_calls") {
                                       return (
                                         <div key={col.id} className="text-center">
-                                          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200">
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openAgentCallDetailModal(u, state, "all");
+                                            }}
+                                            title={`Bugün Toplam ${state.callsToday || 0} Çağrı — Detay için tıklayın`}
+                                            className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200 cursor-pointer transition-all hover:scale-[1.03] active:scale-95"
+                                          >
                                             {state.callsToday || 0} Çağrı
-                                          </span>
+                                          </button>
                                         </div>
                                       );
                                     }
@@ -4197,7 +4635,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         if (isCompactMode) {
                           const orgBadges = renderOrgBadges(deptName, subGroupsList, true);
                           const loginShiftBadge = renderLoginShiftBadge(state, "compact");
-                          const callBadges = renderCallStatsBadges(state, "compact");
+                          const callBadges = renderCallStatsBadges(u, state, "compact");
                           const breakBadges = renderBreakUsageBadges(state, "compact");
 
                           return (
@@ -4285,9 +4723,17 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                                   <div className="flex items-center gap-1.5 shrink-0">
                                     {showField("total_calls") && (
-                                      <span className="text-[8px] font-mono font-extrabold text-slate-500 dark:text-slate-400">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openAgentCallDetailModal(u, state, "all");
+                                        }}
+                                        title={`Bugün Toplam ${state.callsToday || 0} Çağrı — Detay için tıklayın`}
+                                        className="text-[8px] font-mono font-extrabold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
+                                      >
                                         {state.callsToday || 0}ç
-                                      </span>
+                                      </button>
                                     )}
                                     {showField("live_duration") && (
                                       <span
@@ -4321,7 +4767,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         if (isDetailedMode) {
                           const orgBadges = renderOrgBadges(deptName, subGroupsList, false);
                           const loginShiftBadge = renderLoginShiftBadge(state, "detailed");
-                          const callBadges = renderCallStatsBadges(state, "detailed");
+                          const callBadges = renderCallStatsBadges(u, state, "detailed");
                           const breakBadges = renderBreakUsageBadges(state, "detailed");
 
                           return (
@@ -4459,9 +4905,17 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     {callBadges}
                                   </div>
                                   {showField("total_calls") && (
-                                    <span className="px-2.5 py-0.5 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/70 dark:border-slate-800 font-extrabold text-slate-800 dark:text-white font-mono shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openAgentCallDetailModal(u, state, "all");
+                                      }}
+                                      title={`Bugün Toplam ${state.callsToday || 0} Çağrı — Detay için tıklayın`}
+                                      className="px-2.5 py-0.5 rounded-lg bg-white/95 dark:bg-slate-900/95 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700 font-extrabold text-slate-800 dark:text-white font-mono shrink-0 cursor-pointer transition-all hover:scale-[1.03] active:scale-95"
+                                    >
                                       Bugün: {state.callsToday || 0} Çağrı
-                                    </span>
+                                    </button>
                                   )}
                                 </div>
                               )}
@@ -4484,7 +4938,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         /* STANDART KART */
                         const orgBadges = renderOrgBadges(deptName, subGroupsList, true);
                         const loginShiftBadge = renderLoginShiftBadge(state, "standard");
-                        const callBadges = renderCallStatsBadges(state, "standard");
+                        const callBadges = renderCallStatsBadges(u, state, "standard");
                         const breakBadges = renderBreakUsageBadges(state, "standard");
 
                         return (
@@ -4588,9 +5042,17 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               >
                                 {callBadges || <span />}
                                 {showField("total_calls") && (
-                                  <span className="px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 text-[9px] font-extrabold font-mono text-slate-700 dark:text-slate-200 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openAgentCallDetailModal(u, state, "all");
+                                    }}
+                                    title={`Bugün Toplam ${state.callsToday || 0} Çağrı — Detay için tıklayın`}
+                                    className="px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[9px] font-extrabold font-mono text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer transition-all hover:scale-[1.03] active:scale-95"
+                                  >
                                     Top: {state.callsToday || 0}
-                                  </span>
+                                  </button>
                                 )}
                               </div>
                             )}
@@ -5125,6 +5587,394 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
           })}
         </div>
       </div>
+
+      {/* Agent Call & Transfer Detail Popup Modal */}
+      {agentCallModal && (() => {
+        const modalUser = agentCallModal.user || {};
+        const modalState = agentCallModal.state || {};
+        const activeCat = agentCallModal.category || "inbound";
+        const modalExt = String(modalUser.extension || modalState.extension || "");
+        const modalName = modalUser.full_name || modalState.name || `Dahili ${modalExt}`;
+        const counts = agentCallDetailData?.counts || {
+          inbound: Number(modalState.inboundCalls) || 0,
+          outbound: Number(modalState.outboundCalls) || 0,
+          missed: Number(modalState.missedCalls) || 0,
+          transfer_out: Number(modalState.transferredOutCalls) || 0,
+          transfer_in: Number(modalState.transferredInCalls) || 0,
+          all: Number(modalState.callsToday) || 0
+        };
+        const rawCalls = Array.isArray(agentCallDetailData?.calls) ? agentCallDetailData.calls : [];
+        const qNorm = agentCallDetailSearch.trim().toLowerCase();
+        const filteredCalls = qNorm
+          ? rawCalls.filter((c) => {
+              const hay = [
+                c.remote_number,
+                c.remote_name,
+                c.caller_number,
+                c.callee_number,
+                c.status_label,
+                c.summary,
+                c.transfer_info?.from_ext,
+                c.transfer_info?.from_name,
+                c.transfer_info?.to_ext,
+                c.transfer_info?.to_name,
+                c.transfer_info?.type_label,
+                c.transfer_info?.customer_number,
+                c.transfer_info?.customer_name
+              ]
+                .filter(Boolean)
+                .join(" ")
+                .toLowerCase();
+              return hay.includes(qNorm);
+            })
+          : rawCalls;
+
+        const categoryTabs = [
+          {
+            id: "inbound",
+            label: "Gelen",
+            count: counts.inbound ?? 0,
+            icon: <PhoneIncoming size={12} />,
+            activeCls: "bg-emerald-600 text-white border-transparent shadow-sm",
+            idleCls: "bg-emerald-50/70 dark:bg-emerald-950/25 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60 hover:bg-emerald-100/70"
+          },
+          {
+            id: "outbound",
+            label: "Giden",
+            count: counts.outbound ?? 0,
+            icon: <PhoneOutgoing size={12} />,
+            activeCls: "bg-sky-600 text-white border-transparent shadow-sm",
+            idleCls: "bg-sky-50/70 dark:bg-sky-950/25 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-800/60 hover:bg-sky-100/70"
+          },
+          {
+            id: "missed",
+            label: "Cevapsız",
+            count: counts.missed ?? 0,
+            icon: <PhoneMissed size={12} />,
+            activeCls: "bg-rose-600 text-white border-transparent shadow-sm",
+            idleCls: "bg-rose-50/70 dark:bg-rose-950/25 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100/70"
+          },
+          {
+            id: "transfer_out",
+            label: "Transfer Ettiği",
+            count: counts.transfer_out ?? 0,
+            icon: <ArrowUpRight size={12} />,
+            activeCls: "bg-amber-600 text-white border-transparent shadow-sm",
+            idleCls: "bg-amber-50/70 dark:bg-amber-950/25 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60 hover:bg-amber-100/70"
+          },
+          {
+            id: "transfer_in",
+            label: "Transferden Aldığı",
+            count: counts.transfer_in ?? 0,
+            icon: <ArrowDownLeft size={12} />,
+            activeCls: "bg-violet-600 text-white border-transparent shadow-sm",
+            idleCls: "bg-violet-50/70 dark:bg-violet-950/25 text-violet-700 dark:text-violet-300 border-violet-200/80 dark:border-violet-800/60 hover:bg-violet-100/70"
+          },
+          {
+            id: "all",
+            label: "Tümü",
+            count: counts.all ?? 0,
+            icon: <PhoneCall size={12} />,
+            activeCls: `${bg} text-white border-transparent shadow-sm`,
+            idleCls: "bg-slate-100/80 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-200/70"
+          }
+        ];
+
+        return (
+          <div
+            onClick={() => {
+              setAgentCallModal(null);
+              setPlayingDetailCallId(null);
+            }}
+            className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-150"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[86vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/40 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={modalUser.avatar || "https://api.dicebear.com/7.x/avataaars/svg"}
+                    alt={modalName}
+                    className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 object-cover shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-extrabold text-slate-800 dark:text-white truncate">
+                        {modalName}
+                      </h3>
+                      {modalExt && (
+                        <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-extrabold text-slate-600 dark:text-slate-300">
+                          Dahili: {modalExt}
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                        Bugünkü Çağrı Detayları
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Temsilcinin gün içi gelen, giden, cevapsız ve transfer çağrı kayıtları.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fetchAgentCallDetail(modalExt, activeCat)}
+                    disabled={agentCallDetailLoading}
+                    title="Listeyi Yenile"
+                    className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <RotateCcw size={14} className={agentCallDetailLoading ? "animate-spin" : ""} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAgentCallModal(null);
+                      setPlayingDetailCallId(null);
+                    }}
+                    title="Kapat"
+                    className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-600 flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Category Tabs & Search */}
+              <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-slate-900 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {categoryTabs.map((tab) => {
+                    const isActive = activeCat === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => handleSwitchDetailCategory(tab.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer ${
+                          isActive ? tab.activeCls : tab.idleCls
+                        }`}
+                      >
+                        {tab.icon}
+                        <span>{tab.label}</span>
+                        <span
+                          className={`px-1.5 py-0.2 rounded-md font-mono text-[10px] ${
+                            isActive
+                              ? "bg-white/20 text-white"
+                              : "bg-white/80 dark:bg-slate-900/70 text-current"
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative w-full lg:w-56 shrink-0">
+                  <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={agentCallDetailSearch}
+                    onChange={(e) => setAgentCallDetailSearch(e.target.value)}
+                    placeholder="Numara, kişi, hedef ara..."
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none"
+                  />
+                  {agentCallDetailSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAgentCallDetailSearch("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Call List Body */}
+              <div className="flex-1 overflow-y-auto p-5 bg-slate-50/40 dark:bg-slate-950/20">
+                {agentCallDetailLoading ? (
+                  <div className="py-16 flex flex-col items-center justify-center gap-2 text-slate-400">
+                    <Loader2 size={24} className={`animate-spin ${text}`} />
+                    <span className="text-xs font-bold">Çağrı kayıtları yükleniyor...</span>
+                  </div>
+                ) : filteredCalls.length === 0 ? (
+                  <div className="py-16 text-center space-y-2">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+                      <PhoneCall size={22} />
+                    </div>
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                      {qNorm
+                        ? "Arama kriterinize uygun çağrı kaydı bulunamadı."
+                        : "Bugün bu kategoride kayıtlı çağrı bulunmuyor."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {filteredCalls.map((call) => {
+                      const tr = call.transfer_info;
+                      const isMissedRow = activeCat === "missed" || call.categories?.includes("missed");
+                      const isTrOutRow = activeCat === "transfer_out" || tr?.direction === "out";
+                      const isTrInRow = activeCat === "transfer_in" || tr?.direction === "in";
+                      const isPlaying = playingDetailCallId === call.row_key;
+
+                      let badgeIcon = <PhoneIncoming size={14} />;
+                      let badgeColor = "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
+                      if (isTrOutRow && activeCat === "transfer_out") {
+                        badgeIcon = <ArrowUpRight size={14} />;
+                        badgeColor = "bg-amber-500/12 text-amber-600 dark:text-amber-400 border-amber-500/30";
+                      } else if (isTrInRow && activeCat === "transfer_in") {
+                        badgeIcon = <ArrowDownLeft size={14} />;
+                        badgeColor = "bg-violet-500/12 text-violet-600 dark:text-violet-400 border-violet-500/30";
+                      } else if (isMissedRow) {
+                        badgeIcon = <PhoneMissed size={14} />;
+                        badgeColor = "bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/30";
+                      } else if (call.direction === "outbound") {
+                        badgeIcon = <PhoneOutgoing size={14} />;
+                        badgeColor = "bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/30";
+                      }
+
+                      return (
+                        <div
+                          key={call.row_key}
+                          className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all space-y-2.5 shadow-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${badgeColor}`}>
+                                {badgeIcon}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                    {call.remote_name ? `${call.remote_name}` : call.remote_number}
+                                  </span>
+                                  {call.remote_name && call.remote_number && (
+                                    <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                                      ({call.remote_number})
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md text-[9px] font-extrabold uppercase border ${
+                                      isMissedRow
+                                        ? "bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                                        : call.status === "transferred"
+                                          ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                          : call.status === "in_progress" || call.status === "ongoing"
+                                            ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 animate-pulse"
+                                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                    }`}
+                                  >
+                                    {call.status_label}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-3 mt-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 flex-wrap">
+                                  <span className="inline-flex items-center gap-1 font-mono">
+                                    <Clock size={10} className="text-slate-400" />
+                                    {call.start_time_tr}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 font-mono">
+                                    <Timer size={10} className="text-slate-400" />
+                                    Konuşma: {formatSeconds(call.talk_duration)}
+                                  </span>
+                                  <span className="font-mono text-slate-400">
+                                    {call.caller_number} ➔ {call.callee_number}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {call.has_recording && call.recording_url && (
+                              <button
+                                type="button"
+                                onClick={() => setPlayingDetailCallId(isPlaying ? null : call.row_key)}
+                                className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0 ${
+                                  isPlaying
+                                    ? `${bg} text-white border-transparent shadow-sm`
+                                    : `${lightBg} ${text} ${borderLight} hover:opacity-90`
+                                }`}
+                              >
+                                <Play size={11} />
+                                <span>{isPlaying ? "Kapat" : "Dinle"}</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Transfer Flow Details Box */}
+                          {tr && (
+                            <div
+                              className={`px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                                tr.direction === "out"
+                                  ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-800/50 text-amber-900 dark:text-amber-200"
+                                  : "bg-violet-50/70 dark:bg-violet-950/20 border-violet-200/80 dark:border-violet-800/50 text-violet-900 dark:text-violet-200"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <PhoneForwarded size={13} className="shrink-0" />
+                                <span className="font-extrabold">
+                                  {tr.from_name} ({tr.from_ext}) ➔ {tr.to_name} ({tr.to_ext})
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/70 border border-current/15 text-[9px] font-extrabold">
+                                  {tr.type_label}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[10px] font-mono opacity-80">
+                                {tr.timestamp_tr && <span>Saat: {tr.timestamp_tr}</span>}
+                                {tr.device_source && <span>• {tr.device_source}</span>}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Optional Summary */}
+                          {call.summary && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/60 px-3 py-1.5 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                              {call.summary}
+                            </p>
+                          )}
+
+                          {/* Inline Audio Player */}
+                          {isPlaying && call.recording_url && (
+                            <div className="pt-1">
+                              <audio
+                                controls
+                                autoPlay
+                                src={`${API_BASE}${call.recording_url}`}
+                                className="w-full h-9 rounded-xl"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3 shrink-0">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Gösterilen kayıt: <strong className="text-slate-800 dark:text-white font-mono">{filteredCalls.length}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentCallModal(null);
+                    setPlayingDetailCallId(null);
+                  }}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                >
+                  Kapat
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
