@@ -1423,7 +1423,7 @@ remove_existing=yes
                         f"namedcallgroup={pg_names}\n"
                         f"namedpickupgroup={pg_names}\n"
                         f"cisco_pickupnotify_alert=from,to\n"
-                        f"cisco_pickupnotify_timer=5\n"
+                        f"cisco_pickupnotify_timer=20\n"
                     ) if pg_names else ""
                     csip_pid_s = ext if (ext and ext not in seen_csip_peers_s) else d_su
                     seen_csip_peers_s.add(csip_pid_s)
