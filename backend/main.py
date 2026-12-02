@@ -8688,18 +8688,33 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
                 working = rem
                 stripped_done = True
 
+    pre_prepend = working
     if prepend_val:
         working = prepend_val + working
 
-    # acl_number: number format suitable for check_outbound_call (starts with 0 or 90 or 00)
-    acl_number = working
-    if re.match(r"^([2345]\d{9}|850\d{7}|800\d{7})$", acl_number):
-        acl_number = "0" + acl_number
+    # acl_number: evaluate the real destination number BEFORE gluing on an admin-configured
+    # trunk routing prefix (prepend), so e.g. prepend="77"/"99"/"09"/"*1" is not falsely
+    # rejected by is_suspicious_or_fraud_outbound_number as INVALID_DIALPLAN_FORMAT.
+    # Fallback to post-prepend ONLY when pre_prepend alone isn't a valid number (e.g. 7-digit
+    # local number + area-code prepend="0212").
+    base_acl = pre_prepend
+    if re.match(r"^([2345]\d{9}|850\d{7}|800\d{7})$", base_acl):
+        base_acl = "0" + base_acl
 
-    # trunk_dial_number: respect 'passthrough' mode if configured on matched_rule, else auto-normalize Turkish 90...
+    if prepend_val:
+        post_acl = working
+        if re.match(r"^([2345]\d{9}|850\d{7}|800\d{7})$", post_acl):
+            post_acl = "0" + post_acl
+        base_bad, _ = is_suspicious_or_fraud_outbound_number(base_acl, allow_international=True)
+        post_bad, _ = is_suspicious_or_fraud_outbound_number(post_acl, allow_international=True)
+        acl_number = post_acl if (base_bad and not post_bad) else base_acl
+    else:
+        acl_number = base_acl
+
+    # trunk_dial_number: respect 'passthrough' mode or explicit prepend verbatim, else auto-normalize Turkish 90...
     num_fmt_mode = str((matched_rule or {}).get("number_format_mode") or "auto").strip().lower()
     trunk_dial_number = working
-    if num_fmt_mode != "passthrough" and prepend_val != "0":
+    if num_fmt_mode != "passthrough" and not prepend_val:
         if re.match(r"^0([2345]\d{9}|850\d{7}|800\d{7})$", trunk_dial_number):
             trunk_dial_number = "90" + trunk_dial_number[1:]
         elif re.match(r"^([2345]\d{9}|850\d{7}|800\d{7})$", trunk_dial_number):
