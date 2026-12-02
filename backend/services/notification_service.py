@@ -454,14 +454,17 @@ async def _send_notification_email(
         smtp_user = str(cfg.get("smtp_user", "")).strip()
         smtp_pass = str(cfg.get("smtp_password") or cfg.get("smtp_pass") or "").strip()
         use_tls = bool(cfg.get("smtp_use_tls", True))
-        from_name = str(cfg.get("smtp_from_name") or "AIDA PBX").strip()
+        from_name = str(cfg.get("smtp_from_name") or "Nornia").strip()
     else:
         smtp_host = str(channels_cfg.get("email_smtp_host", "")).strip()
         smtp_port_raw = channels_cfg.get("email_smtp_port") or 587
         smtp_user = str(channels_cfg.get("email_smtp_user", "")).strip()
         smtp_pass = str(channels_cfg.get("email_smtp_pass", "")).strip()
         use_tls = bool(channels_cfg.get("email_use_tls", True))
-        from_name = str(channels_cfg.get("email_from_name") or cfg.get("smtp_from_name") or "AIDA PBX").strip()
+        from_name = str(channels_cfg.get("email_from_name") or cfg.get("smtp_from_name") or "Nornia").strip()
+
+    if from_name.lower() in ("aida pbx", "aida"):
+        from_name = "Nornia"
 
     smtp_host, smtp_port = normalize_smtp_host_and_port(smtp_host, smtp_port_raw, smtp_user)
 

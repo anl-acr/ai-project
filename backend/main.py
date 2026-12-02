@@ -886,7 +886,7 @@ class ChannelSettingsSchema(BaseModel):
     email_imap_host: Optional[str] = "imap.gmail.com"
     email_imap_port: Optional[Union[str, int]] = "993"
     email_use_tls: Optional[bool] = True
-    email_from_name: Optional[str] = "AIDA PBX"
+    email_from_name: Optional[str] = "Nornia"
 
 class BreakSchema(BaseModel):
     id: Optional[int] = None
@@ -1650,7 +1650,7 @@ DEFAULT_SETTINGS = {
         "email_imap_host": "imap.gmail.com",
         "email_imap_port": "993",
         "email_use_tls": True,
-        "email_from_name": "AIDA PBX"
+        "email_from_name": "Nornia"
     },
     "smart_callback": {
         "enabled": True,
@@ -9680,20 +9680,20 @@ async def test_channel_email_settings(payload: dict = Body(default={})):
         raise HTTPException(status_code=400, detail="Lütfen önce geçerli bir E-Posta Adresi (Kullanıcı) girin.")
     tr_now = (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M:%S")
     html_body = f"""
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 18px; background: #ffffff;">
-      <h3 style="margin: 0 0 10px 0; color: #4f46e5;">AIDA PBX — SMTP E-Posta Testi Başarılı</h3>
-      <p style="font-size: 13px; color: #334155; line-height: 1.6;">
-        Bu test e-postası <strong>AIDA PBX Kanal Entegrasyonları &gt; E-Posta (SMTP)</strong> ayarlarınızın sorunsuz çalıştığını doğrulamak için gönderilmiştir.
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
+      <h3 style="margin: 0 0 10px 0; color: #0f172a;">Nornia — SMTP E-Posta Testi Başarılı</h3>
+      <p style="font-size: 13px; color: #475569; line-height: 1.6;">
+        Bu test e-postası <strong>Nornia Kanal Entegrasyonları &gt; E-Posta (SMTP)</strong> ayarlarınızın sorunsuz çalıştığını doğrulamak için gönderilmiştir.
       </p>
       <p style="font-size: 12px; color: #64748b; margin-top: 14px;">Gönderim Zamanı: {tr_now}</p>
     </div>
     """
-    plain_body = f"AIDA PBX SMTP E-Posta Testi Başarılı ({tr_now}). Şifremi Unuttum ve sistem bildirim e-postaları aktif."
+    plain_body = f"Nornia SMTP E-Posta Testi Başarılı ({tr_now}). Şifremi Unuttum ve sistem bildirim e-postaları aktif."
     res = await _send_notification_email(
-        cfg={"use_custom_smtp": False, "smtp_from_name": str(channels_cfg.get("email_from_name") or "AIDA PBX")},
+        cfg={"use_custom_smtp": False, "smtp_from_name": str(channels_cfg.get("email_from_name") or "Nornia")},
         channels_cfg=channels_cfg,
         recipients=[to_addr],
-        subject="✅ AIDA PBX — SMTP E-Posta Bağlantı Testi",
+        subject="Nornia — SMTP E-Posta Bağlantı Testi",
         html_body=html_body,
         plain_body=plain_body
     )
