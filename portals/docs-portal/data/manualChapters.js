@@ -27,7 +27,7 @@ const ALL_EDIT_GUIDES = {
 
 export const MANUAL_META = {
   product: "Nornia IP PBX & AI Suite",
-  version: "v3.13.0",
+  version: "v3.14.0",
   updatedAt: "3 Aralık 2026",
   totalPages: 114,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"

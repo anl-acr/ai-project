@@ -223,7 +223,8 @@ kamcmd htable.dump nornia_line_routes`
       { field: "Aranacak Numaralar (Dahili & Rehber GSM)", type: "Çift Listeli Seçici + Manuel GSM", defaultVal: "Sınırsız Hedef", required: true, description: "Sistemdeki tüm sayısal dahililer, Telefon Rehberi'ndeki GSM kayıtları ('Tümünü Ekle' destekli) ve harici manuel cep telefonları aynı bildirime eklenebilir." },
       { field: "Tekrar Arama (Retry) Politikası", type: "Çaldırma sn / Tekrar Adedi / Aralık sn", defaultVal: "30sn • 3 tekrar • 45sn", required: true, description: "Çağrıyı açmayan, meşgul olan veya isteğe bağlı olarak açıp tuşlama yapmadan kapatan kullanıcılar her bildirim profili için ayrı yönetilen politikayla otomatik tekrar aranır. Açıp tuşlama yapan kişi tekrar aranmaz." },
       { field: "PIN Koruması (Aç / Kapat)", type: "Toggle + Sayısal PIN", defaultVal: "Opsiyonel", required: false, description: "Açık olduğunda bildirim numarası dahili/DID'den arandığında sesli parola doğrulaması, web panelinden tetiklendiğinde ise PIN onay penceresi istenir." },
-      { field: "Eşzamanlı Arama Limiti (Kayan Kanal Penceresi)", type: "Toggle + Maks. Eşzamanlı Kanal", defaultVal: "Kapalı (Tümü Aynı Anda)", required: false, description: "Kapalıyken tüm hedefler aynı anda aranır. Açıkken en fazla belirtilen sayıda dış hat kanalı kullanılır; çağrıyı açıp tuşlama yapan veya kapanan kanal anında boşaltılarak sıradaki numarayı arar." }
+      { field: "Eşzamanlı Arama Limiti (Kayan Kanal Penceresi)", type: "Toggle + Maks. Eşzamanlı Kanal", defaultVal: "Kapalı (Tümü Aynı Anda)", required: false, description: "Kapalıyken tüm hedefler aynı anda aranır. Açıkken en fazla belirtilen sayıda dış hat kanalı kullanılır; çağrıyı açıp tuşlama yapan veya kapanan kanal anında boşaltılarak sıradaki numarayı arar." },
+      { field: "Lisans Kotası & Rol Yetkileri", type: "max_emergency_alerts + CRUD + Rapor Erişimi", defaultVal: "Merkezi Lisans Kontrollü", required: false, description: "Merkezi Lisans Sunucusu'ndan müşteri bazlı 'Acil Durum Bildirim Merkezi' modül açma/kapatma ve maksimum bildirim adedi kotası (max_emergency_alerts; 999 = sınırsız) tanımlanır. Roller ekranında Görüntüleme (:read), Düzenleme/Tetikleme (:write), Silme (:delete) ve Rapor Erişimi (reports_emergency_alerts:access) ayrı ayrı yetkilendirilir." }
     ],
     sections: [
       {
@@ -244,6 +245,10 @@ kamcmd htable.dump nornia_line_routes`
       {
         heading: "3. Telefon, DID ve Web Panelinden 3 Farklı Tetikleme Yolu",
         body: "Bir bildirim numarası tanımlandığı anda ek santral yeniden başlatmasına gerek kalmadan üç yoldan tetiklenebilir: (1) Herhangi bir iç dahili telefondan (WebPhone, Runa veya IP masa telefonu) 9000 tuşlanarak, (2) Santral → Gelen Arama Kuralı ekranından belirli bir 0850/0212 DID numarası doğrudan 'Acil Durum Bildirim Merkezi' hedefine yönlendirilerek, (3) Canlı Dashboard veya Tanımlı Bildirimler ekranındaki 'Şimdi Tetikle / Tetikle' butonuna basılarak. Her tetikleme Raporlar → Santral Raporları → Acil Durum Bildirim ekranına ayrı bir çağrı oturumu olarak kaydedilir."
+      },
+      {
+        heading: "4. Lisans Adet Kotası (max_emergency_alerts) & Granüler Rol Koruması",
+        body: "Merkezi Lisans Sunucusu'nda (panel.nornia.com.tr) müşteri lisansına tanımlanan 'Acil Durum Bildirim Merkezi' modül izni ve bildirim adedi kotası (max_emergency_alerts), hem 'Tanımlı Bildirimler (mevcut/kota)' göstergesinde hem de Sistem Ayarları → Lisans & Key Yönetimi ekranında canlı olarak izlenir. Kota dolduğunda yeni bildirim eklenmesi sunucu tarafından (HTTP 403) engellenir. Roller & Yetkiler ekranında ise sadece izleme yapacak kullanıcıya 'emergency_alerts:read', profil oluşturup tetikleyebilecek kullanıcıya 'emergency_alerts:write', silme yapacak yöneticiye 'emergency_alerts:delete' ve raporları görecek kullanıcıya 'reports_emergency_alerts:access' yetkisi atanabilir."
       }
     ],
     troubleshooting: [

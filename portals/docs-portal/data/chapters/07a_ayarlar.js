@@ -141,10 +141,16 @@ export const CHAPTERS_YONETIM_A = [
         src: "/screenshots/40-settings-roles.jpg",
         caption: "Sistem Ayarları → Roller (RBAC) — Modül bazlı granüler okuma/yazma/silme ve Temsilci Paneli alt sekme yetkileri",
         routeHint: "Sistem Ayarları → Roller"
+      },
+      {
+        src: "/screenshots/profile-settings-tabs-role.jpg",
+        caption: "Temsilci Profil Ayarları (11 Sekme) — Avatar & Tema'dan Canlı İzleme Paneli'ne kadar tüm kişisel sekmeler Rol & Yetkiler ekranından tek tek açılıp kapatılabilir",
+        routeHint: "Sistem Ayarları → Roller → İletişim & Temsilci Paneli → Temsilci Profil Ayarları"
       }
     ],
     fieldTable: [
-      { field: "Rol & Yetki Matrisi (roles)", type: ":read / :write / :delete / :access", defaultVal: "Admin / Süpervizör / Temsilci", required: true, description: "Her modül ve Temsilci Panelindeki her tekil sekme (Ses Kaydı Dinleme, Transfer, Call Flip, Diğer Agent Süreleri vb.) ayrı ayrı açılıp kapatılabilir." },
+      { field: "Rol & Yetki Matrisi (roles)", type: ":read / :write / :delete / :access", defaultVal: "Admin / Süpervizör / Temsilci", required: true, description: "Her modül (Acil Durum Bildirim Merkezi ve Acil Durum Bildirim & En'ler Raporu dahil) ve Temsilci Panelindeki her tekil sekme (Ses Kaydı Dinleme, Transfer, Call Flip, Diğer Agent Süreleri vb.) ayrı ayrı açılıp kapatılabilir; backend API uç noktaları da bu yetkileri zorunlu kılar." },
+      { field: "Temsilci Profil Ayarları Sekme Yetkileri (profile_settings:*)", type: "11 Bağımsız Sekme Yetkisi", defaultVal: "Tek Tıkla Tümünü Aç/Kapat", required: false, description: "Avatar & Tema (profile), Başlangıç Ekranı (landing), Profiller & Yönlendirme (profiles), Donanım (hardware), Klavye Kısayolları (shortcuts), Ortak Masa Telefonu (hotdesk), Güvenlik (security), Uygulamalar & İndir (applications), Çağrı Paneli (call_panel), Üst Bar Özelleştirme (topbar) ve Canlı İzleme Paneli (wallboard) sekmeleri rol bazlı açılıp kapatılır. Tüm sekmeler kapatılırsa Profil Ayarları menüsü kullanıcıdan tamamen gizlenir." },
       { field: "KVKK & Gizlilik Onayı (kvkk-consent)", type: "Sürüm + Zorunlu Onay + Hukuki Log", defaultVal: "Sürüm v1.0", required: false, description: "Metin güncellendiğinde tüm kullanıcılar (Admin dahil) oturum açtığında onay ekranını görür; IP, zaman damgası ve metin hash'i değiştirilemez denetim tablosuna kaydedilir." },
       { field: "Active Directory / LDAP (active-directory)", type: "Microsoft AD / Azure Entra / OpenLDAP / FreeIPA", defaultVal: "Opsiyonel", required: false, description: "Kurumsal dizindeki personelleri tek tıkla veya periyodik olarak Nornia'ya aktarır ve şirket şifresiyle giriş (LDAP Auth) sağlar." },
       { field: "Lokasyon ve Departmanlar (locations)", type: "Hiyerarşik Liste", defaultVal: "Merkez / Departmanlar", required: false, description: "Toplu Konfigürasyon, Kullanıcı kartı ve Departman Raporlarında filtreleme ekseni olarak kullanılır." },
@@ -154,6 +160,10 @@ export const CHAPTERS_YONETIM_A = [
       {
         heading: "1. En Az Yetki (Least Privilege) & Paket Duyarlı Rol Tasarımı",
         body: "Rol matrisi aktif lisans paketiyle tam uyumludur: Starter pakette kuyruk/temsilci sekmesi yetkileri (call_panel:agents_*) ve yapay zeka transkript yetkileri otomatik gizlenir; kullanıcıların Başlangıç Ekranı ve Zamanlanmış Rapor seçicileri de hem lisans hem rol yetkilerine göre süzülür. Önerilen kurumsal rol hiyerarşisi: (1) Sistem Yöneticisi (Tam Yetki); (2) Çağrı Merkezi Süpervizörü (Canlı İzleme + Listen/Whisper/Barge + Kendi Kuyruk Raporları + Mola Onayı); (3) Kalite Uzmanı (Sadece Ses Kayıtları + Transkript + QA Raporları); (4) Temsilci (Yalnızca Web Telefon / Temsilci Çağrı Paneli)."
+      },
+      {
+        heading: "2. Profil Ayarları Sekme Kısıtlama & Acil Durum Bildirim Yetkileri",
+        body: "Kurumsal güvenlik politikası gereği temsilcilerin kendi yönlendirme kurallarını (Profiller & Yönlendirme), 2FA ayarlarını (Güvenlik), masaüstü/mobil indirmelerini (Uygulamalar & İndir) veya üst çubuk düzenini değiştirmesini istemiyorsanız; Sistem Ayarları → Roller → İletişim & Temsilci Paneli altındaki 'Temsilci Profil Ayarları (Sekme Bazlı Erişim)' kartından yalnızca izin verdiğiniz sekmeleri açık bırakabilirsiniz. Kapatılan sekmeler hem modal sol menüsünden hem avatar açılır menüsü, üst bar kısayolları ve klavye '?' kısayolundan otomatik gizlenir. Benzer şekilde 'Acil Durum Bildirim Merkezi' (:read / :write / :delete) ve 'Acil Durum Bildirim & En'ler Raporu' (reports_emergency_alerts:access) yetkileri hem arayüzde hem de API katmanında (HTTP 403) sıkı şekilde denetlenir."
       }
     ],
     troubleshooting: [
@@ -186,7 +196,8 @@ export const CHAPTERS_YONETIM_A = [
     fieldTable: [
       { field: "Sunucu Donanım Kimliği (Hardware ID)", type: "HW-XXXX-XXXX (Salt Okunur)", defaultVal: "DMI + Machine-ID + Sabitlenmiş NIC MAC", required: true, description: "Klonlama ve izinsiz kopyalamaya karşı anakart/disk/NIC parmak izinden üretilir. Birincil fiziksel ağ kartı MAC adresi diske sabitlendiği için Default Gateway veya WAN portu değişse dahi HW-ID kaymaz." },
       { field: "Lisans Anahtarı Biçimi", type: "AIDA-{KOD}-{YYYYMMDD}-{HW8}-{SIG8}[.KOTA]", defaultVal: "HMAC-SHA256 İmzalı", required: true, description: "Şirket adı, paket seviyesi, bitiş tarihi, donanım kilidi ve şifreli kota/modül matrisini (max_users, max_concurrent_calls, allowed_features) tek anahtarda taşır." },
-      { field: "Paket Bazlı Dinamik Kota & Kapsam Kartı", type: "Abone/Dahili • Eşzamanlı Çağrı (+Tolerans) • AI / Tenant (Lisanslıysa)", defaultVal: "Lisans Paketine Göre", required: false, description: "Starter pakette yalnızca 'Abone / Dahili Kotası', 'Eş Zamanlı Çağrı Kanalı' ve 'Paketinizdeki Aktif Modüller & Kapsam' rozetleri gösterilir; AI Asistan Slotu, STT/TTS/LLM motorları ve tekil kurulumda Tenant kotası gizlenir." },
+      { field: "Paket Bazlı Dinamik Kota & Kapsam Kartı", type: "Abone/Dahili • Eşzamanlı Çağrı (+Tolerans) • Acil Durum Bildirimi • AI / Tenant", defaultVal: "Lisans Paketine Göre", required: false, description: "Starter pakette 'Abone / Dahili Kotası', 'Eş Zamanlı Çağrı Kanalı', lisanslıysa 'Acil Durum Bildirimi' (max_emergency_alerts) ve 'Paketinizdeki Aktif Modüller & Kapsam' rozetleri gösterilir; AI Asistan Slotu, STT/TTS/LLM motorları ve tekil kurulumda Tenant kotası gizlenir." },
+      { field: "Acil Durum Bildirim Merkezi Lisans & Adet Kotası", type: "emergency_alerts + max_emergency_alerts", defaultVal: "Varsayılan 10 (999 = Sınırsız)", required: false, description: "Merkezi Lisans Sunucusu'nda (panel.nornia.com.tr) müşteri bazlı Acil Durum Bildirim Merkezi & Raporu modülü açılıp kapatılabilir ve oluşturulabilecek maksimum bildirim profili adedi belirlenir. Kota imzalı lisans anahtarına gömülür, heartbeat ile otomatik uygulanır ve sınır aşıldığında backend HTTP 403 ile korur." },
       { field: "Dinamik Ürün Modeli & Sistem Bilgisi (i)", type: "Starter / Professional / Enterprise", defaultVal: "Pakete Göre Otomatik", required: false, description: "Üst çubuktaki Sistem Bilgisi (i) penceresinde aktif pakete göre 'Nornia Starter IP PBX', 'Nornia Professional PBX' veya 'Nornia Enterprise AI PBX' gösterilir ve AI lisansı yoksa 'AI Ajan' kapasite kutusu gizlenir." },
       { field: "Çoklu Müşteri (Multi-Tenant)", type: "İzole Tenant Kayıtları (Enterprise)", defaultVal: "Tek tenantta gizli switcher", required: false, description: "Sunucuda yalnızca 1 müşteri varsa üstteki 'AKTİF SİSTEM' seçicisi sade görünüm için gizlenir; 2+ müşteri eklendiğinde otomatik görünür." }
     ],
@@ -199,10 +210,10 @@ export const CHAPTERS_YONETIM_A = [
           lang: "text",
           code: `• STARTER (Nornia Starter IP PBX — Kurumsal IP Santral):
   Aboneler, Dış Hatlar, Gelen/Giden Kurallar, Çalma Grupları (Dairesel/Eş Zamanlı), Çağrı Toplama,
-  Abone Grupları, Anonslar, Konferans, Numara Engelleme, Oto Provizyon & Masa Telefonu BLF,
-  Hot-Desking (Cisco SCCP dahil), Patron-Sekreter, Çoklu Cihaz, Web Telefon & Dahili Ekip Sohbeti,
-  Canlı Çağrı İzleme (salt-izleme), 7 Temel IP Santral Raporu (Pano, CDR, Ses Kayıtları, Sesli Posta,
-  Çalma Grubu Performansı, Abone Çağrı Özeti & Pasif Dahililer, Direkt Cevapsız & Geri Dönüş),
+  Abone Grupları, Anonslar, Konferans, Acil Durum Bildirim Merkezi (Adet Kotalı), Numara Engelleme,
+  Oto Provizyon & Masa Telefonu BLF, Hot-Desking (Cisco SCCP dahil), Patron-Sekreter, Çoklu Cihaz,
+  Web Telefon & Dahili Ekip Sohbeti, Canlı Çağrı İzleme (salt-izleme), 19 Santral Raporu (Pano, CDR,
+  Ses Kayıtları, Sesli Posta, Çalma Grubu, Acil Durum Bildirim & En'ler, Abone Özeti, Direkt Cevapsız vb.),
   Zamanlanmış Raporlar, E-Mail Sistem Bildirimleri, KVKK & Çok-Şubeli Federation.
 
 • PROFESSIONAL (Nornia Professional PBX — Çağrı Merkezi & Omnichannel):

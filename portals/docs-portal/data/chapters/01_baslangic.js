@@ -307,8 +307,8 @@ curl -sk https://127.0.0.1/api/version`
     shortTitle: "Profil & Avatar Ayarları",
     menuPath: "Sağ Üst Avatar Menüsü → Profil Ayarları (11 Kişisel Sekme)",
     pbxRoute: "/ (Sağ Üst Avatar Menüsü)",
-    permissions: ["Tüm oturum açmış kullanıcılar (Kendi profil, donanım, kısayol, yönlendirme ve uygulama tercihlerini yönetir)"],
-    badge: "Avatar • 11 Kişisel Sekme",
+    permissions: ["profile_settings:access", "profile_settings:profile .. profile_settings:wallboard (11 sekmenin her biri Rol & Yetkiler'den ayrı ayrı açılıp kapatılabilir)"],
+    badge: "Avatar • 11 Kişisel Sekme • Rol Bazlı Sekme Kontrolü",
     readMinutes: 14,
     summary:
       "Nornia arayüzünün üst çubuğundaki Global Arama & Sesli Komut (Ctrl+K), dil/tema/bildirim kontrolleri, sağ üst Avatar açılır menüsündeki hızlı profil değiştirme (Müsait / Dışarıda / Toplantı / Diğer) ve her temsilcinin yöneticiye ihtiyaç duymadan kendi hesabını özelleştirebildiği 11 sekmeli 'Temsilci Profil Ayarları' penceresini eksiksiz açıklar.",
@@ -326,7 +326,7 @@ curl -sk https://127.0.0.1/api/version`
     fieldTable: [
       { field: "Global Arama & Sesli Komut (Ctrl+K / ⌘K)", type: "Anlık Komut Paleti + Mikrofon", defaultVal: "Ctrl+K", required: false, description: "Menü, ayar, kullanıcı, dahili numarası, rapor veya işlemi klavyeden ya da sesli dikte ile 1 saniyede açar." },
       { field: "Hızlı Profil Seçici (Avatar Menüsü)", type: "Müsait / Dışarıda / Toplantı / Diğer", defaultVal: "Müsait", required: false, description: "Tek tıkla aktif profilinizi değiştirir; o profile tanımlı çalacak cihazları (Web/Mobil/Masa) ve yönlendirme kurallarını anında devreye alır." },
-      { field: "Profil Ayarları (11 Sekme)", type: "Kişisel Tercih Modalı", defaultVal: "Kullanıcı Bazlı", required: false, description: "Avatar & Tema, Başlangıç Ekranı (lisans & rol filtreli), Profiller & Yönlendirme + Cevapsız Çağrı Bildirimi, Donanım (AI RNNoise & Gürültü Kapısı dB Kalibrasyonu), Klavye Kısayolları, Ortak Masa Telefonu, Güvenlik (Nornia 2FA — Starter'da E-Posta/Google/Microsoft), Uygulamalar & İndir, Çağrı Paneli, Üst Bar ve Canlı İzleme Paneli sekmelerini içerir." },
+      { field: "Profil Ayarları (11 Sekme — Rol Kontrollü)", type: "Kişisel Tercih Modalı (profile_settings:*)", defaultVal: "Rol Yetkisine Göre", required: false, description: "Avatar & Tema, Başlangıç Ekranı, Profiller & Yönlendirme, Donanım (AI RNNoise & Gürültü Kapısı dB Kalibrasyonu), Klavye Kısayolları, Ortak Masa Telefonu, Güvenlik (2FA), Uygulamalar & İndir, Çağrı Paneli, Üst Bar Özelleştirme ve Canlı İzleme Paneli sekmelerini içerir. Sistem Ayarları → Roller ekranından her sekme ayrı ayrı açılıp kapatılabilir; tüm sekmeler kapatıldığında 'Profil Ayarları' menüsü kullanıcıdan tamamen gizlenir." },
       { field: "Uygulamalar & İndir (PC / Mobil)", type: "Doğrudan Kısayol", defaultVal: "RUNA Desktop & Mobile", required: false, description: "Bilgisayar ve telefon uygulamalarını indirme, tek tıkla Magic Link ve QR kodla parolasız giriş ekranını doğrudan açar." },
       { field: "Çıkış Yap (Güvenli Logout)", type: "Oturum + WebRTC Unregister", defaultVal: "Anlık", required: false, description: "Oturumu kapatırken /api/webrtc/unregister_notify ile WebPhone SIP kaydını da temizleyip kullanıcıyı çevrimdışı durumuna geçirir." }
     ],
