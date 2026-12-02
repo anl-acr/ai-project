@@ -40262,6 +40262,7 @@ async def get_agent_queue_peers(
                 "name": u_name,
                 "full_name": u_name,
                 "role": su.role or "agent",
+                "department_id": str(getattr(su, "department_id", "") or "").strip(),
                 "avatar": getattr(su, "avatar_url", None) or getattr(su, "avatar", None) or ""
             }
             if u_id:
@@ -40292,8 +40293,11 @@ async def get_agent_queue_peers(
                 "name": u_name,
                 "full_name": u_name,
                 "role": u.get("role") or "agent",
+                "department_id": str(u.get("department_id") or "").strip(),
                 "avatar": u.get("avatar_url") or u.get("avatar") or ""
             }
+        elif not users_map[key].get("department_id") and u.get("department_id"):
+            users_map[key]["department_id"] = str(u.get("department_id") or "").strip()
         if u_id:
             id_to_key[u_id] = key
         if u_ext:
@@ -40422,6 +40426,37 @@ async def get_agent_queue_peers(
     today_breaks = [
         b for b in res_breaks.scalars().all()
         if _tenant_owns_record(getattr(b, "tenant_id", None), target_tenant)
+    ]
+
+    # Fetch today's & currently open login sessions from AgentSessionLog
+    today_session_logs = []
+    try:
+        stmt_sess = select(AgentSessionLog).where(
+            or_(
+                AgentSessionLog.login_time >= today_start_utc,
+                AgentSessionLog.logout_time.is_(None)
+            )
+        ).order_by(AgentSessionLog.login_time.asc(), AgentSessionLog.id.asc())
+        res_sess = await db.execute(stmt_sess)
+        today_session_logs = [
+            s for s in res_sess.scalars().all()
+            if _tenant_owns_record(getattr(s, "tenant_id", None), target_tenant)
+        ]
+    except Exception:
+        today_session_logs = []
+
+    departments_cfg = [
+        d for d in (settings.get("departments") or [])
+        if isinstance(d, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(d.get("tenant_id"), target_tenant))
+    ]
+    dept_name_by_id = {
+        str(d.get("id")): str(d.get("name") or "").strip()
+        for d in departments_cfg
+        if d.get("id") is not None
+    }
+    tenant_sub_groups = [
+        g for g in (all_groups or [])
+        if isinstance(g, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(g.get("tenant_id"), target_tenant))
     ]
 
     # Check live Asterisk channels if available
@@ -40625,11 +40660,145 @@ async def get_agent_queue_peers(
         status_duration_seconds = max(0, int((now_utc - status_since_utc).total_seconds())) if status_since_utc else 0
 
         eff_login_utc = first_login_utc or first_activity_utc or (mem_since_utc if is_online else None)
+
+        # Compute per-break usage breakdown (matching /api/reports/agents)
+        break_usage_map = {}
+        user_peer_logs = [
+            b_log for b_log in today_breaks
+            if str(b_log.user_id or "").strip() in ident_set or str(b_log.extension or "").strip() in ident_set
+        ]
+        for b_log in user_peer_logs:
+            b_nm = str(b_log.break_name or "").strip()
+            if not b_nm or b_nm.startswith("__"):
+                continue
+            b_start_dt = b_log.start_time.replace(tzinfo=None) if b_log.start_time else now_utc
+            eff_b_start = max(b_start_dt, today_start_utc)
+            entry = break_usage_map.get(b_nm)
+            if entry is None:
+                entry = {
+                    "name": b_nm,
+                    "completed_seconds": 0,
+                    "seconds": 0,
+                    "count": 0,
+                    "active": False,
+                    "active_since_utc": None
+                }
+                break_usage_map[b_nm] = entry
+            entry["count"] += 1
+            if b_log.end_time is not None:
+                eff_b_end = b_log.end_time.replace(tzinfo=None)
+                if eff_b_end >= eff_b_start:
+                    dur_s = int((eff_b_end - eff_b_start).total_seconds())
+                    entry["completed_seconds"] += dur_s
+                    entry["seconds"] += dur_s
+            else:
+                entry["active"] = True
+                entry["active_since_utc"] = eff_b_start.isoformat() + "Z"
+                if now_utc >= eff_b_start:
+                    dur_s = int((now_utc - eff_b_start).total_seconds())
+                    entry["seconds"] += dur_s
+
+        if status_code == "break" and break_name_val and not any(v.get("active") for v in break_usage_map.values()):
+            b_nm = str(break_name_val).strip()
+            entry = break_usage_map.get(b_nm)
+            if entry is None:
+                entry = {
+                    "name": b_nm,
+                    "completed_seconds": 0,
+                    "seconds": 0,
+                    "count": 0,
+                    "active": False,
+                    "active_since_utc": None
+                }
+                break_usage_map[b_nm] = entry
+            entry["count"] += 1
+            entry["active"] = True
+            entry["active_since_utc"] = (status_since_utc.isoformat() + "Z") if status_since_utc else (now_utc.isoformat() + "Z")
+            entry["seconds"] += int(status_duration_seconds or 0)
+
+        break_breakdown_list = sorted(
+            break_usage_map.values(),
+            key=lambda x: (0 if x.get("active") else 1, -(x.get("seconds") or 0), str(x.get("name") or ""))
+        )
+
+        # Compute cumulative shift (mesai) & login time from AgentSessionLog + AgentBreakLog
+        sess_first_login = None
+        shift_completed_sec = 0
+        open_session_start_utc = None
+        used_sess_logs = False
+        for s_row in today_session_logs:
+            s_uid = str(s_row.user_id or "").strip()
+            s_ext = str(s_row.extension or "").strip()
+            if s_uid not in ident_set and s_ext not in ident_set:
+                continue
+            s_in = s_row.login_time.replace(tzinfo=None) if s_row.login_time else None
+            if s_in is None:
+                continue
+            s_out = s_row.logout_time.replace(tzinfo=None) if s_row.logout_time else None
+            if s_out is None:
+                if not is_online and (now_utc - s_in).total_seconds() > 86400:
+                    continue
+                used_sess_logs = True
+                eff_in = s_in if (now_utc - s_in).total_seconds() <= 86400 else max(s_in, today_start_utc)
+                if sess_first_login is None or eff_in < sess_first_login:
+                    sess_first_login = eff_in
+                if is_online:
+                    open_session_start_utc = eff_in
+            elif s_out >= today_start_utc:
+                used_sess_logs = True
+                eff_in = max(s_in, today_start_utc)
+                if sess_first_login is None or eff_in < sess_first_login:
+                    sess_first_login = eff_in
+                if s_out >= eff_in:
+                    shift_completed_sec += int((s_out - eff_in).total_seconds())
+
+        if not used_sess_logs:
+            brk_open = None
+            for b_log in user_peer_logs:
+                b_nm = str(b_log.break_name or "").strip()
+                b_ts = b_log.start_time.replace(tzinfo=None) if b_log.start_time else None
+                if b_ts is None:
+                    continue
+                eff_ts = max(b_ts, today_start_utc)
+                if b_nm == "__LOGOUT__":
+                    if brk_open is not None and eff_ts >= brk_open:
+                        shift_completed_sec += int((eff_ts - brk_open).total_seconds())
+                    brk_open = None
+                else:
+                    if brk_open is None:
+                        brk_open = eff_ts
+            open_session_start_utc = brk_open
+
+        if sess_first_login is not None and (eff_login_utc is None or sess_first_login < eff_login_utc):
+            eff_login_utc = sess_first_login
+        if is_online and eff_login_utc is None:
+            eff_login_utc = (status_since_utc.replace(tzinfo=None) if status_since_utc else None) or now_utc
+        if is_online and open_session_start_utc is None:
+            open_session_start_utc = eff_login_utc or now_utc
+
+        shift_active_since_utc = None
+        shift_total_sec = shift_completed_sec
+        if is_online and open_session_start_utc is not None:
+            shift_active_since_utc = open_session_start_utc.isoformat() + "Z"
+            if now_utc >= open_session_start_utc:
+                shift_total_sec += int((now_utc - open_session_start_utc).total_seconds())
+
         login_time_str = fmt_tr_hms(eff_login_utc) if eff_login_utc else ("Aktif" if is_online else "-")
+        login_since_iso = (eff_login_utc.isoformat() + "Z") if eff_login_utc else None
         if is_online and (last_logout_utc is None or (last_login_utc and last_login_utc >= last_logout_utc)):
             logout_time_str = f"Aktif (Son: {fmt_tr_hms(last_logout_utc)})" if last_logout_utc else "Aktif"
         else:
             logout_time_str = fmt_tr_hms(last_logout_utc) if last_logout_utc else "-"
+
+        u_dept_id = str(u_obj.get("department_id") or "").strip()
+        u_dept_name = dept_name_by_id.get(u_dept_id, "")
+        u_sub_groups = []
+        for sg in tenant_sub_groups:
+            sg_members = sg.get("extensions") or sg.get("members") or []
+            if any(str(m).strip() in ident_set for m in sg_members):
+                sg_name = str(sg.get("name") or "").strip()
+                if sg_name and sg_name not in u_sub_groups:
+                    u_sub_groups.append(sg_name)
 
         from backend.services.agent_presence import is_auto_break_name
         is_auto_break_peer = bool(status_code == "break" and is_auto_break_name(break_name_val))
@@ -40640,6 +40809,10 @@ async def get_agent_queue_peers(
             "extension": u_ext,
             "role": u_obj.get("role") or "agent",
             "avatar": u_obj.get("avatar") or "",
+            "departmentId": u_dept_id,
+            "department": u_dept_name,
+            "subscriberGroups": u_sub_groups,
+            "subscriberGroup": ", ".join(u_sub_groups),
             "is_me": a_key == req_key,
             "is_logged_in": bool(is_online and status_code != "offline"),
             "queues": agent_queues_map.get(a_key, []),
@@ -40658,7 +40831,13 @@ async def get_agent_queue_peers(
             "total_calls": inbound_count + outbound_count,
             "talk_duration_seconds": talk_seconds,
             "break_duration_seconds": break_seconds,
+            "breakBreakdown": break_breakdown_list,
             "login_time": login_time_str,
+            "loginTime": login_time_str if login_time_str not in ("-", "Aktif") else "",
+            "login_since_utc": login_since_iso,
+            "shiftCompletedSeconds": shift_completed_sec,
+            "shiftActiveSinceUtc": shift_active_since_utc,
+            "shiftSeconds": shift_total_sec,
             "logout_time": logout_time_str
         })
 

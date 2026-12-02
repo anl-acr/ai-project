@@ -7225,7 +7225,18 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 </div>
                                             </div>
 
-                                            {/* Temsilci Ekranı Görünüm Düzeni (Liste / Kutucuk) */}
+                                            {/* Temsilci Ekranı Görünüm Düzeni (Canlı İzleme Paneli ile Tam Uyumlu) */}
+                                            {hasQueuesModLicensed ? (
+                                            <CallPanelAgentsAppearanceSettings
+                                                backendHost={backendHost}
+                                                currentUserId={editingUser?.id || extension || "admin"}
+                                                currentUser={{ ...(editingUser || {}), wallboard_layout: userWallboardLayout }}
+                                                deferPersist
+                                                draftLayout={userWallboardLayout}
+                                                onDraftLayoutChange={setUserWallboardLayout}
+                                                onSyncViewPrefs={(viewPatch) => updateUserPanelPrefs(viewPatch)}
+                                            />
+                                            ) : (
                                             <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-3">
                                                 <div className="flex items-center justify-between gap-2">
                                                     <div>
@@ -7274,17 +7285,6 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                     })}
                                                 </div>
                                             </div>
-
-                                            {/* Temsilciler Sekmesi Kutucuk Boyutu, Sıralama & Durum/Mola Renkleri — Yalnızca Çağrı Merkezi Lisanslıysa */}
-                                            {hasQueuesModLicensed && (
-                                            <CallPanelAgentsAppearanceSettings
-                                                backendHost={backendHost}
-                                                currentUserId={editingUser?.id || extension || "admin"}
-                                                currentUser={{ ...(editingUser || {}), wallboard_layout: userWallboardLayout }}
-                                                deferPersist
-                                                draftLayout={userWallboardLayout}
-                                                onDraftLayoutChange={setUserWallboardLayout}
-                                            />
                                             )}
 
                                             {/* Temsilci Çağrı Paneli Seçenek Sıralaması */}

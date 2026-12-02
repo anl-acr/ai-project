@@ -8228,130 +8228,7 @@ export default function Home() {
                         </div>
                       </div>
 
-                      {/* 1. Temsilci Ekranı Görünüm Şekli (Liste / Kutucuk) */}
-                      <div className="p-4 bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-4">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <h5 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
-                              Temsilci Ekranı Görünüm Düzeni
-                            </h5>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
-                              Temsilci ekranının ve çağrı paneli seçeneklerinin liste veya kutucuk şeklinde görünmesini seçin.
-                            </p>
-                          </div>
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${lightBg} ${text} border ${borderLight}`}>
-                            {callPanelPrefs.viewMode === "box"
-                              ? `Kutucuk (${callPanelPrefs.boxSize === "small" ? "Küçük" : "Büyük"})`
-                              : "Liste Görünümü"}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {/* Liste Görünümü Seçeneği */}
-                          <button
-                            type="button"
-                            onClick={() => updatePrefsLive({ viewMode: "list" })}
-                            className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 ${
-                              callPanelPrefs.viewMode === "list"
-                                ? `${lightBg} ${border} ring-2 ${ring}`
-                                : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
-                            }`}
-                          >
-                            <div className={`p-2.5 rounded-xl shrink-0 ${
-                              callPanelPrefs.viewMode === "list"
-                                ? `${bg} text-white shadow-sm`
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                            }`}>
-                              <List size={18} />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                                  Liste Görünümü
-                                </span>
-                                {callPanelPrefs.viewMode === "list" && (
-                                  <CheckCircle size={14} className={text} />
-                                )}
-                              </div>
-                              <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 leading-relaxed">
-                                Temsilci ekranı tablo/satır listesi olarak, çağrı paneli sekmeleri ise yatay şerit halinde gösterilir.
-                              </p>
-                            </div>
-                          </button>
-
-                          {/* Kutucuk Görünümü Seçeneği */}
-                          <button
-                            type="button"
-                            onClick={() => updatePrefsLive({ viewMode: "box" })}
-                            className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 ${
-                              callPanelPrefs.viewMode === "box"
-                                ? `${lightBg} ${border} ring-2 ${ring}`
-                                : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
-                            }`}
-                          >
-                            <div className={`p-2.5 rounded-xl shrink-0 ${
-                              callPanelPrefs.viewMode === "box"
-                                ? `${bg} text-white shadow-sm`
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                            }`}>
-                              <LayoutGrid size={18} />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                                  Kutucuk Görünümü
-                                </span>
-                                {callPanelPrefs.viewMode === "box" && (
-                                  <CheckCircle size={14} className={text} />
-                                )}
-                              </div>
-                              <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 leading-relaxed">
-                                Temsilci ekranı ve menü seçenekleri büyük veya küçük kart kutucukları halinde gösterilir.
-                              </p>
-                            </div>
-                          </button>
-                        </div>
-
-                        {/* Kutucuk Boyutu Seçimi (Büyük / Küçük) */}
-                        <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 block">
-                              Kutucuk Boyutu Seçeneği
-                            </span>
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                              Kutucuk görünümünde kartların büyük veya küçük boyutlu olmasını belirleyin.
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => updatePrefsLive({ viewMode: "box", boxSize: "large" })}
-                              className={`px-3.5 py-2 rounded-xl text-[11px] font-extrabold transition-all flex items-center gap-2 border ${
-                                callPanelPrefs.viewMode === "box" && callPanelPrefs.boxSize === "large"
-                                  ? `${bg} text-white border-transparent shadow-sm`
-                                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300"
-                              }`}
-                            >
-                              <LayoutGrid size={14} />
-                              <span>Büyük Kutucuk</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updatePrefsLive({ viewMode: "box", boxSize: "small" })}
-                              className={`px-3.5 py-2 rounded-xl text-[11px] font-extrabold transition-all flex items-center gap-2 border ${
-                                callPanelPrefs.viewMode === "box" && callPanelPrefs.boxSize === "small"
-                                  ? `${bg} text-white border-transparent shadow-sm`
-                                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300"
-                              }`}
-                            >
-                              <LayoutGrid size={12} />
-                              <span>Küçük Kutucuk</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 2. Temsilciler Sekmesi Kutucuk Boyutu, Sıralama & Durum/Mola Renkleri */}
+                      {/* 1. Temsilci Ekranı Görünüm Düzeni (Canlı İzleme Paneli ile Tam Uyumlu) */}
                       <CallPanelAgentsAppearanceSettings
                         backendHost={backendHost}
                         currentUserId={currentUser?.id || currentUser?.extension || "admin"}
@@ -8359,6 +8236,7 @@ export default function Home() {
                         deferPersist
                         draftLayout={modalDraftWallboardLayout}
                         onDraftLayoutChange={setModalDraftWallboardLayout}
+                        onSyncViewPrefs={(viewPatch) => updatePrefsLive(viewPatch)}
                       />
 
                       {/* 3. Temsilci Çağrı Paneli Seçeneklerinin Sıralaması */}
