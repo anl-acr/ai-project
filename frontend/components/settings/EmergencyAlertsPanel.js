@@ -865,99 +865,126 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {profiles.map((p) => {
-                const intCnt = (p.targets || []).filter((t) => t.type === "internal").length;
-                const gsmCnt = (p.targets || []).filter((t) => t.type === "gsm").length;
-                return (
-                  <div
-                    key={p.id}
-                    className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className={`px-3 py-1 rounded-xl font-mono text-sm font-black border ${lightBg} ${text} ${borderLight}`}>
-                            {p.extension}
-                          </span>
-                          <div>
-                            <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">{p.name}</h3>
-                            {p.description && <p className="text-[11px] text-slate-500">{p.description}</p>}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {p.pin_enabled && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800" title="PIN Korumalı">
-                              <Lock size={10} /> PIN
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-[10px] uppercase tracking-wider text-slate-500 font-extrabold border-b border-slate-100 dark:border-slate-800">
+                    <tr>
+                      <th className="px-4 py-3">Numara</th>
+                      <th className="px-4 py-3">Bildirim Adı</th>
+                      <th className="px-4 py-3">Hedefler</th>
+                      <th className="px-4 py-3">Anons</th>
+                      <th className="px-4 py-3">Arama &amp; Tekrar</th>
+                      <th className="px-4 py-3">Tuşlar (DTMF)</th>
+                      <th className="px-4 py-3">Güvenlik / Limit</th>
+                      <th className="px-4 py-3 text-right">İşlemler</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {profiles.map((p) => {
+                      const intCnt = (p.targets || []).filter((t) => t.type === "internal").length;
+                      const gsmCnt = (p.targets || []).filter((t) => t.type === "gsm").length;
+                      const matchedAnn = announcements.find(
+                        (a) =>
+                          String(a.filename || "") === String(p.announcement_file || "") ||
+                          String(a.id || "") === String(p.announcement_file || "")
+                      );
+                      const annLabel =
+                        p.announcement_type === "tts"
+                          ? "TTS Anons"
+                          : matchedAnn?.name || matchedAnn?.title || p.announcement_file || "Anons seçilmedi";
+                      return (
+                        <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className={`px-2.5 py-1 rounded-xl font-mono text-xs font-black border ${lightBg} ${text} ${borderLight}`}>
+                              {p.extension}
                             </span>
-                          )}
-                          {p.concurrency_limit_enabled && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                              <Layers size={10} /> Maks {p.max_concurrent_calls}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-extrabold text-slate-800 dark:text-white">{p.name}</div>
+                            {p.description && <div className="text-[11px] text-slate-400 truncate max-w-[220px]">{p.description}</div>}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                              {intCnt} Dahili • {gsmCnt} GSM
                             </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-                        <span className={`px-2 py-0.5 rounded-lg border ${lightBg} ${text} ${borderLight}`}>
-                          {intCnt} Dahili • {gsmCnt} GSM
-                        </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          <Volume2 size={10} className="inline mr-1" />
-                          {p.announcement_type === "tts" ? "TTS Anons" : (p.announcement_file || "Anons seçilmedi")}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          <Clock size={10} className="inline mr-1" />
-                          {p.ring_timeout_sec}sn çal • {p.max_retries} tekrar ({p.retry_interval_sec}sn)
-                        </span>
-                        {p.dtmf_enabled && (
-                          <span className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20">
-                            DTMF: {Object.keys(p.dtmf_options || {}).join(", ")}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-                      {canWrite ? (
-                        <button
-                          type="button"
-                          disabled={triggerBusy}
-                          onClick={() => handleRequestTrigger(p)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} transition cursor-pointer disabled:opacity-50`}
-                        >
-                          <Play size={12} className="fill-current" />
-                          <span>Tetikle</span>
-                        </button>
-                      ) : <span />}
-
-                      <div className="flex items-center gap-1.5">
-                        {canWrite && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(p)}
-                            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                            title="Düzenle"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                        )}
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(p)}
-                            className="p-2 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
-                            title="Sil"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold max-w-[220px] truncate" title={annLabel}>
+                              <Volume2 size={11} className="shrink-0" />
+                              <span className="truncate">{annLabel}</span>
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              <Clock size={11} className="text-slate-400 shrink-0" />
+                              {p.ring_timeout_sec}sn çal • {p.max_retries} tekrar ({p.retry_interval_sec}sn)
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 font-mono text-[11px] font-bold">
+                              {Object.keys(p.dtmf_options || {}).join(", ") || "—"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              {p.pin_enabled && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800" title="PIN Korumalı">
+                                  <Lock size={10} /> PIN
+                                </span>
+                              )}
+                              {p.concurrency_limit_enabled && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                  <Layers size={10} /> Maks {p.max_concurrent_calls}
+                                </span>
+                              )}
+                              {!p.pin_enabled && !p.concurrency_limit_enabled && (
+                                <span className="text-[11px] text-slate-400">—</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {canWrite && (
+                                <button
+                                  type="button"
+                                  disabled={triggerBusy}
+                                  onClick={() => handleRequestTrigger(p)}
+                                  title="Şimdi Tetikle"
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold text-white ${bg} ${hover} transition cursor-pointer disabled:opacity-50`}
+                                >
+                                  <Play size={11} className="fill-current" />
+                                  <span>Tetikle</span>
+                                </button>
+                              )}
+                              {canWrite && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(p)}
+                                  className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition cursor-pointer"
+                                  title="Düzenle"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(p)}
+                                  className="h-8 w-8 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center transition cursor-pointer"
+                                  title="Sil"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
