@@ -2340,7 +2340,7 @@ def generate_cisco_softkeys_xml() -> str:
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<softKeyCfg>\n'
-        '  <versionStamp>c58e2a10-4b31-4e92-9f0a-7c1d88961001</versionStamp>\n'
+        '  <versionStamp>c58e2a10-4b31-4e92-9f0a-7c1d88961002</versionStamp>\n'
         '  <softKeySets>\n'
         '    <softKeySet id="On Hook">\n'
         '      <softKey keyID="NewCall"/>\n'
@@ -2363,7 +2363,7 @@ def generate_cisco_softkeys_xml() -> str:
         '    </softKeySet>\n'
         '    <softKeySet id="Digits After First">\n'
         '      <softKey keyID="Dial"/>\n'
-        '      <softKey keyID="BkSpace"/>\n'
+        '      <softKey keyID="&lt;&lt;"/>\n'
         '      <softKey keyID="EndCall"/>\n'
         '    </softKeySet>\n'
         '    <softKeySet id="Ring In">\n'
@@ -2372,6 +2372,7 @@ def generate_cisco_softkeys_xml() -> str:
         '    </softKeySet>\n'
         '    <softKeySet id="Ring Out">\n'
         '      <softKey keyID="EndCall"/>\n'
+        '      <softKey keyID="Transfer"/>\n'
         '    </softKeySet>\n'
         '    <softKeySet id="Connected">\n'
         '      <softKey keyID="Hold"/>\n'
@@ -3557,7 +3558,7 @@ def generate_provisioning_config(
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v4-phoneservices:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
+                        f"v5-transfer:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
                     )
                 )
                 _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
@@ -3693,7 +3694,7 @@ def generate_provisioning_config(
     <dtmfOutofBand>avt</dtmfOutofBand>
     <alwaysUsePrimeLine>false</alwaysUsePrimeLine>
     <alwaysUsePrimeLineVoiceMail>false</alwaysUsePrimeLineVoiceMail>
-    <kpml>3</kpml>
+    <kpml>0</kpml>
     <phoneLabel>{html.escape(cisco_phone_label)}</phoneLabel>
     <stutterMsgWaiting>1</stutterMsgWaiting>
     <callStats>false</callStats>
@@ -3727,6 +3728,8 @@ def generate_provisioning_config(
           <redirectedNumber>false</redirectedNumber>
           <dialedNumber>true</dialedNumber>
         </forwardCallInfoDisplay>
+        <maxNumCalls>4</maxNumCalls>
+        <busyTrigger>2</busyTrigger>
       </line>
 {extra_lines_xml}
     </sipLines>
@@ -3869,7 +3872,7 @@ def generate_provisioning_config(
     <dtmfOutofBand>avt</dtmfOutofBand>
     <alwaysUsePrimeLine>false</alwaysUsePrimeLine>
     <alwaysUsePrimeLineVoiceMail>false</alwaysUsePrimeLineVoiceMail>
-    <kpml>3</kpml>
+    <kpml>0</kpml>
     <phoneLabel>{html.escape(cisco_phone_label)}</phoneLabel>
     <stutterMsgWaiting>1</stutterMsgWaiting>
     <callStats>false</callStats>
@@ -3903,6 +3906,8 @@ def generate_provisioning_config(
           <redirectedNumber>false</redirectedNumber>
           <dialedNumber>true</dialedNumber>
         </forwardCallInfoDisplay>
+        <maxNumCalls>4</maxNumCalls>
+        <busyTrigger>2</busyTrigger>
       </line>
 {extra_lines_xml}
     </sipLines>
