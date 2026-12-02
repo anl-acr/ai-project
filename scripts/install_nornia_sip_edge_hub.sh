@@ -564,8 +564,24 @@ request_route {
         exit;
     }
 
+    # Keep live NAT TCP socket mapping fresh on INVITE/SUBSCRIBE/NOTIFY over port 5160 (Cisco Enterprise)
+    if (\$Rp == 5160) {
+        if (\$fU != \$null && \$fU != "") {
+            \$sht(nornia_tcp_nat=>\$fU) = "sip:" + \$si + ":" + \$sp + ";transport=" + \$proto;
+        }
+        if (\$ct != \$null && \$(ct{nameaddr.uri}{uri.user}) != "") {
+            \$sht(nornia_tcp_nat=>\$(ct{nameaddr.uri}{uri.user})) = "sip:" + \$si + ":" + \$sp + ";transport=" + \$proto;
+        }
+    }
+
     if (nat_uac_test("19")) {
-        fix_nated_contact();
+        # Cisco 89xx/99xx/79xx (port 5160) strictly validates in-dialog BYE/NOTIFY Request-URI against its local Contact IP.
+        # Use RFC-compliant add_contact_alias() on 5160 (paired with handle_ruri_alias() in FROM_PBX) so Contact stays untouched!
+        if (\$Rp == 5160) {
+            add_contact_alias();
+        } else {
+            fix_nated_contact();
+        }
     }
     \$du = \$var(target_pbx);
     if (\$Rp == 5160) {
@@ -602,6 +618,7 @@ route[FROM_PBX] {
 
     if (has_totag()) {
         if (loose_route()) {
+            handle_ruri_alias();
             if (\$du == \$null && \$rd =~ "^(10\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|192\\.168\\.)" && \$rU != \$null && \$sht(nornia_tcp_nat=>\$rU) != \$null) {
                 \$du = \$sht(nornia_tcp_nat=>\$rU);
             }
@@ -665,6 +682,7 @@ route[FROM_PBX] {
                 \$du = \$null;
             }
         }
+        handle_ruri_alias();
         # Match the exact listening socket (5160 vs 5060, TCP vs UDP) so Kamailio reuses the phone's existing inbound TCP connection behind NAT!
         if (\$Rp == 5160 || \$sp == 5160) {
             if ((\$du != \$null && \$du =~ "transport=(tcp|TCP)") || \$ru =~ "transport=(tcp|TCP)" || \$proto == "tcp") {
@@ -681,20 +699,21 @@ route[FROM_PBX] {
         }
     }
 
-    # Private RFC1918 R-URI fallback (e.g. Asterisk chan_sip NOTIFY/INVITE without Path Route header)
+    # Resolve ;alias= even if no Route header was present, then fall back to nornia_tcp_nat for private RFC1918 R-URIs
+    if (\$du == \$null) {
+        handle_ruri_alias();
+    }
     if (\$du == \$null && \$rd =~ "^(10\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|192\\.168\\.)" && \$rU != \$null && \$sht(nornia_tcp_nat=>\$rU) != \$null) {
         \$du = \$sht(nornia_tcp_nat=>\$rU);
-        if (\$Rp == 5160 || \$sp == 5160) {
-            if (\$du =~ "transport=(tcp|TCP)") {
-                \$fs = "tcp:${HUB_BIND_IP}:5160";
-            } else {
-                \$fs = "udp:${HUB_BIND_IP}:5160";
-            }
-        } else if (\$du =~ "transport=(tcp|TCP)") {
-            \$fs = "tcp:${HUB_BIND_IP}:5060";
+    }
+    if (\$fs == \$null && (\$Rp == 5160 || \$sp == 5160)) {
+        if ((\$du != \$null && \$du =~ "transport=(tcp|TCP)") || \$ru =~ "transport=(tcp|TCP)" || \$proto == "tcp") {
+            \$fs = "tcp:${HUB_BIND_IP}:5160";
         } else {
-            \$fs = "udp:${HUB_BIND_IP}:5060";
+            \$fs = "udp:${HUB_BIND_IP}:5160";
         }
+    } else if (\$fs == \$null && \$du != \$null && \$du =~ "transport=(tcp|TCP)") {
+        \$fs = "tcp:${HUB_BIND_IP}:5060";
     }
 
     # Self-loop guard: never loop an INVITE/OPTIONS back to Kamailio itself (or unroutable RFC1918 OPTIONS)
@@ -736,7 +755,11 @@ onreply_route[REPLY_FROM_EXT] {
         xlog("L_WARN", "NORNIA_EXT_ERR method=\$rm status=\$rs reason=\$rr src=\$si:\$sp\n");
     }
     if (nat_uac_test("19")) {
-        fix_nated_contact();
+        if (\$Rp == 5160) {
+            add_contact_alias();
+        } else {
+            fix_nated_contact();
+        }
     }
     if (has_body("application/sdp")) {
         rtpengine_manage("SIP-source-address replace-origin replace-session-connection ICE=remove RTP/AVP direction=ext direction=int");

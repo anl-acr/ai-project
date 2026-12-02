@@ -1860,6 +1860,7 @@ same => n,Hangup()
         h_cti = u_h.get("cti_config") if isinstance(u_h.get("cti_config"), dict) else {}
         h_exp_empty = bool(h_cti.get("sip_devices_empty")) and isinstance(raw_h_devs, list) and len(raw_h_devs) == 0
         has_h_web = False
+        used_csip_ext_hint_s = False
         if isinstance(raw_h_devs, list) and len(raw_h_devs) > 0:
             for hd in raw_h_devs:
                 if isinstance(hd, dict):
@@ -1873,10 +1874,14 @@ same => n,Hangup()
                     if h_drv in ("sccp", "chan_sccp", "cisco_sccp"):
                         if h_ext and f"SCCP/{h_ext}" not in hint_eps_s:
                             hint_eps_s.append(f"SCCP/{h_ext}")
+                    elif h_drv in ("chan_sip", "sip", "cisco_sip"):
+                        csip_h_id = h_ext if (h_ext and not used_csip_ext_hint_s) else h_su
+                        used_csip_ext_hint_s = True
+                        if csip_h_id and f"SIP/{csip_h_id}" not in hint_eps_s:
+                            hint_eps_s.append(f"SIP/{csip_h_id}")
                     else:
-                        h_tech = "SIP" if h_drv in ("chan_sip", "sip", "cisco_sip") else "PJSIP"
-                        if h_su and h_su != h_ext and not h_su.isdigit() and f"{h_tech}/{h_su}" not in hint_eps_s:
-                            hint_eps_s.append(f"{h_tech}/{h_su}")
+                        if h_su and h_su != h_ext and not h_su.isdigit() and f"PJSIP/{h_su}" not in hint_eps_s:
+                            hint_eps_s.append(f"PJSIP/{h_su}")
             if not has_h_web:
                 def_w_h = resolve_user_webphone_sip_username(h_ext, "")
                 hint_eps_s.insert(0, f"PJSIP/{def_w_h}")
