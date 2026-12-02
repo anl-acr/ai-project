@@ -1,4 +1,5 @@
 import os
+import time
 import asyncio
 from panoramisk import Manager
 
@@ -1075,21 +1076,61 @@ def register_event_handlers(manager: Manager):
             except Exception as e_qa:
                 print(f"[AMI QueueCallerAbandon Hook Error]: {e_qa}")
 
+    _agent_ring_start_ts: dict = {}
+
+    @manager.register_event('AgentCalled')
+    def handle_agent_called(m, event):
+        import re as _re_ac
+        iface = str(event.get('Interface') or event.get('MemberName') or "").strip()
+        q_name = str(event.get('Queue') or "").strip()
+        m_peer = _re_ac.search(r"(?:PJSIP|SIP|IAX2)/([^-\;@/\s]+)", iface, _re_ac.IGNORECASE)
+        peer_raw = m_peer.group(1) if m_peer else iface
+        ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
+        if ext_val:
+            _agent_ring_start_ts[(q_name, ext_val)] = time.time()
+
     @manager.register_event('AgentRingNoAnswer')
     def handle_agent_ring_no_answer(m, event):
         import re
         iface = str(event.get('Interface') or event.get('MemberName') or "").strip()
         q_name = str(event.get('Queue') or "").strip()
         caller_num = str(event.get('CallerIDNum') or "").strip()
+        caller_name = str(event.get('CallerIDName') or "").strip()
         uniqueid = str(event.get('Uniqueid') or "").strip()
         m_peer = re.search(r"(?:PJSIP|SIP|IAX2)/([^-\;@/\s]+)", iface, re.IGNORECASE)
         peer_raw = m_peer.group(1) if m_peer else iface
         ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
+
+        # Parse exact ring duration in seconds (Asterisk 16+ sends RingTime in milliseconds, older in seconds)
+        ring_sec = None
+        raw_rt = event.get('RingTime') or event.get('Ringtime')
+        if raw_rt is not None and str(raw_rt).strip() != "":
+            try:
+                rt_val = float(str(raw_rt).strip())
+                ring_sec = max(1, int(round(rt_val / 1000.0))) if rt_val >= 1000 else max(1, int(round(rt_val)))
+            except Exception:
+                ring_sec = None
+        if ring_sec is None and ext_val:
+            started_ts = _agent_ring_start_ts.pop((q_name, ext_val), None)
+            if started_ts:
+                ring_sec = max(1, int(round(time.time() - started_ts)))
+        elif ext_val:
+            _agent_ring_start_ts.pop((q_name, ext_val), None)
+
         if ext_val:
-            print(f"[AMI] AgentRingNoAnswer: {ext_val} (Peer: {peer_raw}, Queue: {q_name})")
+            print(f"[AMI] AgentRingNoAnswer: {ext_val} (Peer: {peer_raw}, Queue: {q_name}, Caller: {caller_num}, RingSec: {ring_sec})")
             try:
                 from backend.services.agent_presence import handle_agent_missed_call_for_auto_pause
-                asyncio.create_task(handle_agent_missed_call_for_auto_pause(ext_val, queue_ext=q_name))
+                asyncio.create_task(
+                    handle_agent_missed_call_for_auto_pause(
+                        ext_val,
+                        queue_ext=q_name,
+                        caller_number=caller_num,
+                        caller_name=caller_name,
+                        ring_duration_sec=ring_sec,
+                        miss_cause="queue_rona",
+                    )
+                )
             except Exception as e_rna:
                 print(f"[AMI AgentRingNoAnswer AutoPause Error]: {e_rna}")
             if q_name:

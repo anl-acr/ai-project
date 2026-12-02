@@ -413,6 +413,8 @@ class PBXQueue(Base):
     auto_pause_reconnect_mode = Column(String, default="manual")  # manual | auto
     auto_pause_notify_user = Column(Boolean, default=True)
     auto_pause_notify_channels = Column(String, default="both")  # both | whatsapp | email
+    auto_pause_notify_supervisor = Column(Boolean, default=False)
+    auto_pause_supervisor_channels = Column(String, default="both")  # both | whatsapp | email
 
     # Per-Queue Auto-Logout (Otomatik Çıkış - Mesai Sonu & Özel Saat/Gün Takvimi)
     auto_logout_enabled = Column(Boolean, default=False)

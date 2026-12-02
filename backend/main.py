@@ -23484,6 +23484,9 @@ def _evaluate_forwarding_chain_and_detect_loop(
     return ("ALLOW", curr, " ➔ ".join(visited_order))
 
 
+_ext_dial_start_ts: dict = {}
+
+
 @app.get("/api/subscriber/resolve_forwarding")
 async def resolve_subscriber_forwarding(
     extension: str,
@@ -23792,11 +23795,35 @@ async def resolve_subscriber_forwarding(
             print(f"[Forwarding Resolver] Extension {ext_str} -> Profile '{active_prof_id}' has 0 ring devices. Immediate action -> {imm_target}")
             return _finalize_fwd_response(imm_target, no_ans_timeout, f"Profil ({active_prof_id}) Yönlendirmesi")
 
+        # Track BEFORE_DIAL start time per extension to calculate exact elapsed ring second on NOANSWER/BUSY
+        if dialstatus == "BEFORE_DIAL":
+            try:
+                _ext_dial_start_ts[ext_str] = (time.time(), str(caller or "").strip())
+            except Exception:
+                pass
+
         # Trigger per-queue Auto-Pause evaluation if agent did not answer or rejected the call on Step 1
         if int(step) == 1 and dialstatus in ["NOANSWER", "BUSY"]:
             try:
+                elapsed_ring_sec = None
+                try:
+                    prev_dial = _ext_dial_start_ts.pop(ext_str, None)
+                    if prev_dial:
+                        elapsed_ring_sec = max(1, int(round(time.time() - prev_dial[0])))
+                except Exception:
+                    elapsed_ring_sec = None
+                if elapsed_ring_sec is None and dialstatus == "NOANSWER":
+                    elapsed_ring_sec = int(no_ans_timeout or 30)
+                miss_cause = "rejected" if dialstatus == "BUSY" else "no_answer"
                 from backend.services.agent_presence import handle_agent_missed_call_for_auto_pause
-                asyncio.create_task(handle_agent_missed_call_for_auto_pause(ext_str))
+                asyncio.create_task(
+                    handle_agent_missed_call_for_auto_pause(
+                        ext_str,
+                        caller_number=str(caller or "").strip(),
+                        ring_duration_sec=elapsed_ring_sec,
+                        miss_cause=miss_cause,
+                    )
+                )
             except Exception as e_ap:
                 print(f"[Forwarding Resolver AutoPause Trigger Warning]: {e_ap}")
 
@@ -27486,6 +27513,8 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
                     auto_pause_reconnect_mode=getattr(q, "auto_pause_reconnect_mode", "manual"),
                     auto_pause_notify_user=getattr(q, "auto_pause_notify_user", True),
                     auto_pause_notify_channels=getattr(q, "auto_pause_notify_channels", "both"),
+                    auto_pause_notify_supervisor=getattr(q, "auto_pause_notify_supervisor", False),
+                    auto_pause_supervisor_channels=getattr(q, "auto_pause_supervisor_channels", "both"),
                     auto_logout_enabled=getattr(q, "auto_logout_enabled", False),
                     auto_logout_mode=getattr(q, "auto_logout_mode", "system_work_hours"),
                     auto_logout_time=getattr(q, "auto_logout_time", "18:00"),
@@ -47096,6 +47125,8 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_reconnect_mode VARCHAR DEFAULT 'manual';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_notify_user BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_notify_channels VARCHAR DEFAULT 'both';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_notify_supervisor BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_supervisor_channels VARCHAR DEFAULT 'both';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_logout_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_logout_mode VARCHAR DEFAULT 'system_work_hours';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_logout_time VARCHAR DEFAULT '18:00';",

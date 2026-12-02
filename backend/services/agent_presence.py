@@ -1164,7 +1164,11 @@ async def _send_auto_pause_user_notification(
     break_name: str,
     reason_detail: str,
     queue_name: str = "",
-    channels_mode: str = "both"
+    channels_mode: str = "both",
+    caller_number: str = "",
+    caller_name: str = "",
+    ring_duration_sec: int = None,
+    cause_summary: str = "",
 ):
     """Dispatches Email and/or WhatsApp notification to the agent (and fallback recipients) when Auto-Pause triggers."""
     try:
@@ -1192,6 +1196,14 @@ async def _send_auto_pause_user_notification(
         q_label = queue_name or "Çağrı Merkezi Kuyruğu"
         mode = str(channels_mode or "both").lower()
 
+        caller_display = str(caller_number or "").strip()
+        if caller_display and caller_name and caller_name.strip().lower() not in (caller_display.lower(), "unknown", "anonymous"):
+            caller_display = f"{caller_display} ({caller_name.strip()})"
+        elif not caller_display:
+            caller_display = "—"
+        sec_display = f"{int(ring_duration_sec)}. saniye" if ring_duration_sec is not None else "—"
+        cause_display = str(cause_summary or break_name or "Otomatik Mola").strip()
+
         cfg = get_tenant_notification_settings(settings_db, tenant_id)
         channels_cfg = settings_db.get("channels", {})
 
@@ -1209,6 +1221,9 @@ async def _send_auto_pause_user_notification(
                 f"Temsilci: {full_name} (Dahili: `{ext_s}`)\n"
                 f"Durum: {break_name}\n"
                 f"Kuyruk: {q_label}\n"
+                f"Arayan Numara: `{caller_display}`\n"
+                f"Kaçıncı Saniye: {sec_display}\n"
+                f"Neden: {cause_display}\n"
                 f"Zaman: {now_tr}\n\n"
                 f"Detay:\n{reason_detail}\n\n"
                 f"Çağrı almaya devam edebilmek için lütfen Nornia panelinizden *Molayı Bitir (Müsait)* durumuna geçiniz."
@@ -1240,14 +1255,20 @@ async def _send_auto_pause_user_notification(
                 safe_break = _html.escape(str(break_name or "Otomatik Mola"))
                 safe_reason = _html.escape(str(reason_detail or "")).replace("\n", "<br />")
                 safe_queue = _html.escape(str(q_label))
+                safe_caller = _html.escape(caller_display)
+                safe_sec = _html.escape(sec_display)
+                safe_cause = _html.escape(cause_display)
 
                 subject = f"Nornia — Otomatik Mola: {full_name} ({ext_s})"
                 plain_body = (
                     f"Nornia Otomatik Mola Bildirimi\n"
                     f"------------------------------\n"
-                    f"Temsilci: {full_name} (Dahili: {ext_s})\n"
+                    f"Otomatik Molaya Düşen Kullanıcı: {full_name} (Dahili: {ext_s})\n"
                     f"Durum: {break_name}\n"
                     f"Kuyruk: {q_label}\n"
+                    f"Arayan Numara: {caller_display}\n"
+                    f"Kaçıncı Saniyede Düştü: {sec_display}\n"
+                    f"Neden: {cause_display}\n"
                     f"Tarih/Saat: {now_tr} (TSİ)\n\n"
                     f"Açıklama:\n{reason_detail}\n\n"
                     f"Çağrı almaya devam edebilmek için lütfen Nornia panelinizden 'Molayı Bitir (Müsait)' durumuna geçiniz.\n"
@@ -1266,8 +1287,24 @@ async def _send_auto_pause_user_notification(
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 18px; margin-bottom: 18px;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
             <tr>
-              <td style="padding: 6px 0; color: #64748b; width: 40%; border-bottom: 1px solid #eef2f6;">Kuyruk</td>
+              <td style="padding: 6px 0; color: #64748b; width: 42%; border-bottom: 1px solid #eef2f6;">Otomatik Molaya Düşen Kullanıcı</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_full_name} (Dahili: {safe_ext})</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Kuyruk</td>
               <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_queue}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Arayan Numara</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_caller}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Kaçıncı Saniyede Düştü</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #b91c1c; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_sec}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Otomatik Mola Nedeni</td>
+              <td style="padding: 6px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_cause}</td>
             </tr>
             <tr>
               <td style="padding: 6px 0; color: #64748b;">Zaman (TSİ)</td>
@@ -1291,22 +1328,236 @@ async def _send_auto_pause_user_notification(
                     print(f"[AutoPause Email Send Error]: {e_em}")
 
         try:
-            add_system_log("AUTO_PAUSE", "WARNING", f"Otomatik Mola Tetiklendi: {full_name} ({ext_s}) -> {break_name} [{q_label}]")
+            add_system_log("AUTO_PAUSE", "WARNING", f"Otomatik Mola Tetiklendi: {full_name} ({ext_s}) -> {break_name} [{q_label}] | Arayan: {caller_display} | Süre: {sec_display}")
         except Exception:
             pass
     except Exception as e_not:
         print(f"[AutoPause Notification Error]: {e_not}")
 
 
+async def _send_auto_pause_supervisor_notification(
+    user_dict: dict,
+    queue_cfg: dict,
+    break_name: str,
+    reason_detail: str,
+    queue_name: str = "",
+    channels_mode: str = "both",
+    caller_number: str = "",
+    caller_name: str = "",
+    ring_duration_sec: int = None,
+    cause_summary: str = "",
+):
+    """Dispatches detailed Email and/or WhatsApp notification to assigned Queue Managers (supervisors) when an agent enters Auto-Pause."""
+    try:
+        import html as _html
+        import json as _json
+        from backend.main import settings_db, add_system_log
+        from backend.services.notification_service import (
+            get_tenant_notification_settings,
+            _send_notification_email,
+            render_nornia_email_html,
+        )
+        from backend.services.whatsapp_service import send_whatsapp_message
+
+        full_name = str(user_dict.get("full_name") or user_dict.get("name") or f"Dahili {user_dict.get('extension')}").strip()
+        ext_s = str(user_dict.get("extension") or "").strip()
+        tenant_id = str(user_dict.get("tenant_id") or (queue_cfg or {}).get("tenant_id") or "tenant-default").strip()
+        now_tr = (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%d.%m.%Y %H:%M:%S")
+        q_ext = str((queue_cfg or {}).get("extension") or "").strip()
+        q_label = f"{queue_name} ({q_ext})" if (queue_name and q_ext and q_ext not in queue_name) else (queue_name or q_ext or "Çağrı Merkezi Kuyruğu")
+        mode = str(channels_mode or "both").lower()
+
+        caller_display = str(caller_number or "").strip()
+        if caller_display and caller_name and caller_name.strip().lower() not in (caller_display.lower(), "unknown", "anonymous"):
+            caller_display = f"{caller_display} ({caller_name.strip()})"
+        elif not caller_display:
+            caller_display = "Bağlantı Kopması (Aktif çağrı yok)"
+        sec_display = f"{int(ring_duration_sec)}. saniyede" if ring_duration_sec is not None else "Belirtilmedi"
+        cause_display = str(cause_summary or break_name or "Otomatik Mola (RONA)").strip()
+
+        # Resolve assigned Queue Managers (supervisors) -> emails & GSM/WhatsApp numbers
+        raw_sups = (queue_cfg or {}).get("supervisors") or []
+        if isinstance(raw_sups, str):
+            try:
+                raw_sups = _json.loads(raw_sups)
+            except Exception:
+                raw_sups = []
+        sup_keys = set()
+        for item in raw_sups:
+            val = item.get("user_id") or item.get("id") or item.get("extension") if isinstance(item, dict) else item
+            sv = str(val or "").strip()
+            if sv:
+                sup_keys.add(sv)
+
+        all_users = settings_db.get("users") or []
+        sup_emails = []
+        sup_phones = []
+        sup_names = []
+        for u in all_users:
+            if not isinstance(u, dict):
+                continue
+            u_keys = {
+                str(u.get("id") or "").strip(),
+                str(u.get("extension") or "").strip(),
+                str(u.get("username") or "").strip(),
+            } - {""}
+            if sup_keys and (u_keys & sup_keys):
+                s_name = str(u.get("full_name") or u.get("name") or u.get("username") or "").strip()
+                if s_name:
+                    sup_names.append(s_name)
+                s_em = str(u.get("email") or "").strip()
+                if s_em and "@" in s_em and s_em not in sup_emails:
+                    sup_emails.append(s_em)
+                s_ph = str(u.get("gsm_number") or u.get("mobile_number") or u.get("phone") or "").strip()
+                if s_ph and s_ph not in sup_phones:
+                    sup_phones.append(s_ph)
+
+        cfg = get_tenant_notification_settings(settings_db, tenant_id)
+        channels_cfg = settings_db.get("channels", {})
+
+        # Fallback to tenant notification recipients if no manager contact was found
+        if not sup_emails:
+            raw_em = str(cfg.get("email_recipients") or cfg.get("recipient_emails") or "").strip()
+            sup_emails = [e.strip() for e in raw_em.replace(";", ",").split(",") if e.strip() and "@" in e]
+        if not sup_phones:
+            raw_wa = str(cfg.get("whatsapp_recipients") or cfg.get("recipient_whatsapp_numbers") or "").strip()
+            sup_phones = [n.strip() for n in raw_wa.replace(";", ",").split(",") if n.strip()]
+
+        # 1. WhatsApp Notification to Queue Managers
+        if mode in ("both", "whatsapp") and sup_phones:
+            wa_text = (
+                f"*NORNİA KUYRUK YÖNETİCİSİ — OTOMATİK MOLA (RONA) UYARISI*\n\n"
+                f"Otomatik Molaya Düşen Kullanıcı: *{full_name}* (Dahili: `{ext_s}`)\n"
+                f"Kuyruk: {q_label}\n"
+                f"Arayan Numara: `{caller_display}`\n"
+                f"Kaçıncı Saniyede Düştü: *{sec_display}*\n"
+                f"Neden: {cause_display}\n"
+                f"Durum: {break_name}\n"
+                f"Tarih/Saat: {now_tr} (TSİ)\n\n"
+                f"Detay:\n{reason_detail}"
+            )
+            for num in sup_phones:
+                clean_num = "".join(ch for ch in str(num) if ch.isdigit())
+                if clean_num.startswith("0") and len(clean_num) == 11:
+                    clean_num = "90" + clean_num[1:]
+                elif len(clean_num) == 10 and clean_num.startswith("5"):
+                    clean_num = "90" + clean_num
+                if len(clean_num) >= 10:
+                    try:
+                        await send_whatsapp_message(to_phone=clean_num, text=wa_text)
+                    except Exception as e_wa:
+                        print(f"[AutoPause Supervisor WhatsApp Send Error]: {e_wa}")
+
+        # 2. Email Notification to Queue Managers
+        if mode in ("both", "email") and sup_emails:
+            safe_full_name = _html.escape(full_name)
+            safe_ext = _html.escape(ext_s)
+            safe_break = _html.escape(str(break_name or "Otomatik Mola"))
+            safe_reason = _html.escape(str(reason_detail or "")).replace("\n", "<br />")
+            safe_queue = _html.escape(str(q_label))
+            safe_caller = _html.escape(caller_display)
+            safe_sec = _html.escape(sec_display)
+            safe_cause = _html.escape(cause_display)
+
+            subject = f"Nornia — Kuyruk Yöneticisi Uyarısı: {full_name} ({ext_s}) Otomatik Molaya Düştü [{q_label}]"
+            plain_body = (
+                f"Nornia Kuyruk Yöneticisi — Otomatik Mola (RONA) Bildirimi\n"
+                f"----------------------------------------------------------\n"
+                f"Otomatik Molaya Düşen Kullanıcı: {full_name} (Dahili: {ext_s})\n"
+                f"Kuyruk: {q_label}\n"
+                f"Arayan Numara: {caller_display}\n"
+                f"Kaçıncı Saniyede Düştü: {sec_display}\n"
+                f"Otomatik Molaya Düşme Nedeni: {cause_display}\n"
+                f"Atanan Durum: {break_name}\n"
+                f"Tarih/Saat: {now_tr} (TSİ)\n\n"
+                f"Detay:\n{reason_detail}\n\n"
+                f"Canlı İzleme Paneli (Wallboard) veya Süpervizör ekranından temsilcinin durumuna müdahale edebilirsiniz.\n"
+                f"— Nornia\n"
+            )
+            body_html = f"""
+        <p style="margin: 0 0 18px 0; font-size: 13.5px; color: #475569; line-height: 1.65;">
+          <strong>{safe_queue}</strong> kuyruğundaki <strong>{safe_full_name}</strong> (Dahili <strong>{safe_ext}</strong>) kullanıcısı otomatik mola konumuna alınmıştır.
+        </p>
+
+        <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 14px 18px; margin-bottom: 18px; font-size: 13.5px; color: #7f1d1d; line-height: 1.65;">
+          <div style="font-weight: 700; color: #991b1b; margin-bottom: 4px;">{safe_cause}</div>
+          <div style="color: #475569;">{safe_reason}</div>
+        </div>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 18px; margin-bottom: 18px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <tr>
+              <td style="padding: 7px 0; color: #64748b; width: 44%; border-bottom: 1px solid #eef2f6;">Otomatik Molaya Düşen Kullanıcı</td>
+              <td style="padding: 7px 0; font-weight: 700; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_full_name} (Dahili: {safe_ext})</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Kuyruk</td>
+              <td style="padding: 7px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_queue}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Arayan Numara</td>
+              <td style="padding: 7px 0; font-weight: 700; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_caller}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Kaçıncı Saniyede Düştü</td>
+              <td style="padding: 7px 0; font-weight: 700; color: #b91c1c; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_sec}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Otomatik Molaya Düşme Nedeni</td>
+              <td style="padding: 7px 0; font-weight: 600; color: #0f172a; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_cause}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 0; color: #64748b; border-bottom: 1px solid #eef2f6;">Atanan Durum</td>
+              <td style="padding: 7px 0; font-weight: 600; color: #334155; text-align: right; border-bottom: 1px solid #eef2f6;">{safe_break}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 0; color: #64748b;">Tarih / Saat (TSİ)</td>
+              <td style="padding: 7px 0; font-weight: 500; color: #334155; text-align: right;">{now_tr}</td>
+            </tr>
+          </table>
+        </div>
+
+        <p style="margin: 0; font-size: 12.5px; color: #64748b; line-height: 1.6;">
+          Nornia <strong>Canlı İzleme Paneli (Wallboard)</strong> veya <strong>Süpervizör İşlemleri</strong> ekranından temsilcinin durumunu görüntüleyebilir ve gerekirse tekrar müsait konuma alabilirsiniz.
+        </p>"""
+            html_body = render_nornia_email_html(
+                subtitle="Kuyruk Yöneticisi Uyarısı • RONA / Otomatik Mola",
+                title=f"{safe_full_name} ({safe_ext}) Otomatik Molaya Düştü",
+                body_html=body_html,
+                footer_note="Kuyruk Yöneticisi Otomatik Bildirimi",
+            )
+            try:
+                await _send_notification_email(cfg, channels_cfg, sup_emails, subject, html_body, plain_body)
+            except Exception as e_em:
+                print(f"[AutoPause Supervisor Email Send Error]: {e_em}")
+
+        try:
+            mgr_lbl = ", ".join(sup_names) if sup_names else "Varsayılan Alıcılar"
+            add_system_log(
+                "AUTO_PAUSE_SUPERVISOR",
+                "WARNING",
+                f"Kuyruk Yöneticisine Otomatik Mola Bildirimi ({mode}): {full_name} ({ext_s}) | Kuyruk: {q_label} | Arayan: {caller_display} | Süre: {sec_display} | Alıcılar: {mgr_lbl}",
+            )
+        except Exception:
+            pass
+    except Exception as e_snot:
+        print(f"[AutoPause Supervisor Notification Error]: {e_snot}")
+
+
 async def trigger_agent_auto_pause(
     extension_or_uid: str,
     reason_type: str,
     queue_cfg: dict = None,
-    missed_count: int = 1
+    missed_count: int = 1,
+    caller_number: str = "",
+    caller_name: str = "",
+    ring_duration_sec: int = None,
+    miss_cause: str = "",
 ) -> bool:
     """
     Places the agent into Automatic Break ('Otomatik Mola (Çağrı Kaçırma)' or 'Otomatik Mola (Bağlantı Koptu)'),
-    records it in AgentBreakLog, pauses the PJSIP member in Asterisk queues, and sends Email/WhatsApp alert.
+    records it in AgentBreakLog, pauses the PJSIP member in Asterisk queues, and sends Email/WhatsApp alert
+    to the agent and/or assigned queue managers.
     """
     user_dict, member_queues, active_break_row = await asyncio.to_thread(_resolve_user_and_queues_sync, extension_or_uid)
     if not user_dict:
@@ -1340,18 +1591,41 @@ async def trigger_agent_auto_pause(
         pass
 
     q_name = str((queue_cfg or {}).get("name") or (queue_cfg or {}).get("extension") or "Kuyruk").strip()
+    q_timeout = int((queue_cfg or {}).get("timeout") or (queue_cfg or {}).get("agent_timeout") or 15)
+    clean_caller = str(caller_number or "").strip()
+    caller_phrase = f"'{clean_caller}' numarasından gelen" if clean_caller else "gelen"
+
     if reason_type == "missed_call":
         break_name = "Otomatik Mola (Çağrı Kaçırma)"
-        reason_detail = (
-            f"'{q_name}' kuyruğundan gelen {missed_count} çağrıya üst üste yanıt verilmediği için "
-            f"hesabınız otomatik olarak mola durumuna alınmıştır."
+        effective_sec = int(ring_duration_sec) if (ring_duration_sec is not None and int(ring_duration_sec) > 0) else q_timeout
+        is_rejected = (miss_cause == "rejected") or (
+            miss_cause == "queue_rona"
+            and ring_duration_sec is not None
+            and q_timeout >= 10
+            and int(ring_duration_sec) < max(3, q_timeout - 3)
         )
+        if is_rejected:
+            cause_summary = f"Çağrı Reddedildi / Yanıtlanmadan Kapatıldı ({effective_sec}. saniye)"
+            reason_detail = (
+                f"'{q_name}' kuyruğundan {caller_phrase} çağrı çalarken {effective_sec}. saniyede temsilci tarafından "
+                f"reddedildiği/kapatıldığı için (üst üste {missed_count}. kaçırılan çağrı / RONA) "
+                f"{full_name} (Dahili {u_ext_str}) otomatik mola durumuna alınmıştır."
+            )
+        else:
+            cause_summary = f"Çağrı Cevapsız Kaldı — Çalma Zaman Aşımı ({effective_sec}. saniye)"
+            reason_detail = (
+                f"'{q_name}' kuyruğundan {caller_phrase} çağrıya {effective_sec}. saniyeye kadar yanıt verilmediği için "
+                f"(üst üste {missed_count}. kaçırılan çağrı / RONA) "
+                f"{full_name} (Dahili {u_ext_str}) otomatik mola durumuna alınmıştır."
+            )
     else:
         break_name = "Otomatik Mola (Bağlantı Koptu)"
         grace_s = int((queue_cfg or {}).get("auto_pause_disconnect_grace_sec") or 15)
+        effective_sec = grace_s
+        cause_summary = f"WebPhone / SIP Bağlantısı Koptu ({grace_s}. saniye tolerans aşıldı)"
         reason_detail = (
-            f"Web Telefon / SIP telefon bağlantınız koptuğu ve {grace_s} saniye içinde yeniden bağlantı sağlanamadığı için "
-            f"hesabınız otomatik olarak mola durumuna alınmıştır."
+            f"{full_name} (Dahili {u_ext_str}) kullanıcısının Web Telefon / SIP bağlantısı koptuğu ve "
+            f"{grace_s} saniye içinde yeniden bağlantı sağlanamadığı için hesap otomatik mola durumuna alınmıştır."
         )
 
     now_utc = datetime.datetime.utcnow()
@@ -1404,11 +1678,17 @@ async def trigger_agent_auto_pause(
 
     notify_enabled = True
     notify_channels = "both"
+    notify_supervisor_enabled = False
+    notify_supervisor_channels = "both"
     if isinstance(queue_cfg, dict):
         if "auto_pause_notify_user" in queue_cfg and queue_cfg.get("auto_pause_notify_user") is not None:
             notify_enabled = bool(queue_cfg.get("auto_pause_notify_user"))
         if queue_cfg.get("auto_pause_notify_channels"):
             notify_channels = str(queue_cfg.get("auto_pause_notify_channels"))
+        if "auto_pause_notify_supervisor" in queue_cfg and queue_cfg.get("auto_pause_notify_supervisor") is not None:
+            notify_supervisor_enabled = bool(queue_cfg.get("auto_pause_notify_supervisor"))
+        if queue_cfg.get("auto_pause_supervisor_channels"):
+            notify_supervisor_channels = str(queue_cfg.get("auto_pause_supervisor_channels"))
 
     if notify_enabled:
         asyncio.create_task(
@@ -1417,15 +1697,42 @@ async def trigger_agent_auto_pause(
                 break_name=break_name,
                 reason_detail=reason_detail,
                 queue_name=q_name,
-                channels_mode=notify_channels
+                channels_mode=notify_channels,
+                caller_number=clean_caller,
+                caller_name=caller_name,
+                ring_duration_sec=effective_sec,
+                cause_summary=cause_summary,
             )
         )
 
-    print(f"[AutoPause] {full_name} ({u_ext_str}) -> {break_name} (Kuyruk: {q_name})")
+    if notify_supervisor_enabled:
+        asyncio.create_task(
+            _send_auto_pause_supervisor_notification(
+                user_dict=user_dict,
+                queue_cfg=queue_cfg or {},
+                break_name=break_name,
+                reason_detail=reason_detail,
+                queue_name=q_name,
+                channels_mode=notify_supervisor_channels,
+                caller_number=clean_caller,
+                caller_name=caller_name,
+                ring_duration_sec=effective_sec,
+                cause_summary=cause_summary,
+            )
+        )
+
+    print(f"[AutoPause] {full_name} ({u_ext_str}) -> {break_name} (Kuyruk: {q_name}, Arayan: {clean_caller or '-'}, Süre: {effective_sec}sn)")
     return True
 
 
-async def handle_agent_missed_call_for_auto_pause(extension: str, queue_ext: str = ""):
+async def handle_agent_missed_call_for_auto_pause(
+    extension: str,
+    queue_ext: str = "",
+    caller_number: str = "",
+    caller_name: str = "",
+    ring_duration_sec: int = None,
+    miss_cause: str = "",
+):
     """Called when an agent misses/rejects an inbound call. Evaluates queue auto_pause_missed_enabled rules."""
     ext_s = str(extension or "").strip()
     if not ext_s or len(ext_s) > 6:
@@ -1460,7 +1767,11 @@ async def handle_agent_missed_call_for_auto_pause(extension: str, queue_ext: str
             extension_or_uid=ext_s,
             reason_type="missed_call",
             queue_cfg=target_q,
-            missed_count=curr_missed
+            missed_count=curr_missed,
+            caller_number=caller_number,
+            caller_name=caller_name,
+            ring_duration_sec=ring_duration_sec,
+            miss_cause=miss_cause,
         )
 
 

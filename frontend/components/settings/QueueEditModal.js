@@ -184,6 +184,8 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     auto_pause_reconnect_mode: "manual",
     auto_pause_notify_user: true,
     auto_pause_notify_channels: "both",
+    auto_pause_notify_supervisor: false,
+    auto_pause_supervisor_channels: "both",
 
     // Per-Queue Automatic Logout (Mesai Sonu & Özel Saat/Gün Otomatik Çıkış)
     auto_logout_enabled: false,
@@ -402,6 +404,8 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           auto_pause_reconnect_mode: "manual",
           auto_pause_notify_user: true,
           auto_pause_notify_channels: "both",
+          auto_pause_notify_supervisor: false,
+          auto_pause_supervisor_channels: "both",
           auto_logout_enabled: false,
           auto_logout_mode: "system_work_hours",
           auto_logout_time: "18:00",
@@ -494,6 +498,8 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           auto_pause_reconnect_mode: "manual",
           auto_pause_notify_user: true,
           auto_pause_notify_channels: "both",
+          auto_pause_notify_supervisor: false,
+          auto_pause_supervisor_channels: "both",
           auto_logout_enabled: false,
           auto_logout_mode: "system_work_hours",
           auto_logout_time: "18:00",
@@ -1170,6 +1176,57 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               <select
                 name="auto_pause_notify_channels"
                 value={formData.auto_pause_notify_channels || "both"}
+                onChange={handleChange}
+                className={`text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white font-semibold focus:outline-none focus:ring-2 ${ring}`}
+              >
+                <option value="both">WhatsApp + E-Posta</option>
+                <option value="whatsapp">Sadece WhatsApp</option>
+                <option value="email">Sadece E-Posta</option>
+              </select>
+            </div>
+          )}
+        </div>
+
+        {/* 4. Kuyruk Yöneticisine Bildir (E-Posta & WhatsApp) */}
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start justify-between sm:justify-start gap-3 flex-1">
+            <div className="flex-1">
+              <div className="flex items-center flex-wrap gap-2">
+                <span className="text-xs font-bold text-slate-800 dark:text-white">
+                  Kuyruk Yöneticisine Bildir (E-Posta / WhatsApp)
+                </span>
+                {supervisors.length > 0 ? (
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                    {supervisors.length} Yönetici Seçili
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
+                    Üyeler sekmesinden yönetici seçin
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Temsilci otomatik molaya düştüğünde kuyruk yöneticilerine hangi numaradan gelen çağrının kaçıncı saniyesinde, neden ve hangi kullanıcının otomatik molaya düştüğü bilgisiyle anında bildirim gönderilir.
+              </div>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
+              <input
+                type="checkbox"
+                name="auto_pause_notify_supervisor"
+                checked={Boolean(formData.auto_pause_notify_supervisor ?? false)}
+                onChange={handleChange}
+                className="sr-only peer"
+              />
+              <div className={`w-10 h-5 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:${bg}`}></div>
+            </label>
+          </div>
+
+          {Boolean(formData.auto_pause_notify_supervisor ?? false) && (
+            <div className="shrink-0 sm:border-l border-slate-100 dark:border-slate-800 sm:pl-4">
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Yönetici Bildirim Kanalı</label>
+              <select
+                name="auto_pause_supervisor_channels"
+                value={formData.auto_pause_supervisor_channels || "both"}
                 onChange={handleChange}
                 className={`text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white font-semibold focus:outline-none focus:ring-2 ${ring}`}
               >
