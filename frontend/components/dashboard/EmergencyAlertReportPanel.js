@@ -225,36 +225,35 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300">
-              {repStartDate} — {repEndDate}
-            </span>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={fetchReports}
-              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              title="Raporu Yenile"
+              className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 transition cursor-pointer"
             >
-              <RefreshCw size={12} className={reportLoading ? "animate-spin" : ""} /> Yenile
+              <RefreshCw size={14} className={reportLoading ? "animate-spin" : ""} />
             </button>
             <button
               type="button"
               onClick={exportReportCsv}
               disabled={!reportData?.recipient_stats?.length}
-              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 font-bold cursor-pointer disabled:opacity-50"
+              title="CSV İndir"
+              className="h-8 w-8 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-40"
             >
-              <Download size={12} /> CSV
+              <Download size={14} />
             </button>
             <button
               type="button"
               onClick={openFilterModal}
-              className={`flex items-center gap-1.5 text-[11px] px-3.5 py-1.5 rounded-xl border font-bold cursor-pointer transition-all duration-200 ${
+              title="Filtrele"
+              className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 ${
                 hasActiveFilter
                   ? `${bg} ${hover} text-white ${border} shadow-sm`
                   : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
               }`}
             >
-              <Filter size={12} />
-              <span>Filtrele</span>
+              <Filter size={14} />
             </button>
           </div>
         </div>
