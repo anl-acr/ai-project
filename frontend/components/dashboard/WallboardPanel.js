@@ -31,7 +31,6 @@ import {
   PhoneForwarded,
   ArrowUpRight,
   ArrowDownLeft,
-  SlidersHorizontal,
   Loader2,
   Timer,
   Search,
@@ -235,8 +234,8 @@ export const DEFAULT_AGENT_LIST_COLUMNS = [
   { id: "activity", label: "Aktivite", desc: "Canlı süre ve çağrı bekliyor / arayan / mola detayı", enabled: true, minPx: 120, track: "minmax(120px, 1.1fr)" },
   { id: "login_shift", label: "Login / Mesai", desc: "Giriş saati ve canlı toplam mesai süresi", enabled: true, minPx: 112, track: "minmax(112px, 0.95fr)" },
   { id: "calls", label: "Çağrılar (G/Ç/Y)", desc: "Günlük gelen, giden ve yanıtsız çağrı adetleri", enabled: true, minPx: 138, track: "minmax(138px, 1.05fr)" },
-  { id: "transfer_out", label: "Trf. Etti", desc: "Temsilcinin transfer ettiği çağrı adedi", enabled: true, minPx: 84, track: "minmax(84px, 0.7fr)" },
-  { id: "transfer_in", label: "Trf. Aldı", desc: "Temsilcinin transferden aldığı çağrı adedi", enabled: true, minPx: 84, track: "minmax(84px, 0.7fr)" },
+  { id: "transfer_out", label: "Transfer Ettiği", desc: "Temsilcinin transfer ettiği çağrı adedi", enabled: true, minPx: 94, track: "minmax(94px, 0.78fr)" },
+  { id: "transfer_in", label: "Transferden Aldığı", desc: "Temsilcinin transferden aldığı çağrı adedi", enabled: true, minPx: 102, track: "minmax(102px, 0.82fr)" },
   { id: "total_calls", label: "Toplam", desc: "Bugün karşılanan toplam çağrı adedi", enabled: true, minPx: 74, track: "minmax(74px, 0.6fr)" },
   { id: "actions", label: "İşlem", desc: "Süpervizör durum ve canlı dinleme butonları", enabled: true, minPx: 72, track: "72px" }
 ];
@@ -1800,8 +1799,6 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [agentListColumns, setAgentListColumns] = useState(() => initialPanelNorm?.agentListColumns || null);
   const [agentSearchQuery, setAgentSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
-  const filterMenuRef = useRef(null);
   const [agentCallModal, setAgentCallModal] = useState(null); // { user, state, category }
   const [agentCallDetailData, setAgentCallDetailData] = useState(null);
   const [agentCallDetailLoading, setAgentCallDetailLoading] = useState(false);
@@ -1811,76 +1808,6 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [statusColors, setStatusColors] = useState(() => initialPanelNorm?.statusColors || { ...DEFAULT_STATUS_COLORS, breakColors: {} });
 
   const API_BASE = `${window.location.protocol}//${backendHost}`;
-
-  const persistPanelLayoutPatch = (patch = {}) => {
-    const effectiveUid = String(
-      currentUserId ||
-        propCurrentUser?.id ||
-        (typeof window !== "undefined" ? sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id") : null) ||
-        "admin"
-    );
-    const payload = {
-      kpiCards: patch.kpiCards ?? kpiCards,
-      mainWidgets: patch.mainWidgets ?? mainWidgets,
-      agentCardDensity: patch.agentCardDensity ?? agentCardDensity,
-      agentSortBy: patch.agentSortBy ?? agentSortBy,
-      agentGroupBy: patch.agentGroupBy ?? agentGroupBy,
-      agentStatusFilter: patch.agentStatusFilter ?? agentStatusFilter,
-      agentCardFields: patch.agentCardFields ?? agentCardFields,
-      agentListColumns: "agentListColumns" in patch ? patch.agentListColumns : agentListColumns,
-      thresholds: patch.thresholds ?? thresholds,
-      statusColors: patch.statusColors ?? statusColors
-    };
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(`wallboard_layout_${effectiveUid}`, JSON.stringify(payload));
-        window.dispatchEvent(new CustomEvent("wallboard-layout-updated", { detail: payload }));
-      } catch (e) {}
-    }
-    fetch(`${API_BASE}/api/wallboard/layout`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-User-ID": effectiveUid
-      },
-      body: JSON.stringify({
-        user_id: effectiveUid,
-        layout: payload
-      })
-    }).catch(() => {});
-  };
-
-  const togglePanelField = (fieldKey) => {
-    const nextVal = !(agentCardFields?.[fieldKey] !== false);
-    const nextFields = { ...DEFAULT_AGENT_CARD_FIELDS, ...(agentCardFields || {}), [fieldKey]: nextVal };
-
-    const effectiveCols = resolveEffectiveListColumns(agentListColumns, breaks);
-    const colIdMap = {
-      call_stats: "calls",
-      transfer_out: "transfer_out",
-      transfer_in: "transfer_in",
-      total_calls: "total_calls",
-      login_shift: "login_shift",
-      department: "department",
-      subscriber_group: "subscriber_group"
-    };
-    const mappedColId = colIdMap[fieldKey];
-    const nextCols = effectiveCols.map((c) => {
-      if (mappedColId && c.id === mappedColId) {
-        return { id: c.id, enabled: nextVal };
-      }
-      if (fieldKey === "break_usage" && (c.isBreak || String(c.id).startsWith("break:"))) {
-        nextFields[c.id] = nextVal;
-        if (c.altId) nextFields[c.altId] = nextVal;
-        return { id: c.id, enabled: nextVal };
-      }
-      return { id: c.id, enabled: c.enabled !== false };
-    });
-
-    setAgentCardFields(nextFields);
-    setAgentListColumns(nextCols);
-    persistPanelLayoutPatch({ agentCardFields: nextFields, agentListColumns: nextCols });
-  };
 
   const fetchAgentCallDetail = async (extension, category = "all") => {
     if (!extension) return;
@@ -1907,7 +1834,6 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const openAgentCallDetailModal = (u, state, category = "inbound") => {
     setOpenMenuCardId(null);
     setOpenSupMenuCardId(null);
-    setIsFilterMenuOpen(false);
     setAgentCallDetailSearch("");
     setPlayingDetailCallId(null);
     setAgentCallModal({ user: u, state, category });
@@ -1927,9 +1853,6 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
       if (menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
         setOpenMenuCardId(null);
         setOpenSupMenuCardId(null);
-      }
-      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target)) {
-        setIsFilterMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -3663,7 +3586,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       </span>
                     </div>
 
-                    {/* Right-aligned Filter & Magnifying Glass Search Controls */}
+                    {/* Right-aligned Magnifying Glass Icon */}
                     <div className="flex items-center gap-1.5">
                       {(isSearchOpen || agentSearchQuery) && (
                         <div className="relative flex items-center animate-in fade-in duration-150">
@@ -3706,176 +3629,6 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       >
                         <Search size={13} />
                       </button>
-
-                      {/* Filter & Field Visibility Popover */}
-                      <div ref={filterMenuRef} className="relative">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setIsFilterMenuOpen((prev) => !prev);
-                          }}
-                          title="Durum Filtresi ve Gösterilecek Alanları Aç/Kapat"
-                          className={`h-7 px-2.5 rounded-xl border flex items-center gap-1.5 text-[10px] font-extrabold transition-all cursor-pointer ${
-                            isFilterMenuOpen ||
-                            agentStatusFilter !== "ALL" ||
-                            !showField("transfer_out") ||
-                            !showField("transfer_in") ||
-                            !showField("call_stats")
-                              ? `${bg} text-white border-transparent shadow-sm`
-                              : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-slate-200/70 dark:border-slate-800"
-                          }`}
-                        >
-                          <SlidersHorizontal size={12} />
-                          <span className="hidden sm:inline">Filtre</span>
-                        </button>
-
-                        {isFilterMenuOpen && (
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="absolute right-0 top-9 z-50 w-72 sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-3.5 space-y-3.5 animate-in fade-in zoom-in-95 duration-150"
-                          >
-                            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                              <div className="flex items-center gap-1.5">
-                                <SlidersHorizontal size={13} className={text} />
-                                <span className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
-                                  Filtre &amp; Gösterilecek Alanlar
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setIsFilterMenuOpen(false)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                              >
-                                <X size={13} />
-                              </button>
-                            </div>
-
-                            {/* Status Filter */}
-                            <div className="space-y-1.5">
-                              <span className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-                                Temsilci Durumu
-                              </span>
-                              <div className="grid grid-cols-4 gap-1">
-                                {[
-                                  { id: "ALL", label: "Tümü" },
-                                  { id: "Müsait", label: "Müsait" },
-                                  { id: "Görüşmede", label: "Görüşmede" },
-                                  { id: "Molada", label: "Molada" }
-                                ].map((stOpt) => (
-                                  <button
-                                    key={stOpt.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setAgentStatusFilter(stOpt.id);
-                                      persistPanelLayoutPatch({ agentStatusFilter: stOpt.id });
-                                    }}
-                                    className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer ${
-                                      agentStatusFilter === stOpt.id
-                                        ? `${bg} text-white border-transparent shadow-xs`
-                                        : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300"
-                                    }`}
-                                  >
-                                    {stOpt.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Call & Transfer Counters Visibility */}
-                            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                              <span className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-                                Çağrı &amp; Transfer Sayaçları
-                              </span>
-                              <div className="space-y-1">
-                                {[
-                                  {
-                                    key: "call_stats",
-                                    label: "Gelen / Giden / Cevapsız",
-                                    icon: <PhoneCall size={12} className="text-emerald-500 shrink-0" />
-                                  },
-                                  {
-                                    key: "transfer_out",
-                                    label: "Transfer Ettiği Çağrı Adedi",
-                                    icon: <ArrowUpRight size={12} className="text-amber-500 shrink-0" />
-                                  },
-                                  {
-                                    key: "transfer_in",
-                                    label: "Transferden Aldığı Çağrı Adedi",
-                                    icon: <ArrowDownLeft size={12} className="text-violet-500 shrink-0" />
-                                  },
-                                  {
-                                    key: "total_calls",
-                                    label: "Toplam Çağrı Adedi",
-                                    icon: <PhoneIncoming size={12} className="text-sky-500 shrink-0" />
-                                  }
-                                ].map((item) => {
-                                  const isOn = showField(item.key);
-                                  return (
-                                    <button
-                                      key={item.key}
-                                      type="button"
-                                      onClick={() => togglePanelField(item.key)}
-                                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                        isOn
-                                          ? `${lightBg} ${borderLight} text-slate-800 dark:text-white`
-                                          : "bg-slate-50/70 dark:bg-slate-950/50 border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400"
-                                      }`}
-                                    >
-                                      <span className="flex items-center gap-2 text-[11px] font-bold truncate">
-                                        {item.icon}
-                                        <span className="truncate">{item.label}</span>
-                                      </span>
-                                      <span
-                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold shrink-0 ${
-                                          isOn
-                                            ? `${bg} text-white`
-                                            : "bg-slate-200 dark:bg-slate-800 text-slate-500"
-                                        }`}
-                                      >
-                                        {isOn ? <Eye size={9} /> : <EyeOff size={9} />}
-                                        {isOn ? "Açık" : "Gizli"}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* Other Card/Column Fields */}
-                            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                              <span className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-                                Diğer Bilgiler
-                              </span>
-                              <div className="grid grid-cols-2 gap-1.5">
-                                {[
-                                  { key: "login_shift", label: "Login / Mesai" },
-                                  { key: "department", label: "Departman" },
-                                  { key: "subscriber_group", label: "Abone Grubu" },
-                                  { key: "break_usage", label: "Mola Süreleri" }
-                                ].map((fItem) => {
-                                  const isOn = showField(fItem.key);
-                                  return (
-                                    <button
-                                      key={fItem.key}
-                                      type="button"
-                                      onClick={() => togglePanelField(fItem.key)}
-                                      className={`flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
-                                        isOn
-                                          ? `${lightBg} ${text} ${borderLight}`
-                                          : "bg-slate-50 dark:bg-slate-950 text-slate-400 border-slate-200/70 dark:border-slate-800"
-                                      }`}
-                                    >
-                                      <span className="truncate">{fItem.label}</span>
-                                      {isOn ? <Check size={11} className="shrink-0" /> : <EyeOff size={10} className="shrink-0 opacity-60" />}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
                     </div>
                   </div>
 
