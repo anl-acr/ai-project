@@ -33,7 +33,9 @@ import {
   PhoneIncoming,
   Users,
   ChevronsRight,
-  ChevronsLeft
+  ChevronsLeft,
+  Calendar,
+  Coffee
 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
@@ -58,6 +60,8 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
   const [ringGroups, setRingGroups] = useState([]);
   const [inboundRules, setInboundRules] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [systemWorkHours, setSystemWorkHours] = useState(null);
+  const [systemWorkHoursLoading, setSystemWorkHoursLoading] = useState(false);
   
   const [newHolidayDate, setNewHolidayDate] = useState("");
   const [newHolidayLabel, setNewHolidayLabel] = useState("");
@@ -267,7 +271,36 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
         if (Array.isArray(data)) setAnnouncements(data);
       })
       .catch((err) => console.error("[CallFlow] Announcements load error:", err));
+
+    // Fetch Central System Work Hours & Holidays
+    fetchSystemWorkHours();
   }, []);
+
+  const fetchSystemWorkHours = async () => {
+    setSystemWorkHoursLoading(true);
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/settings/work-hours`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data === "object") {
+          setSystemWorkHours(data);
+        }
+      }
+    } catch (err) {
+      console.error("[CallFlow] System work hours load error:", err);
+    } finally {
+      setSystemWorkHoursLoading(false);
+    }
+  };
+
+  // Refresh central work hours when opening a timerule or menu node modal
+  useEffect(() => {
+    if (!isNodeModalOpen || !selectedNodeId) return;
+    const activeN = nodes.find((n) => n.id === selectedNodeId);
+    if (activeN && (activeN.type === "timerule" || activeN.type === "menu")) {
+      fetchSystemWorkHours();
+    }
+  }, [isNodeModalOpen, selectedNodeId]);
 
   // Sync isNodeModalOpen with selectedNodeId
   useEffect(() => {
@@ -2601,20 +2634,48 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                           </button>
                                         </div>
 
-                                        {useCentral ? (
-                                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
-                                            <span>Sistem genelindeki haftalık mesai saatleri, öğle molası ve resmi tatiller geçerli olur.</span>
-                                            {onOpenWorkHours && (
-                                              <button
-                                                type="button"
-                                                onClick={onOpenWorkHours}
-                                                className={`inline-flex items-center gap-1 font-bold ${text} hover:underline cursor-pointer`}
-                                              >
-                                                Mesai Ayarları <ArrowRight size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        ) : (
+                                        {useCentral ? (() => {
+                                          const cWh = systemWorkHours?.work_hours;
+                                          const cSch = cWh?.weekly_schedule || {};
+                                          const cHolCnt = Array.isArray(cWh?.holidays) ? cWh.holidays.filter((h) => h && h.active !== false).length : 0;
+                                          const cDayList = [
+                                            ["monday", "Pzt"], ["tuesday", "Sal"], ["wednesday", "Çar"],
+                                            ["thursday", "Per"], ["friday", "Cum"], ["saturday", "Cmt"], ["sunday", "Paz"]
+                                          ].filter(([k]) => cSch[k]?.enabled !== false && (cSch[k] || (k !== "saturday" && k !== "sunday")));
+                                          const firstDayObj = cDayList.length > 0 ? cSch[cDayList[0][0]] : null;
+                                          return (
+                                            <div className="flex flex-col gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span>Sistem genelindeki haftalık mesai saatleri, öğle molası ve resmi tatiller geçerli olur.</span>
+                                                {onOpenWorkHours && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={onOpenWorkHours}
+                                                    className={`inline-flex items-center gap-1 font-bold ${text} hover:underline cursor-pointer`}
+                                                  >
+                                                    Mesai Ayarları <ArrowRight size={10} />
+                                                  </button>
+                                                )}
+                                              </div>
+                                              {cWh && (
+                                                <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-semibold">
+                                                  <span className={`px-2 py-0.5 rounded-md border font-mono ${lightBg} ${text} ${borderLight}`}>
+                                                    {cDayList.map(([, l]) => l).join(", ") || "Kapalı"}
+                                                    {firstDayObj ? ` (${firstDayObj.start || "09:00"}–${firstDayObj.end || "18:00"})` : ""}
+                                                  </span>
+                                                  {cWh.lunch_break_enabled && (
+                                                    <span className="px-2 py-0.5 rounded-md border bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 font-mono">
+                                                      Öğle: {cWh.lunch_start || "12:30"}–{cWh.lunch_end || "13:30"}
+                                                    </span>
+                                                  )}
+                                                  <span className="px-2 py-0.5 rounded-md border bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 font-mono">
+                                                    {cHolCnt} Resmi Tatil
+                                                  </span>
+                                                </div>
+                                              )}
+                                            </div>
+                                          );
+                                        })() : (
                                           <div className="flex flex-col gap-2">
                                             <div className="grid grid-cols-2 sm:grid-cols-9 gap-2 items-end">
                                               <div className="sm:col-span-2 flex flex-col gap-1">
@@ -3784,31 +3845,80 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
               )}
 
               {/* Timerule Node parameters */}
-              {node.type === "timerule" && (
+              {node.type === "timerule" && (() => {
+                const useCentralCal = node.extra_fields?.use_system_work_hours !== false;
+                const whCfg = systemWorkHours?.work_hours || null;
+                const whLive = systemWorkHours?.live_status || null;
+                const whSchedule = whCfg?.weekly_schedule || {};
+                const whHolidays = Array.isArray(whCfg?.holidays) ? whCfg.holidays.filter((h) => h && h.active !== false) : [];
+                const centralDayRows = [
+                  { key: "monday", short: "Pzt", label: "Pazartesi", code: "Mon" },
+                  { key: "tuesday", short: "Sal", label: "Salı", code: "Tue" },
+                  { key: "wednesday", short: "Çar", label: "Çarşamba", code: "Wed" },
+                  { key: "thursday", short: "Per", label: "Perşembe", code: "Thu" },
+                  { key: "friday", short: "Cum", label: "Cuma", code: "Fri" },
+                  { key: "saturday", short: "Cmt", label: "Cumartesi", code: "Sat" },
+                  { key: "sunday", short: "Paz", label: "Pazar", code: "Sun" }
+                ];
+
+                const formatCentralHolidayDate = (h) => {
+                  if (!h) return "";
+                  if (h.recurring && h.month_day) {
+                    const [mm, dd] = String(h.month_day).split("-");
+                    return dd && mm ? `${dd}.${mm} (Her Yıl)` : h.month_day;
+                  }
+                  const fmtIso = (iso) => {
+                    if (!iso) return "";
+                    const parts = String(iso).split("-");
+                    return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : iso;
+                  };
+                  const s = fmtIso(h.start_date);
+                  const e = fmtIso(h.end_date);
+                  if (s && e && s !== e) return `${s} – ${e}`;
+                  return s || e || "Tarih belirtilmedi";
+                };
+
+                return (
                 <div className="flex flex-col gap-3">
                   <div className={`p-3 rounded-xl border ${borderLight} ${lightBg} flex flex-col gap-2`}>
                     <label className="flex items-center justify-between gap-2 cursor-pointer">
                       <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                         <Clock size={13} className={text} />
-                        Merkezi Mesai & Resmi Tatil Takvimini Kullan
+                        Merkezi Mesai &amp; Resmi Tatil Takvimini Kullan
                       </span>
                       <input
                         type="checkbox"
-                        checked={node.extra_fields?.use_system_work_hours !== false}
+                        checked={useCentralCal}
                         onChange={(e) => {
                           const checked = e.target.checked;
+                          if (checked) {
+                            fetchSystemWorkHours();
+                          }
                           setNodes((prev) =>
-                            prev.map((n) =>
-                              n.id === node.id
-                                ? {
-                                    ...n,
-                                    extra_fields: {
-                                      ...n.extra_fields,
-                                      use_system_work_hours: checked
-                                    }
-                                  }
-                                : n
-                            )
+                            prev.map((n) => {
+                              if (n.id !== node.id) return n;
+                              const nextEf = {
+                                ...n.extra_fields,
+                                use_system_work_hours: checked
+                              };
+                              // Switching to manual mode: seed empty fields from central schedule if available
+                              if (!checked && whCfg) {
+                                const enabledCentralDays = centralDayRows
+                                  .filter((d) => whSchedule[d.key]?.enabled)
+                                  .map((d) => d.code);
+                                const firstOpen = centralDayRows.find((d) => whSchedule[d.key]?.enabled);
+                                if (!nextEf.start_time && firstOpen) {
+                                  nextEf.start_time = whSchedule[firstOpen.key]?.start || "09:00";
+                                }
+                                if (!nextEf.end_time && firstOpen) {
+                                  nextEf.end_time = whSchedule[firstOpen.key]?.end || "18:00";
+                                }
+                                if ((!Array.isArray(nextEf.days) || nextEf.days.length === 0) && enabledCentralDays.length > 0) {
+                                  nextEf.days = enabledCentralDays;
+                                }
+                              }
+                              return { ...n, extra_fields: nextEf };
+                            })
                           );
                         }}
                         className="h-4 w-4 rounded accent-primary cursor-pointer"
@@ -3817,180 +3927,302 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
                       Aktif olduğunda sistem genelindeki haftalık çalışma saatleri, öğle molası ve resmi/dini tatil günleri otomatik değerlendirilir.
                     </p>
-                    {onOpenWorkHours && (
-                      <button
-                        type="button"
-                        onClick={onOpenWorkHours}
-                        className={`self-start text-[10px] font-bold ${text} hover:underline flex items-center gap-1`}
-                      >
-                        Mesai & Resmi Tatil Ayarlarını Aç <ArrowRight size={11} />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-left">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Başlangıç Saati</label>
-                      <input
-                        type="text"
-                        placeholder="09:00"
-                        value={node.extra_fields?.start_time || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setNodes((prev) => prev.map((n) => {
-                            if (n.id === node.id) {
-                              return {
-                                ...n,
-                                extra_fields: {
-                                  ...n.extra_fields,
-                                  start_time: val
-                                }
-                              };
-                            }
-                            return n;
-                          }));
-                        }}
-                        className="px-2 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs focus:outline-none font-mono text-slate-800 dark:text-white"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Bitiş Saati</label>
-                      <input
-                        type="text"
-                        placeholder="18:00"
-                        value={node.extra_fields?.end_time || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setNodes((prev) => prev.map((n) => {
-                            if (n.id === node.id) {
-                              return {
-                                ...n,
-                                extra_fields: {
-                                  ...n.extra_fields,
-                                  end_time: val
-                                }
-                              };
-                            }
-                            return n;
-                          }));
-                        }}
-                        className="px-2 py-1.5 bg-slate-50 dark:bg-slate-955 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs focus:outline-none font-mono text-slate-800 dark:text-white"
-                      />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {onOpenWorkHours && (
+                        <button
+                          type="button"
+                          onClick={onOpenWorkHours}
+                          className={`text-[10px] font-bold ${text} hover:underline flex items-center gap-1 cursor-pointer`}
+                        >
+                          Mesai &amp; Resmi Tatil Ayarlarını Aç <ArrowRight size={11} />
+                        </button>
+                      )}
+                      {useCentralCal && whLive && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold border ${
+                            whLive.is_open
+                              ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
+                              : whLive.is_holiday
+                                ? "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                          }`}
+                        >
+                          Şu An: {whLive.is_open ? "Mesai İçi" : whLive.is_holiday ? "Resmi Tatil" : "Mesai Dışı"}
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Aktif Günler</label>
-                    <div className="grid grid-cols-4 gap-1 mt-1 text-[9px] font-bold">
-                      {[
-                        { id: "Mon", label: "Pzt" },
-                        { id: "Tue", label: "Sal" },
-                        { id: "Wed", label: "Çar" },
-                        { id: "Thu", label: "Per" },
-                        { id: "Fri", label: "Cum" },
-                        { id: "Sat", label: "Cmt" },
-                        { id: "Sun", label: "Paz" }
-                      ].map((day) => {
-                        const isChecked = node.extra_fields?.days?.includes(day.id) || false;
-                        return (
-                          <button
-                            type="button"
-                            key={day.id}
-                            onClick={() => {
-                              let newDays = [...(node.extra_fields?.days || [])];
-                              if (isChecked) {
-                                newDays = newDays.filter((d) => d !== day.id);
-                              } else {
-                                newDays.push(day.id);
-                              }
+                  {useCentralCal ? (
+                    <div className="flex flex-col gap-3 text-left">
+                      {systemWorkHoursLoading && !whCfg ? (
+                        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-center text-[11px] text-slate-400">
+                          Sistem mesai ve tatil takvimi yükleniyor...
+                        </div>
+                      ) : (
+                        <>
+                          {/* Weekly Schedule from Central System */}
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1">
+                                <Clock size={11} className={text} />
+                                Sistem Haftalık Mesai Saatleri
+                              </span>
+                              <span className="text-[9px] font-mono text-slate-400">
+                                {whCfg?.timezone || "Europe/Istanbul"}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 gap-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-2">
+                              {centralDayRows.map((dRow) => {
+                                const dayCfg = whSchedule[dRow.key];
+                                const isOpenDay = dayCfg ? dayCfg.enabled !== false : dRow.key !== "saturday" && dRow.key !== "sunday";
+                                const sVal = dayCfg?.start || "09:00";
+                                const eVal = dayCfg?.end || (dRow.key === "saturday" ? "13:00" : "18:00");
+                                return (
+                                  <div
+                                    key={dRow.key}
+                                    className="flex items-center justify-between px-2 py-1 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-100 dark:border-slate-800/80 text-[11px]"
+                                  >
+                                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                                      {dRow.label}
+                                    </span>
+                                    {isOpenDay ? (
+                                      <span className={`font-mono font-extrabold text-[10px] px-2 py-0.5 rounded-md ${lightBg} ${text} border ${borderLight}`}>
+                                        {sVal} – {eVal}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-semibold text-slate-400 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">
+                                        Kapalı
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            {whCfg?.lunch_break_enabled && (
+                              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-[10px] text-amber-800 dark:text-amber-300 font-bold">
+                                <span className="flex items-center gap-1.5">
+                                  <Coffee size={12} /> Öğle Molası (Mesai Dışı Sayılır)
+                                </span>
+                                <span className="font-mono">
+                                  {whCfg.lunch_start || "12:30"} – {whCfg.lunch_end || "13:30"}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Central Holidays List */}
+                          <div className="flex flex-col gap-1.5 border-t border-slate-100 dark:border-slate-800/80 pt-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1">
+                                <Calendar size={11} className={text} />
+                                Sistem Resmi &amp; Özel Tatil Günleri
+                              </span>
+                              <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${lightBg} ${text} ${borderLight}`}>
+                                {whHolidays.length} Gün
+                              </span>
+                            </div>
+                            <div className="flex flex-col border border-slate-200/80 dark:border-slate-800 rounded-xl max-h-[160px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 bg-slate-50/40 dark:bg-slate-950/30">
+                              {whHolidays.length === 0 ? (
+                                <div className="text-center py-4 text-[10px] text-slate-400 font-semibold italic">
+                                  Merkezi takvimde tanımlı resmi tatil günü bulunmamaktadır.
+                                </div>
+                              ) : (
+                                whHolidays.map((h, hIdx) => (
+                                  <div key={h.id || hIdx} className="px-2.5 py-2 flex items-center justify-between gap-2 bg-white/70 dark:bg-slate-900/50">
+                                    <div className="min-w-0 flex flex-col">
+                                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+                                        {h.name || "Resmi Tatil"}
+                                      </span>
+                                      <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                        {formatCentralHolidayDate(h)}
+                                      </span>
+                                    </div>
+                                    <span
+                                      className={`shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-md border ${
+                                        h.mode === "custom_hours"
+                                          ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                                          : "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                                      }`}
+                                    >
+                                      {h.mode === "custom_hours"
+                                        ? `${h.custom_start || "09:00"}–${h.custom_end || "13:00"}`
+                                        : "Tam Gün Kapalı"}
+                                    </span>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 gap-2 text-left">
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Başlangıç Saati</label>
+                          <input
+                            type="time"
+                            value={node.extra_fields?.start_time || "09:00"}
+                            onChange={(e) => {
+                              const val = e.target.value;
                               setNodes((prev) => prev.map((n) => {
                                 if (n.id === node.id) {
                                   return {
                                     ...n,
                                     extra_fields: {
                                       ...n.extra_fields,
-                                      days: newDays
+                                      start_time: val
                                     }
                                   };
                                 }
                                 return n;
                               }));
                             }}
-                            className={`py-1.5 rounded-lg border text-center transition cursor-pointer ${
-                              isChecked 
-                                ? "bg-amber-50 dark:bg-amber-950/20 text-amber-650 border-amber-250" 
-                                : "bg-slate-50 dark:bg-slate-950 text-slate-400 border-slate-200 dark:border-slate-800"
-                            }`}
-                          >
-                            {day.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Holidays / Özel Günler */}
-                  <div className="flex flex-col gap-2 border-t border-slate-100 dark:border-slate-800/80 pt-3 text-left">
-                    <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Özel Günler / Resmi Tatiller</label>
-                    
-                    {/* Add holiday inputs row */}
-                    <div className="flex gap-2">
-                      <div className="flex-1 flex flex-col gap-1">
-                        <span className="text-[9px] text-slate-400 dark:text-slate-550 font-bold">Tarih (Örn: 29.10 veya 15.07.2026)</span>
-                        <input
-                          type="text"
-                          value={newHolidayDate}
-                          onChange={(e) => setNewHolidayDate(e.target.value)}
-                          placeholder="GG.AA veya GG.AA.YYYY"
-                          className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs font-mono text-slate-800 dark:text-white focus:outline-none"
-                        />
+                            className="px-2 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs focus:outline-none font-mono text-slate-800 dark:text-white"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Bitiş Saati</label>
+                          <input
+                            type="time"
+                            value={node.extra_fields?.end_time || "18:00"}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNodes((prev) => prev.map((n) => {
+                                if (n.id === node.id) {
+                                  return {
+                                    ...n,
+                                    extra_fields: {
+                                      ...n.extra_fields,
+                                      end_time: val
+                                    }
+                                  };
+                                }
+                                return n;
+                              }));
+                            }}
+                            className="px-2 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs focus:outline-none font-mono text-slate-800 dark:text-white"
+                          />
+                        </div>
                       </div>
-                      <div className="flex-1 flex flex-col gap-1">
-                        <span className="text-[9px] text-slate-400 dark:text-slate-550 font-bold">Açıklama (Örn: Bayram)</span>
-                        <input
-                          type="text"
-                          value={newHolidayLabel}
-                          onChange={(e) => setNewHolidayLabel(e.target.value)}
-                          placeholder="Açıklama girin"
-                          className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleAddHoliday(node.id)}
-                        className="self-end px-3 py-1.5 bg-primary hover:bg-primary text-white text-xs font-bold rounded-xl h-[34px] transition cursor-pointer"
-                      >
-                        Ekle
-                      </button>
-                    </div>
 
-                    {/* Holiday List container */}
-                    <div className="flex flex-col gap-1.5 mt-1">
-                      <div className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Tanımlı Tatil Günleri</div>
-                      <div className="flex flex-col border border-slate-150 dark:border-slate-850 rounded-xl max-h-[140px] overflow-y-auto divide-y divide-slate-150 dark:divide-slate-850 bg-slate-50/20">
-                        {getHolidayList(node).length === 0 ? (
-                          <div className="text-center py-4 text-[10px] text-slate-400 font-semibold italic">
-                            Tanımlı tatil günü bulunmamaktadır.
-                          </div>
-                        ) : (
-                          getHolidayList(node).map((holiday, idx) => (
-                            <div key={idx} className="p-2 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-950/40 transition">
-                              <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">{holiday}</span>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Aktif Günler</label>
+                        <div className="grid grid-cols-4 gap-1 mt-1 text-[9px] font-bold">
+                          {[
+                            { id: "Mon", label: "Pzt" },
+                            { id: "Tue", label: "Sal" },
+                            { id: "Wed", label: "Çar" },
+                            { id: "Thu", label: "Per" },
+                            { id: "Fri", label: "Cum" },
+                            { id: "Sat", label: "Cmt" },
+                            { id: "Sun", label: "Paz" }
+                          ].map((day) => {
+                            const isChecked = node.extra_fields?.days?.includes(day.id) || false;
+                            return (
                               <button
                                 type="button"
-                                onClick={() => handleDeleteHoliday(node.id, idx)}
-                                className="p-1 text-slate-400 hover:text-rose-650 dark:hover:text-rose-455 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                key={day.id}
+                                onClick={() => {
+                                  let newDays = [...(node.extra_fields?.days || [])];
+                                  if (isChecked) {
+                                    newDays = newDays.filter((d) => d !== day.id);
+                                  } else {
+                                    newDays.push(day.id);
+                                  }
+                                  setNodes((prev) => prev.map((n) => {
+                                    if (n.id === node.id) {
+                                      return {
+                                        ...n,
+                                        extra_fields: {
+                                          ...n.extra_fields,
+                                          days: newDays
+                                        }
+                                      };
+                                    }
+                                    return n;
+                                  }));
+                                }}
+                                className={`py-1.5 rounded-lg border text-center transition cursor-pointer ${
+                                  isChecked
+                                    ? `${lightBg} ${text} ${borderLight}`
+                                    : "bg-slate-50 dark:bg-slate-950 text-slate-400 border-slate-200 dark:border-slate-800"
+                                }`}
                               >
-                                <Trash2 size={11} />
+                                {day.label}
                               </button>
-                            </div>
-                          ))
-                        )}
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  </div>
+
+                      {/* Holidays / Özel Günler (Manuel) */}
+                      <div className="flex flex-col gap-2 border-t border-slate-100 dark:border-slate-800/80 pt-3 text-left">
+                        <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Özel Günler / Resmi Tatiller</label>
+                        
+                        {/* Add holiday inputs row */}
+                        <div className="flex gap-2">
+                          <div className="flex-1 flex flex-col gap-1">
+                            <span className="text-[9px] text-slate-400 dark:text-slate-550 font-bold">Tarih (Örn: 29.10 veya 15.07.2026)</span>
+                            <input
+                              type="text"
+                              value={newHolidayDate}
+                              onChange={(e) => setNewHolidayDate(e.target.value)}
+                              placeholder="GG.AA veya GG.AA.YYYY"
+                              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs font-mono text-slate-800 dark:text-white focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex-1 flex flex-col gap-1">
+                            <span className="text-[9px] text-slate-400 dark:text-slate-550 font-bold">Açıklama (Örn: Bayram)</span>
+                            <input
+                              type="text"
+                              value={newHolidayLabel}
+                              onChange={(e) => setNewHolidayLabel(e.target.value)}
+                              placeholder="Açıklama girin"
+                              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleAddHoliday(node.id)}
+                            className={`self-end px-3 py-1.5 ${bg} ${hover} text-white text-xs font-bold rounded-xl h-[34px] transition cursor-pointer`}
+                          >
+                            Ekle
+                          </button>
+                        </div>
+
+                        {/* Holiday List container */}
+                        <div className="flex flex-col gap-1.5 mt-1">
+                          <div className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Tanımlı Tatil Günleri</div>
+                          <div className="flex flex-col border border-slate-150 dark:border-slate-850 rounded-xl max-h-[140px] overflow-y-auto divide-y divide-slate-150 dark:divide-slate-850 bg-slate-50/20">
+                            {getHolidayList(node).length === 0 ? (
+                              <div className="text-center py-4 text-[10px] text-slate-400 font-semibold italic">
+                                Tanımlı tatil günü bulunmamaktadır.
+                              </div>
+                            ) : (
+                              getHolidayList(node).map((holiday, idx) => (
+                                <div key={idx} className="p-2 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-950/40 transition">
+                                  <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">{holiday}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteHoliday(node.id, idx)}
+                                    className="p-1 text-slate-400 hover:text-rose-650 dark:hover:text-rose-455 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
-              )}
+                );
+              })()}
 
               {/* AI Agent Node parameters */}
               {node.type === "ai_agent" && (

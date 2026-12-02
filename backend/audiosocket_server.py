@@ -1024,7 +1024,7 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
 
             if matched_node_holiday or (use_central and sys_eval and sys_eval.get("is_holiday") and not sys_eval.get("is_open")):
                 pref_port = "holiday"
-            elif ef.get("use_system_work_hours") is True and sys_eval:
+            elif use_central and sys_eval:
                 pref_port = sys_eval.get("port") or ("active" if sys_eval.get("is_open") else "inactive")
             elif ef.get("start_time") or ef.get("end_time") or ef.get("days"):
                 day_map = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
