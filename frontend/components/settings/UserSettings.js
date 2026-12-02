@@ -3403,15 +3403,47 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   };
 
   const handleDeleteUser = (id) => {
+    setError(null);
     setDeleteTargetId(id);
   };
 
   const confirmDeleteUser = async () => {
-    if (deleteTargetId) {
-      const filtered = users.filter((u) => u.id !== deleteTargetId);
-      setUsers(filtered);
-      await handleSaveAll(filtered);
-      await syncUserAssociations(deleteTargetId, true);
+    if (!deleteTargetId && deleteTargetId !== 0) return;
+    const targetId = deleteTargetId;
+    setError(null);
+    saveInFlightRef.current = true;
+    try {
+      const res = await safeFetch(`/api/settings/users/${encodeURIComponent(String(targetId))}`, {
+        method: "DELETE",
+        headers: {
+          "X-User-ID": localStorage.getItem("current_user_id") || "admin"
+        }
+      });
+      if (res.ok) {
+        lastSaveCompletedAtRef.current = Date.now();
+        setUsers((prev) => prev.filter((u) => String(u.id) !== String(targetId)));
+        try {
+          await syncUserAssociations(targetId, true);
+        } catch (syncErr) {
+          console.warn("syncUserAssociations warning after delete:", syncErr);
+        }
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 3000);
+      } else {
+        const errData = await res.json().catch(() => ({ detail: res.statusText }));
+        const rawDetail = errData?.detail;
+        const errMsg = Array.isArray(rawDetail)
+          ? rawDetail.map((d) => (typeof d === "string" ? d : d?.msg || JSON.stringify(d))).join(" | ")
+          : typeof rawDetail === "object" && rawDetail !== null
+            ? rawDetail.msg || JSON.stringify(rawDetail)
+            : rawDetail || "Kullanıcı silinirken bir hata oluştu.";
+        setError(String(errMsg));
+      }
+    } catch (err) {
+      console.error("Kullanıcı silme hatası:", err);
+      setError("Kullanıcı silinirken sunucu bağlantısı kurulamadı.");
+    } finally {
+      saveInFlightRef.current = false;
       setDeleteTargetId(null);
     }
   };
@@ -11417,13 +11449,21 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       />
 
       {/* Confirm Delete Modal */}
-      <ConfirmDeleteModal
-        isOpen={!!deleteTargetId}
-        onClose={() => setDeleteTargetId(null)}
-        onConfirm={confirmDeleteUser}
-        title="Kullanıcıyı Sil"
-        message="Seçilen sistem kullanıcısını silmek istediğinize emin misiniz? Bu işlem geri alınamaz."
-      />
+      {(() => {
+        const targetUserObj = deleteTargetId != null ? users.find((u) => String(u.id) === String(deleteTargetId)) : null;
+        const targetLabel = targetUserObj
+          ? `'${targetUserObj.full_name || targetUserObj.name || targetUserObj.extension}'${targetUserObj.extension ? ` (Dahili: ${targetUserObj.extension})` : ""}`
+          : "Seçilen sistem kullanıcısını";
+        return (
+          <ConfirmDeleteModal
+            isOpen={deleteTargetId !== null && deleteTargetId !== undefined}
+            onClose={() => setDeleteTargetId(null)}
+            onConfirm={confirmDeleteUser}
+            title="Kullanıcıyı Sil"
+            message={`${targetLabel} silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`}
+          />
+        );
+      })()}
     </div>
   );
 }

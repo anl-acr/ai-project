@@ -49159,55 +49159,112 @@ async def update_single_user_endpoint(user_id: int, payload: UserSchema, backgro
 
 @app.delete("/api/settings/users/{user_id}")
 @app.delete("/settings/users/{user_id}")
-async def delete_single_user_endpoint(user_id: int, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+async def delete_single_user_endpoint(user_id: str, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
     try:
         target_tenant = user_info.get("tenant_id") or "tenant-default"
-        deleted_name = str(user_id)
+        uid_str = str(user_id).strip()
+        uid_int = int(uid_str) if uid_str.isdigit() else None
+        deleted_name = uid_str
         deleted_ext = ""
+        current_users = settings_db.get("users", []) or []
+
+        def _is_protected_system_admin(role_val, id_val, ext_val, uname_val=""):
+            r_low = str(role_val or "").strip().lower()
+            id_low = str(id_val or "").strip().lower()
+            ext_clean = str(ext_val or "").strip()
+            un_low = str(uname_val or "").strip().lower()
+            return id_low == "admin" or un_low == "admin" or (r_low == "admin" and not ext_clean)
+
+        # Resolve target user in DB and settings_db
+        target_db_user = None
+        all_db_users = []
         try:
-            res = await db.execute(select(SystemUser).where(SystemUser.id == user_id))
-            u = res.scalars().first()
-            if u:
-                if target_tenant not in ("all", "global") and not _tenant_owns_record(getattr(u, "tenant_id", None), target_tenant):
-                    raise HTTPException(status_code=403, detail="Başka bir firmanın kullanıcısını silemezsiniz.")
-                if u.role == "admin" or str(u.id) == "admin":
-                    raise HTTPException(status_code=400, detail="Admin kullanıcısı silinemez.")
-                deleted_name = u.full_name or str(user_id)
-                deleted_ext = u.extension or ""
-                await db.delete(u)
-                await db.commit()
-        except HTTPException:
-            raise
-        except Exception as dbe:
-            print(f"[Delete User DB Warning]: {dbe}")
+            res_all = await db.execute(select(SystemUser))
+            all_db_users = res_all.scalars().all()
+            if uid_int is not None:
+                target_db_user = next((row for row in all_db_users if row.id == uid_int), None)
+            if target_db_user is None:
+                target_db_user = next(
+                    (row for row in all_db_users if str(row.id) == uid_str or (uid_str and str(row.extension or "").strip() == uid_str)),
+                    None
+                )
+        except Exception as dbe_q:
+            print(f"[Delete User DB Query Warning]: {dbe_q}")
             try:
                 await db.rollback()
             except Exception:
                 pass
 
-        current_users = settings_db.get("users", [])
-        for cu in current_users:
-            if cu.get("id") == user_id:
-                if target_tenant not in ("all", "global") and not _tenant_owns_record(cu.get("tenant_id"), target_tenant):
-                    raise HTTPException(status_code=403, detail="Başka bir firmanın kullanıcısını silemezsiniz.")
-                deleted_name = cu.get("full_name") or cu.get("name") or deleted_name
-                deleted_ext = cu.get("extension") or deleted_ext
+        target_disk_user = next(
+            (cu for cu in current_users if isinstance(cu, dict) and str(cu.get("id")) == uid_str),
+            None
+        )
+
+        if target_db_user is None and target_disk_user is None:
+            raise HTTPException(status_code=404, detail="Silinecek kullanıcı bulunamadı.")
+
+        # Tenant isolation check
+        if target_db_user is not None:
+            if target_tenant not in ("all", "global") and not _tenant_owns_record(getattr(target_db_user, "tenant_id", None), target_tenant):
+                raise HTTPException(status_code=403, detail="Başka bir firmanın kullanıcısını silemezsiniz.")
+        if target_disk_user is not None:
+            if target_tenant not in ("all", "global") and not _tenant_owns_record(target_disk_user.get("tenant_id"), target_tenant):
+                raise HTTPException(status_code=403, detail="Başka bir firmanın kullanıcısını silemezsiniz.")
+
+        # Admin protection: block only built-in system admin OR the last remaining admin in this tenant
+        eff_role = (getattr(target_db_user, "role", None) if target_db_user else None) or (target_disk_user.get("role") if target_disk_user else "")
+        eff_ext = (getattr(target_db_user, "extension", None) if target_db_user else None) or (target_disk_user.get("extension") if target_disk_user else "")
+        eff_uname = (getattr(target_db_user, "username", None) if target_db_user else None) or (target_disk_user.get("username") if target_disk_user else "")
+        eff_id = (target_db_user.id if target_db_user else None) or (target_disk_user.get("id") if target_disk_user else uid_str)
+
+        if _is_protected_system_admin(eff_role, eff_id, eff_ext, eff_uname):
+            raise HTTPException(status_code=400, detail="Ana sistem yöneticisi (admin) hesabı silinemez.")
+
+        if str(eff_role or "").strip().lower() == "admin":
+            remaining_admins = [
+                cu for cu in current_users
+                if isinstance(cu, dict)
+                and str(cu.get("id")) != str(eff_id)
+                and str(cu.get("role") or "").strip().lower() in ("admin", "superadmin")
+                and (target_tenant in ("all", "global") or _tenant_owns_record(cu.get("tenant_id"), target_tenant))
+            ]
+            remaining_db_admins = [
+                row for row in all_db_users
+                if str(row.id) != str(eff_id)
+                and str(getattr(row, "role", "") or "").strip().lower() in ("admin", "superadmin")
+                and (target_tenant in ("all", "global") or _tenant_owns_record(getattr(row, "tenant_id", None), target_tenant))
+            ]
+            if not remaining_admins and not remaining_db_admins:
+                raise HTTPException(status_code=400, detail="Sistemdeki son yönetici (admin) kullanıcısı silinemez.")
+
+        if target_db_user is not None:
+            deleted_name = target_db_user.full_name or deleted_name
+            deleted_ext = str(target_db_user.extension or "").strip() or deleted_ext
+            await db.delete(target_db_user)
+            await db.commit()
+
+        if target_disk_user is not None:
+            deleted_name = target_disk_user.get("full_name") or target_disk_user.get("name") or deleted_name
+            deleted_ext = str(target_disk_user.get("extension") or "").strip() or deleted_ext
+
         new_users = [
             u for u in current_users
-            if u.get("id") != user_id
-            or u.get("role") == "admin"
-            or (target_tenant not in ("all", "global") and not _tenant_owns_record(u.get("tenant_id"), target_tenant))
+            if not (
+                isinstance(u, dict)
+                and (str(u.get("id")) == uid_str or str(u.get("id")) == str(eff_id))
+                and (target_tenant in ("all", "global") or _tenant_owns_record(u.get("tenant_id"), target_tenant))
+            )
         ]
         settings_db["needs_apply"] = True
         settings_db["users"] = new_users
 
-        # Silinen kullanıcının ID bilgisini çağrı toplama grupları, abone grupları ve dış arama kurallarından temizle
+        # Silinen kullanıcının ID/dahili bilgisini gruplar, kurallar, kuyruklar ve rehberlerden temizle
         for grp_key in ["call_pickup_groups", "subscriber_groups"]:
             for grp in settings_db.get(grp_key, []) or []:
                 if isinstance(grp, dict) and isinstance(grp.get("extensions"), list):
                     grp["extensions"] = [
                         ext_val for ext_val in grp["extensions"]
-                        if str(ext_val) != str(user_id) and (not deleted_ext or str(ext_val) != str(deleted_ext))
+                        if str(ext_val) != uid_str and str(ext_val) != str(eff_id) and (not deleted_ext or str(ext_val) != deleted_ext)
                     ]
         for rule in settings_db.get("outbound_rules", []) or []:
             if isinstance(rule, dict):
@@ -49215,16 +49272,31 @@ async def delete_single_user_endpoint(user_id: int, user_info: dict = Depends(ge
                     if isinstance(rule.get(r_key), list):
                         rule[r_key] = [
                             u_val for u_val in rule[r_key]
-                            if str(u_val) != str(user_id) and (not deleted_ext or str(u_val) != str(deleted_ext))
+                            if str(u_val) != uid_str and str(u_val) != str(eff_id) and (not deleted_ext or str(u_val) != deleted_ext)
                         ]
         for pb in settings_db.get("phonebooks", []) or []:
             if isinstance(pb, dict) and isinstance(pb.get("entries"), list):
                 pb["entries"] = [
                     e_val for e_val in pb["entries"]
-                    if str(e_val) not in (str(user_id), f"user_{user_id}", f"ext_{deleted_ext}")
+                    if str(e_val) not in (uid_str, str(eff_id), f"user_{uid_str}", f"user_{eff_id}", f"ext_{deleted_ext}")
                 ]
+        for q_item in settings_db.get("queues", []) or []:
+            if isinstance(q_item, dict):
+                for qk in ("members", "supervisors"):
+                    if isinstance(q_item.get(qk), list):
+                        q_item[qk] = [
+                            mv for mv in q_item[qk]
+                            if str(mv) not in (uid_str, str(eff_id), deleted_ext)
+                        ]
 
         save_settings(settings_db)
+
+        try:
+            regenerate_pjsip_custom_conf()
+            regenerate_extensions_custom_conf()
+            regenerate_queues_conf()
+        except Exception as e_pjsip:
+            print(f"[Delete User PJSIP Reload Warning]: {e_pjsip}")
 
         asyncio.create_task(log_event(
             user_id=user_info.get("user_id", "Sistem Yöneticisi"),
@@ -49237,12 +49309,20 @@ async def delete_single_user_endpoint(user_id: int, user_info: dict = Depends(ge
             ip_address=user_info.get("ip_address")
         ))
 
-        return {"status": "success", "users": new_users}
+        tenant_users_out = [
+            u for u in new_users
+            if target_tenant in ("all", "global") or _tenant_owns_record(u.get("tenant_id"), target_tenant)
+        ]
+        return {"status": "success", "deleted_id": str(eff_id), "users": tenant_users_out}
     except HTTPException:
         raise
     except Exception as e:
         print(f"[Delete User Error]: {e}")
-        return {"status": "success", "users": settings_db.get("users", [])}
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        raise HTTPException(status_code=500, detail=f"Kullanıcı silinirken hata oluştu: {e}")
 
 
 @app.get("/api/settings/roles")
