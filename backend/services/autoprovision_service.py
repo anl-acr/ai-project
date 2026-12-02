@@ -3759,7 +3759,7 @@ def generate_provisioning_config(
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v6-custom-sk:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
+                        f"v7-skctrl-sipprofile:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
                     )
                 )
                 _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
@@ -3941,6 +3941,7 @@ def generate_provisioning_config(
     <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
     <dialTemplate>dialplan.xml</dialTemplate>
     <softKeyFile>{_sk_89_file}</softKeyFile>
+    <softkeyControl>1</softkeyControl>
     <featurePolicyFile>DefaultFP.xml</featurePolicyFile>
   </sipProfile>
   <commonProfile>
@@ -3961,7 +3962,6 @@ def generate_provisioning_config(
     <webAccess>0</webAccess>
     <spanToPCPort>1</spanToPCPort>
     <loggingDisplay>1</loggingDisplay>
-    <softkeyControl>1</softkeyControl>
     <loadServer></loadServer>
   </vendorConfig>
   <versionStamp>{_ver_stamp_89}</versionStamp>{_cisco_user_locale_xml}
