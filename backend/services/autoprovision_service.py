@@ -2497,21 +2497,19 @@ _CISCO_ONHOOK_SOFTKEY_MAP = {
     "new_call": "NewCall",
     "newcall": "NewCall",
     "redial": "Redial",
-    "forward": "CFwdALL",
-    "cfwdall": "CFwdALL",
+    "forward": "CFwdAll",
+    "cfwdall": "CFwdAll",
     "dnd": "DND",
     "pickup": "PickUp",
     "gpickup": "GPickUp",
-    "opickup": "OPickUp",
     "callback": "CallBack",
     "meetme": "MeetMe",
-    "hlog": "HLog",
 }
 
 
 def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = None) -> List[str]:
     """Maps Nornia UI soft_keys entries to valid Cisco Enterprise `On Hook` softKey keyIDs."""
-    default_keys = ["NewCall", "Redial", "CFwdALL", "DND"]
+    default_keys = ["NewCall", "Redial", "CFwdAll", "DND"]
     if not isinstance(soft_keys, list) or not soft_keys:
         return default_keys
     sorted_sk = sorted(
@@ -2536,15 +2534,39 @@ def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = No
 
 
 def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None) -> str:
-    """Cisco Enterprise SIP Softkey Layout (softkeys.xml / softkeys_<MAC>.xml) for 89xx / 99xx / 88xx / 78xx."""
+    """Cisco Enterprise SIP Softkey Layout (softkeys.xml / softkeys_<MAC>.xml) with full CUCM <typeSoftKey> definitions."""
     import uuid as _uuid_sk
     onhook_keys = resolve_cisco_onhook_softkeys(soft_keys)
-    sk_ver = str(_uuid_sk.uuid5(_uuid_sk.NAMESPACE_DNS, "cisco-softkeys-v2:" + ",".join(onhook_keys)))
+    sk_ver = str(_uuid_sk.uuid5(_uuid_sk.NAMESPACE_DNS, "cisco-softkeys-v3-typedef:" + ",".join(onhook_keys)))
     onhook_xml = "\n".join(f'      <softKey keyID="{k}"/>' for k in onhook_keys)
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<softKeyCfg>\n'
         f'  <versionStamp>{sk_ver}</versionStamp>\n'
+        '  <typeSoftKey>\n'
+        '    <softKeyDef keyID="Undefined"><tag>0</tag><eventID>0</eventID><helpID>0</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Redial"><tag>1</tag><eventID>1</eventID><helpID>301</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="NewCall"><tag>2</tag><eventID>2</eventID><helpID>302</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Hold"><tag>3</tag><eventID>3</eventID><helpID>303</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Trnsfer"><tag>4</tag><eventID>4</eventID><helpID>304</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="CFwdAll"><tag>5</tag><eventID>5</eventID><helpID>305</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="&lt;&lt;"><tag>8</tag><eventID>8</eventID><helpID>308</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="EndCall"><tag>9</tag><eventID>9</eventID><helpID>309</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Resume"><tag>10</tag><eventID>10</eventID><helpID>310</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Answer"><tag>11</tag><eventID>11</eventID><helpID>311</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Info"><tag>12</tag><eventID>12</eventID><helpID>312</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Confrn"><tag>13</tag><eventID>13</eventID><helpID>313</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Park"><tag>14</tag><eventID>14</eventID><helpID>314</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="Join"><tag>15</tag><eventID>15</eventID><helpID>315</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="MeetMe"><tag>16</tag><eventID>16</eventID><helpID>316</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="PickUp"><tag>17</tag><eventID>17</eventID><helpID>317</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="GPickUp"><tag>18</tag><eventID>18</eventID><helpID>318</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="RmLstC"><tag>19</tag><eventID>19</eventID><helpID>319</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="CallBack"><tag>20</tag><eventID>20</eventID><helpID>320</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="ConfList"><tag>79</tag><eventID>30</eventID><helpID>330</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="iDivert"><tag>80</tag><eventID>31</eventID><helpID>331</helpID></softKeyDef>\n'
+        '    <softKeyDef keyID="DND"><tag>63</tag><eventID>69</eventID><helpID>369</helpID></softKeyDef>\n'
+        '  </typeSoftKey>\n'
         '  <softKeySets>\n'
         '    <softKeySet id="On Hook">\n'
         f'{onhook_xml}\n'
@@ -2552,7 +2574,7 @@ def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None
         '    <softKeySet id="Off Hook">\n'
         '      <softKey keyID="Redial"/>\n'
         '      <softKey keyID="EndCall"/>\n'
-        '      <softKey keyID="CFwdALL"/>\n'
+        '      <softKey keyID="CFwdAll"/>\n'
         '      <softKey keyID="PickUp"/>\n'
         '      <softKey keyID="GPickUp"/>\n'
         '    </softKeySet>\n'
@@ -2561,7 +2583,6 @@ def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None
         '      <softKey keyID="EndCall"/>\n'
         '    </softKeySet>\n'
         '    <softKeySet id="Digits After First">\n'
-        '      <softKey keyID="Dial"/>\n'
         '      <softKey keyID="&lt;&lt;"/>\n'
         '      <softKey keyID="EndCall"/>\n'
         '    </softKeySet>\n'
@@ -2571,18 +2592,18 @@ def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None
         '    </softKeySet>\n'
         '    <softKeySet id="Ring Out">\n'
         '      <softKey keyID="EndCall"/>\n'
-        '      <softKey keyID="Transfer"/>\n'
+        '      <softKey keyID="Trnsfer"/>\n'
         '    </softKeySet>\n'
         '    <softKeySet id="Connected">\n'
         '      <softKey keyID="Hold"/>\n'
         '      <softKey keyID="EndCall"/>\n'
-        '      <softKey keyID="Transfer"/>\n'
+        '      <softKey keyID="Trnsfer"/>\n'
         '      <softKey keyID="Confrn"/>\n'
         '      <softKey keyID="Park"/>\n'
         '      <softKey keyID="ConfList"/>\n'
         '    </softKeySet>\n'
         '    <softKeySet id="Connected Transfer">\n'
-        '      <softKey keyID="Transfer"/>\n'
+        '      <softKey keyID="Trnsfer"/>\n'
         '      <softKey keyID="EndCall"/>\n'
         '    </softKeySet>\n'
         '    <softKeySet id="Connected Conference">\n'
@@ -2592,7 +2613,7 @@ def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None
         '    <softKeySet id="On Hold">\n'
         '      <softKey keyID="Resume"/>\n'
         '      <softKey keyID="NewCall"/>\n'
-        '      <softKey keyID="Transfer"/>\n'
+        '      <softKey keyID="Trnsfer"/>\n'
         '      <softKey keyID="EndCall"/>\n'
         '    </softKeySet>\n'
         '  </softKeySets>\n'
@@ -3759,7 +3780,7 @@ def generate_provisioning_config(
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v7-skctrl-sipprofile:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
+                        f"v8-typesoftkey:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
                     )
                 )
                 _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
