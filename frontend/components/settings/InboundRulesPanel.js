@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Plus, Search, Edit2, Trash2, X, PhoneIncoming, Users, CheckCircle, ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Inbox, Download, Upload, Clock, UserCheck, Save } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, X, PhoneIncoming, Users, CheckCircle, ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Inbox, Download, Upload } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
@@ -241,18 +241,6 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
   const [showModal, setShowModal] = useState(false);
   const [selectedRule, setSelectedRule] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null });
-
-  // Sticky Agent Routing (Son Görüştüğü Temsilciye Otomatik Bağlama)
-  const [stickyCfg, setStickyCfg] = useState({
-    enabled: false,
-    window_minutes: 60,
-    match_directions: "both",
-    skip_if_offline: true,
-    skip_if_busy: false,
-    skip_direct_did_rules: true
-  });
-  const [stickySaving, setStickySaving] = useState(false);
-  const [stickySavedToast, setStickySavedToast] = useState(false);
   
   const [formData, setFormData] = useState({
     name: "",
@@ -271,15 +259,14 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
   const fetchData = async () => {
     try {
       const protocol = window.location.protocol === "https:" ? "https:" : "http:";
-      const [resRules, resTrunks, resUsers, resQueues, resRingGroups, resCallFlows, resGroups, resSticky] = await Promise.all([
+      const [resRules, resTrunks, resUsers, resQueues, resRingGroups, resCallFlows, resGroups] = await Promise.all([
         fetch(`${protocol}//${apiHost}/api/settings/inbound_rules`),
         fetch(`${protocol}//${apiHost}/api/settings/trunks`),
         fetch(`${protocol}//${apiHost}/api/settings/users`),
         fetch(`${protocol}//${apiHost}/api/settings/queues`),
         fetch(`${protocol}//${apiHost}/api/settings/ring-groups`).catch(() => null),
         fetch(`${protocol}//${apiHost}/api/settings/call-flow/workflows`),
-        fetch(`${protocol}//${apiHost}/api/settings/subscriber_groups`),
-        fetch(`${protocol}//${apiHost}/api/settings/sticky-routing`).catch(() => null)
+        fetch(`${protocol}//${apiHost}/api/settings/subscriber_groups`)
       ]);
 
       if (resRules.ok) setRules(await resRules.json());
@@ -298,12 +285,6 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
       if (resRingGroups && resRingGroups.ok) setRingGroups(await resRingGroups.json());
       if (resCallFlows.ok) setCallFlows(await resCallFlows.json());
       if (resGroups.ok) setSubscriberGroups(await resGroups.json());
-      if (resSticky && resSticky.ok) {
-        const stData = await resSticky.json().catch(() => null);
-        if (stData && stData.config) {
-          setStickyCfg((prev) => ({ ...prev, ...stData.config }));
-        }
-      }
 
       setLoading(false);
     } catch (err) {
@@ -619,32 +600,6 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
     reader.readAsBinaryString(file);
   };
 
-  const handleSaveStickyConfig = async (overrideCfg = null) => {
-    const nextCfg = overrideCfg || stickyCfg;
-    setStickySaving(true);
-    try {
-      const protocol = window.location.protocol === "https:" ? "https:" : "http:";
-      const res = await fetch(`${protocol}//${apiHost}/api/settings/sticky-routing`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...nextCfg,
-          window_minutes: Math.max(1, Math.min(43200, parseInt(nextCfg.window_minutes, 10) || 60))
-        })
-      });
-      if (res.ok) {
-        const d = await res.json().catch(() => null);
-        if (d?.config) setStickyCfg(d.config);
-        setStickySavedToast(true);
-        setTimeout(() => setStickySavedToast(false), 3000);
-      }
-    } catch (e) {
-      console.error("Sticky routing kaydedilemedi:", e);
-    } finally {
-      setStickySaving(false);
-    }
-  };
-
   const filteredRules = rules.filter(r => 
     (r.name && r.name.toLowerCase().includes(searchQuery.toLowerCase()))
   );
@@ -712,163 +667,6 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
           <CheckCircle size={14} /> Kural başarıyla kaydedildi.
         </div>
       )}
-
-      {/* Sticky Agent Routing Card (Son Görüştüğü Temsilciye Otomatik Bağlama) */}
-      <div className={`p-5 rounded-2xl border transition-all bg-white dark:bg-slate-900 shadow-sm space-y-4 ${stickyCfg.enabled ? border : "border-slate-200 dark:border-slate-800"}`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className={`p-2.5 rounded-xl shrink-0 ${stickyCfg.enabled ? `${lightBg} ${text}` : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
-              <UserCheck size={18} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-bold text-slate-800 dark:text-white">
-                  Son Görüştüğü Temsilciye Otomatik Bağlama (Sticky Agent)
-                </h3>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${stickyCfg.enabled ? `${lightBg} ${text} border ${border}` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
-                  {stickyCfg.enabled ? `Aktif • ${stickyCfg.window_minutes} dk` : "Pasif"}
-                </span>
-                {stickySavedToast && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle size={11} /> Kaydedildi
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                Aynı dış numara belirlediğiniz dakika aralığı içinde tekrar aradığında, IVR veya kuyrukta bekletmeden en son görüştüğü (veya kendisini arayan) dahili aboneye otomatik bağlar.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              const updated = { ...stickyCfg, enabled: !stickyCfg.enabled };
-              setStickyCfg(updated);
-              handleSaveStickyConfig(updated);
-            }}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-              stickyCfg.enabled ? bg : "bg-slate-300 dark:bg-slate-700"
-            }`}
-            aria-pressed={stickyCfg.enabled}
-            title="Son Görüştüğü Temsilciye Bağlama Aç/Kapat"
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                stickyCfg.enabled ? "translate-x-6" : "translate-x-1"
-              }`}
-            />
-          </button>
-        </div>
-
-        {stickyCfg.enabled && (
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4 animate-in fade-in duration-200">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Süre Penceresi (Dakika) */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <Clock size={13} className={text} />
-                  <span>Geri Arama Süresi (Dakika)</span>
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={43200}
-                    value={stickyCfg.window_minutes}
-                    onChange={(e) => setStickyCfg((prev) => ({ ...prev, window_minutes: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
-                    className={`w-28 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                  <span className="text-xs font-semibold text-slate-500">dakika içinde ararsa</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { m: 15, lbl: "15 dk" },
-                    { m: 30, lbl: "30 dk" },
-                    { m: 60, lbl: "1 Saat (60 dk)" },
-                    { m: 180, lbl: "3 Saat (180 dk)" },
-                    { m: 1440, lbl: "24 Saat (1440 dk)" },
-                    { m: 4320, lbl: "3 Gün (4320 dk)" }
-                  ].map((pr) => (
-                    <button
-                      key={pr.m}
-                      type="button"
-                      onClick={() => setStickyCfg((prev) => ({ ...prev, window_minutes: pr.m }))}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                        Number(stickyCfg.window_minutes) === pr.m
-                          ? `${bg} text-white border-transparent shadow-sm`
-                          : "bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      }`}
-                    >
-                      {pr.lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Eşleşme Yönü & Koşullar */}
-              <div className="space-y-3">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1.5">
-                    Hangi Görüşmeler Eşleştirilsin?
-                  </label>
-                  <select
-                    value={stickyCfg.match_directions}
-                    onChange={(e) => setStickyCfg((prev) => ({ ...prev, match_directions: e.target.value }))}
-                    className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                  >
-                    <option value="both">Gelen & Giden Aramalar (Önerilen — Geri Aramalar Dahil)</option>
-                    <option value="inbound">Sadece Gelen Aramalar (Daha Önce Bizi Arayanlar)</option>
-                    <option value="outbound">Sadece Giden Aramalar (Bizim Aradıklarımız Geri Dönerse)</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(stickyCfg.skip_if_offline)}
-                      onChange={(e) => setStickyCfg((prev) => ({ ...prev, skip_if_offline: e.target.checked }))}
-                      className="rounded border-slate-300"
-                    />
-                    <span>Temsilci çevrimdışıysa atla, normal gelen kuralı / IVR çalışsın</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(stickyCfg.skip_if_busy)}
-                      onChange={(e) => setStickyCfg((prev) => ({ ...prev, skip_if_busy: e.target.checked }))}
-                      className="rounded border-slate-300"
-                    />
-                    <span>Temsilci meşgulse atla, normal akışa yönlendir</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(stickyCfg.skip_direct_did_rules)}
-                      onChange={(e) => setStickyCfg((prev) => ({ ...prev, skip_direct_did_rules: e.target.checked }))}
-                      className="rounded border-slate-300"
-                    />
-                    <span>Direkt belirli bir dahiliye giden DID kurallarını bozma</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                disabled={stickySaving}
-                onClick={() => handleSaveStickyConfig()}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} shadow-sm transition-all cursor-pointer disabled:opacity-60`}
-              >
-                <Save size={14} />
-                <span>{stickySaving ? "Kaydediliyor..." : "Ayarları Kaydet"}</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* Rules Grid/List */}
       {loading ? (

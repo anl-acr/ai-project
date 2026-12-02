@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Plus, Trash2, Edit2, X, Shield, Search, Check, CheckCircle, Smartphone, Server, Coffee, User, Users, Terminal, HardDrive, Lock, Unlock, Eye, Edit3, Trash, GitBranch, Bot, MessageSquare, BookOpen, FileText, Cable, Fingerprint, Volume2, ArrowUpRight, PhoneCall, Network, Mail, RotateCcw, Activity, Monitor, Database, Sliders, Calendar, Clock, MapPin, Hash, Shuffle, Languages, Heart, Sparkles, Headphones, Mic, AlertTriangle, Power, Building2 } from "lucide-react";
+import { Plus, Trash2, Edit2, X, Shield, Search, Check, CheckCircle, Smartphone, Server, Coffee, User, Users, UserCheck, Terminal, HardDrive, Lock, Unlock, Eye, Edit3, Trash, GitBranch, Bot, MessageSquare, BookOpen, FileText, Cable, Fingerprint, Volume2, ArrowUpRight, PhoneCall, Network, Mail, RotateCcw, Activity, Monitor, Database, Sliders, Calendar, Clock, MapPin, Hash, Shuffle, Languages, Heart, Sparkles, Headphones, Mic, AlertTriangle, Power, Building2 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
 
@@ -252,6 +252,7 @@ const SYSTEM_FEATURES = [
   { id: "qa", name: "Çağrı Kalite Kontrol", icon: Shield, type: "crud", color: "indigo" },
   { id: "locations", name: "Lokasyon ve Departmanlar", icon: MapPin, type: "crud", color: "rose" },
   { id: "numbering_plan", name: "Numara Planı", icon: Hash, type: "crud_partial", color: "blue" },
+  { id: "sticky_routing", name: "Son Görüştüğü Temsilci (Sticky Agent)", icon: UserCheck, type: "crud_partial", color: "indigo" },
   { id: "lang_detect", name: "Otomatik Dil Algılama", icon: Languages, type: "crud_partial", color: "rose" },
   { id: "emotion_management", name: "Dinamik Duygu Yönetimi", icon: Heart, type: "crud_partial", color: "rose" },
   { id: "ai_whisper", name: "AI Fısıldama Yönetimi", icon: Bot, type: "crud_partial", color: "amber" },
@@ -696,6 +697,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "blacklist",
         "locations",
         "numbering_plan",
+        "sticky_routing",
         "hotel_pms"
       ]
     },

@@ -32,7 +32,8 @@ import {
   PhoneOutgoing,
   Sliders,
   Terminal,
-  Power
+  Power,
+  UserCheck
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { getTurkishSlugForSubtab, getSubtabFromTurkishSlug } from "../../utils/slugHelper";
@@ -56,6 +57,7 @@ const FederationMultisitePanel = lazySub(() => import("./FederationMultisitePane
 const ServerSshTerminalPanel = lazySub(() => import("./ServerSshTerminalPanel"));
 const NATSettings = lazySub(() => import("./NATSettings"));
 const NumberingPlanPanel = lazySub(() => import("./NumberingPlanPanel"));
+const StickyRoutingSettings = lazySub(() => import("./StickyRoutingSettings"));
 const ChannelSettings = lazySub(() => import("./ChannelSettings"));
 const BreakDefinitions = lazySub(() => import("./BreakDefinitions"));
 const RoleSettings = lazySub(() => import("./RoleSettings"));
@@ -383,6 +385,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             visible: true
           },
           {
+            id: "sticky-routing",
+            label: "Son Görüştüğü Temsilci (Sticky)",
+            subtitle: "Geri arayan müşteriyi son görüştüğü temsilciye otomatik bağla",
+            icon: UserCheck,
+            visible: true
+          },
+          {
             id: "autoprovision-templates",
             label: "Otoprovizyon Şablonları",
             subtitle: "IP telefon kurulum şablonları",
@@ -638,6 +647,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "server-ssh": "server_ssh",
       nat: "nat",
       "numbering-plan": "numbering_plan",
+      "sticky-routing": "sticky_routing",
       "autoprovision-templates": "autoprovision_templates",
       ssl: "ssl",
       roles: "roles",
@@ -993,6 +1003,9 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             {activeSubTab === "nat" && <NATSettings backendHost={backendHost} />}
             {activeSubTab === "numbering-plan" && (
               <NumberingPlanPanel backendHost={backendHost} />
+            )}
+            {activeSubTab === "sticky-routing" && (
+              <StickyRoutingSettings backendHost={backendHost} userPermissions={resolvedUserPerms} />
             )}
             {activeSubTab === "lang-detect" && (
               <LanguageDetectionSettings backendHost={backendHost} />

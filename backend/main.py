@@ -1908,6 +1908,7 @@ DEFAULT_SETTINGS = {
                 "follow_me:read", "follow_me:write",
                 "mobile_transfer:read", "mobile_transfer:write",
                 "numbering_plan:read", "numbering_plan:write",
+                "sticky_routing:read", "sticky_routing:write",
                 # Raporlar & Analiz
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
@@ -3136,7 +3137,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     new_perms.append("ai_task_routing:read")
                 if r.get("role_code") == "admin" and "ai_task_routing:write" not in new_perms:
                     new_perms.append("ai_task_routing:write")
-                for hp_perm in ["hotel_pms:read", "hotel_pms:write", "hotel_pms:delete", "omnichannel_csat:read", "omnichannel_csat:write"]:
+                for hp_perm in ["hotel_pms:read", "hotel_pms:write", "hotel_pms:delete", "omnichannel_csat:read", "omnichannel_csat:write", "sticky_routing:read", "sticky_routing:write"]:
                     if hp_perm not in new_perms:
                         new_perms.append(hp_perm)
                 for rep_perm in [
