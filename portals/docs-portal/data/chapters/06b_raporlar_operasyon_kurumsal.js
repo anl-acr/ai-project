@@ -942,9 +942,14 @@ export const CHAPTERS_RAPORLAR_B = [
       "Acil Durum Bildirim Merkezi üzerinden tetiklenen her bir bildirimi ayrı bir çağrı oturumu olarak CDR tarzı tabloda listeleyen; satır bazlı büyüteç detay penceresiyle kimin kaçıncı aramada açtığını (1. aramada açtı / 2. aramada açtı), açmayanları ve yapılan DTMF tuşlamalarını gösteren; ayrıca GSM ve dahili bazlı En Çok Çağrıyı Açanlar, En Çok Çağrıyı Açmayanlar ve En Hızlı Yanıt Verenler (Top-5 En'ler) sıralamalarını sunan kurumsal acil bildirim raporudur.",
     screenshots: [
       {
-        src: "/screenshots/emergency-alerts-live.png",
-        caption: "Acil Durum Bildirim verileri — Her tetikleme ayrı oturum olarak kaydedilir; DTMF dağılımı ve dahili/GSM alıcı detayları rapordaki büyüteç penceresinde eksiksiz görüntülenir",
+        src: "/screenshots/emergency-alerts/09-report-main.jpg",
+        caption: "Acil Durum Bildirim & En'ler Raporu — Sağ üst ikonlu Yenile/CSV/Filtrele araç çubuğu, CDR tarzı Geçmiş Bildirim Oturumları, Top-5 En'ler kartları ve Numara Bazlı Performans Tablosu",
         routeHint: "Raporlar & Analiz → Santral (PBX) Raporları → Acil Durum Bildirim"
+      },
+      {
+        src: "/screenshots/emergency-alerts/10-report-detail-modal.jpg",
+        caption: "Oturum Detayı Modalı (Büyüteç) — Oturum içi DTMF dağılımı, her alıcının kaçıncı aramada açtığı (1. aramada açtı / 2. aramada açtı / Açmadı) ve Tüm Arama Denemeleri sekmesi",
+        routeHint: "Acil Durum Bildirim Raporu → Oturum Satırı → Büyüteç İkonu"
       }
     ],
     fieldTable: [

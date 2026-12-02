@@ -201,19 +201,14 @@ kamcmd htable.dump nornia_line_routes`
       "Yangın tahliye, iş güvenliği acil durumu, nöbetçi ekip çağırma veya kritik kurumsal duyuru anlarında tek bir bildirim numarasının (örn. 9000) dahili telefondan aranması, dış hat DID yönlendirmesi veya web panelinden tetiklenmesiyle tanımlı tüm dahili ve GSM numaralarını eşzamanlı arayan; sesli anons (kayıtlı WAV veya Türkçe TTS) dinletip 1-2-3 DTMF tuşlamalarıyla onay/aksiyon toplayan, açmayanları profil bazlı otomatik tekrar arayan ve her saniyeyi Canlı Dashboard'da gösteren kurumsal acil bildirim motorudur.",
     screenshots: [
       {
-        src: "/screenshots/emergency-alerts-live.png",
+        src: "/screenshots/emergency-alerts/01-live-dashboard.jpg",
         caption: "Acil Durum Bildirim Merkezi — Canlı Dashboard: Hızlı Başlat, anlık KPI kartları, Canlı Tuşlama (DTMF) Dağılımı ve dahili/GSM alıcı durum tablosu",
         routeHint: "IP Santral (PBX) → Acil Durum Bildirim → Canlı Dashboard"
       },
       {
-        src: "/screenshots/emergency-alerts-dtmf-action.jpg",
-        caption: "Tuş Seçeneği Düzenleme — Tuş numarası değiştirme, rapor anlamı, tuşlama sonrası kayıtlı/TTS onay anonsu ve dahili/kuyruk/çalma grubu yönlendirme aksiyonu",
-        routeHint: "Acil Durum Bildirim → + / Düzenle → Anons & Tuşlama"
-      },
-      {
-        src: "/screenshots/emergency-alerts-targets.png",
-        caption: "Aranacak Numaralar — Dahililer, Rehber GSM kayıtları çift listeli seçici (Tümünü Ekle / Kaldır) ve manuel GSM hızlı ekleme",
-        routeHint: "Acil Durum Bildirim → + / Düzenle → Aranacak Numaralar"
+        src: "/screenshots/emergency-alerts/02-profiles-list.jpg",
+        caption: "Tanımlı Bildirimler — Tam genişlikli tablo görünümü, lisans kota göstergesi (2/10), anons/tekrar/DTMF/PIN/limit özetleri ve Tetikle/Düzenle/Sil işlemleri",
+        routeHint: "IP Santral (PBX) → Acil Durum Bildirim → Tanımlı Bildirimler"
       }
     ],
     fieldTable: [

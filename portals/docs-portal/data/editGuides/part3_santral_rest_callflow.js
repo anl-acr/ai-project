@@ -274,26 +274,39 @@ export const EDIT_GUIDES_PART3 = {
       {
         tabTitle: "Sekme 1: Genel (Bildirim Numarası, Adı, Açıklama & GSM Dış Hat)",
         badge: "Acil Bildirim 1/5",
-        description: "Bildirim profilinin dahili/DID'den aranabilir benzersiz numarasını ve GSM çıkış hattını tanımlar.",
+        screenshot: { src: "/screenshots/emergency-alerts/03-modal-general.jpg", caption: "Acil Durum Bildirim → Yeni Ekle / Düzenle → Sekme 1 (Genel): Bildirim numarası (9000), bildirim adı, açıklama ve GSM dış hat (Trunk) seçimi", routeHint: "Acil Durum Bildirim → + / Düzenle → Genel" },
+        description: "Bildirim profilinin dahili/DID'den aranabilir benzersiz numarasını, açıklamasını ve GSM aramaları için kullanılacak çıkış hattını tanımlar.",
         fields: [
           { name: "Bildirim Numarası (örn. 9000) & Bildirim Adı*", type: "Sayısal Kod + Metin", defaultVal: "9000+", required: true, effect: "Tüm iç dahililerden aranabilir ve Gelen Arama Kuralında DID hedefi olarak seçilebilir; mevcut dahili/kuyruk/konferans numaralarıyla çakışma kontrolü otomatik yapılır." },
-          { name: "GSM Dış Hat (Trunk)", type: "Otomatik (Giden Kural) veya Belirli Trunk", defaultVal: "Otomatik", required: false, effect: "Acil GSM çağrılarının belirli bir operatör hattından çıkmasını sağlar." }
+          { name: "Açıklama & GSM Aramaları İçin Dış Hat (Trunk)", type: "Otomatik (Giden Kural) veya Belirli Trunk", defaultVal: "Otomatik", required: false, effect: "Acil GSM çağrılarının belirli bir operatör hattından çıkmasını sağlar." }
         ]
       },
       {
-        tabTitle: "Sekme 2: Anons & Tuşlama (Kayıtlı/TTS Anons, Onay Anonsu & Tuş Aksiyonları)",
+        tabTitle: "Sekme 2: Anons & Tuşlama (Kayıtlı/TTS Anons, Tekrar & DTMF Seçenekleri)",
         badge: "Acil Bildirim 2/5",
-        screenshot: { src: "/screenshots/emergency-alerts-dtmf-action.jpg", caption: "Acil Durum Bildirim → Sekme 2: Tuş numarası değiştirme, tuşlama sonrası onay anonsu ve dahili/kuyruk/çalma grubu yönlendirme aksiyonu", routeHint: "Acil Durum Bildirim → Düzenle → Anons & Tuşlama" },
-        description: "Çağrıyı açanlara okunacak ana anonsu ve toplanacak DTMF tuş seçeneklerini yönetir. Tüm tuşlamalar varsayılan olarak otomatik raporlanır.",
+        screenshot: { src: "/screenshots/emergency-alerts/04-modal-announcement.jpg", caption: "Acil Durum Bildirim → Sekme 2 (Anons & Tuşlama): Kayıtlı WAV anonsu veya Türkçe TTS seçimi, anons tekrar sayısı, bekleme süresi ve tanımlı DTMF tuş seçenekleri", routeHint: "Acil Durum Bildirim → + / Düzenle → Anons & Tuşlama" },
+        description: "Çağrıyı açanlara okunacak ana anonsu (Kayıtlı WAV veya Türkçe TTS) ve toplanacak DTMF tuş seçeneklerini yönetir. Tüm tuşlamalar varsayılan olarak otomatik raporlanır.",
         fields: [
           { name: "Okunacak Anons (Kayıtlı WAV / Ses Sentezleme TTS), Tekrar & Bekleme", type: "Anons Dosyası / Türkçe TTS + Sayı", defaultVal: "2 tekrar / 8 sn", required: true, effect: "Kaydedildiğinde Asterisk'in 8 kHz mono PCM formatına otomatik çevrilir." },
-          { name: "Tuş Düzenle (Kalem İkonu): Tuş Numarası, İsim, Onay Anonsu & Aksiyon", type: "0-9, *, # + Kayıtlı/TTS Onay + Kapat/Dahili/Kuyruk/Çalma Grubu", defaultVal: "1, 2, 3 hazır", required: false, effect: "Ekli olan tuşlar yeni ekleme listesinden otomatik gizlenir; kalem ikonuyla tuş numarası değiştirilebilir, özel onay anonsu atanabilir veya örn. 3'e basan kişi doğrudan Acil Destek dahiline/kuyruğuna bağlanabilir." }
+          { name: "Tanımlı Tuş Seçenekleri (0–9, *, #)", type: "Dinamik Tuş Listesi", defaultVal: "1, 2, 3 hazır", required: false, effect: "Ekli olan tuşlar yeni tuş ekleme listesinden otomatik gizlenir; her tuşun yanında onay anonsu ve yönlendirme rozetleri görünür." }
+        ]
+      },
+      {
+        level: 3,
+        tabTitle: "Alt Panel: Tuş Düzenle (Tuş Numarası, İsim, Onay Anonsu & Yönlendirme Aksiyonu)",
+        badge: "Anons & Tuşlama → Kalem İkonu",
+        screenshot: { src: "/screenshots/emergency-alerts/05-modal-dtmf-edit.jpg", caption: "Acil Durum Bildirim → Sekme 2 → Tuş Düzenle (Kalem İkonu): Tuş numarası değiştirme, tuşlama sonrası Kayıtlı/TTS onay anonsu ve Dahili/Kuyruk/Çalma Grubu aksiyonu", routeHint: "Anons & Tuşlama → Tuş Satırı → Kalem (Düzenle)" },
+        description: "Herhangi bir tuş satırındaki kalem ikonuna tıklandığında açılan detaylı yapılandırma panelidir; tuşlama sonrasında bip sesi yerine özel onay anonsu okutulmasını ve isteğe bağlı canlı aktarım yapılmasını sağlar.",
+        fields: [
+          { name: "Tuş Numarası & Tuş İsmi / Rapor Anlamı", type: "0–9, *, # + Metin", defaultVal: "Tuş 1", required: true, effect: "Tuşun numarasını değiştirebilir ve Canlı Dashboard ile Raporlarda görünecek rapor anlamını özelleştirebilirsiniz." },
+          { name: "Tuşlama Sonrası Onay Anonsu", type: "Yok (Bip Sesi) / Kayıtlı Anons / TTS", defaultVal: "Kayıtlı Anons veya TTS", required: false, effect: "Kullanıcı tuşlama yaptığında örn. 'Katılım onayınız alınmıştır' anonsunu okuduktan sonra işlemi tamamlar." },
+          { name: "Tuşlama Sonrası Aksiyon", type: "Çağrıyı Kapat / Dahiliye Bağla / Kuyruğa Aktar / Çalma Grubuna Aktar", defaultVal: "Çağrıyı Kapat", required: false, effect: "Örn. '3 — Acil Destek Gerekiyor' tuşlayan personeli onay anonsundan sonra doğrudan Acil Destek kuyruğuna veya nöbetçi dahiliye bağlar." }
         ]
       },
       {
         tabTitle: "Sekme 3: Aranacak Numaralar (Dahili & Rehber GSM Çift Listeli Seçici + Manuel GSM)",
         badge: "Acil Bildirim 3/5",
-        screenshot: { src: "/screenshots/emergency-alerts-targets.png", caption: "Acil Durum Bildirim → Sekme 3: Dahililer ve Rehber GSM çift listeli hedef seçici (Tümünü Ekle / Kaldır) ve manuel GSM ekleme", routeHint: "Acil Durum Bildirim → Düzenle → Aranacak Numaralar" },
+        screenshot: { src: "/screenshots/emergency-alerts/06-modal-targets.jpg", caption: "Acil Durum Bildirim → Sekme 3 (Aranacak Numaralar): Dahililer ve Rehber GSM çift listeli hedef seçici (Tümünü Ekle / Kaldır) ve manuel GSM hızlı ekleme", routeHint: "Acil Durum Bildirim → + / Düzenle → Aranacak Numaralar" },
         description: "Bildirim tetiklendiğinde aranacak iç dahili aboneleri, Telefon Rehberi GSM numaralarını ve harici cep telefonlarını seçmenizi sağlar.",
         fields: [
           { name: "Dahililer & Rehber GSM Sekmeleri + Tümünü Ekle / Kaldır", type: "Çift Listeli Shuttle + Arama", defaultVal: "0 hedef", required: true, effect: "Rehberdeki tüm kayıtlı GSM numaraları ad-soyad ve telefonla aranabilir; tek tıkla sağdaki hedef listesine aktarılır." },
@@ -303,15 +316,17 @@ export const EDIT_GUIDES_PART3 = {
       {
         tabTitle: "Sekme 4: Tekrar Arama (Çaldırma Süresi, Tekrar Adedi & Aralığı)",
         badge: "Acil Bildirim 4/5",
+        screenshot: { src: "/screenshots/emergency-alerts/07-modal-retry.jpg", caption: "Acil Durum Bildirim → Sekme 4 (Tekrar Arama): Çaldırma süresi (sn), tekrar arama adedi, iki deneme arası bekleme süresi ve tuşlama yapmadan kapatanları tekrar arama anahtarı", routeHint: "Acil Durum Bildirim → + / Düzenle → Tekrar Arama" },
         description: "Çağrıyı açmayan veya meşgul olan alıcıların hangi aralıkla kaç kez tekrar aranacağını profil bazlı belirler.",
         fields: [
-          { name: "Çaldırma Süresi (sn), Tekrar Arama Adedi & Tekrar Aralığı (sn)", type: "10–90 sn / 0–10 kez / 10–600 sn", defaultVal: "30sn / 3 kez / 45sn", required: true, effect: "Açıp tuşlama yapan aboneler kesinlikle tekrar aranmaz; yalnızca ulaşılama­yanlar belirlenen aralıkla tekrar aranır." },
+          { name: "Çaldırma Süresi (sn), Tekrar Arama Adedi & Tekrar Aralığı (sn)", type: "10–90 sn / 0–10 kez / 10–600 sn", defaultVal: "30sn / 3 kez / 45sn", required: true, effect: "Açıp tuşlama yapan aboneler kesinlikle tekrar aranmaz; yalnızca ulaşılamayanlar belirlenen aralıkla tekrar aranır." },
           { name: "Tuşlama Yapmadan Kapatanları da Tekrar Ara", type: "Toggle", defaultVal: "Kapalı", required: false, effect: "Açıkken çağrıyı açıp hiçbir tuşa basmadan kapatan kullanıcılar tekrar deneme kuyruğuna alınır." }
         ]
       },
       {
         tabTitle: "Sekme 5: Güvenlik & Kanal Limiti (PIN Koruması & Eşzamanlı Arama Limiti)",
         badge: "Acil Bildirim 5/5",
+        screenshot: { src: "/screenshots/emergency-alerts/08-modal-security.jpg", caption: "Acil Durum Bildirim → Sekme 5 (Güvenlik & Limit): Sayısal PIN koruması anahtarı ve operatör dış hat kapasitesini koruyan Eşzamanlı Arama Limiti", routeHint: "Acil Durum Bildirim → + / Düzenle → Güvenlik & Limit" },
         description: "Yetkisiz/yanlışlıkla tetiklemeyi önleyen PIN korumasını ve dış hat kapasitesini koruyan kayan kanal limitini yönetir.",
         fields: [
           { name: "PIN Koruması (Aç / Kapat) & Sayısal PIN Kodu", type: "Toggle + 1–10 Hane PIN", defaultVal: "Kapalı", required: false, effect: "Açıkken hem telefonla (dahili/DID) aramalarda hem web paneli tetiklemelerinde PIN doğrulanmadan bildirim başlamaz." },
