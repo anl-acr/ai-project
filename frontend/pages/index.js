@@ -3546,6 +3546,15 @@ export default function Home() {
 
       // '?' opens Keyboard Shortcuts tab inside Profile Settings when not typing in an input
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === "?" && !isEditableTarget(e.target)) {
+        const isAdm = currentUser?.role === "admin";
+        const isRoot = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
+        const canShortcutsTab =
+          isAdm ||
+          isRoot ||
+          !Array.isArray(currentRolePermissions) ||
+          currentRolePermissions.includes("*") ||
+          currentRolePermissions.includes("profile_settings:shortcuts");
+        if (!canShortcutsTab) return;
         e.preventDefault();
         setActiveModalTab("shortcuts");
         setSettingsModalOpen(true);
@@ -4050,6 +4059,54 @@ export default function Home() {
       window.removeEventListener("TRIGGER_DESKTOP_LOGOUT", handleTrayLogout);
     };
   }, [isLoggedIn, isDesktopMode, currentUser, agentActiveProfile, agentProfiles]);
+
+  const PROFILE_MODAL_TAB_ORDER = [
+    "profile",
+    "landing",
+    "profiles",
+    "hardware",
+    "shortcuts",
+    "hotdesk",
+    "security",
+    "applications",
+    "call_panel",
+    "topbar",
+    "wallboard"
+  ];
+
+  const canAccessProfileSettingsTab = (tabId) => {
+    if (tabId === "hotdesk" && !currentUser?.extension) return false;
+    const isAdm = currentUser?.role === "admin";
+    const isRoot = typeof window !== "undefined" && sessionStorage.getItem("is_nornia_root") === "true";
+    if (isAdm || isRoot) return true;
+    if (!Array.isArray(currentRolePermissions)) return true;
+    if (currentRolePermissions.includes("*")) return true;
+    const hasAnyProfilePerm = currentRolePermissions.some((p) => String(p).startsWith("profile_settings:"));
+    if (!hasAnyProfilePerm) return false;
+    return currentRolePermissions.includes(`profile_settings:${tabId}`);
+  };
+
+  const visibleProfileModalTabs = PROFILE_MODAL_TAB_ORDER.filter((t) => canAccessProfileSettingsTab(t));
+  const hasAnyProfileSettingsTab = visibleProfileModalTabs.length > 0;
+  const visibleProfileModalTabsKey = visibleProfileModalTabs.join(",");
+
+  const openProfileSettingsModal = (preferredTab = "profile") => {
+    if (!hasAnyProfileSettingsTab) return;
+    const targetTab = canAccessProfileSettingsTab(preferredTab) ? preferredTab : visibleProfileModalTabs[0];
+    setActiveModalTab(targetTab);
+    setSettingsModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (!settingsModalOpen) return;
+    if (!hasAnyProfileSettingsTab) {
+      setSettingsModalOpen(false);
+      return;
+    }
+    if (!canAccessProfileSettingsTab(activeModalTab)) {
+      setActiveModalTab(visibleProfileModalTabs[0]);
+    }
+  }, [settingsModalOpen, activeModalTab, hasAnyProfileSettingsTab, visibleProfileModalTabsKey]);
 
   if (isAuthChecking) {
     return <div className="min-h-screen flex items-center justify-center bg-slate-100 dark:bg-slate-950"><div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full"></div></div>;
@@ -5554,19 +5611,22 @@ export default function Home() {
                               </a>
                             );
                           })}
-                          <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPinOverflowOpen(false);
-                              setActiveModalTab("topbar");
-                              setSettingsModalOpen(true);
-                            }}
-                            className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          >
-                            <PanelTop size={13} className={text} />
-                            <span>Üst Barı Özelleştir</span>
-                          </button>
+                          {canAccessProfileSettingsTab("topbar") && (
+                            <>
+                              <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPinOverflowOpen(false);
+                                  openProfileSettingsModal("topbar");
+                                }}
+                                className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                              >
+                                <PanelTop size={13} className={text} />
+                                <span>Üst Barı Özelleştir</span>
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -5586,8 +5646,12 @@ export default function Home() {
                   setActiveTab={setActiveTab}
                   displayMode={effectiveSearchMode}
                   onOpenProfileModal={(modalTab) => {
-                    setActiveModalTab(modalTab || "profile");
-                    setSettingsModalOpen(true);
+                    const reqTab = modalTab || "profile";
+                    if (canAccessProfileSettingsTab(reqTab)) {
+                      openProfileSettingsModal(reqTab);
+                    } else if (hasAnyProfileSettingsTab) {
+                      openProfileSettingsModal(visibleProfileModalTabs[0]);
+                    }
                   }}
                   onQuickProfileSwitch={handleQuickProfileSwitch}
                   onToggleTheme={toggleTheme}
@@ -5782,17 +5846,18 @@ export default function Home() {
                           <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                             Aktif Profil Seçimi
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setProfileDropdownOpen(false);
-                              setActiveModalTab("profiles");
-                              setSettingsModalOpen(true);
-                            }}
-                            className={`text-[10px] font-bold ${text} hover:underline cursor-pointer`}
-                          >
-                            Profilleri Özelleştir
-                          </button>
+                          {canAccessProfileSettingsTab("profiles") && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProfileDropdownOpen(false);
+                                openProfileSettingsModal("profiles");
+                              }}
+                              className={`text-[10px] font-bold ${text} hover:underline cursor-pointer`}
+                            >
+                              Profilleri Özelleştir
+                            </button>
+                          )}
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {agentProfiles.map((prof) => {
@@ -5886,35 +5951,37 @@ export default function Home() {
 
                       {/* Menu Actions */}
                       <div className="p-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            setActiveModalTab("profile");
-                            setSettingsModalOpen(true);
-                          }}
-                          className="w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer group"
-                        >
-                          <Settings size={15} className={`text-slate-500 dark:text-slate-300 group-hover:${text} transition-colors`} />
-                          <span>Profil Ayarları</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            setActiveModalTab("applications");
-                            setSettingsModalOpen(true);
-                          }}
-                          className="w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800 flex items-center justify-between gap-2 transition-colors cursor-pointer group"
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Monitor size={15} className={`text-slate-500 dark:text-slate-300 group-hover:${text} transition-colors`} />
-                            <span>Uygulamalar &amp; İndir</span>
-                          </span>
-                          <span className={"px-1.5 py-0.5 rounded-md text-[9px] font-extrabold border " + lightBg + " " + text + " " + borderLight}>
-                            PC / Mobil
-                          </span>
-                        </button>
+                        {hasAnyProfileSettingsTab && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProfileDropdownOpen(false);
+                              openProfileSettingsModal("profile");
+                            }}
+                            className="w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer group"
+                          >
+                            <Settings size={15} className={`text-slate-500 dark:text-slate-300 group-hover:${text} transition-colors`} />
+                            <span>Profil Ayarları</span>
+                          </button>
+                        )}
+                        {canAccessProfileSettingsTab("applications") && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProfileDropdownOpen(false);
+                              openProfileSettingsModal("applications");
+                            }}
+                            className="w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800 flex items-center justify-between gap-2 transition-colors cursor-pointer group"
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Monitor size={15} className={`text-slate-500 dark:text-slate-300 group-hover:${text} transition-colors`} />
+                              <span>Uygulamalar &amp; İndir</span>
+                            </span>
+                            <span className={"px-1.5 py-0.5 rounded-md text-[9px] font-extrabold border " + lightBg + " " + text + " " + borderLight}>
+                              PC / Mobil
+                            </span>
+                          </button>
+                        )}
                         {isNativeElectron() && (
                           <button
                             type="button"
@@ -6568,7 +6635,7 @@ export default function Home() {
         </div>
 
         {/* Profile & Ringtone Settings Modal */}
-        {settingsModalOpen && (
+        {settingsModalOpen && hasAnyProfileSettingsTab && (
           <div
             className={`fixed inset-0 z-[150] flex items-center justify-center p-4 transition-all duration-300 ${
               isPeekingUiTemplate
@@ -6608,47 +6675,57 @@ export default function Home() {
                 {/* Left Sidebar Tabs (UserSettings style) */}
                 <div className="aida-settings-modal-sidebar w-64 bg-slate-50/50 dark:bg-slate-950/30 border-r border-slate-100 dark:border-slate-800/60 p-4 shrink-0 overflow-y-auto overscroll-contain transition-colors duration-300">
                   <nav className="space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("profile")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "profile" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <Palette size={16} />
-                      Avatar & Tema
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("landing")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "landing" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <Pin size={16} />
-                      Başlangıç Ekranı
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("profiles")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "profiles" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <Users size={16} />
-                      Profiller & Yönlendirme
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("hardware")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "hardware" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <Volume2 size={16} />
-                      Donanım
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("shortcuts")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "shortcuts" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <Keyboard size={16} />
-                      Klavye Kısayolları
-                    </button>
-                    {currentUser?.extension && (
+                    {canAccessProfileSettingsTab("profile") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("profile")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "profile" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <Palette size={16} />
+                        Avatar & Tema
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("landing") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("landing")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "landing" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <Pin size={16} />
+                        Başlangıç Ekranı
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("profiles") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("profiles")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "profiles" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <Users size={16} />
+                        Profiller & Yönlendirme
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("hardware") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("hardware")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "hardware" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <Volume2 size={16} />
+                        Donanım
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("shortcuts") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("shortcuts")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "shortcuts" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <Keyboard size={16} />
+                        Klavye Kısayolları
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("hotdesk") && (
                       <button
                         type="button"
                         onClick={() => setActiveModalTab("hotdesk")}
@@ -6665,51 +6742,61 @@ export default function Home() {
                         )}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("security")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "security" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <ShieldCheck size={16} />
-                      Güvenlik
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("applications")}
-                      className={"w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "applications" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <span className="flex items-center gap-3">
-                        <Smartphone size={16} />
-                        Uygulamalar &amp; İndir
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-md text-[8.5px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                        YENİ
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("call_panel")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "call_panel" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <LayoutGrid size={16} />
-                      Çağrı Paneli
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("topbar")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "topbar" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <PanelTop size={16} />
-                      Üst Bar Özelleştirme
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModalTab("wallboard")}
-                      className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "wallboard" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
-                    >
-                      <Monitor size={16} />
-                      Canlı İzleme Paneli
-                    </button>
+                    {canAccessProfileSettingsTab("security") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("security")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "security" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <ShieldCheck size={16} />
+                        Güvenlik
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("applications") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("applications")}
+                        className={"w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "applications" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <span className="flex items-center gap-3">
+                          <Smartphone size={16} />
+                          Uygulamalar &amp; İndir
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-md text-[8.5px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          YENİ
+                        </span>
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("call_panel") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("call_panel")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "call_panel" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <LayoutGrid size={16} />
+                        Çağrı Paneli
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("topbar") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("topbar")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "topbar" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <PanelTop size={16} />
+                        Üst Bar Özelleştirme
+                      </button>
+                    )}
+                    {canAccessProfileSettingsTab("wallboard") && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModalTab("wallboard")}
+                        className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "wallboard" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+                      >
+                        <Monitor size={16} />
+                        Canlı İzleme Paneli
+                      </button>
+                    )}
                   </nav>
                 </div>
 

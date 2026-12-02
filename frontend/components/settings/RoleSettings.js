@@ -24,6 +24,22 @@ export const LIVE_TRANSLATOR_SUB_PERMS = [
 
 export const DEFAULT_LIVE_TRANSLATOR_SUB_PERMS = LIVE_TRANSLATOR_SUB_PERMS.map((p) => p.id);
 
+export const PROFILE_SETTINGS_SUB_PERMS = [
+  { id: "profile_settings:profile", tabId: "profile", name: "Avatar & Tema" },
+  { id: "profile_settings:landing", tabId: "landing", name: "Başlangıç Ekranı" },
+  { id: "profile_settings:profiles", tabId: "profiles", name: "Profiller & Yönlendirme" },
+  { id: "profile_settings:hardware", tabId: "hardware", name: "Donanım" },
+  { id: "profile_settings:shortcuts", tabId: "shortcuts", name: "Klavye Kısayolları" },
+  { id: "profile_settings:hotdesk", tabId: "hotdesk", name: "Ortak Masa Telefonu" },
+  { id: "profile_settings:security", tabId: "security", name: "Güvenlik" },
+  { id: "profile_settings:applications", tabId: "applications", name: "Uygulamalar & İndir" },
+  { id: "profile_settings:call_panel", tabId: "call_panel", name: "Çağrı Paneli" },
+  { id: "profile_settings:topbar", tabId: "topbar", name: "Üst Bar Özelleştirme" },
+  { id: "profile_settings:wallboard", tabId: "wallboard", name: "Canlı İzleme Paneli" }
+];
+
+export const DEFAULT_PROFILE_SETTINGS_SUB_PERMS = PROFILE_SETTINGS_SUB_PERMS.map((p) => p.id);
+
 export const CALL_PANEL_SUB_GROUPS = [
   {
     id: "tabs",
@@ -145,6 +161,7 @@ const SYSTEM_FEATURES = [
   { id: "supervisor", name: "Supervizor İşlemleri (Canlı Durum Müdahale & Ekip/Kuyruk Yönetimi)", icon: Shield, type: "access", color: "indigo" },
   { id: "call_monitor", name: "Araya Girme, Sufle ve Fısıldama (Canlı Çağrı Müdahale)", icon: Headphones, type: "call_monitor", color: "amber" },
   { id: "call_panel", name: "Temsilci Çağrı Paneli", icon: PhoneCall, type: "access", color: "emerald" },
+  { id: "profile_settings", name: "Temsilci Profil Ayarları (Sekme Bazlı Erişim)", icon: Sliders, type: "access", color: "emerald" },
   { id: "cti_integration", name: "CTI & CRM Entegrasyonu (Müşteri Kartı Otomatik Açma & CRM Konfigürasyonu)", icon: Cable, type: "crud_partial", color: "indigo" },
   { id: "customer_360", name: "Müşteri 360° Kartı (Tüm Kanallar Tek Zaman Tünelinde & VIP Etiketler)", icon: User, type: "crud_partial", color: "blue" },
   { id: "callback_tasks", name: "Geri Arama Planlayıcı & Cevapsız Çağrı Sahiplenme", icon: RotateCcw, type: "crud", color: "amber" },
@@ -308,6 +325,15 @@ export const normalizeRolePermissionsList = (rawPerms = []) => {
     perms = Array.from(new Set([...perms, "live_translator:access", ...DEFAULT_LIVE_TRANSLATOR_SUB_PERMS]));
   }
 
+  // Profile Settings sub-permissions sync
+  const hasProfileSettingsAccess = perms.includes("profile_settings:access") || perms.includes("profile_settings");
+  const hasAnyProfileSettingsSubPerm = perms.some((p) => DEFAULT_PROFILE_SETTINGS_SUB_PERMS.includes(p));
+  if (hasProfileSettingsAccess && !hasAnyProfileSettingsSubPerm) {
+    perms = Array.from(new Set([...perms, "profile_settings:access", ...DEFAULT_PROFILE_SETTINGS_SUB_PERMS]));
+  } else if (hasAnyProfileSettingsSubPerm && !hasProfileSettingsAccess) {
+    perms = Array.from(new Set([...perms, "profile_settings:access"]));
+  }
+
   // Reports granular sub-permissions fallback if role has legacy reports:access
   const hasLegacyReports = perms.includes("reports:access") || perms.includes("reports");
   const hasGranularReportPerm = perms.some((p) => p.startsWith("reports_"));
@@ -452,7 +478,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
   const isFeatureAllowedByLicense = (featId) => {
     if (isNorniaRootSession) return true;
     if (hideProviderInfra && PROVIDER_INFRA_FEATURE_IDS.includes(featId)) return false;
-    if (featId === "phone_firmware" || featId === "system_version" || featId === "tenant_license") return true;
+    if (featId === "phone_firmware" || featId === "system_version" || featId === "tenant_license" || featId === "profile_settings") return true;
     if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
     if (["ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (licensedFeatures.includes(`-${featId}`)) return false;
@@ -632,7 +658,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       id: "operations",
       name: isFeatureAllowedByLicense("acd_queues") ? "İletişim & Temsilci Paneli" : "İletişim & Web Telefon",
       icon: Activity,
-      items: ["call_panel", "realtime_calls", "omnichannel", "cti_integration", "customer_360", "live_translator"]
+      items: ["call_panel", "profile_settings", "realtime_calls", "omnichannel", "cti_integration", "customer_360", "live_translator"]
     },
     {
       id: "call_center",
@@ -791,6 +817,11 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
           });
         });
       }
+      if (feat.id === "profile_settings") {
+        DEFAULT_PROFILE_SETTINGS_SUB_PERMS.forEach((psCode) => {
+          if (!codes.includes(psCode)) codes.push(psCode);
+        });
+      }
     });
     return codes;
   };
@@ -917,12 +948,28 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
             (p) => p !== "live_translator:access" && p !== "live_translator" && !DEFAULT_LIVE_TRANSLATOR_SUB_PERMS.includes(p)
           )
         );
+      } else if (permCode === "profile_settings:access") {
+        setSelectedPermissions(
+          selectedPermissions.filter(
+            (p) => p !== "profile_settings:access" && p !== "profile_settings" && !DEFAULT_PROFILE_SETTINGS_SUB_PERMS.includes(p)
+          )
+        );
+      } else if (DEFAULT_PROFILE_SETTINGS_SUB_PERMS.includes(permCode)) {
+        const next = selectedPermissions.filter((p) => p !== permCode);
+        const stillHasAnySub = next.some((p) => DEFAULT_PROFILE_SETTINGS_SUB_PERMS.includes(p));
+        setSelectedPermissions(
+          stillHasAnySub ? next : next.filter((p) => p !== "profile_settings:access" && p !== "profile_settings")
+        );
       } else {
         setSelectedPermissions(selectedPermissions.filter((p) => p !== permCode));
       }
     } else {
       if (permCode === "call_panel:access" && !selectedPermissions.some((p) => p.startsWith("call_panel:tab_"))) {
         setSelectedPermissions(Array.from(new Set([...selectedPermissions, permCode, ...DEFAULT_CALL_PANEL_SUB_PERMS])));
+      } else if (permCode === "profile_settings:access") {
+        setSelectedPermissions(Array.from(new Set([...selectedPermissions, "profile_settings:access", ...DEFAULT_PROFILE_SETTINGS_SUB_PERMS])));
+      } else if (DEFAULT_PROFILE_SETTINGS_SUB_PERMS.includes(permCode)) {
+        setSelectedPermissions(Array.from(new Set([...selectedPermissions, "profile_settings:access", permCode])));
       } else if (permCode === "supervisor:access") {
         setSelectedPermissions(Array.from(new Set([...selectedPermissions, "supervisor:access", ...DEFAULT_SUPERVISOR_SUB_PERMS])));
       } else if (DEFAULT_SUPERVISOR_SUB_PERMS.includes(permCode)) {
@@ -1779,6 +1826,83 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                                     })}
                                   </div>
                                 )}
+
+                                {/* Nested Sub-Options for Temsilci Profil Ayarları Sekmeleri (profile_settings) */}
+                                {feat.id === "profile_settings" && (() => {
+                                  const selectedTabCount = PROFILE_SETTINGS_SUB_PERMS.filter((p) =>
+                                    selectedPermissions.includes(p.id)
+                                  ).length;
+                                  const allProfileTabsSelected = selectedTabCount === PROFILE_SETTINGS_SUB_PERMS.length;
+                                  return (
+                                    <div className="mt-1 pt-3 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2.5">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                                          Görünür Profil Ayarları Sekmeleri ({selectedTabCount}/{PROFILE_SETTINGS_SUB_PERMS.length})
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (allProfileTabsSelected) {
+                                              setSelectedPermissions(
+                                                selectedPermissions.filter(
+                                                  (p) =>
+                                                    p !== "profile_settings:access" &&
+                                                    p !== "profile_settings" &&
+                                                    !DEFAULT_PROFILE_SETTINGS_SUB_PERMS.includes(p)
+                                                )
+                                              );
+                                            } else {
+                                              setSelectedPermissions(
+                                                Array.from(
+                                                  new Set([
+                                                    ...selectedPermissions,
+                                                    "profile_settings:access",
+                                                    ...DEFAULT_PROFILE_SETTINGS_SUB_PERMS
+                                                  ])
+                                                )
+                                              );
+                                            }
+                                          }}
+                                          className={`px-2 py-0.5 rounded-lg text-[9.5px] font-bold border transition cursor-pointer ${
+                                            allProfileTabsSelected
+                                              ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-rose-50 hover:text-rose-600"
+                                              : `${lightBg} ${text} ${borderLight}`
+                                          }`}
+                                        >
+                                          {allProfileTabsSelected ? "Tüm Sekmeleri Kapat" : "Tüm Sekmeleri Aç"}
+                                        </button>
+                                      </div>
+                                      <div className="flex flex-wrap gap-2">
+                                        {PROFILE_SETTINGS_SUB_PERMS.map((psItem) => {
+                                          const isPsSelected = selectedPermissions.includes(psItem.id);
+                                          return (
+                                            <button
+                                              key={psItem.id}
+                                              type="button"
+                                              onClick={() => togglePermission(psItem.id)}
+                                              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold transition-all flex items-center gap-1.5 text-left cursor-pointer ${
+                                                isPsSelected
+                                                  ? `${lightBg} ${text} ${border}`
+                                                  : "bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                                              }`}
+                                            >
+                                              <div
+                                                className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                                                  isPsSelected
+                                                    ? `${bg} border-transparent text-white`
+                                                    : "border-slate-300 dark:border-slate-700"
+                                                }`}
+                                              >
+                                                {isPsSelected && <Check size={9} strokeWidth={3} />}
+                                              </div>
+                                              <span>{psItem.name}</span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             );
                           })}

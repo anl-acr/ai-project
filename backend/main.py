@@ -1962,6 +1962,11 @@ DEFAULT_SETTINGS = {
                 "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete",
                 "datetime_settings:read", "datetime_settings:write",
                 "setup_wizard:access",
+                "profile_settings:access",
+                "profile_settings:profile", "profile_settings:landing", "profile_settings:profiles",
+                "profile_settings:hardware", "profile_settings:shortcuts", "profile_settings:hotdesk",
+                "profile_settings:security", "profile_settings:applications", "profile_settings:call_panel",
+                "profile_settings:topbar", "profile_settings:wallboard",
                 "system_version:access", "system_version:read", "system_version:write"
             ],
             "allowed_breaks": [1, 2, 3, 4]
@@ -2038,6 +2043,11 @@ DEFAULT_SETTINGS = {
                 "customer_360:read", "customer_360:write",
                 "callback_tasks:read", "callback_tasks:write", "callback_tasks:delete",
                 "crisis_alerts:access",
+                "profile_settings:access",
+                "profile_settings:profile", "profile_settings:landing", "profile_settings:profiles",
+                "profile_settings:hardware", "profile_settings:shortcuts", "profile_settings:hotdesk",
+                "profile_settings:security", "profile_settings:applications", "profile_settings:call_panel",
+                "profile_settings:topbar", "profile_settings:wallboard",
                 "system_version:access", "system_version:read"
             ],
             "allowed_breaks": [1, 2, 3, 4]
@@ -2061,6 +2071,11 @@ DEFAULT_SETTINGS = {
                 "qa:read", "recording_retention:read",
                 "customer_360:read", "customer_360:write",
                 "callback_tasks:read", "callback_tasks:write",
+                "profile_settings:access",
+                "profile_settings:profile", "profile_settings:landing", "profile_settings:profiles",
+                "profile_settings:hardware", "profile_settings:shortcuts", "profile_settings:hotdesk",
+                "profile_settings:security", "profile_settings:applications", "profile_settings:call_panel",
+                "profile_settings:topbar", "profile_settings:wallboard",
                 "reports:access", "agent_timeline:access"
             ],
             "allowed_breaks": [1, 2, 3, 4]
@@ -3108,6 +3123,30 @@ def load_settings(force_reload: bool = False, persist: bool = False):
             if r.get("role_code") == "admin" and not db.get("_migrated_user_tenant_assign_perm"):
                 if "user_tenant_assign:access" not in new_perms:
                     new_perms.append("user_tenant_assign:access")
+
+            # One-time migration: grant all Profile Settings tab permissions to existing roles once,
+            # while preserving any explicit tab removals made later in Roller (RoleSettings).
+            if not r.get("_profile_settings_migrated"):
+                has_any_ps = any(str(p).startswith("profile_settings:") for p in new_perms)
+                if not has_any_ps:
+                    for ps_p in (
+                        "profile_settings:access",
+                        "profile_settings:profile",
+                        "profile_settings:landing",
+                        "profile_settings:profiles",
+                        "profile_settings:hardware",
+                        "profile_settings:shortcuts",
+                        "profile_settings:hotdesk",
+                        "profile_settings:security",
+                        "profile_settings:applications",
+                        "profile_settings:call_panel",
+                        "profile_settings:topbar",
+                        "profile_settings:wallboard",
+                    ):
+                        if ps_p not in new_perms:
+                            new_perms.append(ps_p)
+                r["_profile_settings_migrated"] = True
+                changed = True
 
             if "sip_debugger:access" in new_perms and "troubleshooting:access" not in new_perms:
                 new_perms.append("troubleshooting:access")
