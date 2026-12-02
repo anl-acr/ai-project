@@ -529,6 +529,46 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
   // Snapping helpers
   const snapToGrid = (val) => Math.round(val / 10) * 10;
 
+  // Expand MENU options into rendered ports (supports per-digit time schedule split: `1:active` / `1:inactive`)
+  const getMenuRenderedPorts = (node) => {
+    const opts = Array.isArray(node?.options) ? node.options : [];
+    const dtr = (node?.extra_fields && typeof node.extra_fields.digit_time_rules === "object" && node.extra_fields.digit_time_rules) || {};
+    const list = [];
+    for (const opt of opts) {
+      const key = String(opt);
+      const isSpecial = key === "timeout" || key === "error";
+      const trCfg = !isSpecial ? dtr[key] : null;
+      if (trCfg && trCfg.enabled) {
+        const timeTag = trCfg.use_system_work_hours !== false
+          ? "Mesai"
+          : `${trCfg.start_time || "09:00"}-${trCfg.end_time || "18:00"}`;
+        list.push({
+          id: `${key}:active`,
+          digit: key,
+          variant: "active",
+          label: `${key} • İçi (${timeTag})`,
+          tooltip: `Tuş ${key} — Zaman Dilimi İçi (${timeTag}) çıkışı`,
+        });
+        list.push({
+          id: `${key}:inactive`,
+          digit: key,
+          variant: "inactive",
+          label: `${key} • Dışı`,
+          tooltip: `Tuş ${key} — Zaman Dilimi Dışı çıkışı`,
+        });
+      } else {
+        list.push({
+          id: key,
+          digit: key,
+          variant: isSpecial ? "special" : "default",
+          label: key === "timeout" ? "Z.Aşımı" : (key === "error" ? "Hata" : key),
+          tooltip: `Tuş ${key} çıkışı`,
+        });
+      }
+    }
+    return list;
+  };
+
   // Node Dimensions Map (Width/Height) for Port offset calculations
   const getNodeDimensions = (node) => {
     switch (node.type) {
@@ -539,7 +579,9 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
       case "menu": {
         const hasBadge = !!node.value;
         const baseHeight = 56 + (hasBadge ? 24 : 0);
-        return { w: 155, h: baseHeight + (node.options?.length || 4) * 34 };
+        const menuPorts = getMenuRenderedPorts(node);
+        const hasAnyTimePort = menuPorts.some((p) => p.variant === "active" || p.variant === "inactive");
+        return { w: hasAnyTimePort ? 192 : 155, h: baseHeight + (menuPorts.length || 4) * 34 };
       }
       case "user_input": return { w: 185, h: 138 };
       case "http_request": return { w: 195, h: 138 };
@@ -615,9 +657,10 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
       return { x: node.x + dims.w, y: node.y + dims.h / 2 };
     }
 
-    // Option ports for MENU node
+    // Option ports for MENU node (including per-digit time schedule sub-ports)
     if (node.type === "menu") {
-      const idx = node.options?.indexOf(portId) ?? -1;
+      const menuPorts = getMenuRenderedPorts(node);
+      const idx = menuPorts.findIndex((p) => p.id === portId);
       if (idx !== -1) {
         const hasBadge = !!node.value;
         const startY = 57 + (hasBadge ? 24 : 0);
@@ -1832,16 +1875,38 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                               )}
                             </div>
                           )}
-                          {node.options?.map((opt) => (
-                            <div key={opt} className="h-[30px] flex items-center justify-end pr-2.5 bg-slate-50/60 dark:bg-slate-950/30 border border-slate-100/60 dark:border-slate-850 rounded-lg relative select-none">
-                              <span className="text-slate-600 dark:text-slate-400 font-mono text-[9px]">{opt}</span>
+                          {getMenuRenderedPorts(node).map((mp) => (
+                            <div
+                              key={mp.id}
+                              className={`h-[30px] flex items-center justify-end pr-2.5 pl-2 border rounded-lg relative select-none ${
+                                mp.variant === "active"
+                                  ? `${lightBg} ${borderLight}`
+                                  : mp.variant === "inactive"
+                                    ? "bg-amber-50/60 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/50"
+                                    : "bg-slate-50/60 dark:bg-slate-950/30 border-slate-100/60 dark:border-slate-850"
+                              }`}
+                            >
+                              <span
+                                className={`font-mono text-[9px] truncate flex items-center gap-1 ${
+                                  mp.variant === "active"
+                                    ? `${text} font-extrabold`
+                                    : mp.variant === "inactive"
+                                      ? "text-amber-700 dark:text-amber-400 font-bold"
+                                      : "text-slate-600 dark:text-slate-400"
+                                }`}
+                              >
+                                {(mp.variant === "active" || mp.variant === "inactive") && <Clock size={9} className="shrink-0" />}
+                                {mp.label}
+                              </span>
                               <div
-                                data-port-id={opt}
-                                className="port absolute -right-[11px] top-1/2 transform translate-x-1/2 -translate-y-1/2 w-3 h-3 bg-primary border-2 border-white dark:border-slate-900 rounded-full cursor-pointer z-20 hover:scale-125 transition"
-                                onMouseDown={(e) => handlePortMouseDown(e, node.id, opt)}
-                                onMouseUp={(e) => handlePortMouseUp(e, node.id, opt)}
-                                onClick={(e) => handlePortClick(e, node.id, opt, false)}
-                                title={`Tuş ${opt} çıkışı`}
+                                data-port-id={mp.id}
+                                className={`port absolute -right-[11px] top-1/2 transform translate-x-1/2 -translate-y-1/2 w-3 h-3 border-2 border-white dark:border-slate-900 rounded-full cursor-pointer z-20 hover:scale-125 transition ${
+                                  mp.variant === "inactive" ? "bg-amber-500" : bg
+                                }`}
+                                onMouseDown={(e) => handlePortMouseDown(e, node.id, mp.id)}
+                                onMouseUp={(e) => handlePortMouseUp(e, node.id, mp.id)}
+                                onClick={(e) => handlePortClick(e, node.id, mp.id, false)}
+                                title={mp.tooltip}
                               />
                             </div>
                           ))}
@@ -1999,7 +2064,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             onClick={(e) => {
               if (e.target === nodeDialogRef.current) closeNodeModal();
             }}
-            className="m-auto p-0 bg-transparent border-0 max-w-lg w-[calc(100%-2rem)] overscroll-contain backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm backdrop:overflow-hidden backdrop:overscroll-contain focus:outline-none"
+            className={`m-auto p-0 bg-transparent border-0 ${node?.type === "menu" ? "max-w-3xl" : "max-w-lg"} w-[calc(100%-2rem)] overscroll-contain backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm backdrop:overflow-hidden backdrop:overscroll-contain focus:outline-none`}
           >
             {node && (
             <div className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-h-[85vh] overflow-y-auto overscroll-contain p-6 flex flex-col gap-4 text-slate-800 dark:text-slate-100">
@@ -2340,8 +2405,16 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                 let newOptions = [...activeKeys];
                                 if (isActive) {
                                   newOptions = newOptions.filter((o) => o !== key);
-                                  // Clean up connections originating from this port
-                                  setConnections((prev) => prev.filter((c) => !(c.fromNode === node.id && c.fromPort === key)));
+                                  // Clean up connections originating from this port (and any time-split sub-ports)
+                                  setConnections((prev) =>
+                                    prev.filter(
+                                      (c) =>
+                                        !(
+                                          c.fromNode === node.id &&
+                                          (c.fromPort === key || c.fromPort === `${key}:active` || c.fromPort === `${key}:inactive`)
+                                        )
+                                    )
+                                  );
                                 } else {
                                   newOptions.push(key);
                                   // Sort logically
@@ -2354,7 +2427,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                 isActive
                                   ? isSpecial
                                     ? "bg-rose-50 dark:bg-rose-950/20 text-rose-650 border-rose-250 font-black"
-                                    : "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-250 font-black"
+                                    : `${lightBg} ${text} ${borderLight} font-black`
                                   : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
                               }`}
                             >
@@ -2363,6 +2436,257 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                           );
                         })}
                       </div>
+
+                      {/* Per-Digit Time Schedule Configuration (Tuş Bazlı Zaman Dilimi Koşulu) */}
+                      {(() => {
+                        const activeDigitKeys = activeKeys.filter((k) => k !== "timeout" && k !== "error");
+                        if (activeDigitKeys.length === 0) return null;
+                        const digitTimeRules =
+                          node.extra_fields && typeof node.extra_fields.digit_time_rules === "object" && node.extra_fields.digit_time_rules
+                            ? node.extra_fields.digit_time_rules
+                            : {};
+
+                        const updateDigitTimeRule = (key, patch) => {
+                          const prevRule = digitTimeRules[key] || {
+                            enabled: false,
+                            use_system_work_hours: true,
+                            start_time: "09:00",
+                            end_time: "18:00",
+                            days: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+                          };
+                          const nextRule = { ...prevRule, ...patch };
+                          const nextMap = { ...digitTimeRules, [key]: nextRule };
+                          handleUpdateNodeExtraField("digit_time_rules", nextMap);
+                        };
+
+                        const toggleDigitTimeRule = (key) => {
+                          const prevRule = digitTimeRules[key];
+                          const willEnable = !(prevRule && prevRule.enabled);
+                          updateDigitTimeRule(key, { enabled: willEnable });
+                          if (willEnable) {
+                            // Preserve existing wire on single port -> map to `:active` (Zaman Dilimi İçi)
+                            setConnections((prev) =>
+                              prev.map((c) =>
+                                c.fromNode === node.id && c.fromPort === key
+                                  ? { ...c, fromPort: `${key}:active` }
+                                  : c
+                              )
+                            );
+                          } else {
+                            // Restore `:active` wire back to single port & remove `:inactive`
+                            setConnections((prev) =>
+                              prev
+                                .filter((c) => !(c.fromNode === node.id && c.fromPort === `${key}:inactive`))
+                                .map((c) =>
+                                  c.fromNode === node.id && c.fromPort === `${key}:active`
+                                    ? { ...c, fromPort: key }
+                                    : c
+                                )
+                            );
+                          }
+                        };
+
+                        const dayOpts = [
+                          { id: "Mon", label: "Pzt" },
+                          { id: "Tue", label: "Sal" },
+                          { id: "Wed", label: "Çar" },
+                          { id: "Thu", label: "Per" },
+                          { id: "Fri", label: "Cum" },
+                          { id: "Sat", label: "Cmt" },
+                          { id: "Sun", label: "Paz" },
+                        ];
+
+                        return (
+                          <div className="mt-2 pt-3 border-t border-slate-200/70 dark:border-slate-800/80 flex flex-col gap-2">
+                            <div className="flex items-center justify-between">
+                              <div className="flex flex-col text-left">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                                  <Clock size={12} className={text} />
+                                  Tuş Bazlı Zaman Dilimi Bağlama
+                                </span>
+                                <span className="text-[9px] text-slate-400">
+                                  Zaman dilimi açılan tuşlar akış ekranında doğrudan &quot;İçi&quot; ve &quot;Dışı&quot; olarak iki çıkışa ayrılır.
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                              {activeDigitKeys.map((key) => {
+                                const trCfg = digitTimeRules[key] || {
+                                  enabled: false,
+                                  use_system_work_hours: true,
+                                  start_time: "09:00",
+                                  end_time: "18:00",
+                                  days: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+                                };
+                                const isTrOn = Boolean(trCfg.enabled);
+                                const useCentral = trCfg.use_system_work_hours !== false;
+                                const trDays = Array.isArray(trCfg.days) ? trCfg.days : ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+                                return (
+                                  <div
+                                    key={key}
+                                    className={`rounded-xl border transition overflow-hidden ${
+                                      isTrOn
+                                        ? `${borderLight} bg-white dark:bg-slate-900`
+                                        : "border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-3 px-3 py-2">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <span className={`inline-flex items-center justify-center min-w-[44px] px-2 py-0.5 rounded-lg text-[10px] font-black font-mono border ${lightBg} ${text} ${borderLight}`}>
+                                          Tuş {key}
+                                        </span>
+                                        {isTrOn ? (
+                                          <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 truncate flex items-center gap-1">
+                                            <Clock size={11} className={text} />
+                                            {useCentral
+                                              ? "Merkezi Mesai & Tatil Takvimi"
+                                              : `Özel: ${trCfg.start_time || "09:00"} – ${trCfg.end_time || "18:00"} (${trDays.length} gün)`}
+                                          </span>
+                                        ) : (
+                                          <span className="text-[10px] text-slate-400">
+                                            Her zaman tek hedefe gider
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400">
+                                          Zaman Dilimi
+                                        </span>
+                                        <button
+                                          type="button"
+                                          role="switch"
+                                          aria-checked={isTrOn}
+                                          onClick={() => toggleDigitTimeRule(key)}
+                                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                                            isTrOn ? bg : "bg-slate-300 dark:bg-slate-700"
+                                          }`}
+                                          title={isTrOn ? `Tuş ${key} zaman dilimini kapat` : `Tuş ${key} için zaman dilimi aç`}
+                                        >
+                                          <span
+                                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                                              isTrOn ? "translate-x-[18px]" : "translate-x-0.5"
+                                            }`}
+                                          />
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {isTrOn && (
+                                      <div className="px-3 pb-3 pt-2 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-950/30 flex flex-col gap-2.5">
+                                        {/* Schedule Mode Selector */}
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => updateDigitTimeRule(key, { use_system_work_hours: true })}
+                                            className={`py-1.5 px-2.5 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
+                                              useCentral
+                                                ? `${lightBg} ${text} ${borderLight}`
+                                                : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
+                                            }`}
+                                          >
+                                            Merkezi Mesai Takvimi
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => updateDigitTimeRule(key, { use_system_work_hours: false })}
+                                            className={`py-1.5 px-2.5 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
+                                              !useCentral
+                                                ? `${lightBg} ${text} ${borderLight}`
+                                                : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
+                                            }`}
+                                          >
+                                            Özel Saat & Günler
+                                          </button>
+                                        </div>
+
+                                        {useCentral ? (
+                                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                                            <span>Sistem genelindeki haftalık mesai saatleri, öğle molası ve resmi tatiller geçerli olur.</span>
+                                            {onOpenWorkHours && (
+                                              <button
+                                                type="button"
+                                                onClick={onOpenWorkHours}
+                                                className={`inline-flex items-center gap-1 font-bold ${text} hover:underline cursor-pointer`}
+                                              >
+                                                Mesai Ayarları <ArrowRight size={10} />
+                                              </button>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <div className="flex flex-col gap-2">
+                                            <div className="grid grid-cols-2 sm:grid-cols-9 gap-2 items-end">
+                                              <div className="sm:col-span-2 flex flex-col gap-1">
+                                                <span className="text-[9px] font-bold text-slate-400 uppercase">Başlangıç</span>
+                                                <input
+                                                  type="time"
+                                                  value={trCfg.start_time || "09:00"}
+                                                  onChange={(e) => updateDigitTimeRule(key, { start_time: e.target.value })}
+                                                  className="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-mono font-bold text-slate-800 dark:text-white focus:outline-none"
+                                                />
+                                              </div>
+                                              <div className="sm:col-span-2 flex flex-col gap-1">
+                                                <span className="text-[9px] font-bold text-slate-400 uppercase">Bitiş</span>
+                                                <input
+                                                  type="time"
+                                                  value={trCfg.end_time || "18:00"}
+                                                  onChange={(e) => updateDigitTimeRule(key, { end_time: e.target.value })}
+                                                  className="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-[11px] font-mono font-bold text-slate-800 dark:text-white focus:outline-none"
+                                                />
+                                              </div>
+                                              <div className="col-span-2 sm:col-span-5 flex flex-col gap-1">
+                                                <span className="text-[9px] font-bold text-slate-400 uppercase">Aktif Günler</span>
+                                                <div className="grid grid-cols-7 gap-1">
+                                                  {dayOpts.map((dObj) => {
+                                                    const activeD = trDays.includes(dObj.id);
+                                                    return (
+                                                      <button
+                                                        key={dObj.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                          const nextD = activeD
+                                                            ? trDays.filter((x) => x !== dObj.id)
+                                                            : [...trDays, dObj.id];
+                                                          updateDigitTimeRule(key, { days: nextD });
+                                                        }}
+                                                        className={`py-1 rounded-md border text-[9px] font-extrabold text-center transition cursor-pointer ${
+                                                          activeD
+                                                            ? `${lightBg} ${text} ${borderLight}`
+                                                            : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
+                                                        }`}
+                                                      >
+                                                        {dObj.label}
+                                                      </button>
+                                                    );
+                                                  })}
+                                                </div>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        )}
+
+                                        {/* Output Ports Hint */}
+                                        <div className="flex flex-wrap items-center gap-2 text-[9px] text-slate-500 dark:text-slate-400">
+                                          <span className="font-bold">Akış Çıkışları:</span>
+                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold border ${lightBg} ${text} ${borderLight}`}>
+                                            <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
+                                            {key} • İçi
+                                          </span>
+                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold border bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                            {key} • Dışı
+                                          </span>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Direct Extension Dialing Inside Menu (Menü İçinden Dahili Tuşlama) */}

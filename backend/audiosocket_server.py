@@ -1057,6 +1057,43 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
     return None
 
 
+def _evaluate_digit_time_rule(tr_cfg: dict, settings: dict) -> tuple[bool, str]:
+    """
+    Evaluates a per-digit menu time schedule (`digit_time_rules[key]`).
+    Returns (is_in_time: bool, description: str).
+    """
+    if not isinstance(tr_cfg, dict):
+        return True, "Her Zaman"
+    use_central = tr_cfg.get("use_system_work_hours", True) is not False
+    if use_central:
+        try:
+            from backend.main import evaluate_system_work_hours
+            sys_eval = evaluate_system_work_hours(settings)
+            if isinstance(sys_eval, dict):
+                is_open = bool(sys_eval.get("is_open"))
+                reason = str(sys_eval.get("reason") or ("Merkezi Mesai İçi" if is_open else "Merkezi Mesai Dışı"))
+                return is_open, reason
+        except Exception:
+            pass
+    now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+    day_map = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    cur_day_code = day_map[now_tr.weekday()]
+    allowed_days = tr_cfg.get("days") if isinstance(tr_cfg.get("days"), list) and tr_cfg.get("days") else ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    s_raw = str(tr_cfg.get("start_time") or "09:00").strip()
+    e_raw = str(tr_cfg.get("end_time") or "18:00").strip()
+    try:
+        s_parts = s_raw.split(":")
+        e_parts = e_raw.split(":")
+        s_m = int(s_parts[0]) * 60 + (int(s_parts[1]) if len(s_parts) > 1 else 0)
+        e_m = int(e_parts[0]) * 60 + (int(e_parts[1]) if len(e_parts) > 1 else 0)
+    except Exception:
+        s_m, e_m = 9 * 60, 18 * 60
+    now_m = now_tr.hour * 60 + now_tr.minute
+    in_hours = (s_m <= now_m < e_m) if s_m <= e_m else (now_m >= s_m or now_m < e_m)
+    is_work_time = (cur_day_code in allowed_days) and in_hours
+    return is_work_time, f"{s_raw}-{e_raw}"
+
+
 def _evaluate_workflow_object(workflow: dict, settings: dict, flow_vars: dict = None) -> dict:
     if flow_vars is None:
         flow_vars = _create_default_flow_vars()
@@ -1639,7 +1676,7 @@ async def run_interactive_callflow_menus(
                         is_single_menu_opt = (
                             len(collected) == 1
                             and (
-                                any(str(c.get("fromPort")) == collected for c in out_conns)
+                                any(str(c.get("fromPort")) in (collected, f"{collected}:active", f"{collected}:inactive") for c in out_conns)
                                 or collected in active_opts
                             )
                         )
@@ -1686,9 +1723,28 @@ async def run_interactive_callflow_menus(
                     print(f"[CallFlow Direct Ext] Call {call_id} dialed extension '{pressed_digit}' inside menu '{m_name}'")
                     return {"action": "transfer", "target": pressed_digit, "is_queue": False, "is_ring_group": False}
 
-            digit_conn = next((c for c in out_conns if str(c.get("fromPort")) == pressed_digit), None)
+            dtr_map = m_extra.get("digit_time_rules") if isinstance(m_extra.get("digit_time_rules"), dict) else {}
+            digit_tr_cfg = dtr_map.get(pressed_digit) if len(pressed_digit) == 1 else None
+            has_digit_tr = isinstance(digit_tr_cfg, dict) and bool(digit_tr_cfg.get("enabled"))
+            time_suffix_lbl = ""
 
-            if len(pressed_digit) == 1 and (digit_conn or pressed_digit in active_opts):
+            if has_digit_tr:
+                is_in_time, time_desc = _evaluate_digit_time_rule(digit_tr_cfg, settings)
+                desired_subport = f"{pressed_digit}:active" if is_in_time else f"{pressed_digit}:inactive"
+                digit_conn = (
+                    next((c for c in out_conns if str(c.get("fromPort")) == desired_subport), None)
+                    or (next((c for c in out_conns if str(c.get("fromPort")) == pressed_digit), None) if is_in_time else None)
+                )
+                time_suffix_lbl = f" ({'Zaman Dilimi İçi' if is_in_time else 'Zaman Dilimi Dışı'}: {time_desc})"
+            else:
+                digit_conn = next((c for c in out_conns if str(c.get("fromPort")) == pressed_digit), None)
+
+            has_any_port_for_digit = bool(digit_conn) or any(
+                str(c.get("fromPort")) in (pressed_digit, f"{pressed_digit}:active", f"{pressed_digit}:inactive")
+                for c in out_conns
+            )
+
+            if len(pressed_digit) == 1 and (has_any_port_for_digit or pressed_digit in active_opts):
                 flow_vars["tuslanan_numara"] = pressed_digit
                 flow_vars["dtmf_input"] = pressed_digit
                 flow_vars["input_length"] = len(pressed_digit)
@@ -1703,7 +1759,7 @@ async def run_interactive_callflow_menus(
                     "outcome": "pressed",
                     "target_type": t_type,
                     "target_value": t_val,
-                    "target_label": t_label,
+                    "target_label": f"{t_label}{time_suffix_lbl}",
                     "duration_sec": spent_sec,
                 })
                 cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, target_node)
@@ -1940,18 +1996,34 @@ async def simulate_call_flow_execution(
                     "final_action": {"action": "transfer", "target": sim_digit, "is_queue": False, "is_ring_group": False},
                 }
             else:
-                d_conn = next((c for c in out_conns if str(c.get("fromPort")) == sim_digit), None)
-                if d_conn:
+                sim_dtr_map = ef.get("digit_time_rules") if isinstance(ef.get("digit_time_rules"), dict) else {}
+                sim_tr_cfg = sim_dtr_map.get(sim_digit) if len(sim_digit) == 1 else None
+                if isinstance(sim_tr_cfg, dict) and sim_tr_cfg.get("enabled"):
+                    is_in_t, t_desc = _evaluate_digit_time_rule(sim_tr_cfg, settings)
+                    sub_p = f"{sim_digit}:active" if is_in_t else f"{sim_digit}:inactive"
+                    d_conn = (
+                        next((c for c in out_conns if str(c.get("fromPort")) == sub_p), None)
+                        or (next((c for c in out_conns if str(c.get("fromPort")) == sim_digit), None) if is_in_t else None)
+                    )
                     flow_vars["tuslanan_numara"] = sim_digit
                     flow_vars["dtmf_input"] = sim_digit
                     flow_vars["input_length"] = len(sim_digit)
-                    chosen_port = sim_digit
-                    step_detail = f"Menüde '{sim_digit}' tuşlandı"
+                    chosen_port = sub_p
+                    step_detail = f"Menüde '{sim_digit}' tuşlandı -> Zaman Dilimi ({'İçi' if is_in_t else 'Dışı'}: {t_desc})"
                     chosen_conn = d_conn
                 else:
-                    chosen_port = "error"
-                    step_detail = f"Geçersiz tuşlama ('{sim_digit}') -> Hata Sayıcı ({max_r} tekrar) sonrası Hata çıkışına yönlendirildi"
-                    chosen_conn = next((c for c in out_conns if str(c.get("fromPort")) == "error"), None)
+                    d_conn = next((c for c in out_conns if str(c.get("fromPort")) == sim_digit), None)
+                    if d_conn:
+                        flow_vars["tuslanan_numara"] = sim_digit
+                        flow_vars["dtmf_input"] = sim_digit
+                        flow_vars["input_length"] = len(sim_digit)
+                        chosen_port = sim_digit
+                        step_detail = f"Menüde '{sim_digit}' tuşlandı"
+                        chosen_conn = d_conn
+                    else:
+                        chosen_port = "error"
+                        step_detail = f"Geçersiz tuşlama ('{sim_digit}') -> Hata Sayıcı ({max_r} tekrar) sonrası Hata çıkışına yönlendirildi"
+                        chosen_conn = next((c for c in out_conns if str(c.get("fromPort")) == "error"), None)
 
         elif ntype == "compare":
             matched_cond, cond_summary = _evaluate_compare_node(cur_node, flow_vars)
