@@ -627,6 +627,8 @@ _LOOPBACK_INTERNAL_PATHS = {
     "/api/hotel/dialplan/housekeeping",
     "/api/hotel/dialplan/wakeup",
     "/api/hotel/dialplan/wakeup-cancel",
+    "/api/emergency-alerts/internal/trigger",
+    "/api/emergency-alerts/internal/event",
 }
 
 

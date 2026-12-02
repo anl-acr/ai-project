@@ -21,6 +21,8 @@ _active_run_registry: Dict[int, Dict[str, Any]] = {}
 
 ASTERISK_MONITOR_DIR = "/var/spool/asterisk/monitor"
 BASE_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT_DIR = os.path.dirname(BASE_BACKEND_DIR)
+UPLOADS_ANNOUNCEMENTS_DIR = os.path.join(PROJECT_ROOT_DIR, "uploads", "announcements")
 ANNOUNCEMENTS_DIR = os.path.join(BASE_BACKEND_DIR, "data", "announcements")
 
 DEFAULT_DTMF_OPTIONS = {
@@ -192,19 +194,31 @@ def _synthesize_or_resolve_audio(
         ann_file = str(audio_file or "").strip()
         if ann_file:
             base_name = os.path.basename(ann_file)
-            candidates = [
-                os.path.join(ASTERISK_MONITOR_DIR, base_name),
-                os.path.join(ANNOUNCEMENTS_DIR, base_name),
-                os.path.join(BASE_BACKEND_DIR, "static", "announcements", base_name),
-                os.path.join(BASE_BACKEND_DIR, "announcements", base_name),
-                ann_file,
+            name_variants = [base_name]
+            if "." not in base_name:
+                name_variants.extend([f"{base_name}.wav", f"{base_name}.mp3"])
+            search_dirs = [
+                UPLOADS_ANNOUNCEMENTS_DIR,
+                os.path.join(BASE_BACKEND_DIR, "uploads", "announcements"),
+                os.path.join(os.getcwd(), "uploads", "announcements"),
+                ASTERISK_MONITOR_DIR,
+                "/var/lib/asterisk/sounds/custom",
+                ANNOUNCEMENTS_DIR,
+                os.path.join(BASE_BACKEND_DIR, "static", "announcements"),
+                os.path.join(BASE_BACKEND_DIR, "announcements"),
             ]
+            candidates = []
+            for d_dir in search_dirs:
+                for nv in name_variants:
+                    candidates.append(os.path.join(d_dir, nv))
+            candidates.append(ann_file)
             for c_path in candidates:
                 if c_path and os.path.isfile(c_path):
                     if _convert_to_asterisk_wav(c_path, dst_wav):
                         return dst_base
                     if c_path.lower().endswith(".wav"):
                         return c_path[:-4]
+            print(f"[EmergencyAlert Audio Not Found] ann_file={ann_file} checked_dirs={search_dirs[:4]}")
     elif a_type == "tts":
         tts_txt = str(tts_text or "").strip()
         if tts_txt:
