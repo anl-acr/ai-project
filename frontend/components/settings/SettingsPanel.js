@@ -702,7 +702,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
       const mappedFeat = subTabToFeatureMap[subId] || subId;
       if (licensedFeatures.includes(`-${mappedFeat}`)) return false;
-      if (["kvkk_consent", "federation_multisite", "datetime_settings", "server_control"].includes(mappedFeat)) {
+      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control"].includes(mappedFeat)) {
         return (
           licensedFeatures.includes(mappedFeat) ||
           licensedFeatures.includes("users") ||

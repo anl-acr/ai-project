@@ -4065,7 +4065,7 @@ export default function Home() {
     if (featId === "event_logs") return af.includes("logs") || af.includes("event_logs");
     if (featId === "budget") return af.includes("api_budgets");
     if (featId === "system_settings") return true;
-    if (["ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["locations", "ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }

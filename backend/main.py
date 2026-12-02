@@ -27529,7 +27529,7 @@ async def get_license_status(request: Request):
     if allowed_features and "*" not in allowed_features:
         has_core_pbx = any(k in allowed_features for k in ("users", "trunks", "inbound_rules", "pbx", "subscriber_groups"))
         if has_core_pbx:
-            for compat_feat in ("ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
+            for compat_feat in ("locations", "ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
                 if compat_feat not in allowed_features and f"-{compat_feat}" not in allowed_features:
                     allowed_features.append(compat_feat)
         has_core_reports = any(k in allowed_features for k in ("reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
