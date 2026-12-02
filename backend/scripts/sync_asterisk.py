@@ -1288,7 +1288,7 @@ remove_existing=yes
                     sccp_ext_s = ext or d_su
                     if sccp_ext_s and sccp_ext_s not in seen_sccp_lines_s:
                         seen_sccp_lines_s.add(sccp_ext_s)
-                        sccp_pg_s = f"namedcallgroup = {pg_names_s}\nnamedpickupgroup = {pg_names_s}\n" if pg_names_s else ""
+                        sccp_pg_s = f"namedcallgroup = {pg_names}\nnamedpickupgroup = {pg_names}\n" if pg_names else ""
                         sccp_line_blocks_s.append(
                             f"; --- CISCO SCCP LINE: {safe_nm} ({sccp_ext_s}) ---\n"
                             f"[{sccp_ext_s}]\n"
@@ -1419,7 +1419,7 @@ remove_existing=yes
                     csip_tr_raw_s = str(dev_obj.get("transport") or "TCP").strip().upper()
                     csip_tr_s = "udp,tcp" if csip_tr_raw_s == "UDP" else "tcp,udp"
                     csip_allow_lines_s = "\n".join([f"allow={c.strip()}" for c in d_allow.split(",") if c.strip()])
-                    csip_pg_s = f"namedcallgroup={pg_names_s}\nnamedpickupgroup={pg_names_s}\n" if pg_names_s else ""
+                    csip_pg_s = f"namedcallgroup={pg_names}\nnamedpickupgroup={pg_names}\n" if pg_names else ""
                     csip_pid_s = ext if (ext and ext not in seen_csip_peers_s) else d_su
                     seen_csip_peers_s.add(csip_pid_s)
                     # Collect all BLF targets for Cisco UseCallManager `subscribe=ext1,ext2`
