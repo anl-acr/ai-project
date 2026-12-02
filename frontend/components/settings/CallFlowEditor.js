@@ -2007,10 +2007,27 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         );
                       })()}
 
-                      {node.type === "timerule" && (
+                      {node.type === "timerule" && (() => {
+                        const isCentralTr = node.extra_fields?.use_system_work_hours !== false;
+                        let cardTimeLabel = `${node.extra_fields?.start_time || "09:00"} - ${node.extra_fields?.end_time || "18:00"}`;
+                        if (isCentralTr && systemWorkHours?.work_hours?.weekly_schedule) {
+                          const ws = systemWorkHours.work_hours.weekly_schedule;
+                          const dayKeysOrder = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+                          const jsDayToKey = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+                          const todayK = jsDayToKey[new Date().getDay()];
+                          const pickedDay =
+                            (ws[todayK]?.enabled ? ws[todayK] : null) ||
+                            dayKeysOrder.map((dk) => ws[dk]).find((dObj) => dObj && dObj.enabled);
+                          if (pickedDay) {
+                            cardTimeLabel = `${pickedDay.start || "09:00"} - ${pickedDay.end || "18:00"}`;
+                          } else {
+                            cardTimeLabel = "Merkezi Takvim (Kapalı)";
+                          }
+                        }
+                        return (
                         <div className="flex flex-col gap-1 w-full text-[10px] font-bold">
-                          <div className="text-[9px] font-bold text-primary dark:text-amber-400 p-1 text-center truncate italic">
-                            {node.extra_fields?.start_time || "09:00"} - {node.extra_fields?.end_time || "18:00"}
+                          <div className={`text-[9px] font-bold ${text} p-1 text-center truncate italic`}>
+                            {cardTimeLabel}
                           </div>
                           {[
                             { id: "active", label: "Mesai Saatleri" },
@@ -2030,7 +2047,8 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                             </div>
                           ))}
                         </div>
-                      )}
+                        );
+                      })()}
 
                       {node.type === "ai_agent" && (
                         <div className="flex flex-col gap-1 w-full text-[10px] font-bold">
