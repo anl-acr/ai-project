@@ -3235,10 +3235,84 @@ def generate_provisioning_config(
 
         if is_sep_enterprise:
             mac_upper = mac_hex.upper() if mac_hex else f"{ext_s}"
+            # Cisco Enterprise phones (79xx/89xx/99xx/78xx/88xx) on legacy firmware (e.g. sip8961.9-4-1-9)
+            # only support TLS 1.0 and cannot connect to TLS 1.2/1.3 HTTPS reverse proxies.
+            # Port 80 `/api/` is proxied directly on both LAN and WAN Hub without HTTPS redirect.
+            _cisco_pb_base = re.sub(r"^https://", "http://", str(pb_base or "").strip(), flags=re.IGNORECASE)
             cisco_dir_url = (
-                f"{pb_base}/{ext_s or 'all'}/cisco.xml"
-                if (not is_cp3905 and pb_base)
+                f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-menu.xml"
+                if (not is_cp3905 and _cisco_pb_base)
                 else ""
+            )
+
+            # Auto-detect Cisco Turkish user/network locale packs in backend/data/tftp_root (or firmware_repo).
+            # Only emit <userLocale> / <networkLocale> when the corresponding JAR/tone pack is actually present,
+            # preventing "Error Updating Locale" stalls on phones without uploaded Cisco locale packages.
+            def _find_cisco_locale_assets(mod_l: str) -> Tuple[bool, bool]:
+                _base_backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                _search_dirs = [
+                    os.path.join(_base_backend, "data", "tftp_root"),
+                    os.path.join(_base_backend, "data", "tftp_root", "Turkish_Turkey"),
+                    os.path.join(_base_backend, "data", "tftp_root", "turkish_turkey"),
+                    os.path.join(_base_backend, "data", "tftp_root", "Turkey"),
+                    os.path.join(_base_backend, "data", "tftp_root", "turkey"),
+                    os.path.join(_base_backend, "data", "firmware_repo"),
+                ]
+                if "8961" in mod_l:
+                    _jar_names = ("gh-sip.jar",)
+                elif "9951" in mod_l:
+                    _jar_names = ("lk-sip.jar",)
+                elif "9971" in mod_l:
+                    _jar_names = ("gd-sip.jar",)
+                elif any(x in mod_l for x in ("8941", "8945")):
+                    _jar_names = ("be-sip.jar", "mk-sccp.jar", "tc-sccp.jar")
+                elif any(x in mod_l for x in ("7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861")):
+                    _jar_names = ("po-sip.jar", "rp-sip.jar", "be-sip.jar")
+                else:
+                    _jar_names = ("mk-sccp.jar", "tc-sccp.jar", "td-sip.jar", "gh-sip.jar")
+                _tone_names = (
+                    ("g4-tones.xml", "g3-tones.xml")
+                    if any(x in mod_l for x in ("8941", "8945", "8961", "9951", "9971", "7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861"))
+                    else ("g3-tones.xml", "g4-tones.xml")
+                )
+                _found_jar = False
+                _found_tone = False
+                for _d in _search_dirs:
+                    if not os.path.isdir(_d):
+                        continue
+                    try:
+                        _entries_low = {e.lower() for e in os.listdir(_d) if os.path.isfile(os.path.join(_d, e))}
+                    except Exception:
+                        continue
+                    if any(jn in _entries_low for jn in _jar_names):
+                        _found_jar = True
+                    if any(tn in _entries_low for tn in _tone_names):
+                        _found_tone = True
+                return _found_jar, _found_tone
+
+            _want_tr_locale = str(eff_language or "Turkish").strip().lower().startswith("turk")
+            _has_tr_jar, _has_tr_tone = _find_cisco_locale_assets(model_low) if _want_tr_locale else (False, False)
+            _cisco_user_locale_xml = (
+                """
+  <userLocale>
+    <name>Turkish_Turkey</name>
+    <uid>1</uid>
+    <langCode>tr</langCode>
+    <version></version>
+    <winCharSet>iso-8859-9</winCharSet>
+  </userLocale>"""
+                if _has_tr_jar
+                else ""
+            )
+            _cisco_net_locale_xml = (
+                """  <networkLocale>Turkey</networkLocale>
+  <networkLocaleInfo>
+    <name>Turkey</name>
+    <uid>64</uid>
+    <version></version>
+  </networkLocaleInfo>"""
+                if _has_tr_tone
+                else "  <networkLocale></networkLocale>"
             )
             _tz_s = str(timezone or "+3").strip()
             _cisco_tz_map = {
@@ -3483,7 +3557,7 @@ def generate_provisioning_config(
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v2-softkeys:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}"
+                        f"v3-dir-locale:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
                     )
                 )
                 sep_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -3641,8 +3715,8 @@ def generate_provisioning_config(
     <softkeyControl>1</softkeyControl>
     <loadServer></loadServer>
   </vendorConfig>
-  <versionStamp>{_ver_stamp_89}</versionStamp>
-  <networkLocale></networkLocale>
+  <versionStamp>{_ver_stamp_89}</versionStamp>{_cisco_user_locale_xml}
+{_cisco_net_locale_xml}
   <deviceSecurityMode>1</deviceSecurityMode>
   <idleTimeout>0</idleTimeout>
   <authenticationURL></authenticationURL>
@@ -3651,7 +3725,7 @@ def generate_provisioning_config(
   <informationURL></informationURL>
   <messagesURL></messagesURL>
   <proxyServerURL></proxyServerURL>
-  <servicesURL></servicesURL>
+  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>
   <capfAuthMode>0</capfAuthMode>
   <capfList>
     <capf>
@@ -3814,9 +3888,10 @@ def generate_provisioning_config(
     <displayOnDuration>10:00</displayOnDuration>
     <displayIdleTimeout>00:10</displayIdleTimeout>
   </vendorConfig>
-  <deviceSecurityMode>1</deviceSecurityMode>
+  <deviceSecurityMode>1</deviceSecurityMode>{_cisco_user_locale_xml}
   <directoryURL>{html.escape(cisco_dir_url)}</directoryURL>
-  <networkLocale></networkLocale>
+  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>
+{_cisco_net_locale_xml}
   <capfAuthMode>0</capfAuthMode>
   <transportLayerProtocol>{cisco_tr_code}</transportLayerProtocol>{_sip_addons_xml}
 </device>

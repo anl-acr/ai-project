@@ -19994,10 +19994,19 @@ def _find_disk_file_case_insensitive(directory: str, filename: str) -> Optional[
         return exact_path
     target_low = safe_bn.lower()
     try:
-        for entry in os.listdir(directory):
+        entries = os.listdir(directory)
+        for entry in entries:
             full = os.path.join(directory, entry)
             if os.path.isfile(full) and entry.lower() == target_low:
                 return full
+        # Also search 1-level locale subdirectories (e.g. Turkish_Turkey/gh-sip.jar, Turkey/g4-tones.xml)
+        for entry in entries:
+            sub = os.path.join(directory, entry)
+            if os.path.isdir(sub):
+                for sub_entry in os.listdir(sub):
+                    sub_full = os.path.join(sub, sub_entry)
+                    if os.path.isfile(sub_full) and sub_entry.lower() == target_low:
+                        return sub_full
     except Exception:
         pass
     return None
@@ -21752,22 +21761,50 @@ async def _resolve_phonebook_directory_items(target_id: str, db: AsyncSession, t
 
 
 @app.get("/api/prov/{token}/phonebook/{target_id}/{vendor_file}")
-async def serve_tokenized_xml_phonebook(token: str, target_id: str, vendor_file: str, db: AsyncSession = Depends(get_db)):
+async def serve_tokenized_xml_phonebook(
+    token: str,
+    target_id: str,
+    vendor_file: str,
+    request: Request,
+    page: int = 1,
+    q: str = "",
+    db: AsyncSession = Depends(get_db),
+):
     from backend.services.autoprovision_service import resolve_tenant_by_provisioning_token
     tenant_id = resolve_tenant_by_provisioning_token(settings_db, token)
     if not tenant_id:
         raise HTTPException(status_code=403, detail="Geçersiz provizyon anahtarı.")
-    return await _render_dynamic_xml_phonebook(target_id, vendor_file, db, tenant_id=tenant_id)
+    return await _render_dynamic_xml_phonebook(
+        target_id, vendor_file, db, tenant_id=tenant_id, request=request, page=page, q=q
+    )
 
 
 @app.get("/api/phonebook/{target_id}/{vendor_file}")
-async def serve_dynamic_xml_phonebook(target_id: str, vendor_file: str, db: AsyncSession = Depends(get_db)):
+async def serve_dynamic_xml_phonebook(
+    target_id: str,
+    vendor_file: str,
+    request: Request,
+    page: int = 1,
+    q: str = "",
+    db: AsyncSession = Depends(get_db),
+):
     # Legacy untokenized path strictly restricted to tenant-default so secondary cloud tenants never leak
-    return await _render_dynamic_xml_phonebook(target_id, vendor_file, db, tenant_id="tenant-default")
+    return await _render_dynamic_xml_phonebook(
+        target_id, vendor_file, db, tenant_id="tenant-default", request=request, page=page, q=q
+    )
 
 
-async def _render_dynamic_xml_phonebook(target_id: str, vendor_file: str, db: AsyncSession, tenant_id: str = "tenant-default"):
+async def _render_dynamic_xml_phonebook(
+    target_id: str,
+    vendor_file: str,
+    db: AsyncSession,
+    tenant_id: str = "tenant-default",
+    request: Optional[Request] = None,
+    page: int = 1,
+    q: str = "",
+):
     import html as _html
+    import urllib.parse as _urlparse
     book_title, items = await _resolve_phonebook_directory_items(target_id, db, tenant_id=tenant_id)
     vf_low = str(vendor_file or "yealink.xml").strip().lower()
 
@@ -21806,19 +21843,139 @@ async def _render_dynamic_xml_phonebook(target_id: str, vendor_file: str, db: As
         return Response(content=xml_str, media_type="application/xml; charset=utf-8")
 
     if "cisco" in vf_low:
+        # Build plain HTTP base URL (Cisco 79xx/89xx/99xx legacy TLS cannot connect to TLS 1.2/1.3 HTTPS)
+        _cisco_host = ""
+        _cisco_dir_prefix = f"/api/phonebook/{target_id}"
+        if request is not None:
+            _cisco_host = (
+                str(request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+                or str(request.headers.get("host") or "").strip()
+            )
+            _req_path = str(request.url.path or "").strip()
+            if "/" in _req_path:
+                _cisco_dir_prefix = _req_path.rsplit("/", 1)[0]
+        _cisco_base = f"http://{_cisco_host}{_cisco_dir_prefix}" if _cisco_host else _cisco_dir_prefix
+
+        def _cisco_clean_phone(raw_num: str) -> str:
+            s_n = str(raw_num or "").strip()
+            cleaned = re.sub(r"[^0-9+*#]", "", s_n)
+            return (cleaned or s_n)[:32]
+
+        def _cisco_clean_text(raw_t: str, max_len: int = 32) -> str:
+            tr_map = str.maketrans("ıİğĞüÜşŞöÖçÇ", "iIgGuUsSoOcC")
+            return str(raw_t or "").strip().translate(tr_map)[:max_len]
+
+        # 1. Root Directory Menu (when pressing physical Contacts / Directories button on 8961/79xx/99xx)
+        if "menu" in vf_low:
+            xml_str = (
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                "<CiscoIPPhoneMenu>\n"
+                "  <Title>Rehber</Title>\n"
+                "  <Prompt>Rehber secin</Prompt>\n"
+                "  <MenuItem>\n"
+                "    <Name>Kurumsal Rehber</Name>\n"
+                f"    <URL>{_html.escape(f'{_cisco_base}/cisco-list.xml?page=1')}</URL>\n"
+                "  </MenuItem>\n"
+                "  <MenuItem>\n"
+                "    <Name>Dahili Numaralar</Name>\n"
+                f"    <URL>{_html.escape(f'{_cisco_base}/cisco-internal.xml?page=1')}</URL>\n"
+                "  </MenuItem>\n"
+                "  <MenuItem>\n"
+                "    <Name>Kisi Ara</Name>\n"
+                f"    <URL>{_html.escape(f'{_cisco_base}/cisco-search.xml')}</URL>\n"
+                "  </MenuItem>\n"
+                "</CiscoIPPhoneMenu>\n"
+            )
+            return Response(content=xml_str, media_type="text/xml; charset=utf-8")
+
+        # 2. Search Input Form (CiscoIPPhoneInput)
+        if "search" in vf_low:
+            xml_str = (
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                "<CiscoIPPhoneInput>\n"
+                "  <Title>Kisi Ara</Title>\n"
+                "  <Prompt>Ad veya numara girin</Prompt>\n"
+                f"  <URL>{_html.escape(f'{_cisco_base}/cisco-list.xml')}</URL>\n"
+                "  <InputItem>\n"
+                "    <DisplayName>Ara</DisplayName>\n"
+                "    <QueryStringParam>q</QueryStringParam>\n"
+                "    <DefaultValue></DefaultValue>\n"
+                "    <InputFlags>A</InputFlags>\n"
+                "  </InputItem>\n"
+                "</CiscoIPPhoneInput>\n"
+            )
+            return Response(content=xml_str, media_type="text/xml; charset=utf-8")
+
+        # 3. Directory Listing (max 32 entries per page per Cisco XML specification)
+        filtered = list(items)
+        dir_title = _cisco_clean_text(book_title or "Kurumsal Rehber", 32)
+        if "internal" in vf_low:
+            filtered = [it for it in filtered if it.get("type") == "internal"]
+            dir_title = "Dahili Numaralar"
+        q_clean = str(q or "").strip().lower()
+        if q_clean:
+            filtered = [
+                it for it in filtered
+                if q_clean in str(it.get("name") or "").lower()
+                or q_clean in _cisco_clean_text(str(it.get("name") or ""), 64).lower()
+                or q_clean in str(it.get("number") or "").lower()
+            ]
+            dir_title = _cisco_clean_text(f"Arama: {q}", 32)
+
+        page_size = 32
+        total_items = len(filtered)
+        total_pages = max(1, (total_items + page_size - 1) // page_size)
+        cur_page = max(1, min(int(page or 1), total_pages))
+        start_idx = (cur_page - 1) * page_size
+        page_items = filtered[start_idx : start_idx + page_size]
+
         entries_xml = [
-            f"  <DirectoryEntry>\n    <Name>{_html.escape(it['name'])}</Name>\n    <Telephone>{_html.escape(it['number'])}</Telephone>\n  </DirectoryEntry>"
-            for it in items
+            "  <DirectoryEntry>\n"
+            f"    <Name>{_html.escape(_cisco_clean_text(it.get('name') or it.get('number') or '', 32))}</Name>\n"
+            f"    <Telephone>{_html.escape(_cisco_clean_phone(it.get('number') or ''))}</Telephone>\n"
+            "  </DirectoryEntry>"
+            for it in page_items
         ]
+        if total_items == 0:
+            prompt_txt = "Kayit bulunamadi"
+        elif total_pages > 1:
+            prompt_txt = f"{start_idx + 1}-{start_idx + len(page_items)} / {total_items} (Sayfa {cur_page}/{total_pages})"
+        else:
+            prompt_txt = f"Kisi secin ({total_items})"
+
+        q_suffix = f"&q={_urlparse.quote(q)}" if q_clean else ""
+        self_file = "cisco-internal.xml" if "internal" in vf_low else "cisco-list.xml"
+        softkeys_xml = [
+            "  <SoftKeyItem>\n    <Name>Ara</Name>\n    <URL>SoftKey:Dial</URL>\n    <Position>1</Position>\n  </SoftKeyItem>",
+            "  <SoftKeyItem>\n    <Name>Duzenle</Name>\n    <URL>SoftKey:EditDial</URL>\n    <Position>2</Position>\n  </SoftKeyItem>",
+        ]
+        pos_idx = 3
+        if cur_page < total_pages:
+            next_url = f"{_cisco_base}/{self_file}?page={cur_page + 1}{q_suffix}"
+            softkeys_xml.append(
+                f"  <SoftKeyItem>\n    <Name>Sonraki</Name>\n    <URL>{_html.escape(next_url)}</URL>\n    <Position>{pos_idx}</Position>\n  </SoftKeyItem>"
+            )
+            pos_idx += 1
+        if cur_page > 1:
+            prev_url = f"{_cisco_base}/{self_file}?page={cur_page - 1}{q_suffix}"
+            softkeys_xml.append(
+                f"  <SoftKeyItem>\n    <Name>Onceki</Name>\n    <URL>{_html.escape(prev_url)}</URL>\n    <Position>{pos_idx}</Position>\n  </SoftKeyItem>"
+            )
+            pos_idx += 1
+        softkeys_xml.append(
+            f"  <SoftKeyItem>\n    <Name>Cikis</Name>\n    <URL>SoftKey:Exit</URL>\n    <Position>{pos_idx}</Position>\n  </SoftKeyItem>"
+        )
+
         xml_str = (
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
             "<CiscoIPPhoneDirectory>\n"
-            f"  <Title>{_html.escape(book_title)}</Title>\n"
-            "  <Prompt>Kisi secin</Prompt>\n"
-            + "\n".join(entries_xml)
+            f"  <Title>{_html.escape(dir_title)}</Title>\n"
+            f"  <Prompt>{_html.escape(prompt_txt)}</Prompt>\n"
+            + ("\n".join(entries_xml) + "\n" if entries_xml else "")
+            + "\n".join(softkeys_xml)
             + "\n</CiscoIPPhoneDirectory>\n"
         )
-        return Response(content=xml_str, media_type="application/xml; charset=utf-8")
+        return Response(content=xml_str, media_type="text/xml; charset=utf-8")
 
     if "snom" in vf_low:
         entries_xml = [
