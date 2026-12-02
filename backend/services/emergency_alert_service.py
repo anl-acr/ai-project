@@ -1002,6 +1002,12 @@ async def build_reports_payload(
         total_missed = 0
         total_dtmf = 0
 
+        res_p = await sess.execute(select(EmergencyAlertProfile))
+        prof_max_attempts_map: Dict[int, int] = {
+            p.id: (max(0, int(p.max_retries if p.max_retries is not None else 3)) + 1)
+            for p in res_p.scalars().all()
+        }
+
         runs_out = []
         for r in runs:
             r_atts = atts_by_run.get(r.id, [])
@@ -1012,6 +1018,7 @@ async def build_reports_payload(
                 final_by_t[tk] = a
                 attempts_cnt_by_t[tk] = attempts_cnt_by_t.get(tk, 0) + 1
 
+            run_dtmf_counts: Dict[str, Dict[str, Any]] = {}
             for tk, final_a in final_by_t.items():
                 total_rec_outcomes += 1
                 if tk not in rec_agg:
@@ -1049,10 +1056,14 @@ async def build_reports_payload(
                         if dk not in dtmf_global:
                             dtmf_global[dk] = {"digit": dk, "label": dlbl, "count": 0}
                         dtmf_global[dk]["count"] += 1
+                        if dk not in run_dtmf_counts:
+                            run_dtmf_counts[dk] = {"digit": dk, "label": dlbl, "count": 0}
+                        run_dtmf_counts[dk]["count"] += 1
                 elif final_a.status in ("no_answer", "busy", "failed"):
                     ag["missed_calls"] += 1
                     total_missed += 1
 
+            r_max_att = prof_max_attempts_map.get(r.profile_id, 4)
             runs_out.append({
                 "id": r.id,
                 "profile_id": r.profile_id,
@@ -1061,12 +1072,32 @@ async def build_reports_payload(
                 "trigger_source": r.trigger_source,
                 "triggered_by": r.triggered_by,
                 "status": r.status,
+                "max_attempts": r_max_att,
                 "total_targets": len(final_by_t),
                 "answered_count": sum(1 for a in final_by_t.values() if a.status in ("answered", "dtmf_received")),
                 "dtmf_count": sum(1 for a in final_by_t.values() if a.dtmf_digit),
                 "missed_count": sum(1 for a in final_by_t.values() if a.status in ("no_answer", "busy", "failed")),
+                "dtmf_breakdown": sorted(run_dtmf_counts.values(), key=lambda x: (-x["count"], x["digit"])),
                 "started_at": _to_iso_tr(r.started_at),
                 "completed_at": _to_iso_tr(r.completed_at),
+                "targets": [
+                    {
+                        "id": a.id,
+                        "target_type": a.target_type,
+                        "target_number": a.target_number,
+                        "target_name": a.target_name,
+                        "attempt_no": a.attempt_no,
+                        "max_attempts": r_max_att,
+                        "status": a.status,
+                        "dtmf_digit": a.dtmf_digit or "",
+                        "dtmf_label": a.dtmf_label or "",
+                        "ring_duration_sec": a.ring_duration_sec or 0,
+                        "talk_duration_sec": a.talk_duration_sec or 0,
+                        "started_at": _to_iso_tr(a.started_at),
+                        "answered_at": _to_iso_tr(a.answered_at),
+                    }
+                    for a in final_by_t.values()
+                ],
                 "attempts": [
                     {
                         "id": a.id,
@@ -1074,6 +1105,7 @@ async def build_reports_payload(
                         "target_number": a.target_number,
                         "target_name": a.target_name,
                         "attempt_no": a.attempt_no,
+                        "max_attempts": r_max_att,
                         "status": a.status,
                         "dtmf_digit": a.dtmf_digit or "",
                         "dtmf_label": a.dtmf_label or "",

@@ -7,7 +7,10 @@ import {
   AlertTriangle,
   Zap,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Hash,
+  PhoneIncoming,
+  Smartphone
 } from "lucide-react";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { useTheme } from "../../utils/theme";
@@ -24,6 +27,13 @@ const STATUS_META = {
   cancelled: { label: "Durduruldu", cls: "bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700" }
 };
 
+function formatLocalYmd(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export default function EmergencyAlertReportPanel({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, lightBg, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl(backendHost);
@@ -34,9 +44,9 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
   const [repStartDate, setRepStartDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30);
-    return d.toISOString().slice(0, 10);
+    return formatLocalYmd(d);
   });
-  const [repEndDate, setRepEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [repEndDate, setRepEndDate] = useState(() => formatLocalYmd(new Date()));
   const [repProfileId, setRepProfileId] = useState("");
   const [repTargetType, setRepTargetType] = useState("all");
   const [expandedRunId, setExpandedRunId] = useState(null);
@@ -70,7 +80,16 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
       if (repProfileId) qs.set("profile_id", repProfileId);
       const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/reports?${qs.toString()}`);
       if (res.ok) {
-        setReportData(await res.json());
+        const payload = await res.json();
+        setReportData(payload);
+        // Auto-expand the newest triggered alert session so Live Dashboard data is immediately visible
+        if (Array.isArray(payload?.runs) && payload.runs.length > 0) {
+          setExpandedRunId((prev) =>
+            prev && payload.runs.some((r) => r.id === prev) ? prev : payload.runs[0].id
+          );
+        } else {
+          setExpandedRunId(null);
+        }
       }
     } catch (e) {
       console.error("[EmergencyAlertReport] Report error:", e);
@@ -122,7 +141,7 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
             <span>Acil Durum Bildirim &amp; En&apos;ler Raporu</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            GSM ve dahili bazlı çağrı açma/açmama istatistikleri, DTMF tuşlama dağılımı ve en çok açan/açmayan sıralamaları.
+            Her tetiklenen bildirim ayrı çağrı oturumu olarak kaydedilir; tüm alıcı durumları, DTMF tuşlamaları ve En&apos;ler sıralaması burada raporlanır.
           </p>
         </div>
 
@@ -220,6 +239,156 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                 <div className="text-xl font-black font-mono text-slate-800 dark:text-white mt-1">{s.val}</div>
               </div>
             ))}
+          </div>
+
+          {/* Per-Trigger Call Sessions (Each Trigger Shown Separately with Full Live Dashboard Data) */}
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="text-xs font-extrabold text-slate-800 dark:text-white">
+                Bildirim Çağrı Kayıtları — Her Tetikleme Ayrı Oturum ({(reportData.runs || []).length})
+              </div>
+              <span className="text-[10px] font-semibold text-slate-400">
+                Detaylı tuşlama dağılımı ve alıcı tablosu için satıra tıklayın
+              </span>
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {(reportData.runs || []).length === 0 ? (
+                <div className="px-4 py-8 text-center text-xs text-slate-400 italic">Seçili aralıkta oturum kaydı bulunamadı.</div>
+              ) : (
+                (reportData.runs || []).map((run) => {
+                  const isOpen = expandedRunId === run.id;
+                  const rows = Array.isArray(run.targets) && run.targets.length > 0 ? run.targets : (run.attempts || []);
+                  const srcLabel =
+                    run.trigger_source === "web_panel"
+                      ? "Web Panel"
+                      : run.trigger_source === "did_inbound"
+                      ? "DID Yönlendirme"
+                      : "Dahili Arama";
+                  return (
+                    <div key={run.id}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRunId(isOpen ? null : run.id)}
+                        className={`w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left transition cursor-pointer ${
+                          isOpen ? "bg-slate-50/90 dark:bg-slate-800/40" : "hover:bg-slate-50 dark:hover:bg-slate-800/30"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className={`px-2.5 py-0.5 rounded-lg font-mono text-[11px] font-black border ${lightBg} ${text} ${borderLight}`}>
+                            #{run.id} • {run.profile_extension}
+                          </span>
+                          <span className="text-xs font-extrabold text-slate-800 dark:text-white">{run.profile_name}</span>
+                          <span className="text-[11px] text-slate-500">
+                            Başlatan: <strong>{run.triggered_by}</strong> ({srcLabel})
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-400">{run.started_at}</span>
+                        </div>
+                        <div className="flex items-center gap-3 text-[11px] font-mono font-bold">
+                          <span className="text-slate-500">{run.total_targets} hedef</span>
+                          <span className="text-emerald-600 dark:text-emerald-400">{run.answered_count} açtı</span>
+                          <span className="text-rose-600 dark:text-rose-400">{run.missed_count} açmadı</span>
+                          <span className={text}>{run.dtmf_count} tuşlama</span>
+                          {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div className="px-4 pb-4 pt-3 bg-slate-50/60 dark:bg-slate-950/40 space-y-3 border-t border-slate-100 dark:border-slate-800">
+                          {/* Run DTMF Breakdown (identical to Live Dashboard) */}
+                          {(run.dtmf_breakdown || []).length > 0 && (
+                            <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                              <div className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                                <Hash size={13} className={text} /> Tuşlama (DTMF) Dağılımı
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                {run.dtmf_breakdown.map((d) => {
+                                  const pct = run.total_targets > 0 ? Math.round((d.count / run.total_targets) * 100) : 0;
+                                  return (
+                                    <div key={d.digit} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                          <span className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] text-white ${bg}`}>{d.digit}</span>
+                                          <span className="truncate">{d.label}</span>
+                                        </span>
+                                        <span className={`font-mono text-xs font-black shrink-0 ${text}`}>{d.count} kişi ({pct}%)</span>
+                                      </div>
+                                      <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                        <div className={`h-full rounded-full ${bg}`} style={{ width: `${Math.min(100, pct)}%` }} />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Run Recipients Detail Table (identical columns to Live Dashboard) */}
+                          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left text-xs">
+                                <thead className="bg-slate-50 dark:bg-slate-950/60 text-[10px] uppercase tracking-wider text-slate-500 font-extrabold">
+                                  <tr>
+                                    <th className="px-4 py-2.5">Alıcı</th>
+                                    <th className="px-4 py-2.5">Numara</th>
+                                    <th className="px-4 py-2.5">Tür</th>
+                                    <th className="px-4 py-2.5">Deneme</th>
+                                    <th className="px-4 py-2.5">Durum</th>
+                                    <th className="px-4 py-2.5">Tuşlama (DTMF)</th>
+                                    <th className="px-4 py-2.5">Süre</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                  {rows.map((t) => {
+                                    const m = STATUS_META[t.status] || STATUS_META.queued;
+                                    return (
+                                      <tr key={t.id || `${t.target_type}:${t.target_number}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                        <td className="px-4 py-2.5 font-bold text-slate-800 dark:text-white">{t.target_name}</td>
+                                        <td className="px-4 py-2.5 font-mono font-bold text-slate-700 dark:text-slate-200">{t.target_number}</td>
+                                        <td className="px-4 py-2.5">
+                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                            t.target_type === "internal"
+                                              ? `${lightBg} ${text} ${borderLight}`
+                                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                          }`}>
+                                            {t.target_type === "internal" ? <PhoneIncoming size={10} /> : <Smartphone size={10} />}
+                                            {t.target_type === "internal" ? "Dahili" : "GSM"}
+                                          </span>
+                                        </td>
+                                        <td className="px-4 py-2.5 font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                          {t.attempt_no} / {t.max_attempts || run.max_attempts || 4}
+                                        </td>
+                                        <td className="px-4 py-2.5">
+                                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${m.cls}`}>
+                                            {m.label}
+                                          </span>
+                                        </td>
+                                        <td className="px-4 py-2.5">
+                                          {t.dtmf_digit ? (
+                                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold border ${lightBg} ${text} ${borderLight}`}>
+                                              <span className={`px-1.5 rounded font-mono text-white ${bg}`}>{t.dtmf_digit}</span>
+                                              <span>{t.dtmf_label}</span>
+                                            </span>
+                                          ) : (
+                                            <span className="text-slate-400 text-[11px]">—</span>
+                                          )}
+                                        </td>
+                                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500">
+                                          {t.talk_duration_sec > 0 ? `${t.talk_duration_sec} sn` : (t.ring_duration_sec > 0 ? `${t.ring_duration_sec} sn çaldı` : "—")}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
 
           {/* "EN'LER" TOP RANKING CARDS */}
@@ -361,68 +530,6 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                   )}
                 </tbody>
               </table>
-            </div>
-          </div>
-
-          {/* Historical Runs Accordion */}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 text-xs font-extrabold text-slate-800 dark:text-white">
-              Geçmiş Bildirim Oturumları ({(reportData.runs || []).length})
-            </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {(reportData.runs || []).length === 0 ? (
-                <div className="px-4 py-8 text-center text-xs text-slate-400 italic">Seçili aralıkta oturum kaydı bulunamadı.</div>
-              ) : (
-                (reportData.runs || []).map((run) => {
-                  const isOpen = expandedRunId === run.id;
-                  return (
-                    <div key={run.id}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedRunId(isOpen ? null : run.id)}
-                        className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className={`px-2 py-0.5 rounded-lg font-mono text-[11px] font-black border ${lightBg} ${text} ${borderLight}`}>
-                            #{run.id} • {run.profile_extension}
-                          </span>
-                          <span className="text-xs font-bold text-slate-800 dark:text-white">{run.profile_name}</span>
-                          <span className="text-[10px] text-slate-400">({run.triggered_by} • {run.started_at})</span>
-                        </div>
-                        <div className="flex items-center gap-3 text-[11px] font-mono font-bold">
-                          <span className="text-emerald-600 dark:text-emerald-400">{run.answered_count} açtı</span>
-                          <span className="text-rose-600 dark:text-rose-400">{run.missed_count} açmadı</span>
-                          <span className={text}>{run.dtmf_count} tuşlama</span>
-                          {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                        </div>
-                      </button>
-                      {isOpen && (
-                        <div className="px-4 pb-3 bg-slate-50/70 dark:bg-slate-950/40">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-2">
-                            {(run.attempts || []).map((a) => {
-                              const m = STATUS_META[a.status] || STATUS_META.queued;
-                              return (
-                                <div key={a.id} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] flex items-center justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <div className="font-bold text-slate-800 dark:text-white truncate">{a.target_name} <span className="text-[10px] text-slate-400">(#{a.attempt_no})</span></div>
-                                    <div className="font-mono text-[10px] text-slate-500">{a.target_number}</div>
-                                  </div>
-                                  <div className="text-right shrink-0">
-                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border ${m.cls}`}>{m.label}</span>
-                                    {a.dtmf_digit && (
-                                      <div className={`text-[10px] font-bold mt-0.5 ${text}`}>Tuş {a.dtmf_digit}: {a.dtmf_label}</div>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
             </div>
           </div>
         </>

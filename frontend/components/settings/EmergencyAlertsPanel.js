@@ -107,9 +107,8 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
-  // Live dashboard state
+  // Live dashboard state (always follows the active/latest run and resets cleanly on each new trigger)
   const [liveData, setLiveData] = useState({ active_run: null, recent_runs: [], kpis: {}, dtmf_breakdown: [], targets: [] });
-  const [selectedRunId, setSelectedRunId] = useState(null);
   const [quickTriggerProfileId, setQuickTriggerProfileId] = useState("");
   const [triggerBusy, setTriggerBusy] = useState(false);
 
@@ -213,11 +212,9 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     }
   }, [API_BASE, quickTriggerProfileId]);
 
-  const fetchLive = useCallback(async (runIdOverride = undefined) => {
+  const fetchLive = useCallback(async () => {
     try {
-      const targetRid = runIdOverride !== undefined ? runIdOverride : selectedRunId;
-      const qs = targetRid ? `?run_id=${encodeURIComponent(targetRid)}` : "";
-      const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/live${qs}`);
+      const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/live`);
       if (res.ok) {
         const d = await res.json();
         setLiveData(d);
@@ -225,19 +222,19 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     } catch (err) {
       // silent polling retry
     }
-  }, [API_BASE, selectedRunId]);
+  }, [API_BASE]);
 
   useEffect(() => {
     fetchBaseData();
-    fetchLive(null);
+    fetchLive();
   }, []);
 
-  // Real-time polling on Live Dashboard tab
+  // Real-time polling on Live Dashboard tab (auto-switches & resets whenever a new alert starts from phone/DID/web)
   const isRunActive = liveData?.active_run?.status === "running";
   useEffect(() => {
     if (activeTab !== "live") return;
     fetchLive();
-    const intervalMs = isRunActive ? 2000 : 6000;
+    const intervalMs = isRunActive ? 2000 : 3000;
     const timer = setInterval(() => {
       fetchLive();
     }, intervalMs);
@@ -345,6 +342,9 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const executeTrigger = async (prof, suppliedPin = "") => {
     setTriggerBusy(true);
     try {
+      // Immediately clear previous run data from Live Dashboard so the new notification starts fresh at 0
+      setLiveData({ active_run: null, recent_runs: [], kpis: {}, dtmf_breakdown: [], targets: [] });
+      setActiveTab("live");
       const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/profiles/${prof.id}/trigger`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -354,12 +354,11 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
       if (!res.ok) throw new Error(data.detail || "Bildirim başlatılamadı.");
       setPinModalProfile(null);
       setPinInputVal("");
-      setSelectedRunId(data.run_id);
-      setActiveTab("live");
       showBanner(true, `"${prof.name}" (${prof.extension}) başlatıldı — ${data.total_targets} hedef aranıyor.`);
-      await fetchLive(data.run_id);
+      await fetchLive();
     } catch (err) {
       showBanner(false, err?.message || "Başlatma hatası.");
+      await fetchLive();
     } finally {
       setTriggerBusy(false);
     }
@@ -382,7 +381,7 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
       const res = await tenantFetch(`${API_BASE}/api/emergency-alerts/runs/${runId}/stop`, { method: "POST" });
       if (!res.ok) throw new Error("Bildirim durdurulamadı.");
       showBanner(true, "Aktif acil durum bildirimi durduruldu.");
-      await fetchLive(runId);
+      await fetchLive();
     } catch (err) {
       showBanner(false, err?.message || "Durdurma hatası.");
     } finally {
@@ -669,22 +668,10 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
             </div>
 
             <div className="flex items-center gap-2">
-              {(liveData.recent_runs || []).length > 0 && (
-                <select
-                  value={activeRun?.id || ""}
-                  onChange={(e) => {
-                    const rid = Number(e.target.value) || null;
-                    setSelectedRunId(rid);
-                    fetchLive(rid);
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none"
-                >
-                  {liveData.recent_runs.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      #{r.id} [{r.profile_extension}] {r.profile_name} — {r.started_at} ({r.status === "running" ? "AKTİF" : r.status === "completed" ? "Tamamlandı" : "Durduruldu"})
-                    </option>
-                  ))}
-                </select>
+              {activeRun && (
+                <span className={`px-2.5 py-1 rounded-xl font-mono text-[11px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                  Son Oturum #{activeRun.id} • {activeRun.status === "running" ? "CANLI" : activeRun.status === "completed" ? "Tamamlandı" : "Durduruldu"}
+                </span>
               )}
               <button
                 type="button"
