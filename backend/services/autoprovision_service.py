@@ -3557,9 +3557,54 @@ def generate_provisioning_config(
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v3-dir-locale:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
+                        f"v4-phoneservices:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
                     )
                 )
+                _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
+                _cisco_int_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-internal.xml?page=1" if _cisco_pb_base else ""
+                _cisco_srch_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-search.xml" if _cisco_pb_base else ""
+                _cisco_phone_services_xml = ""
+                if _cisco_list_url:
+                    _cisco_phone_services_xml = f"""
+  <phoneServices useHTTPS="false">
+    <provisioning>0</provisioning>
+    <phoneService type="1" category="0">
+      <name>Kurumsal Rehber</name>
+      <url>{html.escape(_cisco_list_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Dahili Numaralar</name>
+      <url>{html.escape(_cisco_int_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Kisi Ara</name>
+      <url>{html.escape(_cisco_srch_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Cevapsiz Aramalar</name>
+      <url>Application:Cisco/MissedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Gelen Aramalar</name>
+      <url>Application:Cisco/ReceivedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Giden Aramalar</name>
+      <url>Application:Cisco/PlacedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+  </phoneServices>"""
                 sep_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <device>
   <fullConfig>true</fullConfig>
@@ -3725,7 +3770,7 @@ def generate_provisioning_config(
   <informationURL></informationURL>
   <messagesURL></messagesURL>
   <proxyServerURL></proxyServerURL>
-  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>
+  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>{_cisco_phone_services_xml}
   <capfAuthMode>0</capfAuthMode>
   <capfList>
     <capf>
