@@ -10,7 +10,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Hatalı & Eşleşmeyen Çağrı",
     pbxRoute: "/?tab=raporlar-hatali-cagri",
     permissions: ["reports_invalid_calls:access"],
-    badge: "Rapor 23/47 • SIP Hata Teşhisi",
+    badge: "Rapor 23/48 • SIP Hata Teşhisi",
     readMinutes: 6,
     summary:
       "Yanlış çevrilen numaraları, giden arama kuralı/yetkisi bulunmayan çıkış denemelerini, DID kuralı eşleşmeyen gelen aramaları ve operatör red (CONGESTION/CHANUNAVAIL) hatalarını anlaşılır Türkçe nedenleriyle listeler.",
@@ -47,7 +47,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → IVR Terk Oranı",
     pbxRoute: "/?tab=raporlar-ivr-terk",
     permissions: ["reports_ivr_drop:access"],
-    badge: "Rapor 24/47 • CallFlow • DTMF Analizi",
+    badge: "Rapor 24/48 • CallFlow • DTMF Analizi",
     readMinutes: 6,
     summary:
       "Müşterilerin Görsel Arama Akışı (CallFlow) IVR menüsünde hangi tuşlara (1, 2, 3...) ne oranda bastığını ve menüde ilerlemeden tam hangi düğümde/saniyede telefonu kapattığını (IVR Drop) ölçer.",
@@ -84,7 +84,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Aktarma & Bekletme",
     pbxRoute: "/?tab=raporlar-aktarma-bekletme",
     permissions: ["reports_transfer_hold:access"],
-    badge: "Rapor 25/47 • Kör/Danışmalı • Hold sn",
+    badge: "Rapor 25/48 • Kör/Danışmalı • Hold sn",
     readMinutes: 6,
     summary:
       "Görüşme sırasında hangi temsilcilerin çağrıyı en sık başka dahiliye/kuyruğa aktardığını (Kör & Danışmalı Transfer) ve müşteriyi bekleme müziğinde (Hold) ortalama kaç saniye beklettiğini ölçer.",
@@ -121,7 +121,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Verimlilik Karşılaştırması",
     pbxRoute: "/?tab=raporlar-verimlilik",
     permissions: ["reports_ab_testing:access"],
-    badge: "Rapor 26/47 • A/B Kıyas • FCR & CSAT",
+    badge: "Rapor 26/48 • A/B Kıyas • FCR & CSAT",
     readMinutes: 6,
     summary:
       "Yapay zeka asistanları ile insan temsilcileri veya iki farklı AI senaryosunu/kuyruğunu (Grup A vs. Grup B) ortalama görüşme süresi (AHT), çözüm oranı (FCR), duygu skoru ve kalite puanı (QA) ekseninde yan yana kıyaslar.",
@@ -158,7 +158,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Müşteri Çile Noktaları",
     pbxRoute: "/?tab=raporlar-cile-noktalari",
     permissions: ["reports_friction:access"],
-    badge: "Rapor 27/47 • AI Kök Neden • Şikayet Kümesi",
+    badge: "Rapor 27/48 • AI Kök Neden • Şikayet Kümesi",
     readMinutes: 6,
     summary:
       "Negatif duygu, yüksek tekrar arama ve uzun görüşmelerden yola çıkarak müşterileri en çok yoran operasyonel darboğazları (örn. kargo gecikmesi, fatura hatası, uzun bekleme, eksik bilgilendirme) yapay zeka ile kümeleyip öncelik sırasıyla sunar.",
@@ -195,7 +195,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Senaryo Sadakati Raporu",
     pbxRoute: "/?tab=raporlar-senaryo-sadakati",
     permissions: ["reports_compliance:access"],
-    badge: "Rapor 28/47 • KVKK • Zorunlu Cümleler",
+    badge: "Rapor 28/48 • KVKK • Zorunlu Cümleler",
     readMinutes: 6,
     summary:
       "Temsilcilerin ve AI asistanların görüşmelerde söylemek zorunda olduğu kurumsal selamlama, KVKK aydınlatma metni, kimlik teyidi veya yasal satış/tahsilat uyarılarına yüzde kaç oranında sadık kaldığını denetler.",
@@ -232,7 +232,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Sessizlik & Söz Kesme",
     pbxRoute: "/?tab=raporlar-sessizlik",
     permissions: ["reports_silence:access"],
-    badge: "Rapor 29/47 • Dead-Air • Talk-Over",
+    badge: "Rapor 29/48 • Dead-Air • Talk-Over",
     readMinutes: 6,
     summary:
       "Çift kanallı ses kayıtlarını akustik olarak analiz ederek görüşmelerdeki uzun garip sessizlikleri (Dead-Air sn) ve temsilcinin müşterinin sözünü kesme (Talk-Over / Over-Talk %) oranını ölçer.",
@@ -269,7 +269,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → CEO Özet Raporu",
     pbxRoute: "/?tab=raporlar-ceo-ozeti",
     permissions: ["reports_ceo_summary:access"],
-    badge: "Rapor 30/47 • Yönetim Özeti • PDF/Mail",
+    badge: "Rapor 30/48 • Yönetim Özeti • PDF/Mail",
     readMinutes: 6,
     summary:
       "Yönetim kurulu ve genel müdürler için tüm telefon, omnichannel, yapay zeka ROI, müşteri memnuniyeti (CSAT), SLA ve en kritik 3 operasyonel risk/fırsatı tek bir yönetici özetinde birleştiren üst düzey rapordur.",
@@ -306,7 +306,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Mola & Puantaj Raporu",
     pbxRoute: "/?tab=raporlar-mola-puantaj",
     permissions: ["reports_breaks_attendance:access"],
-    badge: "Rapor 31/47 • WFM Vardiya • İK Puantaj",
+    badge: "Rapor 31/48 • WFM Vardiya • İK Puantaj",
     readMinutes: 9,
     summary:
       "İK ve çağrı merkezi yöneticileri için her temsilcinin ilk giriş (Login), son çıkış (Logout), net çalışma süresi, mola türlerine göre (Yemek, İhtiyaç, Eğitim, Toplantı, RONA) kullandığı dakikaları ve WFM Vardiya Planına göre geç kalma/erken çıkma/mola aşımı sapmalarını raporlar.",
@@ -344,7 +344,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Omnichannel Kanal & SLA",
     pbxRoute: "/?tab=raporlar-omnichannel",
     permissions: ["reports_omnichannel:access"],
-    badge: "Rapor 32/47 • FRT • Çözüm Süresi",
+    badge: "Rapor 32/48 • FRT • Çözüm Süresi",
     readMinutes: 7,
     summary:
       "WhatsApp, Telegram, Instagram DM, Facebook Messenger ve kurumsal E-Posta kanallarından gelen tüm yazılı oturumların sayısını, İlk Yanıt Süresini (FRT), Ortalama Çözüm Süresini, AI otonom kapatma oranını ve temsilci bazlı mesaj iş yükünü ölçer.",
@@ -382,7 +382,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Çağrı Sonuç Kodları",
     pbxRoute: "/?tab=raporlar-sonuc-kodlari",
     permissions: ["reports_disposition:access"],
-    badge: "Rapor 33/47 • Dönüşüm • Etiketleme",
+    badge: "Rapor 33/48 • Dönüşüm • Etiketleme",
     readMinutes: 6,
     summary:
       "Görüşme sonlarında temsilcilerin seçtiği veya AI Not Asistanının atadığı standart sonuç kodlarının (Satış Tamamlandı, Teklif İletildi, Bilgi Verildi, Geri Aranacak, İptal/Şikayet vb.) kuyruk ve temsilci bazlı dağılımını raporlar.",
@@ -419,7 +419,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Kampanya & Geri Arama",
     pbxRoute: "/?tab=raporlar-kampanya-geri-arama",
     permissions: ["reports_dialer_callback:access"],
-    badge: "Rapor 34/47 • Dialer • Smart Callback",
+    badge: "Rapor 34/48 • Dialer • Smart Callback",
     readMinutes: 6,
     summary:
       "Otomatik Dış Arama (Dialer) kampanyalarının ulaşma, cevaplama, meşgul, cevapsız ve AI/temsilci dönüşüm oranları ile kuyruk bazlı Akıllı Geri Arama (Smart Callback) başarı istatistiklerini bir arada raporlar.",
@@ -456,7 +456,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Kuyruk SLA & Hız Dilimleri",
     pbxRoute: "/?tab=raporlar-kuyruk-sla",
     permissions: ["reports_queue_sla:access"],
-    badge: "Rapor 35/47 • 80/20 SLA • Hız Kovaları",
+    badge: "Rapor 35/48 • 80/20 SLA • Hız Kovaları",
     readMinutes: 7,
     summary:
       "Çağrı merkezi endüstri standardı olan Servis Seviyesi (SLA — örn. çağrıların %80'ini 20 saniye içinde yanıtlama) performansını 0–10s, 10–20s, 20–30s, 30–60s ve 60s+ hız kovalarına bölerek kuyruk bazında ölçer.",
@@ -493,7 +493,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Tekrar Eden Arayanlar",
     pbxRoute: "/?tab=raporlar-tekrar-arayanlar",
     permissions: ["reports_repeat_callers:access"],
-    badge: "Rapor 36/47 • Çözümsüzlük & VIP Takibi",
+    badge: "Rapor 36/48 • Çözümsüzlük & VIP Takibi",
     readMinutes: 6,
     summary:
       "Belirli bir zaman diliminde şirketinizi 2, 3 veya daha fazla kez arayan telefon numaralarını toplam arama adedi, son konuştuğu temsilci ve toplam süre bilgileriyle sıralayarak çözülememiş kronik müşteri sorunlarını veya spam arayanları tespit eder.",
@@ -530,7 +530,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Departman & Çağrı Toplama",
     pbxRoute: "/?tab=raporlar-departman-toplama",
     permissions: ["reports_dept_pickup:access"],
-    badge: "Rapor 37/47 • Departman • *8 Pickup",
+    badge: "Rapor 37/48 • Departman • *8 Pickup",
     readMinutes: 6,
     summary:
       "Kullanıcıların bağlı olduğu Departman ve Lokasyon bazında çağrı hacmi/cevaplama performansını ve Çağrı Toplama Grubu (*8 / BLF Directed Pickup) kullanılarak arkadaşının çalan telefonunu kimin kaç kez çekip kurtardığını raporlar.",
@@ -567,7 +567,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → VoIP & Ses Kalitesi (MOS)",
     pbxRoute: "/?tab=raporlar-voip-kalite",
     permissions: ["reports_voip_quality:access"],
-    badge: "Rapor 38/47 • MOS 1.0–4.5 • RTCP",
+    badge: "Rapor 38/48 • MOS 1.0–4.5 • RTCP",
     readMinutes: 7,
     summary:
       "Asterisk RTCP ses kalitesi metriklerinden hesaplanan MOS (Mean Opinion Score 1.0–4.5), RTT gecikme (ms), Jitter (ms) ve Paket Kaybı (%) değerlerini çağrı, dahili ve dış hat bazında raporlayarak 'ses kesik kesik geliyor' şikayetlerinin ağ kaynağını bilimsel olarak kanıtlar.",
@@ -604,7 +604,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Yönlendirme (Follow-Me / GSM)",
     pbxRoute: "/?tab=raporlar-yonlendirme-gsm",
     permissions: ["reports_forwarding_gsm:access"],
-    badge: "Rapor 39/47 • GSM Maliyeti • Follow-Me",
+    badge: "Rapor 39/48 • GSM Maliyeti • Follow-Me",
     readMinutes: 6,
     summary:
       "Her Zaman, Meşgulde, Cevapsız veya Beni Takip Et (Follow Me) kurallarıyla cep telefonlarına (GSM) ve dış numaralara yönlendirilen çağrıların abone bazlı adedini ve toplam dakikasını raporlayarak GSM yönlendirme maliyetini kontrol altında tutar.",
@@ -641,7 +641,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Süpervizör Dinleme & Müdahale",
     pbxRoute: "/?tab=raporlar-supervizor-denetim",
     permissions: ["reports_supervisor_audit:access"],
-    badge: "Rapor 40/47 • ChanSpy • Değiştirilemez Log",
+    badge: "Rapor 40/48 • ChanSpy • Değiştirilemez Log",
     readMinutes: 6,
     summary:
       "KVKK ve kurumsal iç denetim gereği; hangi süpervizörün, hangi tarihte, hangi temsilcinin görüşmesine hangi modda (Sessiz Dinle / Fısılda-Sufle / Araya Gir-Barge / Zorla Logout / Mola Müdahalesi) bağlandığını değiştirilemez denetim kaydı olarak raporlar.",
@@ -678,7 +678,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Engellenen Çağrı & İhlal",
     pbxRoute: "/?tab=raporlar-engellenen-ihlal",
     permissions: ["reports_blacklist_security:access"],
-    badge: "Rapor 41/47 • Kara Liste • Suistimal",
+    badge: "Rapor 41/48 • Kara Liste • Suistimal",
     readMinutes: 6,
     summary:
       "Kara Liste (Numara/E-Posta) tarafından girişte kesilen spam aramaları, AI konuşmalarında tespit edilen yasaklı kelime/küfür ihlallerini ve Güvenlik Kalkanı tarafından engellenen Toll-Fraud / SIP saldırı girişimlerini tek raporda toplar.",
@@ -715,7 +715,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → AI Randevu & Bilgi Bankası",
     pbxRoute: "/?tab=raporlar-ai-randevu-rag",
     permissions: ["reports_ai_appointments_rag:access"],
-    badge: "Rapor 42/47 • Randevu • RAG Bilgi Açığı",
+    badge: "Rapor 42/48 • Randevu • RAG Bilgi Açığı",
     readMinutes: 7,
     summary:
       "Yapay zeka sesli ve yazılı asistanlarının oluşturduğu randevuların onay/tamamlanma dönüşüm oranlarını ve müşterilerin sorduğu ancak Bilgi Bankası (RAG) dokümanlarında yanıtı bulunamayan 'Bilgi Açığı (Unanswered Questions)' konularını listeler.",
@@ -752,7 +752,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Sesli Posta (Voicemail)",
     pbxRoute: "/?tab=raporlar-sesli-posta",
     permissions: ["reports_voicemail:access"],
-    badge: "Rapor 43/47 • Okunmamış • WAV Dinleme",
+    badge: "Rapor 43/48 • Okunmamış • WAV Dinleme",
     readMinutes: 6,
     summary:
       "Mesai dışında veya cevapsız anlarda tüm dahililere ve kuyruklara bırakılan sesli mesajları (Voicemail), dinlenmiş/dinlenmemiş durumuyla birlikte merkezden izleyip doğrudan tarayıcıdan dinlemenizi ve geri dönüş denetimi yapmanızı sağlar.",
@@ -789,7 +789,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → Konferans Odası Kullanımı",
     pbxRoute: "/?tab=raporlar-konferans",
     permissions: ["reports_conferences:access"],
-    badge: "Rapor 44/47 • ConfBridge • Ses Kaydı",
+    badge: "Rapor 44/48 • ConfBridge • Ses Kaydı",
     readMinutes: 6,
     summary:
       "Santralde kurulu ConfBridge sesli toplantı odalarının (3000+) aylık toplantı adedini, toplam konuşma dakikasını, her oturumdaki eşzamanlı katılımcı listesini (dahili/harici) ve toplantı ses kayıtlarını raporlar.",
@@ -826,7 +826,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → IP Santral Raporları → Çalma Grubu Performansı",
     pbxRoute: "/?tab=raporlar-calma-grubu",
     permissions: ["reports_ring_group:access"],
-    badge: "Rapor 45/47 • Starter Dahil • Grup & Üye Analizi",
+    badge: "Rapor 45/48 • Starter Dahil • Grup & Üye Analizi",
     readMinutes: 6,
     summary:
       "Starter paketinden itibaren tüm paketlerde bulunan bu rapor; Santral → Çalma Grupları (Ring Groups) üzerinden geçen çağrıların grup bazlı gelen, cevaplanan, cevapsız adetlerini, cevaplama oranını, ortalama çalma/konuşma sürelerini ve üye bazlı yanıt dağılımını sağ üstteki standart 'Detaylı Filtreleme' penceresiyle analiz eder.",
@@ -862,7 +862,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → IP Santral Raporları → Abone Çağrı Özeti & Pasif Dahililer",
     pbxRoute: "/?tab=raporlar-abone-ozeti",
     permissions: ["reports_subscriber_summary:access"],
-    badge: "Rapor 46/47 • Starter Dahil • 2 Sekme • Detay Popup",
+    badge: "Rapor 46/48 • Starter Dahil • 2 Sekme • Detay Popup",
     readMinutes: 7,
     summary:
       "Starter IP Santral paketine özel geliştirilen bu iki sekmeli rapor; (1) 'Abone Çağrı Adetleri' sekmesinde her dahilinin gelen, giden, dahili çağrı adetlerini ve konuşma sürelerini (çağrı almayan sistem yöneticisi/admin hesabı otomatik hariç tutularak) özetler; (2) 'Pasif Dahililer & Cihaz Durumu' sekmesinde seçilen dönemde hiç kayıt olmamış veya hiç çağrı almamış atıl dahilileri tespit eder.",
@@ -900,7 +900,7 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → IP Santral Raporları → Direkt Cevapsız Çağrılar",
     pbxRoute: "/?tab=raporlar-direkt-cevapsiz",
     permissions: ["reports_direct_missed:access"],
-    badge: "Rapor 47/47 • Starter Dahil • 48 Saat Otomatik Geri Dönüş",
+    badge: "Rapor 47/48 • Starter Dahil • 48 Saat Otomatik Geri Dönüş",
     readMinutes: 6,
     summary:
       "Starter IP Santral paketinde ACD kuyruğu olmaksızın doğrudan dahililere veya çalma gruplarına düşüp cevapsız kalan tüm harici/dahili aramaları listeler; arayan müşteriye sonraki 48 saat içinde geri dönüş yapılıp yapılmadığını (Geri Arandı / Bekliyor) CDR kayıtlarından otomatik eşleştirerek gösterir.",
@@ -925,5 +925,49 @@ export const CHAPTERS_RAPORLAR_B = [
     ],
     relatedPages: ["rapor-abone-ozeti", "rapor-calma-grubu", "rapor-kacan-cagri", "zamanlanmis-raporlar"],
     relatedApis: ["GET /api/reports/direct-missed"]
+  },
+  {
+    id: "rapor-acil-durum-bildirim",
+    number: "80",
+    groupId: "raporlar",
+    category: "Çağrı Raporları & Analiz",
+    title: "Acil Durum Bildirim & En'ler Raporu (Starter IP Santral)",
+    shortTitle: "Acil Durum Bildirim",
+    menuPath: "Çağrı Raporları & Analiz → Santral (PBX) Raporları → Acil Durum Bildirim",
+    pbxRoute: "/?tab=acil-durum-bildirim-raporu",
+    permissions: ["reports_emergency_alerts:access"],
+    badge: "Rapor 48/48 • Starter Dahil • CDR Oturum Listesi • Büyüteç Detay & Top-5 En'ler",
+    readMinutes: 7,
+    summary:
+      "Acil Durum Bildirim Merkezi üzerinden tetiklenen her bir bildirimi ayrı bir çağrı oturumu olarak CDR tarzı tabloda listeleyen; satır bazlı büyüteç detay penceresiyle kimin kaçıncı aramada açtığını (1. aramada açtı / 2. aramada açtı), açmayanları ve yapılan DTMF tuşlamalarını gösteren; ayrıca GSM ve dahili bazlı En Çok Çağrıyı Açanlar, En Çok Çağrıyı Açmayanlar ve En Hızlı Yanıt Verenler (Top-5 En'ler) sıralamalarını sunan kurumsal acil bildirim raporudur.",
+    screenshots: [
+      {
+        src: "/screenshots/emergency-alerts-live.png",
+        caption: "Acil Durum Bildirim verileri — Her tetikleme ayrı oturum olarak kaydedilir; DTMF dağılımı ve dahili/GSM alıcı detayları rapordaki büyüteç penceresinde eksiksiz görüntülenir",
+        routeHint: "Raporlar & Analiz → Santral (PBX) Raporları → Acil Durum Bildirim"
+      }
+    ],
+    fieldTable: [
+      { field: "Sağ Üst İkonlu Araç Çubuğu (Yenile / CSV İndir / Filtrele Popup)", type: "3 İkon Butonu + Popup Modal", defaultVal: "Son 30 Gün", required: false, description: "Filtrele ikonuna tıklandığında açılan popup'tan Bugün / Son 7 Gün / Son 30 Gün, özel tarih aralığı, belirli Bildirim Profili ve Hedef Türü (Tümü / Sadece GSM / Sadece Dahili) seçilebilir." },
+      { field: "Geçmiş Bildirim Oturumları Tablosu (CDR Tarzı)", type: "Oturum # • Tarih/Saat • Bildirim • Başlatan/Kaynak • Hedef • Açan • Açmayan • Tuşlama • Durum", defaultVal: "Her Tetikleme Ayrı Satır", required: false, description: "Her bildirim tetiklemesi (Web Panel, Dahili Arama veya DID) kendi oturum numarasıyla ayrı bir çağrı kaydı olarak listelenir." },
+      { field: "Büyüteç (Detay) Penceresi — Alıcı Sonuçları & Tüm Denemeler", type: "2 Sekmeli Detay Modalı + DTMF Dağılımı", defaultVal: "Satır Büyüteç İkonu", required: false, description: "Oturum içi DTMF dağılımını, her alıcının kaçıncı aramada açtığını ('1. aramada açtı', '2. aramada açtı' veya açmadı), bastığı tuşu ve 'Tüm Arama Denemeleri' sekmesinde 1., 2., 3. tekrar aramalarının kronolojisini gösterir." },
+      { field: "Top-5 En'ler Kartları", type: "En Çok Açanlar • En Çok Açmayanlar • En Hızlı Yanıt Verenler", defaultVal: "Top 5 Sıralama", required: false, description: "Acil bildirimlere en yüksek yanıt veren, en sık cevapsız bırakan ve en kısa çalma süresinde (ortalama saniye) açan kişi/GSM numaralarını otomatik sıralar." },
+      { field: "Numara Bazlı Performans Tablosu & CSV İndirme", type: "Kişi • Numara • Tür • Toplam Bildirim (Deneme) • Açtığı • Açmadığı • Başarı % • En Sık Tuşlama", defaultVal: "UTF-8 CSV", required: false, description: "Her GSM veya dahili numarasının genel acil bildirim yanıt karnesini çıkarır ve tek tıkla CSV olarak indirir." }
+    ],
+    sections: [
+      {
+        heading: "1. Oturum Bazlı Denetim ve Tekrar Arama Analizi",
+        body: "Bir acil tatbikat veya gerçek olay sonrasında Geçmiş Bildirim Oturumları tablosundan ilgili oturumun sağındaki büyüteç ikonuna tıklayarak hangi personelin ilk aramada, hangisinin 2. veya 3. tekrar aramada çağrıyı açtığını, hangilerinin hiç ulaşamadığını ve kimin hangi tuşa bastığını saniyesi saniyesine inceleyebilirsiniz."
+      },
+      {
+        heading: "2. En'ler ile Operasyonel Hazırlık Takibi",
+        body: "En Çok Çağrıyı Açmayanlar listesi, acil durumlarda telefonuna ulaşmakta zorlanılan nöbetçi veya yöneticileri erken tespit etmenizi; En Hızlı Yanıt Verenler ve En Çok Açanlar listeleri ise ekiplerin tatbikat başarı performansını ölçmenizi sağlar."
+      }
+    ],
+    troubleshooting: [
+      { problem: "Yeni başlattığım bildirim raporda görünmüyor", cause: "Filtrele popup'ında önceki bir tarih aralığı veya farklı bir bildirim profili seçili kalmış olabilir.", solution: "Sağ üstteki Filtrele ikonuna basıp 'Filtreleri Sıfırla' veya 'Bugün' seçeneğini uygulayın ve Yenile ikonuna tıklayın." }
+    ],
+    relatedPages: ["acil-durum-bildirim-merkezi", "rapor-calma-grubu", "rapor-cdr", "zamanlanmis-raporlar"],
+    relatedApis: ["GET /api/emergency-alerts/reports", "GET /api/emergency-alerts/live"]
   }
 ];

@@ -229,8 +229,8 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     ],
     sections: [
       {
-        heading: "1. Desteklenen Markalar, Cisco SCCP (chan_sccp) & 2000 Telefon Ölçeği",
-        body: "Yealink (T3x/T4x/T5x), Fanvil (X/V serisi), Grandstream (GXP/GRP), Snom, Poly ve Cisco Enterprise (78xx/79xx/88xx/89xx — TCP 5160 UseCallManager & BLF) cihazların yanı sıra yerel Asterisk chan_sccp + tftpd-hpa senkronizasyonuyla Cisco CP-79xx, CP-7915 (24 tuşlu genişleme modülü) ve CP-7925G Wi-Fi SCCP telefonlar tam desteklenir. Cisco SCCP ve chan_sip cihazlarda LCD durum mesajlı Hot-Desking (*75/*76) ve 750–2000+ telefon kurumsal ölçekleme ayarları hazırdır."
+        heading: "1. Desteklenen Markalar, Cisco SIP 8961/89xx/99xx & Cisco SCCP (chan_sccp) — 2000 Telefon Ölçeği",
+        body: "Yealink (T3x/T4x/T5x), Fanvil (X/V serisi), Grandstream (GXP/GRP), Snom, Poly ve Cisco Enterprise (78xx/79xx/88xx/89xx/99xx — TCP 5160 UseCallManager) cihazlar tam desteklenir. Cisco CP-8961/89xx/99xx SIP telefonlar için özel XML provizyon şablonu (SEP<MAC>.cnf.xml, cihaz bazlı DefaultFP_<MAC>.xml ve softkeys_<MAC>.xml), otomatik Türkçe dil algılama, HTTP XML kurumsal rehber (arama ve sayfalama), kırmızı BLF LED takibi, 20 saniyelik görsel Çağrı Toplama (Pickup Notify) uyarısı, katılımlı çağrı aktarma (Attended Transfer) ve konferans desteği eksiksiz sunulur. Ayrıca yerel Asterisk chan_sccp + tftpd-hpa senkronizasyonuyla Cisco CP-79xx, CP-7915 (24 tuşlu genişleme modülü) ve CP-7925G Wi-Fi SCCP telefonlar LCD durum mesajlı Hot-Desking (*75/*76) ve 750–2000+ telefon kurumsal ölçekleme ayarlarıyla yönetilir."
       },
       {
         heading: "2. DHCP Option 66 ile Sıfır-Dokunuş (Zero-Touch) Kurulum",
@@ -330,7 +330,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     fieldTable: [
       { field: "DID Numarası / Deseni", type: "E.164 veya Wildcard (_X.)", defaultVal: "908503607390", required: true, description: "Operatörün SIP To / Request-URI başlığında gönderdiği numara. Asterisk REAL_DID çıkarıcı ile s-extension hatasını önler." },
       { field: "Arayan Numara Filtresi (CID Pattern)", type: "Opsiyonel Desen", defaultVal: "Tümü (*)", required: false, description: "Örn. belirli bir VIP müşterinin numarasını doğrudan müşteri temsilcisinin dahili numarasına yönlendirebilirsiniz." },
-      { field: "Hedef Tipi", type: "CallFlow / ACD Kuyruk / AI Asistan / Dahili / Anons / Konferans", defaultVal: "CallFlow", required: true, description: "Mesai saati, tatil ve IVR tuşlama mantığı gerekiyorsa hedef olarak Arama Akışı (CallFlow) seçilmesi önerilir." },
+      { field: "Hedef Tipi", type: "CallFlow / ACD Kuyruk / Çalma Grubu / Acil Durum Bildirim Merkezi / AI Asistan / Dahili / Anons / Konferans", defaultVal: "CallFlow", required: true, description: "Mesai saati, tatil ve IVR tuşlama mantığı gerekiyorsa Arama Akışı (CallFlow); dışarıdan arandığında acil toplu bildirim başlatmak için 'Acil Durum Bildirim Merkezi' seçilebilir." },
       { field: "Arayan Adı Öneki (CID Prefix)", type: "Metin", defaultVal: "Opsiyonel (örn. SATIS:)", required: false, description: "Birden fazla markası/hattı olan şirketlerde temsilcinin ekranında müşterinin hangi numarayı aradığını gösterir." },
       { field: "Kara Liste & Spam Kontrolü", type: "Otomatik", defaultVal: "Her zaman aktif", required: false, description: "Gelen her çağrı kurala girmeden önce Numara Engelleme (Blacklist) kontrolünden geçer." }
     ],

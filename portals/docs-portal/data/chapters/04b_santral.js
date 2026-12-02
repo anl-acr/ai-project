@@ -182,8 +182,76 @@ kamcmd htable.dump nornia_line_routes`
     troubleshooting: [
       { problem: "Katılımcılar odaya giriyor ama birbirini duyamıyor, sadece müzik çalıyor", cause: "'Moderatör Bekle' seçeneği açık ve henüz yönetici PIN'i ile kimse bağlanmamış.", solution: "Moderatör PIN ile odaya girin veya oda ayarından 'Moderatörü Bekle' seçeneğini kapatın." }
     ],
-    relatedPages: ["rapor-voip-kalite-mos", "gelen-arama-kurali"],
+    relatedPages: ["rapor-voip-kalite-mos", "gelen-arama-kurali", "acil-durum-bildirim-merkezi"],
     relatedApis: ["GET /api/v1/conferences", "POST /api/v1/conferences"]
+  },
+  {
+    id: "acil-durum-bildirim-merkezi",
+    number: "25",
+    groupId: "santral",
+    category: "Santral",
+    title: "Acil Durum Bildirim Merkezi (Toplu Anons, DTMF Onay & Canlı İzleme)",
+    shortTitle: "Acil Durum Bildirim Merkezi",
+    menuPath: "IP Santral (PBX) → Acil Durum Bildirim",
+    pbxRoute: "/?tab=acil-durum-bildirim-merkezi",
+    permissions: ["emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete"],
+    badge: "Starter Dahil • Eşzamanlı Toplu Arama • DTMF Onay & Aksiyon • PIN • Canlı Dashboard",
+    readMinutes: 11,
+    summary:
+      "Yangın tahliye, iş güvenliği acil durumu, nöbetçi ekip çağırma veya kritik kurumsal duyuru anlarında tek bir bildirim numarasının (örn. 9000) dahili telefondan aranması, dış hat DID yönlendirmesi veya web panelinden tetiklenmesiyle tanımlı tüm dahili ve GSM numaralarını eşzamanlı arayan; sesli anons (kayıtlı WAV veya Türkçe TTS) dinletip 1-2-3 DTMF tuşlamalarıyla onay/aksiyon toplayan, açmayanları profil bazlı otomatik tekrar arayan ve her saniyeyi Canlı Dashboard'da gösteren kurumsal acil bildirim motorudur.",
+    screenshots: [
+      {
+        src: "/screenshots/emergency-alerts-live.png",
+        caption: "Acil Durum Bildirim Merkezi — Canlı Dashboard: Hızlı Başlat, anlık KPI kartları, Canlı Tuşlama (DTMF) Dağılımı ve dahili/GSM alıcı durum tablosu",
+        routeHint: "IP Santral (PBX) → Acil Durum Bildirim → Canlı Dashboard"
+      },
+      {
+        src: "/screenshots/emergency-alerts-dtmf-action.jpg",
+        caption: "Tuş Seçeneği Düzenleme — Tuş numarası değiştirme, rapor anlamı, tuşlama sonrası kayıtlı/TTS onay anonsu ve dahili/kuyruk/çalma grubu yönlendirme aksiyonu",
+        routeHint: "Acil Durum Bildirim → + / Düzenle → Anons & Tuşlama"
+      },
+      {
+        src: "/screenshots/emergency-alerts-targets.png",
+        caption: "Aranacak Numaralar — Dahililer, Rehber GSM kayıtları çift listeli seçici (Tümünü Ekle / Kaldır) ve manuel GSM hızlı ekleme",
+        routeHint: "Acil Durum Bildirim → + / Düzenle → Aranacak Numaralar"
+      }
+    ],
+    fieldTable: [
+      { field: "Bildirim Numarası (Dahili / DID)", type: "Benzersiz Sayısal Kod (örn. 9000)", defaultVal: "9000+", required: true, description: "Kuyruk veya konferans odası gibi tüm iç dahili telefonlardan doğrudan aranabilir; ayrıca Santral → Gelen Arama Kuralı (DID) ekranından dış hat hedefi olarak bağlanabilir." },
+      { field: "Okunacak Anons (Kayıtlı WAV / Türkçe TTS)", type: "Anons Dosyası veya Metin", defaultVal: "Kayıtlı Anons / TTS", required: true, description: "Çağrıyı açan kişiye otomatik 8 kHz PCM formatında hazırlanan acil anons veya Türkçe TTS metni okunur; anons tekrar sayısı ve bekleme süresi ayarlanabilir." },
+      { field: "Tuş Seçenekleri (DTMF), Onay Anonsu & Aksiyon", type: "0-9, *, # + Onay WAV/TTS + Yönlendirme", defaultVal: "Varsayılan Raporlama Aktif", required: false, description: "Her tuşun numarası ve ismi kalem ikonuyla düzenlenebilir. Tuşlama sonrası özel onay anonsu (kayıtlı veya TTS) okunabilir ve istenen tuş doğrudan bir Dahiliye, ACD Kuyruğa veya Çalma Grubuna bağlanabilir." },
+      { field: "Aranacak Numaralar (Dahili & Rehber GSM)", type: "Çift Listeli Seçici + Manuel GSM", defaultVal: "Sınırsız Hedef", required: true, description: "Sistemdeki tüm sayısal dahililer, Telefon Rehberi'ndeki GSM kayıtları ('Tümünü Ekle' destekli) ve harici manuel cep telefonları aynı bildirime eklenebilir." },
+      { field: "Tekrar Arama (Retry) Politikası", type: "Çaldırma sn / Tekrar Adedi / Aralık sn", defaultVal: "30sn • 3 tekrar • 45sn", required: true, description: "Çağrıyı açmayan, meşgul olan veya isteğe bağlı olarak açıp tuşlama yapmadan kapatan kullanıcılar her bildirim profili için ayrı yönetilen politikayla otomatik tekrar aranır. Açıp tuşlama yapan kişi tekrar aranmaz." },
+      { field: "PIN Koruması (Aç / Kapat)", type: "Toggle + Sayısal PIN", defaultVal: "Opsiyonel", required: false, description: "Açık olduğunda bildirim numarası dahili/DID'den arandığında sesli parola doğrulaması, web panelinden tetiklendiğinde ise PIN onay penceresi istenir." },
+      { field: "Eşzamanlı Arama Limiti (Kayan Kanal Penceresi)", type: "Toggle + Maks. Eşzamanlı Kanal", defaultVal: "Kapalı (Tümü Aynı Anda)", required: false, description: "Kapalıyken tüm hedefler aynı anda aranır. Açıkken en fazla belirtilen sayıda dış hat kanalı kullanılır; çağrıyı açıp tuşlama yapan veya kapanan kanal anında boşaltılarak sıradaki numarayı arar." }
+    ],
+    sections: [
+      {
+        heading: "1. Canlı Dashboard & Otomatik Sıfırlama",
+        body: "Canlı Dashboard sekmesi aktif bir acil bildirim başladığı anda otomatik olarak sıfırlanır ve 2 saniyelik aralıklarla gerçek zamanlı güncellenir. Toplam Hedef, Çalıyor/Aranıyor, Açanlar, Tuşlama Yapanlar, Tekrar Bekleyenler, Cevapsız/Hata sayaçları ile Canlı Tuşlama (DTMF) Dağılımı çubukları ve her alıcının anlık durumu (Çalıyor / Açtı / Tuşlama Yaptı / Tekrar Bekliyor) tek ekranda izlenir. Yetkili kullanıcılar üst çubuktaki Hızlı Başlat menüsünden bildirimi başlatabilir veya aktif yayını anında durdurabilir."
+      },
+      {
+        heading: "2. Tanımlı Bildirimler & 5 Sekmeli Profil Yönetimi",
+        body: "Tanımlı Bildirimler sekmesi tüm bildirim profillerini tam genişlikli kurumsal tablo düzeninde (Numara, Bildirim Adı, Hedefler, Anons, Arama & Tekrar, Tuşlar, Güvenlik/Limit ve Tetikle/Düzenle/Sil) listeler. Sağ üstteki kırmızı '+' butonuyla açılan sol sekmeli yapılandırma penceresinde 5 ayrı sekme yer alır:",
+        steps: [
+          "Genel: Bildirim numarası (örn. 9000), bildirim adı, açıklama ve GSM aramaları için dış hat (Trunk) seçimi.",
+          "Anons & Tuşlama: Kayıtlı WAV anonsu veya Türkçe TTS metni, anons tekrar sayısı, bekleme süresi ve her tuş için numara değiştirme, onay anonsu (Kayıtlı/TTS) ve dahili/kuyruk/çalma grubu aktarma aksiyonu.",
+          "Aranacak Numaralar: Dahili aboneler, Telefon Rehberi GSM kayıtları ('Tümünü Ekle' / 'Tümünü Kaldır') ve manuel GSM ekleme.",
+          "Tekrar Arama: Profil bazlı çaldırma süresi (sn), açmazsa tekrar arama adedi, tekrar aralığı (sn) ve 'Tuşlama yapmadan kapatanları tekrar ara' anahtarı.",
+          "Güvenlik & Limit: PIN koruması (aç/kapat + PIN kodu) ve Eşzamanlı Arama Limiti (aç/kapat + kayan kanal sayısı)."
+        ]
+      },
+      {
+        heading: "3. Telefon, DID ve Web Panelinden 3 Farklı Tetikleme Yolu",
+        body: "Bir bildirim numarası tanımlandığı anda ek santral yeniden başlatmasına gerek kalmadan üç yoldan tetiklenebilir: (1) Herhangi bir iç dahili telefondan (WebPhone, Runa veya IP masa telefonu) 9000 tuşlanarak, (2) Santral → Gelen Arama Kuralı ekranından belirli bir 0850/0212 DID numarası doğrudan 'Acil Durum Bildirim Merkezi' hedefine yönlendirilerek, (3) Canlı Dashboard veya Tanımlı Bildirimler ekranındaki 'Şimdi Tetikle / Tetikle' butonuna basılarak. Her tetikleme Raporlar → Santral Raporları → Acil Durum Bildirim ekranına ayrı bir çağrı oturumu olarak kaydedilir."
+      }
+    ],
+    troubleshooting: [
+      { problem: "Bildirim numarasını aradığımda PIN istiyor", cause: "Profil ayarlarındaki 'Güvenlik & Limit → PIN Koruması' anahtarı aktif bırakılmıştır.", solution: "Doğru sayısal PIN kodunu tuşlayın veya PIN doğrulaması istemiyorsanız profilin 'Güvenlik & Limit' sekmesinden PIN Korumasını kapatın." },
+      { problem: "GSM numaraları aranırken dış hat meşgul kalıyor", cause: "Operatör dış hat kanal sayısından daha fazla GSM hedefi aynı anda aranıyor olabilir.", solution: "Profilin 'Güvenlik & Limit' sekmesinde 'Eşzamanlı Arama Limiti'ni açıp operatör kanal sayınıza uygun bir limit (örn. 5 veya 10) belirleyin; kapanan kanal anında sıradaki numarayı arayacaktır." }
+    ],
+    relatedPages: ["rapor-acil-durum-bildirim", "gelen-arama-kurali", "anons-yonetimi", "rehber"],
+    relatedApis: ["GET /api/emergency-alerts/profiles", "POST /api/emergency-alerts/profiles", "POST /api/emergency-alerts/profiles/{id}/trigger", "GET /api/emergency-alerts/live", "GET /api/emergency-alerts/reports"]
   },
   {
     id: "hizli-arama",

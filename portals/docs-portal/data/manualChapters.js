@@ -27,9 +27,9 @@ const ALL_EDIT_GUIDES = {
 
 export const MANUAL_META = {
   product: "Nornia IP PBX & AI Suite",
-  version: "v3.12.1",
-  updatedAt: "30 Kasım 2026",
-  totalPages: 112,
+  version: "v3.13.0",
+  updatedAt: "3 Aralık 2026",
+  totalPages: 114,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"
 };
 
@@ -61,19 +61,19 @@ export const MANUAL_GROUPS = [
   {
     id: "santral",
     title: "Santral",
-    subtitle: "Kullanıcılar, Anonslar, Çalma Grupları, ACD Kuyruk, Oto Provizyon (Cisco SCCP dahil), Kurallar, Trunk, Konferans ve tüm PBX modülleri",
+    subtitle: "Kullanıcılar, Anonslar, Çalma Grupları, ACD Kuyruk, Oto Provizyon (Cisco SIP 8961 & SCCP), Acil Durum Bildirim Merkezi, Kurallar, Trunk, Konferans ve tüm PBX modülleri",
     color: "sky"
   },
   {
     id: "cagri-yonlendirme",
     title: "Çağrı & Yönlendirme",
-    subtitle: "Görsel Arama Akışları (CallFlow), Mesai/Tatiller, Dış Arama (Dialer) ve Randevu Takvimi",
+    subtitle: "Görsel Arama Akışları (CallFlow — Dahili Tuşlama & Tuş Bazlı Zaman Dilimi), Mesai/Tatiller, Dış Arama (Dialer) ve Randevu Takvimi",
     color: "amber"
   },
   {
     id: "raporlar",
-    title: "Çağrı Raporları & Analiz (47 Rapor)",
-    subtitle: "47 ayrı kurumsal rapor: Starter IP Santral Raporları (Abone Özeti, Direkt Cevapsız, Çalma Grubu), CDR, Ses Kayıtları, AI Analitik/QA, Puantaj/WFM, SLA ve VoIP MOS",
+    title: "Çağrı Raporları & Analiz (48 Rapor)",
+    subtitle: "48 ayrı kurumsal rapor: Starter IP Santral Raporları (Acil Durum Bildirim & En'ler, Abone Özeti, Direkt Cevapsız, Çalma Grubu), CDR, Ses Kayıtları, AI Analitik/QA, Puantaj/WFM, SLA ve VoIP MOS",
     color: "rose"
   },
   {

@@ -18,12 +18,24 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
         src: "/screenshots/26-call-flow.jpg",
         caption: "Arama Akış Yönetimi (CallFlow Editor) — Sürükle-bırak IVR akış tuvali, Mesai/Tatil dalları ve düğüm özellikleri",
         routeHint: "Çağrı & Yönlendirme → Arama Akış Yönetimi"
+      },
+      {
+        src: "/screenshots/callflow-menu-ext-dial.jpg",
+        caption: "IVR Menü Düğümü — 'Menü İçinde Dahili Numara Tuşlama' anahtarı, çift listeli dahili seçici ve 'Tümünü Ekle' kontrolü",
+        routeHint: "Arama Akış Yönetimi → Menü Düğümü Ayarları"
+      },
+      {
+        src: "/screenshots/callflow-digit-timerule.png",
+        caption: "IVR Menü Tuş Bazlı Zaman Dilimi — Her tuş (1-2-3...) için Merkezi Mesai veya Özel Saat/Günler ve Mesai Dışı / Resmi Tatil aksiyon yönetimi",
+        routeHint: "Arama Akış Yönetimi → Menü Düğümü → Tuş Zaman Dilimi"
       }
     ],
     fieldTable: [
       { field: "Akış Başlangıcı (node-start)", type: "Kök Düğüm", defaultVal: "Her akışta 1 adet", required: true, description: "Gelen Arama Kuralından (DID) gelen çağrının akışa girdiği giriş noktası." },
-      { field: "Mesai & Resmi Tatil Kontrolü", type: "3 Çıkış (active / inactive / holiday)", defaultVal: "Mesai Takvimi", required: false, description: "Çağrıyı Mesai Saatleri, Mesai Dışı ve Resmi Tatil kollarına otomatik ayırır." },
-      { field: "IVR Tuşlama Menüsü (DTMF)", type: "0–9, *, # + Tekrar/Hata Kolu", defaultVal: "Timeout 5 sn, 3 deneme", required: false, description: "Kayıtlı anons veya TTS okuyup müşterinin tuşladığı rakama göre (1: Satış, 2: Destek vb.) ilgili kola yönlendirir. Hatalı tuşlamada döngü veya operatör koluna geçer." },
+      { field: "Senaryo (Mesai & Resmi Tatil Kontrolü)", type: "Merkezi Takvim Canlı Önizleme / Özel Saat", defaultVal: "3 Çıkış (Mesai İçi / Dışı / Tatil)", required: false, description: "'Merkezi Mesai & Resmi Tatil Takvimini Kullan' işaretlendiğinde sistemin güncel mesai saatleri (örn. 09:00–19:00) ve resmi tatilleri canlı olarak çekilip hem düzenleme penceresinde hem tuval düğüm kartında gösterilir." },
+      { field: "IVR Tuşlama Menüsü (DTMF)", type: "0–9, *, # + Tekrar/Hata Kolu", defaultVal: "Timeout 8 sn, 3 deneme", required: false, description: "Kayıtlı anons veya TTS okuyup müşterinin tuşladığı rakama göre (1: Satış, 2: Destek vb.) ilgili kola yönlendirir. Hatalı tuşlamada döngü veya operatör koluna geçer." },
+      { field: "Menü İçinde Dahili Numara Tuşlama", type: "Aç/Kapat + Çift Listeli Seçici + Tümünü Ekle", defaultVal: "Kapalı", required: false, description: "Aktif edildiğinde arayan kişi IVR menüsü okunurken izin verilen dahili numarayı (örn. 1000) doğrudan tuşlayarak bağlanabilir. Hangi dahililerin aranabileceği soldan sağa seçilir veya 'Tümünü Ekle' ile toplu eklenir." },
+      { field: "Menü Tuşlarına Özel Zaman Dilimi Bağlama", type: "Tuş Bazlı Merkezi / Özel Saat + Mesai Dışı & Tatil Aksiyonu", defaultVal: "Tuş Bazlı Aç/Kapat", required: false, description: "Tek bir IVR menüsündeki 1-2-3 gibi tuşlara ayrı zaman kuralı bağlanabilir. Mesai içinde çağrı tuşun ana portuna gider; Mesai Dışı ve Resmi Tatil durumlarında ise satır içinden (Anons+Kapat, Dahili, Kuyruk, Çalma Grubu, AI Asistan, CallFlow veya Kapat) aksiyon yönetilir." },
       { field: "Anons Oynat (recorded / tts)", type: "Ses Dosyası / TTS", defaultVal: "Kesintisiz veya Tuşla Geçilebilir", required: false, description: "KVKK bilgilendirme, kampanya veya tatil duyurusu çalar." },
       { field: "Koşul / Değişken & API Sorgusu", type: "true / false veya success / error", defaultVal: "Dinamik", required: false, description: "Arayan numara, DID veya Evrensel API sorgu sonucuna (örn. VIP müşteri mi?) göre akışı dinamik dallandırır." },
       { field: "Hedefe Yönlendir", type: "ACD Kuyruk / Dahili / AI Temsilci / Konferans / Dış Numara / Sesli Posta", defaultVal: "Seçimli", required: true, description: "Çağrıyı son hedefe iletir; ulaşılamazsa alternatif kol (fallback) tanımlanabilir." },

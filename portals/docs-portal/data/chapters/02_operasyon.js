@@ -68,7 +68,7 @@ export const CHAPTERS_OPERASYON = [
       { field: "Kuyrukta Bekleyen Çağrı", type: "Canlı Sayaç + Alarm", defaultVal: "Eşik: 3+", required: false, description: "ACD kuyruklarında bekleyen toplam müşteri sayısı ve en uzun bekleme süresi (saniye). Eşik aşılınca kart kırmızı uyarıya döner." },
       { field: "Temsilci Durum Matrisi", type: "Grid Tablo", defaultVal: "Tüm Kuyruklar", required: false, description: "Her temsilcinin anlık durumu (Müsait, Konuşuyor, Çalıyor, Molada + Mola Türü, Çevrimdışı) ve o durumda geçirdiği canlı sayaç." },
       { field: "SLA Hedef Göstergesi (%)", type: "Gauge / Progress", defaultVal: "%85 (20 sn)", required: false, description: "Hedef saniye içinde yanıtlanan çağrıların toplam kuyruk çağrılarına oranı." },
-      { field: "Düzen Özelleştirme (Layout)", type: "JSON Kalıcı Kayıt", defaultVal: "Varsayılan Grid", required: false, description: "/api/wallboard/layout üzerinden hangi kartların görüneceği ve sıralaması sunucuya kaydedilir." },
+      { field: "Düzen Özelleştirme & 4 Görünüm Modu", type: "Liste / Büyük Kart / Standart Kart / Kompakt Kart", defaultVal: "Sürükle-Bırak Sütunlar", required: false, description: "Sürükle-bırak sıralanabilir ve açılıp kapanabilir sütunlar (Departman, Durum, Aktivite, Giriş / Canlı Mesai Süresi ve mola türü bazlı canlı kullanım süreleri) ile departman, abone grubu, durum veya mola bazlı gruplama desteklenir." },
       { field: "Tam Ekran (TV / Kiosk) Modu", type: "Toggle", defaultVal: "Kapalı", required: false, description: "Sol menüyü ve üst çubuğu gizleyerek büyük ekranlarda maksimum okunabilirlik sağlar." }
     ],
     sections: [

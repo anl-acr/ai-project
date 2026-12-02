@@ -91,7 +91,7 @@ export default function DocsIndexPage() {
             <div>
               <div className="text-xs font-black">{MANUAL_CHAPTERS.length} Özel Menü Sayfası</div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {MANUAL_GROUPS.length} grup altında tüm yönetici ekranları, 11 sayfalık Temsilci Rehberi ve 47 ayrı rapor.
+                {MANUAL_GROUPS.length} grup altında tüm yönetici ekranları, 11 sayfalık Temsilci Rehberi ve 48 ayrı rapor.
               </p>
             </div>
           </div>
