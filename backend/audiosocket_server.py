@@ -2383,8 +2383,20 @@ def evaluate_call_flow_action(did: str) -> dict:
         active_agent = next((a for a in ai_agents if a.get("status") != "disabled"), ai_agents[0] if ai_agents else None)
         return {"action": "ai", "agent": active_agent, "agent_id": active_agent.get("id") if active_agent else None}
 
-    dest_type = matched_rule.get("destination_type")
-    dest_id = matched_rule.get("destination_id")
+    dest_type = str(matched_rule.get("destination_type") or "").strip().lower()
+    dest_id = str(matched_rule.get("destination_id") or "").strip()
+
+    # If the matched rule was saved without a target ("Seçiniz" / unassigned), do not misroute to AI or ext 1000
+    has_legacy_user_dest = (
+        dest_type in ("extension", "user", "agent", "human", "subscriber_group")
+        and bool(matched_rule.get("allowed_users"))
+    )
+    if not dest_type or dest_type in ("none", "unassigned") or (dest_type != "hangup" and not dest_id and not has_legacy_user_dest):
+        return {
+            "action": "hangup",
+            "unmapped_did": True,
+            "reason": f"Gelen arama kuralı ({matched_rule.get('name') or did}) için hedef seçilmemiş",
+        }
 
     # 2. Direct destination types
     if dest_type in ["extension", "user", "agent", "human", "subscriber_group"]:

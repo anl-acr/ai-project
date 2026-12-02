@@ -247,7 +247,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
     name: "",
     trunk_ids: [],
     allowed_users: [],
-    destination_type: "user",
+    destination_type: "",
     destination_id: "",
     did_match_mode: "all",
     did_patterns: []
@@ -394,8 +394,9 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
   const handleOpenModal = (rule = null) => {
     if (rule) {
       setSelectedRule(rule);
+      const rawDestType = String(rule.destination_type || "").trim();
       let initialDestId = rule.destination_id || "";
-      if (rule.destination_type === "user" && !initialDestId && Array.isArray(rule.allowed_users) && rule.allowed_users.length > 0) {
+      if (rawDestType === "user" && !initialDestId && Array.isArray(rule.allowed_users) && rule.allowed_users.length > 0) {
         initialDestId = rule.allowed_users[0];
       }
       setFormData({
@@ -403,17 +404,18 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
         name: rule.name || "",
         trunk_ids: rule.trunk_ids || [],
         allowed_users: [],
-        destination_type: rule.destination_type || "user",
+        destination_type: initialDestId ? rawDestType : "",
         destination_id: initialDestId,
         did_match_mode: rule.did_match_mode || "all",
         did_patterns: rule.did_patterns || []
       });
     } else {
+      setSelectedRule(null);
       setFormData({
         name: "",
         trunk_ids: [],
         allowed_users: [],
-        destination_type: "user",
+        destination_type: "",
         destination_id: "",
         did_match_mode: "all",
         did_patterns: []
@@ -433,9 +435,13 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
   };
 
   const handleSave = async () => {
+    const normalizedDestId = String(formData.destination_id || "").trim();
+    const normalizedDestType = normalizedDestId ? String(formData.destination_type || "").trim() : "";
     const payload = {
       id: selectedRule ? selectedRule.id : null,
       ...formData,
+      destination_type: normalizedDestType,
+      destination_id: normalizedDestId,
       allowed_users: []
     };
 
@@ -483,8 +489,11 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
       }).join(", ");
 
       let destName = "";
-      let destTypeLabel = "Kullanıcı";
-      if (rule.destination_type === "user") {
+      let destTypeLabel = "";
+      if (!rule.destination_type || (!rule.destination_id && !(rule.destination_type === "user" && Array.isArray(rule.allowed_users) && rule.allowed_users.length > 0))) {
+        destTypeLabel = "";
+        destName = "";
+      } else if (rule.destination_type === "user") {
         destTypeLabel = "Kullanıcı / Abone Grubu";
         if (String(rule.destination_id || "").startsWith("group_")) {
           const gid = String(rule.destination_id).replace("group_", "");
@@ -494,6 +503,14 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
           const u = users.find(x => String(x.id) === String(rule.destination_id));
           destName = u ? u.full_name : String(rule.destination_id || "");
         }
+      } else if (rule.destination_type === "ring_group") {
+        destTypeLabel = "Çalma Grubu";
+        const rg = ringGroups.find(x => String(x.id) === String(rule.destination_id) || String(x.extension) === String(rule.destination_id));
+        destName = rg ? rg.name : String(rule.destination_id || "");
+      } else if (rule.destination_type === "emergency_alert") {
+        destTypeLabel = "Acil Durum Bildirim Merkezi";
+        const ea = emergencyAlerts.find(x => String(x.id) === String(rule.destination_id) || String(x.extension) === String(rule.destination_id));
+        destName = ea ? ea.name : String(rule.destination_id || "");
       } else if (rule.destination_type === "queue") {
         destTypeLabel = "Kuyruk";
         const q = queues.find(x => x.id === rule.destination_id);
@@ -550,13 +567,18 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
           }).filter(Boolean);
 
           const typeRaw = String(row["Hedef Türü"] || "").trim().toLowerCase();
-          let destination_type = "user";
-          if (typeRaw.includes("kuyruk") || typeRaw === "queue") destination_type = "queue";
+          const destRaw = String(row["Hedef"] || "").trim();
+          let destination_type = "";
+          if (!typeRaw || !destRaw || typeRaw === "seçiniz" || typeRaw === "seciniz" || typeRaw.includes("seçilmedi") || typeRaw.includes("secilmedi")) {
+            destination_type = "";
+          } else if (typeRaw.includes("kuyruk") || typeRaw === "queue") destination_type = "queue";
+          else if (typeRaw.includes("çalma") || typeRaw.includes("calma") || typeRaw === "ring_group") destination_type = "ring_group";
+          else if (typeRaw.includes("acil") || typeRaw === "emergency_alert") destination_type = "emergency_alert";
           else if (typeRaw.includes("akış") || typeRaw.includes("akis") || typeRaw === "call_flow") destination_type = "call_flow";
           else if (typeRaw.includes("trunk") || typeRaw.includes("santral") || typeRaw.includes("hat")) destination_type = "trunk";
+          else destination_type = "user";
 
-          const destRaw = String(row["Hedef"] || "").trim();
-          let destination_id = destRaw;
+          let destination_id = destination_type ? destRaw : "";
           if (destination_type === "user") {
             const cleanGrp = destRaw.replace(/^\[Abone Grubu:\s*/i, "").replace(/\]$/, "").trim();
             const foundGrp = subscriberGroups.find(g => g.name && g.name.toLowerCase() === cleanGrp.toLowerCase());
@@ -704,8 +726,13 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                   const trunkIds = rule.trunk_ids || [];
                   const assignedTrunks = trunkIds.map(id => trunks.find(t => t.id === id)).filter(Boolean);
                   
-                  let destName = "Bilinmeyen Hedef";
-                  if (rule.destination_type === "user") {
+                  const hasLegacyUserDest = rule.destination_type === "user" && Array.isArray(rule.allowed_users) && rule.allowed_users.length > 0;
+                  const hasAssignedDest = Boolean(rule.destination_type && (rule.destination_id || hasLegacyUserDest));
+
+                  let destName = "Hedef Seçilmedi";
+                  if (!hasAssignedDest) {
+                    destName = "Hedef Seçilmedi";
+                  } else if (rule.destination_type === "user") {
                     const effectiveDestId = rule.destination_id || (Array.isArray(rule.allowed_users) && rule.allowed_users[0]) || "";
                     if (String(effectiveDestId).startsWith("group_")) {
                       const gid = String(effectiveDestId).replace("group_", "");
@@ -730,6 +757,8 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                   } else if (rule.destination_type === "trunk") {
                     const trk = trunks.find(x => String(x.id) === String(rule.destination_id) || x.trunk_name === rule.destination_id);
                     destName = trk ? `SIP Trunk (Şeffaf): ${trk.trunk_name || trk.host}` : "SIP Trunk (Silinmiş)";
+                  } else {
+                    destName = "Bilinmeyen Hedef";
                   }
 
                   return (
@@ -752,7 +781,9 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{destName}</span>
+                        <span className={hasAssignedDest ? "text-xs font-medium text-slate-600 dark:text-slate-300" : "text-xs italic text-slate-400 dark:text-slate-500"}>
+                          {destName}
+                        </span>
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -943,6 +974,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                       }}
                       className={`w-full text-sm px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white transition-all`}
                     >
+                      <option value="">Seçiniz</option>
                       <option value="user">Kullanıcı / Abone Grubu</option>
                       <option value="ring_group">Çalma Grubu</option>
                       {hasQueuesLicense && <option value="queue">Kuyruk</option>}
@@ -956,6 +988,16 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                       Hedef Seçimi
                     </label>
+                    {!formData.destination_type && (
+                      <select
+                        name="destination_id"
+                        value=""
+                        disabled
+                        className="w-full text-sm px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 cursor-not-allowed transition-all"
+                      >
+                        <option value="">Seçiniz</option>
+                      </select>
+                    )}
                     {formData.destination_type === "trunk" && (
                       <div className="space-y-1.5">
                         <select
@@ -1071,7 +1113,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
               </button>
               <button
                 onClick={handleSave}
-                disabled={!formData.name || formData.trunk_ids.length === 0 || !formData.destination_id}
+                disabled={!formData.name || formData.trunk_ids.length === 0}
                 className={`px-6 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${bg} hover:opacity-90`}
               >
                 Kaydet

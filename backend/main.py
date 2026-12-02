@@ -21560,6 +21560,14 @@ async def save_inbound_rule(request: Request, user_info: dict = Depends(get_user
     payload["tenant_id"] = target_tenant
     if "allowed_users" in payload:
         payload["allowed_users"] = _expand_subscriber_groups_in_allowed_users(payload.get("allowed_users", []))
+    raw_dest_type = str(payload.get("destination_type") or "").strip()
+    raw_dest_id = str(payload.get("destination_id") or "").strip()
+    if not raw_dest_type or (raw_dest_type != "hangup" and not raw_dest_id and not payload.get("allowed_users")):
+        payload["destination_type"] = ""
+        payload["destination_id"] = ""
+    else:
+        payload["destination_type"] = raw_dest_type
+        payload["destination_id"] = raw_dest_id
     if "inbound_rules" not in settings_db:
         settings_db["inbound_rules"] = []
     
