@@ -575,7 +575,7 @@ async def _handle_tunneled_http_request(tunnel_ws: Any, msg: Dict[str, Any]):
     _path_low = path.lower()
     if (
         path.startswith(("/api/", "/uploads/", "/settings/", "/calls/", "/webhooks/", "/webhook/", "/docs", "/openapi.json", "/sdk/", "/tftp-root/"))
-        or _path_low.startswith(("/sep", "/spa", "/dialplan.xml", "/xmldefault.cnf.xml", "/xmldefault.xml"))
+        or _path_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp.xml", "/softkeys.xml", "/xmldefault.cnf.xml", "/xmldefault.xml"))
     ):
         target_base = "http://127.0.0.1:8000"
     else:

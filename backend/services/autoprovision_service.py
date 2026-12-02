@@ -2309,6 +2309,97 @@ def generate_cisco_dialplan_xml() -> str:
     )
 
 
+def generate_cisco_feature_policy_xml() -> str:
+    """Cisco 89xx / 99xx / 88xx Feature Control Policy (DefaultFP.xml) enabling Redial, Forward All, Pickup, Park, Conference."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<featurePolicy name="Feature Policy">\n'
+        '  <versionStamp>a64c9b2e-b1fe-4781-ba89-7f8574012eb9</versionStamp>\n'
+        '  <featureDef name="Forward All"><id>1</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Park"><id>2</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Divert (Alerting)"><id>3</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Conference Details"><id>4</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Speed Dial"><id>5</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Call Back"><id>6</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Redial"><id>7</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Barge"><id>8</id><enable>false</enable></featureDef>\n'
+        '  <featureDef name="Divert (Connected)"><id>9</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Pickup"><id>10</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Other Pick Up"><id>11</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Group Pick Up"><id>12</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Mobility"><id>13</id><enable>false</enable></featureDef>\n'
+        '  <featureDef name="Meet Me"><id>14</id><enable>true</enable></featureDef>\n'
+        '  <featureDef name="Quality Reporting Tool"><id>15</id><enable>false</enable></featureDef>\n'
+        '  <featureDef name="Malicious Caller ID"><id>16</id><enable>false</enable></featureDef>\n'
+        '</featurePolicy>\n'
+    )
+
+
+def generate_cisco_softkeys_xml() -> str:
+    """Cisco Enterprise SIP Softkey Layout (softkeys.xml) for 89xx / 99xx / 88xx / 78xx."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<softKeyCfg>\n'
+        '  <versionStamp>c58e2a10-4b31-4e92-9f0a-7c1d88961001</versionStamp>\n'
+        '  <softKeySets>\n'
+        '    <softKeySet id="On Hook">\n'
+        '      <softKey keyID="NewCall"/>\n'
+        '      <softKey keyID="Redial"/>\n'
+        '      <softKey keyID="CFwdALL"/>\n'
+        '      <softKey keyID="DND"/>\n'
+        '      <softKey keyID="PickUp"/>\n'
+        '      <softKey keyID="GPickUp"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Off Hook">\n'
+        '      <softKey keyID="Redial"/>\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '      <softKey keyID="CFwdALL"/>\n'
+        '      <softKey keyID="PickUp"/>\n'
+        '      <softKey keyID="GPickUp"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Off Hook With Feature">\n'
+        '      <softKey keyID="Redial"/>\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Digits After First">\n'
+        '      <softKey keyID="Dial"/>\n'
+        '      <softKey keyID="BkSpace"/>\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Ring In">\n'
+        '      <softKey keyID="Answer"/>\n'
+        '      <softKey keyID="iDivert"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Ring Out">\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Connected">\n'
+        '      <softKey keyID="Hold"/>\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '      <softKey keyID="Transfer"/>\n'
+        '      <softKey keyID="Confrn"/>\n'
+        '      <softKey keyID="Park"/>\n'
+        '      <softKey keyID="ConfList"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Connected Transfer">\n'
+        '      <softKey keyID="Transfer"/>\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="Connected Conference">\n'
+        '      <softKey keyID="Confrn"/>\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '    </softKeySet>\n'
+        '    <softKeySet id="On Hold">\n'
+        '      <softKey keyID="Resume"/>\n'
+        '      <softKey keyID="NewCall"/>\n'
+        '      <softKey keyID="Transfer"/>\n'
+        '      <softKey keyID="EndCall"/>\n'
+        '    </softKeySet>\n'
+        '  </softKeySets>\n'
+        '</softKeyCfg>\n'
+    )
+
+
 def generate_cisco_xml_default(pbx_host: str, sip_port: int = 5060) -> str:
     """Minimal XMLDefault.cnf.xml for Cisco Enterprise phones during initial TFTP boot."""
     h = html.escape(str(pbx_host or "127.0.0.1"))
@@ -3392,7 +3483,7 @@ def generate_provisioning_config(
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}"
+                        f"v2-softkeys:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}"
                     )
                 )
                 sep_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -3442,7 +3533,7 @@ def generate_provisioning_config(
     </sipProxies>
     <sipCallFeatures>
       <cnfJoinEnabled>true</cnfJoinEnabled>
-      <callForwardURI>x-serviceuri-cfwdall</callForwardURI>
+      <callForwardURI>x-cisco-serviceuri-cfwdall</callForwardURI>
       <callPickupURI>x-cisco-serviceuri-pickup</callPickupURI>
       <callPickupListURI>x-cisco-serviceuri-opickup</callPickupListURI>
       <callPickupGroupURI>x-cisco-serviceuri-gpickup</callPickupGroupURI>
@@ -3526,6 +3617,8 @@ def generate_provisioning_config(
     <dscpForAudio>184</dscpForAudio>
     <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
     <dialTemplate>dialplan.xml</dialTemplate>
+    <softKeyFile>softkeys.xml</softKeyFile>
+    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>
   </sipProfile>
   <commonProfile>
     <phonePassword></phonePassword>
@@ -3545,6 +3638,7 @@ def generate_provisioning_config(
     <webAccess>0</webAccess>
     <spanToPCPort>1</spanToPCPort>
     <loggingDisplay>1</loggingDisplay>
+    <softkeyControl>1</softkeyControl>
     <loadServer></loadServer>
   </vendorConfig>
   <versionStamp>{_ver_stamp_89}</versionStamp>
@@ -3615,7 +3709,7 @@ def generate_provisioning_config(
     </sipProxies>
     <sipCallFeatures>
       <cnfJoinEnabled>true</cnfJoinEnabled>
-      <callForwardURI>x-serviceuri-cfwdall</callForwardURI>
+      <callForwardURI>x-cisco-serviceuri-cfwdall</callForwardURI>
       <callPickupURI>x-cisco-serviceuri-pickup</callPickupURI>
       <callPickupListURI>x-cisco-serviceuri-opickup</callPickupListURI>
       <callPickupGroupURI>x-cisco-serviceuri-gpickup</callPickupGroupURI>

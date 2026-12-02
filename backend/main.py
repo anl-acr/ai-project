@@ -375,7 +375,7 @@ async def auto_api_prefix_middleware(request: Request, call_next):
     _p_low = path.lower()
     _skip_auto_api = (
         path.startswith(("/api", "/uploads", "/static", "/sdk/", "/tftp-root/"))
-        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/xmldefault.cnf.xml", "/xmldefault.xml"))
+        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp.xml", "/softkeys.xml", "/xmldefault.cnf.xml", "/xmldefault.xml"))
     )
     if path and not _skip_auto_api:
         request.scope["path"] = "/api" + path
@@ -6332,8 +6332,14 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
     try:
         pbx_host = resolve_pbx_sip_server_host(settings_db, mode="wan") or resolve_pbx_sip_server_host(settings_db, mode="lan")
         # 1. Core Cisco auxiliary boot files
+        from backend.services.autoprovision_service import (
+            generate_cisco_feature_policy_xml,
+            generate_cisco_softkeys_xml,
+        )
         for aux_name, aux_body in (
             ("dialplan.xml", generate_cisco_dialplan_xml()),
+            ("DefaultFP.xml", generate_cisco_feature_policy_xml()),
+            ("softkeys.xml", generate_cisco_softkeys_xml()),
             ("XMLDefault.cnf.xml", generate_cisco_xml_default(pbx_host=pbx_host, sip_port=5160)),
         ):
             if _atomic_write_if_changed(os.path.join(tftp_dir, aux_name), aux_body):
@@ -19193,11 +19199,19 @@ async def _render_autoprovision_file_for_phone(
         )
         raise HTTPException(status_code=404, detail="Boot/yardımcı dosya mevcut değil; cihaz ana .cfg dosyasını çekmelidir.")
 
-    # Cisco Enterprise auxiliary boot files (dialplan.xml & XMLDefault.cnf.xml)
+    # Cisco Enterprise auxiliary boot files (dialplan.xml, DefaultFP.xml, softkeys.xml & XMLDefault.cnf.xml)
     if fn_low == "dialplan.xml":
         from backend.services.autoprovision_service import generate_cisco_dialplan_xml
         _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, "Cisco dialplan.xml gönderildi", mode=query_mode)
         return Response(content=generate_cisco_dialplan_xml(), media_type="application/xml; charset=utf-8")
+    if fn_low == "defaultfp.xml":
+        from backend.services.autoprovision_service import generate_cisco_feature_policy_xml
+        _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, "Cisco DefaultFP.xml gönderildi", mode=query_mode)
+        return Response(content=generate_cisco_feature_policy_xml(), media_type="application/xml; charset=utf-8")
+    if fn_low == "softkeys.xml":
+        from backend.services.autoprovision_service import generate_cisco_softkeys_xml
+        _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, "Cisco softkeys.xml gönderildi", mode=query_mode)
+        return Response(content=generate_cisco_softkeys_xml(), media_type="application/xml; charset=utf-8")
     if fn_low == "xmldefault.cnf.xml":
         from backend.services.autoprovision_service import generate_cisco_xml_default, resolve_provisioning_endpoints
         _net_ep = resolve_provisioning_endpoints(settings_db, tenant_id, request_host=req_host, request_scheme=req_scheme)
@@ -20185,6 +20199,14 @@ async def _resolve_cisco_ip_only_file(filename: str, client_ip: str = "127.0.0.1
     if fn_low == "dialplan.xml":
         return generate_cisco_dialplan_xml().encode("utf-8"), "application/xml; charset=utf-8"
 
+    if fn_low == "defaultfp.xml":
+        from backend.services.autoprovision_service import generate_cisco_feature_policy_xml
+        return generate_cisco_feature_policy_xml().encode("utf-8"), "application/xml; charset=utf-8"
+
+    if fn_low == "softkeys.xml":
+        from backend.services.autoprovision_service import generate_cisco_softkeys_xml
+        return generate_cisco_softkeys_xml().encode("utf-8"), "application/xml; charset=utf-8"
+
     if fn_low in ("xmldefault.cnf.xml", "xmldefault.xml"):
         net_ep = resolve_provisioning_endpoints(settings_db, "tenant-default")
         req_mode_q = (request.query_params.get("mode") if request is not None else "") or ""
@@ -20279,6 +20301,9 @@ async def serve_tftp_root_proxy_file(filename: str, request: Request):
 
 
 @app.get("/dialplan.xml")
+@app.get("/DefaultFP.xml")
+@app.get("/defaultfp.xml")
+@app.get("/softkeys.xml")
 @app.get("/XMLDefault.cnf.xml")
 @app.get("/xmldefault.cnf.xml")
 @app.get("/XMLDefault.xml")
@@ -20401,6 +20426,18 @@ async def list_tftp_directory_endpoint(user_info: dict = Depends(get_user_info))
             generate_cisco_dialplan_xml().encode("utf-8"),
             "Cisco",
             "Cisco Enterprise arama planı şablonu (dahili, GSM, sabit hat desenleri)",
+        ),
+        (
+            "DefaultFP.xml",
+            __import__("backend.services.autoprovision_service", fromlist=["generate_cisco_feature_policy_xml"]).generate_cisco_feature_policy_xml().encode("utf-8"),
+            "Cisco",
+            "Cisco 89xx/99xx özellik kontrol politikası (Redial, Forward, Pickup, Park, Konferans)",
+        ),
+        (
+            "softkeys.xml",
+            __import__("backend.services.autoprovision_service", fromlist=["generate_cisco_softkeys_xml"]).generate_cisco_softkeys_xml().encode("utf-8"),
+            "Cisco",
+            "Cisco Enterprise ekran altı softkey tuş düzeni",
         ),
         (
             "y0000000000xx.cfg",
@@ -20556,6 +20593,12 @@ async def read_tftp_directory_file_content(
         fn_low = fn_clean.lower()
         if fn_low == "dialplan.xml":
             raw_bytes = generate_cisco_dialplan_xml().encode("utf-8")
+        elif fn_low == "defaultfp.xml":
+            from backend.services.autoprovision_service import generate_cisco_feature_policy_xml
+            raw_bytes = generate_cisco_feature_policy_xml().encode("utf-8")
+        elif fn_low == "softkeys.xml":
+            from backend.services.autoprovision_service import generate_cisco_softkeys_xml
+            raw_bytes = generate_cisco_softkeys_xml().encode("utf-8")
         elif fn_low in ("xmldefault.cnf.xml", "xmldefault.xml"):
             net_ep = resolve_provisioning_endpoints(settings_db, target_tenant)
             pbx_h = (net_ep.get("wan_sip_host") if eff_mode == "wan" else (net_ep.get("local_ip") or net_ep.get("wan_sip_host"))) or "127.0.0.1"
