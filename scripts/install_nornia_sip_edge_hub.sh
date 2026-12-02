@@ -653,8 +653,18 @@ route[FROM_PBX] {
         exit;
     }
 
-    # Initial request from PBX -> Deskphone (uses Path Route header populated on REGISTER)
+    # Initial request from PBX -> Deskphone / External Trunk (uses Path or outbound_proxy Route header)
     if (loose_route()) {
+        # Guard against duplicate self-Route headers (e.g. if Asterisk sets outbound_proxy on both AOR and Endpoint)
+        if (\$du != \$null && (\$dd == "${WG_HUB_IP}" || \$dd == "${HUB_PUBLIC_IP}" || \$dd == "${HUB_BIND_IP}")) {
+            if (loose_route()) {
+                if (\$du != \$null && (\$dd == "${WG_HUB_IP}" || \$dd == "${HUB_PUBLIC_IP}" || \$dd == "${HUB_BIND_IP}")) {
+                    \$du = \$null;
+                }
+            } else {
+                \$du = \$null;
+            }
+        }
         # Match the exact listening socket (5160 vs 5060, TCP vs UDP) so Kamailio reuses the phone's existing inbound TCP connection behind NAT!
         if (\$Rp == 5160 || \$sp == 5160) {
             if ((\$du != \$null && \$du =~ "transport=(tcp|TCP)") || \$ru =~ "transport=(tcp|TCP)" || \$proto == "tcp") {
@@ -663,6 +673,8 @@ route[FROM_PBX] {
                 \$fs = "udp:${HUB_BIND_IP}:5160";
             }
         } else if (\$du != \$null && \$du =~ "transport=(tcp|TCP)") {
+            \$fs = "tcp:${HUB_BIND_IP}:5060";
+        } else if (\$du == \$null && \$ru =~ "transport=(tcp|TCP)") {
             \$fs = "tcp:${HUB_BIND_IP}:5060";
         } else if (\$du == \$null || !(\$du =~ "transport=(tls|TLS)")) {
             \$fs = "udp:${HUB_BIND_IP}:5060";
@@ -685,8 +697,8 @@ route[FROM_PBX] {
         }
     }
 
-    # Self-loop guard: never loop an INVITE/OPTIONS back to Kamailio itself
-    if (\$du == \$null && is_method("OPTIONS")) {
+    # Self-loop guard: never loop an INVITE/OPTIONS back to Kamailio itself (or unroutable RFC1918 OPTIONS)
+    if (\$du == \$null && is_method("OPTIONS") && (\$rd == "${WG_HUB_IP}" || \$rd == "${HUB_PUBLIC_IP}" || \$rd == "${HUB_BIND_IP}" || \$rd =~ "^(10\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|192\\.168\\.)")) {
         sl_send_reply("200", "OK");
         exit;
     }

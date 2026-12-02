@@ -674,7 +674,8 @@ bind=0.0.0.0:8089
             op_host_s = str((primary_t_ref.get("host") or "ikonsip.com") if primary_t_ref else "ikonsip.com").strip()
             op_sh_s = _parse_sh(primary_t_ref) if primary_t_ref else {}
             op_use_tunnel_s = bool(op_sh_s.get("use_tunnel_proxy"))
-            op_tunnel_line_s = "outbound_proxy=sip:10.200.0.1:5060\\;lr\n" if op_use_tunnel_s else ""
+            op_tunnel_tr_s = "\\;transport=tcp" if op_proto_s == "tcp" else ""
+            op_tunnel_line_s = f"outbound_proxy=sip:10.200.0.1:5060\\;lr{op_tunnel_tr_s}\n" if op_use_tunnel_s else ""
             op_realm_s = str(op_sh_s.get("realm") or "").strip()
             op_domain_s = op_realm_s if op_realm_s else (op_host_s if op_host_s != "127.0.0.1" else "ikonsip.com")
             pjsip_custom_content += f"""
@@ -716,7 +717,8 @@ from_domain={op_domain_s}
             else:
                 transport = "transport-tls" if protocol == "tls" else ("transport-tcp" if protocol == "tcp" else "transport-udp")
 
-            tunnel_proxy_line_s = "outbound_proxy=sip:10.200.0.1:5060\\;lr\n" if use_tunnel_proxy_s else ""
+            tunnel_tr_s = "\\;transport=tcp" if protocol == "tcp" else ""
+            tunnel_proxy_line_s = f"outbound_proxy=sip:10.200.0.1:5060\\;lr{tunnel_tr_s}\n" if use_tunnel_proxy_s else ""
             tunnel_reg_line_s = f"line=yes\nendpoint={name}\n" if use_tunnel_proxy_s else ""
 
             media_bind_s = ""
@@ -880,7 +882,7 @@ auth_rejection_permanent=no
 [{name}-aor]
 type=aor
 contact=sip:{host}:{port}
-{tunnel_proxy_line_s}qualify_frequency=30
+qualify_frequency=30
 qualify_timeout=3.0
 
 [{name}]
@@ -909,7 +911,7 @@ trust_id_inbound={trust_id_in}
                 pjsip_custom_content += f"""[{name}-aor]
 type=aor
 contact=sip:{host}:{port}
-{tunnel_proxy_line_s}qualify_frequency=30
+qualify_frequency=30
 qualify_timeout=3.0
 
 [{name}]

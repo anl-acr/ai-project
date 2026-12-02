@@ -5155,7 +5155,8 @@ bind=0.0.0.0:8089
         op_host = str((primary_trunk_ref.get("host") or "ikonsip.com") if primary_trunk_ref else "ikonsip.com").strip()
         op_sh = _parse_trunk_sip_headers(primary_trunk_ref) if primary_trunk_ref else {}
         op_use_tunnel = bool(op_sh.get("use_tunnel_proxy"))
-        op_tunnel_line = "outbound_proxy=sip:10.200.0.1:5060\\;lr\n" if op_use_tunnel else ""
+        op_tunnel_tr = "\\;transport=tcp" if op_proto == "tcp" else ""
+        op_tunnel_line = f"outbound_proxy=sip:10.200.0.1:5060\\;lr{op_tunnel_tr}\n" if op_use_tunnel else ""
         op_realm = str(op_sh.get("realm") or "").strip()
         op_from_domain = op_realm if op_realm else (op_host if op_host != "127.0.0.1" else "ikonsip.com")
         conf_content += f"""
@@ -5278,7 +5279,8 @@ qualify_frequency=30
         else:
             transport = "transport-udp"
 
-        tunnel_proxy_line = "outbound_proxy=sip:10.200.0.1:5060\\;lr\n" if use_tunnel_proxy else ""
+        tunnel_tr_param = "\\;transport=tcp" if protocol == "tcp" else ""
+        tunnel_proxy_line = f"outbound_proxy=sip:10.200.0.1:5060\\;lr{tunnel_tr_param}\n" if use_tunnel_proxy else ""
         tunnel_reg_line_opts = f"line=yes\nendpoint={name}\n" if use_tunnel_proxy else ""
 
         t_type = str(t.get("trunk_type") or "register").lower()
@@ -5453,7 +5455,7 @@ auth_rejection_permanent=no
 [{name}-aor]
 type=aor
 contact=sip:{host}:{port}
-{tunnel_proxy_line}qualify_frequency=30
+qualify_frequency=30
 qualify_timeout=3.0
 
 [{name}]
@@ -5489,7 +5491,7 @@ match={host}
             conf_content += f"""[{name}-aor]
 type=aor
 contact=sip:{host}:{port}
-{tunnel_proxy_line}qualify_frequency=30
+qualify_frequency=30
 qualify_timeout=3.0
 
 [{name}]
