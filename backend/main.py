@@ -1914,7 +1914,7 @@ DEFAULT_SETTINGS = {
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
                 "reports_sentiment:access", "reports_qa:access", "reports_notes:access", "reports_perf:access",
-                "reports_queue:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
+                "reports_queue:access", "reports_ring_group:access", "reports_emergency_alerts:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
                 "reports_roi:access", "reports_missed:access", "reports_traffic_load:access", "reports_trunk:access",
                 "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                 "reports_ivr_drop:access", "reports_transfer_hold:access", "reports_ab_testing:access",
@@ -2007,7 +2007,7 @@ DEFAULT_SETTINGS = {
                 "reports:access", "agent_timeline:access", "transcripts:access",
                 "reports_pano:access", "reports_cdr:access", "reports_audio:access", "reports_transcripts:access",
                 "reports_sentiment:access", "reports_qa:access", "reports_notes:access", "reports_perf:access",
-                "reports_queue:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
+                "reports_queue:access", "reports_ring_group:access", "reports_emergency_alerts:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_survey:access", "reports_sentiment_heat:access", "reports_wordcloud:access", "reports_fcr:access",
                 "reports_roi:access", "reports_missed:access", "reports_traffic_load:access", "reports_trunk:access",
                 "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                 "reports_ivr_drop:access", "reports_transfer_hold:access", "reports_ab_testing:access",
@@ -3156,7 +3156,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_emergency_alerts:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
@@ -3179,7 +3179,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for rep_perm in [
                     "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
                     "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
+                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_emergency_alerts:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
                     "reports_dept_pickup:access", "reports_voip_quality:access",
                     "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
@@ -28091,12 +28091,12 @@ async def get_license_status(request: Request):
     if allowed_features and "*" not in allowed_features:
         has_core_pbx = any(k in allowed_features for k in ("users", "trunks", "inbound_rules", "pbx", "subscriber_groups"))
         if has_core_pbx:
-            for compat_feat in ("locations", "ring_groups", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
+            for compat_feat in ("locations", "ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"):
                 if compat_feat not in allowed_features and f"-{compat_feat}" not in allowed_features:
                     allowed_features.append(compat_feat)
         has_core_reports = any(k in allowed_features for k in ("reports_cdr", "reports_pano", "reports_missed", "reports_all", "reports"))
         if has_core_reports:
-            for compat_rep in ("reports_ring_group", "reports_subscriber_summary", "reports_direct_missed"):
+            for compat_rep in ("reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed"):
                 if compat_rep not in allowed_features and f"-{compat_rep}" not in allowed_features:
                     allowed_features.append(compat_rep)
 

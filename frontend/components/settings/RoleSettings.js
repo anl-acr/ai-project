@@ -98,6 +98,7 @@ export const REPORT_FEATURE_IDS = [
   "reports_perf",
   "reports_queue",
   "reports_ring_group",
+  "reports_emergency_alerts",
   "reports_subscriber_summary",
   "reports_direct_missed",
   "reports_survey",
@@ -199,6 +200,7 @@ const SYSTEM_FEATURES = [
   { id: "reports_perf", name: "Temsilci Performans & KPI", icon: Activity, type: "access", color: "emerald" },
   { id: "reports_queue", name: "Kuyruk & Bekleme Analitiği", icon: Users, type: "access", color: "emerald" },
   { id: "reports_ring_group", name: "Çalma Grubu Raporu", icon: PhoneCall, type: "access", color: "emerald" },
+  { id: "reports_emergency_alerts", name: "Acil Durum Bildirim & En'ler Raporu", icon: BellRing, type: "access", color: "rose" },
   { id: "reports_subscriber_summary", name: "Abone Çağrı Özeti & Pasif Dahililer", icon: Users, type: "access", color: "sky" },
   { id: "reports_direct_missed", name: "Doğrudan Cevapsız & Geri Dönüş", icon: PhoneCall, type: "access", color: "rose" },
   { id: "reports_survey", name: "Anket Raporları", icon: Sparkles, type: "access", color: "amber" },
@@ -462,7 +464,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         licensedFeatures.includes("trunks")
       );
     }
-    if (["reports_ring_group", "reports_subscriber_summary", "reports_direct_missed"].includes(featId)) {
+    if (["reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed"].includes(featId)) {
       if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
         licensedFeatures.includes(featId) ||

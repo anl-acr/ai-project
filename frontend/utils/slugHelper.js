@@ -45,6 +45,7 @@ export const TAB_TURKISH_SLUGS = {
   "reports-dialer-callback": "kampanya-ve-geri-arama-raporu",
   "reports-queue-sla": "kuyruk-sla-ve-hiz-dilimleri",
   "reports-ring-group": "calma-grubu-raporu",
+  "reports-emergency-alerts": "acil-durum-bildirim-raporu",
   "reports-subscriber-summary": "abone-cagri-ozeti",
   "reports-direct-missed": "dogrudan-cevapsiz-raporu",
   "reports-repeat-callers": "tekrar-eden-arayanlar-raporu",
