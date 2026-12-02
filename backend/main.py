@@ -5889,6 +5889,29 @@ remove_existing=yes
                 csip_pg_lines = f"namedcallgroup={pg_names}\nnamedpickupgroup={pg_names}\n" if pg_names else ""
                 csip_peer_id = cid_ext_val if (cid_ext_val and cid_ext_val not in seen_csip_peers) else dev_su
                 seen_csip_peers.add(csip_peer_id)
+                # Collect all BLF targets for Cisco UseCallManager `subscribe=ext1,ext2` (required for Cisco 79xx/89xx/99xx BLF LEDs)
+                csip_blf_targets = []
+                def _collect_csip_blf(k_list):
+                    for _bk in (k_list or []):
+                        if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
+                            _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
+                            if _bv and _bv not in csip_blf_targets:
+                                csip_blf_targets.append(_bv)
+                _collect_csip_blf(dev.get("dss_keys"))
+                for _em in (dev.get("expansion_modules") or []):
+                    if isinstance(_em, dict):
+                        _collect_csip_blf(_em.get("keys"))
+                _dev_mac_hex = re.sub(r"[^a-f0-9]", "", str(dev.get("mac") or "").lower())
+                for _dpk, _dpv in (dp_all.items() if isinstance(dp_all, dict) else []):
+                    if not isinstance(_dpv, dict):
+                        continue
+                    _dp_mac_hex = re.sub(r"[^a-f0-9]", "", str(_dpv.get("mac") or "").lower())
+                    if (_dev_mac_hex and _dp_mac_hex == _dev_mac_hex) or (dev_su and str(_dpv.get("sip_username") or "") == dev_su):
+                        _collect_csip_blf(_dpv.get("dss_keys"))
+                        for _em in (_dpv.get("expansion_modules") or []):
+                            if isinstance(_em, dict):
+                                _collect_csip_blf(_em.get("keys"))
+                csip_subscribe_line = f"subscribe={','.join(csip_blf_targets)}\n" if csip_blf_targets else ""
                 # Asterisk 18 chan_sip does not attach Path Route header to OPTIONS qualify packets,
                 # causing peers behind Kamailio/WireGuard NAT proxy to falsely go UNREACHABLE and block Dial().
                 csip_qualify = "no" if (bool(dev.get("remote_access", False)) or os.path.isfile("/etc/wireguard/wg-nornia.conf")) else "yes"
@@ -5916,6 +5939,7 @@ remove_existing=yes
                     f"subscribecontext=webrtc_agents\n"
                     f"cisco_usecallmanager=yes\n"
                     f"dndbusy=yes\n"
+                    f"{csip_subscribe_line}"
                     f"{csip_pg_lines}"
                 )
                 continue
@@ -7357,6 +7381,11 @@ same => n(hangup_transfer),Hangup()
 
 ; Kuyruk Cihaz Durumu (State Interface) ve Masa Telefonu BLF İpuçları (WebPhone + Masa Telefonu Birleşik)
 {agent_hints_dialplan}
+
+; Cisco Enterprise UseCallManager tek tus BLF / Grup Cagri Cekme URI yonlendirmeleri
+exten => _x-cisco-serviceuri-blfpickup-.,1,Goto(webrtc_agents,{pickup_directed}${{EXTEN:29}},1)
+exten => x-cisco-serviceuri-pickup,1,Goto(webrtc_agents,{pickup_group},1)
+exten => x-cisco-serviceuri-gpickup,1,Goto(webrtc_agents,{pickup_group},1)
 
 ; Hedefli Çağrı Çekme (Directed Call Pickup: {pickup_directed}1001 vb.) ve Grup Çağrı Çekme ({pickup_group})
 exten => _{pickup_directed}X.,1,NoOp(Hedefli Cagri Cekme: Ceken=${{CALLERID(num)}} -> Calan=${{EXTEN:{pickup_dir_len}}})
@@ -18626,7 +18655,13 @@ async def save_agent_deskphone_config(
 
     save_settings(settings_db)
 
-    # 5. Write unified provisioning file to PROVISIONING_DIR (backup/static copy)
+    # Cisco Enterprise (chan_sip) BLF keys require `subscribe=ext1,ext2` inside /etc/asterisk/sip_custom.conf
+    if str(new_brand or "").strip().lower() == "cisco" or str((cfg_to_save or {}).get("sip_driver") or "").strip().lower() in ("chan_sip", "sip", "cisco_sip"):
+        try:
+            regenerate_pjsip_custom_conf()
+            subprocess.run(["asterisk", "-rx", "sip reload"], capture_output=True, text=True, timeout=3.0, check=False)
+        except Exception as _e_csip_sync:
+            print(f"[Deskphone Save] chan_sip BLF subscribe sync warning: {_e_csip_sync}")
     cfg_text, _, cfg_filename = _generate_deskphone_cfg_content(ext_clean, matched_user, cfg_to_save, request=request)
     try:
         cfg_filepath = os.path.join(PROVISIONING_DIR, cfg_filename)

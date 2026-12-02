@@ -1382,6 +1382,33 @@ remove_existing=yes
                     csip_pg_s = f"namedcallgroup={pg_names_s}\nnamedpickupgroup={pg_names_s}\n" if pg_names_s else ""
                     csip_pid_s = ext if (ext and ext not in seen_csip_peers_s) else d_su
                     seen_csip_peers_s.add(csip_pid_s)
+                    # Collect all BLF targets for Cisco UseCallManager `subscribe=ext1,ext2`
+                    csip_blf_s = []
+                    for _bk in (dev_obj.get("dss_keys") or []):
+                        if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
+                            _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
+                            if _bv and _bv not in csip_blf_s:
+                                csip_blf_s.append(_bv)
+                    for _em in (dev_obj.get("expansion_modules") or []):
+                        if isinstance(_em, dict):
+                            for _bk in (_em.get("keys") or []):
+                                if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
+                                    _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
+                                    if _bv and _bv not in csip_blf_s:
+                                        csip_blf_s.append(_bv)
+                    _d_mac_hex_s = re.sub(r"[^a-f0-9]", "", str(dev_obj.get("mac") or "").lower())
+                    for _dpv_s in (sdata.get("user_deskphone_configs") or {}).values():
+                        if not isinstance(_dpv_s, dict):
+                            continue
+                        _dp_mh_s = re.sub(r"[^a-f0-9]", "", str(_dpv_s.get("mac") or "").lower())
+                        if (_d_mac_hex_s and _dp_mh_s == _d_mac_hex_s) or (d_su and str(_dpv_s.get("sip_username") or "") == d_su):
+                            for _bk in (_dpv_s.get("dss_keys") or []):
+                                if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
+                                    _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
+                                    if _bv and _bv not in csip_blf_s:
+                                        csip_blf_s.append(_bv)
+                    csip_sub_line_s = f"subscribe={','.join(csip_blf_s)}\n" if csip_blf_s else ""
+                    csip_qual_s = "no" if (bool(dev_obj.get("remote_access", False)) or os.path.isfile("/etc/wireguard/wg-nornia.conf")) else "yes"
                     chan_sip_blocks_s.append(
                         f"; --- CISCO / chan_sip DEVICE: {d_label} ({ext} | contact={d_su}) ---\n"
                         f"[{csip_pid_s}]\n"
@@ -1398,7 +1425,7 @@ remove_existing=yes
                         f"transport={csip_tr_s}\n"
                         f"directmedia=no\n"
                         f"nat=force_rport,comedia\n"
-                        f"qualify=yes\n"
+                        f"qualify={csip_qual_s}\n"
                         f"callcounter=yes\n"
                         f"allowtransfer=yes\n"
                         f"call-limit=6\n"
@@ -1406,6 +1433,7 @@ remove_existing=yes
                         f"subscribecontext=webrtc_agents\n"
                         f"cisco_usecallmanager=yes\n"
                         f"dndbusy=yes\n"
+                        f"{csip_sub_line_s}"
                         f"{csip_pg_s}"
                     )
                     continue
@@ -1902,6 +1930,11 @@ same => n,Hangup()
 
     webrtc_header_and_features = f"""; Kuyruk Cihaz Durumu (State Interface) ve Masa Telefonu BLF İpuçları (WebPhone + Masa Telefonu Birleşik)
 {agent_hints_str}
+
+; Cisco Enterprise UseCallManager tek tus BLF / Grup Cagri Cekme URI yonlendirmeleri
+exten => _x-cisco-serviceuri-blfpickup-.,1,Goto(webrtc_agents,{pickup_directed}${{EXTEN:29}},1)
+exten => x-cisco-serviceuri-pickup,1,Goto(webrtc_agents,{pickup_group},1)
+exten => x-cisco-serviceuri-gpickup,1,Goto(webrtc_agents,{pickup_group},1)
 
 ; Hedefli Çağrı Çekme (Directed Call Pickup: {pickup_directed}1001 vb.) ve Grup Çağrı Çekme ({pickup_group})
 exten => _{pickup_directed}X.,1,NoOp(Hedefli Cagri Cekme: Ceken=${{CALLERID(num)}} -> Calan=${{EXTEN:{pickup_dir_len}}})
