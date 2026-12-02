@@ -3789,12 +3789,10 @@ def generate_provisioning_config(
             if is_cisco_89xx_99xx:
                 import uuid as _uuid_c89
                 _sk_89_keys = resolve_cisco_onhook_softkeys(soft_keys)
-                _sk_89_file = f"softkeys_{mac_upper}.xml" if mac_hex else "softkeys.xml"
-                _fp_89_file = f"DefaultFP_{mac_upper}.xml" if mac_hex else "DefaultFP.xml"
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v9-fp-8961:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
+                        f"v10-vendor-skctrl:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
                     )
                 )
                 _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
@@ -3975,8 +3973,8 @@ def generate_provisioning_config(
     <dscpForAudio>184</dscpForAudio>
     <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
     <dialTemplate>dialplan.xml</dialTemplate>
-    <softKeyFile>{_sk_89_file}</softKeyFile>
-    <featurePolicyFile>{_fp_89_file}</featurePolicyFile>
+    <softKeyFile>softkeys.xml</softKeyFile>
+    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>
   </sipProfile>
   <commonProfile>
     <phonePassword></phonePassword>
@@ -3996,6 +3994,7 @@ def generate_provisioning_config(
     <webAccess>0</webAccess>
     <spanToPCPort>1</spanToPCPort>
     <loggingDisplay>1</loggingDisplay>
+    <softkeyControl>1</softkeyControl>
     <loadServer></loadServer>
   </vendorConfig>
   <versionStamp>{_ver_stamp_89}</versionStamp>{_cisco_user_locale_xml}
