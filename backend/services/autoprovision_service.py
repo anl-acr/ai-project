@@ -1094,9 +1094,46 @@ def normalize_user_sip_devices(
         if dtmf_m not in ("rfc4733", "info", "inband"):
             dtmf_m = "rfc4733"
 
+        matched_dp = None
+        if dev_type not in ("web_phone", "virtual_subscriber") and isinstance(dp_cfgs, dict):
+            exact_dp = dp_cfgs.get(f"{ext_s}::{cand_su}") if (ext_s and cand_su) else None
+            if isinstance(exact_dp, dict):
+                matched_dp = exact_dp
+            else:
+                for _dp_val in dp_cfgs.values():
+                    if not isinstance(_dp_val, dict):
+                        continue
+                    _dp_su = str(_dp_val.get("sip_username") or "").strip()
+                    _dp_mac, _ = normalize_mac_address(_dp_val.get("mac") or "")
+                    if (cand_su and _dp_su and _dp_su == cand_su) or (mac_colon and _dp_mac and _dp_mac == mac_colon):
+                        matched_dp = _dp_val
+                        break
+        if matched_dp and not mac_colon:
+            mac_colon, _ = normalize_mac_address(matched_dp.get("mac") or "")
+
+        def _has_custom_dss(kl: Any) -> bool:
+            if not isinstance(kl, list) or not kl:
+                return False
+            return any(
+                isinstance(k, dict) and str(k.get("type") or "").strip().lower() not in ("", "none", "line")
+                for k in kl
+            )
+
+        raw_dss_src = dev.get("dss_keys") if isinstance(dev.get("dss_keys"), list) else []
+        if not _has_custom_dss(raw_dss_src):
+            for _fb_src in (matched_dp, matched_ap):
+                if isinstance(_fb_src, dict) and _has_custom_dss(_fb_src.get("dss_keys")):
+                    raw_dss_src = _fb_src.get("dss_keys")
+                    break
+            if not raw_dss_src:
+                for _fb_src in (matched_dp, matched_ap):
+                    if isinstance(_fb_src, dict) and isinstance(_fb_src.get("dss_keys"), list) and _fb_src.get("dss_keys"):
+                        raw_dss_src = _fb_src.get("dss_keys")
+                        break
+
         dss_list: List[Dict[str, Any]] = []
-        if isinstance(dev.get("dss_keys"), list):
-            for k_idx, k_item in enumerate(dev.get("dss_keys")):
+        if isinstance(raw_dss_src, list):
+            for k_idx, k_item in enumerate(raw_dss_src):
                 if not isinstance(k_item, dict):
                     continue
                 lm = str(k_item.get("label_mode") or "").strip().lower()
@@ -1111,9 +1148,16 @@ def normalize_user_sip_devices(
                     "pickup_code": str(k_item.get("pickup_code") or "**").strip() or "**",
                 })
 
+        raw_soft_src = dev.get("soft_keys") if isinstance(dev.get("soft_keys"), list) and dev.get("soft_keys") else None
+        if not raw_soft_src:
+            for _fb_src in (matched_dp, matched_ap):
+                if isinstance(_fb_src, dict) and isinstance(_fb_src.get("soft_keys"), list) and _fb_src.get("soft_keys"):
+                    raw_soft_src = _fb_src.get("soft_keys")
+                    break
+
         soft_list: List[Dict[str, Any]] = []
-        if isinstance(dev.get("soft_keys"), list):
-            for s_idx, s_item in enumerate(dev.get("soft_keys")):
+        if isinstance(raw_soft_src, list):
+            for s_idx, s_item in enumerate(raw_soft_src):
                 if not isinstance(s_item, dict):
                     continue
                 soft_list.append({
@@ -1123,7 +1167,13 @@ def normalize_user_sip_devices(
                     "value": str(s_item.get("value") or "").strip(),
                 })
 
-        exp_mods_norm = normalize_expansion_modules(dev.get("expansion_modules"))
+        raw_exp_src = dev.get("expansion_modules") if isinstance(dev.get("expansion_modules"), list) and dev.get("expansion_modules") else None
+        if not raw_exp_src:
+            for _fb_src in (matched_dp, matched_ap):
+                if isinstance(_fb_src, dict) and isinstance(_fb_src.get("expansion_modules"), list) and _fb_src.get("expansion_modules"):
+                    raw_exp_src = _fb_src.get("expansion_modules")
+                    break
+        exp_mods_norm = normalize_expansion_modules(raw_exp_src)
         phone_prefs_norm = normalize_phone_prefs(
             dev.get("phone_prefs"),
             fallback_lang=str(dev.get("language") or "Turkish"),
@@ -1197,6 +1247,105 @@ def normalize_user_sip_devices(
         normalized.append(dev_out)
 
     return normalized
+
+
+def collect_cisco_blf_subscribe_targets(
+    dev: Dict[str, Any],
+    ext: str = "",
+    dev_su: str = "",
+    autoprovision_list: Optional[List[Dict[str, Any]]] = None,
+    deskphone_configs: Optional[Dict[str, Any]] = None,
+    disk_user_devs: Optional[List[Dict[str, Any]]] = None,
+) -> List[str]:
+    """
+    Collects all BLF target extensions for a Cisco Enterprise (chan_sip / cisco_usecallmanager)
+    device across all persistence stores (device dict, disk user sip_devices, autoprovision list,
+    and user_deskphone_configs) so `subscribe=ext1,ext2` is always emitted in sip_custom.conf.
+    """
+    targets: List[str] = []
+    ext_s = str(ext or "").strip()
+    su_s = str(dev_su or dev.get("sip_username") or "").strip()
+    dev_id_s = str(dev.get("id") or "").strip()
+    _, dev_mac_hex = normalize_mac_address(dev.get("mac") or "")
+
+    def _scan_keys(k_list: Any):
+        for _bk in (k_list or []):
+            if not isinstance(_bk, dict):
+                continue
+            _bt = str(_bk.get("type") or "").strip().lower()
+            if _bt in ("blf", "blf_speeddial", "blf_park"):
+                _raw_v = _bk.get("value") or _bk.get("speedDialNumber") or _bk.get("target") or ""
+                _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_raw_v).strip())
+                if _bv and _bv not in targets:
+                    targets.append(_bv)
+
+    def _scan_record(rec: Any):
+        if not isinstance(rec, dict):
+            return
+        _scan_keys(rec.get("dss_keys"))
+        for _em in (rec.get("expansion_modules") or []):
+            if isinstance(_em, dict):
+                _scan_keys(_em.get("keys"))
+
+    # 1. Normalized device dict itself
+    _scan_record(dev)
+
+    # 2. Disk settings.json user sip_devices (covers stale PostgreSQL sip_devices)
+    for _dd in (disk_user_devs or []):
+        if not isinstance(_dd, dict):
+            continue
+        _, _dd_mac_hex = normalize_mac_address(_dd.get("mac") or "")
+        _dd_su = str(_dd.get("sip_username") or "").strip()
+        _dd_id = str(_dd.get("id") or "").strip()
+        if (
+            (su_s and _dd_su and _dd_su == su_s)
+            or (dev_mac_hex and _dd_mac_hex and _dd_mac_hex == dev_mac_hex)
+            or (dev_id_s and _dd_id and _dd_id == dev_id_s)
+        ):
+            if not dev_mac_hex and _dd_mac_hex:
+                dev_mac_hex = _dd_mac_hex
+            _scan_record(_dd)
+
+    # 3. settings_db["autoprovision"] records
+    for _ap in (autoprovision_list or []):
+        if not isinstance(_ap, dict):
+            continue
+        _, _ap_mac_hex = normalize_mac_address(_ap.get("mac") or "")
+        _ap_su = str(_ap.get("sip_username") or "").strip()
+        _ap_did = str(_ap.get("sip_device_id") or "").strip()
+        if (
+            (su_s and _ap_su and _ap_su == su_s)
+            or (dev_mac_hex and _ap_mac_hex and _ap_mac_hex == dev_mac_hex)
+            or (dev_id_s and _ap_did and _ap_did == dev_id_s)
+        ):
+            if not dev_mac_hex and _ap_mac_hex:
+                dev_mac_hex = _ap_mac_hex
+            _scan_record(_ap)
+
+    # 4. settings_db["user_deskphone_configs"] records
+    if isinstance(deskphone_configs, dict):
+        if ext_s and su_s and isinstance(deskphone_configs.get(f"{ext_s}::{su_s}"), dict):
+            _scan_record(deskphone_configs[f"{ext_s}::{su_s}"])
+        for _dpk, _dpv in deskphone_configs.items():
+            if not isinstance(_dpv, dict):
+                continue
+            _, _dp_mac_hex = normalize_mac_address(_dpv.get("mac") or "")
+            _dp_su = str(_dpv.get("sip_username") or "").strip()
+            _dp_did = str(_dpv.get("id") or "").strip()
+            if (
+                (su_s and _dp_su and _dp_su == su_s)
+                or (dev_mac_hex and _dp_mac_hex and _dp_mac_hex == dev_mac_hex)
+                or (dev_id_s and _dp_did and _dp_did == dev_id_s)
+                or (
+                    ext_s
+                    and str(_dpk) == ext_s
+                    and (not _dp_su or _dp_su == su_s)
+                    and (not _dp_mac_hex or not dev_mac_hex or _dp_mac_hex == dev_mac_hex)
+                )
+            ):
+                _scan_record(_dpv)
+
+    return targets
 
 
 def normalize_mac_address(raw_mac: Any) -> Tuple[str, str]:

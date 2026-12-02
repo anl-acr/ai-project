@@ -309,6 +309,46 @@ icesupport=yes
                                 _ud["sip_username"] = _du.get("sip_username")
                             if not _ud.get("sip_devices") and _du.get("sip_devices"):
                                 _ud["sip_devices"] = _du.get("sip_devices")
+                            elif isinstance(_ud.get("sip_devices"), list) and isinstance(_du.get("sip_devices"), list):
+                                _du_devs_s = [d for d in _du.get("sip_devices") if isinstance(d, dict)]
+                                for _db_d_s in _ud["sip_devices"]:
+                                    if not isinstance(_db_d_s, dict):
+                                        continue
+                                    _db_su_s = str(_db_d_s.get("sip_username") or "").strip()
+                                    _db_id_s = str(_db_d_s.get("id") or "").strip()
+                                    _db_mac_s = _re_sync.sub(r"[^a-f0-9]", "", str(_db_d_s.get("mac") or "").lower())
+                                    _match_dd_s = next(
+                                        (
+                                            _dd for _dd in _du_devs_s
+                                            if (_db_su_s and str(_dd.get("sip_username") or "").strip() == _db_su_s)
+                                            or (_db_id_s and str(_dd.get("id") or "").strip() == _db_id_s)
+                                            or (_db_mac_s and _re_sync.sub(r"[^a-f0-9]", "", str(_dd.get("mac") or "").lower()) == _db_mac_s)
+                                        ),
+                                        None,
+                                    )
+                                    if _match_dd_s:
+                                        _dd_ver_s = int(_match_dd_s.get("config_version") or 0)
+                                        _db_ver_s = int(_db_d_s.get("config_version") or 0)
+                                        _db_has_cd = any(
+                                            isinstance(k, dict) and str(k.get("type") or "").strip().lower() not in ("", "none", "line")
+                                            for k in (_db_d_s.get("dss_keys") or [])
+                                        )
+                                        _dd_has_cd = any(
+                                            isinstance(k, dict) and str(k.get("type") or "").strip().lower() not in ("", "none", "line")
+                                            for k in (_match_dd_s.get("dss_keys") or [])
+                                        )
+                                        if (_dd_ver_s > _db_ver_s) or (_dd_has_cd and not _db_has_cd):
+                                            if isinstance(_match_dd_s.get("dss_keys"), list) and _match_dd_s.get("dss_keys"):
+                                                _db_d_s["dss_keys"] = _match_dd_s["dss_keys"]
+                                            if isinstance(_match_dd_s.get("soft_keys"), list) and _match_dd_s.get("soft_keys"):
+                                                _db_d_s["soft_keys"] = _match_dd_s["soft_keys"]
+                                            if isinstance(_match_dd_s.get("expansion_modules"), list) and _match_dd_s.get("expansion_modules"):
+                                                _db_d_s["expansion_modules"] = _match_dd_s["expansion_modules"]
+                                            if _dd_ver_s > _db_ver_s:
+                                                _db_d_s["config_version"] = _dd_ver_s
+                                        for _m_fk_s in ("mac", "brand", "model", "sip_driver"):
+                                            if not _db_d_s.get(_m_fk_s) and _match_dd_s.get(_m_fk_s):
+                                                _db_d_s[_m_fk_s] = _match_dd_s[_m_fk_s]
                         _merged.append(_ud)
                     for _du in users_list:
                         if not isinstance(_du, dict):
@@ -1383,30 +1423,48 @@ remove_existing=yes
                     csip_pid_s = ext if (ext and ext not in seen_csip_peers_s) else d_su
                     seen_csip_peers_s.add(csip_pid_s)
                     # Collect all BLF targets for Cisco UseCallManager `subscribe=ext1,ext2`
-                    csip_blf_s = []
-                    for _bk in (dev_obj.get("dss_keys") or []):
-                        if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
-                            _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
-                            if _bv and _bv not in csip_blf_s:
-                                csip_blf_s.append(_bv)
-                    for _em in (dev_obj.get("expansion_modules") or []):
-                        if isinstance(_em, dict):
-                            for _bk in (_em.get("keys") or []):
-                                if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
+                    _ap_list_blf_s = sdata.get("autoprovision") if isinstance(sdata, dict) and isinstance(sdata.get("autoprovision"), list) else []
+                    _dp_dict_blf_s = sdata.get("user_deskphone_configs") if isinstance(sdata, dict) and isinstance(sdata.get("user_deskphone_configs"), dict) else {}
+                    _disk_u_blf_s = next(
+                        (
+                            _du_x for _du_x in (sdata.get("users") or [])
+                            if isinstance(_du_x, dict) and str(_du_x.get("extension") or "").strip() == ext
+                        ),
+                        None,
+                    )
+                    try:
+                        from backend.services.autoprovision_service import collect_cisco_blf_subscribe_targets as _collect_blf_sync
+                        csip_blf_s = _collect_blf_sync(
+                            dev_obj,
+                            ext=ext,
+                            dev_su=d_su,
+                            autoprovision_list=_ap_list_blf_s,
+                            deskphone_configs=_dp_dict_blf_s,
+                            disk_user_devs=_disk_u_blf_s.get("sip_devices") if isinstance(_disk_u_blf_s, dict) else None,
+                        )
+                    except Exception:
+                        csip_blf_s = []
+                        def _scan_blf_fb(k_l):
+                            for _bk in (k_l or []):
+                                if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() in ("blf", "blf_speeddial", "blf_park"):
                                     _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
                                     if _bv and _bv not in csip_blf_s:
                                         csip_blf_s.append(_bv)
-                    _d_mac_hex_s = re.sub(r"[^a-f0-9]", "", str(dev_obj.get("mac") or "").lower())
-                    for _dpv_s in (sdata.get("user_deskphone_configs") or {}).values():
-                        if not isinstance(_dpv_s, dict):
-                            continue
-                        _dp_mh_s = re.sub(r"[^a-f0-9]", "", str(_dpv_s.get("mac") or "").lower())
-                        if (_d_mac_hex_s and _dp_mh_s == _d_mac_hex_s) or (d_su and str(_dpv_s.get("sip_username") or "") == d_su):
-                            for _bk in (_dpv_s.get("dss_keys") or []):
-                                if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
-                                    _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
-                                    if _bv and _bv not in csip_blf_s:
-                                        csip_blf_s.append(_bv)
+                        _scan_blf_fb(dev_obj.get("dss_keys"))
+                        for _em in (dev_obj.get("expansion_modules") or []):
+                            if isinstance(_em, dict):
+                                _scan_blf_fb(_em.get("keys"))
+                        _d_mac_hex_s = re.sub(r"[^a-f0-9]", "", str(dev_obj.get("mac") or "").lower())
+                        for _apv_s in _ap_list_blf_s:
+                            if isinstance(_apv_s, dict):
+                                _ap_mh_s = re.sub(r"[^a-f0-9]", "", str(_apv_s.get("mac") or "").lower())
+                                if (_d_mac_hex_s and _ap_mh_s == _d_mac_hex_s) or (d_su and str(_apv_s.get("sip_username") or "") == d_su):
+                                    _scan_blf_fb(_apv_s.get("dss_keys"))
+                        for _dpv_s in _dp_dict_blf_s.values():
+                            if isinstance(_dpv_s, dict):
+                                _dp_mh_s = re.sub(r"[^a-f0-9]", "", str(_dpv_s.get("mac") or "").lower())
+                                if (_d_mac_hex_s and _dp_mh_s == _d_mac_hex_s) or (d_su and str(_dpv_s.get("sip_username") or "") == d_su):
+                                    _scan_blf_fb(_dpv_s.get("dss_keys"))
                     csip_sub_line_s = f"subscribe={','.join(csip_blf_s)}\n" if csip_blf_s else ""
                     csip_qual_s = "no" if (bool(dev_obj.get("remote_access", False)) or os.path.isfile("/etc/wireguard/wg-nornia.conf")) else "yes"
                     chan_sip_blocks_s.append(
@@ -1581,6 +1639,7 @@ Event=>check-sync;reboot=false
                         except Exception:
                             pass
                     nat_ext_sip_s = f"externaddr={extern_ip}\n" if (nat_enabled and extern_ip) else ""
+                    sip_gen_qual_s = "no" if os.path.isfile("/etc/wireguard/wg-nornia.conf") else "yes"
                     clean_sip_main_s = f"""; ==========================================
 ; Asterisk chan_sip Main Configuration (Cisco Enterprise BLF — Port 5160)
 ; ==========================================
@@ -1601,9 +1660,12 @@ notifyhold=yes
 notifycid=yes
 limitonpeers=yes
 cisco_usecallmanager=yes
+supportpath=yes
+match_auth_username=yes
+alwaysauthreject=yes
 nat=force_rport,comedia
 directmedia=no
-qualify=yes
+qualify={sip_gen_qual_s}
 qualifyfreq=30
 {nat_ext_sip_s}localnet=10.0.0.0/8
 localnet=172.16.0.0/12

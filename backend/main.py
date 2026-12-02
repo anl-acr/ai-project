@@ -4916,6 +4916,46 @@ def regenerate_pjsip_custom_conf(background_tasks: Optional[BackgroundTasks] = N
                 u["cti_config"] = du.get("cti_config")
             if not u.get("sip_devices") and du.get("sip_devices"):
                 u["sip_devices"] = du.get("sip_devices")
+            elif isinstance(u.get("sip_devices"), list) and isinstance(du.get("sip_devices"), list):
+                _du_devs = [d for d in du.get("sip_devices") if isinstance(d, dict)]
+                for _db_d in u["sip_devices"]:
+                    if not isinstance(_db_d, dict):
+                        continue
+                    _db_su = str(_db_d.get("sip_username") or "").strip()
+                    _db_id = str(_db_d.get("id") or "").strip()
+                    _db_mac = re.sub(r"[^a-f0-9]", "", str(_db_d.get("mac") or "").lower())
+                    _match_dd = next(
+                        (
+                            _dd for _dd in _du_devs
+                            if (_db_su and str(_dd.get("sip_username") or "").strip() == _db_su)
+                            or (_db_id and str(_dd.get("id") or "").strip() == _db_id)
+                            or (_db_mac and re.sub(r"[^a-f0-9]", "", str(_dd.get("mac") or "").lower()) == _db_mac)
+                        ),
+                        None,
+                    )
+                    if _match_dd:
+                        _dd_ver = int(_match_dd.get("config_version") or 0)
+                        _db_ver = int(_db_d.get("config_version") or 0)
+                        _db_has_custom_dss = any(
+                            isinstance(k, dict) and str(k.get("type") or "").strip().lower() not in ("", "none", "line")
+                            for k in (_db_d.get("dss_keys") or [])
+                        )
+                        _dd_has_custom_dss = any(
+                            isinstance(k, dict) and str(k.get("type") or "").strip().lower() not in ("", "none", "line")
+                            for k in (_match_dd.get("dss_keys") or [])
+                        )
+                        if (_dd_ver > _db_ver) or (_dd_has_custom_dss and not _db_has_custom_dss):
+                            if isinstance(_match_dd.get("dss_keys"), list) and _match_dd.get("dss_keys"):
+                                _db_d["dss_keys"] = _match_dd["dss_keys"]
+                            if isinstance(_match_dd.get("soft_keys"), list) and _match_dd.get("soft_keys"):
+                                _db_d["soft_keys"] = _match_dd["soft_keys"]
+                            if isinstance(_match_dd.get("expansion_modules"), list) and _match_dd.get("expansion_modules"):
+                                _db_d["expansion_modules"] = _match_dd["expansion_modules"]
+                            if _dd_ver > _db_ver:
+                                _db_d["config_version"] = _dd_ver
+                        for _m_fk in ("mac", "brand", "model", "sip_driver"):
+                            if not _db_d.get(_m_fk) and _match_dd.get(_m_fk):
+                                _db_d[_m_fk] = _match_dd[_m_fk]
             if u.get("max_activations") in (None, 0, 1) and du.get("max_activations"):
                 u["max_activations"] = du.get("max_activations")
             if (not u.get("transport") or u.get("transport") == "UDP") and du.get("transport"):
@@ -5890,27 +5930,19 @@ remove_existing=yes
                 csip_peer_id = cid_ext_val if (cid_ext_val and cid_ext_val not in seen_csip_peers) else dev_su
                 seen_csip_peers.add(csip_peer_id)
                 # Collect all BLF targets for Cisco UseCallManager `subscribe=ext1,ext2` (required for Cisco 79xx/89xx/99xx BLF LEDs)
-                csip_blf_targets = []
-                def _collect_csip_blf(k_list):
-                    for _bk in (k_list or []):
-                        if isinstance(_bk, dict) and str(_bk.get("type") or "").strip().lower() == "blf":
-                            _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_bk.get("value") or "").strip())
-                            if _bv and _bv not in csip_blf_targets:
-                                csip_blf_targets.append(_bv)
-                _collect_csip_blf(dev.get("dss_keys"))
-                for _em in (dev.get("expansion_modules") or []):
-                    if isinstance(_em, dict):
-                        _collect_csip_blf(_em.get("keys"))
-                _dev_mac_hex = re.sub(r"[^a-f0-9]", "", str(dev.get("mac") or "").lower())
-                for _dpk, _dpv in (dp_all.items() if isinstance(dp_all, dict) else []):
-                    if not isinstance(_dpv, dict):
-                        continue
-                    _dp_mac_hex = re.sub(r"[^a-f0-9]", "", str(_dpv.get("mac") or "").lower())
-                    if (_dev_mac_hex and _dp_mac_hex == _dev_mac_hex) or (dev_su and str(_dpv.get("sip_username") or "") == dev_su):
-                        _collect_csip_blf(_dpv.get("dss_keys"))
-                        for _em in (_dpv.get("expansion_modules") or []):
-                            if isinstance(_em, dict):
-                                _collect_csip_blf(_em.get("keys"))
+                from backend.services.autoprovision_service import collect_cisco_blf_subscribe_targets as _collect_csip_blf_targets
+                _disk_u_for_blf = (
+                    (disk_users_by_id.get(str(u.get("id"))) if u.get("id") is not None else None)
+                    or (disk_users_map.get(ext) if ext else None)
+                )
+                csip_blf_targets = _collect_csip_blf_targets(
+                    dev,
+                    ext=cid_ext_val,
+                    dev_su=dev_su,
+                    autoprovision_list=ap_all,
+                    deskphone_configs=dp_all,
+                    disk_user_devs=_disk_u_for_blf.get("sip_devices") if isinstance(_disk_u_for_blf, dict) else None,
+                )
                 csip_subscribe_line = f"subscribe={','.join(csip_blf_targets)}\n" if csip_blf_targets else ""
                 # Asterisk 18 chan_sip does not attach Path Route header to OPTIONS qualify packets,
                 # causing peers behind Kamailio/WireGuard NAT proxy to falsely go UNREACHABLE and block Dial().
@@ -18616,6 +18648,7 @@ async def save_agent_deskphone_config(
     # 3. Also sync into PostgreSQL SystemUser.sip_devices if column exists
     if updated_user_sip_devices is not None:
         try:
+            from sqlalchemy.orm.attributes import flag_modified as _dp_flag_modified
             async with AsyncSessionLocal() as sess:
                 res_dbu = await sess.execute(select(SystemUser).where(SystemUser.extension == ext_clean))
                 dbu = next(
@@ -18623,7 +18656,8 @@ async def save_agent_deskphone_config(
                     None
                 )
                 if dbu and hasattr(dbu, "sip_devices"):
-                    dbu.sip_devices = updated_user_sip_devices
+                    dbu.sip_devices = list(updated_user_sip_devices)
+                    _dp_flag_modified(dbu, "sip_devices")
                     await sess.commit()
         except Exception:
             pass
