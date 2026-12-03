@@ -73,7 +73,7 @@ export const MANUAL_GROUPS = [
   {
     id: "raporlar",
     title: "Çağrı Raporları & Analiz (48 Rapor)",
-    subtitle: "48 ayrı kurumsal rapor: Starter IP Santral Raporları (Acil Durum Bildirim & En'ler, Abone Özeti, Direkt Cevapsız, Çalma Grubu), CDR, Ses Kayıtları, AI Analitik/QA, Puantaj/WFM, SLA ve VoIP MOS",
+    subtitle: "48 ayrı kurumsal rapor: Acil Durum Bildirim & En'ler, Starter IP Santral Raporları (Abone Özeti, Direkt Cevapsız, Çalma Grubu), CDR, Ses Kayıtları, AI Analitik/QA, Puantaj/WFM, SLA ve VoIP MOS",
     color: "rose"
   },
   {
