@@ -290,10 +290,11 @@ export const EDIT_GUIDES_PART2 = {
         tabTitle: "Sekme 3: Otomatik Mola (RONA) & Bağlantı Kopma Koruması",
         badge: "Kuyruk Düzenle 3/11",
         screenshot: { src: "/screenshots/tabs/queues/03-rona.jpg", caption: "Kuyruk Düzenle → Sekme 3: Otomatik Mola (RONA), kopma toleransı ve temsilci bildirim kuralları", routeHint: "ACD Kuyruk → Düzenle → Otomatik Mola (RONA)" },
-        description: "Masa başında olmayıp çağrıyı açmayan veya interneti kopan temsilcinin müşterileri bekletmesini engelleyen koruma motoru.",
+        description: "Masa başında olmayıp çağrıyı açmayan veya interneti kopan temsilcinin müşterileri bekletmesini engelleyen ve kuyruk yöneticisini detaylı bildirimle uyaran koruma motoru.",
         fields: [
           { name: "Üst Üste Kaçırılan Çağrı Limiti (RONA)", type: "Integer (1–5)", defaultVal: "2", required: false, effect: "Üst üste X çağrıya cevap vermeyen temsilciyi otomatik RONA molasına alır." },
-          { name: "Kopma Tolerans Süresi (sn), Bağlantı Geldiğinde Davranış & Bildirim Kanalı", type: "Saniye + Oto Dön/Molada Kal + Uyarı", defaultVal: "30 sn", required: false, effect: "Anlık internet kopmalarında temsilciye tolerans tanır; süre aşılırsa mola/uyarı uygular." }
+          { name: "Kopma Tolerans Süresi (sn), Bağlantı Geldiğinde Davranış & Temsilci Bildirim Kanalı", type: "Saniye + Oto Dön/Molada Kal + E-Posta/WhatsApp", defaultVal: "30 sn", required: false, effect: "Anlık internet kopmalarında temsilciye tolerans tanır; süre aşılırsa mola ve bildirim uygular." },
+          { name: "Kuyruk Yöneticisine Bildir (E-Posta / WhatsApp)", type: "Toggle + E-Posta + WhatsApp / Sadece E-Posta / Sadece WhatsApp", defaultVal: "Opsiyonel", required: false, effect: "Temsilci otomatik molaya düştüğünde kuyruk yöneticilerine hangi numaradan gelen çağrının kaçıncı saniyesinde neden otomatik molaya düşüldüğünü ve hangi temsilcinin (Ad Soyad / Dahili) otomatik mola konumuna geçtiğini anlık bildirir." }
         ]
       },
       {
@@ -433,7 +434,7 @@ export const EDIT_GUIDES_PART2 = {
         description: "Operatörden gelen dış hat numaralarının hangi Arama Akışına, Kuyruğa, AI Asistana veya Dahiliye gideceğini tanımlar.",
         fields: [
           { name: "DID Modeli & Arayan Numara (CID) Filtresi", type: "Tam DID / Wildcard", defaultVal: "908503607390", required: true, effect: "Asterisk REAL_DID çıkarıcı ile operatörün gönderdiği gerçek DID'yi yakalar." },
-          { name: "Varsayılan Hedef Türü & Hedef Seçimi", type: "CallFlow / ACD Kuyruk / AI Temsilci / Dahili / Konferans / Sesli Posta", defaultVal: "CallFlow", required: true, effect: "Gelen çağrıyı anında hedefe yönlendirir." }
+          { name: "Varsayılan Hedef Türü & Hedef Seçimi", type: "Seçiniz (Boş) / CallFlow / ACD Kuyruk / Çalma Grubu / Acil Durum / Dahili / SIP Trunk", defaultVal: "Seçiniz (Opsiyonel)", required: false, effect: "Hedef seçmeden ('Seçiniz') sadece DID numara tanımıyla kural kaydedilebilir; hedef atanırsa gelen çağrı anında ilgili hedefe yönlendirilir." }
         ]
       }
     ]

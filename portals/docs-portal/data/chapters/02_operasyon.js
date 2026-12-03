@@ -68,7 +68,9 @@ export const CHAPTERS_OPERASYON = [
       { field: "Kuyrukta Bekleyen Çağrı", type: "Canlı Sayaç + Alarm", defaultVal: "Eşik: 3+", required: false, description: "ACD kuyruklarında bekleyen toplam müşteri sayısı ve en uzun bekleme süresi (saniye). Eşik aşılınca kart kırmızı uyarıya döner." },
       { field: "Temsilci Durum Matrisi", type: "Grid Tablo", defaultVal: "Tüm Kuyruklar", required: false, description: "Her temsilcinin anlık durumu (Müsait, Konuşuyor, Çalıyor, Molada + Mola Türü, Çevrimdışı) ve o durumda geçirdiği canlı sayaç." },
       { field: "SLA Hedef Göstergesi (%)", type: "Gauge / Progress", defaultVal: "%85 (20 sn)", required: false, description: "Hedef saniye içinde yanıtlanan çağrıların toplam kuyruk çağrılarına oranı." },
-      { field: "Düzen Özelleştirme & 4 Görünüm Modu", type: "Liste / Büyük Kart / Standart Kart / Kompakt Kart", defaultVal: "Sürükle-Bırak Sütunlar", required: false, description: "Sürükle-bırak sıralanabilir ve açılıp kapanabilir sütunlar (Departman, Durum, Aktivite, Giriş / Canlı Mesai Süresi ve mola türü bazlı canlı kullanım süreleri) ile departman, abone grubu, durum veya mola bazlı gruplama desteklenir." },
+      { field: "Düzen Özelleştirme & 4 Görünüm Modu", type: "Liste / Büyük Kart / Standart Kart / Kompakt Kart", defaultVal: "Sürükle-Bırak Sütunlar", required: false, description: "Profil Ayarları → Canlı İzleme Paneli üzerinden sürükle-bırak sıralanabilir ve açılıp kapanabilir sütunlar (Departman, Durum, Aktivite, Giriş / Canlı Mesai Süresi, Gelen/Giden/Cevapsız, Transfer Ettiği, Transferden Aldığı ve mola türü bazlı canlı kullanım süreleri) ile departman, abone grubu, durum veya mola bazlı gruplama desteklenir." },
+      { field: "Transfer Ettiği & Transferden Aldığı Sayaçları", type: "Tıklanabilir Rozet / Sütun", defaultVal: "Açık (Profil Ayarından Yönetilir)", required: false, description: "Her temsilcinin gün içinde başka dahiliye transfer ettiği (Trf. Etti / T↗) ve transfer ile devraldığı (Trf. Aldı / T↙) çağrı adetlerini kör ve ön görüşmeli ayrımıyla anlık gösterir; Profil Ayarları → Canlı İzleme Paneli içinden isteğe bağlı açılıp kapatılabilir." },
+      { field: "Tıklanabilir Çağrı Sayaçları & Detay Popup Penceresi", type: "Canlı Detay Modalı", defaultVal: "Tüm Sayaçlarda Aktif", required: false, description: "Temsilci kartı veya satırındaki Gelen, Giden, Cevapsız, Transfer Ettiği, Transferden Aldığı ve Toplam butonlarından herhangi birine tıklandığında ilgili çağrıların numara, kişi, saat, konuşma süresi, transfer yönü (kimden → kime, kör/ön görüşmeli) ve ses kaydı Dinle oynatıcısını içeren detay penceresi açılır." },
       { field: "Tam Ekran (TV / Kiosk) Modu", type: "Toggle", defaultVal: "Kapalı", required: false, description: "Sol menüyü ve üst çubuğu gizleyerek büyük ekranlarda maksimum okunabilirlik sağlar." }
     ],
     sections: [
@@ -79,13 +81,17 @@ export const CHAPTERS_OPERASYON = [
       {
         heading: "2. Görsel & Sesli Eşik Alarmları",
         body: "Bekleyen çağrı sayısı veya en uzun bekleme süresi tanımlı SLA eşiğini geçtiğinde ilgili kuyruk kartı dikkat çekici uyarı rengine geçer. Böylece takım liderleri moladaki temsilcileri hızla çağrıya döndürebilir."
+      },
+      {
+        heading: "3. Temsilci Transfer Takibi & Tek Tıkla Çağrı Detayı İnceleme",
+        body: "Temsilcilerin gün içi Gelen, Giden, Cevapsız, Transfer Ettiği ve Transferden Aldığı sayaçları hem kart hem de Satır (Liste) görünümünde tıklanabilir butonlar olarak sunulur. Herhangi bir sayaca tıklandığında açılan detay penceresinde kategoriler arası geçiş yapabilir, numara/kişi arayabilir, kör/ön görüşmeli transfer rotasını (kimden → kime) görebilir ve ses kaydını doğrudan dinleyebilirsiniz. Transfer sütunlarının görünürlüğü ve sırası Profil Ayarları → Canlı İzleme Paneli → Gösterilecek Bilgiler & Sütun Sıralaması bölümünden kişiselleştirilir."
       }
     ],
     troubleshooting: [
       { problem: "TV ekranında oturum bir süre sonra kapanıyor", cause: "Kullanıcı kartında 'Otomatik Oturum Kapatma (Idle Timeout)' aktif olabilir.", solution: "TV ekranı için sadece 'wallboard:access' yetkili özel bir kullanıcı oluşturun ve kullanıcı kartında otomatik oturum kapatmayı devre dışı bırakın." }
     ],
-    relatedPages: ["canli-cagri-izleme", "acd-kuyruk", "rapor-kuyruk-sla"],
-    relatedApis: ["GET /api/reports/wallboard", "GET /api/v1/calls/active", "GET /api/v1/queues"]
+    relatedPages: ["canli-cagri-izleme", "acd-kuyruk", "rapor-kuyruk-sla", "rapor-temsilci-performans"],
+    relatedApis: ["GET /api/reports/wallboard", "GET /api/reports/agents", "GET /api/reports/agents/{extension}/calls", "GET /api/v1/calls/active", "GET /api/v1/queues"]
   },
   {
     id: "canli-cagri-izleme",

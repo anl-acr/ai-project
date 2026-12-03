@@ -395,9 +395,9 @@ export const EDIT_GUIDES_PART1 = {
         tabTitle: "Profil Sekmesi 11/11: Canlı İzleme Paneli (Kişisel Wallboard Tercihleri)",
         badge: "Profil Ayarları 11/11",
         screenshot: { src: "/screenshots/tabs/profile/11-canli-izleme.jpg", caption: "Temsilci Profil Ayarları → Sekme 11: Kişisel Canlı İzleme Paneli (Wallboard) Görünüm ve Yenileme Tercihleri", routeHint: "Avatar → Profil Ayarları → Canlı İzleme Paneli" },
-        description: "Kullanıcının Canlı İzleme Paneli (Wallboard) ekranındaki kart yoğunluğu, sesli bekleme uyarısı ve varsayılan kuyruk filtresini yönetir.",
+        description: "Kullanıcının Canlı İzleme Paneli (Wallboard) ekranındaki kart yoğunluğu, durum/mola renkleri, sütun sıralaması, Transfer Ettiği / Transferden Aldığı alan görünürlüğü ve alarm eşiklerini yönetir.",
         fields: [
-          { name: "Wallboard Kart Yoğunluğu, Sesli Uyarı & Varsayılan Kuyruk Görünümü", type: "Kişisel Wallboard Ayarı", defaultVal: "Otomatik", required: false, effect: "Süpervizörlerin ve TV ekranlarının kendilerine özel sadeleştirilmiş canlı izleme düzeniyle açılmasını sağlar." }
+          { name: "Wallboard Kart Yoğunluğu, Gösterilecek Bilgiler (Transfer Ettiği / Transferden Aldığı Dahil) & Sütun Sıralaması", type: "Kişisel Wallboard Ayarı", defaultVal: "Otomatik", required: false, effect: "Süpervizörlerin ve TV ekranlarının kendilerine özel alanlarla (Gelen/Giden/Cevapsız, Transfer Ettiği, Transferden Aldığı, Toplam, Login/Mesai, Mola türleri) sadeleştirilmiş canlı izleme düzeniyle açılmasını sağlar." }
         ]
       }
     ]
@@ -431,11 +431,12 @@ export const EDIT_GUIDES_PART1 = {
   "canli-izleme-paneli": {
     editFormSections: [
       {
-        tabTitle: "Wallboard Düzen Özelleştirme, Eşik Alarmları & Tam Ekran TV Modu",
+        tabTitle: "Wallboard Düzen Özelleştirme, Transfer Sayaçları, Tıklanabilir Detay Popup & Eşik Alarmları",
         badge: "Wallboard",
-        description: "Operasyon TV ekranları için özelleştirilebilir widget düzeni, kuyruk bekleme alarmları ve temsilci matrisi.",
+        description: "Operasyon TV ekranları ve süpervizörler için özelleştirilebilir widget düzeni, Transfer Ettiği / Transferden Aldığı sayaçları, tıklanabilir çağrı detay penceresi ve kuyruk bekleme alarmları.",
         fields: [
-          { name: "Widget Düzeni (/api/wallboard/layout)", type: "Kalıcı JSON Layout", defaultVal: "Varsayılan Grid", required: false, effect: "Ekranda görünecek KPI kartlarını, kuyruk kutularını ve temsilci tablolarını sunucuya kaydeder." },
+          { name: "Widget & Alan Düzeni (/api/wallboard/layout)", type: "Kalıcı JSON Layout", defaultVal: "Profil Ayarlarından Yönetilir", required: false, effect: "KPI kartlarını, sütun sırasını ve Gelen/Giden/Cevapsız, Transfer Ettiği, Transferden Aldığı alanlarının görünürlüğünü kullanıcı profiline kaydeder." },
+          { name: "Tıklanabilir Sayaçlar & Çağrı Detay Popup'ı (/api/reports/agents/{ext}/calls)", type: "Gelen / Giden / Cevapsız / Transfer Ettiği / Transferden Aldığı / Toplam", defaultVal: "Anlık Sorgu", required: false, effect: "Herhangi bir temsilci çağrı sayacına tıklandığında o günkü çağrı listesini, kör/ön görüşmeli transfer yönünü ve ses kaydı oynatıcısını popup içinde açar." },
           { name: "SLA & Bekleme Eşik Alarmları + Kiosk/TV Modu", type: "Sarı / Kırmızı Uyarı", defaultVal: "Bekleyen >=3 / >=30 sn", required: false, effect: "Eşik aşılınca kart kırmızı alarm moduna geçer; TV modu sol menüyü gizleyerek tam ekran sunar." }
         ]
       }
