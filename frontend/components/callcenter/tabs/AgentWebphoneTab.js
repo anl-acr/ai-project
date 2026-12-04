@@ -1291,9 +1291,9 @@ export default function AgentWebphoneTab({
           )}
 
           {callStatus === "Idle" ? (
-            /* IDLE STATE WORKSPACE: Post-Call ACW Wrap-Up Card (if active) + Recent Calls & Quick Directory */
-            <div className="flex flex-col gap-4 h-full overflow-hidden">
-              {acwWrapUp.active && (
+            /* IDLE STATE WORKSPACE: Post-Call ACW Wrap-Up Card (only during ACW) OR Recent Calls & Quick Directory (only in pure Idle/standby mode) */
+            <div className={`flex flex-col gap-4 h-full ${acwWrapUp.active ? "overflow-y-auto" : "overflow-hidden"}`}>
+              {acwWrapUp.active ? (
                 <div
                   className={`p-5 bg-white dark:bg-slate-900 border-2 ${border} rounded-3xl shadow-md flex flex-col gap-3.5 shrink-0 animate-in fade-in slide-in-from-top-2 duration-200`}
                 >
@@ -1494,10 +1494,9 @@ export default function AgentWebphoneTab({
                     </div>
                   </div>
                 </div>
-              )}
-
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 flex-1 overflow-hidden">
-              {/* Recent Calls Card */}
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 flex-1 overflow-hidden">
+                {/* Recent Calls Card */}
               <div
                 className={`p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden`}
               >
@@ -1754,6 +1753,7 @@ export default function AgentWebphoneTab({
                 </div>
               </div>
               </div>
+              )}
             </div>
           ) : (
             /* ACTIVE CALL WORKSPACE */
@@ -2652,190 +2652,6 @@ export default function AgentWebphoneTab({
                   </div>
                 )}
               </div>
-
-              {/* Optimized Live Workspace Below Active/Ringing Call Card (Eliminates Empty Space when Translator is Closed) */}
-              {(!hasAnyTranslatorPerm || !isTranslatorOpen) && (() => {
-                const activeDigits = String(activePhoneNum || "").replace(/\D/g, "");
-                const activeTail = activeDigits.length >= 10 ? activeDigits.slice(-10) : activeDigits;
-                const matchingCallerCalls = activeTail
-                  ? recentCalls.filter((c) => {
-                      const c1 = String(c.caller_number || "").replace(/\D/g, "");
-                      const c2 = String(c.callee_number || "").replace(/\D/g, "");
-                      return (c1 && c1.endsWith(activeTail)) || (c2 && c2.endsWith(activeTail));
-                    })
-                  : [];
-                const displayHistory = matchingCallerCalls.length > 0 ? matchingCallerCalls : recentCalls.slice(0, 6);
-                const otherColleagues = (directory || []).filter((d) => String(d.extension || "") !== String(myExt || "")).slice(0, 12);
-
-                return (
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 flex-1 min-h-0 overflow-hidden">
-                    {/* Left: Caller History / Recent Interactions */}
-                    <div className={`p-4 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden`}>
-                      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
-                        <div className="flex items-center gap-2">
-                          <div className={`p-1.5 rounded-xl ${lightBg} ${text}`}>
-                            <Clock size={14} />
-                          </div>
-                          <div>
-                            <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-                              {matchingCallerCalls.length > 0 ? "Bu Numaranın Son Görüşmeleri" : "Son Görüşmeler"}
-                            </h4>
-                            <p className="text-[10px] text-slate-400">
-                              {matchingCallerCalls.length > 0
-                                ? `${matchingCallerCalls.length} önceki kayıt bulundu`
-                                : "Çağrı geçmişinizden son kayıtlar"}
-                            </p>
-                          </div>
-                        </div>
-                        {matchingCallerCalls.length > 0 && (
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${lightBg} ${text} ${borderLight}`}>
-                            {matchingCallerCalls.length} Kayıt
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-                        {displayHistory.length === 0 ? (
-                          <div className="h-full flex items-center justify-center text-center py-6 text-slate-400 text-xs">
-                            Henüz geçmiş çağrı kaydı bulunmuyor.
-                          </div>
-                        ) : (
-                          displayHistory.map((c) => {
-                            const isOut = c.caller_number === myExt && c.callee_number && c.callee_number !== myExt;
-                            const rawNum = isOut ? (c.redial_number || c.callee_number) : (c.caller_number || c.callee_number || "");
-                            const m = findContactByPhone(rawNum, contacts, directory);
-                            const shownNum = maskPhoneNumbers ? maskPhoneLast4(rawNum, true) : rawNum;
-                            const stL = String(c.status || "").toLowerCase();
-                            const isMiss = ["missed", "no_answer", "busy", "cancelled", "failed", "blocked", "rejected_limit"].includes(stL);
-                            const talkS = !isMiss ? Math.max(0, Number(c.talk_duration ?? c.duration_talk ?? 0) || 0) : 0;
-                            const rawT = String(c.start_time || "");
-                            const utcT = rawT ? (/[Zz]|[+-]\d{2}:?\d{2}$/.test(rawT) ? rawT : `${rawT}Z`) : "";
-                            return (
-                              <div
-                                key={`live-hist-${c.id}`}
-                                className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2.5"
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 ${isMiss ? "bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400" : `${lightBg} ${text}`}`}>
-                                    {isMiss ? <PhoneMissed size={14} /> : isOut ? <PhoneOutgoing size={14} /> : <PhoneIncoming size={14} />}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-bold text-slate-800 dark:text-white truncate">
-                                      {m?.displayName || (!isOut && c.caller_name) || shownNum || "Bilinmeyen"}
-                                    </p>
-                                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                                      <span className="font-mono">{shownNum}</span>
-                                      {c.agent_topic && (
-                                        <span className={`px-1.5 py-0.2 rounded font-bold ${lightBg} ${text}`}>
-                                          {c.agent_topic}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="text-right shrink-0">
-                                  <p className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                                    {utcT ? new Date(utcT).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "-"}
-                                  </p>
-                                  <p className={`text-[10px] font-bold ${isMiss ? "text-rose-500" : "text-slate-400"}`}>
-                                    {isMiss ? "Cevapsız" : formatDuration(talkS)}
-                                  </p>
-                                </div>
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Right: Live Colleague Status & Quick Transfer Directory */}
-                    <div className={`p-4 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden`}>
-                      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
-                        <div className="flex items-center gap-2">
-                          <div className={`p-1.5 rounded-xl ${lightBg} ${text}`}>
-                            <Users size={14} />
-                          </div>
-                          <div>
-                            <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-                              Ekip Durumu &amp; Hızlı Transfer
-                            </h4>
-                            <p className="text-[10px] text-slate-400">
-                              {callStatus === "InCall"
-                                ? "Müsait çalışma arkadaşınıza tek tıkla aktarın"
-                                : "Çalışma arkadaşlarınızın canlı müsaitlik durumu"}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-bold text-slate-400">
-                          {otherColleagues.length} Dahili
-                        </span>
-                      </div>
-
-                      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-                        {otherColleagues.length === 0 ? (
-                          <div className="h-full flex items-center justify-center text-center py-6 text-slate-400 text-xs">
-                            Listelenecek başka dahili bulunmuyor.
-                          </div>
-                        ) : (
-                          otherColleagues.map((col) => {
-                            const stL = String(col.presence || col.status || "offline").toLowerCase();
-                            const isOnline = stL === "online" || stL === "available" || stL === "ready";
-                            const isBusy = stL === "busy" || stL === "incall" || stL === "ringing";
-                            const isBreak = stL === "break" || stL === "acw";
-                            const dotCls = isOnline
-                              ? "bg-emerald-500"
-                              : isBusy
-                              ? "bg-rose-500"
-                              : isBreak
-                              ? "bg-amber-500"
-                              : "bg-slate-300 dark:bg-slate-600";
-                            const stLabel = isOnline
-                              ? "Müsait"
-                              : isBusy
-                              ? "Görüşmede"
-                              : isBreak
-                              ? "Molada"
-                              : "Çevrimdışı";
-                            return (
-                              <div
-                                key={`live-dir-${col.extension}`}
-                                className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2.5"
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="relative h-8 w-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-xs font-extrabold text-slate-700 dark:text-slate-200 shrink-0">
-                                    {String(col.full_name || col.name || col.extension || "?").charAt(0).toUpperCase()}
-                                    <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${dotCls}`} />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-bold text-slate-800 dark:text-white truncate">
-                                      {col.full_name || col.name || `Dahili ${col.extension}`}
-                                    </p>
-                                    <p className="text-[10px] text-slate-400 font-mono">
-                                      Dahili {col.extension} • {stLabel}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                {callStatus === "InCall" && canTransfer && (
-                                  <button
-                                    type="button"
-                                    onClick={() => webphoneManager.blindTransfer(String(col.extension), col.full_name || col.name || "")}
-                                    title={`${col.full_name || col.extension} dahilisine kontrolsüz aktar`}
-                                    className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold border flex items-center gap-1 shrink-0 transition-all cursor-pointer ${lightBg} ${text} ${borderLight} hover:opacity-85`}
-                                  >
-                                    <ArrowRight size={11} />
-                                    Aktar
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
 
               {/* Live Translator Chat Panel (Toggled from the call control bar button; VAD runs only when open) */}
               {hasAnyTranslatorPerm && (
