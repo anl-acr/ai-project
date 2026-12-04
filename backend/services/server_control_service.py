@@ -535,7 +535,31 @@ def get_server_control_overview(active_calls_count: int = 0) -> Dict[str, Any]:
             eff_unit, s_info = _resolve_effective_unit(svc)
             item["unit"] = eff_unit
             item.update(s_info)
-            if svc.get("optional") and not s_info.get("installed") and is_linux:
+            # Nornia Connect SIP Edge opens wg-nornia directly via `wg-quick up` (outside systemd unit),
+            # so check the live kernel WireGuard interface before reporting stopped.
+            if svc["id"] == "wg-nornia" and is_linux and not item.get("active"):
+                wg_iface_up = False
+                try:
+                    flags_path = "/sys/class/net/wg-nornia/flags"
+                    if os.path.isfile(flags_path):
+                        with open(flags_path, "r", encoding="utf-8") as ff:
+                            raw_flags = ff.read().strip()
+                        if raw_flags and (int(raw_flags, 16) & 1) == 1:
+                            wg_iface_up = True
+                except Exception:
+                    pass
+                if not wg_iface_up:
+                    wg_bin = shutil.which("wg")
+                    if wg_bin:
+                        rc_wg, out_wg, _ = _run_cmd([wg_bin, "show", "wg-nornia"], timeout=2.5, use_sudo=True)
+                        if rc_wg == 0 and "interface: wg-nornia" in (out_wg or ""):
+                            wg_iface_up = True
+                if wg_iface_up:
+                    item["installed"] = True
+                    item["active"] = True
+                    item["status"] = "running"
+                    item["sub_state"] = "wg-quick-up"
+            if svc.get("optional") and not s_info.get("installed") and not item.get("active") and is_linux:
                 continue
             if svc["id"] == "asterisk" and is_linux and item.get("active"):
                 ast_ok, ast_err = check_asterisk_ctl_health()
@@ -656,6 +680,46 @@ def execute_service_action(service_id: str, action: str) -> Dict[str, Any]:
             "action": act,
             "message": f"Nginx servisi 2 saniye içinde {'yeniden başlatılıyor' if act == 'restart' else 'durduruluyor'}.",
         }
+
+    # Handle wg-nornia via wg-quick cleanly when managed outside systemd
+    if service_id == "wg-nornia":
+        wg_quick_bin = shutil.which("wg-quick")
+        if wg_quick_bin and os.path.isfile("/etc/wireguard/wg-nornia.conf"):
+            if act == "stop":
+                _run_cmd([systemctl_bin, "stop", eff_unit], timeout=6.0, use_sudo=True)
+                _run_cmd([wg_quick_bin, "down", "wg-nornia"], timeout=8.0, use_sudo=True)
+                return {
+                    "ok": True,
+                    "delayed": False,
+                    "service_id": service_id,
+                    "action": act,
+                    "message": "Nornia Connect WireGuard Tüneli (wg-nornia) durduruldu.",
+                }
+            if act == "restart":
+                _run_cmd([systemctl_bin, "stop", eff_unit], timeout=6.0, use_sudo=True)
+                _run_cmd([wg_quick_bin, "down", "wg-nornia"], timeout=8.0, use_sudo=True)
+                rc_up, out_up, err_up = _run_cmd([wg_quick_bin, "up", "wg-nornia"], timeout=10.0, use_sudo=True)
+                if rc_up != 0:
+                    raise RuntimeError(err_up or out_up or f"wg-quick up başarısız (kod: {rc_up}).")
+                return {
+                    "ok": True,
+                    "delayed": False,
+                    "service_id": service_id,
+                    "action": act,
+                    "message": "Nornia Connect WireGuard Tüneli (wg-nornia) yeniden başlatıldı.",
+                }
+            if act == "start":
+                if not os.path.isdir("/sys/class/net/wg-nornia"):
+                    rc_up, out_up, err_up = _run_cmd([wg_quick_bin, "up", "wg-nornia"], timeout=10.0, use_sudo=True)
+                    if rc_up != 0:
+                        raise RuntimeError(err_up or out_up or f"wg-quick up başarısız (kod: {rc_up}).")
+                return {
+                    "ok": True,
+                    "delayed": False,
+                    "service_id": service_id,
+                    "action": act,
+                    "message": "Nornia Connect WireGuard Tüneli (wg-nornia) başlatıldı.",
+                }
 
     # Self-heal Asterisk runtime directory (/run/asterisk) and broken zombie PID (missing asterisk.ctl)
     if service_id == "asterisk" and act in ("start", "restart"):

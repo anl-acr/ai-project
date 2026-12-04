@@ -111,6 +111,7 @@ def _probe_linux_managed_services_sync() -> tuple:
     """
     import platform
     import shutil
+    import subprocess
 
     if platform.system().lower() != "linux" or not shutil.which("systemctl"):
         return {}, []
@@ -166,9 +167,32 @@ def _probe_linux_managed_services_sync() -> tuple:
             failed_extra.append("Fail2Ban Güvenlik Kalkanı")
 
     # 5. WireGuard Tüneli (yalnızca wg-nornia.conf yapılandırılmışsa)
+    # Not: Nornia Connect SIP Edge tüneli doğrudan `wg-quick up wg-nornia` ile açar (systemd unit
+    # `wg-quick@wg-nornia` inactive görünebilir). Bu nedenle gerçek çekirdek arayüzü (/sys/class/net/wg-nornia)
+    # ve `wg show` birlikte kontrol edilir.
     if os.path.isfile("/etc/wireguard/wg-nornia.conf"):
-        wg_unit = _inspect_systemd_unit("wg-quick@wg-nornia")
-        wg_active = bool(wg_unit.get("active"))
+        wg_active = False
+        try:
+            flags_path = "/sys/class/net/wg-nornia/flags"
+            if os.path.isfile(flags_path):
+                with open(flags_path, "r", encoding="utf-8") as ff:
+                    raw_flags = ff.read().strip()
+                if raw_flags and (int(raw_flags, 16) & 1) == 1:
+                    wg_active = True
+        except Exception:
+            pass
+        if not wg_active:
+            wg_bin = shutil.which("wg")
+            if wg_bin:
+                try:
+                    w_res = subprocess.run([wg_bin, "show", "wg-nornia"], capture_output=True, text=True, timeout=2.5)
+                    if w_res.returncode == 0 and "interface: wg-nornia" in (w_res.stdout or ""):
+                        wg_active = True
+                except Exception:
+                    pass
+        if not wg_active:
+            wg_unit = _inspect_systemd_unit("wg-quick@wg-nornia")
+            wg_active = bool(wg_unit.get("active"))
         health_extra["wg_nornia"] = wg_active
         if not wg_active:
             failed_extra.append("WireGuard Tüneli (wg-nornia)")
