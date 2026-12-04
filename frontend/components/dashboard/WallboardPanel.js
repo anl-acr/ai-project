@@ -2334,11 +2334,23 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
     return st?.status === "Müsait";
   }).length;
 
+  const aiOnlyCallsList = activeCallsList.filter((ac) => {
+    if (typeof ac?.is_ai_active === "boolean") return ac.is_ai_active;
+    const st = String(ac?.stage || "").toLowerCase();
+    if (st && st !== "ai_talking") return false;
+    const hb = String(ac?.handled_by || "").toLowerCase();
+    return hb !== "human" && hb !== "agent" && hb !== "queue" && hb !== "conference";
+  });
+
+  const queueWaitingCallsList = activeCallsList.filter(
+    (ac) => String(ac?.stage || "").toLowerCase() === "queue_waiting"
+  );
+
   const busyCount =
     loggedInUsers.filter((u) => {
       const st = agentsState[u.id] || agentsState[String(u.id)] || agentsState[String(u.extension)];
       return st?.status === "Görüşmede" || st?.status === "Meşgul";
-    }).length + activeCallsList.length;
+    }).length + aiOnlyCallsList.length;
 
   const breakCount = loggedInUsers.filter((u) => {
     const st = agentsState[u.id] || agentsState[String(u.id)] || agentsState[String(u.extension)];
@@ -3503,6 +3515,8 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         <Users size={13} style={{ color: group.accentHex }} className="shrink-0" />
                       ) : group.iconType === "ai" ? (
                         <Bot size={13} className="text-purple-500 shrink-0" />
+                      ) : group.iconType === "queue" ? (
+                        <Clock size={13} className="text-amber-500 shrink-0" />
                       ) : group.iconType === "break" ? (
                         <span
                           style={{ backgroundColor: group.accentHex }}
@@ -3518,11 +3532,11 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         {group.label}
                       </span>
                       <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[9px] font-extrabold font-mono text-slate-600 dark:text-slate-300 shrink-0">
-                        {group.counts.total} {group.iconType === "ai" ? "Çağrı" : "Temsilci"}
+                        {group.counts.total} {group.iconType === "ai" || group.iconType === "queue" ? "Çağrı" : "Temsilci"}
                       </span>
                     </div>
 
-                    {group.iconType !== "ai" && (
+                    {group.iconType !== "ai" && group.iconType !== "queue" && (
                       <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                         {group.counts.busy > 0 && (
                           <span
@@ -3581,8 +3595,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       <span className="px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/50 dark:border-slate-800 text-[9px] font-extrabold text-slate-500 uppercase">
                         {agentStatusFilter === "ALL" && !agentSearchQuery.trim()
                           ? `${loggedInUsers.length} Aktif Temsilci`
-                          : `${filteredUsers.length}/${loggedInUsers.length} Aktif Temsilci`}{" "}
-                        {activeCallsList.length > 0 ? `• ${activeCallsList.length} AI/Aktif` : ""}
+                          : `${filteredUsers.length}/${loggedInUsers.length} Aktif Temsilci`}
+                        {aiOnlyCallsList.length > 0 ? ` • ${aiOnlyCallsList.length} AI` : ""}
+                        {queueWaitingCallsList.length > 0 ? ` • ${queueWaitingCallsList.length} Kuyrukta` : ""}
                       </span>
                     </div>
 
@@ -3632,7 +3647,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                     </div>
                   </div>
 
-                  {filteredUsers.length === 0 && activeCallsList.length === 0 ? (
+                  {filteredUsers.length === 0 && aiOnlyCallsList.length === 0 && queueWaitingCallsList.length === 0 ? (
                     <div className="py-12 text-center text-xs text-slate-400 italic">
                       {loggedInUsers.length === 0
                         ? "Şu anda çağrı merkezi oturumu açmış (Login) aktif temsilci bulunmuyor."
@@ -3703,7 +3718,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             </div>
 
                             {/* Active AI Calls Group Header (when grouping is active) */}
-                            {isGroupingActive && showAiCalls && activeCallsList.length > 0 &&
+                            {isGroupingActive && showAiCalls && aiOnlyCallsList.length > 0 &&
                               renderGroupHeader(
                                 {
                                   key: "__ai_calls__",
@@ -3711,9 +3726,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   iconType: "ai",
                                   accentHex: "#9333ea",
                                   counts: {
-                                    total: activeCallsList.length,
+                                    total: aiOnlyCallsList.length,
                                     available: 0,
-                                    busy: activeCallsList.length,
+                                    busy: aiOnlyCallsList.length,
                                     onBreak: 0
                                   }
                                 },
@@ -3723,7 +3738,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             {/* Active AI Calls Rows */}
                             {showAiCalls &&
                               !(isGroupingActive && collapsedGroups["__ai_calls__"]) &&
-                              activeCallsList.map((ac) => {
+                              aiOnlyCallsList.map((ac) => {
                                 const cardId = `ai-call-${ac.id}`;
                                 const isMenuOpen = openMenuCardId === cardId;
                                 const callerDisplay = ac.caller_name
@@ -3790,6 +3805,128 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                           <div key={col.id}>
                                             <span className="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-purple-200/70 dark:border-purple-800 text-[9px] font-extrabold text-purple-700 dark:text-purple-300">
                                               AI Sesli Kanal
+                                            </span>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "actions") {
+                                        return (
+                                          <div key={col.id} className="flex items-center justify-end gap-1">
+                                            {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-7 w-7", 13)}
+                                          </div>
+                                        );
+                                      }
+                                      return (
+                                        <div
+                                          key={col.id}
+                                          className={`text-[10px] font-bold text-slate-400 ${
+                                            col.id === "total_calls" ||
+                                            col.id === "transfer_out" ||
+                                            col.id === "transfer_in" ||
+                                            col.isBreak
+                                              ? "text-center"
+                                              : ""
+                                          }`}
+                                        >
+                                          —
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              })}
+
+                            {/* Queue Waiting Calls Group Header (when grouping is active) */}
+                            {isGroupingActive && queueWaitingCallsList.length > 0 &&
+                              renderGroupHeader(
+                                {
+                                  key: "__queue_waiting_calls__",
+                                  label: "Kuyrukta Bekleyen Çağrılar",
+                                  iconType: "queue",
+                                  accentHex: "#f59e0b",
+                                  counts: {
+                                    total: queueWaitingCallsList.length,
+                                    available: 0,
+                                    busy: 0,
+                                    onBreak: 0
+                                  }
+                                },
+                                true
+                              )}
+
+                            {/* Queue Waiting Calls Rows */}
+                            {!(isGroupingActive && collapsedGroups["__queue_waiting_calls__"]) &&
+                              queueWaitingCallsList.map((ac) => {
+                                const cardId = `queue-call-${ac.id}`;
+                                const isMenuOpen = openMenuCardId === cardId;
+                                const callerDisplay = ac.caller_name
+                                  ? `${ac.caller_name} (${ac.caller_number})`
+                                  : ac.caller_number || "Bilinmeyen Numara";
+                                const qLabel = ac.queue_name || "Çağrı Kuyruğu";
+                                const qExt = ac.queue_extension || ac.callee_number || "";
+
+                                return (
+                                  <div
+                                    key={cardId}
+                                    style={{ gridTemplateColumns: listGridTemplate }}
+                                    className="grid items-center gap-2 px-3 py-2.5 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/40 border-l-4 border-l-amber-500 relative transition-all"
+                                  >
+                                    {visibleCols.map((col) => {
+                                      if (col.id === "agent") {
+                                        return (
+                                          <div key={col.id} className="flex items-center gap-3 min-w-0">
+                                            <div className="relative shrink-0">
+                                              <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center text-amber-600 dark:text-amber-300">
+                                                <Clock size={18} />
+                                              </div>
+                                              <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
+                                                <span className="relative flex h-2.5 w-2.5">
+                                                  <span className="absolute inline-flex h-full w-full rounded-full opacity-75 bg-amber-500 animate-ping" />
+                                                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500" />
+                                                </span>
+                                              </span>
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                              <div className="flex items-center gap-1.5 min-w-0">
+                                                <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                                  {qLabel}
+                                                </p>
+                                                {qExt && (
+                                                  <span className="px-1.5 py-0.5 rounded bg-white/85 dark:bg-slate-900/85 border border-amber-200/70 dark:border-amber-800 text-[9px] font-mono font-bold text-amber-700 dark:text-amber-400 shrink-0">
+                                                    {qExt}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "status") {
+                                        return (
+                                          <div key={col.id} className="min-w-0">
+                                            <span className="inline-flex px-2.5 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase bg-amber-100/80 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+                                              Kuyrukta Bekliyor
+                                            </span>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "activity") {
+                                        return (
+                                          <div key={col.id} className="min-w-0">
+                                            <p className="font-mono text-xs font-black text-amber-700 dark:text-amber-300">
+                                              BEKLİYOR
+                                            </p>
+                                            <p className="text-[10px] font-bold text-amber-700/90 dark:text-amber-400 truncate">
+                                              {callerDisplay}
+                                            </p>
+                                          </div>
+                                        );
+                                      }
+                                      if (col.id === "calls") {
+                                        return (
+                                          <div key={col.id}>
+                                            <span className="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-amber-200/70 dark:border-amber-800 text-[9px] font-extrabold text-amber-700 dark:text-amber-300">
+                                              Kuyruk Bekleme
                                             </span>
                                           </div>
                                         );
@@ -4822,10 +4959,54 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         );
                       };
 
+                      const renderQueueWaitingCard = (ac) => {
+                        const cardId = `queue-card-${ac.id}`;
+                        const isMenuOpen = openMenuCardId === cardId;
+                        const callerDisplay = ac.caller_name
+                          ? `${ac.caller_name} (${ac.caller_number})`
+                          : ac.caller_number || "Bilinmeyen Numara";
+                        const qLabel = ac.queue_name || "Çağrı Kuyruğu";
+                        const qExt = ac.queue_extension || ac.callee_number || "";
+                        return (
+                          <div
+                            key={cardId}
+                            className="p-3.5 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/40 flex flex-col justify-between gap-2.5 relative transition-all"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center text-amber-600 dark:text-amber-300 shrink-0">
+                                  <Clock size={18} />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">{qLabel}</p>
+                                    {qExt && (
+                                      <span className="px-1.5 py-0.5 rounded bg-white/85 dark:bg-slate-900/85 border border-amber-200 text-[9px] font-mono font-bold text-amber-700 dark:text-amber-400">
+                                        {qExt}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400 truncate mt-0.5">
+                                    {callerDisplay}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase bg-amber-100/80 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+                                  Kuyrukta
+                                </span>
+                                {renderAiMonitorButton(ac, cardId, isMenuOpen, callerDisplay, "h-7 w-7", 13)}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      };
+
                       if (!isGroupingActive) {
                         return (
                           <div className={`grid ${gridColsClass}`}>
-                            {showAiCalls && activeCallsList.map((ac) => renderAiCard(ac))}
+                            {showAiCalls && aiOnlyCallsList.map((ac) => renderAiCard(ac))}
+                            {queueWaitingCallsList.map((ac) => renderQueueWaitingCard(ac))}
                             {filteredUsers.map((u) => renderHumanCard(u, ""))}
                           </div>
                         );
@@ -4833,7 +5014,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
                       return (
                         <div className="space-y-4">
-                          {showAiCalls && activeCallsList.length > 0 && (
+                          {showAiCalls && aiOnlyCallsList.length > 0 && (
                             <div className="space-y-2.5">
                               {renderGroupHeader(
                                 {
@@ -4842,9 +5023,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   iconType: "ai",
                                   accentHex: "#9333ea",
                                   counts: {
-                                    total: activeCallsList.length,
+                                    total: aiOnlyCallsList.length,
                                     available: 0,
-                                    busy: activeCallsList.length,
+                                    busy: aiOnlyCallsList.length,
                                     onBreak: 0
                                   }
                                 },
@@ -4852,7 +5033,32 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                               )}
                               {!collapsedGroups["__ai_calls__"] && (
                                 <div className={`grid ${gridColsClass}`}>
-                                  {activeCallsList.map((ac) => renderAiCard(ac))}
+                                  {aiOnlyCallsList.map((ac) => renderAiCard(ac))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {queueWaitingCallsList.length > 0 && (
+                            <div className="space-y-2.5">
+                              {renderGroupHeader(
+                                {
+                                  key: "__queue_waiting_calls__",
+                                  label: "Kuyrukta Bekleyen Çağrılar",
+                                  iconType: "queue",
+                                  accentHex: "#f59e0b",
+                                  counts: {
+                                    total: queueWaitingCallsList.length,
+                                    available: 0,
+                                    busy: 0,
+                                    onBreak: 0
+                                  }
+                                },
+                                false
+                              )}
+                              {!collapsedGroups["__queue_waiting_calls__"] && (
+                                <div className={`grid ${gridColsClass}`}>
+                                  {queueWaitingCallsList.map((ac) => renderQueueWaitingCard(ac))}
                                 </div>
                               )}
                             </div>
@@ -4902,17 +5108,41 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       }}
                       className="px-2 py-0.5 rounded-lg text-[9px] font-extrabold"
                     >
-                      {activeCallsList.length + busyHumanUsers.length} Aktif Görüşme
+                      {aiOnlyCallsList.length + queueWaitingCallsList.length + busyHumanUsers.length} Aktif Görüşme
                     </span>
                   </div>
 
-                  {activeCallsList.length === 0 && busyHumanUsers.length === 0 ? (
+                  {aiOnlyCallsList.length === 0 && queueWaitingCallsList.length === 0 && busyHumanUsers.length === 0 ? (
                     <div className="py-10 text-center text-xs text-slate-400 italic">
                       Şu anda devam eden aktif bir görüşme bulunmuyor.
                     </div>
                   ) : (
                     <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
-                      {activeCallsList.map((ac) => (
+                      {queueWaitingCallsList.map((ac) => (
+                        <div
+                          key={`tbl-q-${ac.id}`}
+                          className="p-3 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-300">
+                              <Clock size={15} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                                {ac.caller_name || ac.caller_number || "Arayan Müşteri"} → {ac.queue_name || "Kuyruk"} ({ac.queue_extension || ac.callee_number || ""})
+                              </p>
+                              <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                                Durum: Kuyrukta Bekliyor • Müsait Temsilci Bekleniyor
+                              </p>
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-lg bg-amber-100/90 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-[9px] font-extrabold text-amber-700 dark:text-amber-300 shrink-0">
+                            Kuyrukta
+                          </span>
+                        </div>
+                      ))}
+
+                      {aiOnlyCallsList.map((ac) => (
                         <div
                           key={`tbl-ai-${ac.id}`}
                           className="p-3 rounded-2xl bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200/70 dark:border-purple-900/40 flex items-center justify-between gap-3"

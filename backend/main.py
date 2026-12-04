@@ -33895,6 +33895,26 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
         contacts = res_contacts.scalars().all()
         contact_map = {c.phone_number: f"{c.first_name} {c.last_name}" for c in contacts}
 
+    q_map = _get_queue_extensions_map()
+    conf_exts = set()
+    for c_item in (settings_db.get("conferences") or []):
+        if isinstance(c_item, dict):
+            for ck in ("room_number", "extension", "number", "conf_no"):
+                cv = str(c_item.get(ck) or "").strip()
+                if cv:
+                    conf_exts.add(cv)
+    rg_exts = set()
+    for rg_item in (settings_db.get("ring_groups") or []):
+        if isinstance(rg_item, dict):
+            rv = str(rg_item.get("extension") or rg_item.get("number") or "").strip()
+            if rv:
+                rg_exts.add(rv)
+    user_exts = {
+        str(u_item.get("extension") or "").strip()
+        for u_item in (settings_db.get("users") or [])
+        if isinstance(u_item, dict) and str(u_item.get("extension") or "").strip()
+    }
+
     active_list = []
     seen_channels = set()
     for call in calls:
@@ -33905,10 +33925,10 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
             age_sec = (now_utc - call.start_time.replace(tzinfo=None)).total_seconds()
             if 0 <= age_sec < 600:
                 is_recent = True
+        c_num = str(call.caller_number or "").strip()
+        callee_num = str(call.callee_number or "").strip()
         if not ch_name and is_recent:
             # Try matching from channel_states by caller or callee
-            c_num = str(call.caller_number or "").strip()
-            callee_num = str(call.callee_number or "").strip()
             for uid, st in list(channel_states.items()):
                 if not isinstance(st, dict):
                     continue
@@ -33921,16 +33941,80 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
         if ch_name or is_recent:
             if ch_name:
                 seen_channels.add(ch_name)
+
+            hsrc = str(getattr(call, "hangup_source", "") or "").strip()
+            raw_handled_by = str(getattr(call, "handled_by", "") or "").strip().lower()
+            stage = "ai_talking"
+            stage_label = "AI Görüşmede"
+            is_ai_active = True
+            queue_ext = ""
+            queue_name = ""
+
+            # Check if any human agent extension is actively talking on this call
+            human_talking_on_call = False
+            for ext_k, l_info in list(live_extension_call_state.items()):
+                if not isinstance(l_info, dict) or ext_k not in user_exts:
+                    continue
+                if str(l_info.get("state") or "").strip() == "busy":
+                    l_cid = str(l_info.get("call_id") or "").strip()
+                    l_caller = str(l_info.get("caller_number") or "").strip()
+                    if (l_cid and l_cid == str(call.id)) or (c_num and l_caller and (l_caller == c_num or l_caller[-10:] == c_num[-10:])):
+                        human_talking_on_call = True
+                        break
+
+            if hsrc.startswith("queue:") or (callee_num in q_map and not hsrc.startswith(("direct:", "transfer:"))):
+                parts = hsrc.split(":") if hsrc.startswith("queue:") else ["queue", callee_num]
+                q_key = parts[1] if len(parts) > 1 and parts[1] else callee_num
+                q_obj = q_map.get(q_key) if isinstance(q_map.get(q_key), dict) else {}
+                queue_ext = str(q_obj.get("extension") or q_key).strip()
+                queue_name = str(q_obj.get("name") or f"Kuyruk {queue_ext}").strip()
+                is_ai_active = False
+                if ":answered:" in hsrc or human_talking_on_call:
+                    stage = "agent_talking"
+                    stage_label = "Temsilci ile Görüşmede"
+                    raw_handled_by = "human"
+                else:
+                    stage = "queue_waiting"
+                    stage_label = "Kuyrukta Bekliyor"
+                    raw_handled_by = "queue"
+            elif callee_num in conf_exts or hsrc.startswith("conference:"):
+                stage = "conference"
+                stage_label = "Konferans Odasında"
+                is_ai_active = False
+                raw_handled_by = "conference"
+            elif callee_num in rg_exts or hsrc.startswith("ring_group:"):
+                stage = "agent_talking" if human_talking_on_call else "ringing"
+                stage_label = "Temsilci ile Görüşmede" if human_talking_on_call else "Çalma Grubu Çalıyor"
+                is_ai_active = False
+                raw_handled_by = "human"
+            elif (
+                hsrc.startswith(("direct:", "transfer:", "webrtc:", "pickup:"))
+                or callee_num in user_exts
+                or raw_handled_by in ("human", "agent")
+                or human_talking_on_call
+            ):
+                stage = "agent_talking"
+                stage_label = "Temsilci ile Görüşmede"
+                is_ai_active = False
+                raw_handled_by = "human"
+            else:
+                raw_handled_by = raw_handled_by or "ai"
+
             active_list.append({
                 "id": call.id,
                 "caller_number": call.caller_number,
                 "caller_name": contact_map.get(call.caller_number) or resolve_contact_name_by_phone(contacts, call.caller_number),
                 "callee_number": call.callee_number,
                 "start_time": call.start_time.isoformat() if call.start_time else None,
-                "channel": ch_name or "AudioSocket/AI",
+                "channel": ch_name or ("Queue/" + queue_ext if queue_ext else "AudioSocket/AI"),
                 "agent_topic": call.agent_topic,
                 "agent_notes": call.agent_notes,
-                "handled_by": getattr(call, "handled_by", "ai") or "ai"
+                "handled_by": raw_handled_by,
+                "stage": stage,
+                "stage_label": stage_label,
+                "is_ai_active": is_ai_active,
+                "queue_extension": queue_ext,
+                "queue_name": queue_name,
             })
     return active_list
 
