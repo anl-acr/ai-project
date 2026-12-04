@@ -71,6 +71,7 @@ class SipTrapper:
         self._ast_log_thread: Optional[threading.Thread] = None
         self.active_sources: set = set(["webrtc_ingest", "ami_live"])
         self._last_viewer_poll_ts: float = 0.0
+        self._pjsip_logger_enabled: bool = False
 
         self.pcap_dir = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -110,11 +111,13 @@ class SipTrapper:
                 timeout=1.8,
                 check=False,
             )
+            self._pjsip_logger_enabled = bool(enable)
         except Exception:
             pass
 
     def _start_background_collectors(self):
-        self._enable_asterisk_pjsip_logger_cli(True)
+        # Keep pjsip logger OFF at startup to prevent OPTIONS spam in asterisk CLI & /var/log/asterisk/full;
+        # _cli_worker toggles it ON automatically only while a SIP Debugger viewer is active.
         self._try_start_asterisk_cli_stream()
         self._try_start_asterisk_log_tailer()
         self._try_start_live_sniffer()
@@ -161,8 +164,10 @@ class SipTrapper:
 
         def _cli_worker():
             while True:
-                if not self.is_running:
-                    time.sleep(2.0)
+                if not self.is_running or not self.is_viewer_active():
+                    if self._pjsip_logger_enabled:
+                        self._enable_asterisk_pjsip_logger_cli(False)
+                    time.sleep(1.0)
                     continue
                 proc = None
                 try:
@@ -182,6 +187,8 @@ class SipTrapper:
                     sip_lines: List[str] = []
 
                     while proc.poll() is None:
+                        if not self.is_running or not self.is_viewer_active():
+                            break
                         rlist, _, _ = select.select([fd], [], [], 0.08)
                         if not rlist:
                             # 80ms quiet period -> flush completed SIP message immediately!
@@ -234,6 +241,8 @@ class SipTrapper:
                     pass
                 finally:
                     self.active_sources.discard("asterisk_pjsip_cli")
+                    if self._pjsip_logger_enabled and (not self.is_running or not self.is_viewer_active()):
+                        self._enable_asterisk_pjsip_logger_cli(False)
                     if proc is not None:
                         try:
                             proc.terminate()
@@ -429,15 +438,7 @@ class SipTrapper:
         Automatically yields whenever verbatim raw SIP was already captured for the call.
         """
         self.bind_event_loop()
-        try:
-            asyncio.create_task(
-                asyncio.wait_for(
-                    manager.send_action({"Action": "Command", "Command": "pjsip set logger on"}),
-                    timeout=1.5,
-                )
-            )
-        except Exception:
-            pass
+        # Do not force `pjsip set logger on` permanently on AMI connect; _cli_worker manages it on-demand.
 
         @manager.register_event("Newchannel")
         def _on_ami_newchannel(m, event):
@@ -1103,6 +1104,8 @@ class SipTrapper:
     def stop_capture(self):
         """Stops packet trapper engine."""
         self.is_running = False
+        if self._pjsip_logger_enabled:
+            self._enable_asterisk_pjsip_logger_cli(False)
 
     def clear_traces(self):
         """Clears all captured traces."""

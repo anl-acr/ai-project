@@ -271,6 +271,11 @@ app.include_router(federation_router)
 @app.on_event("startup")
 async def on_startup_telemetry():
     try:
+        from backend.services.server_control_service import ensure_asterisk_runtime_dir
+        await asyncio.to_thread(ensure_asterisk_runtime_dir)
+    except Exception as e_astrun:
+        print(f"[Asterisk RuntimeDir Startup Warning]: {e_astrun}")
+    try:
         ast_conf_path = "/etc/asterisk/asterisk.conf"
         if os.path.exists(ast_conf_path):
             with open(ast_conf_path, "r", encoding="utf-8") as fac:
