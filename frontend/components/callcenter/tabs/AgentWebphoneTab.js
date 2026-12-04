@@ -2329,7 +2329,7 @@ export default function AgentWebphoneTab({
                         <span className="text-[10px] font-bold leading-none">Transfer</span>
                       </button>
                       {transferOpen && (
-                        <div className="absolute left-0 top-16 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
+                        <div className="absolute right-0 top-16 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
                               Çağrı Transferi
@@ -2407,7 +2407,7 @@ export default function AgentWebphoneTab({
                         <span className="text-[10px] font-bold leading-none">Konferans</span>
                       </button>
                       {conferenceOpen && (
-                        <div className="absolute left-0 top-16 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
+                        <div className="absolute right-0 top-16 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
                               Konferans Yönetimi
