@@ -364,7 +364,15 @@ export default function RealtimeCallMonitorPanel({
         const res = await tenantFetch(
           `/api/calls/${encodeURIComponent(selectedCall.id)}/callflow-trace`
         );
-        if (!res.ok || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok) {
+          setSelectedCallFlowState((prev) => ({
+            ...prev,
+            callId: selectedCall.id,
+            loading: false,
+          }));
+          return;
+        }
         const data = await res.json();
         if (cancelled) return;
         if (data?.workflow?.id) {
@@ -378,7 +386,11 @@ export default function RealtimeCallMonitorPanel({
         });
       } catch (_e) {
         if (!cancelled) {
-          setSelectedCallFlowState((prev) => ({ ...prev, loading: false }));
+          setSelectedCallFlowState((prev) => ({
+            ...prev,
+            callId: selectedCall.id,
+            loading: false,
+          }));
         }
       }
     })();

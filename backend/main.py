@@ -34484,10 +34484,15 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
                 parse_persisted_callflow_trace,
                 reconstruct_trace_from_ivr_events,
             )
+            _rt_wfs = [
+                _normalize_workflow_start_node(w)
+                for w in (settings_db.get("workflows") or [])
+                if isinstance(w, dict)
+            ]
             live_cf_trace = (
                 get_live_callflow_trace(call.id)
                 or parse_persisted_callflow_trace(getattr(call, "callflow_trace", None))
-                or (reconstruct_trace_from_ivr_events(ivr_events, sdata.get("workflows") or []) if ivr_events else None)
+                or (reconstruct_trace_from_ivr_events(ivr_events, _rt_wfs) if ivr_events else None)
             )
             if isinstance(live_cf_trace, dict):
                 # Keep terminal node live status synchronized with AMI/DB stage transitions
@@ -34687,11 +34692,18 @@ async def get_call_callflow_trace_endpoint(
         elif c_tid != tenant_id:
             raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
 
-    sdata = load_settings(tenant_id=tenant_id)
-    workflows = sdata.get("workflows") or []
-    if not workflows and not is_default_tenant(tenant_id):
-        # Fallback check default settings workflows only if tenant shares global definitions
-        workflows = []
+    raw_all_wfs = settings_db.get("workflows") or load_settings().get("workflows") or []
+    all_norm_wfs = [_normalize_workflow_start_node(w) for w in raw_all_wfs if isinstance(w, dict)]
+    if is_global_tenant(tenant_id):
+        workflows = all_norm_wfs
+    else:
+        workflows = [
+            w for w in all_norm_wfs
+            if w.get("tenant_id") == tenant_id
+            or (not w.get("tenant_id") and is_default_tenant(tenant_id))
+        ]
+        if not workflows:
+            workflows = all_norm_wfs
 
     is_live = bool(db_call and str(getattr(db_call, "status", "") or "").lower() in ("in_progress", "ringing", "active") and not getattr(db_call, "end_time", None))
     trace = get_live_callflow_trace(cid)
