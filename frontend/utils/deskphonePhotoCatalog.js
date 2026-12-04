@@ -281,6 +281,19 @@ export const CHASSIS_SPECS = {
     btnStep: 3.6,
     softkeys: { left: 52.5, top: 32.4, width: 33.2, height: 3.2 },
   },
+  "cisco-8961": {
+    image: "/images/phones/cisco-8961.jpg",
+    aspect: "750 / 750",
+    lcd: { left: 48.3, top: 17.6, width: 33.8, height: 26.4 },
+    btnMode: "left_only",
+    leftBtnX: 40.2,
+    rightBtnX: 85.0,
+    btnW: 5.0,
+    btnH: 2.3,
+    btnTop: 22.5,
+    btnStep: 3.7,
+    softkeys: { left: 50.6, top: 46.4, width: 29.6, height: 2.6 },
+  },
 };
 
 /**
@@ -333,8 +346,8 @@ export function resolvePhonePhotoSpec(brand = "Yealink", model = "T46U") {
       return CHASSIS_SPECS["cisco-6945"];
     }
     if (m.includes("78")) return CHASSIS_SPECS["cisco-7841"];
-    if (m.includes("8941") || m.includes("8945") || m.includes("8961")) {
-      return { ...CHASSIS_SPECS["cisco-8851"], btnMode: "left_only" };
+    if (m.includes("8941") || m.includes("8945") || m.includes("8961") || m.includes("9951") || m.includes("9971")) {
+      return CHASSIS_SPECS["cisco-8961"];
     }
     return CHASSIS_SPECS["cisco-8851"];
   }
