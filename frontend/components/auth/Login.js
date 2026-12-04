@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
-import { Lock, Mail, ArrowRight, BrainCircuit, User, Smartphone, KeyRound, RefreshCw, Copy, Check, PhoneCall, Eye, EyeOff, CheckCircle2, AlertCircle } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
+import { Lock, Mail, ArrowRight, BrainCircuit, User, Smartphone, KeyRound, RefreshCw, Copy, Check, PhoneCall, Eye, EyeOff, CheckCircle2, AlertCircle, ShieldCheck } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import {
@@ -10,7 +11,7 @@ import {
 } from "../../utils/authStorage";
 import { getDeviceKeySync } from "../../utils/deviceIdentity";
 
-export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
+export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backendHost }) {
   const { bg, text } = useTheme();
   
   const [username, setUsername] = useState("");
@@ -100,6 +101,84 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState("");
   const [forgotSuccessInfo, setForgotSuccessInfo] = useState(null);
+
+  // Directional Transition & System Entry Animation States
+  const [isEnteringSystem, setIsEnteringSystem] = useState(false);
+  const [enteringUserName, setEnteringUserName] = useState("");
+  const [stageAnimDir, setStageAnimDir] = useState(""); // "" | "forward" | "backward"
+  const [stageAnimKey, setStageAnimKey] = useState(0);
+  const enterTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+    };
+  }, []);
+
+  const prefersReducedMotion = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const focusElementSafe = (selector) => {
+    if (!selector || typeof document === "undefined") return;
+    requestAnimationFrame(() => {
+      try {
+        const el = document.querySelector(selector);
+        if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
+      } catch (_e) {}
+    });
+  };
+
+  const runStageTransition = (direction, updateFn, focusSelector = "") => {
+    const dirType = direction === "backward" ? "auth-backward" : "auth-forward";
+    const reduced = prefersReducedMotion();
+    if (
+      !reduced &&
+      typeof document !== "undefined" &&
+      typeof document.startViewTransition === "function"
+    ) {
+      try {
+        const vt = document.startViewTransition({
+          update: () => {
+            flushSync(() => {
+              setStageAnimDir("");
+              updateFn();
+            });
+          },
+          types: [dirType]
+        });
+        if (focusSelector && vt?.finished) {
+          vt.finished.finally(() => focusElementSafe(focusSelector));
+        }
+        return;
+      } catch (_e) {}
+    }
+    setStageAnimDir(reduced ? "" : direction);
+    setStageAnimKey((k) => k + 1);
+    updateFn();
+    if (focusSelector) focusElementSafe(focusSelector);
+  };
+
+  const triggerEnterSystemTransition = (displayName, onCompleteCb) => {
+    const reduced = prefersReducedMotion();
+    if (reduced) {
+      if (typeof onCompleteCb === "function") onCompleteCb();
+      return;
+    }
+    runStageTransition(
+      "forward",
+      () => {
+        setEnteringUserName(String(displayName || "").trim());
+        setIsEnteringSystem(true);
+      },
+      ""
+    );
+    if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+    enterTimerRef.current = setTimeout(() => {
+      if (typeof onCompleteCb === "function") onCompleteCb();
+    }, 540);
+  };
 
   const resolveApiUrl = (path) => {
     const base = getApiBaseUrl(backendHost);
@@ -234,15 +313,23 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
       /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedInput) &&
       !trimmedInput.toLowerCase().endsWith("@localhost");
 
-    setForgotError("");
-    setForgotSuccessInfo(null);
-    setIsForgotMode(true);
+    runStageTransition(
+      "forward",
+      () => {
+        setForgotError("");
+        setForgotSuccessInfo(null);
+        setIsForgotMode(true);
+        if (hasEmailTyped) {
+          setForgotEmail(trimmedInput);
+        } else {
+          setForgotEmail("");
+        }
+      },
+      "#forgot-reset-email"
+    );
 
     if (hasEmailTyped) {
-      setForgotEmail(trimmedInput);
       sendPasswordResetRequest(trimmedInput);
-    } else {
-      setForgotEmail("");
     }
   };
 
@@ -324,12 +411,23 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
           if (twoFactorMultiMode === "all" && twoFactorStepIndex + 1 < twoFactorActiveMethods.length) {
             const nextStepIdx = twoFactorStepIndex + 1;
             const nextMethod = twoFactorActiveMethods[nextStepIdx];
-            setTwoFactorStepIndex(nextStepIdx);
             const stageDoneMsg = `✓ ${twoFactorStepIndex + 1}. Aşama (${getMethodShortLabel(twoFactorMethod)}) doğrulandı! Şimdi ${nextStepIdx + 1}. Aşama (${getMethodShortLabel(nextMethod)}) kodunu giriniz.`;
-            activate2faMethodStage(twoFactorUserId, nextMethod, updatedMethodsMap, twoFactorEmail, stageDoneMsg);
+            runStageTransition(
+              "forward",
+              () => {
+                setTwoFactorStepIndex(nextStepIdx);
+                activate2faMethodStage(twoFactorUserId, nextMethod, updatedMethodsMap, twoFactorEmail, stageDoneMsg);
+              },
+              "#login-2fa-otp"
+            );
           } else {
             saveRememberedCredentials(username, password, rememberMe);
-            onComplete2FA(twoFactorUserId, rememberMe, data.user || null);
+            const verifiedDisplayName = data.user?.full_name || data.user?.username || username;
+            setIsLoading(false);
+            triggerEnterSystemTransition(verifiedDisplayName, () => {
+              onComplete2FA(twoFactorUserId, rememberMe, data.user || null);
+            });
+            return;
           }
         } else {
           setTwoFactorError(data.detail || "Geçersiz veya süresi dolmuş 2FA doğrulama kodu.");
@@ -349,6 +447,12 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
       const result = await Promise.resolve(onLogin(username, password, rememberMe, ""));
       if (result && result.success && !result.requires2fa) {
         saveRememberedCredentials(username, password, rememberMe);
+        const directDisplayName = result.user?.full_name || result.user?.username || username;
+        setIsLoading(false);
+        triggerEnterSystemTransition(directDisplayName, () => {
+          if (typeof onEnterApp === "function") onEnterApp();
+        });
+        return;
       }
       if (result && result.requires2fa) {
         if (result.two_factor_token) {
@@ -367,15 +471,21 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
           : { [normMethod]: { enrolled: Boolean(result.enrolled) } };
         const firstMethod = activeList[0] || normMethod;
 
-        setIs2FA(true);
-        setTwoFactorUserId(result.user_id);
-        setTwoFactorActiveMethods(activeList);
-        setTwoFactorMultiMode(multiMode);
-        setTwoFactorMethodsMap(methodsMapInit);
-        setTwoFactorStepIndex(0);
-        setTwoFactorEmail(result.email || "");
-        setTwoFactorPhone(result.phone || "");
-        activate2faMethodStage(result.user_id, firstMethod, methodsMapInit, result.email || "");
+        runStageTransition(
+          "forward",
+          () => {
+            setIs2FA(true);
+            setTwoFactorUserId(result.user_id);
+            setTwoFactorActiveMethods(activeList);
+            setTwoFactorMultiMode(multiMode);
+            setTwoFactorMethodsMap(methodsMapInit);
+            setTwoFactorStepIndex(0);
+            setTwoFactorEmail(result.email || "");
+            setTwoFactorPhone(result.phone || "");
+            activate2faMethodStage(result.user_id, firstMethod, methodsMapInit, result.email || "");
+          },
+          "#login-2fa-otp"
+        );
       }
       setIsLoading(false);
     }, 400);
@@ -400,10 +510,10 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
     <div className="min-h-screen w-full flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 p-4 font-sans relative overflow-hidden selection:bg-indigo-500/30">
       
       {/* Nornia Palette Aurora Orbs */}
-      <div className="absolute top-[-12%] left-[8%] w-[500px] h-[500px] rounded-full bg-emerald-400/15 dark:bg-emerald-500/15 blur-[120px] pointer-events-none" />
-      <div className="absolute top-[5%] right-[10%] w-[520px] h-[520px] rounded-full bg-sky-400/15 dark:bg-sky-500/15 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-12%] left-[20%] w-[550px] h-[550px] rounded-full bg-purple-500/15 dark:bg-purple-600/20 blur-[130px] pointer-events-none" />
-      <div className="absolute bottom-[5%] right-[12%] w-[450px] h-[450px] rounded-full bg-orange-400/15 dark:bg-orange-500/15 blur-[110px] pointer-events-none" />
+      <div className={`absolute top-[-12%] left-[8%] w-[500px] h-[500px] rounded-full bg-emerald-400/15 dark:bg-emerald-500/15 blur-[120px] pointer-events-none transition-transform duration-700 ease-out ${isEnteringSystem ? "scale-110" : is2FA ? "scale-105" : "scale-100"}`} />
+      <div className={`absolute top-[5%] right-[10%] w-[520px] h-[520px] rounded-full bg-sky-400/15 dark:bg-sky-500/15 blur-[120px] pointer-events-none transition-transform duration-700 ease-out ${isEnteringSystem ? "scale-110" : is2FA ? "scale-105" : "scale-100"}`} />
+      <div className={`absolute bottom-[-12%] left-[20%] w-[550px] h-[550px] rounded-full bg-purple-500/15 dark:bg-purple-600/20 blur-[130px] pointer-events-none transition-transform duration-700 ease-out ${isEnteringSystem ? "scale-110" : is2FA ? "scale-105" : "scale-100"}`} />
+      <div className={`absolute bottom-[5%] right-[12%] w-[450px] h-[450px] rounded-full bg-orange-400/15 dark:bg-orange-500/15 blur-[110px] pointer-events-none transition-transform duration-700 ease-out ${isEnteringSystem ? "scale-110" : is2FA ? "scale-105" : "scale-100"}`} />
 
       {/* Decorative subtle soundwave SVG in background */}
       <svg
@@ -439,9 +549,9 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
       {/* Subtle grid pattern overlay */}
       <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.02] dark:opacity-[0.03] pointer-events-none mix-blend-overlay"></div>
       
-      <div className="w-full max-w-[460px] relative z-10 animate-in fade-in zoom-in-[0.98] duration-700 ease-out flex flex-col items-center">
+      <div className="w-full max-w-[460px] relative z-10 flex flex-col items-center">
         {/* The Glassmorphism Panel with Rainbow Top Bar */}
-        <div className="w-full bg-white/90 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 rounded-[2.2rem] shadow-[0_25px_70px_-15px_rgba(79,70,229,0.14)] dark:shadow-[0_0_80px_-20px_rgba(79,70,229,0.3)] relative overflow-hidden group">
+        <div className="aida-auth-card-shell w-full bg-white/90 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 rounded-[2.2rem] shadow-[0_25px_70px_-15px_rgba(79,70,229,0.14)] dark:shadow-[0_0_80px_-20px_rgba(79,70,229,0.3)] relative overflow-hidden group">
           
           {/* Nornia Rainbow Top Accent Bar */}
           <div
@@ -476,9 +586,44 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {isForgotMode ? (
-              <div className="animate-in fade-in zoom-in-95 duration-300 space-y-4">
+          <form
+            onSubmit={handleSubmit}
+            key={stageAnimKey}
+            className={`aida-auth-stage-body space-y-4 ${
+              stageAnimDir === "forward"
+                ? "aida-auth-slide-forward"
+                : stageAnimDir === "backward"
+                ? "aida-auth-slide-backward"
+                : ""
+            }`}
+          >
+            {isEnteringSystem ? (
+              <div className="py-5 text-center space-y-5" role="status" aria-live="polite">
+                <div className="aida-auth-badge-pop w-16 h-16 rounded-2xl bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-500/35 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/15">
+                  <ShieldCheck size={32} aria-hidden="true" />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                    Giriş Doğrulandı
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {enteringUserName
+                      ? `Hoş geldiniz, ${enteringUserName}. Nornia paneli açılıyor...`
+                      : "Hoş geldiniz. Nornia paneli açılıyor..."}
+                  </p>
+                </div>
+                <div className="w-full max-w-[240px] mx-auto h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="aida-auth-progress-fill h-full w-full rounded-full"
+                    style={{
+                      backgroundImage:
+                        "linear-gradient(90deg, #16A34A 0%, #0284C7 35%, #7C3AED 70%, #DB2777 100%)",
+                    }}
+                  />
+                </div>
+              </div>
+            ) : isForgotMode ? (
+              <div className="space-y-4">
                 <div className="text-center">
                   <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center mx-auto mb-2.5 text-indigo-600 dark:text-indigo-400">
                     <Mail size={22} aria-hidden="true" />
@@ -574,9 +719,15 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
                   <button
                     type="button"
                     onClick={() => {
-                      setIsForgotMode(false);
-                      setForgotError("");
-                      setForgotSuccessInfo(null);
+                      runStageTransition(
+                        "backward",
+                        () => {
+                          setIsForgotMode(false);
+                          setForgotError("");
+                          setForgotSuccessInfo(null);
+                        },
+                        "#login-username"
+                      );
                     }}
                     className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
                   >
@@ -695,7 +846,7 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
                 </div>
               </>
             ) : (
-              <div className="animate-in fade-in zoom-in duration-300 space-y-4">
+              <div className="space-y-4">
                 {/* 2 AŞAMALI ZORUNLU DOĞRULAMA (MULTI-STEP PROGRESS TRACKER) */}
                 {twoFactorMultiMode === "all" && twoFactorActiveMethods.length > 1 && (
                   <nav aria-label="2FA Doğrulama Aşamaları" className="p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800">
@@ -754,7 +905,7 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
                 )}
 
                 <div className="text-center">
-                  <div className="w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center mx-auto mb-2.5 text-indigo-600 dark:text-indigo-400">
+                  <div className="aida-auth-badge-pop w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center mx-auto mb-2.5 text-indigo-600 dark:text-indigo-400">
                     {twoFactorMethod === "email" ? (
                       <Mail size={26} />
                     ) : twoFactorMethod === "whatsapp" ? (
@@ -974,10 +1125,16 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
                       onClick={() => {
                         const prevIdx = twoFactorStepIndex - 1;
                         const prevM = twoFactorActiveMethods[prevIdx];
-                        setTwoFactorStepIndex(prevIdx);
-                        activate2faMethodStage(twoFactorUserId, prevM, twoFactorMethodsMap, twoFactorEmail);
+                        runStageTransition(
+                          "backward",
+                          () => {
+                            setTwoFactorStepIndex(prevIdx);
+                            activate2faMethodStage(twoFactorUserId, prevM, twoFactorMethodsMap, twoFactorEmail);
+                          },
+                          "#login-2fa-otp"
+                        );
                       }}
-                      className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline transition-colors"
+                      className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline transition-colors cursor-pointer"
                     >
                       ← {twoFactorStepIndex}. Aşamaya Dön
                     </button>
@@ -985,13 +1142,19 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
                   <button
                     type="button"
                     onClick={() => {
-                      setIs2FA(false);
-                      setTwoFactorStepIndex(0);
-                      setTwoFactorCode("");
-                      setTwoFactorError("");
-                      setTwoFactorInfo("");
+                      runStageTransition(
+                        "backward",
+                        () => {
+                          setIs2FA(false);
+                          setTwoFactorStepIndex(0);
+                          setTwoFactorCode("");
+                          setTwoFactorError("");
+                          setTwoFactorInfo("");
+                        },
+                        "#login-username"
+                      );
                     }}
-                    className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-white transition-colors"
+                    className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     ← Giriş Ekranına Geri Dön
                   </button>
@@ -999,7 +1162,7 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
               </div>
             )}
 
-            {!isForgotMode && (
+            {!isEnteringSystem && !isForgotMode && (
               <button
                 type="submit"
                 enterKeyHint={is2FA && twoFactorMultiMode === "all" && twoFactorStepIndex + 1 < twoFactorActiveMethods.length ? "next" : "done"}
@@ -1020,14 +1183,14 @@ export default function Login({ onLogin, onComplete2FA, error, backendHost }) {
                 )}
               </button>
             )}
-            {!isForgotMode && !is2FA && ssoUrlError && (
+            {!isEnteringSystem && !isForgotMode && !is2FA && ssoUrlError && (
               <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-xl flex items-start gap-2">
                 <AlertCircle size={15} className="shrink-0 mt-0.5" />
                 <span>{ssoUrlError}</span>
               </div>
             )}
 
-            {!isForgotMode && !is2FA && ssoProviders.length > 0 && (
+            {!isEnteringSystem && !isForgotMode && !is2FA && ssoProviders.length > 0 && (
               <div className="pt-2 space-y-2.5">
                 <div className="relative flex items-center justify-center">
                   <div className="border-t border-slate-200 dark:border-slate-700/80 w-full" />

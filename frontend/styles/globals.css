@@ -1255,3 +1255,167 @@ input[data-custom-password-toggle="true"]::-ms-reveal,
 input[data-custom-password-toggle="true"]::-ms-clear {
   display: none;
 }
+
+/* ==========================================================================
+   Nornia Auth & Login -> 2FA -> Dashboard Directional Transitions
+   Compositor-only (transform + opacity), non-linear easing, reduced-motion safe
+   ========================================================================== */
+@keyframes aidaAuthSlideOutLeft {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.985);
+  }
+}
+
+@keyframes aidaAuthSlideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes aidaAuthSlideOutRight {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(28px) scale(0.985);
+  }
+}
+
+@keyframes aidaAuthSlideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes aidaAuthZoomOut {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes aidaAppZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes aidaAuthBadgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes aidaAuthProgressFill {
+  0% {
+    transform: scaleX(0.08);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.aida-auth-card-shell {
+  view-transition-name: auth-card-shell;
+}
+
+.aida-auth-stage-body {
+  view-transition-name: auth-stage-body;
+}
+
+::view-transition-group(auth-card-shell),
+::view-transition-group(auth-stage-body) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html:active-view-transition-type(auth-forward)::view-transition-old(auth-stage-body) {
+  animation: aidaAuthSlideOutLeft 280ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+html:active-view-transition-type(auth-forward)::view-transition-new(auth-stage-body) {
+  animation: aidaAuthSlideInRight 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:active-view-transition-type(auth-backward)::view-transition-old(auth-stage-body) {
+  animation: aidaAuthSlideOutRight 280ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+html:active-view-transition-type(auth-backward)::view-transition-new(auth-stage-body) {
+  animation: aidaAuthSlideInLeft 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html:active-view-transition-type(auth-enter-app)::view-transition-old(root) {
+  animation: aidaAuthZoomOut 340ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+html:active-view-transition-type(auth-enter-app)::view-transition-new(root) {
+  animation: aidaAppZoomIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Progressive enhancement fallback classes (opt-in motion only) */
+@media (prefers-reduced-motion: no-preference) {
+  .aida-auth-slide-forward {
+    animation: aidaAuthSlideInRight 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .aida-auth-slide-backward {
+    animation: aidaAuthSlideInLeft 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .aida-auth-badge-pop {
+    animation: aidaAuthBadgePop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .aida-auth-progress-fill {
+    transform-origin: left center;
+    animation: aidaAuthProgressFill 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .aida-app-shell[data-fresh-login="true"] {
+    animation: aidaAppZoomIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+html[data-ui-motion="off"] .aida-auth-slide-forward,
+html[data-ui-motion="off"] .aida-auth-slide-backward,
+html[data-ui-motion="off"] .aida-auth-badge-pop,
+html[data-ui-motion="off"] .aida-auth-progress-fill,
+html[data-ui-motion="off"] .aida-app-shell[data-fresh-login="true"] {
+  animation: none !important;
+}

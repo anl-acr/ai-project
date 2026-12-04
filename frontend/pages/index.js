@@ -1258,6 +1258,7 @@ export default function Home() {
   };
 
   // Security settings states
+  const [freshLoginEntrance, setFreshLoginEntrance] = useState(false);
   const [autoLogoutEnabled, setAutoLogoutEnabled] = useState(false);
   const [autoLogoutDuration, setAutoLogoutDuration] = useState(1); // 1, 2, 3 (Hours)
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
@@ -3107,6 +3108,8 @@ export default function Home() {
         if (typeof window !== "undefined" && sessionStorage.getItem("aida_just_logged_in") === "1") {
           justLoggedInFromPage = true;
           sessionStorage.removeItem("aida_just_logged_in");
+          setFreshLoginEntrance(true);
+          setTimeout(() => setFreshLoginEntrance(false), 620);
         }
       } catch (e) {}
       const isFreshLogin = Boolean(providedUser) || justLoggedInFromPage;
@@ -4411,7 +4414,10 @@ export default function Home() {
   );
 
   return (
-    <div className="aida-app-shell h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex font-sans transition-colors duration-300">
+    <div
+      data-fresh-login={freshLoginEntrance ? "true" : undefined}
+      className="aida-app-shell h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex font-sans transition-colors duration-300"
+    >
       <Head>
         <title>{activeTenantName ? `${activeTenantName} - Nornia` : "Nornia"}</title>
         <meta name="description" content="Nornia — Akıllı İletişim Platformu" />

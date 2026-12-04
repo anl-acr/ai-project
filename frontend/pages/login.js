@@ -131,6 +131,23 @@ export default function LoginPage() {
         sessionStorage.setItem("aida_just_logged_in", "1");
       }
     } catch (e) {}
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (
+      !reduceMotion &&
+      typeof document !== "undefined" &&
+      typeof document.startViewTransition === "function"
+    ) {
+      try {
+        document.startViewTransition({
+          update: () => router.replace("/"),
+          types: ["auth-enter-app"]
+        });
+        return;
+      } catch (_vtErr) {}
+    }
     router.replace("/");
   };
 
@@ -188,8 +205,7 @@ export default function LoginPage() {
       const storeId = String(loggedUser.id ?? "admin");
       persistAuthenticatedSession(storeId, rememberMe, loggedUser, Boolean(data.is_provider_root));
       saveRememberedCredentials(cleanUsername, "", rememberMe);
-      handleLoginSuccess();
-      return { success: true };
+      return { success: true, user: loggedUser };
     } catch (err) {
       setError("Giriş yapılırken bir hata oluştu.");
       return { success: false, error: err.message };
@@ -203,5 +219,13 @@ export default function LoginPage() {
     handleLoginSuccess();
   };
 
-  return <Login onLogin={handleLogin} onComplete2FA={complete2FALogin} error={error} backendHost={backendHost} />;
+  return (
+    <Login
+      onLogin={handleLogin}
+      onComplete2FA={complete2FALogin}
+      onEnterApp={handleLoginSuccess}
+      error={error}
+      backendHost={backendHost}
+    />
+  );
 }
