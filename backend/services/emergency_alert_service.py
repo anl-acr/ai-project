@@ -18,6 +18,16 @@ from backend.database.models import (
 
 # In-memory live coordinator registry: run_id -> {"task": Task, "wakeup": Event, "stop": bool}
 _active_run_registry: Dict[int, Dict[str, Any]] = {}
+# Per-profile lock to prevent race-condition double triggers within the same millisecond
+_profile_trigger_locks: Dict[int, asyncio.Lock] = {}
+
+
+class EmergencyAlertDuplicateTriggerError(ValueError):
+    def __init__(self, message: str, reason: str = "already_running", active_run_id: Optional[int] = None, remaining_sec: int = 0):
+        super().__init__(message)
+        self.reason = reason
+        self.active_run_id = active_run_id
+        self.remaining_sec = remaining_sec
 
 ASTERISK_MONITOR_DIR = "/var/spool/asterisk/monitor"
 BASE_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -171,6 +181,8 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
         "pin_code": re.sub(r"[^\d]", "", str(d.get("pin_code") or "").strip())[:10],
         "allowed_callers_enabled": bool(d.get("allowed_callers_enabled", False)),
         "allowed_callers": clean_allowed,
+        "double_trigger_guard_enabled": True if d.get("double_trigger_guard_enabled") is None else bool(d.get("double_trigger_guard_enabled")),
+        "cooldown_sec": max(0, min(3600, int(d.get("cooldown_sec") if d.get("cooldown_sec") is not None else 60))),
         "concurrency_limit_enabled": bool(d.get("concurrency_limit_enabled", False)),
         "max_concurrent_calls": max(1, min(100, int(d.get("max_concurrent_calls") or 10))),
         "outbound_trunk_id": str(d.get("outbound_trunk_id") or "auto").strip() or "auto",
@@ -379,6 +391,29 @@ def prepare_dtmf_confirm_audio_wav(profile_id: Any, digit: str, action_cfg: Dict
         audio_type=c_type,
         audio_file=str(action_cfg.get("confirm_file") or ""),
         tts_text=str(action_cfg.get("confirm_text") or ""),
+    )
+
+
+def ensure_duplicate_trigger_audio_wav() -> str:
+    """
+    Ensures the Turkish informational WAV played when a double-trigger is blocked
+    exists in Asterisk's sound directory. Returns path without .wav suffix (or '' on fallback).
+    """
+    out_dir = ASTERISK_MONITOR_DIR if os.path.isdir(ASTERISK_MONITOR_DIR) else ANNOUNCEMENTS_DIR
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except Exception:
+        out_dir = ANNOUNCEMENTS_DIR
+        os.makedirs(out_dir, exist_ok=True)
+    dst_base = os.path.join(out_dir, "tr_acil_zaten_aktif")
+    dst_wav = f"{dst_base}.wav"
+    if os.path.isfile(dst_wav) and os.path.getsize(dst_wav) > 64:
+        return dst_base
+    return _synthesize_or_resolve_audio(
+        dst_base=dst_base,
+        audio_type="tts",
+        audio_file="",
+        tts_text="Bu acil durum bildirimi zaten aktiftir. Tekrar başlatılmadı.",
     )
 
 
@@ -756,59 +791,114 @@ async def start_emergency_alert_run(
     triggered_by: str = "admin",
     tenant_id: str = "tenant-default",
 ) -> Dict[str, Any]:
-    async with AsyncSessionLocal() as sess:
-        prof = await sess.get(EmergencyAlertProfile, profile_id)
-        if not prof:
-            raise ValueError("Bildirim profili bulunamadı.")
-        prof_dict = normalize_emergency_profile_dict(prof)
-        if not prof_dict["targets"]:
-            raise ValueError("Bu bildirim profilinde aranacak numara tanımlı değil.")
+    lock = _profile_trigger_locks.setdefault(int(profile_id), asyncio.Lock())
+    async with lock:
+        async with AsyncSessionLocal() as sess:
+            prof = await sess.get(EmergencyAlertProfile, profile_id)
+            if not prof:
+                raise ValueError("Bildirim profili bulunamadı.")
+            prof_dict = normalize_emergency_profile_dict(prof)
+            if not prof_dict["targets"]:
+                raise ValueError("Bu bildirim profilinde aranacak numara tanımlı değil.")
 
-        now_utc = datetime.datetime.utcnow()
-        run_obj = EmergencyAlertRun(
-            tenant_id=prof_dict["tenant_id"] or tenant_id,
-            profile_id=prof_dict["id"],
-            profile_extension=prof_dict["extension"],
-            profile_name=prof_dict["name"],
-            trigger_source=str(trigger_source or "web_panel"),
-            triggered_by=str(triggered_by or "admin"),
-            status="running",
-            total_targets=len(prof_dict["targets"]),
-            started_at=now_utc,
-        )
-        sess.add(run_obj)
-        await sess.flush()
-        run_id = run_obj.id
+            now_utc = datetime.datetime.utcnow()
 
-        for tgt in prof_dict["targets"]:
-            att = EmergencyAlertAttempt(
-                tenant_id=run_obj.tenant_id,
-                run_id=run_id,
+            # Double-Trigger Protection (Active Session Lock + Cooldown Window)
+            if prof_dict.get("double_trigger_guard_enabled", True):
+                res_running = await sess.execute(
+                    select(EmergencyAlertRun)
+                    .where(
+                        EmergencyAlertRun.profile_id == profile_id,
+                        EmergencyAlertRun.status == "running",
+                    )
+                    .order_by(desc(EmergencyAlertRun.id))
+                    .limit(1)
+                )
+                running_row = res_running.scalars().first()
+                if running_row:
+                    # Auto-heal stale running row if coordinator is gone and older than 30 min
+                    is_live_in_mem = running_row.id in _active_run_registry
+                    age_sec = (now_utc - (running_row.started_at or now_utc)).total_seconds()
+                    if is_live_in_mem or age_sec < 1800:
+                        raise EmergencyAlertDuplicateTriggerError(
+                            f"Bu acil durum bildirimi zaten devam ediyor (Oturum #{running_row.id}). Çift tetikleme koruması nedeniyle tekrar başlatılmadı.",
+                            reason="already_running",
+                            active_run_id=running_row.id,
+                            remaining_sec=0,
+                        )
+                    else:
+                        running_row.status = "completed"
+                        running_row.completed_at = now_utc
+
+                cooldown_s = int(prof_dict.get("cooldown_sec") or 0)
+                if cooldown_s > 0:
+                    res_last = await sess.execute(
+                        select(EmergencyAlertRun)
+                        .where(
+                            EmergencyAlertRun.profile_id == profile_id,
+                            EmergencyAlertRun.status != "stopped",
+                        )
+                        .order_by(desc(EmergencyAlertRun.id))
+                        .limit(1)
+                    )
+                    last_row = res_last.scalars().first()
+                    if last_row:
+                        ref_ts = last_row.completed_at or last_row.started_at
+                        if ref_ts:
+                            elapsed = (now_utc - ref_ts).total_seconds()
+                            if elapsed < cooldown_s:
+                                rem = max(1, int(cooldown_s - elapsed + 0.99))
+                                raise EmergencyAlertDuplicateTriggerError(
+                                    f"Çift tetikleme koruması aktif (Oturum #{last_row.id}). Yeniden başlatmak için {rem} saniye bekleyiniz.",
+                                    reason="cooldown",
+                                    active_run_id=last_row.id,
+                                    remaining_sec=rem,
+                                )
+
+            run_obj = EmergencyAlertRun(
+                tenant_id=prof_dict["tenant_id"] or tenant_id,
                 profile_id=prof_dict["id"],
-                target_type=tgt["type"],
-                target_number=tgt["number"],
-                target_name=tgt["name"],
-                attempt_no=1,
-                status="queued",
-                created_at=now_utc,
+                profile_extension=prof_dict["extension"],
+                profile_name=prof_dict["name"],
+                trigger_source=str(trigger_source or "web_panel"),
+                triggered_by=str(triggered_by or "admin"),
+                status="running",
+                total_targets=len(prof_dict["targets"]),
+                started_at=now_utc,
             )
-            sess.add(att)
-        await sess.commit()
+            sess.add(run_obj)
+            await sess.flush()
+            run_id = run_obj.id
 
-    wakeup = asyncio.Event()
-    _active_run_registry[run_id] = {"wakeup": wakeup, "stop": False, "task": None}
-    init_delay = 2.0 if str(trigger_source or "").strip().lower() == "internal_call" else 0.0
-    task = asyncio.create_task(_run_alert_coordinator(run_id, prof_dict, initial_delay_sec=init_delay))
-    _active_run_registry[run_id]["task"] = task
+            for tgt in prof_dict["targets"]:
+                att = EmergencyAlertAttempt(
+                    tenant_id=run_obj.tenant_id,
+                    run_id=run_id,
+                    profile_id=prof_dict["id"],
+                    target_type=tgt["type"],
+                    target_number=tgt["number"],
+                    target_name=tgt["name"],
+                    attempt_no=1,
+                    status="queued",
+                    created_at=now_utc,
+                )
+                sess.add(att)
+            await sess.commit()
 
-    return {
-        "run_id": run_id,
-        "profile_id": prof_dict["id"],
-        "profile_name": prof_dict["name"],
-        "profile_extension": prof_dict["extension"],
-        "total_targets": len(prof_dict["targets"]),
-        "status": "running",
-    }
+        wakeup = asyncio.Event()
+        _active_run_registry[run_id] = {"wakeup": wakeup, "stop": False, "task": None}
+        init_delay = 2.0 if str(trigger_source or "").strip().lower() == "internal_call" else 0.0
+        task = asyncio.create_task(_run_alert_coordinator(run_id, prof_dict, initial_delay_sec=init_delay))
+        _active_run_registry[run_id]["task"] = task
+
+        return {
+            "run_id": run_id,
+            "profile_id": prof_dict["id"],
+            "profile_name": prof_dict["name"],
+            "profile_extension": prof_dict["extension"],
+            "total_targets": len(prof_dict["targets"]),
+            "status": "running",
+        }
 
 
 async def stop_emergency_alert_run(run_id: int) -> bool:

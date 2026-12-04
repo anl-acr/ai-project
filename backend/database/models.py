@@ -805,6 +805,8 @@ class EmergencyAlertProfile(Base):
     pin_code = Column(String, default="")
     allowed_callers_enabled = Column(Boolean, default=False)
     allowed_callers = Column(JSON, default=list)  # [{"type":"internal"|"external", "number":"...", "name":"...", "contact_id":...}]
+    double_trigger_guard_enabled = Column(Boolean, default=True)
+    cooldown_sec = Column(Integer, default=60)
     concurrency_limit_enabled = Column(Boolean, default=False)
     max_concurrent_calls = Column(Integer, default=10)
     outbound_trunk_id = Column(String, default="auto")

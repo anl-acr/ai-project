@@ -2667,6 +2667,8 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("ea_trigger_tts_text", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_tts_text TEXT DEFAULT '';"),
                     ("ea_allowed_callers_en", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers_enabled BOOLEAN DEFAULT FALSE;"),
                     ("ea_allowed_callers", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers JSON DEFAULT '[]';"),
+                    ("ea_dup_guard_en", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS double_trigger_guard_enabled BOOLEAN DEFAULT TRUE;"),
+                    ("ea_cooldown_sec", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS cooldown_sec INTEGER DEFAULT 60;"),
                 ):
                     if existing_cols and col_name in existing_cols:
                         continue
@@ -8460,6 +8462,7 @@ same => n,Set(EA_SRC=${{IF($["${{INBOUND_TRUNK_NAME}}" != ""]?did_inbound:intern
 same => n,Set(EA_TRIG_RES=${{CURL(http://{backend_host}/api/emergency-alerts/internal/trigger?profile_id=${{URIENCODE(${{ARG1}})}}&ext=${{URIENCODE(${{ARG2}})}}&source=${{EA_SRC}}&by=${{URIENCODE(${{CALLERID(num)}})}})}})
 same => n,NoOp(Acil Durum Tetikleme Sonucu: ${{EA_TRIG_RES}})
 same => n,GotoIf($["${{EA_TRIG_RES}}" = "ERROR:UNAUTHORIZED"]?ea_trig_unauth)
+same => n,GotoIf($["${{CUT(EA_TRIG_RES,|,1)}}" = "ERROR:DUPLICATE"]?ea_trig_dup)
 same => n,GotoIf($["${{EA_TRIG_RES:0:3}}" != "OK:"]?ea_trig_err)
 same => n,Set(EA_TRIG_WAV=${{CUT(EA_TRIG_RES,|,2)}})
 same => n,GotoIf($["${{EA_TRIG_WAV}}" = ""]?ea_trig_beep)
@@ -8469,6 +8472,11 @@ same => n,Hangup()
 same => n(ea_trig_beep),Playback(beep)
 same => n,Wait(0.25)
 same => n,Playback(beep)
+same => n,Wait(0.3)
+same => n,Hangup()
+same => n(ea_trig_dup),Set(EA_DUP_WAV=${{CUT(EA_TRIG_RES,|,2)}})
+same => n,GotoIf($["${{EA_DUP_WAV}}" = ""]?ea_trig_err)
+same => n,Playback(${{EA_DUP_WAV}})
 same => n,Wait(0.3)
 same => n,Hangup()
 same => n(ea_trig_unauth),Playback(/var/spool/asterisk/monitor/tr_yetkisiz_arama)
@@ -47631,6 +47639,8 @@ async def startup_event():
                 "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_tts_text TEXT DEFAULT '';",
                 "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers JSON DEFAULT '[]';",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS double_trigger_guard_enabled BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS cooldown_sec INTEGER DEFAULT 60;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_action VARCHAR DEFAULT 'hangup';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_target VARCHAR DEFAULT '';",
                 "ALTER TABLE queue_survey_responses ADD COLUMN IF NOT EXISTS question_answers JSON DEFAULT '[]';",
@@ -64240,6 +64250,7 @@ def _ensure_emergency_alert_dialplan_synced(background_tasks: Optional[Backgroun
                         and "EA_PIN_MAX" in txt
                         and "EA_TRIG_WAV" in txt
                         and "ea_trig_unauth" in txt
+                        and "ea_trig_dup" in txt
                     ):
                         needs_regen = False
                 except Exception:
@@ -64306,6 +64317,8 @@ async def create_emergency_alert_profile(
         pin_code=norm["pin_code"],
         allowed_callers_enabled=norm["allowed_callers_enabled"],
         allowed_callers=norm["allowed_callers"],
+        double_trigger_guard_enabled=norm["double_trigger_guard_enabled"],
+        cooldown_sec=norm["cooldown_sec"],
         concurrency_limit_enabled=norm["concurrency_limit_enabled"],
         max_concurrent_calls=norm["max_concurrent_calls"],
         outbound_trunk_id=norm["outbound_trunk_id"],
@@ -64368,6 +64381,7 @@ async def update_emergency_alert_profile(
         "targets", "dtmf_enabled", "dtmf_options", "dtmf_actions", "dtmf_timeout_sec", "announcement_repeat",
         "ring_timeout_sec", "max_retries", "retry_interval_sec", "retry_on_no_dtmf",
         "pin_enabled", "pin_code", "allowed_callers_enabled", "allowed_callers",
+        "double_trigger_guard_enabled", "cooldown_sec",
         "concurrency_limit_enabled", "max_concurrent_calls",
         "outbound_trunk_id", "is_active",
     ):
@@ -64424,7 +64438,10 @@ async def trigger_emergency_alert_manual(
     db: AsyncSession = Depends(get_db),
 ):
     _require_emergency_alert_role_perm(user_info, ["emergency_alerts:write"])
-    from backend.services.emergency_alert_service import start_emergency_alert_run
+    from backend.services.emergency_alert_service import (
+        start_emergency_alert_run,
+        EmergencyAlertDuplicateTriggerError,
+    )
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     row = await db.get(EmergencyAlertProfile, profile_id)
     if not row or (not is_global_tenant(target_tenant) and not _tenant_owns_record(row.tenant_id, target_tenant)):
@@ -64440,6 +64457,17 @@ async def trigger_emergency_alert_manual(
             triggered_by=str(user_info.get("full_name") or user_info.get("username") or user_info.get("user_id") or "admin"),
             tenant_id=row.tenant_id or target_tenant,
         )
+    except EmergencyAlertDuplicateTriggerError as de:
+        try:
+            await log_event(
+                user_id=user_info.get("user_id", "admin"),
+                action="EMERGENCY_ALERT_DUPLICATE_BLOCKED",
+                details=f"Çift tetikleme engellendi (Web Panel): [{row.extension}] {row.name} — {de}",
+                tenant_id=row.tenant_id or target_tenant,
+            )
+        except Exception:
+            pass
+        raise HTTPException(status_code=409, detail=str(de))
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     return {"status": "success", **res_run}
@@ -64544,6 +64572,8 @@ async def internal_trigger_emergency_alert(
             normalize_emergency_profile_dict,
             prepare_trigger_announcement_wav,
             is_caller_authorized_for_profile,
+            EmergencyAlertDuplicateTriggerError,
+            ensure_duplicate_trigger_audio_wav,
         )
         prof_d = normalize_emergency_profile_dict(row)
         if not is_caller_authorized_for_profile(prof_d, by_clean):
@@ -64571,6 +64601,23 @@ async def internal_trigger_emergency_alert(
             print(f"[EmergencyAlert Trigger WAV Notice]: {_tw_err}")
         print(f"[EmergencyAlert Internal Trigger] STARTED: run_id={res_r['run_id']} profile_id={row.id} ext={row.extension} source={source} by={by_clean} trig_wav={trig_wav}")
         return PlainTextResponse(f"OK:{res_r['run_id']}|{trig_wav}")
+    except EmergencyAlertDuplicateTriggerError as de:
+        print(f"[EmergencyAlert Internal Trigger] DUPLICATE BLOCKED: id={row.id} ext={row.extension} by={by_clean!r} reason={de.reason} rem={de.remaining_sec}s")
+        try:
+            await log_event(
+                user_id=by_clean or "unknown",
+                action="EMERGENCY_ALERT_DUPLICATE_BLOCKED",
+                details=f"Çift tetikleme engellendi ({source}): Arayan={by_clean or 'Gizli'} -> [{row.extension}] {row.name} — {de}",
+                tenant_id=row.tenant_id or "tenant-default",
+            )
+        except Exception:
+            pass
+        dup_wav = ""
+        try:
+            dup_wav = await asyncio.to_thread(ensure_duplicate_trigger_audio_wav)
+        except Exception:
+            pass
+        return PlainTextResponse(f"ERROR:DUPLICATE|{dup_wav}")
     except ValueError as ve:
         print(f"[EmergencyAlert Internal Trigger Validation]: {ve}")
         return PlainTextResponse("ERROR:NO_TARGETS")
