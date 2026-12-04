@@ -6538,8 +6538,35 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
             else:
                 skipped += 1
 
-        # 2. All active subscriber devices with a bound MAC address
-        users_all = settings_db.get("users", []) or []
+        # 2. All active subscriber devices with a bound MAC address (merge PostgreSQL SystemUser + settings_db)
+        users_all = list(settings_db.get("users", []) or [])
+        pg_users_by_ext = {}
+        try:
+            from backend.database.config import SyncSessionLocal
+            with SyncSessionLocal() as _tftp_sess:
+                for _ru in _tftp_sess.query(SystemUser).all():
+                    _rext = str(getattr(_ru, "extension", None) or "").strip()
+                    if not _rext or getattr(_ru, "is_active", True) is False:
+                        continue
+                    pg_users_by_ext[_rext] = {
+                        "id": str(_ru.id),
+                        "extension": _rext,
+                        "full_name": getattr(_ru, "full_name", None) or getattr(_ru, "email", None) or _rext,
+                        "is_active": getattr(_ru, "is_active", True),
+                        "sip_username": getattr(_ru, "sip_username", None),
+                        "sip_password": getattr(_ru, "sip_password", None),
+                        "sip_devices": getattr(_ru, "sip_devices", None),
+                    }
+        except Exception:
+            pass
+        if pg_users_by_ext:
+            _merged_tftp_users = list(pg_users_by_ext.values())
+            for _su_item in users_all:
+                if isinstance(_su_item, dict):
+                    _se = str(_su_item.get("extension") or "").strip()
+                    if _se and _se not in pg_users_by_ext:
+                        _merged_tftp_users.append(_su_item)
+            users_all = _merged_tftp_users
         ap_all = settings_db.get("autoprovision", []) or []
         desk_cfgs_all = settings_db.get("user_deskphone_configs", {}) or {}
         ext_name_map = {
@@ -16939,6 +16966,7 @@ def _build_enriched_autoprovision_list(target_tenant: str) -> list:
             "assigned_extension": str(u_obj.get("extension") or "") if u_obj else (assigned_raw if assigned_raw.isdigit() else ""),
             "assigned_user_name": str(u_obj.get("full_name") or u_obj.get("username") or "") if u_obj else "",
             "connection_mode": str(raw_ap.get("connection_mode") or "lan").strip().lower(),
+            "sip_driver": str(raw_ap.get("sip_driver") or "").strip().lower(),
             "sip_username": "",
             "last_provisioned_at": "",
             "config_version": 1,
@@ -16954,12 +16982,15 @@ def _build_enriched_autoprovision_list(target_tenant: str) -> list:
                 continue
             mac_norm, mac_hex = normalize_mac_address(dev.get("mac") or "")
             su = str(dev.get("sip_username") or "").strip()
+            dev_drv_m = str(dev.get("sip_driver") or "").strip().lower()
             if mac_hex:
                 existing = merged_by_mac.get(mac_hex)
                 if existing:
                     existing["sip_username"] = su or existing.get("sip_username") or ""
                     existing["sip_device_id"] = str(dev.get("id") or existing.get("sip_device_id") or "")
                     existing["sip_device_name"] = str(dev.get("name") or existing.get("sip_device_name") or "")
+                    if dev_drv_m:
+                        existing["sip_driver"] = dev_drv_m
                     if not existing.get("ip") and dev.get("ip"):
                         existing["ip"] = dev.get("ip")
                     if dev.get("last_provisioned_at"):
@@ -16977,6 +17008,7 @@ def _build_enriched_autoprovision_list(target_tenant: str) -> list:
                         "assigned_extension": ext_s,
                         "assigned_user_name": str(u.get("full_name") or u.get("username") or ""),
                         "connection_mode": str(dev.get("connection_mode") or "lan").strip().lower(),
+                        "sip_driver": dev_drv_m,
                         "template_id": "",
                         "sip_username": su,
                         "sip_device_id": str(dev.get("id") or ""),
@@ -16993,21 +17025,32 @@ def _build_enriched_autoprovision_list(target_tenant: str) -> list:
                             entry["sip_username"] = su
                             entry["sip_device_id"] = str(dev.get("id") or "")
                             entry["sip_device_name"] = str(dev.get("name") or "")
+                            if dev_drv_m:
+                                entry["sip_driver"] = dev_drv_m
                             break
 
     # 3. Enrich with live Asterisk status + brand-correct provision filename
     result_list = []
     for entry in merged_by_mac.values():
         su = str(entry.get("sip_username") or "").strip()
-        live = _inspect_deskphone_live_status({"sip_username": su, "ip": entry.get("ip") or ""}) if su else {
+        e_drv = str(entry.get("sip_driver") or "pjsip").strip().lower()
+        live = _inspect_deskphone_live_status({
+            "sip_username": su,
+            "sip_driver": e_drv,
+            "mac": entry.get("mac") or "",
+            "extension": entry.get("assigned_extension") or "",
+            "ip": entry.get("ip") or "",
+        }) if (su or e_drv in ("sccp", "chan_sccp", "cisco_sccp")) else {
             "online": False, "ip": entry.get("ip") or "", "rtt_ms": "", "user_agent": ""
         }
         b_low = str(entry.get("brand") or "Yealink").lower()
+        m_low = str(entry.get("model") or "").lower()
         mh = entry["mac_hex"]
         if "grandstream" in b_low:
             prov_fname = f"cfg{mh}.xml"
-        elif "cisco" in b_low:
-            prov_fname = f"spa{mh}.xml"
+        elif "cisco" in b_low or e_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+            is_mpp_spa = any(tok in m_low for tok in ("mpp", "3pcc", "spa"))
+            prov_fname = f"spa{mh}.xml" if (is_mpp_spa and e_drv not in ("sccp", "chan_sccp", "cisco_sccp")) else f"SEP{mh.upper()}.cnf.xml"
         else:
             prov_fname = f"{mh}.cfg"
 
@@ -17154,6 +17197,7 @@ def _build_tenant_user_sip_devices_map(target_tenant: str) -> dict:
                 "brand": str(d.get("brand") or ""),
                 "model": str(d.get("model") or ""),
                 "connection_mode": str(d.get("connection_mode") or "lan"),
+                "sip_driver": str(d.get("sip_driver") or "pjsip"),
             })
         if uid_s:
             out[uid_s] = phys_list
@@ -17486,7 +17530,8 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         except Exception:
             pass
 
-    # 3. Upsert in settings_db["autoprovision"] by normalized MAC hex (with exact sip_device_id + sip_username)
+    # 3. Upsert in settings_db["autoprovision"] by normalized MAC hex (with exact sip_device_id + sip_username + sip_driver)
+    resolved_sip_drv = str((target_sd.get("sip_driver") if isinstance(target_sd, dict) else "") or payload.get("sip_driver") or "").strip().lower()
     record = {
         "mac": mac_norm,
         "ip": ip_val,
@@ -17497,6 +17542,7 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         "sip_device_id": resolved_sip_dev_id,
         "sip_username": resolved_sip_username,
         "sip_device_name": resolved_sip_dev_name,
+        "sip_driver": resolved_sip_drv,
         "template_id": tpl_id,
         "connection_mode": conn_mode,
         "tenant_id": target_tenant,
