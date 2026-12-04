@@ -380,7 +380,7 @@ async def auto_api_prefix_middleware(request: Request, call_next):
     _p_low = path.lower()
     _skip_auto_api = (
         path.startswith(("/api", "/uploads", "/static", "/sdk/", "/tftp-root/"))
-        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp", "/softkeys", "/xmldefault.cnf.xml", "/xmldefault.xml"))
+        or _p_low.startswith(("/sep", "/spa", "/dialplan.xml", "/defaultfp", "/softkey", "/xmldefault.cnf.xml", "/xmldefault.xml"))
     )
     if path and not _skip_auto_api:
         request.scope["path"] = "/api" + path
@@ -6558,6 +6558,7 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
             ("dialplan.xml", generate_cisco_dialplan_xml()),
             ("DefaultFP.xml", generate_cisco_feature_policy_xml()),
             ("softkeys.xml", generate_cisco_softkeys_xml()),
+            ("SoftKey.xml", generate_cisco_softkeys_xml()),
             ("XMLDefault.cnf.xml", generate_cisco_xml_default(pbx_host=pbx_host, sip_port=5160)),
         ):
             if _atomic_write_if_changed(os.path.join(tftp_dir, aux_name), aux_body):
@@ -19820,9 +19821,9 @@ async def _render_autoprovision_file_for_phone(
         _dev_sk = _resolve_device_softkeys_by_mac(_fp_mh) if _fp_mh else None
         _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, f"Cisco {fn_clean} gönderildi", mode=query_mode)
         return Response(content=generate_cisco_feature_policy_xml(soft_keys=_dev_sk), media_type="application/xml; charset=utf-8")
-    if fn_low == "softkeys.xml" or re.match(r"^softkeys_[0-9a-f]{12}\.xml$", fn_low):
+    if fn_low in ("softkeys.xml", "softkey.xml") or re.match(r"^softkeys?_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_softkeys_xml
-        _sk_mac_m = re.match(r"^softkeys_([0-9a-f]{12})\.xml$", fn_low)
+        _sk_mac_m = re.match(r"^softkeys?_([0-9a-f]{12})\.xml$", fn_low)
         _sk_mh = _sk_mac_m.group(1) if _sk_mac_m else (_resolve_tftp_device_meta("", client_ip).get("mac_hex") or "")
         _dev_sk = _resolve_device_softkeys_by_mac(_sk_mh) if _sk_mh else None
         _log_autoprovision_hit(tenant_id, fn_clean, client_ip, user_agent, 200, f"Cisco {fn_clean} gönderildi", mode=query_mode)
@@ -20893,9 +20894,9 @@ async def _resolve_cisco_ip_only_file(filename: str, client_ip: str = "127.0.0.1
         _dev_sk = _resolve_device_softkeys_by_mac(_fp_mh) if _fp_mh else None
         return generate_cisco_feature_policy_xml(soft_keys=_dev_sk).encode("utf-8"), "application/xml; charset=utf-8"
 
-    if fn_low == "softkeys.xml" or re.match(r"^softkeys_[0-9a-f]{12}\.xml$", fn_low):
+    if fn_low in ("softkeys.xml", "softkey.xml") or re.match(r"^softkeys?_[0-9a-f]{12}\.xml$", fn_low):
         from backend.services.autoprovision_service import generate_cisco_softkeys_xml
-        _sk_mac_m = re.match(r"^softkeys_([0-9a-f]{12})\.xml$", fn_low)
+        _sk_mac_m = re.match(r"^softkeys?_([0-9a-f]{12})\.xml$", fn_low)
         _sk_mh = _sk_mac_m.group(1) if _sk_mac_m else (_resolve_tftp_device_meta("", client_ip).get("mac_hex") or "")
         _dev_sk = _resolve_device_softkeys_by_mac(_sk_mh) if _sk_mh else None
         return generate_cisco_softkeys_xml(soft_keys=_dev_sk).encode("utf-8"), "application/xml; charset=utf-8"
@@ -20999,6 +21000,8 @@ async def serve_tftp_root_proxy_file(filename: str, request: Request):
 @app.get("/DefaultFP_{mac_part}.xml")
 @app.get("/defaultfp_{mac_part}.xml")
 @app.get("/softkeys.xml")
+@app.get("/SoftKey.xml")
+@app.get("/softkey.xml")
 @app.get("/softkeys_{mac_part}.xml")
 @app.get("/XMLDefault.cnf.xml")
 @app.get("/xmldefault.cnf.xml")
@@ -54142,18 +54145,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.3",
+        "version": "v3.12.4",
         "commit_hash": live_commit,
         "release_date": "5 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.3",
+                "version": "v3.12.4",
                 "commit_hash": live_commit,
                 "release_date": "5 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 7841 SoftKey.xml TFTP/HTTP Desteği",
+                "summary": "Cisco 78xx Enterprise telefonlarının istediği SoftKey.xml dosya adı hem TFTP sunucusunda hem HTTP provizyon uçlarında ve /srv/tftp/ statik aynasında eksiksiz sunulacak şekilde eklendi.",
+                "features": [
+                    "SoftKey.xml & softkey.xml Desteği: Cisco 7841'in TFTP üzerinden talep ettiği SoftKey.xml dosyası artık 404 dönmeden cihazın özel softkey düzeniyle anında servis edilir."
+                ],
+                "fixes": [
+                    "Cisco 7841 açılış döngüsünde görülen '404 YOK: SoftKey.xml' hatası giderildi."
+                ]
+            },
+            {
+                "version": "v3.12.3",
+                "commit_hash": "6b53538b",
+                "release_date": "5 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 78xx / 88xx Enterprise SIP Tam Uyumluluk (sp-sip.jar, <phoneServices>, Softkeys, Port 5160)",
                 "summary": "Cisco 7841 (ve 78xx/88xx) Enterprise SIP telefonları için modern CUCM XML şablonu, Port-80 Kurumsal Rehber menüsü, softkeys.xml/DefaultFP.xml, sp-sip.jar Türkçe dil algılaması ve chan_sip (5160) doğrudan santral IP yönlendirmesi tamamlandı.",
                 "features": [

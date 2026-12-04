@@ -543,6 +543,8 @@ _PUBLIC_EXACT_PATHS = {
     "/DefaultFP.xml",
     "/defaultfp.xml",
     "/softkeys.xml",
+    "/SoftKey.xml",
+    "/softkey.xml",
     "/XMLDefault.cnf.xml",
     "/xmldefault.cnf.xml",
     "/api/federation/heartbeat",
