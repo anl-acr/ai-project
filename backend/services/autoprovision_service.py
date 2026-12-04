@@ -2800,13 +2800,8 @@ def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = No
 
 
 def resolve_cisco_sccp_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = None) -> List[str]:
-    """Maps Nornia UI soft_keys entries to exact Asterisk `chan_sccp` `[softkeyset]` `onhook` tokens.
-
-    IMPORTANT (`chan_sccp` / Cisco 6945 SCCP behavior):
-    `chan_sccp` suppresses `ONHOOK` slot 0 (`redial`) until the phone has dialed at least one number.
-    Placing `newcall` at slot 0 hides `NewCall` on CP-6945/69xx! Keeping `redial` at slot 0 (identical
-    to `chan_sccp`'s built-in `default` softkeyset) guarantees `newcall` (slot 1) and all remaining
-    keys display immediately right after reboot, and `redial` appears automatically after the first call.
+    """Maps Nornia UI soft_keys entries to exact Asterisk `chan_sccp` `[softkeyset]` `onhook` tokens
+    preserving the exact left-to-right order configured in the Nornia Deskphone Designer.
     """
     cisco_ids = resolve_cisco_onhook_softkeys(soft_keys)
     sccp_map = {
@@ -2819,19 +2814,12 @@ def resolve_cisco_sccp_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]]
         "CallBack": "callback",
         "MeetMe": "meetme",
     }
-    non_redial: List[str] = []
+    out: List[str] = []
     for cid in cisco_ids:
         tok = sccp_map.get(cid)
-        if tok and tok != "redial" and tok not in non_redial:
-            non_redial.append(tok)
-    if not non_redial:
-        non_redial = ["newcall", "cfwdall", "pickup"]
-    elif "newcall" not in non_redial:
-        non_redial.insert(0, "newcall")
-    # Ensure 4 visible keys even before the first call (when `redial` at slot 0 is hidden by chan_sccp)
-    if len(non_redial) < 4 and "dnd" not in non_redial:
-        non_redial.append("dnd")
-    return ["redial"] + non_redial[:4]
+        if tok and tok not in out:
+            out.append(tok)
+    return out[:4] if out else ["newcall", "cfwdall", "redial", "pickup"]
 
 
 def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None) -> str:

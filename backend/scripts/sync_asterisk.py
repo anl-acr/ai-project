@@ -1400,20 +1400,18 @@ remove_existing=yes
                             _sorted_sk_s = sorted([x for x in _raw_sk_s if isinstance(x, dict)], key=lambda x: int(x.get("key_index") or 99))
                             _types_sk_s = [str(x.get("type") or "").strip().lower() for x in _sorted_sk_s]
                             if _types_sk_s[:4] == ["history", "directory", "forward", "menu"]:
-                                _non_redial_s = ["newcall", "cfwdall", "pickup", "dnd"]
+                                _mapped_sk_s = ["newcall", "cfwdall", "redial", "pickup"]
                             else:
-                                _non_redial_s = []
+                                _mapped_sk_s = []
                                 for _ts in _types_sk_s:
                                     _mt = _sk_map_s.get(_ts)
-                                    if _mt and _mt != "redial" and _mt not in _non_redial_s:
-                                        _non_redial_s.append(_mt)
-                                if not _non_redial_s:
-                                    _non_redial_s = ["newcall", "cfwdall", "pickup"]
-                                elif "newcall" not in _non_redial_s:
-                                    _non_redial_s.insert(0, "newcall")
-                                if len(_non_redial_s) < 4 and "dnd" not in _non_redial_s:
-                                    _non_redial_s.append("dnd")
-                            _mapped_sk_s = ["redial"] + _non_redial_s[:4]
+                                    if _mt and _mt not in _mapped_sk_s:
+                                        _mapped_sk_s.append(_mt)
+                                if not _mapped_sk_s:
+                                    _mapped_sk_s = ["newcall", "cfwdall", "redial", "pickup"]
+                                elif "newcall" not in _mapped_sk_s:
+                                    _mapped_sk_s.insert(0, "newcall")
+                            _mapped_sk_s = _mapped_sk_s[:4]
                             # chan_sccp truncates softkeyset names to 15 chars — keep <= 11 chars
                             _sk_name_s = f"sk_{sccp_mac_clean[-8:].lower()}"
                             sccp_device_blocks_s.append(
