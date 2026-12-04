@@ -17326,7 +17326,7 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         conn_mode = "lan"
     tpl_id = str(payload.get("template_id") or "").strip()
 
-    # Resolve target user in settings_db["users"]
+    # Resolve target user across PostgreSQL SystemUser (primary) + settings_db["users"]
     matched_user = None
     for u in settings_db.get("users", []) or []:
         if not isinstance(u, dict):
@@ -17334,6 +17334,43 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         if str(u.get("id") or "").strip() == assigned_raw or str(u.get("extension") or "").strip() == assigned_raw:
             matched_user = u
             break
+
+    # Load authoritative live user & sip_devices from PostgreSQL SystemUser (creates/updates settings_db entry too)
+    try:
+        async with AsyncSessionLocal() as _ap_u_sess:
+            _pg_u = None
+            if assigned_raw.isdigit():
+                _res_ext = await _ap_u_sess.execute(select(SystemUser).where(SystemUser.extension == assigned_raw))
+                _pg_u = _res_ext.scalars().first()
+                if _pg_u is None:
+                    _res_id = await _ap_u_sess.execute(select(SystemUser).where(SystemUser.id == int(assigned_raw)))
+                    _pg_u = _res_id.scalars().first()
+            else:
+                _res_ext2 = await _ap_u_sess.execute(select(SystemUser).where(SystemUser.extension == assigned_raw))
+                _pg_u = _res_ext2.scalars().first()
+            if _pg_u is not None:
+                _pg_u_dict = {
+                    "id": str(_pg_u.id),
+                    "extension": str(getattr(_pg_u, "extension", None) or "").strip(),
+                    "full_name": getattr(_pg_u, "full_name", None) or getattr(_pg_u, "email", None) or "",
+                    "username": getattr(_pg_u, "email", None) or "",
+                    "tenant_id": getattr(_pg_u, "tenant_id", None) or target_tenant,
+                    "is_active": getattr(_pg_u, "is_active", True),
+                    "sip_username": getattr(_pg_u, "sip_username", None),
+                    "sip_password": getattr(_pg_u, "sip_password", None),
+                    "sip_devices": list(getattr(_pg_u, "sip_devices", None) or []),
+                }
+                if matched_user is None:
+                    matched_user = _pg_u_dict
+                    settings_db.setdefault("users", []).append(matched_user)
+                else:
+                    # Keep PostgreSQL sip_devices as authoritative when present
+                    if _pg_u_dict["sip_devices"]:
+                        matched_user["sip_devices"] = _pg_u_dict["sip_devices"]
+                    if _pg_u_dict["extension"] and not matched_user.get("extension"):
+                        matched_user["extension"] = _pg_u_dict["extension"]
+    except Exception as _e_pg_ap:
+        print(f"[Autoprovision PG User Lookup Warning]: {_e_pg_ap}")
 
     # 1. Remove this MAC from any OTHER user's sip_devices if it was reassigned
     for u in settings_db.get("users", []) or []:
@@ -17350,6 +17387,7 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
     resolved_sip_dev_id = req_sip_dev_id if req_sip_dev_id != "__CREATE_NEW__" else ""
     resolved_sip_username = req_sip_username
     resolved_sip_dev_name = ""
+    target_sd = None
 
     if matched_user is not None:
         ext_s = str(matched_user.get("extension") or "").strip()
@@ -17563,9 +17601,10 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
     save_settings(settings_db)
 
     try:
-        sync_asterisk_configs(settings_db)
-    except Exception:
-        pass
+        regenerate_pjsip_custom_conf()
+        regenerate_extensions_custom_conf()
+    except Exception as _e_sync_ap:
+        print(f"[Autoprovision Sync Warning]: {_e_sync_ap}")
 
     devices = _build_enriched_autoprovision_list(target_tenant)
     user_sip_devices = _build_tenant_user_sip_devices_map(target_tenant)
