@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { tenantFetch } from "../../utils/apiHost";
+import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
 
 const STAGE_META = {
   ivr: {
@@ -306,6 +307,94 @@ export default function RealtimeCallMonitorPanel({
     if (!selectedCallId) return null;
     return effectiveCalls.find((c) => c.id === selectedCallId) || null;
   }, [effectiveCalls, selectedCallId]);
+
+  const [journeyViewMode, setJourneyViewMode] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("nornia_live_call_journey_view");
+      if (saved === "both" || saved === "visual" || saved === "list") return saved;
+    }
+    return "both";
+  });
+  const handleChangeJourneyViewMode = (mode) => {
+    setJourneyViewMode(mode);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("nornia_live_call_journey_view", mode);
+      } catch {}
+    }
+  };
+
+  const workflowCacheRef = useRef({});
+  const [selectedCallFlowState, setSelectedCallFlowState] = useState({
+    callId: "",
+    loading: false,
+    workflow: null,
+    trace: null,
+  });
+
+  const selectedTraceWfId = selectedCall?.callflow_trace?.workflow_id || "";
+  const selectedHasCallFlowHint = Boolean(selectedCall?.callflow_trace?.has_callflow || selectedCall?.workflow_name);
+
+  useEffect(() => {
+    if (!selectedCall?.id) {
+      setSelectedCallFlowState({ callId: "", loading: false, workflow: null, trace: null });
+      return;
+    }
+    if (!selectedHasCallFlowHint) {
+      setSelectedCallFlowState({ callId: selectedCall.id, loading: false, workflow: null, trace: null });
+      return;
+    }
+    if (selectedTraceWfId && workflowCacheRef.current[selectedTraceWfId]) {
+      setSelectedCallFlowState({
+        callId: selectedCall.id,
+        loading: false,
+        workflow: workflowCacheRef.current[selectedTraceWfId],
+        trace: selectedCall.callflow_trace || null,
+      });
+      return;
+    }
+    let cancelled = false;
+    setSelectedCallFlowState((prev) => ({
+      ...prev,
+      callId: selectedCall.id,
+      loading: !prev.workflow || prev.callId !== selectedCall.id,
+    }));
+    (async () => {
+      try {
+        const res = await tenantFetch(
+          `/api/calls/${encodeURIComponent(selectedCall.id)}/callflow-trace`
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        if (data?.workflow?.id) {
+          workflowCacheRef.current[String(data.workflow.id)] = data.workflow;
+        }
+        setSelectedCallFlowState({
+          callId: selectedCall.id,
+          loading: false,
+          workflow: data?.workflow || null,
+          trace: data?.trace || selectedCall.callflow_trace || null,
+        });
+      } catch (_e) {
+        if (!cancelled) {
+          setSelectedCallFlowState((prev) => ({ ...prev, loading: false }));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCall?.id, selectedTraceWfId, selectedHasCallFlowHint]);
+
+  const activeVisualWorkflow =
+    selectedCallFlowState.callId === selectedCall?.id ? selectedCallFlowState.workflow : null;
+  const activeVisualTrace =
+    selectedCall?.callflow_trace ||
+    (selectedCallFlowState.callId === selectedCall?.id ? selectedCallFlowState.trace : null);
+  const hasVisualCallFlow = Boolean(
+    activeVisualWorkflow && Array.isArray(activeVisualWorkflow.nodes) && activeVisualWorkflow.nodes.length > 0 && activeVisualTrace
+  );
 
   const showToast = (type, msg) => {
     setActionFeedback({ type, msg });
@@ -1009,6 +1098,14 @@ export default function RealtimeCallMonitorPanel({
                         <div className="font-bold text-slate-800 dark:text-slate-100">
                           {call.stage_detail}
                         </div>
+                        {call.callflow_trace?.has_callflow && (
+                          <div className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/25 text-[10px] font-extrabold text-sky-700 dark:text-sky-300">
+                            <GitBranch size={10} className="shrink-0" />
+                            <span className="truncate max-w-[200px]">
+                              Akış: {call.callflow_trace.workflow_name || call.workflow_name || "Arama Akışı"}
+                            </span>
+                          </div>
+                        )}
                         {call.last_transcript?.text && (
                           <div
                             data-no-translate="true"
@@ -1088,7 +1185,11 @@ export default function RealtimeCallMonitorPanel({
       {/* RIGHT-SIDE CALL JOURNEY & LIVE INTERVENTION DRAWER */}
       {selectedCall && (
         <div className="fixed inset-0 z-[180] bg-slate-950/70 flex justify-end">
-          <div className="w-full max-w-xl bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+          <div
+            className={`w-full ${
+              hasVisualCallFlow && journeyViewMode !== "list" ? "max-w-3xl" : "max-w-xl"
+            } bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden transition-all duration-200`}
+          >
             {/* Drawer Header */}
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-950/40 shrink-0">
               <div>
@@ -1239,11 +1340,58 @@ export default function RealtimeCallMonitorPanel({
                 </div>
               )}
 
-              {/* Step-by-Step Call Journey Timeline */}
+              {/* Step-by-Step Call Journey & Visual CallFlow Map */}
               <div className="space-y-3">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                  Adım Adım Çağrı Yolculuğu
-                </h4>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <span>Adım Adım Çağrı Yolculuğu</span>
+                    {hasVisualCallFlow && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-black normal-case">
+                        Görsel Akış Aktif
+                      </span>
+                    )}
+                  </h4>
+                  {(hasVisualCallFlow || selectedCallFlowState.loading) && (
+                    <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700">
+                      {[
+                        { id: "both", label: "İkisi Birlikte" },
+                        { id: "visual", label: "Görsel Akış" },
+                        { id: "list", label: "Liste" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleChangeJourneyViewMode(opt.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
+                            journeyViewMode === opt.id
+                              ? `${bg} text-white shadow-xs`
+                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {selectedCallFlowState.loading && !hasVisualCallFlow && journeyViewMode !== "list" && (
+                  <div className="p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                    <RefreshCw size={14} className="animate-spin" />
+                    <span>Arama akışı görseli yükleniyor...</span>
+                  </div>
+                )}
+
+                {hasVisualCallFlow && journeyViewMode !== "list" && (
+                  <LiveCallFlowCanvas
+                    workflow={activeVisualWorkflow}
+                    trace={activeVisualTrace}
+                    isLive={true}
+                    heightClass={journeyViewMode === "visual" ? "h-[460px]" : "h-[330px]"}
+                  />
+                )}
+
+                {(!hasVisualCallFlow || journeyViewMode !== "visual") && (
                 <div className="space-y-2.5 relative before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
                   {(selectedCall.journey_steps || []).map((step, sIdx) => (
                     <div
@@ -1279,6 +1427,7 @@ export default function RealtimeCallMonitorPanel({
                     </div>
                   ))}
                 </div>
+                )}
               </div>
 
               {/* Live Transcript Stream & Written Whisper Input */}

@@ -913,26 +913,51 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
     visited = set()
     cur = start_node
     pre_announcements = []
+    trace_steps = []
     wf_id_cur = str(workflow.get("id") or "")
+    wf_name_cur = str(workflow.get("name") or "Arama Akışı")
     if wf_id_cur:
         flow_vars.setdefault("visited_workflows", set()).add(wf_id_cur)
 
     while cur and (cur.get("id") not in visited or str(cur.get("type") or "").lower() == "loop"):
+        cur_id = str(cur.get("id") or "")
         visited.add(cur.get("id"))
         ntype = str(cur.get("type") or "").lower()
+        ntitle = str(cur.get("title") or ntype or "Adım")
 
         if ntype in ("menu", "user_input", "http_request", "tts", "whatsapp_notify"):
+            trace_steps.append({
+                "kind": "node",
+                "workflow_id": wf_id_cur,
+                "workflow_name": wf_name_cur,
+                "node_id": cur_id,
+                "node_type": ntype,
+                "node_title": ntitle,
+                "status": "waiting_dtmf" if ntype in ("menu", "user_input") else "evaluating",
+                "detail": "IVR Tuşlama Bekleniyor" if ntype == "menu" else ("Tuşlama Bekleniyor" if ntype == "user_input" else "İşleniyor"),
+            })
             return {
                 "action": "interactive_workflow",
                 "workflow": workflow,
                 "menu_node": cur,
                 "pre_announcements": pre_announcements,
                 "flow_vars": flow_vars,
+                "trace_steps": trace_steps,
             }
 
         term = _resolve_terminal_workflow_node(cur, settings, flow_vars)
         if term:
             if term.get("action") == "sub_workflow":
+                trace_steps.append({
+                    "kind": "node",
+                    "workflow_id": wf_id_cur,
+                    "workflow_name": wf_name_cur,
+                    "node_id": cur_id,
+                    "node_type": ntype,
+                    "node_title": ntitle,
+                    "status": "completed",
+                    "detail": "Alt Akışa Geçildi",
+                })
                 target_wf_id = str(term.get("workflow_id") or "").strip()
                 visited_wfs = flow_vars.setdefault("visited_workflows", set())
                 if target_wf_id and target_wf_id not in visited_wfs:
@@ -953,12 +978,42 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
                             if sub_res:
                                 if pre_announcements:
                                     sub_res["pre_announcements"] = pre_announcements + (sub_res.get("pre_announcements") or [])
+                                sub_res["trace_steps"] = trace_steps + (sub_res.get("trace_steps") or [])
                                 return sub_res
-                return {"action": "hangup", "pre_announcements": pre_announcements}
+                return {"action": "hangup", "pre_announcements": pre_announcements, "trace_steps": trace_steps}
 
+            t_act = str(term.get("action") or "")
+            t_status = "ai_active" if t_act in ("ai", "ai_agent") else ("hangup" if t_act == "hangup" else ("in_queue" if term.get("is_queue") else "ringing"))
+            t_detail = (
+                "AI Temsilci Aktif" if t_act in ("ai", "ai_agent")
+                else ("Çağrı Sonlandırıldı" if t_act == "hangup" else (f"Kuyruk {term.get('target') or ''}" if term.get("is_queue") else f"Hedef: {term.get('target') or ''}"))
+            )
+            trace_steps.append({
+                "kind": "node",
+                "workflow_id": wf_id_cur,
+                "workflow_name": wf_name_cur,
+                "node_id": cur_id,
+                "node_type": ntype,
+                "node_title": ntitle,
+                "status": t_status,
+                "detail": t_detail,
+            })
             term["pre_announcements"] = pre_announcements
             term["flow_vars"] = flow_vars
+            term["trace_steps"] = trace_steps
+            term["workflow"] = workflow
             return term
+
+        trace_steps.append({
+            "kind": "node",
+            "workflow_id": wf_id_cur,
+            "workflow_name": wf_name_cur,
+            "node_id": cur_id,
+            "node_type": ntype,
+            "node_title": ntitle,
+            "status": "completed",
+            "detail": "Geçildi",
+        })
 
         if ntype in ("announcement", "play", "playback"):
             pre_announcements.append(cur)
@@ -975,6 +1030,16 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
                     None,
                 )
                 if portal_out and portal_out.get("id") not in visited:
+                    trace_steps.append({
+                        "kind": "edge",
+                        "workflow_id": wf_id_cur,
+                        "workflow_name": wf_name_cur,
+                        "from_node": cur_id,
+                        "from_port": "output",
+                        "to_node": str(portal_out.get("id") or ""),
+                        "to_port": "input",
+                        "label": f"Portal: {portal_val}",
+                    })
                     cur = portal_out
                     continue
             break
@@ -984,9 +1049,11 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
             break
 
         chosen_conn = None
+        edge_lbl = ""
         if ntype == "compare":
             matched_cond, _ = _evaluate_compare_node(cur, flow_vars)
             desired_port = "true" if matched_cond else "false"
+            edge_lbl = "Doğru" if matched_cond else "Yanlış"
             chosen_conn = next((c for c in out_conns if str(c.get("fromPort")) == desired_port), None)
         elif ntype == "loop":
             ef_loop = cur.get("extra_fields") if isinstance(cur.get("extra_fields"), dict) else {}
@@ -998,6 +1065,7 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
             nid = str(cur.get("id"))
             l_counts[nid] = l_counts.get(nid, 0) + 1
             desired_port = "loop" if l_counts[nid] <= max_loops else "completed"
+            edge_lbl = f"Döngü {l_counts[nid]}/{max_loops}" if desired_port == "loop" else "Limit Doldu"
             chosen_conn = next((c for c in out_conns if str(c.get("fromPort")) == desired_port), None)
             if desired_port == "loop" and chosen_conn:
                 visited.discard(chosen_conn.get("toNode"))
@@ -1044,6 +1112,7 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
                 is_work_time = (now_tr.weekday() < 5) and (9 <= now_tr.hour < 18)
                 pref_port = "active" if is_work_time else "inactive"
 
+            edge_lbl = "Resmi Tatil" if pref_port == "holiday" else ("Mesai İçi" if pref_port == "active" else "Mesai Dışı")
             chosen_conn = (
                 next((c for c in out_conns if c.get("fromPort") == pref_port), None)
                 or (next((c for c in out_conns if c.get("fromPort") == "inactive"), None) if pref_port == "holiday" else None)
@@ -1052,7 +1121,21 @@ def _advance_workflow_from_node(workflow: dict, start_node: dict, settings: dict
         else:
             chosen_conn = next((c for c in out_conns if c.get("fromPort") in ("output", None, "")), out_conns[0])
 
-        cur = node_map.get(chosen_conn.get("toNode")) if chosen_conn else None
+        nxt_node = node_map.get(chosen_conn.get("toNode")) if chosen_conn else None
+        if chosen_conn and nxt_node:
+            trace_steps.append({
+                "kind": "edge",
+                "workflow_id": wf_id_cur,
+                "workflow_name": wf_name_cur,
+                "from_node": cur_id,
+                "from_port": str(chosen_conn.get("fromPort") or "output"),
+                "to_node": str(chosen_conn.get("toNode") or ""),
+                "to_port": str(chosen_conn.get("toPort") or "input"),
+                "label": edge_lbl,
+                "to_node_title": str(nxt_node.get("title") or ""),
+                "to_node_type": str(nxt_node.get("type") or ""),
+            })
+        cur = nxt_node
 
     return None
 
@@ -1285,6 +1368,13 @@ async def run_interactive_callflow_menus(
     """
     from backend.services.ami_manager import register_dtmf_waiter, unregister_dtmf_waiter
     from backend.main import append_call_ivr_event
+    from backend.services.callflow_trace import (
+        enter_callflow_node,
+        record_callflow_edge,
+        apply_evaluated_trace_steps,
+        update_callflow_current_status,
+        persist_callflow_trace,
+    )
 
     caller_num_db = ""
     try:
@@ -1421,18 +1511,54 @@ async def run_interactive_callflow_menus(
         if pcm_tts:
             await _play_pcm_or_wait(pcm_tts, wait_after_sec=0.1, allow_barge_in=False)
 
-    async def _follow_next_node(cur_wf_obj: dict, target_node_obj: dict) -> tuple[dict, dict, dict]:
-        """Advances from target_node_obj; returns (next_wf, next_interactive_node, terminal_result)."""
+    async def _follow_next_node(
+        cur_wf_obj: dict,
+        target_node_obj: dict,
+        from_node_id: str = "",
+        from_port: str = "output",
+        edge_label: str = "",
+        digit: str = "",
+        outcome: str = "",
+        duration_sec: int = 0,
+    ) -> tuple[dict, dict, dict]:
+        """Records traversed edge and advances from target_node_obj; returns (next_wf, next_interactive_node, terminal_result)."""
+        cur_wf_id = str((cur_wf_obj or {}).get("id") or "")
+        cur_wf_name = str((cur_wf_obj or {}).get("name") or "Arama Akışı")
+        if from_node_id:
+            record_callflow_edge(
+                call_id=call_id,
+                workflow_id=cur_wf_id,
+                workflow_name=cur_wf_name,
+                from_node=from_node_id,
+                from_port=from_port or "output",
+                to_node=str((target_node_obj or {}).get("id") or ""),
+                to_port="input",
+                label=edge_label,
+                digit=digit,
+                outcome=outcome,
+                duration_sec=duration_sec,
+                to_node_title=str((target_node_obj or {}).get("title") or ""),
+                to_node_type=str((target_node_obj or {}).get("type") or ""),
+            )
         if not target_node_obj:
+            update_callflow_current_status(call_id, "hangup", edge_label or "Akış Sonlandı")
+            await persist_callflow_trace(call_id)
             return cur_wf_obj, None, {"action": "hangup"}
         nxt = _advance_workflow_from_node(cur_wf_obj, target_node_obj, settings, flow_vars)
         if not nxt:
+            update_callflow_current_status(call_id, "hangup", "Hedef Bağlı Değil")
+            await persist_callflow_trace(call_id)
             return cur_wf_obj, None, {"action": "hangup"}
+        if nxt.get("trace_steps"):
+            apply_evaluated_trace_steps(call_id, nxt["trace_steps"])
+        await persist_callflow_trace(call_id)
         for pa in (nxt.get("pre_announcements") or []):
             pcm_pa = await asyncio.to_thread(_load_menu_prompt_pcm_8k, pa, settings, flow_vars)
             if pcm_pa:
                 res_pa = await _play_pcm_or_wait(pcm_pa, wait_after_sec=0.1, allow_barge_in=False)
                 if res_pa == "__HANGUP__":
+                    update_callflow_current_status(call_id, "abandoned", "Anons Sırasında Kapattı")
+                    await persist_callflow_trace(call_id)
                     return cur_wf_obj, None, {"action": "already_hungup"}
         if nxt.get("action") == "interactive_workflow":
             return nxt.get("workflow") or cur_wf_obj, nxt.get("menu_node"), None
@@ -1465,16 +1591,46 @@ async def run_interactive_callflow_menus(
             m_extra = cur_menu.get("extra_fields") if isinstance(cur_menu.get("extra_fields"), dict) else {}
             out_conns = [c for c in conns if c.get("fromNode") == m_id]
 
+            enter_status = (
+                "waiting_dtmf" if m_type in ("menu", "user_input")
+                else ("playing_audio" if m_type == "tts" else "evaluating")
+            )
+            enter_detail = (
+                "IVR Tuşlama Bekleniyor" if m_type == "menu"
+                else ("Çoklu Tuşlama Bekleniyor" if m_type == "user_input"
+                      else ("Sesli Anons (TTS) Çalınıyor" if m_type == "tts"
+                            else ("Web Servis Sorgulanıyor" if m_type == "http_request" else "Bildirim Gönderiliyor")))
+            )
+            enter_callflow_node(
+                call_id=call_id,
+                workflow_id=wf_id,
+                workflow_name=wf_name,
+                node_id=m_id,
+                status=enter_status,
+                detail=enter_detail,
+                node_title=m_name,
+                node_type=m_type,
+            )
+            await persist_callflow_trace(call_id)
+
             # 1. Dynamic TTS Node ('tts')
             if m_type == "tts":
                 pcm_tts = await asyncio.to_thread(_load_menu_prompt_pcm_8k, cur_menu, settings, flow_vars)
                 if pcm_tts:
                     res_t = await _play_pcm_or_wait(pcm_tts, wait_after_sec=0.1, allow_barge_in=False)
                     if res_t == "__HANGUP__":
+                        update_callflow_current_status(call_id, "abandoned", "TTS Anonsu Sırasında Kapattı")
+                        await persist_callflow_trace(call_id)
                         return {"action": "already_hungup"}
                 out_c = next((c for c in out_conns if c.get("fromPort") in ("output", None, "")), out_conns[0] if out_conns else None)
                 next_n = node_map.get(out_c.get("toNode")) if out_c else None
-                cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, next_n)
+                cur_wf, cur_menu, term_res = await _follow_next_node(
+                    cur_wf, next_n,
+                    from_node_id=m_id,
+                    from_port=str(out_c.get("fromPort") or "output") if out_c else "output",
+                    edge_label="Anons Tamamlandı",
+                    outcome="completed",
+                )
                 invalid_retries = 0
                 if term_res:
                     return term_res
@@ -1485,7 +1641,13 @@ async def run_interactive_callflow_menus(
                 await _execute_whatsapp_notify_node(cur_menu, flow_vars)
                 out_c = next((c for c in out_conns if c.get("fromPort") in ("output", None, "")), out_conns[0] if out_conns else None)
                 next_n = node_map.get(out_c.get("toNode")) if out_c else None
-                cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, next_n)
+                cur_wf, cur_menu, term_res = await _follow_next_node(
+                    cur_wf, next_n,
+                    from_node_id=m_id,
+                    from_port=str(out_c.get("fromPort") or "output") if out_c else "output",
+                    edge_label="WhatsApp Gönderildi",
+                    outcome="completed",
+                )
                 invalid_retries = 0
                 if term_res:
                     return term_res
@@ -1522,7 +1684,14 @@ async def run_interactive_callflow_menus(
                     "target_label": t_label,
                     "duration_sec": spent_http,
                 })
-                cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, target_n)
+                cur_wf, cur_menu, term_res = await _follow_next_node(
+                    cur_wf, target_n,
+                    from_node_id=m_id,
+                    from_port=str(chosen_c.get("fromPort") or port_res) if chosen_c else port_res,
+                    edge_label=f"API {trace_info.get('http_status') or ''}".strip(),
+                    outcome="success" if port_res == "success" else "error",
+                    duration_sec=spent_http,
+                )
                 invalid_retries = 0
                 if term_res:
                     return term_res
@@ -1591,7 +1760,15 @@ async def run_interactive_callflow_menus(
                         "target_label": t_label,
                         "duration_sec": spent_sec,
                     })
-                    cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, target_node)
+                    cur_wf, cur_menu, term_res = await _follow_next_node(
+                        cur_wf, target_node,
+                        from_node_id=m_id,
+                        from_port=str(ok_conn.get("fromPort") or "output") if ok_conn else "output",
+                        edge_label=f"Girilen: {collected}",
+                        digit=collected,
+                        outcome="pressed",
+                        duration_sec=spent_sec,
+                    )
                     invalid_retries = 0
                     if term_res:
                         return term_res
@@ -1622,7 +1799,15 @@ async def run_interactive_callflow_menus(
                     or next((c for c in out_conns if str(c.get("fromPort")) == "timeout"), None)
                 )
                 err_node = node_map.get(err_conn.get("toNode")) if err_conn else None
-                cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, err_node)
+                cur_wf, cur_menu, term_res = await _follow_next_node(
+                    cur_wf, err_node,
+                    from_node_id=m_id,
+                    from_port=str(err_conn.get("fromPort") or "error") if err_conn else "error",
+                    edge_label="Hata / Limit",
+                    digit=collected or "timeout",
+                    outcome="invalid",
+                    duration_sec=spent_sec,
+                )
                 invalid_retries = 0
                 if term_res:
                     return term_res
@@ -1646,6 +1831,8 @@ async def run_interactive_callflow_menus(
             spent_sec = max(1, int(round(asyncio.get_event_loop().time() - menu_enter_ts)))
 
             if token == "__HANGUP__":
+                update_callflow_current_status(call_id, "abandoned", "Menüde Terk (Kapattı)")
+                await persist_callflow_trace(call_id)
                 await append_call_ivr_event(call_id, {
                     "workflow_id": wf_id,
                     "workflow_name": wf_name,
@@ -1705,7 +1892,15 @@ async def run_interactive_callflow_menus(
                     "target_label": t_label,
                     "duration_sec": spent_sec,
                 })
-                cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, to_node)
+                cur_wf, cur_menu, term_res = await _follow_next_node(
+                    cur_wf, to_node,
+                    from_node_id=m_id,
+                    from_port="timeout",
+                    edge_label="Zaman Aşımı",
+                    digit="timeout",
+                    outcome="timeout",
+                    duration_sec=spent_sec,
+                )
                 invalid_retries = 0
                 if term_res:
                     return term_res
@@ -1897,7 +2092,15 @@ async def run_interactive_callflow_menus(
                     "target_label": f"{t_label}{time_suffix_lbl}",
                     "duration_sec": spent_sec,
                 })
-                cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, target_node)
+                cur_wf, cur_menu, term_res = await _follow_next_node(
+                    cur_wf, target_node,
+                    from_node_id=m_id,
+                    from_port=str(digit_conn.get("fromPort") or pressed_digit) if digit_conn else pressed_digit,
+                    edge_label=f"Tuş: {pressed_digit}{time_suffix_lbl}",
+                    digit=pressed_digit,
+                    outcome="pressed",
+                    duration_sec=spent_sec,
+                )
                 invalid_retries = 0
                 if term_res:
                     return term_res
@@ -1943,7 +2146,15 @@ async def run_interactive_callflow_menus(
                 "target_label": t_label,
                 "duration_sec": spent_sec,
             })
-            cur_wf, cur_menu, term_res = await _follow_next_node(cur_wf, err_node)
+            cur_wf, cur_menu, term_res = await _follow_next_node(
+                cur_wf, err_node,
+                from_node_id=m_id,
+                from_port="error",
+                edge_label=f"Hata Limiti ({invalid_retries}/{max_retries})",
+                digit=pressed_digit,
+                outcome="invalid",
+                duration_sec=spent_sec,
+            )
             invalid_retries = 0
             if term_res:
                 return term_res
@@ -3260,6 +3471,14 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
             call_eval = {"action": "ai", "agent_id": None, "greeting": None}
 
         route_action = call_eval.get("action")
+        if call_eval.get("trace_steps"):
+            try:
+                from backend.services.callflow_trace import apply_evaluated_trace_steps, persist_callflow_trace
+                apply_evaluated_trace_steps(call_id, call_eval["trace_steps"])
+                await persist_callflow_trace(call_id)
+            except Exception as _tr_err:
+                print(f"[CallFlow Trace Init Warning] Call {call_id}: {_tr_err}")
+
         if route_action == "interactive_workflow":
             wf_obj = call_eval.get("workflow") or {}
             m_node = call_eval.get("menu_node") or {}

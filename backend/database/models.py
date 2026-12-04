@@ -66,6 +66,7 @@ class Call(Base):
     answered_at = Column(DateTime, nullable=True)
     talk_duration = Column(Integer, nullable=True)
     ivr_events = Column(JSON, nullable=True)
+    callflow_trace = Column(Text, nullable=True)
     transfer_details = Column(JSON, nullable=True)
     acoustic_metrics = Column(JSON, nullable=True)
 

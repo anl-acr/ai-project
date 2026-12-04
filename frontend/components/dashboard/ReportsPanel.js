@@ -65,6 +65,7 @@ import { useTheme } from "../../utils/theme";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import TablePagination from "../ui/TablePagination";
+import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
 import {
   AnimatedNumber,
   PanelShimmerSkeleton,
@@ -1083,6 +1084,89 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [selectedTimelineCall, setSelectedTimelineCall] = useState(null);
   const [timelineSplitChannels, setTimelineSplitChannels] = useState(null);
   const [timelineAudioView, setTimelineAudioView] = useState("combined");
+  const [cdrFlowViewMode, setCdrFlowViewMode] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("nornia_cdr_call_journey_view");
+      if (saved === "both" || saved === "visual" || saved === "list") return saved;
+    }
+    return "both";
+  });
+  const handleChangeCdrFlowViewMode = (mode) => {
+    setCdrFlowViewMode(mode);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("nornia_cdr_call_journey_view", mode);
+      } catch {}
+    }
+  };
+  const [timelineCallFlowData, setTimelineCallFlowData] = useState(null);
+  const [timelineCallFlowLoading, setTimelineCallFlowLoading] = useState(false);
+  const [selectedCdrCallFlowData, setSelectedCdrCallFlowData] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isTimelineOpen || !selectedTimelineCall?.id) {
+      setTimelineCallFlowData(null);
+      setTimelineCallFlowLoading(false);
+      return;
+    }
+    const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+    setTimelineCallFlowLoading(true);
+    fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedTimelineCall.id)}/callflow-trace`, {
+      headers: { "X-Tenant-ID": activeTenantId },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setTimelineCallFlowData(data && data.has_callflow ? data : null);
+          setTimelineCallFlowLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTimelineCallFlowData(null);
+          setTimelineCallFlowLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost, activeTenantId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedCall?.id) {
+      setSelectedCdrCallFlowData(null);
+      return;
+    }
+    const mightHaveFlow = Boolean(
+      selectedCall.has_callflow_trace ||
+        selectedCall.callflow_trace ||
+        selectedCall.workflow_id ||
+        (Array.isArray(selectedCall.ivr_events) && selectedCall.ivr_events.length > 0) ||
+        (typeof selectedCall.ivr_events === "string" && selectedCall.ivr_events.length > 4)
+    );
+    if (!mightHaveFlow) {
+      setSelectedCdrCallFlowData(null);
+      return;
+    }
+    const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+    fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedCall.id)}/callflow-trace`, {
+      headers: { "X-Tenant-ID": activeTenantId },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setSelectedCdrCallFlowData(data && data.has_callflow ? data : null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedCdrCallFlowData(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCall?.id, backendHost, activeTenantId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -6828,9 +6912,19 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               ""
           ).trim();
 
+          const hasTimelineVisualFlow = Boolean(
+            timelineCallFlowData?.has_callflow &&
+              timelineCallFlowData?.workflow?.nodes?.length > 0 &&
+              timelineCallFlowData?.trace
+          );
+
           return (
           <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200 p-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200">
+            <div
+              className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full ${
+                hasTimelineVisualFlow && cdrFlowViewMode !== "list" ? "max-w-4xl" : "max-w-2xl"
+              } max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200 transition-all`}
+            >
               {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
@@ -7253,7 +7347,54 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               )}
 
+              {/* Görsel Arama Akışı (Geçmiş Çağrı İzi) & Görünüm Seçicisi */}
+              {(hasTimelineVisualFlow || timelineCallFlowLoading) && (
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <GitMerge size={12} className={text} />
+                      Arama Akış Yolculuğu
+                    </span>
+                    <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700">
+                      {[
+                        { id: "both", label: "İkisi Birlikte" },
+                        { id: "visual", label: "Görsel Akış" },
+                        { id: "list", label: "Liste" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleChangeCdrFlowViewMode(opt.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
+                            cdrFlowViewMode === opt.id
+                              ? `${bg} text-white shadow-xs`
+                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {timelineCallFlowLoading && !hasTimelineVisualFlow && cdrFlowViewMode !== "list" && (
+                    <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                      <RefreshCw size={13} className="animate-spin" />
+                      <span>Geçmiş arama akışı görseli yükleniyor...</span>
+                    </div>
+                  )}
+                  {hasTimelineVisualFlow && cdrFlowViewMode !== "list" && (
+                    <LiveCallFlowCanvas
+                      workflow={timelineCallFlowData.workflow}
+                      trace={timelineCallFlowData.trace}
+                      isLive={false}
+                      heightClass={cdrFlowViewMode === "visual" ? "h-[460px]" : "h-[340px]"}
+                    />
+                  )}
+                </div>
+              )}
+
               {/* Timeline Container */}
+              {(!hasTimelineVisualFlow || cdrFlowViewMode !== "visual") && (
               <div className="flex-1 flex flex-col gap-4 mt-2 pr-1">
                 {timelineSteps.map((step, idx) => {
                   const circleColor = "bg-primary text-white";
@@ -7283,6 +7424,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   );
                 })}
               </div>
+              )}
             </div>
           </div>
           );
@@ -15599,6 +15741,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   <div className="p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-900/30 rounded-xl text-xs text-purple-800 dark:text-purple-300 leading-relaxed font-semibold">
                     <span className="font-bold text-primary dark:text-purple-400 block mb-1">Görüşme Özeti (Yapay Zeka):</span>
                     {!isInvalidSummaryText(selectedCall.summary) ? selectedCall.summary : buildClientFallbackSummary(transcripts)}
+                  </div>
+                )}
+
+                {/* Visual CallFlow Journey Replay in CDR Detail Panel */}
+                {selectedCdrCallFlowData?.has_callflow && selectedCdrCallFlowData?.workflow?.nodes?.length > 0 && (
+                  <div className="space-y-2">
+                    <LiveCallFlowCanvas
+                      workflow={selectedCdrCallFlowData.workflow}
+                      trace={selectedCdrCallFlowData.trace}
+                      isLive={false}
+                      heightClass="h-[290px]"
+                    />
                   </div>
                 )}
 

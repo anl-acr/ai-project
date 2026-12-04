@@ -33758,6 +33758,20 @@ async def list_calls(
                     c.workflow_id = ""
                     c.workflow_name = ""
 
+                try:
+                    from backend.services.callflow_trace import parse_persisted_callflow_trace
+                    parsed_cf_tr = parse_persisted_callflow_trace(getattr(c, "callflow_trace", None))
+                    c.callflow_trace = parsed_cf_tr
+                    c.has_callflow_trace = bool(parsed_cf_tr) or bool(c.ivr_events)
+                    if parsed_cf_tr:
+                        if not c.workflow_id and parsed_cf_tr.get("workflow_id"):
+                            c.workflow_id = str(parsed_cf_tr.get("workflow_id") or "")
+                        if not c.workflow_name and parsed_cf_tr.get("workflow_name"):
+                            c.workflow_name = str(parsed_cf_tr.get("workflow_name") or "")
+                except Exception:
+                    c.callflow_trace = None
+                    c.has_callflow_trace = bool(c.ivr_events)
+
                 rec_val = str(getattr(c, "recording_path", "") or "").strip()
                 if rec_val in ("DELETED_BY_DYNAMIC_POLICY", "DISABLED_BY_USER_SETTING"):
                     c.recording_deleted_reason = rec_val
@@ -34463,6 +34477,42 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
             if talk_sec > summary["longest_talk_sec"]:
                 summary["longest_talk_sec"] = talk_sec
 
+        live_cf_trace = None
+        try:
+            from backend.services.callflow_trace import (
+                get_live_callflow_trace,
+                parse_persisted_callflow_trace,
+                reconstruct_trace_from_ivr_events,
+            )
+            live_cf_trace = (
+                get_live_callflow_trace(call.id)
+                or parse_persisted_callflow_trace(getattr(call, "callflow_trace", None))
+                or (reconstruct_trace_from_ivr_events(ivr_events, sdata.get("workflows") or []) if ivr_events else None)
+            )
+            if isinstance(live_cf_trace, dict):
+                # Keep terminal node live status synchronized with AMI/DB stage transitions
+                stage_to_cf = {
+                    "agent_talking": ("talking", stage_detail or "Temsilci ile Görüşmede"),
+                    "ai_talking": ("ai_active", stage_detail or "AI Temsilci Konuşuyor"),
+                    "queue_waiting": ("in_queue", stage_detail or f"Kuyrukta Bekliyor ({stage_sec} sn)"),
+                    "ringing": ("ringing", stage_detail or "Abone / Temsilci Çalıyor"),
+                    "conference": ("talking", stage_detail or "Konferansta"),
+                }
+                if stage in stage_to_cf:
+                    st_code, st_det = stage_to_cf[stage]
+                    live_cf_trace["current_node_status"] = st_code
+                    live_cf_trace["current_node_detail"] = st_det
+                    cur_nid = str(live_cf_trace.get("current_node_id") or "")
+                    if cur_nid and isinstance(live_cf_trace.get("node_events"), dict):
+                        cur_ev = dict(live_cf_trace["node_events"].get(cur_nid) or {})
+                        cur_ev["status"] = st_code
+                        cur_ev["detail"] = st_det
+                        live_cf_trace["node_events"][cur_nid] = cur_ev
+                if not workflow_name and live_cf_trace.get("workflow_name"):
+                    workflow_name = str(live_cf_trace.get("workflow_name") or "")
+        except Exception:
+            live_cf_trace = None
+
         monitored_calls.append({
             "id": call.id,
             "asterisk_id": ast_id,
@@ -34494,6 +34544,7 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
             "last_transcript": call_trs[-1] if call_trs else None,
             "transcripts": call_trs[-15:],
             "journey_steps": journey_steps,
+            "callflow_trace": live_cf_trace,
         })
 
     # Fallback: include any subscriber extension currently ringing in AMI / live_extension_call_state
@@ -34608,6 +34659,91 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
             "queues": queue_targets,
         },
         "server_time_utc": now_utc.isoformat() + "Z",
+    }
+
+
+@app.get("/api/calls/{call_id}/callflow-trace")
+@app.get("/api/calls/live-monitor/{call_id}/callflow")
+async def get_call_callflow_trace_endpoint(
+    call_id: str,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """Returns the visual CallFlow workflow graph (nodes & connections) + live or historical trace for a call."""
+    from backend.services.callflow_trace import (
+        get_live_callflow_trace,
+        parse_persisted_callflow_trace,
+        reconstruct_trace_from_ivr_events,
+    )
+
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    cid = str(call_id or "").strip()
+    db_call = await db.get(Call, cid)
+    if db_call and not is_global_tenant(tenant_id):
+        c_tid = getattr(db_call, "tenant_id", None) or "tenant-default"
+        if is_default_tenant(tenant_id):
+            if c_tid not in ("tenant-default", "default", None, ""):
+                raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+        elif c_tid != tenant_id:
+            raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+
+    sdata = load_settings(tenant_id=tenant_id)
+    workflows = sdata.get("workflows") or []
+    if not workflows and not is_default_tenant(tenant_id):
+        # Fallback check default settings workflows only if tenant shares global definitions
+        workflows = []
+
+    is_live = bool(db_call and str(getattr(db_call, "status", "") or "").lower() in ("in_progress", "ringing", "active") and not getattr(db_call, "end_time", None))
+    trace = get_live_callflow_trace(cid)
+    if not trace and db_call:
+        trace = parse_persisted_callflow_trace(getattr(db_call, "callflow_trace", None))
+    if not trace and db_call:
+        trace = reconstruct_trace_from_ivr_events(
+            getattr(db_call, "ivr_events", None),
+            workflows,
+            call_meta={"status": getattr(db_call, "status", "")},
+        )
+
+    if not trace:
+        return {"has_callflow": False, "call_id": cid, "is_live": is_live, "workflow": None, "trace": None}
+
+    wf_id = str(trace.get("workflow_id") or "").strip()
+    wf_name = str(trace.get("workflow_name") or "").strip()
+    matched_wf = next(
+        (
+            w for w in workflows
+            if isinstance(w, dict) and (
+                (wf_id and str(w.get("id") or "") == wf_id)
+                or (wf_name and str(w.get("name") or "") == wf_name)
+            )
+        ),
+        None,
+    )
+    if not matched_wf and trace.get("visited_node_ids"):
+        vset = set(str(x) for x in (trace.get("visited_node_ids") or []))
+        matched_wf = next(
+            (
+                w for w in workflows
+                if isinstance(w, dict) and any(str(n.get("id") or "") in vset for n in (w.get("nodes") or []))
+            ),
+            None,
+        )
+
+    wf_payload = None
+    if matched_wf:
+        wf_payload = {
+            "id": matched_wf.get("id"),
+            "name": matched_wf.get("name") or wf_name or "Arama Akışı",
+            "nodes": matched_wf.get("nodes") or [],
+            "connections": matched_wf.get("connections") or [],
+        }
+
+    return {
+        "has_callflow": bool(wf_payload),
+        "call_id": cid,
+        "is_live": is_live,
+        "workflow": wf_payload,
+        "trace": trace,
     }
 
 
@@ -47700,6 +47836,7 @@ async def startup_event():
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS answered_at TIMESTAMP;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS talk_duration INTEGER;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS ivr_events JSON;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS callflow_trace TEXT;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS transfer_details JSON;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS acoustic_metrics JSON;",
                 "ALTER TABLE agent_break_logs ADD COLUMN IF NOT EXISTS agent_name VARCHAR;",
