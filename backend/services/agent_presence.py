@@ -1725,6 +1725,9 @@ async def trigger_agent_auto_pause(
     return True
 
 
+_recent_missed_call_dedupe = {}
+
+
 async def handle_agent_missed_call_for_auto_pause(
     extension: str,
     queue_ext: str = "",
@@ -1734,9 +1737,21 @@ async def handle_agent_missed_call_for_auto_pause(
     miss_cause: str = "",
 ):
     """Called when an agent misses/rejects an inbound call. Evaluates queue auto_pause_missed_enabled rules."""
+    import time as _time_ap
     ext_s = str(extension or "").strip()
     if not ext_s or len(ext_s) > 6:
         return
+
+    # 6-second deduplication window so AMI AgentRingNoAnswer + WebPhone reject event never double-count the same call
+    now_ts = _time_ap.time()
+    dedupe_key = (ext_s, str(caller_number or "").strip())
+    last_ts = _recent_missed_call_dedupe.get(dedupe_key, 0.0)
+    if now_ts - last_ts < 6.0:
+        return
+    _recent_missed_call_dedupe[dedupe_key] = now_ts
+    if len(_recent_missed_call_dedupe) > 200:
+        for k_old in list(_recent_missed_call_dedupe.keys())[:50]:
+            _recent_missed_call_dedupe.pop(k_old, None)
 
     user_dict, member_queues, active_break_row = await asyncio.to_thread(_resolve_user_and_queues_sync, ext_s)
     if not user_dict or not member_queues or active_break_row is not None:

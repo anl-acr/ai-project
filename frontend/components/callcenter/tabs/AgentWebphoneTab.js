@@ -2526,130 +2526,316 @@ export default function AgentWebphoneTab({
                     </div>
                   )}
 
-                {/* Integrated Quick Disposition & Call Note Bar */}
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-extrabold text-slate-400 uppercase flex items-center gap-1 mr-1">
-                        <Tag size={11} />
-                        Sonuç Kodu:
-                      </span>
-                      {dispositionCodes.map((code) => (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => handleSaveCallDispositionAndNote(code)}
-                          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
-                            selectedDisposition === code
-                              ? `${bg} text-white ${border}`
-                              : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
-                          }`}
-                        >
-                          {code}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {canAiNoteAssistant && (
-                        <button
-                          type="button"
-                          onClick={() => handleGenerateAiNote(activeCallId)}
-                          disabled={aiNoteLoading}
-                          className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border flex items-center gap-1.5 transition-all cursor-pointer ${lightBg} ${text} ${borderLight} disabled:opacity-50`}
-                          title="Görüşme konuşmalarından yapay zeka ile otomatik not ve sonuç kodu çıkar"
-                        >
-                          {aiNoteLoading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                          <span>{aiNoteLoading ? "AI Not Çıkarıyor..." : "AI Not Çıkar"}</span>
-                        </button>
-                      )}
-                      {noteSaved && (
-                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                          <Check size={13} />
-                          Kaydedildi
+                {/* Integrated Quick Disposition & Call Note Bar — shown ONLY after call is answered (InCall) */}
+                {callStatus === "InCall" && (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2.5 animate-in fade-in duration-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-extrabold text-slate-400 uppercase flex items-center gap-1 mr-1">
+                          <Tag size={11} />
+                          Sonuç Kodu:
                         </span>
-                      )}
+                        {dispositionCodes.map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            onClick={() => handleSaveCallDispositionAndNote(code)}
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
+                              selectedDisposition === code
+                                ? `${bg} text-white ${border}`
+                                : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                            }`}
+                          >
+                            {code}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {canAiNoteAssistant && (
+                          <button
+                            type="button"
+                            onClick={() => handleGenerateAiNote(activeCallId)}
+                            disabled={aiNoteLoading}
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border flex items-center gap-1.5 transition-all cursor-pointer ${lightBg} ${text} ${borderLight} disabled:opacity-50`}
+                            title="Görüşme konuşmalarından yapay zeka ile otomatik not ve sonuç kodu çıkar"
+                          >
+                            {aiNoteLoading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                            <span>{aiNoteLoading ? "AI Not Çıkarıyor..." : "AI Not Çıkar"}</span>
+                          </button>
+                        )}
+                        {noteSaved && (
+                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                            <Check size={13} />
+                            Kaydedildi
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {aiNoteError && (
-                    <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
-                      <span>{aiNoteError}</span>
-                      <button type="button" onClick={() => setAiNoteError("")} className="opacity-70 hover:opacity-100">
-                        <X size={12} />
+                    {aiNoteError && (
+                      <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
+                        <span>{aiNoteError}</span>
+                        <button type="button" onClick={() => setAiNoteError("")} className="opacity-70 hover:opacity-100">
+                          <X size={12} />
+                        </button>
+                      </div>
+                    )}
+
+                    {aiNoteSuggestion?.note && (
+                      <div className={`p-2.5 rounded-xl border ${borderLight} ${lightBg} flex flex-wrap items-center justify-between gap-2`}>
+                        <div className="flex items-start gap-2 min-w-0 flex-1">
+                          <Sparkles size={14} className={`${text} shrink-0 mt-0.5`} />
+                          <div className="text-xs text-slate-700 dark:text-slate-200 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                              <span className={`text-[10px] font-extrabold uppercase ${text}`}>AI Not Önerisi</span>
+                              {aiNoteSuggestion.provider && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-white/80 dark:bg-slate-900/80 text-slate-500 border border-slate-200/70 dark:border-slate-700">
+                                  {aiNoteSuggestion.provider.toUpperCase()} {aiNoteSuggestion.model ? `• ${aiNoteSuggestion.model}` : ""}
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-medium leading-snug">{aiNoteSuggestion.note}</p>
+                          </div>
+                        </div>
+                        {callNote !== aiNoteSuggestion.note && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCallNote(aiNoteSuggestion.note);
+                              if (aiNoteSuggestion.disposition) {
+                                setSelectedDisposition(aiNoteSuggestion.disposition);
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded-lg ${bg} ${hover} text-white text-[10px] font-extrabold shrink-0`}
+                          >
+                            Not Alanına Uygula
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1 flex items-center">
+                        <input
+                          ref={noteInputRef}
+                          type="text"
+                          value={callNote}
+                          onChange={(e) => setCallNote(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && handleSaveCallDispositionAndNote()}
+                          placeholder="Görüşme ile ilgili kısa not ekleyin veya mikrofonla dikte edin..."
+                          className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none"
+                        />
+                        {canVoiceDictation && (
+                          <button
+                            type="button"
+                            onClick={toggleNoteDictation}
+                            title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
+                            className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                              isDictatingNote
+                                ? "bg-rose-600 text-white animate-pulse shadow-xs"
+                                : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
+                            }`}
+                          >
+                            {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveCallDispositionAndNote()}
+                        className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all"
+                      >
+                        <Save size={13} />
+                        Kaydet
                       </button>
                     </div>
-                  )}
-
-                  {aiNoteSuggestion?.note && (
-                    <div className={`p-2.5 rounded-xl border ${borderLight} ${lightBg} flex flex-wrap items-center justify-between gap-2`}>
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                        <Sparkles size={14} className={`${text} shrink-0 mt-0.5`} />
-                        <div className="text-xs text-slate-700 dark:text-slate-200 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                            <span className={`text-[10px] font-extrabold uppercase ${text}`}>AI Not Önerisi</span>
-                            {aiNoteSuggestion.provider && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-white/80 dark:bg-slate-900/80 text-slate-500 border border-slate-200/70 dark:border-slate-700">
-                                {aiNoteSuggestion.provider.toUpperCase()} {aiNoteSuggestion.model ? `• ${aiNoteSuggestion.model}` : ""}
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-medium leading-snug">{aiNoteSuggestion.note}</p>
-                        </div>
-                      </div>
-                      {callNote !== aiNoteSuggestion.note && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCallNote(aiNoteSuggestion.note);
-                            if (aiNoteSuggestion.disposition) {
-                              setSelectedDisposition(aiNoteSuggestion.disposition);
-                            }
-                          }}
-                          className={`px-2.5 py-1 rounded-lg ${bg} ${hover} text-white text-[10px] font-extrabold shrink-0`}
-                        >
-                          Not Alanına Uygula
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1 flex items-center">
-                      <input
-                        ref={noteInputRef}
-                        type="text"
-                        value={callNote}
-                        onChange={(e) => setCallNote(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleSaveCallDispositionAndNote()}
-                        placeholder="Görüşme ile ilgili kısa not ekleyin veya mikrofonla dikte edin..."
-                        className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none"
-                      />
-                      {canVoiceDictation && (
-                        <button
-                          type="button"
-                          onClick={toggleNoteDictation}
-                          title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
-                          className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                            isDictatingNote
-                              ? "bg-rose-600 text-white animate-pulse shadow-xs"
-                              : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
-                          }`}
-                        >
-                          {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
-                        </button>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSaveCallDispositionAndNote()}
-                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all"
-                    >
-                      <Save size={13} />
-                      Kaydet
-                    </button>
                   </div>
-                </div>
+                )}
               </div>
+
+              {/* Optimized Live Workspace Below Active/Ringing Call Card (Eliminates Empty Space when Translator is Closed) */}
+              {(!hasAnyTranslatorPerm || !isTranslatorOpen) && (() => {
+                const activeDigits = String(activePhoneNum || "").replace(/\D/g, "");
+                const activeTail = activeDigits.length >= 10 ? activeDigits.slice(-10) : activeDigits;
+                const matchingCallerCalls = activeTail
+                  ? recentCalls.filter((c) => {
+                      const c1 = String(c.caller_number || "").replace(/\D/g, "");
+                      const c2 = String(c.callee_number || "").replace(/\D/g, "");
+                      return (c1 && c1.endsWith(activeTail)) || (c2 && c2.endsWith(activeTail));
+                    })
+                  : [];
+                const displayHistory = matchingCallerCalls.length > 0 ? matchingCallerCalls : recentCalls.slice(0, 6);
+                const otherColleagues = (directory || []).filter((d) => String(d.extension || "") !== String(myExt || "")).slice(0, 12);
+
+                return (
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 flex-1 min-h-0 overflow-hidden">
+                    {/* Left: Caller History / Recent Interactions */}
+                    <div className={`p-4 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden`}>
+                      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+                        <div className="flex items-center gap-2">
+                          <div className={`p-1.5 rounded-xl ${lightBg} ${text}`}>
+                            <Clock size={14} />
+                          </div>
+                          <div>
+                            <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                              {matchingCallerCalls.length > 0 ? "Bu Numaranın Son Görüşmeleri" : "Son Görüşmeler"}
+                            </h4>
+                            <p className="text-[10px] text-slate-400">
+                              {matchingCallerCalls.length > 0
+                                ? `${matchingCallerCalls.length} önceki kayıt bulundu`
+                                : "Çağrı geçmişinizden son kayıtlar"}
+                            </p>
+                          </div>
+                        </div>
+                        {matchingCallerCalls.length > 0 && (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${lightBg} ${text} ${borderLight}`}>
+                            {matchingCallerCalls.length} Kayıt
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                        {displayHistory.length === 0 ? (
+                          <div className="h-full flex items-center justify-center text-center py-6 text-slate-400 text-xs">
+                            Henüz geçmiş çağrı kaydı bulunmuyor.
+                          </div>
+                        ) : (
+                          displayHistory.map((c) => {
+                            const isOut = c.caller_number === myExt && c.callee_number && c.callee_number !== myExt;
+                            const rawNum = isOut ? (c.redial_number || c.callee_number) : (c.caller_number || c.callee_number || "");
+                            const m = findContactByPhone(rawNum, contacts, directory);
+                            const shownNum = maskPhoneNumbers ? maskPhoneLast4(rawNum, true) : rawNum;
+                            const stL = String(c.status || "").toLowerCase();
+                            const isMiss = ["missed", "no_answer", "busy", "cancelled", "failed", "blocked", "rejected_limit"].includes(stL);
+                            const talkS = !isMiss ? Math.max(0, Number(c.talk_duration ?? c.duration_talk ?? 0) || 0) : 0;
+                            const rawT = String(c.start_time || "");
+                            const utcT = rawT ? (/[Zz]|[+-]\d{2}:?\d{2}$/.test(rawT) ? rawT : `${rawT}Z`) : "";
+                            return (
+                              <div
+                                key={`live-hist-${c.id}`}
+                                className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2.5"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 ${isMiss ? "bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400" : `${lightBg} ${text}`}`}>
+                                    {isMiss ? <PhoneMissed size={14} /> : isOut ? <PhoneOutgoing size={14} /> : <PhoneIncoming size={14} />}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                                      {m?.displayName || (!isOut && c.caller_name) || shownNum || "Bilinmeyen"}
+                                    </p>
+                                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                                      <span className="font-mono">{shownNum}</span>
+                                      {c.agent_topic && (
+                                        <span className={`px-1.5 py-0.2 rounded font-bold ${lightBg} ${text}`}>
+                                          {c.agent_topic}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <p className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                                    {utcT ? new Date(utcT).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "-"}
+                                  </p>
+                                  <p className={`text-[10px] font-bold ${isMiss ? "text-rose-500" : "text-slate-400"}`}>
+                                    {isMiss ? "Cevapsız" : formatDuration(talkS)}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Right: Live Colleague Status & Quick Transfer Directory */}
+                    <div className={`p-4 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col overflow-hidden`}>
+                      <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+                        <div className="flex items-center gap-2">
+                          <div className={`p-1.5 rounded-xl ${lightBg} ${text}`}>
+                            <Users size={14} />
+                          </div>
+                          <div>
+                            <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
+                              Ekip Durumu &amp; Hızlı Transfer
+                            </h4>
+                            <p className="text-[10px] text-slate-400">
+                              {callStatus === "InCall"
+                                ? "Müsait çalışma arkadaşınıza tek tıkla aktarın"
+                                : "Çalışma arkadaşlarınızın canlı müsaitlik durumu"}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-400">
+                          {otherColleagues.length} Dahili
+                        </span>
+                      </div>
+
+                      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                        {otherColleagues.length === 0 ? (
+                          <div className="h-full flex items-center justify-center text-center py-6 text-slate-400 text-xs">
+                            Listelenecek başka dahili bulunmuyor.
+                          </div>
+                        ) : (
+                          otherColleagues.map((col) => {
+                            const stL = String(col.presence || col.status || "offline").toLowerCase();
+                            const isOnline = stL === "online" || stL === "available" || stL === "ready";
+                            const isBusy = stL === "busy" || stL === "incall" || stL === "ringing";
+                            const isBreak = stL === "break" || stL === "acw";
+                            const dotCls = isOnline
+                              ? "bg-emerald-500"
+                              : isBusy
+                              ? "bg-rose-500"
+                              : isBreak
+                              ? "bg-amber-500"
+                              : "bg-slate-300 dark:bg-slate-600";
+                            const stLabel = isOnline
+                              ? "Müsait"
+                              : isBusy
+                              ? "Görüşmede"
+                              : isBreak
+                              ? "Molada"
+                              : "Çevrimdışı";
+                            return (
+                              <div
+                                key={`live-dir-${col.extension}`}
+                                className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2.5"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="relative h-8 w-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-xs font-extrabold text-slate-700 dark:text-slate-200 shrink-0">
+                                    {String(col.full_name || col.name || col.extension || "?").charAt(0).toUpperCase()}
+                                    <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${dotCls}`} />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                                      {col.full_name || col.name || `Dahili ${col.extension}`}
+                                    </p>
+                                    <p className="text-[10px] text-slate-400 font-mono">
+                                      Dahili {col.extension} • {stLabel}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {callStatus === "InCall" && canTransfer && (
+                                  <button
+                                    type="button"
+                                    onClick={() => webphoneManager.blindTransfer(String(col.extension), col.full_name || col.name || "")}
+                                    title={`${col.full_name || col.extension} dahilisine kontrolsüz aktar`}
+                                    className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold border flex items-center gap-1 shrink-0 transition-all cursor-pointer ${lightBg} ${text} ${borderLight} hover:opacity-85`}
+                                  >
+                                    <ArrowRight size={11} />
+                                    Aktar
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Live Translator Chat Panel (Toggled from the call control bar button; VAD runs only when open) */}
               {hasAnyTranslatorPerm && (

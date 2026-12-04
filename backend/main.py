@@ -31841,6 +31841,29 @@ async def log_webrtc_call_endpoint(payload: dict = Body(...), user_info: dict = 
                     return {"status": "queue_call_answered", "call_id": active_queue_call.id}
                 else:
                     # Agent's WebPhone rang for a Queue call and was NOT answered by this agent.
+                    # If the agent explicitly rejected the ringing queue call, evaluate per-queue RONA auto-pause immediately.
+                    if (
+                        event_type == "end"
+                        and duration == 0
+                        and callee.isdigit()
+                        and len(callee) <= 6
+                        and (
+                            status in ("rejected", "busy", "declined")
+                            or terminated_by == f"ext:{callee}"
+                        )
+                    ):
+                        try:
+                            from backend.services.agent_presence import handle_agent_missed_call_for_auto_pause
+                            asyncio.create_task(
+                                handle_agent_missed_call_for_auto_pause(
+                                    callee,
+                                    queue_ext=q_ext_val,
+                                    caller_number=caller,
+                                    miss_cause="rejected",
+                                )
+                            )
+                        except Exception as e_rej_ap:
+                            print(f"[WebRTC Queue Reject AutoPause Warning]: {e_rej_ap}")
                     # Do NOT create a personal call history or personal missed call row for this agent!
                     await session.commit()
                     return {"status": "ignored_unanswered_queue_ring", "call_id": active_queue_call.id}

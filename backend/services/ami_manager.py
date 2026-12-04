@@ -1083,7 +1083,7 @@ def register_event_handlers(manager: Manager):
         import re as _re_ac
         iface = str(event.get('Interface') or event.get('MemberName') or "").strip()
         q_name = str(event.get('Queue') or "").strip()
-        m_peer = _re_ac.search(r"(?:PJSIP|SIP|IAX2)/([^-\;@/\s]+)", iface, _re_ac.IGNORECASE)
+        m_peer = _re_ac.search(r"(?:Local|PJSIP|SIP|SCCP|IAX2)/([^-\;@/\s]+)", iface, _re_ac.IGNORECASE)
         peer_raw = m_peer.group(1) if m_peer else iface
         ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
         if ext_val:
@@ -1097,7 +1097,7 @@ def register_event_handlers(manager: Manager):
         caller_num = str(event.get('CallerIDNum') or "").strip()
         caller_name = str(event.get('CallerIDName') or "").strip()
         uniqueid = str(event.get('Uniqueid') or "").strip()
-        m_peer = re.search(r"(?:PJSIP|SIP|IAX2)/([^-\;@/\s]+)", iface, re.IGNORECASE)
+        m_peer = re.search(r"(?:Local|PJSIP|SIP|SCCP|IAX2)/([^-\;@/\s]+)", iface, re.IGNORECASE)
         peer_raw = m_peer.group(1) if m_peer else iface
         ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
 
@@ -1149,7 +1149,7 @@ def register_event_handlers(manager: Manager):
         uniqueid = str(event.get('Uniqueid') or "").strip()
         linkedid = str(event.get('Linkedid') or "").strip()
         _record_call_answered(uniqueid=uniqueid, linkedid=linkedid, overwrite=True)
-        m_peer = re.search(r"(?:PJSIP|SIP|IAX2)/([^-\;@/\s]+)", iface, re.IGNORECASE)
+        m_peer = re.search(r"(?:Local|PJSIP|SIP|SCCP|IAX2)/([^-\;@/\s]+)", iface, re.IGNORECASE)
         peer_raw = m_peer.group(1) if m_peer else iface
         ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
         if ext_val:
