@@ -599,10 +599,15 @@ export default function ServerControlPanel({ backendHost = "localhost:8000", use
               const allowed = Array.isArray(svc.allowed_actions) ? svc.allowed_actions : [];
               const rowBusy = busyKey.startsWith(`${svc.id}:`);
 
+              const isFailed = svc.status === "failed" || svc.status === "errored";
               return (
                 <div
                   key={svc.id}
-                  className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-700 transition-all"
+                  className={`p-4 rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition-all border ${
+                    isFailed
+                      ? "bg-rose-50/75 dark:bg-rose-950/35 border-rose-300 dark:border-rose-800/80 shadow-[inset_3px_0_0_0_#e11d48]"
+                      : "bg-slate-50/70 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                  }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="mt-1.5 shrink-0">
@@ -626,6 +631,12 @@ export default function ServerControlPanel({ backendHost = "localhost:8000", use
                         )}
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{svc.description}</p>
+                      {svc.health_error && (
+                        <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-rose-600/10 dark:bg-rose-500/20 border border-rose-500/30 text-[11px] font-bold text-rose-700 dark:text-rose-200">
+                          <AlertTriangle size={12} className="shrink-0" />
+                          <span>{svc.health_error}</span>
+                        </div>
+                      )}
                       <div className="flex items-center gap-3 mt-1.5 text-[10px] font-mono text-slate-400 flex-wrap">
                         {svc.pid > 0 && <span>PID: {svc.pid}</span>}
                         {svc.memory_mb > 0 && <span>RAM: {svc.memory_mb} MB</span>}

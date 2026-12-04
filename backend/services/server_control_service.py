@@ -358,6 +358,106 @@ def _inspect_systemd_unit(unit_name: str) -> Dict[str, Any]:
     }
 
 
+def _probe_tcp_local(port: int, timeout: float = 0.4) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def _asterisk_ctl_exists() -> bool:
+    for p in ("/var/run/asterisk/asterisk.ctl", "/run/asterisk/asterisk.ctl"):
+        try:
+            if os.path.exists(p):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def check_asterisk_ctl_health() -> Tuple[bool, str]:
+    """Deep health check for Asterisk: verifies control socket (asterisk.ctl), CLI responsiveness, and AMI (5038)."""
+    if not _is_linux_host():
+        return True, ""
+    if not _asterisk_ctl_exists():
+        return False, "Kontrol soketi (/var/run/asterisk/asterisk.ctl) bulunamadı — Yeniden Başlat gerekli"
+    ast_bin = shutil.which("asterisk")
+    if ast_bin:
+        rc, out, err = _run_cmd([ast_bin, "-rx", "core show uptime seconds"], timeout=2.5, use_sudo=True)
+        combined = f"{out} {err}".lower()
+        if rc != 0 or "unable to connect to remote asterisk" in combined:
+            return False, "Asterisk CLI kontrol soketi yanıt vermiyor — Yeniden Başlat gerekli"
+    if not _probe_tcp_local(5038, timeout=0.4):
+        return False, "Asterisk AMI (5038) portu dinlemiyor"
+    return True, ""
+
+
+def ensure_asterisk_runtime_dir() -> None:
+    """Ensures /run/asterisk + systemd RuntimeDirectory drop-in & tmpfiles.d exist so reboots never lose asterisk.ctl."""
+    if not _is_linux_host():
+        return
+    try:
+        dropin_dir = "/etc/systemd/system/asterisk.service.d"
+        dropin_file = os.path.join(dropin_dir, "nornia-limits.conf")
+        desired_dropin = (
+            "[Service]\n"
+            "LimitNOFILE=65536\n"
+            "TasksMax=infinity\n"
+            "RuntimeDirectory=asterisk\n"
+            "RuntimeDirectoryMode=0755\n"
+            "RuntimeDirectoryPreserve=yes\n"
+        )
+        need_reload = False
+        if os.path.isdir("/etc/systemd/system"):
+            cur_txt = ""
+            if os.path.isfile(dropin_file):
+                try:
+                    with open(dropin_file, "r", encoding="utf-8", errors="ignore") as rf:
+                        cur_txt = rf.read()
+                except Exception:
+                    cur_txt = ""
+            if "RuntimeDirectory=asterisk" not in cur_txt:
+                try:
+                    os.makedirs(dropin_dir, exist_ok=True)
+                    with open(dropin_file, "w", encoding="utf-8") as wf:
+                        wf.write(desired_dropin)
+                    need_reload = True
+                except PermissionError:
+                    _run_cmd(["mkdir", "-p", dropin_dir], timeout=3.0, use_sudo=True)
+                    _run_cmd(
+                        ["sh", "-c", f"printf '%s' {json.dumps(desired_dropin)} > {dropin_file}"],
+                        timeout=3.0,
+                        use_sudo=True,
+                    )
+                    need_reload = True
+
+        tmpfiles_path = "/etc/tmpfiles.d/asterisk.conf"
+        tmpfiles_line = "d /run/asterisk 0755 asterisk asterisk -\n"
+        if os.path.isdir("/etc/tmpfiles.d") and not os.path.isfile(tmpfiles_path):
+            try:
+                with open(tmpfiles_path, "w", encoding="utf-8") as tf:
+                    tf.write(tmpfiles_line)
+            except PermissionError:
+                _run_cmd(
+                    ["sh", "-c", f"printf '%s' {json.dumps(tmpfiles_line)} > {tmpfiles_path}"],
+                    timeout=3.0,
+                    use_sudo=True,
+                )
+
+        if not os.path.isdir("/run/asterisk"):
+            _run_cmd(["mkdir", "-p", "/run/asterisk"], timeout=3.0, use_sudo=True)
+        _run_cmd(["chown", "-R", "asterisk:asterisk", "/run/asterisk"], timeout=3.0, use_sudo=True)
+        _run_cmd(["chmod", "0755", "/run/asterisk"], timeout=3.0, use_sudo=True)
+
+        if need_reload:
+            systemctl_bin = shutil.which("systemctl")
+            if systemctl_bin:
+                _run_cmd([systemctl_bin, "daemon-reload"], timeout=5.0, use_sudo=True)
+    except Exception:
+        pass
+
+
 def _resolve_effective_unit(svc: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     unit = svc["unit"]
     info = _inspect_systemd_unit(unit)
@@ -430,11 +530,20 @@ def get_server_control_overview(active_calls_count: int = 0) -> Dict[str, Any]:
                     "uptime": "",
                 })
         else:
+            if svc["id"] == "wg-nornia" and is_linux and not os.path.isfile("/etc/wireguard/wg-nornia.conf"):
+                continue
             eff_unit, s_info = _resolve_effective_unit(svc)
             item["unit"] = eff_unit
             item.update(s_info)
             if svc.get("optional") and not s_info.get("installed") and is_linux:
                 continue
+            if svc["id"] == "asterisk" and is_linux and item.get("active"):
+                ast_ok, ast_err = check_asterisk_ctl_health()
+                if not ast_ok:
+                    item["active"] = False
+                    item["status"] = "failed"
+                    item["sub_state"] = "ctl-missing"
+                    item["health_error"] = ast_err
         services_out.append(item)
 
     return {
@@ -547,6 +656,14 @@ def execute_service_action(service_id: str, action: str) -> Dict[str, Any]:
             "action": act,
             "message": f"Nginx servisi 2 saniye içinde {'yeniden başlatılıyor' if act == 'restart' else 'durduruluyor'}.",
         }
+
+    # Self-heal Asterisk runtime directory (/run/asterisk) and broken zombie PID (missing asterisk.ctl)
+    if service_id == "asterisk" and act in ("start", "restart"):
+        ensure_asterisk_runtime_dir()
+        if act == "restart" and not _asterisk_ctl_exists():
+            # ExecStop=asterisk -rx 'core stop now' cannot connect when asterisk.ctl is missing; force-stop cleanly first
+            _run_cmd(["pkill", "-9", "-x", "asterisk"], timeout=4.0, use_sudo=True)
+            time.sleep(0.5)
 
     rc, out, err = _run_cmd([systemctl_bin, act, eff_unit], timeout=20.0, use_sudo=True)
     if rc != 0:

@@ -103,15 +103,100 @@ async def _probe_local_tcp_port(port: int, timeout: float = 0.35) -> bool:
         return False
 
 
+def _probe_linux_managed_services_sync() -> tuple:
+    """
+    Synchronously inspects Linux systemd services + Asterisk control socket (asterisk.ctl)
+    so Panel alarms detect broken Asterisk sockets, Nginx, Fail2Ban, WireGuard, PostgreSQL, and NTP.
+    Runs inside asyncio.to_thread() to avoid blocking FastAPI's event loop.
+    """
+    import platform
+    import shutil
+
+    if platform.system().lower() != "linux" or not shutil.which("systemctl"):
+        return {}, []
+
+    try:
+        from backend.services.server_control_service import (
+            _inspect_systemd_unit,
+            check_asterisk_ctl_health,
+        )
+    except Exception:
+        return {}, []
+
+    health_extra = {}
+    failed_extra = []
+
+    # 1. Asterisk IP Santral (systemd + control socket asterisk.ctl + CLI responsiveness)
+    ast_unit = _inspect_systemd_unit("asterisk")
+    if ast_unit.get("installed"):
+        if not ast_unit.get("active"):
+            health_extra["asterisk_service"] = False
+            failed_extra.append("Asterisk PBX (Servis Durdu)")
+        else:
+            ctl_ok, ctl_err = check_asterisk_ctl_health()
+            health_extra["asterisk_service"] = bool(ctl_ok)
+            if not ctl_ok:
+                if "5038" in (ctl_err or ""):
+                    failed_extra.append("Asterisk AMI (5038)")
+                else:
+                    failed_extra.append("Asterisk PBX (Kontrol Soketi Yok)")
+
+    # 2. PostgreSQL Veritabanı (systemd check)
+    pg_unit = _inspect_systemd_unit("postgresql")
+    if pg_unit.get("installed"):
+        pg_active = bool(pg_unit.get("active"))
+        health_extra["postgresql_service"] = pg_active
+        if not pg_active:
+            failed_extra.append("PostgreSQL DB")
+
+    # 3. Nginx Web & WSS Ters Vekil (kritik)
+    ng_unit = _inspect_systemd_unit("nginx")
+    if ng_unit.get("installed"):
+        ng_active = bool(ng_unit.get("active"))
+        health_extra["nginx"] = ng_active
+        if not ng_active:
+            failed_extra.append("Nginx Web & WSS")
+
+    # 4. Fail2Ban Güvenlik Kalkanı (yalnızca kurulu ve etkinse)
+    f2b_unit = _inspect_systemd_unit("fail2ban")
+    if f2b_unit.get("installed") and f2b_unit.get("enabled"):
+        f2b_active = bool(f2b_unit.get("active"))
+        health_extra["fail2ban"] = f2b_active
+        if not f2b_active:
+            failed_extra.append("Fail2Ban Güvenlik Kalkanı")
+
+    # 5. WireGuard Tüneli (yalnızca wg-nornia.conf yapılandırılmışsa)
+    if os.path.isfile("/etc/wireguard/wg-nornia.conf"):
+        wg_unit = _inspect_systemd_unit("wg-quick@wg-nornia")
+        wg_active = bool(wg_unit.get("active"))
+        health_extra["wg_nornia"] = wg_active
+        if not wg_active:
+            failed_extra.append("WireGuard Tüneli (wg-nornia)")
+
+    # 6. NTP Zaman Senkronizasyonu (chrony / systemd-timesyncd — yalnızca kurulu ve etkinse)
+    ntp_unit = _inspect_systemd_unit("chrony")
+    if not ntp_unit.get("installed"):
+        ntp_unit = _inspect_systemd_unit("systemd-timesyncd")
+    if ntp_unit.get("installed") and ntp_unit.get("enabled"):
+        ntp_active = bool(ntp_unit.get("active"))
+        health_extra["ntp"] = ntp_active
+        if not ntp_active:
+            failed_extra.append("NTP Zaman Senkronizasyonu")
+
+    return health_extra, failed_extra
+
+
 async def _collect_pbx_services_health() -> tuple:
-    """Probes core local PBX services in parallel and returns (services_health_dict, failed_service_labels)."""
-    ami_ok, audio_ok, pg5444_ok, pg5432_ok, ui_ok = await asyncio.gather(
+    """Probes core local PBX services (TCP ports + Linux systemd & Asterisk CTL) in parallel."""
+    ami_ok, audio_ok, pg5444_ok, pg5432_ok, ui_ok, linux_res = await asyncio.gather(
         _probe_local_tcp_port(5038),
         _probe_local_tcp_port(9092),
         _probe_local_tcp_port(5444),
         _probe_local_tcp_port(5432),
         _probe_local_tcp_port(3000),
+        asyncio.to_thread(_probe_linux_managed_services_sync),
     )
+    linux_health, linux_failed = linux_res if isinstance(linux_res, tuple) else ({}, [])
     pg_ok = bool(pg5444_ok or pg5432_ok)
     health_map = {
         "asterisk_ami": bool(ami_ok),
@@ -119,15 +204,25 @@ async def _collect_pbx_services_health() -> tuple:
         "postgresql_db": bool(pg_ok),
         "frontend_ui": bool(ui_ok),
     }
+    if isinstance(linux_health, dict):
+        health_map.update(linux_health)
+
     failed = []
-    if not ami_ok:
-        failed.append("Asterisk PBX (5038)")
+    def _push(label: str):
+        if label and label not in failed:
+            failed.append(label)
+
+    for lf in (linux_failed or []):
+        _push(lf)
+
+    if not ami_ok and not any(x.startswith("Asterisk") for x in failed):
+        _push("Asterisk PBX (5038)")
     if not audio_ok:
-        failed.append("AI AudioSocket (9092)")
-    if not pg_ok:
-        failed.append("PostgreSQL DB (5444)")
+        _push("AI AudioSocket (9092)")
+    if not pg_ok and not any(x.startswith("PostgreSQL") for x in failed):
+        _push("PostgreSQL DB (5444)")
     if not ui_ok:
-        failed.append("Web Arayüz (3000)")
+        _push("Web Arayüz (3000)")
     return health_map, failed
 
 

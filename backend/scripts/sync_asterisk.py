@@ -1781,21 +1781,40 @@ hotline_enabled = no
 """)
                     os.chmod("/etc/asterisk/sccp.conf", 0o644)
                     print(f"[Sync Script] chan_sccp (Port 2000, {len(sccp_line_blocks_s)} hat, {len(sccp_device_blocks_s)} Cisco SCCP cihaz) güncellendi.")
-                    # Ensure systemd LimitNOFILE=65536 for high-density SCCP/SIP deployments (750+ phones + 250+ concurrent RTP)
-                    try:
-                        if os.path.isdir("/etc/systemd/system"):
-                            lim_dir = "/etc/systemd/system/asterisk.service.d"
-                            lim_file = os.path.join(lim_dir, "nornia-limits.conf")
-                            if not os.path.isfile(lim_file):
-                                os.makedirs(lim_dir, exist_ok=True)
-                                with open(lim_file, "w", encoding="utf-8") as lf:
-                                    lf.write("[Service]\nLimitNOFILE=65536\nTasksMax=infinity\n")
-                                subprocess.run(["systemctl", "daemon-reload"], check=False, timeout=5.0)
-                                print("[Sync Script] Asterisk systemd LimitNOFILE=65536 uygulandı.")
-                    except Exception:
-                        pass
             except Exception as e_sccp_s:
                 print(f"[Sync Script] chan_sccp yazma uyarısı: {e_sccp_s}")
+
+        # Always ensure systemd LimitNOFILE=65536 + RuntimeDirectory=asterisk + tmpfiles.d so reboots never lose /run/asterisk/asterisk.ctl
+        try:
+            if os.path.isdir("/etc/systemd/system"):
+                lim_dir = "/etc/systemd/system/asterisk.service.d"
+                lim_file = os.path.join(lim_dir, "nornia-limits.conf")
+                desired_lim = (
+                    "[Service]\n"
+                    "LimitNOFILE=65536\n"
+                    "TasksMax=infinity\n"
+                    "RuntimeDirectory=asterisk\n"
+                    "RuntimeDirectoryMode=0755\n"
+                    "RuntimeDirectoryPreserve=yes\n"
+                )
+                cur_lim = ""
+                if os.path.isfile(lim_file):
+                    with open(lim_file, "r", encoding="utf-8", errors="ignore") as rf:
+                        cur_lim = rf.read()
+                if "RuntimeDirectory=asterisk" not in cur_lim:
+                    os.makedirs(lim_dir, exist_ok=True)
+                    with open(lim_file, "w", encoding="utf-8") as lf:
+                        lf.write(desired_lim)
+                    subprocess.run(["systemctl", "daemon-reload"], check=False, timeout=5.0)
+                    print("[Sync Script] Asterisk systemd LimitNOFILE=65536 + RuntimeDirectory=asterisk uygulandı.")
+            if os.path.isdir("/etc/tmpfiles.d"):
+                tf_path = "/etc/tmpfiles.d/asterisk.conf"
+                if not os.path.isfile(tf_path):
+                    with open(tf_path, "w", encoding="utf-8") as tf:
+                        tf.write("d /run/asterisk 0755 asterisk asterisk -\n")
+                    subprocess.run(["systemd-tmpfiles", "--create", tf_path], check=False, timeout=5.0)
+        except Exception:
+            pass
 
         ast_reload_timeout = 10.0 if os.path.exists("/etc/asterisk") else 2.0
         subprocess.run(["asterisk", "-rx", "module reload res_pjsip_notify.so"], check=False, timeout=ast_reload_timeout)

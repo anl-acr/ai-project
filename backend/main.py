@@ -4013,6 +4013,17 @@ async def run_server_service_action_endpoint(
             actor=actor,
             client_ip=client_ip,
         )
+        try:
+            async def _push_delayed_service_heartbeat():
+                await asyncio.sleep(3.0)
+                try:
+                    from backend.services.telemetry_worker import send_single_telemetry_heartbeat
+                    await send_single_telemetry_heartbeat()
+                except Exception:
+                    pass
+            asyncio.create_task(_push_delayed_service_heartbeat())
+        except Exception:
+            pass
         return res
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
