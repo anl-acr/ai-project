@@ -1791,6 +1791,9 @@ def resolve_direct_pbx_host_for_sccp(
         return nat_ext
     if direct_pub:
         return direct_pub
+    cfg_local = str(net.get("configured_local_ip") or "").strip()
+    if cfg_local and not _is_tunnel_host(cfg_local) and not is_private_lan_ip(cfg_local):
+        return cfg_local
     cfg_wan = str(net.get("configured_wan_sip_host") or "").strip()
     if cfg_wan and not _is_tunnel_host(cfg_wan):
         return cfg_wan

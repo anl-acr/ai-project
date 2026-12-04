@@ -19514,6 +19514,10 @@ async def save_autoprovision_network_config(
         "default_mode": default_mode,
     }
     save_settings(settings_db)
+    try:
+        sync_static_tftp_root_files()
+    except Exception:
+        pass
 
     tenant_id = user_info.get("tenant_id") or "tenant-default"
     token = get_or_create_provisioning_token(settings_db, tenant_id)
