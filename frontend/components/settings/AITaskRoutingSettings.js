@@ -750,10 +750,11 @@ export default function AITaskRoutingSettings() {
           disabled={!canWrite}
           className={`p-5 rounded-2xl bg-white dark:bg-slate-900 border ${borderLight} shadow-sm space-y-4`}
         >
-          <legend className="text-sm font-bold text-slate-900 dark:text-white px-1 flex items-center gap-2">
-            <Server size={16} className={text} />
-            1. Yerel veya Harici AI Sunucu Bağlantısı (IP Desteği)
-          </legend>
+          <legend className="sr-only">1. Yerel veya Harici AI Sunucu Bağlantısı (IP Desteği)</legend>
+          <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/80">
+            <Server size={16} className={`${text} shrink-0`} />
+            <span>1. Yerel veya Harici AI Sunucu Bağlantısı (IP Desteği)</span>
+          </h4>
 
           <div className="space-y-3">
             <div>
@@ -963,10 +964,11 @@ export default function AITaskRoutingSettings() {
           disabled={!canWrite}
           className={`p-5 rounded-2xl bg-white dark:bg-slate-900 border ${borderLight} shadow-sm space-y-4`}
         >
-          <legend className="text-sm font-bold text-slate-900 dark:text-white px-1 flex items-center gap-2">
-            <ShieldCheck size={16} className={text} />
-            2. Donanım & Santral Koruma Kalkanları (4 CPU / 4 GB RAM)
-          </legend>
+          <legend className="sr-only">2. Donanım & Santral Koruma Kalkanları (4 CPU / 4 GB RAM)</legend>
+          <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/80">
+            <ShieldCheck size={16} className={`${text} shrink-0`} />
+            <span>2. Donanım & Santral Koruma Kalkanları (4 CPU / 4 GB RAM)</span>
+          </h4>
 
           <div className="space-y-3.5">
             {/* Max CPU Threads */}
@@ -1075,7 +1077,7 @@ export default function AITaskRoutingSettings() {
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Sparkles size={16} className={text} />
-              3. Görev Bazlı AI Seçim Tablosu (9 Arka Plan & Yardımcı Görev)
+              3. Görev Bazlı AI Seçim Tablosu ({TASK_CATALOG.length} Arka Plan & Yardımcı Görev)
             </h4>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Her görev için dilediğiniz sağlayıcıyı ve modeli bağımsız olarak seçip sağdaki <strong>Test</strong> butonuyla anında deneyebilirsiniz.

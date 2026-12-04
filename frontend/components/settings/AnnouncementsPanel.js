@@ -48,6 +48,37 @@ const normalizeCategoryType = (rawType) => {
   return "announcement";
 };
 
+const EDGE_TTS_VOICE_OPTIONS = [
+  { value: "tr-TR-EmelNeural", label: "Emel (Türkçe Kadın • tr-TR-EmelNeural)" },
+  { value: "tr-TR-AhmetNeural", label: "Ahmet (Türkçe Erkek • tr-TR-AhmetNeural)" },
+  { value: "en-US-AriaNeural", label: "Aria (English Female • en-US-AriaNeural)" },
+  { value: "en-US-GuyNeural", label: "Guy (English Male • en-US-GuyNeural)" }
+];
+
+const AHENK_VOICE_OPTIONS = [
+  { value: "ahenk-cep-neutral", label: "Nötr / Kurumsal (ahenk-cep-neutral)" },
+  { value: "ahenk-cep-calm", label: "Sakin / Yumuşak (ahenk-cep-calm)" },
+  { value: "ahenk-cep-cheerful", label: "Neşeli / Sıcak Karşılama (ahenk-cep-cheerful)" },
+  { value: "ahenk-cep-empathetic", label: "Empatik / Destek Tonu (ahenk-cep-empathetic)" },
+  { value: "ahenk-cep-sad", label: "Üzgün (ahenk-cep-sad)" },
+  { value: "ahenk-cep-angry", label: "Vurgulu / Sert (ahenk-cep-angry)" },
+  { value: "ahenk-cep-surprised", label: "Şaşırmış / Canlı (ahenk-cep-surprised)" }
+];
+
+const normalizeAnnouncementTtsProvider = (raw) => {
+  const p = String(raw || "").trim().toLowerCase();
+  if (p === "ahenk_tts" || p === "ahenk" || p === "local_ahenk") return "ahenk_tts";
+  if (p === "edge_tts" || p === "edge") return "edge_tts";
+  if (p === "elevenlabs") return "elevenlabs";
+  return "google";
+};
+
+const defaultVoiceForAnnouncementProvider = (prov) => {
+  if (prov === "ahenk_tts") return "ahenk-cep-neutral";
+  if (prov === "edge_tts") return "tr-TR-EmelNeural";
+  return "Aoede (Dişi - Türkçe / İngilizce)";
+};
+
 const GEMINI_VOICE_OPTIONS = [
   "Aoede (Dişi - Türkçe / İngilizce)",
   "Kore (Dişi - Yumuşak)",
@@ -115,6 +146,10 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
   const [elevenlabsSimilarity, setElevenlabsSimilarity] = useState(0.75);
   const [elevenlabsStyle, setElevenlabsStyle] = useState(0.0);
   const [elevenlabsVoiceList, setElevenlabsVoiceList] = useState([]);
+  const [routedAnnouncementTts, setRoutedAnnouncementTts] = useState({
+    provider: "edge_tts",
+    model: "tr-TR-EmelNeural",
+  });
 
   // Modal TTS Preview States
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
@@ -197,9 +232,10 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
 
   const fetchAiAgentsAndVoices = async () => {
     try {
-      const [agRes, elRes] = await Promise.all([
+      const [agRes, elRes, routeRes] = await Promise.all([
         tenantFetch(`${API_BASE}/api/settings/ai-agents`),
-        tenantFetch(`${API_BASE}/api/settings/ai-providers/elevenlabs-voices`)
+        tenantFetch(`${API_BASE}/api/settings/ai-providers/elevenlabs-voices`),
+        tenantFetch(`${API_BASE}/api/settings/ai-task-routing`)
       ]);
       if (agRes.ok) {
         const agData = await agRes.json();
@@ -209,6 +245,17 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
         const elData = await elRes.json();
         if (Array.isArray(elData?.voices) && elData.voices.length > 0) {
           setElevenlabsVoiceList(elData.voices);
+        }
+      }
+      if (routeRes.ok) {
+        const rData = await routeRes.json();
+        const annTask = rData?.tasks?.announcement_tts;
+        if (annTask?.provider) {
+          const normProv = normalizeAnnouncementTtsProvider(annTask.provider);
+          setRoutedAnnouncementTts({
+            provider: normProv,
+            model: annTask.model || defaultVoiceForAnnouncementProvider(normProv),
+          });
         }
       }
     } catch (err) {
@@ -370,8 +417,9 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
     setSelectedFile(null);
     setTtsText("");
     setSelectedAgentId("");
-    setTtsProvider("google");
-    setTtsVoice("Aoede (Dişi - Türkçe / İngilizce)");
+    const defProv = normalizeAnnouncementTtsProvider(routedAnnouncementTts?.provider);
+    setTtsProvider(defProv);
+    setTtsVoice(routedAnnouncementTts?.model || defaultVoiceForAnnouncementProvider(defProv));
     setTtsTone("normal");
     setTtsSpeakingRate(1.0);
     setElevenlabsVoiceId("");
@@ -400,8 +448,9 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
     setSelectedFile(null);
     setTtsText(ann.text || "");
     setSelectedAgentId(ann.agent_id || "");
-    setTtsProvider(ann.tts_provider || "google");
-    setTtsVoice(ann.voice || "Aoede (Dişi - Türkçe / İngilizce)");
+    const resolvedEditProv = normalizeAnnouncementTtsProvider(ann.tts_provider || routedAnnouncementTts?.provider);
+    setTtsProvider(resolvedEditProv);
+    setTtsVoice(ann.voice || defaultVoiceForAnnouncementProvider(resolvedEditProv));
     setTtsTone(ann.tone || "normal");
     setTtsSpeakingRate(Number(ann.speaking_rate) || 1.0);
     setElevenlabsVoiceId(ann.elevenlabs_voice_id || "");
@@ -1173,15 +1222,25 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                                 setTtsProvider(nextProv);
                                 if (nextProv === "ahenk_tts" && !String(ttsVoice || "").startsWith("ahenk-cep-")) {
                                   setTtsVoice("ahenk-cep-neutral");
-                                } else if (nextProv === "google" && String(ttsVoice || "").startsWith("ahenk-cep-")) {
+                                } else if (
+                                  nextProv === "edge_tts" &&
+                                  !EDGE_TTS_VOICE_OPTIONS.some((o) => o.value === ttsVoice)
+                                ) {
+                                  setTtsVoice("tr-TR-EmelNeural");
+                                } else if (
+                                  nextProv === "google" &&
+                                  (String(ttsVoice || "").startsWith("ahenk-cep-") ||
+                                    EDGE_TTS_VOICE_OPTIONS.some((o) => o.value === ttsVoice))
+                                ) {
                                   setTtsVoice("Aoede (Dişi - Türkçe / İngilizce)");
                                 }
                               }}
                               className={`w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
                             >
-                              <option value="google">Google Gemini & Neural Doğal Ses Motoru</option>
                               <option value="ahenk_tts">Ahenk Cep Türkçe TTS (Yerel CPU • Çevrimdışı • 0 Token)</option>
-                              <option value="elevenlabs">ElevenLabs TTS (Ses Kütüphanesi & Klonlanmış Ses)</option>
+                              <option value="edge_tts">Microsoft Edge Neural TTS (Ücretsiz / Sıfır Token)</option>
+                              <option value="google">Google Gemini &amp; Neural Doğal Ses Motoru</option>
+                              <option value="elevenlabs">ElevenLabs TTS (Ses Kütüphanesi &amp; Klonlanmış Ses)</option>
                             </select>
                           </div>
                         </div>
@@ -1203,6 +1262,23 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                               ))}
                             </select>
                           </div>
+                        ) : ttsProvider === "edge_tts" ? (
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                              Microsoft Edge Neural Ses Karakteri
+                            </label>
+                            <select
+                              value={EDGE_TTS_VOICE_OPTIONS.some((o) => o.value === ttsVoice) ? ttsVoice : "tr-TR-EmelNeural"}
+                              onChange={(e) => setTtsVoice(e.target.value)}
+                              className={`w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                            >
+                              {EDGE_TTS_VOICE_OPTIONS.map((v) => (
+                                <option key={v.value} value={v.value}>
+                                  {v.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         ) : ttsProvider === "ahenk_tts" ? (
                           <div>
                             <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
@@ -1213,13 +1289,11 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                               onChange={(e) => setTtsVoice(e.target.value)}
                               className={`w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
                             >
-                              <option value="ahenk-cep-neutral">Nötr / Kurumsal (ahenk-cep-neutral)</option>
-                              <option value="ahenk-cep-calm">Sakin / Yumuşak (ahenk-cep-calm)</option>
-                              <option value="ahenk-cep-cheerful">Neşeli / Sıcak Karşılama (ahenk-cep-cheerful)</option>
-                              <option value="ahenk-cep-empathetic">Empatik / Destek Tonu (ahenk-cep-empathetic)</option>
-                              <option value="ahenk-cep-sad">Üzgün (ahenk-cep-sad)</option>
-                              <option value="ahenk-cep-angry">Vurgulu / Sert (ahenk-cep-angry)</option>
-                              <option value="ahenk-cep-surprised">Şaşırmış / Canlı (ahenk-cep-surprised)</option>
+                              {AHENK_VOICE_OPTIONS.map((v) => (
+                                <option key={v.value} value={v.value}>
+                                  {v.label}
+                                </option>
+                              ))}
                             </select>
                           </div>
                         ) : (
