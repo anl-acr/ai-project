@@ -670,6 +670,11 @@ export default function CallChatWidget({
 
   const isCallActive = callStatus !== "Idle";
 
+  // Web Telefon sekmesindeyken sağ alttaki mini kısayol/pencereyi gösterme (yalnızca başka ekrana geçince belirsin)
+  if (isWebphoneScreenActive) {
+    return null;
+  }
+
   return (
     <div className="fixed bottom-5 right-5 z-[9999] font-sans antialiased">
       {/* =====================================================================

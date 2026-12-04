@@ -1295,7 +1295,7 @@ export default function AgentWebphoneTab({
             <div className={`flex flex-col gap-4 h-full ${acwWrapUp.active ? "overflow-y-auto" : "overflow-hidden"}`}>
               {acwWrapUp.active ? (
                 <div
-                  className={`p-5 bg-white dark:bg-slate-900 border-2 ${border} rounded-3xl shadow-md flex flex-col gap-3.5 shrink-0 animate-in fade-in slide-in-from-top-2 duration-200`}
+                  className={`flex-1 min-h-0 p-5 bg-white dark:bg-slate-900 border-2 ${border} rounded-3xl shadow-md flex flex-col gap-4 animate-in fade-in slide-in-from-top-2 duration-200`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -1361,7 +1361,7 @@ export default function AgentWebphoneTab({
                   </div>
 
                   {/* Shared Disposition, AI Note Assistant & Dictation Note Bar in Post-Call ACW Mode */}
-                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2.5">
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex-1 min-h-0 flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[10px] font-extrabold text-slate-400 uppercase flex items-center gap-1 mr-1">
@@ -1447,50 +1447,62 @@ export default function AgentWebphoneTab({
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1 flex items-center">
-                        <input
-                          ref={noteInputRef}
-                          type="text"
-                          value={callNote}
-                          onChange={(e) => setCallNote(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && handleSaveCallDispositionAndNote(null, { finishAcw: true })}
-                          placeholder="Çağrı sonrası görüşme notunu yazın veya mikrofonla dikte edin..."
-                          className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none"
-                          autoFocus
-                        />
-                        {canVoiceDictation && (
+                    <div className="flex-1 min-h-0 flex flex-col gap-2.5">
+                      <textarea
+                        ref={noteInputRef}
+                        value={callNote}
+                        onChange={(e) => setCallNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                            e.preventDefault();
+                            handleSaveCallDispositionAndNote(null, { finishAcw: true });
+                          }
+                        }}
+                        placeholder="Çağrı sonrası görüşme notunu yazın veya mikrofonla dikte edin..."
+                        className="w-full flex-1 min-h-[140px] p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600"
+                        autoFocus
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                        <div className="flex items-center gap-2">
+                          {canVoiceDictation && (
+                            <button
+                              type="button"
+                              onClick={toggleNoteDictation}
+                              title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
+                              className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                                isDictatingNote
+                                  ? "bg-rose-600 text-white animate-pulse shadow-xs"
+                                  : "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700"
+                              }`}
+                            >
+                              {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
+                              <span>{isDictatingNote ? "Dikteyi Durdur" : "Sesle Dikte Et"}</span>
+                            </button>
+                          )}
+                          <span className="text-[10px] font-medium text-slate-400 hidden sm:inline">
+                            Ctrl+Enter ile kaydedip müsait olabilirsiniz
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={toggleNoteDictation}
-                            title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
-                            className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                              isDictatingNote
-                                ? "bg-rose-600 text-white animate-pulse shadow-xs"
-                                : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
-                            }`}
+                            onClick={() => handleSaveCallDispositionAndNote()}
+                            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer"
                           >
-                            {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
+                            <Save size={13} />
+                            Kaydet
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            onClick={() => handleSaveCallDispositionAndNote(null, { finishAcw: true })}
+                            className={`px-4 py-2 rounded-xl ${bg} ${hover} text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs transition-all cursor-pointer`}
+                            title="Notu kaydet ve ACW süresini tamamlayıp Müsait duruma geç"
+                          >
+                            <Check size={14} />
+                            Kaydet &amp; Müsait Ol
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveCallDispositionAndNote()}
-                        className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all"
-                      >
-                        <Save size={13} />
-                        Kaydet
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveCallDispositionAndNote(null, { finishAcw: true })}
-                        className={`px-3.5 py-2.5 rounded-xl ${bg} ${hover} text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs transition-all`}
-                        title="Notu kaydet ve ACW süresini tamamlayıp Müsait duruma geç"
-                      >
-                        <Check size={14} />
-                        Kaydet &amp; Müsait Ol
-                      </button>
                     </div>
                   </div>
                 </div>
@@ -2055,10 +2067,15 @@ export default function AgentWebphoneTab({
                   </div>
                 </div>
               ) : (
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col justify-between gap-4 shrink-0">
-                <div className="flex flex-wrap items-center justify-between gap-4">
+              <div
+                className={`p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col gap-4 ${
+                  !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-0" : "shrink-0"
+                }`}
+              >
+                {/* Header Row: Caller Identity + Live Duration & Primary Hangup */}
+                <div className="flex flex-wrap items-center justify-between gap-4 shrink-0">
                   {/* Caller Info */}
-                  <div className="flex items-center gap-3.5">
+                  <div className="flex items-center gap-3.5 min-w-0">
                     <div
                       className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
                         callStatus === "InCall"
@@ -2068,10 +2085,10 @@ export default function AgentWebphoneTab({
                     >
                       <Phone
                         size={24}
-                        className={callStatus === "Calling" || callStatus === "Ringing" ? "animate-bounce" : ""}
+                        className={callStatus === "Calling" ? "animate-bounce" : ""}
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
@@ -2084,9 +2101,7 @@ export default function AgentWebphoneTab({
                           {callStatus === "InCall"
                             ? isOnHold
                               ? "Beklemede"
-                              : `Görüşme Aktif • ${formatDuration(callDuration)}`
-                            : callStatus === "Ringing"
-                            ? "Gelen Çağrı..."
+                              : "Görüşme Aktif"
                             : "Aranıyor..."}
                         </span>
                         {queueName && (
@@ -2102,16 +2117,6 @@ export default function AgentWebphoneTab({
                             <span>VIP Müşteri</span>
                           </span>
                         )}
-                        {callStatus === "Ringing" &&
-                          (activeLine?.isCallFlipRing ||
-                            String(remoteDisplayName || "").toLowerCase().startsWith("cihaz degistir:")) && (
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${lightBg} ${text} ${borderLight} animate-pulse`}
-                            >
-                              <ArrowLeftRight size={11} />
-                              Cihaz Değiştir
-                            </span>
-                          )}
                         {callStatus === "InCall" && callFlipNotice && (
                           <span
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
@@ -2138,7 +2143,7 @@ export default function AgentWebphoneTab({
                       </div>
 
                       <div className="flex items-center gap-2.5 mt-1 flex-wrap">
-                        <h2 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-wide">
+                        <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                           {resolvedDisplayName || displayPhoneNum}
                         </h2>
                         {resolvedDisplayName && (
@@ -2154,7 +2159,7 @@ export default function AgentWebphoneTab({
                               setContactError("");
                               setIsAddContactOpen(true);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-all"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-all cursor-pointer"
                           >
                             <UserPlus size={13} />
                             Rehbere Ekle
@@ -2180,7 +2185,7 @@ export default function AgentWebphoneTab({
                           <button
                             type="button"
                             onClick={() => webphoneManager.triggerCtiScreenPop(null, "manual", true)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg ${bg} ${hover} text-white text-[11px] font-bold shadow-sm transition-all`}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg ${bg} ${hover} text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer`}
                             title="Müşteri CRM ekranını yeni sekmede aç"
                           >
                             <ExternalLink size={13} />
@@ -2191,291 +2196,290 @@ export default function AgentWebphoneTab({
                     </div>
                   </div>
 
-                  {/* Call Control Buttons */}
-                  <div className="flex flex-wrap items-center gap-2.5 relative">
-                    {callStatus === "Ringing" ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleAnswerCall()}
-                          className="h-11 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs flex items-center gap-2 shadow-md shadow-emerald-500/20"
-                        >
-                          <Phone size={16} className="fill-current" />
-                          Yanıtla
-                        </button>
-                        {canRejectCall && (
-                          <button
-                            type="button"
-                            onClick={() => handleHangup()}
-                            className="h-11 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-md shadow-rose-500/20"
-                          >
-                            <PhoneOff size={16} />
-                            Reddet
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={toggleMute}
-                          title={isMuted ? "Sesi Aç" : "Sessize Al"}
-                          className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                            isMuted
-                              ? "bg-rose-100 border-rose-300 text-rose-600 dark:bg-rose-500/20 dark:border-rose-500/50 dark:text-rose-400"
-                              : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                          }`}
-                        >
-                          {isMuted ? <MicOff size={18} /> : <Mic size={18} />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={toggleHold}
-                          title={isOnHold ? "Devam Et" : "Beklemeye Al"}
-                          className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                            isOnHold
-                              ? "bg-amber-100 border-amber-300 text-amber-600 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-400"
-                              : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                          }`}
-                        >
-                          {isOnHold ? <Play size={18} /> : <Pause size={18} />}
-                        </button>
-
-                        {canNoiseSuppression && (
-                          <button
-                            type="button"
-                            onClick={cycleNoiseMode}
-                            title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Çağrıda Canlı Değiştir)`}
-                            className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                              noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
-                                ? `${lightBg} ${text} ${borderLight}`
-                                : noiseSuppressionMode === "standard"
-                                ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                                : "bg-slate-50 border-slate-200 text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
-                            }`}
-                          >
-                            <Sparkles size={18} />
-                          </button>
-                        )}
-
-                        {callStatus === "InCall" && canPauseRecording && (
-                          <button
-                            type="button"
-                            onClick={toggleRecordingPause}
-                            disabled={recordingPauseBusy}
-                            title={
-                              isRecordingPaused
-                                ? "Ses Kaydına Devam Et (Maskelemeyi Bitir)"
-                                : "KVKK & Kredi Kartı Bilgisi İçin Ses Kaydını Duraklat"
-                            }
-                            className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all disabled:opacity-50 ${
-                              isRecordingPaused
-                                ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-300 animate-pulse"
-                                : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                            }`}
-                          >
-                            {isRecordingPaused ? <ShieldAlert size={18} /> : <ShieldCheck size={18} />}
-                          </button>
-                        )}
-
-                        {/* Yeastar-style Call Flip Button: Rings ALL OTHER registered devices of this user */}
-                        {callStatus === "InCall" && canCallFlip && (
-                          <button
-                            type="button"
-                            onClick={handleTriggerCallFlip}
-                            disabled={callFlipBusy}
-                            title={`Cihaz Değiştir (${wpState.webrtcConfig?.callFlipCode || "*11"}): Diğer tüm cihazlarınızı çaldırır; hangisinden açarsanız görüşme oraya geçer`}
-                            className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all disabled:opacity-50 ${
-                              callFlipNotice?.ok
-                                ? `${bg} text-white border-transparent shadow-sm animate-pulse`
-                                : `${lightBg} ${text} ${borderLight} hover:opacity-90`
-                            }`}
-                          >
-                            {callFlipBusy ? <Loader2 size={18} className="animate-spin" /> : <ArrowLeftRight size={18} />}
-                          </button>
-                        )}
-
-                        {/* Transfer Button */}
-                        {callStatus === "InCall" && canTransfer && (
-                          <div className="relative">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setTransferOpen((p) => !p);
-                                setConferenceOpen(false);
-                              }}
-                              title="Çağrı Transferi"
-                              className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                                transferOpen
-                                  ? "bg-violet-100 border-violet-300 text-violet-600 dark:bg-violet-500/20 dark:text-violet-400"
-                                  : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                              }`}
-                            >
-                              <ArrowRight size={18} />
-                            </button>
-                            {transferOpen && (
-                              <div className="absolute right-0 top-13 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-                                    Çağrı Transferi
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setTransferOpen(false)}
-                                    className="text-slate-400 hover:text-slate-600"
-                                  >
-                                    <X size={14} />
-                                  </button>
-                                </div>
-                                <input
-                                  type="text"
-                                  placeholder="Hedef Dahili veya No (Örn: 1001)"
-                                  value={transferTarget}
-                                  onChange={(e) => setTransferTarget(e.target.value)}
-                                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-bold text-slate-800 dark:text-white focus:outline-none"
-                                />
-                                <div className="grid grid-cols-1 gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (!transferTarget.trim()) return;
-                                      const m = findContactByPhone(transferTarget.trim(), contacts, directory);
-                                      webphoneManager.blindTransfer(transferTarget.trim(), m?.displayName || "");
-                                      setTransferOpen(false);
-                                      setTransferTarget("");
-                                    }}
-                                    className="w-full py-2 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                                  >
-                                    <ArrowRight size={14} />
-                                    Kontrolsüz Transfer
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (!transferTarget.trim()) return;
-                                      const m = findContactByPhone(transferTarget.trim(), contacts, directory);
-                                      webphoneManager.startAttendedTransfer(
-                                        transferTarget.trim(),
-                                        m?.displayName || ""
-                                      );
-                                      setTransferOpen(false);
-                                      setTransferTarget("");
-                                    }}
-                                    className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                                  >
-                                    <PhoneForwarded size={14} />
-                                    Kontrollü Transfer
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Conference Button */}
-                        {callStatus === "InCall" && canConference && (
-                          <div className="relative">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setConferenceOpen((p) => !p);
-                                setTransferOpen(false);
-                              }}
-                              title="Konferans Görüşmesi"
-                              className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                                conferenceOpen || isConferenceActive
-                                  ? "bg-emerald-100 border-emerald-300 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
-                                  : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                              }`}
-                            >
-                              <Radio size={18} />
-                            </button>
-                            {conferenceOpen && (
-                              <div className="absolute right-0 top-13 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
-                                    Konferans Yönetimi
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConferenceOpen(false)}
-                                    className="text-slate-400 hover:text-slate-600"
-                                  >
-                                    <X size={14} />
-                                  </button>
-                                </div>
-                                <input
-                                  type="text"
-                                  placeholder="Katılımcı Dahili veya No (Örn: 1002)"
-                                  value={conferenceTarget}
-                                  onChange={(e) => setConferenceTarget(e.target.value)}
-                                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-bold text-slate-800 dark:text-white focus:outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (!conferenceTarget.trim()) return;
-                                    const m = findContactByPhone(conferenceTarget.trim(), contacts, directory);
-                                    webphoneManager.addParticipantToConference(
-                                      conferenceTarget.trim(),
-                                      m?.displayName || ""
-                                    );
-                                    setConferenceOpen(false);
-                                    setConferenceTarget("");
-                                  }}
-                                  className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                                >
-                                  <UserPlus size={14} />
-                                  Ara &amp; Konferansa Ekle
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Add 2nd Line Button */}
-                        <button
-                          type="button"
-                          onClick={() => setIsNewCallOpen((p) => !p)}
-                          title="Yeni Çağrı / 2. Hat Ekle"
-                          className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                            isNewCallOpen
-                              ? `${lightBg} ${text} ${borderLight}`
-                              : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                          }`}
-                        >
-                          <PhoneCall size={18} />
-                        </button>
-
-                        {/* Live Translator Toggle Button */}
-                        {hasAnyTranslatorPerm && (
-                          <button
-                            type="button"
-                            onClick={() => setIsTranslatorOpen((p) => !p)}
-                            title="Canlı Konuşma & Çeviri Akışı"
-                            className={`h-11 w-11 rounded-2xl border flex items-center justify-center transition-all ${
-                              isTranslatorOpen
-                                ? `${bg} text-white border-transparent shadow-sm`
-                                : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
-                            }`}
-                          >
-                            <Languages size={18} />
-                          </button>
-                        )}
-
-                        {/* Single Clean Hangup Button */}
-                        <button
-                          type="button"
-                          onClick={() => handleHangup()}
-                          title="Çağrıyı Sonlandır"
-                          className="h-11 w-11 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-md shadow-rose-500/20 transition-all"
-                        >
-                          <PhoneOff size={18} />
-                        </button>
-                      </>
+                  {/* Right Side: Prominent Live Call Timer + Primary Hangup Button */}
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {callStatus === "InCall" && (
+                      <div className="h-11 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="font-mono text-base font-black tabular-nums text-emerald-700 dark:text-emerald-300">
+                          {formatDuration(callDuration)}
+                        </span>
+                      </div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleHangup()}
+                      title="Çağrıyı Sonlandır"
+                      className="h-11 px-5 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white font-extrabold text-xs flex items-center gap-2 shadow-md shadow-rose-500/20 transition-all cursor-pointer"
+                    >
+                      <PhoneOff size={16} />
+                      <span>Sonlandır</span>
+                    </button>
                   </div>
+                </div>
+
+                {/* Ergonomic Labeled Call Control Strip */}
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    title={isMuted ? "Sesi Aç" : "Sessize Al"}
+                    className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      isMuted
+                        ? "bg-rose-100 border-rose-300 text-rose-600 dark:bg-rose-500/20 dark:border-rose-500/50 dark:text-rose-400"
+                        : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                    }`}
+                  >
+                    {isMuted ? <MicOff size={17} /> : <Mic size={17} />}
+                    <span className="text-[10px] font-bold leading-none">{isMuted ? "Ses Kapalı" : "Sessiz"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleHold}
+                    title={isOnHold ? "Devam Et" : "Beklemeye Al"}
+                    className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      isOnHold
+                        ? "bg-amber-100 border-amber-300 text-amber-600 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-400"
+                        : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                    }`}
+                  >
+                    {isOnHold ? <Play size={17} /> : <Pause size={17} />}
+                    <span className="text-[10px] font-bold leading-none">{isOnHold ? "Devam Et" : "Beklet"}</span>
+                  </button>
+
+                  {canNoiseSuppression && (
+                    <button
+                      type="button"
+                      onClick={cycleNoiseMode}
+                      title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Çağrıda Canlı Değiştir)`}
+                      className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                        noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
+                          ? `${lightBg} ${text} ${borderLight}`
+                          : noiseSuppressionMode === "standard"
+                          ? "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200"
+                          : "bg-slate-50 border-slate-200/90 text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
+                      }`}
+                    >
+                      <Sparkles size={17} />
+                      <span className="text-[10px] font-bold leading-none">
+                        {noiseSuppressionMode === "off" ? "Filtre Yok" : "AI Gürültü"}
+                      </span>
+                    </button>
+                  )}
+
+                  {callStatus === "InCall" && canPauseRecording && (
+                    <button
+                      type="button"
+                      onClick={toggleRecordingPause}
+                      disabled={recordingPauseBusy}
+                      title={
+                        isRecordingPaused
+                          ? "Ses Kaydına Devam Et (Maskelemeyi Bitir)"
+                          : "KVKK & Kredi Kartı Bilgisi İçin Ses Kaydını Duraklat"
+                      }
+                      className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all disabled:opacity-50 cursor-pointer ${
+                        isRecordingPaused
+                          ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-300 animate-pulse"
+                          : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                      }`}
+                    >
+                      {isRecordingPaused ? <ShieldAlert size={17} /> : <ShieldCheck size={17} />}
+                      <span className="text-[10px] font-bold leading-none">
+                        {isRecordingPaused ? "Kayıt Durdu" : "KVKK"}
+                      </span>
+                    </button>
+                  )}
+
+                  {/* Yeastar-style Call Flip Button */}
+                  {callStatus === "InCall" && canCallFlip && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerCallFlip}
+                      disabled={callFlipBusy}
+                      title={`Cihaz Değiştir (${wpState.webrtcConfig?.callFlipCode || "*11"}): Diğer tüm cihazlarınızı çaldırır; hangisinden açarsanız görüşme oraya geçer`}
+                      className={`h-14 min-w-[82px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all disabled:opacity-50 cursor-pointer ${
+                        callFlipNotice?.ok
+                          ? `${bg} text-white border-transparent shadow-sm animate-pulse`
+                          : `${lightBg} ${text} ${borderLight} hover:opacity-90`
+                      }`}
+                    >
+                      {callFlipBusy ? <Loader2 size={17} className="animate-spin" /> : <ArrowLeftRight size={17} />}
+                      <span className="text-[10px] font-bold leading-none">Cihaz Değiş</span>
+                    </button>
+                  )}
+
+                  {/* Transfer Button */}
+                  {callStatus === "InCall" && canTransfer && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTransferOpen((p) => !p);
+                          setConferenceOpen(false);
+                        }}
+                        title="Çağrı Transferi"
+                        className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                          transferOpen
+                            ? "bg-violet-100 border-violet-300 text-violet-600 dark:bg-violet-500/20 dark:text-violet-400"
+                            : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        <ArrowRight size={17} />
+                        <span className="text-[10px] font-bold leading-none">Transfer</span>
+                      </button>
+                      {transferOpen && (
+                        <div className="absolute left-0 top-16 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                              Çağrı Transferi
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setTransferOpen(false)}
+                              className="text-slate-400 hover:text-slate-600"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Hedef Dahili veya No (Örn: 1001)"
+                            value={transferTarget}
+                            onChange={(e) => setTransferTarget(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-bold text-slate-800 dark:text-white focus:outline-none"
+                          />
+                          <div className="grid grid-cols-1 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!transferTarget.trim()) return;
+                                const m = findContactByPhone(transferTarget.trim(), contacts, directory);
+                                webphoneManager.blindTransfer(transferTarget.trim(), m?.displayName || "");
+                                setTransferOpen(false);
+                                setTransferTarget("");
+                              }}
+                              className="w-full py-2 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                            >
+                              <ArrowRight size={14} />
+                              Kontrolsüz Transfer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!transferTarget.trim()) return;
+                                const m = findContactByPhone(transferTarget.trim(), contacts, directory);
+                                webphoneManager.startAttendedTransfer(
+                                  transferTarget.trim(),
+                                  m?.displayName || ""
+                                );
+                                setTransferOpen(false);
+                                setTransferTarget("");
+                              }}
+                              className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                            >
+                              <PhoneForwarded size={14} />
+                              Kontrollü Transfer
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Conference Button */}
+                  {callStatus === "InCall" && canConference && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConferenceOpen((p) => !p);
+                          setTransferOpen(false);
+                        }}
+                        title="Konferans Görüşmesi"
+                        className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                          conferenceOpen || isConferenceActive
+                            ? "bg-emerald-100 border-emerald-300 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
+                            : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        <Radio size={17} />
+                        <span className="text-[10px] font-bold leading-none">Konferans</span>
+                      </button>
+                      {conferenceOpen && (
+                        <div className="absolute left-0 top-16 w-72 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase">
+                              Konferans Yönetimi
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setConferenceOpen(false)}
+                              className="text-slate-400 hover:text-slate-600"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Katılımcı Dahili veya No (Örn: 1002)"
+                            value={conferenceTarget}
+                            onChange={(e) => setConferenceTarget(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-bold text-slate-800 dark:text-white focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!conferenceTarget.trim()) return;
+                              const m = findContactByPhone(conferenceTarget.trim(), contacts, directory);
+                              webphoneManager.addParticipantToConference(
+                                conferenceTarget.trim(),
+                                m?.displayName || ""
+                              );
+                              setConferenceOpen(false);
+                              setConferenceTarget("");
+                            }}
+                            className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                          >
+                            <UserPlus size={14} />
+                            Ara &amp; Konferansa Ekle
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Add 2nd Line Button */}
+                  <button
+                    type="button"
+                    onClick={() => setIsNewCallOpen((p) => !p)}
+                    title="Yeni Çağrı / 2. Hat Ekle"
+                    className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      isNewCallOpen
+                        ? `${lightBg} ${text} ${borderLight}`
+                        : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                    }`}
+                  >
+                    <PhoneCall size={17} />
+                    <span className="text-[10px] font-bold leading-none">2. Hat</span>
+                  </button>
+
+                  {/* Live Translator Toggle Button */}
+                  {hasAnyTranslatorPerm && (
+                    <button
+                      type="button"
+                      onClick={() => setIsTranslatorOpen((p) => !p)}
+                      title="Canlı Konuşma & Çeviri Akışı"
+                      className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                        isTranslatorOpen
+                          ? `${bg} text-white border-transparent shadow-sm`
+                          : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                      }`}
+                    >
+                      <Languages size={17} />
+                      <span className="text-[10px] font-bold leading-none">Çeviri</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Live Hardware Microphone & Incoming Customer RTP Speaker Smooth Level Bars */}
@@ -2581,10 +2585,14 @@ export default function AgentWebphoneTab({
                   </div>
                 )}
 
-                {/* Integrated Quick Disposition & Call Note Bar — shown ONLY after call is answered (InCall) */}
-                {callStatus === "InCall" && (
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2.5 animate-in fade-in duration-200">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Integrated Quick Disposition & Full-Height Call Note Workspace — shown ONLY after call is answered (InCall) */}
+                {callStatus === "InCall" ? (
+                  <div
+                    className={`pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3 animate-in fade-in duration-200 ${
+                      !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-0" : "shrink-0"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[10px] font-extrabold text-slate-400 uppercase flex items-center gap-1 mr-1">
                           <Tag size={11} />
@@ -2595,7 +2603,7 @@ export default function AgentWebphoneTab({
                             key={code}
                             type="button"
                             onClick={() => handleSaveCallDispositionAndNote(code)}
-                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
                               selectedDisposition === code
                                 ? `${bg} text-white ${border}`
                                 : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
@@ -2605,13 +2613,13 @@ export default function AgentWebphoneTab({
                           </button>
                         ))}
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         {canAiNoteAssistant && (
                           <button
                             type="button"
                             onClick={() => handleGenerateAiNote(activeCallId)}
                             disabled={aiNoteLoading}
-                            className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border flex items-center gap-1.5 transition-all cursor-pointer ${lightBg} ${text} ${borderLight} disabled:opacity-50`}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border flex items-center gap-1.5 transition-all cursor-pointer ${lightBg} ${text} ${borderLight} disabled:opacity-50`}
                             title="Görüşme konuşmalarından yapay zeka ile otomatik not ve sonuç kodu çıkar"
                           >
                             {aiNoteLoading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
@@ -2628,7 +2636,7 @@ export default function AgentWebphoneTab({
                     </div>
 
                     {aiNoteError && (
-                      <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
+                      <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2 shrink-0">
                         <span>{aiNoteError}</span>
                         <button type="button" onClick={() => setAiNoteError("")} className="opacity-70 hover:opacity-100">
                           <X size={12} />
@@ -2637,7 +2645,7 @@ export default function AgentWebphoneTab({
                     )}
 
                     {aiNoteSuggestion?.note && (
-                      <div className={`p-2.5 rounded-xl border ${borderLight} ${lightBg} flex flex-wrap items-center justify-between gap-2`}>
+                      <div className={`p-2.5 rounded-xl border ${borderLight} ${lightBg} flex flex-wrap items-center justify-between gap-2 shrink-0`}>
                         <div className="flex items-start gap-2 min-w-0 flex-1">
                           <Sparkles size={14} className={`${text} shrink-0 mt-0.5`} />
                           <div className="text-xs text-slate-700 dark:text-slate-200 min-w-0">
@@ -2661,7 +2669,7 @@ export default function AgentWebphoneTab({
                                 setSelectedDisposition(aiNoteSuggestion.disposition);
                               }
                             }}
-                            className={`px-2.5 py-1 rounded-lg ${bg} ${hover} text-white text-[10px] font-extrabold shrink-0`}
+                            className={`px-2.5 py-1 rounded-lg ${bg} ${hover} text-white text-[10px] font-extrabold shrink-0 cursor-pointer`}
                           >
                             Not Alanına Uygula
                           </button>
@@ -2669,41 +2677,71 @@ export default function AgentWebphoneTab({
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1 flex items-center">
-                        <input
-                          ref={noteInputRef}
-                          type="text"
-                          value={callNote}
-                          onChange={(e) => setCallNote(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && handleSaveCallDispositionAndNote()}
-                          placeholder="Görüşme ile ilgili kısa not ekleyin veya mikrofonla dikte edin..."
-                          className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white focus:outline-none"
-                        />
-                        {canVoiceDictation && (
-                          <button
-                            type="button"
-                            onClick={toggleNoteDictation}
-                            title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
-                            className={`absolute right-1.5 h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                              isDictatingNote
-                                ? "bg-rose-600 text-white animate-pulse shadow-xs"
-                                : "bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200"
-                            }`}
-                          >
-                            {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
-                          </button>
-                        )}
+                    {/* Spacious Multi-Line Call Note Area (Fills Remaining Card Height Cleanly) */}
+                    <div
+                      className={`flex flex-col gap-2.5 ${
+                        !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-0" : "shrink-0"
+                      }`}
+                    >
+                      <textarea
+                        ref={noteInputRef}
+                        value={callNote}
+                        onChange={(e) => setCallNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                            e.preventDefault();
+                            handleSaveCallDispositionAndNote();
+                          }
+                        }}
+                        placeholder="Görüşme notlarınızı buraya yazın veya mikrofon ile sesli dikte edin..."
+                        className={`w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600 ${
+                          !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-[140px]" : "h-20"
+                        }`}
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                        <div className="flex items-center gap-2">
+                          {canVoiceDictation && (
+                            <button
+                              type="button"
+                              onClick={toggleNoteDictation}
+                              title={isDictatingNote ? "Sesli Dikteyi Durdur" : "Sesle Not Yaz (Dikte - Türkçe)"}
+                              className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                                isDictatingNote
+                                  ? "bg-rose-600 text-white animate-pulse shadow-xs"
+                                  : "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700"
+                              }`}
+                            >
+                              {isDictatingNote ? <MicOff size={14} /> : <Mic size={14} />}
+                              <span>{isDictatingNote ? "Dikteyi Durdur" : "Sesle Dikte Et"}</span>
+                            </button>
+                          )}
+                          <span className="text-[10px] font-medium text-slate-400 hidden sm:inline">
+                            Ctrl+Enter ile hızlı kaydet
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveCallDispositionAndNote()}
+                          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer"
+                        >
+                          <Save size={13} />
+                          Notu Kaydet
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveCallDispositionAndNote()}
-                        className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all"
-                      >
-                        <Save size={13} />
-                        Kaydet
-                      </button>
                     </div>
+                  </div>
+                ) : (
+                  /* Outgoing Dialing Status Area (Calling) */
+                  <div className="flex-1 min-h-[140px] rounded-2xl bg-slate-50/70 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center text-center gap-2 p-6">
+                    <div className="h-10 w-10 rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                      <PhoneOutgoing size={18} className="animate-pulse" />
+                    </div>
+                    <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                      Karşı taraf çalıyor...
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Çağrı yanıtlandığında sonuç kodu ve görüşme notu alanı otomatik açılacaktır.
+                    </p>
                   </div>
                 )}
               </div>
