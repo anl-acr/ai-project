@@ -5465,7 +5465,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         timeline.push({
           time: formatOffsetTime(offset),
           title: "Kuyruğa Yönlendirildi",
-          description: `Çağrı ${qInfo.queueName} (Dahili: ${qInfo.queueId}) sırasına alındı.`,
+          description: `Çağrı ${qInfo.queueName} (Kuyruk No: ${qInfo.queueId}) kuyruğuna alındı.`,
           status: "info"
         });
         offset += Math.max(1, queueSecs || 2);
@@ -5513,12 +5513,22 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         });
       } else {
         if (!agentDetail.isAi) {
-          timeline.push({
-            time: formatOffsetTime(offset),
-            title: "Abone / Temsilci Çaldırılıyor",
-            description: `${agentDetail.display} çaldırılıyor...`,
-            status: "warning"
-          });
+          if (isQueueCall && !agentDetail.extension) {
+            const qInfoW = resolveCallQueueInfo(call);
+            timeline.push({
+              time: formatOffsetTime(offset),
+              title: "Kuyrukta Beklendi",
+              description: `Çağrı ${qInfoW.queueName} (Kuyruk No: ${qInfoW.queueId}) kuyruğunda müsait temsilci bekledi.`,
+              status: "warning"
+            });
+          } else {
+            timeline.push({
+              time: formatOffsetTime(offset),
+              title: isQueueCall ? "Temsilci Çaldırılıyor" : "Abone / Temsilci Çaldırılıyor",
+              description: `${agentDetail.display} çaldırılıyor...`,
+              status: "warning"
+            });
+          }
         }
         if (isVoicemailCall(call)) {
           const vmSec = Number(call.voicemail_duration || 0);
