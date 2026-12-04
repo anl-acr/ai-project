@@ -563,7 +563,17 @@ def build_non_ivr_visual_callflow(
     status_low = str(call_meta.get("status") or "").strip().lower()
     agent_name = str(call_meta.get("agent_name") or "").strip()
     trunk_name_col = str(call_meta.get("trunk_name") or "").strip()
-    ended_by = str(call_meta.get("ended_by") or "").strip()
+    ended_by_raw = str(call_meta.get("ended_by") or "").strip()
+    _ended_by_tr_map = {
+        "customer": "Müşteri",
+        "caller": "Arayan",
+        "callee": "Aranan",
+        "agent": "Temsilci",
+        "system": "Sistem",
+        "ai": "AI Asistan",
+        "unknown": "",
+    }
+    ended_by = _ended_by_tr_map.get(ended_by_raw.lower(), ended_by_raw)
     device_label = str(call_meta.get("device_label") or "").strip()
 
     start_dt = call_meta.get("start_time")
@@ -745,7 +755,7 @@ def build_non_ivr_visual_callflow(
             sel_tp = next((tp for tp in trunk_ports if tp["is_selected"]), trunk_ports[0])
             sel_port_id = sel_tp["id"]
 
-        # 1. Dahili Abone
+        # 1. Dahili Abone (360px column pitch -> ~150px clear gap for readable edge pills)
         _add_node(
             "out_caller",
             "outbound_caller",
@@ -767,8 +777,8 @@ def build_non_ivr_visual_callflow(
             "out_route",
             "outbound_route",
             "Arama Planı",
-            290,
-            92,
+            390,
+            84,
             value=rule_name,
             extra={
                 "pattern": pat_str or "Otomatik Eşleşme",
@@ -780,15 +790,15 @@ def build_non_ivr_visual_callflow(
             },
             detail=f"{rule_name} ({pat_str})" if pat_str else rule_name,
         )
-        _link("out_caller", "out_route", label=f"Tuşlanan: {callee_raw[:14]}")
+        _link("out_caller", "out_route", label=(callee_raw[:16] if callee_raw else "Dış Arama"))
 
         # 3. Dış Hat (SIP Trunk)
-        trunk_y = 60 if len(trunk_ports) > 1 else 92
+        trunk_y = 56 if len(trunk_ports) > 1 else 96
         _add_node(
             "out_trunk",
             "outbound_trunk",
             "Dış Hat (Trunk)",
-            560,
+            760,
             trunk_y,
             value=sel_t_name,
             extra={
@@ -808,7 +818,7 @@ def build_non_ivr_visual_callflow(
             "out_target",
             "outbound_target",
             "Aranan Hedef",
-            845,
+            1140,
             96,
             value=callee_raw or trunk_dial_num or "Hedef",
             extra={
@@ -830,7 +840,7 @@ def build_non_ivr_visual_callflow(
                 "out_result",
                 "outbound_result",
                 "Çağrı Sonucu",
-                1105,
+                1500,
                 96,
                 value=outcome_label,
                 extra={
@@ -840,13 +850,13 @@ def build_non_ivr_visual_callflow(
                     "answered": is_answered,
                 },
                 status=outcome_code,
-                detail=f"{outcome_label}" + (f" • {ended_by}" if ended_by else ""),
+                detail="",
             )
-            res_edge_lbl = f"Yanıtlandı ({_fmt_sec_tr(talk_sec)})" if is_answered else outcome_label
+            res_edge_lbl = f"Yanıtlandı • {_fmt_sec_tr(talk_sec)}" if is_answered else outcome_label
             _link("out_target", "out_result", label=res_edge_lbl)
             last_nid = "out_result"
             last_status = outcome_code
-            last_detail = outcome_label
+            last_detail = ""
         else:
             last_nid = "out_target"
             last_status = outcome_code
@@ -874,7 +884,7 @@ def build_non_ivr_visual_callflow(
             "out_route",
             "outbound_route",
             "Dahili Arama Planı",
-            295,
+            390,
             96,
             value="İç Santral Yönlendirme",
             extra={
@@ -883,13 +893,13 @@ def build_non_ivr_visual_callflow(
             },
             detail=f"Dahili {c_ext} → {t_ext}",
         )
-        _link("out_caller", "out_route", label=f"Dahili: {t_ext}")
+        _link("out_caller", "out_route", label=f"Dahili {t_ext}")
 
         _add_node(
             "out_target",
             "outbound_target",
             "Hedef Dahili",
-            565,
+            760,
             96,
             value=target_disp,
             extra={
@@ -909,7 +919,7 @@ def build_non_ivr_visual_callflow(
                 "out_result",
                 "outbound_result",
                 "Çağrı Sonucu",
-                830,
+                1125,
                 96,
                 value=outcome_label,
                 extra={
@@ -919,12 +929,12 @@ def build_non_ivr_visual_callflow(
                     "answered": is_answered,
                 },
                 status=outcome_code,
-                detail=outcome_label,
+                detail="",
             )
-            _link("out_target", "out_result", label=f"Yanıtlandı ({_fmt_sec_tr(talk_sec)})" if is_answered else outcome_label)
+            _link("out_target", "out_result", label=f"Yanıtlandı • {_fmt_sec_tr(talk_sec)}" if is_answered else outcome_label)
             last_nid = "out_result"
             last_status = outcome_code
-            last_detail = outcome_label
+            last_detail = ""
         else:
             last_nid = "out_target"
             last_status = outcome_code
@@ -956,7 +966,7 @@ def build_non_ivr_visual_callflow(
             "out_trunk",
             "outbound_trunk",
             "Gelen Hat (Trunk)",
-            295,
+            390,
             96,
             value=in_trunk_name,
             extra={"did_number": in_trunk_did, "trunk_ports": []},
@@ -968,7 +978,7 @@ def build_non_ivr_visual_callflow(
             "out_target",
             "outbound_target",
             "Hedef Abone",
-            565,
+            760,
             96,
             value=target_disp,
             extra={
@@ -988,7 +998,7 @@ def build_non_ivr_visual_callflow(
                 "out_result",
                 "outbound_result",
                 "Çağrı Sonucu",
-                830,
+                1125,
                 96,
                 value=outcome_label,
                 extra={
@@ -998,12 +1008,12 @@ def build_non_ivr_visual_callflow(
                     "answered": is_answered,
                 },
                 status=outcome_code,
-                detail=outcome_label,
+                detail="",
             )
-            _link("out_target", "out_result", label=f"Yanıtlandı ({_fmt_sec_tr(talk_sec)})" if is_answered else outcome_label)
+            _link("out_target", "out_result", label=f"Yanıtlandı • {_fmt_sec_tr(talk_sec)}" if is_answered else outcome_label)
             last_nid = "out_result"
             last_status = outcome_code
-            last_detail = outcome_label
+            last_detail = ""
         else:
             last_nid = "out_target"
             last_status = outcome_code

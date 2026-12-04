@@ -333,18 +333,15 @@ export default function RealtimeCallMonitorPanel({
   });
 
   const selectedTraceWfId = selectedCall?.callflow_trace?.workflow_id || "";
-  const selectedHasCallFlowHint = Boolean(selectedCall?.callflow_trace?.has_callflow || selectedCall?.workflow_name);
+  const selectedCallStage = selectedCall?.stage || "";
+  const selectedIsSynthFlow = String(selectedTraceWfId || "").startsWith("synth_") || !selectedTraceWfId;
 
   useEffect(() => {
     if (!selectedCall?.id) {
       setSelectedCallFlowState({ callId: "", loading: false, workflow: null, trace: null });
       return;
     }
-    if (!selectedHasCallFlowHint) {
-      setSelectedCallFlowState({ callId: selectedCall.id, loading: false, workflow: null, trace: null });
-      return;
-    }
-    if (selectedTraceWfId && workflowCacheRef.current[selectedTraceWfId]) {
+    if (!selectedIsSynthFlow && selectedTraceWfId && workflowCacheRef.current[selectedTraceWfId]) {
       setSelectedCallFlowState({
         callId: selectedCall.id,
         loading: false,
@@ -375,7 +372,7 @@ export default function RealtimeCallMonitorPanel({
         }
         const data = await res.json();
         if (cancelled) return;
-        if (data?.workflow?.id) {
+        if (data?.workflow?.id && !String(data.workflow.id).startsWith("synth_")) {
           workflowCacheRef.current[String(data.workflow.id)] = data.workflow;
         }
         setSelectedCallFlowState({
@@ -397,12 +394,14 @@ export default function RealtimeCallMonitorPanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedCall?.id, selectedTraceWfId, selectedHasCallFlowHint]);
+  }, [selectedCall?.id, selectedTraceWfId, selectedCallStage, selectedIsSynthFlow]);
 
   const activeVisualWorkflow =
     selectedCallFlowState.callId === selectedCall?.id ? selectedCallFlowState.workflow : null;
   const activeVisualTrace =
-    selectedCall?.callflow_trace ||
+    (selectedCall?.callflow_trace && !selectedCall?.callflow_trace?.synthesized
+      ? selectedCall.callflow_trace
+      : null) ||
     (selectedCallFlowState.callId === selectedCall?.id ? selectedCallFlowState.trace : null);
   const hasVisualCallFlow = Boolean(
     activeVisualWorkflow && Array.isArray(activeVisualWorkflow.nodes) && activeVisualWorkflow.nodes.length > 0 && activeVisualTrace

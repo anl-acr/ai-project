@@ -550,12 +550,12 @@ function CanvasInner({
           className="absolute top-0 left-0 origin-top-left"
           style={{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-            width: 2400,
+            width: 2600,
             height: 2000,
           }}
         >
           {/* SVG Bezier Edges */}
-          <svg className="absolute top-0 left-0 w-[2400px] h-[2000px] pointer-events-none z-0 overflow-visible">
+          <svg className="absolute top-0 left-0 w-[2600px] h-[2000px] pointer-events-none z-0 overflow-visible">
             <defs>
               <filter id="cf-glow-emerald" x="-30%" y="-30%" width="160%" height="160%">
                 <feGaussianBlur stdDeviation="2.2" result="blur" />
@@ -570,10 +570,8 @@ function CanvasInner({
               const end = getPortCoords(c.toNode, c.toPort || "input");
               const dx = Math.max(40, Math.abs(end.x - start.x) * 0.5);
               const pathData = `M ${start.x} ${start.y} C ${start.x + dx} ${start.y}, ${end.x - dx} ${end.y}, ${end.x} ${end.y}`;
-              const { matched, edge, isLatest } = matchTraversedEdge(c);
+              const { matched, isLatest } = matchTraversedEdge(c);
               const isActiveEdge = matched && isLive && (isLatest || String(c.toNode) === currentNodeId);
-              const midX = (start.x + end.x) / 2;
-              const midY = (start.y + end.y) / 2;
 
               return (
                 <g key={c.id || `${c.fromNode}-${c.fromPort}-${c.toNode}`}>
@@ -591,35 +589,13 @@ function CanvasInner({
                       <animateMotion dur="1.35s" repeatCount="indefinite" path={pathData} />
                     </circle>
                   )}
-                  {matched && edge?.label && (
-                    <g transform={`translate(${midX}, ${midY - 12})`}>
-                      <rect
-                        x={-Math.max(24, edge.label.length * 3.4 + 8)}
-                        y={-9}
-                        width={Math.max(48, edge.label.length * 6.8 + 16)}
-                        height={18}
-                        rx={6}
-                        fill="#059669"
-                      />
-                      <text
-                        textAnchor="middle"
-                        dy="3.5"
-                        fill="#ffffff"
-                        fontSize="9"
-                        fontWeight="800"
-                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                      >
-                        {edge.label.length > 22 ? `${edge.label.slice(0, 21)}…` : edge.label}
-                      </text>
-                    </g>
-                  )}
                 </g>
               );
             })}
           </svg>
 
           {/* Nodes Layer */}
-          <div className="absolute top-0 left-0 w-[2400px] h-[2000px] pointer-events-none z-10">
+          <div className="absolute top-0 left-0 w-[2600px] h-[2000px] pointer-events-none z-10">
             {nodes.map((node) => {
               const nid = String(node.id || "");
               const isCurrent = nid === currentNodeId;
@@ -1061,7 +1037,7 @@ function CanvasInner({
                     )}
 
                     {/* Current Node Live / Final Detail Footer */}
-                    {isCurrent && (currentDetail || activeStatusBadgeText) && (
+                    {isCurrent && node.type !== "outbound_result" && (currentDetail || activeStatusBadgeText) && (
                       <div
                         className={`mt-1 px-2 py-1 rounded-lg text-[9px] font-extrabold flex items-center gap-1 truncate ${
                           isLive
@@ -1109,6 +1085,44 @@ function CanvasInner({
               );
             })}
           </div>
+
+          {/* Top Edge Pill Labels Overlay (always above node borders, never clipped) */}
+          <svg className="absolute top-0 left-0 w-[2600px] h-[2000px] pointer-events-none z-20 overflow-visible">
+            {connections.map((c) => {
+              const { matched, edge } = matchTraversedEdge(c);
+              if (!matched || !edge?.label) return null;
+              const start = getPortCoords(c.fromNode, c.fromPort || "output");
+              const end = getPortCoords(c.toNode, c.toPort || "input");
+              const midX = (start.x + end.x) / 2;
+              const midY = (start.y + end.y) / 2;
+              const displayLbl = edge.label.length > 20 ? `${edge.label.slice(0, 19)}…` : edge.label;
+              const pillW = Math.max(54, displayLbl.length * 6.3 + 16);
+              return (
+                <g key={`lbl-${c.id || `${c.fromNode}-${c.fromPort}-${c.toNode}`}`} transform={`translate(${midX}, ${midY - 14})`}>
+                  <rect
+                    x={-pillW / 2}
+                    y={-10}
+                    width={pillW}
+                    height={20}
+                    rx={7}
+                    fill="#059669"
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                  />
+                  <text
+                    textAnchor="middle"
+                    dy="3.5"
+                    fill="#ffffff"
+                    fontSize="9.5"
+                    fontWeight="800"
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  >
+                    {displayLbl}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
         </div>
       </div>
 

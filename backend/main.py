@@ -34975,6 +34975,13 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
                         live_cf_trace["node_events"][cur_nid] = cur_ev
                 if not workflow_name and live_cf_trace.get("workflow_name"):
                     workflow_name = str(live_cf_trace.get("workflow_name") or "")
+            elif not workflow_name:
+                if direction == "outbound":
+                    workflow_name = "Giden Arama Akışı"
+                elif direction == "internal":
+                    workflow_name = "Dahili Arama Akışı"
+                else:
+                    workflow_name = "Gelen Doğrudan Arama Akışı"
         except Exception:
             live_cf_trace = None
 
@@ -54135,18 +54142,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.1",
+        "version": "v3.12.2",
         "commit_hash": live_commit,
         "release_date": "5 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.1",
+                "version": "v3.12.2",
                 "commit_hash": live_commit,
                 "release_date": "5 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Giden/Dahili Akış Bağlantı Etiket Boşlukları & Canlı Çağrı İzleme (Realtime) Desteği",
+                "summary": "Giden ve dahili görsel akış tuvalinde düğümler arası bağlantı mesafeleri genişletilerek açıklama rozetlerinin tam okunması sağlandı; ayrıca aynı görsel akış yapısı Canlı Çağrı İzleme (Realtime Call Monitor) ekranında da anlık olarak aktif edildi.",
+                "features": [
+                    "Canlı Çağrı İzleme (Realtime) Giden/Dahili Akış: Canlı Çağrı İzleme ekranında aktif giden, dahili veya doğrudan gelen çağrılara tıklandığında Dahili Abone → Arama Planı → Dış Hat (Trunk) → Aranan Hedef görsel akışı canlı (Çaldırılıyor → Görüşmede) animasyonlarla gösterilir.",
+                    "Genişletilmiş Düğüm Aralığı & Üst Katman Rozetler: Düğümler arası boşluk 360px adım aralığına çıkarıldı ve bağlantı açıklama etiketleri kart sınırlarının üst katmanına (z-20) taşınarak kesilme/üst üste binme tamamen giderildi."
+                ],
+                "fixes": [
+                    "Çağrı Sonucu kartındaki İngilizce 'customer/agent' kapatan taraf etiketleri Türkçeleştirildi ('Müşteri/Temsilci') ve tekrarlayan alt durum satırı kaldırıldı."
+                ]
+            },
+            {
+                "version": "v3.12.1",
+                "commit_hash": "9bbec282",
+                "release_date": "5 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Giden & Dahili Çağrılar İçin İnteraktif Görsel Arama Akış Tuvali (Abone → Arama Planı → Trunk → Hedef)",
                 "summary": "CDR Detay ve Canlı İzleme ekranlarındaki interaktif görsel akış tuvali artık yalnızca IVR gelen çağrılarında değil; giden dış çağrılarda (Dahili Abone → Arama Planı → Dış Hat / Failover Trunk → Aranan Hedef → Çağrı Sonucu), dahili aramalarda ve doğrudan gelen çağrılarda da otomatik olarak oluşturulur.",
                 "features": [
