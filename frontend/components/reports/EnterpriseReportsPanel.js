@@ -38,6 +38,7 @@ import {
   ArrowUp,
   Play,
   Phone,
+  PhoneCall,
   X
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
@@ -395,7 +396,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
 
   // Unified Detailed Filter Modal states
   const [usersList, setUsersList] = useState([]);
+  const [queuesList, setQueuesList] = useState([]);
   const [selectedExtensions, setSelectedExtensions] = useState([]);
+  const [selectedDispositionCodes, setSelectedDispositionCodes] = useState([]);
   const [vmCallbackStatus, setVmCallbackStatus] = useState("All");
   const [vmEmailStatus, setVmEmailStatus] = useState("All");
   const [callerFilter, setCallerFilter] = useState("");
@@ -405,6 +408,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setActiveSubView("primary");
     setSearchQuery("");
     setSelectedExtensions([]);
+    setSelectedDispositionCodes([]);
     setVmCallbackStatus("All");
     setVmEmailStatus("All");
     setCallerFilter("");
@@ -413,14 +417,16 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
 
   useEffect(() => {
     let mounted = true;
-    tenantFetch(`${API_BASE}/api/settings/users`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((uData) => {
-        if (!mounted) return;
-        const arr = Array.isArray(uData) ? uData : uData?.users || [];
-        setUsersList(arr);
-      })
-      .catch(() => {});
+    Promise.all([
+      tenantFetch(`${API_BASE}/api/settings/users`).then((res) => (res.ok ? res.json() : [])).catch(() => []),
+      tenantFetch(`${API_BASE}/api/settings/queues`).then((res) => (res.ok ? res.json() : [])).catch(() => [])
+    ]).then(([uData, qData]) => {
+      if (!mounted) return;
+      const uArr = Array.isArray(uData) ? uData : uData?.users || [];
+      const qArr = Array.isArray(qData) ? qData : qData?.queues || [];
+      setUsersList(uArr);
+      setQueuesList(qArr);
+    });
     return () => {
       mounted = false;
     };
@@ -451,6 +457,63 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     });
     return Array.from(map.values());
   }, [data?.by_extension, usersList]);
+
+  const dispositionCodeFilterItems = useMemo(() => {
+    const map = new Map();
+    const registerCode = (codeStr, queueLabel) => {
+      const clean = String(codeStr || "").trim();
+      if (!clean) return;
+      if (!map.has(clean)) {
+        map.set(clean, { id: clean, code: clean, queues: [] });
+      }
+      if (queueLabel) {
+        const entry = map.get(clean);
+        if (!entry.queues.includes(queueLabel)) {
+          entry.queues.push(queueLabel);
+        }
+      }
+    };
+
+    // Pull disposition codes dynamically from EVERY queue
+    (queuesList || []).forEach((q) => {
+      const qExt = String(q.extension || "").trim();
+      const qNm = String(q.name || (qExt ? `Kuyruk ${qExt}` : "Kuyruk")).trim();
+      const qLabel = qExt ? `${qNm} (${qExt})` : qNm;
+      let dcs = q.disposition_codes;
+      if (typeof dcs === "string") {
+        try {
+          dcs = JSON.parse(dcs);
+        } catch (e) {
+          dcs = [];
+        }
+      }
+      if (Array.isArray(dcs)) {
+        dcs.forEach((dc) => registerCode(dc, qLabel));
+      }
+    });
+
+    // Merge backend available_codes (includes historical codes & untagged wrap-up)
+    (data?.available_codes || []).forEach((ac) => {
+      const cStr = typeof ac === "string" ? ac : ac?.code;
+      const qArr = Array.isArray(ac?.queues) ? ac.queues : [];
+      if (qArr.length > 0) {
+        qArr.forEach((ql) => registerCode(cStr, ql));
+      } else {
+        registerCode(cStr, "");
+      }
+    });
+
+    const UNTAGGED = "Kod Girilmedi (Eksik Wrap-up)";
+    if (!map.has(UNTAGGED)) {
+      registerCode(UNTAGGED, "Sistem");
+    }
+
+    return Array.from(map.values()).map((entry) => ({
+      id: entry.id,
+      code: entry.code,
+      queuesLabel: entry.queues.length > 0 ? entry.queues.join(", ") : "Genel",
+    }));
+  }, [queuesList, data?.available_codes]);
 
   const datePresets = useMemo(() => {
     const todayStr = formatLocalYMD(new Date());
@@ -503,11 +566,14 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     const now = new Date();
     const w = new Date();
     w.setDate(w.getDate() - 6);
-    setStartDate(formatLocalYMD(w));
-    setEndDate(formatLocalYMD(now));
+    const defStart = formatLocalYMD(w);
+    const defEnd = formatLocalYMD(now);
+    setStartDate(defStart);
+    setEndDate(defEnd);
     setStartTime("00:00");
     setEndTime("23:59");
     setSelectedExtensions([]);
+    setSelectedDispositionCodes([]);
     setVmCallbackStatus("All");
     setVmEmailStatus("All");
     setCallerFilter("");
@@ -518,21 +584,50 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setShortAbandonSeconds(5);
     setMinRepeatCalls(2);
     setMinuteRateTl(0.85);
+    if (reportType === "disposition") {
+      fetchReport({
+        startDate: defStart,
+        endDate: defEnd,
+        startTime: "00:00",
+        endTime: "23:59",
+        extensions: [],
+        codes: [],
+        number: "",
+      });
+    }
   };
 
-  const fetchReport = async () => {
+  const fetchReport = async (overrides = null) => {
     setLoading(true);
     try {
+      const effStart = overrides?.startDate !== undefined ? overrides.startDate : startDate;
+      const effEnd = overrides?.endDate !== undefined ? overrides.endDate : endDate;
+      const effStartTime = overrides?.startTime !== undefined ? overrides.startTime : startTime;
+      const effEndTime = overrides?.endTime !== undefined ? overrides.endTime : endTime;
+      const effExtensions = overrides?.extensions !== undefined ? overrides.extensions : selectedExtensions;
+      const effCodes = overrides?.codes !== undefined ? overrides.codes : selectedDispositionCodes;
+      const effNumber = overrides?.number !== undefined ? overrides.number : callerFilter;
+
       const params = new URLSearchParams();
-      if (startDate) params.set("start_date", startDate);
-      if (endDate) params.set("end_date", endDate);
-      if (startTime) params.set("start_time", startTime);
-      if (endTime) params.set("end_time", endTime);
+      if (effStart) params.set("start_date", effStart);
+      if (effEnd) params.set("end_date", effEnd);
+      if (effStartTime) params.set("start_time", effStartTime);
+      if (effEndTime) params.set("end_time", effEndTime);
 
       if (reportType === "breaks-attendance") {
         params.set("max_break_minutes", String(maxBreakMinutes));
       } else if (reportType === "omnichannel" && selectedChannel !== "all") {
         params.set("channel", selectedChannel);
+      } else if (reportType === "disposition") {
+        if (Array.isArray(effCodes) && effCodes.length > 0) {
+          params.set("codes", JSON.stringify(effCodes));
+        }
+        if (Array.isArray(effExtensions) && effExtensions.length > 0) {
+          params.set("extensions", effExtensions.join(","));
+        }
+        if (String(effNumber || "").trim()) {
+          params.set("number", String(effNumber).trim());
+        }
       } else if (reportType === "queue-sla") {
         params.set("sla_seconds", String(slaSeconds));
         params.set("short_abandon_seconds", String(shortAbandonSeconds));
@@ -707,6 +802,12 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
             >
               <Filter size={10} />
               <span>Filtrele</span>
+              {reportType === "disposition" &&
+                selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0) > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-white/25 text-white text-[9px] font-extrabold">
+                    {selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0)}
+                  </span>
+                )}
             </button>
           </div>
         </div>
@@ -768,6 +869,71 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                   presets={datePresets}
                 />
               </div>
+
+              {reportType === "disposition" && (
+                <>
+                  <DualListBox
+                    title="Kullanıcılar / Temsilciler"
+                    availableItems={extensionFilterItems}
+                    selectedIds={selectedExtensions}
+                    onChangeSelectedIds={setSelectedExtensions}
+                    columns={["Dahili", "Kullanıcı / Temsilci"]}
+                    bg={bg}
+                    hover={hover}
+                    text={text}
+                    border={border}
+                    lightBg={lightBg}
+                    ring={ring}
+                    borderLight={borderLight}
+                    renderRow={(item) => (
+                      <>
+                        <td className="p-1.5 text-slate-600 dark:text-slate-400 font-mono text-xs">{item.extension}</td>
+                        <td className="p-1.5 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                      </>
+                    )}
+                  />
+
+                  <DualListBox
+                    title="Çağrı Sonuç Kodları / Konu (Tüm Kuyruklar)"
+                    availableItems={dispositionCodeFilterItems}
+                    selectedIds={selectedDispositionCodes}
+                    onChangeSelectedIds={setSelectedDispositionCodes}
+                    columns={["Sonuç Kodu / Konu", "Kuyruk"]}
+                    bg={bg}
+                    hover={hover}
+                    text={text}
+                    border={border}
+                    lightBg={lightBg}
+                    ring={ring}
+                    borderLight={borderLight}
+                    renderRow={(item) => (
+                      <>
+                        <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">{item.code}</td>
+                        <td className="p-1.5 text-slate-500 dark:text-slate-400 text-[11px]">{item.queuesLabel}</td>
+                      </>
+                    )}
+                  />
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
+                      Numara Ara (Arayan / Aranan)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Örn: 0532..., 0850..., 1000..."
+                      value={callerFilter}
+                      onChange={(e) => setCallerFilter(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          fetchReport();
+                          setIsFilterOpen(false);
+                        }
+                      }}
+                      className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-primary font-semibold"
+                    />
+                  </div>
+                </>
+              )}
 
               {reportType === "voicemail" && (
                 <>
@@ -996,7 +1162,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                 </div>
               )}
 
-              {reportType !== "voicemail" && (
+              {reportType !== "voicemail" && reportType !== "disposition" && (
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
                     Tabloda Temsilci, Dahili veya Numara Ara
@@ -1036,33 +1202,35 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         </div>
       )}
 
-      {/* Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tabloda temsilci, dahili, numara veya kod ara..."
-            className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+      {/* Search Bar (Hidden on Disposition report — filtered via Detaylı Filtreleme) */}
+      {reportType !== "disposition" && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tabloda temsilci, dahili, numara veya kod ara..."
+              className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
 
-        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-          Dönem: <span className="font-bold text-slate-700 dark:text-slate-200">{startDate} {startTime}</span> —{" "}
-          <span className="font-bold text-slate-700 dark:text-slate-200">{endDate} {endTime}</span>
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Dönem: <span className="font-bold text-slate-700 dark:text-slate-200">{startDate} {startTime}</span> —{" "}
+            <span className="font-bold text-slate-700 dark:text-slate-200">{endDate} {endTime}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Loading Skeleton */}
       {loading && !data ? (
@@ -1336,53 +1504,362 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           )}
 
           {/* ============================================================== */}
-          {/* 3. DISPOSITION / WRAP-UP CODES REPORT                          */}
+          {/* 3. DISPOSITION / WRAP-UP CODES REPORT (UNIFIED REDESIGN)       */}
           {/* ============================================================== */}
-          {reportType === "disposition" && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <KpiCard label="Cevaplanan Çağrı" value={summary.total_answered || 0} sub="Wrap-up beklenen toplam" icon={CheckCircle2} theme={{ lightBg, lightText }} />
-                <KpiCard label="Kod Girilen Çağrı" value={`${summary.tagged_calls || 0} (%${summary.wrapup_completion_pct || 0})`} sub={`Eksik Kodlama: ${summary.untagged_calls || 0}`} icon={Tag} theme={{ lightBg, lightText }} />
-                <KpiCard label="Olumlu Sonuç / Satış" value={summary.positive_outcomes || 0} sub={`Dönüşüm Oranı: %${summary.conversion_pct || 0}`} icon={Award} theme={{ lightBg, lightText }} />
-                <KpiCard label="Eksik Wrap-Up Çağrısı" value={summary.untagged_calls || 0} sub="Temsilci sonuç kodu seçmemiş" icon={AlertTriangle} alert={summary.untagged_calls > 0} theme={{ lightBg, lightText }} />
-              </div>
+          {reportType === "disposition" && (() => {
+            const byCodeRows = Array.isArray(data?.by_code) ? data.by_code : [];
+            const byAgentRows = Array.isArray(data?.by_agent) ? data.by_agent : [];
+            const callDetailRows = Array.isArray(data?.items) ? data.items : [];
+            const hasActiveDispFilters =
+              selectedExtensions.length > 0 ||
+              selectedDispositionCodes.length > 0 ||
+              Boolean(callerFilter.trim());
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <DataTable
-                  ariaLabel="Sonuç Kodu Dağılımı"
-                  headers={["Sonuç Kodu (Disposition)", "Adet", "Pay (%)", "Ort. Konuşma", "Ort. QA"]}
-                  rows={(data?.by_code || []).filter((r) => matchSearch(r, ["code"]))}
-                  renderRow={(r) => (
-                    <tr key={r.code} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">{r.code}</td>
-                      <td className="px-4 py-3 font-bold">{r.count}</td>
-                      <td className="px-4 py-3">
-                        <span className={`font-bold ${text}`}>%{r.share_pct}</span>
-                      </td>
-                      <td className="px-4 py-3">{formatDuration(r.avg_talk_seconds)}</td>
-                      <td className="px-4 py-3">{r.avg_qa_score ?? "-"}</td>
-                    </tr>
-                  )}
-                />
+            const barPalette = [
+              "bg-primary",
+              "bg-sky-500",
+              "bg-violet-500",
+              "bg-amber-500",
+              "bg-teal-500",
+              "bg-slate-400"
+            ];
 
-                <DataTable
-                  ariaLabel="Temsilci Kodlama Disiplini"
-                  headers={["Temsilci", "Cevaplanan", "Kodlanan", "Eksik", "Tamamlama %", "Dönüşüm %"]}
-                  rows={(data?.by_agent || []).filter((r) => matchSearch(r, ["agent_name", "top_code"]))}
-                  renderRow={(r) => (
-                    <tr key={r.agent_name} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">{r.agent_name}</td>
-                      <td className="px-4 py-3 text-center">{r.answered_calls}</td>
-                      <td className="px-4 py-3 text-center font-semibold">{r.tagged_calls}</td>
-                      <td className="px-4 py-3 text-center text-rose-500 font-semibold">{r.untagged_calls}</td>
-                      <td className="px-4 py-3 font-bold">%{r.completion_pct}</td>
-                      <td className={`px-4 py-3 font-bold ${text}`}>%{r.conversion_pct}</td>
-                    </tr>
+            const handleToggleQuickCodeFilter = (codeVal) => {
+              const exists = selectedDispositionCodes.includes(codeVal);
+              const nextCodes = exists
+                ? selectedDispositionCodes.filter((c) => c !== codeVal)
+                : [...selectedDispositionCodes, codeVal];
+              setSelectedDispositionCodes(nextCodes);
+              fetchReport({ codes: nextCodes });
+            };
+
+            return (
+              <div className="space-y-5">
+                {/* KPI Summary Row */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <KpiCard label="Cevaplanan Çağrı" value={summary.total_answered || 0} sub="Wrap-up beklenen toplam" icon={CheckCircle2} theme={{ lightBg, lightText }} />
+                  <KpiCard label="Kod Girilen Çağrı" value={`${summary.tagged_calls || 0} (%${summary.wrapup_completion_pct || 0})`} sub={`Eksik Kodlama: ${summary.untagged_calls || 0}`} icon={Tag} theme={{ lightBg, lightText }} />
+                  <KpiCard label="Olumlu Sonuç / Satış" value={summary.positive_outcomes || 0} sub={`Dönüşüm Oranı: %${summary.conversion_pct || 0}`} icon={Award} theme={{ lightBg, lightText }} />
+                  <KpiCard label="Eksik Wrap-Up Çağrısı" value={summary.untagged_calls || 0} sub="Temsilci sonuç kodu seçmemiş" icon={AlertTriangle} alert={summary.untagged_calls > 0} theme={{ lightBg, lightText }} />
+                </div>
+
+                {/* Active Filter Chips Bar */}
+                {hasActiveDispFilters && (
+                  <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                      Aktif Filtreler:
+                    </span>
+                    {selectedExtensions.map((extId) => {
+                      const extObj = extensionFilterItems.find((x) => x.id === extId);
+                      return (
+                        <span
+                          key={`chip-ext-${extId}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border ${lightBg} ${lightText} ${borderLight}`}
+                        >
+                          <Users size={11} />
+                          {extObj?.name || `Dahili ${extId}`}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = selectedExtensions.filter((x) => x !== extId);
+                              setSelectedExtensions(next);
+                              fetchReport({ extensions: next });
+                            }}
+                            className="hover:opacity-75 cursor-pointer"
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      );
+                    })}
+                    {selectedDispositionCodes.map((codeVal) => (
+                      <span
+                        key={`chip-code-${codeVal}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border ${lightBg} ${lightText} ${borderLight}`}
+                      >
+                        <Tag size={11} />
+                        {codeVal}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleQuickCodeFilter(codeVal)}
+                          className="hover:opacity-75 cursor-pointer"
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                    {callerFilter.trim() && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border ${lightBg} ${lightText} ${borderLight}`}
+                      >
+                        <Phone size={11} />
+                        Numara: {callerFilter.trim()}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCallerFilter("");
+                            fetchReport({ number: "" });
+                          }}
+                          className="hover:opacity-75 cursor-pointer"
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleClearFilters}
+                      className="ml-auto text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white underline cursor-pointer"
+                    >
+                      Tümünü Temizle
+                    </button>
+                  </div>
+                )}
+
+                {/* Unified Full-Width Merged Card (Sonuç Kodu Dağılımı + Temsilci Kodlama + Çağrı Listesi) */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+                  {/* Unified Top Tab Header */}
+                  <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/40">
+                    <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSubView("primary")}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          activeSubView === "primary"
+                            ? `${bg} text-white shadow-sm`
+                            : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        <Tag size={13} />
+                        <span>Sonuç Kodu Dağılımı</span>
+                        <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-extrabold ${activeSubView === "primary" ? "bg-white/20 text-white" : "bg-white dark:bg-slate-900 text-slate-500"}`}>
+                          {byCodeRows.length}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveSubView("agents")}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          activeSubView === "agents"
+                            ? `${bg} text-white shadow-sm`
+                            : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        <Users size={13} />
+                        <span>Temsilci Kodlama</span>
+                        <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-extrabold ${activeSubView === "agents" ? "bg-white/20 text-white" : "bg-white dark:bg-slate-900 text-slate-500"}`}>
+                          {byAgentRows.length}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveSubView("calls")}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          activeSubView === "calls"
+                            ? `${bg} text-white shadow-sm`
+                            : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        <PhoneCall size={13} />
+                        <span>Çağrı Listesi</span>
+                        <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-extrabold ${activeSubView === "calls" ? "bg-white/20 text-white" : "bg-white dark:bg-slate-900 text-slate-500"}`}>
+                          {callDetailRows.length}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      <span>
+                        Kodlama Oranı: <strong className={text}>%{summary.wrapup_completion_pct || 0}</strong>
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-700">|</span>
+                      <span>
+                        Dönüşüm: <strong className={text}>%{summary.conversion_pct || 0}</strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Interactive Visual Distribution Strip */}
+                  {byCodeRows.length > 0 && (
+                    <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800/80 space-y-2.5 bg-white dark:bg-slate-900">
+                      <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                        {byCodeRows.map((row, idx) => {
+                          const wPct = Math.max(0, Number(row.share_pct) || 0);
+                          if (wPct <= 0) return null;
+                          const segColor = !row.is_tagged
+                            ? "bg-slate-300 dark:bg-slate-600"
+                            : barPalette[idx % barPalette.length];
+                          return (
+                            <div
+                              key={`seg-${row.code}`}
+                              style={{ width: `${wPct}%` }}
+                              title={`${row.code}: ${row.count} (%${row.share_pct})`}
+                              className={`${segColor} h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full`}
+                            />
+                          );
+                        })}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {byCodeRows.slice(0, 8).map((row, idx) => {
+                          const isSelectedCode = selectedDispositionCodes.includes(row.code);
+                          const dotColor = !row.is_tagged
+                            ? "bg-slate-400"
+                            : barPalette[idx % barPalette.length];
+                          return (
+                            <button
+                              key={`pill-${row.code}`}
+                              type="button"
+                              onClick={() => handleToggleQuickCodeFilter(row.code)}
+                              title="Bu sonuç koduna göre filtrelemek için tıklayın"
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                                isSelectedCode
+                                  ? `${lightBg} ${lightText} ${borderLight} shadow-xs`
+                                  : "bg-slate-50/80 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
+                              <span className="truncate max-w-[180px]">{row.code}</span>
+                              <span className="font-mono font-extrabold text-[10px] opacity-80">
+                                {row.count} (%{row.share_pct})
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
-                />
+
+                  {/* Embedded Unified Table View */}
+                  {activeSubView === "primary" && (
+                    <DataTable
+                      embedded
+                      ariaLabel="Sonuç Kodu Dağılımı"
+                      headers={["Sonuç Kodu (Disposition)", "Kuyruklar", "Adet", "Dağılım / Pay (%)", "Ort. Konuşma", "Ort. QA"]}
+                      rows={byCodeRows}
+                      renderRow={(r) => (
+                        <tr key={r.code} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                                r.is_tagged
+                                  ? `${lightBg} ${lightText} ${borderLight}`
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                              }`}
+                            >
+                              <Tag size={11} />
+                              {r.code}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-[11px] text-slate-500 dark:text-slate-400">
+                            {Array.isArray(r.queues) && r.queues.length > 0 ? r.queues.join(", ") : "-"}
+                          </td>
+                          <td className="px-4 py-3 font-extrabold text-slate-800 dark:text-white">{r.count}</td>
+                          <td className="px-4 py-3 min-w-[160px]">
+                            <div className="flex items-center gap-2.5">
+                              <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  style={{ width: `${Math.min(100, Number(r.share_pct) || 0)}%` }}
+                                  className={`h-full rounded-full ${r.is_tagged ? bg : "bg-slate-400"}`}
+                                />
+                              </div>
+                              <span className={`font-bold text-xs w-11 text-right ${r.is_tagged ? text : "text-slate-500"}`}>
+                                %{r.share_pct}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 font-mono">{formatDuration(r.avg_talk_seconds)}</td>
+                          <td className="px-4 py-3 font-semibold">{r.avg_qa_score ?? "-"}</td>
+                        </tr>
+                      )}
+                    />
+                  )}
+
+                  {activeSubView === "agents" && (
+                    <DataTable
+                      embedded
+                      ariaLabel="Temsilci Kodlama Disiplini"
+                      headers={["Temsilci", "Cevaplanan", "Kodlanan", "Eksik", "Tamamlama %", "Dönüşüm %", "En Sık Seçilen Kod"]}
+                      rows={byAgentRows}
+                      renderRow={(r, idx) => (
+                        <tr key={`${r.extension || ""}-${r.agent_name}-${idx}`} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-slate-800 dark:text-white">{r.agent_name}</span>
+                              {r.extension && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                                  {r.extension}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 font-bold text-slate-700 dark:text-slate-200">{r.answered_calls}</td>
+                          <td className="px-4 py-3 font-bold text-slate-800 dark:text-white">{r.tagged_calls}</td>
+                          <td className="px-4 py-3 font-bold text-rose-500">{r.untagged_calls}</td>
+                          <td className="px-4 py-3 min-w-[150px]">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  style={{ width: `${Math.min(100, Number(r.completion_pct) || 0)}%` }}
+                                  className={`h-full rounded-full ${bg}`}
+                                />
+                              </div>
+                              <span className="font-bold text-xs w-11 text-right">%{r.completion_pct}</span>
+                            </div>
+                          </td>
+                          <td className={`px-4 py-3 font-bold ${text}`}>%{r.conversion_pct}</td>
+                          <td className="px-4 py-3">
+                            {r.top_code && r.top_code !== "-" ? (
+                              <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${lightBg} ${lightText} ${borderLight}`}>
+                                {r.top_code}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">-</span>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    />
+                  )}
+
+                  {activeSubView === "calls" && (
+                    <DataTable
+                      embedded
+                      ariaLabel="Çağrı Sonuç Kodu Detay Listesi"
+                      headers={["Tarih / Saat", "Arayan", "Aranan", "Kuyruk", "Temsilci", "Sonuç Kodu", "Konuşma", "QA"]}
+                      rows={callDetailRows}
+                      renderRow={(r) => (
+                        <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-3 font-mono text-[11px] whitespace-nowrap">{r.start_time || "-"}</td>
+                          <td className="px-4 py-3 font-mono font-semibold text-slate-800 dark:text-white">{r.caller_number || "-"}</td>
+                          <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">{r.callee_number || "-"}</td>
+                          <td className="px-4 py-3 text-[11px] text-slate-500 dark:text-slate-400">{r.queue_name || "-"}</td>
+                          <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">
+                            {r.agent_name}
+                            {r.extension ? <span className="ml-1 text-[10px] font-mono text-slate-400">({r.extension})</span> : null}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
+                                r.is_tagged
+                                  ? `${lightBg} ${lightText} ${borderLight}`
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                              }`}
+                            >
+                              {r.disposition_code}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-mono">{formatDuration(r.talk_seconds)}</td>
+                          <td className="px-4 py-3 font-semibold">{r.qa_score ?? "-"}</td>
+                        </tr>
+                      )}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ============================================================== */}
           {/* 4. DIALER CAMPAIGN & SMART CALLBACK REPORT                     */}
@@ -2611,7 +3088,7 @@ function MosBadge({ mos }) {
   return <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${cls}`}>{m.toFixed(2)}</span>;
 }
 
-function DataTable({ headers, rows, renderRow, ariaLabel }) {
+function DataTable({ headers, rows, renderRow, ariaLabel, embedded = false }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -2630,7 +3107,7 @@ function DataTable({ headers, rows, renderRow, ariaLabel }) {
   }, [rows, safePage, pageSize]);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+    <div className={embedded ? "overflow-hidden" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden"}>
       <div
         role="region"
         aria-label={ariaLabel}

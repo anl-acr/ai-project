@@ -1052,6 +1052,9 @@ async def report_disposition_codes(
     end_date: Optional[str] = None,
     start_time: Optional[str] = "00:00",
     end_time: Optional[str] = "23:59",
+    codes: Optional[str] = None,
+    extensions: Optional[str] = None,
+    number: Optional[str] = None,
 ):
     tenant_id = _extract_tenant_id(request)
     start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
@@ -1067,16 +1070,170 @@ async def report_disposition_codes(
         stmt_q = _apply_tenant_clause(select(PBXQueue), PBXQueue, tenant_id)
         queues = (await db.execute(stmt_q)).scalars().all()
 
-    configured_codes = set(["Satış Yapıldı", "Bilgi Verildi", "Tekrar Aranacak", "Teknik Destek", "İptal / Şikayet"])
-    for q in queues:
-        if isinstance(q.disposition_codes, list):
-            for dc in q.disposition_codes:
-                if str(dc or "").strip():
-                    configured_codes.add(str(dc).strip())
+        stmt_u = _apply_tenant_clause(select(SystemUser), SystemUser, tenant_id)
+        db_users = (await db.execute(stmt_u)).scalars().all()
 
+    # Build user lookup maps (extension -> full_name, normalized name -> (ext, full_name))
+    user_by_ext: Dict[str, str] = {}
+    user_by_name_low: Dict[str, tuple] = {}
+    for u in db_users:
+        u_ext = str(getattr(u, "extension", "") or "").strip()
+        u_name = str(getattr(u, "full_name", "") or getattr(u, "name", "") or getattr(u, "username", "") or "").strip()
+        if u_ext:
+            user_by_ext[u_ext] = u_name or f"Dahili {u_ext}"
+        if u_name:
+            user_by_name_low[u_name.lower()] = (u_ext, u_name)
+
+    # Collect disposition codes from ALL queues (DB + settings.json fallback)
+    code_to_queues: Dict[str, List[str]] = {}
+    queue_label_by_ext: Dict[str, str] = {}
+    all_queue_objs = []
+    for q in queues:
+        q_ext_s = str(getattr(q, "extension", "") or "").strip()
+        q_nm_s = str(getattr(q, "name", "") or f"Kuyruk {q_ext_s}").strip()
+        q_lbl = f"{q_nm_s} ({q_ext_s})" if q_ext_s else q_nm_s
+        if q_ext_s:
+            queue_label_by_ext[q_ext_s] = q_lbl
+        raw_dcs = getattr(q, "disposition_codes", None)
+        if isinstance(raw_dcs, str):
+            try:
+                raw_dcs = json.loads(raw_dcs)
+            except Exception:
+                raw_dcs = []
+        all_queue_objs.append((q_lbl, raw_dcs if isinstance(raw_dcs, list) else []))
+
+    if not all_queue_objs:
+        try:
+            from backend.main import settings_db
+            for q in (settings_db.get("queues") or []):
+                if isinstance(q, dict):
+                    q_ext_s = str(q.get("extension") or "").strip()
+                    q_nm_s = str(q.get("name") or f"Kuyruk {q_ext_s}").strip()
+                    q_lbl = f"{q_nm_s} ({q_ext_s})" if q_ext_s else q_nm_s
+                    if q_ext_s:
+                        queue_label_by_ext[q_ext_s] = q_lbl
+                    dcs = q.get("disposition_codes") if isinstance(q.get("disposition_codes"), list) else []
+                    all_queue_objs.append((q_lbl, dcs))
+        except Exception:
+            pass
+
+    for q_lbl, dcs in all_queue_objs:
+        for dc in dcs:
+            dc_s = str(dc or "").strip()
+            if dc_s:
+                ql = code_to_queues.setdefault(dc_s, [])
+                if q_lbl not in ql:
+                    ql.append(q_lbl)
+
+    if not code_to_queues:
+        for def_dc in ("Satış Yapıldı", "Bilgi Verildi", "Tekrar Aranacak", "Teknik Destek", "İptal / Şikayet"):
+            code_to_queues[def_dc] = ["Varsayılan"]
+
+    UNTAGGED_LABEL = "Kod Girilmedi (Eksik Wrap-up)"
     positive_keywords = ("satış", "satis", "onay", "randevu", "çözüldü", "cozuldu", "tamam", "başarılı")
 
-    answered_calls = [c for c in calls if _is_answered_call(c)]
+    # Parse optional filter query params
+    selected_codes_set: set = set()
+    if codes and str(codes).strip():
+        raw_c_str = str(codes).strip()
+        parsed_c = None
+        if raw_c_str.startswith("["):
+            try:
+                arr_c = json.loads(raw_c_str)
+                if isinstance(arr_c, list):
+                    parsed_c = [str(x).strip() for x in arr_c if str(x).strip()]
+            except Exception:
+                parsed_c = None
+        if parsed_c is None:
+            sep = "||" if "||" in raw_c_str else ","
+            parsed_c = [x.strip() for x in raw_c_str.split(sep) if x.strip()]
+        selected_codes_set = {x.lower() for x in parsed_c}
+
+    selected_ext_set: set = set()
+    if extensions and str(extensions).strip():
+        selected_ext_set = {x.strip().lower() for x in str(extensions).split(",") if x.strip()}
+
+    number_filter_clean = re.sub(r"\s+", "", str(number or "").strip().lower())
+
+    def _resolve_call_agent_identity(call_obj) -> tuple:
+        hs = str(getattr(call_obj, "hangup_source", "") or "").strip()
+        raw_ag = str(getattr(call_obj, "agent_name", "") or "").strip()
+        callee_s = str(getattr(call_obj, "callee_number", "") or "").strip()
+        caller_s = str(getattr(call_obj, "caller_number", "") or "").strip()
+
+        ext_found = ""
+        if ":answered:" in hs:
+            ext_found = hs.split(":answered:", 1)[1].split(":", 1)[0].strip()
+        elif hs.startswith(("direct:", "transfer:", "pickup:")):
+            cand = hs.split(":", 1)[1].split(":", 1)[0].strip()
+            if cand.isdigit() and len(cand) <= 5:
+                ext_found = cand
+        if not ext_found:
+            m_paren = re.search(r"\((\d{3,5})\)", raw_ag)
+            if m_paren:
+                ext_found = m_paren.group(1)
+        if not ext_found:
+            if callee_s in user_by_ext:
+                ext_found = callee_s
+            elif caller_s in user_by_ext:
+                ext_found = caller_s
+        if not ext_found and raw_ag:
+            base_nm = re.sub(r"\s*\([^)]*\)\s*$", "", raw_ag).strip().lower()
+            if base_nm in user_by_name_low:
+                ext_found = user_by_name_low[base_nm][0]
+
+        if ext_found and ext_found in user_by_ext:
+            clean_name = user_by_ext[ext_found]
+        elif raw_ag:
+            clean_name = re.sub(r"\s*\(\d{3,5}\)\s*$", "", raw_ag).strip() or raw_ag
+        elif ext_found:
+            clean_name = f"Dahili {ext_found}"
+        else:
+            clean_name = f"Dahili {callee_s or caller_s}"
+        return ext_found, clean_name
+
+    answered_calls_all = [c for c in calls if _is_answered_call(c)]
+
+    # Include any historical codes actually used in calls in available_codes list
+    for c in answered_calls_all:
+        t_hist = str(c.agent_topic or "").strip()
+        if t_hist and t_hist not in code_to_queues:
+            code_to_queues[t_hist] = ["Geçmiş Kayıt"]
+
+    available_codes = [
+        {"code": k, "queues": v}
+        for k, v in sorted(code_to_queues.items(), key=lambda item: item[0].lower())
+    ]
+    available_codes.append({"code": UNTAGGED_LABEL, "queues": ["Sistem"]})
+
+    # Apply filters (codes, extensions/users, number)
+    filtered_answered = []
+    for c in answered_calls_all:
+        topic = str(c.agent_topic or "").strip()
+        code_label = topic if topic else UNTAGGED_LABEL
+        ag_ext, ag_name = _resolve_call_agent_identity(c)
+
+        if selected_codes_set and code_label.lower() not in selected_codes_set:
+            continue
+
+        if selected_ext_set:
+            ag_match = (
+                (ag_ext and ag_ext.lower() in selected_ext_set)
+                or (ag_name and ag_name.lower() in selected_ext_set)
+                or (str(c.caller_number or "").strip().lower() in selected_ext_set)
+                or (str(c.callee_number or "").strip().lower() in selected_ext_set)
+            )
+            if not ag_match:
+                continue
+
+        if number_filter_clean:
+            c_caller_l = re.sub(r"\s+", "", str(c.caller_number or "").lower())
+            c_callee_l = re.sub(r"\s+", "", str(c.callee_number or "").lower())
+            if number_filter_clean not in c_caller_l and number_filter_clean not in c_callee_l:
+                continue
+
+        filtered_answered.append((c, topic, code_label, ag_ext, ag_name))
+
     code_map: Dict[str, Dict[str, Any]] = {}
     agent_map: Dict[str, Dict[str, Any]] = {}
     call_items: List[Dict[str, Any]] = []
@@ -1085,14 +1242,14 @@ async def report_disposition_codes(
     untagged_count = 0
     positive_count = 0
 
-    for c in answered_calls:
-        topic = str(c.agent_topic or "").strip()
+    for c, topic, code_label, ag_ext, ag_name in filtered_answered:
         talk_s = _call_talk_sec(c)
-        ag_name = str(c.agent_name or "").strip() or f"Dahili {c.callee_number or c.caller_number}"
+        ag_key = f"{ag_ext}::{ag_name}" if ag_ext else ag_name
 
         ag_entry = agent_map.setdefault(
-            ag_name,
+            ag_key,
             {
+                "extension": ag_ext,
                 "agent_name": ag_name,
                 "answered_calls": 0,
                 "tagged_calls": 0,
@@ -1111,21 +1268,37 @@ async def report_disposition_codes(
             if is_pos:
                 positive_count += 1
                 ag_entry["positive_outcomes"] += 1
-            code_label = topic
         else:
             untagged_count += 1
             ag_entry["untagged_calls"] += 1
-            code_label = "Kod Girilmedi (Eksik Wrap-up)"
 
         ce = code_map.setdefault(
             code_label,
-            {"code": code_label, "is_tagged": bool(topic), "count": 0, "talk_sum": 0, "qa_sum": 0, "qa_count": 0},
+            {
+                "code": code_label,
+                "is_tagged": bool(topic),
+                "queues": code_to_queues.get(code_label, ["Sistem"] if not topic else []),
+                "count": 0,
+                "talk_sum": 0,
+                "qa_sum": 0,
+                "qa_count": 0,
+            },
         )
         ce["count"] += 1
         ce["talk_sum"] += talk_s
         if c.qa_score is not None:
             ce["qa_sum"] += int(c.qa_score)
             ce["qa_count"] += 1
+
+        hs = str(getattr(c, "hangup_source", "") or "").strip()
+        q_ext_c = ""
+        if hs.startswith("queue:"):
+            q_parts = hs.split(":")
+            if len(q_parts) > 1:
+                q_ext_c = q_parts[1].strip()
+        elif str(c.callee_number or "").strip() in queue_label_by_ext:
+            q_ext_c = str(c.callee_number or "").strip()
+        q_label_c = queue_label_by_ext.get(q_ext_c, q_ext_c or "-")
 
         if len(call_items) < 300:
             call_items.append(
@@ -1134,21 +1307,25 @@ async def report_disposition_codes(
                     "start_time": _to_tr_iso(c.start_time),
                     "caller_number": c.caller_number,
                     "callee_number": c.callee_number,
+                    "extension": ag_ext,
                     "agent_name": ag_name,
-                    "disposition_code": topic or "-",
+                    "queue_name": q_label_c,
+                    "disposition_code": topic or UNTAGGED_LABEL,
+                    "is_tagged": bool(topic),
                     "agent_notes": c.agent_notes or "",
                     "talk_seconds": talk_s,
                     "qa_score": c.qa_score,
                 }
             )
 
-    total_ans = len(answered_calls)
+    total_ans = len(filtered_answered)
     by_code = []
     for ck, cv in sorted(code_map.items(), key=lambda x: x[1]["count"], reverse=True):
         by_code.append(
             {
                 "code": ck,
                 "is_tagged": cv["is_tagged"],
+                "queues": cv["queues"],
                 "count": cv["count"],
                 "share_pct": round((cv["count"] / max(1, total_ans)) * 100.0, 1) if total_ans > 0 else 0.0,
                 "avg_talk_seconds": round(cv["talk_sum"] / max(1, cv["count"])),
@@ -1163,7 +1340,8 @@ async def report_disposition_codes(
             top_code = max(av["codes_counter"].items(), key=lambda x: x[1])[0]
         by_agent.append(
             {
-                "agent_name": ak,
+                "extension": av["extension"],
+                "agent_name": av["agent_name"],
                 "answered_calls": av["answered_calls"],
                 "tagged_calls": av["tagged_calls"],
                 "untagged_calls": av["untagged_calls"],
@@ -1182,8 +1360,9 @@ async def report_disposition_codes(
             "wrapup_completion_pct": round((tagged_count / max(1, total_ans)) * 100.0, 1) if total_ans > 0 else 0.0,
             "positive_outcomes": positive_count,
             "conversion_pct": round((positive_count / max(1, total_ans)) * 100.0, 1) if total_ans > 0 else 0.0,
-            "configured_codes_count": len(configured_codes),
+            "configured_codes_count": len(code_to_queues),
         },
+        "available_codes": available_codes,
         "by_code": by_code,
         "by_agent": by_agent,
         "items": call_items,
