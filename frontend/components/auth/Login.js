@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Lock, Mail, ArrowRight, BrainCircuit, User, Smartphone, KeyRound, RefreshCw, Copy, Check, PhoneCall, Eye, EyeOff, CheckCircle2, AlertCircle, ShieldCheck } from "lucide-react";
+import { Lock, Mail, ArrowRight, BrainCircuit, User, Smartphone, KeyRound, RefreshCw, Copy, Check, PhoneCall, Eye, EyeOff, CheckCircle2, AlertCircle, ShieldCheck, Pause, Play } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import {
@@ -22,6 +22,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
   const [deviceKeyCopied, setDeviceKeyCopied] = useState(false);
   const [ssoProviders, setSsoProviders] = useState([]);
   const [ssoUrlError, setSsoUrlError] = useState("");
+  const [wavesPaused, setWavesPaused] = useState(false);
 
   useEffect(() => {
     setLocalDeviceKey(getDeviceKeySync());
@@ -515,36 +516,86 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
       <div className={`absolute bottom-[-12%] left-[20%] w-[550px] h-[550px] rounded-full bg-purple-500/15 dark:bg-purple-600/20 blur-[130px] pointer-events-none transition-transform duration-700 ease-out ${isEnteringSystem ? "scale-110" : is2FA ? "scale-105" : "scale-100"}`} />
       <div className={`absolute bottom-[5%] right-[12%] w-[450px] h-[450px] rounded-full bg-orange-400/15 dark:bg-orange-500/15 blur-[110px] pointer-events-none transition-transform duration-700 ease-out ${isEnteringSystem ? "scale-110" : is2FA ? "scale-105" : "scale-100"}`} />
 
-      {/* Decorative subtle soundwave SVG in background */}
-      <svg
-        className="absolute inset-x-0 top-1/2 -translate-y-1/2 w-full h-72 opacity-25 dark:opacity-20 pointer-events-none"
-        viewBox="0 0 1440 320"
-        fill="none"
+      {/* Animated dual decorative soundwaves in background (compositor-only, WCAG 2.2.2 pausable) */}
+      <div
+        className={`aida-login-wave-mask absolute inset-x-0 top-1/2 -translate-y-1/2 w-full h-72 overflow-hidden pointer-events-none transition-opacity duration-700 ${
+          isEnteringSystem ? "opacity-45 dark:opacity-35" : "opacity-35 dark:opacity-25"
+        }`}
+        data-waves-paused={wavesPaused ? "true" : "false"}
         aria-hidden="true"
       >
-        <path
-          d="M0 160 Q 180 40, 360 160 T 720 160 T 1080 160 T 1440 160"
-          stroke="url(#norniaLoginWaveGrad)"
-          strokeWidth="3"
-          fill="none"
-        />
-        <path
-          d="M0 160 Q 180 280, 360 160 T 720 160 T 1080 160 T 1440 160"
-          stroke="url(#norniaLoginWaveGrad)"
-          strokeWidth="2"
-          strokeDasharray="8 8"
-          fill="none"
-        />
-        <defs>
-          <linearGradient id="norniaLoginWaveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#16A34A" />
-            <stop offset="30%" stopColor="#0284C7" />
-            <stop offset="60%" stopColor="#7C3AED" />
-            <stop offset="85%" stopColor="#DB2777" />
-            <stop offset="100%" stopColor="#EA580C" />
-          </linearGradient>
-        </defs>
-      </svg>
+        {/* Wave 1: Primary solid rainbow wave flowing left-to-right with gentle vertical breathing */}
+        <div className="aida-login-wave-breathe-primary absolute inset-0">
+          <svg
+            className="aida-login-wave-flow-primary block w-[200%] max-w-none h-full"
+            viewBox="0 0 2880 320"
+            preserveAspectRatio="none"
+            fill="none"
+          >
+            <defs>
+              <linearGradient id="norniaLoginWaveGradPrimary" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#16A34A" />
+                <stop offset="10%" stopColor="#0284C7" />
+                <stop offset="20%" stopColor="#7C3AED" />
+                <stop offset="28%" stopColor="#DB2777" />
+                <stop offset="35%" stopColor="#EA580C" />
+                <stop offset="43%" stopColor="#7C3AED" />
+                <stop offset="50%" stopColor="#16A34A" />
+                <stop offset="60%" stopColor="#0284C7" />
+                <stop offset="70%" stopColor="#7C3AED" />
+                <stop offset="78%" stopColor="#DB2777" />
+                <stop offset="85%" stopColor="#EA580C" />
+                <stop offset="93%" stopColor="#7C3AED" />
+                <stop offset="100%" stopColor="#16A34A" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0 160 Q 180 40, 360 160 T 720 160 T 1080 160 T 1440 160 T 1800 160 T 2160 160 T 2520 160 T 2880 160"
+              stroke="url(#norniaLoginWaveGradPrimary)"
+              strokeWidth="3"
+              vectorEffect="non-scaling-stroke"
+              fill="none"
+            />
+          </svg>
+        </div>
+
+        {/* Wave 2: Secondary dashed rainbow wave counter-flowing right-to-left with out-of-phase breathing */}
+        <div className="aida-login-wave-breathe-secondary absolute inset-0">
+          <svg
+            className="aida-login-wave-flow-secondary block w-[200%] max-w-none h-full"
+            viewBox="0 0 2880 320"
+            preserveAspectRatio="none"
+            fill="none"
+          >
+            <defs>
+              <linearGradient id="norniaLoginWaveGradSecondary" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#16A34A" />
+                <stop offset="10%" stopColor="#0284C7" />
+                <stop offset="20%" stopColor="#7C3AED" />
+                <stop offset="28%" stopColor="#DB2777" />
+                <stop offset="35%" stopColor="#EA580C" />
+                <stop offset="43%" stopColor="#7C3AED" />
+                <stop offset="50%" stopColor="#16A34A" />
+                <stop offset="60%" stopColor="#0284C7" />
+                <stop offset="70%" stopColor="#7C3AED" />
+                <stop offset="78%" stopColor="#DB2777" />
+                <stop offset="85%" stopColor="#EA580C" />
+                <stop offset="93%" stopColor="#7C3AED" />
+                <stop offset="100%" stopColor="#16A34A" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0 160 Q 180 280, 360 160 T 720 160 T 1080 160 T 1440 160 T 1800 160 T 2160 160 T 2520 160 T 2880 160"
+              stroke="url(#norniaLoginWaveGradSecondary)"
+              strokeWidth="2.2"
+              strokeDasharray="8 8"
+              pathLength="2880"
+              vectorEffect="non-scaling-stroke"
+              fill="none"
+            />
+          </svg>
+        </div>
+      </div>
 
       {/* Subtle grid pattern overlay */}
       <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.02] dark:opacity-[0.03] pointer-events-none mix-blend-overlay"></div>
@@ -1300,6 +1351,19 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
           </p>
         </div>
       </div>
+
+      {/* WCAG 2.2.2 Pause/Play control for continuous background wave motion */}
+      {!isEnteringSystem && (
+        <button
+          type="button"
+          onClick={() => setWavesPaused((prev) => !prev)}
+          aria-label={wavesPaused ? "Arka plan animasyonunu oynat" : "Arka plan animasyonunu duraklat"}
+          title={wavesPaused ? "Arka plan animasyonunu oynat" : "Arka plan animasyonunu duraklat"}
+          className="absolute bottom-4 right-4 z-20 inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/75 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-slate-800 shadow-sm backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          {wavesPaused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
+        </button>
+      )}
     </div>
   );
 }
