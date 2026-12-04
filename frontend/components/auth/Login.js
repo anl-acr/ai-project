@@ -179,28 +179,19 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
       if (typeof onCompleteCb === "function") onCompleteCb();
       return;
     }
-    runStageTransition(
-      "forward",
-      () => {
-        setEnteringUserName(String(displayName || "").trim());
-        setIsEnteringSystem(true);
-        setPortalPhase(1);
-      },
-      ""
-    );
+    setEnteringUserName(String(displayName || "").trim());
+    setIsEnteringSystem(true);
+    setPortalPhase(1);
     if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current);
     if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
     if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
 
     phaseTimerRef.current = setTimeout(() => {
       setPortalPhase(2);
-    }, 520);
-    exitTimerRef.current = setTimeout(() => {
-      setPortalPhase(3);
-    }, 1060);
+    }, 150);
     enterTimerRef.current = setTimeout(() => {
       if (typeof onCompleteCb === "function") onCompleteCb();
-    }, 1290);
+    }, 1780);
   };
 
   const resolveApiUrl = (path) => {
@@ -572,7 +563,64 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
       {/* Subtle grid pattern overlay */}
       <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.02] dark:opacity-[0.03] pointer-events-none mix-blend-overlay"></div>
       
-      <div className={`w-full max-w-[460px] relative z-10 flex flex-col items-center ${portalPhase === 3 ? "aida-auth-card-exit" : ""}`}>
+      {/* Full-Screen Cinematic Nornia Logo Splash (Emerge -> Grow -> Shrink -> Pulse -> Enter System) */}
+      {isEnteringSystem && portalPhase >= 2 && (
+        <div
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none px-6"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="relative flex items-center justify-center w-44 h-44">
+            {/* Soft breathing rainbow aura behind logo */}
+            <div
+              aria-hidden="true"
+              className="aida-logo-splash-aura absolute inset-0 rounded-full blur-2xl"
+              style={{
+                backgroundImage:
+                  "radial-gradient(circle, rgba(16,185,129,0.38) 0%, rgba(14,165,233,0.28) 42%, rgba(124,58,237,0.22) 72%, transparent 100%)",
+              }}
+            />
+            {/* Concentric voice-wave rings */}
+            <span
+              aria-hidden="true"
+              className="aida-portal-ring absolute inset-5 rounded-full border-2 border-emerald-400/50 dark:border-emerald-400/40"
+            />
+            <span
+              aria-hidden="true"
+              className="aida-portal-ring-2 absolute inset-5 rounded-full border-2 border-sky-400/45 dark:border-sky-400/35"
+            />
+            <span
+              aria-hidden="true"
+              className="aida-portal-ring-3 absolute inset-5 rounded-full border-2 border-violet-400/40 dark:border-violet-400/30"
+            />
+            {/* Signature Nornia Logo Mark */}
+            <div className="aida-logo-splash-mark relative w-28 h-28 rounded-[2rem] bg-white/95 dark:bg-slate-900/95 shadow-[0_24px_70px_-12px_rgba(79,70,229,0.32)] ring-4 ring-white/80 dark:ring-slate-800/90 flex items-center justify-center overflow-hidden p-3">
+              <img src="/favicon.svg" alt="Nornia" className="w-full h-full object-contain" />
+            </div>
+          </div>
+
+          <div className="aida-logo-splash-wordmark mt-6 text-center space-y-1.5">
+            <h2
+              className="text-4xl font-black tracking-tight bg-clip-text text-transparent"
+              style={{
+                backgroundImage:
+                  "linear-gradient(90deg, #16A34A 0%, #0284C7 28%, #7C3AED 58%, #DB2777 80%, #EA580C 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+              }}
+            >
+              Nornia
+            </h2>
+            {enteringUserName && (
+              <p className="text-sm font-bold text-slate-600 dark:text-slate-300 tracking-wide">
+                Hoş geldiniz, {enteringUserName}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className={`w-full max-w-[460px] relative z-10 flex flex-col items-center ${isEnteringSystem ? "aida-login-card-vanish pointer-events-none" : ""}`}>
         {/* The Glassmorphism Panel with Rainbow Top Bar */}
         <div className="aida-auth-card-shell w-full bg-white/90 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 rounded-[2.2rem] shadow-[0_25px_70px_-15px_rgba(79,70,229,0.14)] dark:shadow-[0_0_80px_-20px_rgba(79,70,229,0.3)] relative overflow-hidden group">
           
@@ -596,8 +644,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
           </div>
 
           <div className="p-8 sm:p-9">
-          {/* Logo & Title (hidden during full-card Cinematic Portal Launch) */}
-          {!isEnteringSystem && (
+          {/* Logo & Title */}
           <div className="flex flex-col items-center justify-center text-center mb-6">
             <div className="relative mb-3.5">
               <div className="w-16 h-16 rounded-2xl flex items-center justify-center relative shadow-xl overflow-hidden ring-4 ring-slate-100 dark:ring-slate-800">
@@ -620,7 +667,6 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
               Akıllı İletişim Platformu
             </p>
           </div>
-          )}
 
           <form
             onSubmit={handleSubmit}
@@ -633,78 +679,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
                 : ""
             }`}
           >
-            {isEnteringSystem ? (
-              <div className="py-6 text-center space-y-6" role="status" aria-live="polite">
-                {/* Nornia Voice-Sonar Portal Logo + Animated SVG Checkmark */}
-                <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
-                  <span
-                    aria-hidden="true"
-                    className="aida-portal-ring absolute inset-0 rounded-full border-2 border-emerald-400/50 dark:border-emerald-400/40 pointer-events-none"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="aida-portal-ring-2 absolute inset-0 rounded-full border-2 border-sky-400/45 dark:border-sky-400/35 pointer-events-none"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="aida-portal-ring-3 absolute inset-0 rounded-full border-2 border-violet-400/40 dark:border-violet-400/30 pointer-events-none"
-                  />
-                  <div className="aida-auth-badge-pop relative w-20 h-20 rounded-3xl bg-white dark:bg-slate-900 shadow-2xl shadow-indigo-500/20 ring-4 ring-emerald-500/25 flex items-center justify-center">
-                    <img src="/favicon.svg" alt="Nornia" className="w-14 h-14 object-contain" />
-                    <span className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 ring-4 ring-white dark:ring-slate-900 flex items-center justify-center">
-                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path className="aida-auth-check-path" d="M5 13l4 4L19 7" />
-                      </svg>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Personalized Greeting */}
-                <div className="aida-auth-stagger-1 space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/12 dark:bg-emerald-500/20 border border-emerald-500/30 text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
-                    <span>Güvenli Oturum Açıldı</span>
-                  </div>
-                  <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight pt-1">
-                    {enteringUserName ? `Hoş geldiniz, ${enteringUserName}` : "Hoş geldiniz"}
-                  </h2>
-                </div>
-
-                {/* Live Readiness Checklist */}
-                <div className="aida-auth-stagger-2 max-w-[290px] mx-auto space-y-2 text-left bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5">
-                  <div className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-                    <span className="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      <Check size={12} strokeWidth={3} aria-hidden="true" />
-                    </span>
-                    <span>Kimlik &amp; 2FA güvenliği doğrulandı</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-                    {portalPhase >= 2 ? (
-                      <span className="aida-auth-badge-pop w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <Check size={12} strokeWidth={3} aria-hidden="true" />
-                      </span>
-                    ) : (
-                      <span className="w-5 h-5 rounded-full border-2 border-indigo-500/30 border-t-indigo-500 animate-spin shrink-0" />
-                    )}
-                    <span>
-                      {portalPhase >= 2
-                        ? "Nornia çalışma alanı hazır"
-                        : "Santral & çalışma alanı hazırlanıyor..."}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Rainbow Light-Beam Progress Bar */}
-                <div className="aida-auth-stagger-3 w-full max-w-[290px] mx-auto h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className="aida-auth-progress-fill h-full w-full rounded-full"
-                    style={{
-                      backgroundImage:
-                        "linear-gradient(90deg, #16A34A 0%, #0284C7 35%, #7C3AED 70%, #DB2777 100%)",
-                    }}
-                  />
-                </div>
-              </div>
-            ) : isForgotMode ? (
+            {isForgotMode ? (
               <div className="space-y-4">
                 <div className="text-center">
                   <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center mx-auto mb-2.5 text-indigo-600 dark:text-indigo-400">
