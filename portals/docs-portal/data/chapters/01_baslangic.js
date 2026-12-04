@@ -334,7 +334,7 @@ curl -sk https://127.0.0.1/api/version`
     sections: [
       {
         heading: "1. Üst Çubuk (Topbar) Araçları & Global Arama (Ctrl+K)",
-        body: "Nornia'nın her ekranında sabit kalan üst çubuk; solda Nornia Akıllı Merkez kısayolu, ortada klavye (Ctrl+K / ⌘K) ve mikrofon destekli Global Arama kutusu, sağda ise TR/EN dil değiştirici, canlı bildirim zili, karanlık/aydınlık mod anahtarı, sürüm bilgisi ikonu ve kullanıcı avatar menüsünden oluşur. Sağ alt köşedeki yüzen 'Web Telefon (Dahili)' çipi hangi sayfada olursanız olun gelen çağrıyı tek tıkla yanıtlamanızı sağlar.",
+        body: "Nornia'nın her ekranında sabit kalan üst çubuk; solda Nornia Akıllı Merkez kısayolu, ortada klavye (Ctrl+K / ⌘K) ve mikrofon destekli Global Arama kutusu, sağda ise TR/EN dil değiştirici, canlı bildirim zili, karanlık/aydınlık mod anahtarı, sürüm bilgisi ikonu ve kullanıcı avatar menüsünden oluşur. Sağ alt köşedeki yüzen 'Web Telefon (Dahili)' kısayolu, Web Telefon sekmesi dışındaki herhangi bir ekrandayken otomatik belirerek gelen çağrıyı tek tıkla yanıtlamanızı sağlar; zaten Web Telefon sekmesindeyken ekranı sade tutmak için otomatik gizlenir.",
         steps: [
           "Herhangi bir ekrandayken Ctrl+K (macOS'ta ⌘K) tuşuna basın veya üst arama kutusuna tıklayın.",
           "Bir dahili numarası (örn. 1001), rapor adı (örn. MOS veya Puantaj) ya da ayar başlığı yazıp Enter'a basarak doğrudan o ekrana atlayın.",
