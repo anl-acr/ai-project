@@ -6341,7 +6341,19 @@ localnet=10.200.0.0/16
                 pass
             if sccp_device_blocks or os.path.isfile("/usr/lib/asterisk/modules/chan_sccp.so"):
                 sccp_main_path = os.path.join(etc_dir, "sccp.conf")
-                clean_sccp_main = """; ==========================================
+                _sccp_nat_cfg = settings_db.get("nat") if isinstance(settings_db.get("nat"), dict) else {}
+                _sccp_ext_ip = str(_sccp_nat_cfg.get("extern_ip") or "").strip() if _sccp_nat_cfg.get("enabled") else ""
+                _sccp_extern_line = (
+                    f"externip = {_sccp_ext_ip}\n"
+                    if _sccp_ext_ip and _sccp_ext_ip not in ("127.0.0.1", "0.0.0.0", "localhost")
+                    else ""
+                )
+                _sccp_extra_localnets = ""
+                for _ln_item in (_sccp_nat_cfg.get("local_nets") or []):
+                    _ln_s = str(_ln_item or "").strip()
+                    if _ln_s and _ln_s not in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/255.0.0.0", "172.16.0.0/255.240.0.0", "192.168.0.0/255.255.0.0"):
+                        _sccp_extra_localnets += f"localnet = {_ln_s}\n"
+                clean_sccp_main = f"""; ==========================================
 ; Asterisk chan_sccp Main Configuration (Cisco Skinny / SCCP — Port 2000)
 ; ==========================================
 [general]
@@ -6371,10 +6383,10 @@ musicclass = default
 language = tr
 deny = 0.0.0.0/0.0.0.0
 permit = 0.0.0.0/0.0.0.0
-localnet = 10.0.0.0/255.0.0.0
+{_sccp_extern_line}localnet = 10.0.0.0/255.0.0.0
 localnet = 172.16.0.0/255.240.0.0
 localnet = 192.168.0.0/255.255.0.0
-dndFeature = on
+{_sccp_extra_localnets}dndFeature = on
 sccp_tos = 0x68
 sccp_cos = 4
 audio_tos = 0xB8
@@ -6483,6 +6495,7 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
         generate_provisioning_config,
         normalize_user_sip_devices,
         normalize_mac_address,
+        resolve_direct_pbx_host_for_sccp,
         resolve_pbx_sip_server_host,
     )
 
@@ -6555,7 +6568,10 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                 d_brand = str(d.get("brand") or ("Cisco" if d_drv in ("sccp", "chan_sccp", "cisco_sccp", "chan_sip", "sip", "cisco_sip") else "")).strip()
                 d_model = str(d.get("model") or "").strip()
                 d_conn_mode = str(d.get("connection_mode") or "wan").strip().lower()
-                dev_pbx_host = resolve_pbx_sip_server_host(settings_db, mode=d_conn_mode) or pbx_host
+                if d_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                    dev_pbx_host = resolve_direct_pbx_host_for_sccp(settings_db, mode=d_conn_mode) or pbx_host
+                else:
+                    dev_pbx_host = resolve_pbx_sip_server_host(settings_db, mode=d_conn_mode) or pbx_host
                 pb_base = f"http://{dev_pbx_host}:8000/api/phonebook" if dev_pbx_host else ""
                 csip_pid = ""
                 if d_drv in ("chan_sip", "sip", "cisco_sip"):
@@ -19903,12 +19919,23 @@ async def _render_autoprovision_file_for_phone(
                 except Exception as e_fw_dir:
                     print(f"[Firmware Directive Warning]: {e_fw_dir}")
 
+                _eff_sip_drv = str(dev.get("sip_driver") or ap_rec.get("sip_driver") or "pjsip").strip().lower()
+                _eff_pbx_host = prov_ep["pbx_host"]
+                if _eff_sip_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                    from backend.services.autoprovision_service import resolve_direct_pbx_host_for_sccp as _res_sccp_host
+                    _eff_pbx_host = _res_sccp_host(
+                        settings_db,
+                        request_host=str(request.headers.get("host") or ""),
+                        mode=prov_ep["effective_mode"],
+                        client_ip=client_ip,
+                    ) or _eff_pbx_host
+
                 content_text, media_type, _ = generate_provisioning_config(
                     ext=ext_s,
                     sip_username=dev_su,
                     sip_password=str(dev.get("sip_password") or ""),
                     full_name=str(u.get("full_name") or f"Dahili {ext_s}"),
-                    pbx_host=prov_ep["pbx_host"],
+                    pbx_host=_eff_pbx_host,
                     brand=_eff_brand_fw,
                     model=_eff_model_fw,
                     mac_colon=str(dev.get("mac") or ""),
@@ -19989,10 +20016,12 @@ async def _render_autoprovision_file_for_phone(
                             )
                     except Exception:
                         pass
-                    _log_sip_port = 5160 if str(dev.get("sip_driver") or ap_rec.get("sip_driver") or "pjsip").strip().lower() in ("chan_sip", "sip", "cisco_sip") else 5060
+                    _log_is_sccp = _eff_sip_drv in ("sccp", "chan_sccp", "cisco_sccp")
+                    _log_sip_port = 2000 if _log_is_sccp else (5160 if _eff_sip_drv in ("chan_sip", "sip", "cisco_sip") else 5060)
+                    _log_proto_lbl = "SCCP" if _log_is_sccp else "SIP"
                     _log_autoprovision_hit(
                         tenant_id, fn_clean, client_ip, user_agent, 200,
-                        f"Konfigürasyon gönderildi ({prov_ep['effective_mode'].upper()} • SIP: {prov_ep['pbx_host']}:{_log_sip_port} {eff_transport})",
+                        f"Konfigürasyon gönderildi ({prov_ep['effective_mode'].upper()} • {_log_proto_lbl}: {_eff_pbx_host}:{_log_sip_port} {'TCP' if _log_is_sccp else eff_transport})",
                         mode=prov_ep["effective_mode"],
                         mac_hex=dev_mac_hex or mac_hex,
                         ext=ext_s,

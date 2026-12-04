@@ -1726,8 +1726,20 @@ localnet=10.200.0.0/16
                     esccpf.write(sccp_custom_s_content)
                 os.chmod("/etc/asterisk/sccp_custom.conf", 0o644)
                 if sccp_device_blocks_s or os.path.isfile("/usr/lib/asterisk/modules/chan_sccp.so"):
+                    _sccp_nat_s = settings.get("nat") if isinstance(settings.get("nat"), dict) else {}
+                    _sccp_ext_s = str(_sccp_nat_s.get("extern_ip") or "").strip() if _sccp_nat_s.get("enabled") else ""
+                    _sccp_ext_line_s = (
+                        f"externip = {_sccp_ext_s}\n"
+                        if _sccp_ext_s and _sccp_ext_s not in ("127.0.0.1", "0.0.0.0", "localhost")
+                        else ""
+                    )
+                    _sccp_extra_ln_s = ""
+                    for _ln_i in (_sccp_nat_s.get("local_nets") or []):
+                        _ln_v = str(_ln_i or "").strip()
+                        if _ln_v and _ln_v not in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/255.0.0.0", "172.16.0.0/255.240.0.0", "192.168.0.0/255.255.0.0"):
+                            _sccp_extra_ln_s += f"localnet = {_ln_v}\n"
                     with open("/etc/asterisk/sccp.conf", "w", encoding="utf-8") as esccpm:
-                        esccpm.write("""; ==========================================
+                        esccpm.write(f"""; ==========================================
 ; Asterisk chan_sccp Main Configuration (Cisco Skinny / SCCP — Port 2000)
 ; ==========================================
 [general]
@@ -1757,10 +1769,10 @@ musicclass = default
 language = tr
 deny = 0.0.0.0/0.0.0.0
 permit = 0.0.0.0/0.0.0.0
-localnet = 10.0.0.0/255.0.0.0
+{_sccp_ext_line_s}localnet = 10.0.0.0/255.0.0.0
 localnet = 172.16.0.0/255.240.0.0
 localnet = 192.168.0.0/255.255.0.0
-dndFeature = on
+{_sccp_extra_ln_s}dndFeature = on
 sccp_tos = 0x68
 sccp_cos = 4
 audio_tos = 0xB8

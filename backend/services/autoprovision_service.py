@@ -1698,6 +1698,107 @@ def resolve_provisioning_endpoints(
     }
 
 
+def detect_server_direct_public_ip() -> str:
+    """
+    Returns the server's direct public IPv4 address if one is assigned directly on a local NIC
+    (e.g. a VPS or direct-WAN PBX without NAT/firewall in front of it).
+    Ignores loopback, RFC1918 private IPs, and CGNAT/WireGuard ranges.
+    """
+    def _is_direct_public_v4(ip_s: str) -> bool:
+        try:
+            obj = ipaddress.ip_address(str(ip_s or "").strip())
+            return isinstance(obj, ipaddress.IPv4Address) and obj.is_global
+        except Exception:
+            return False
+
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.5)
+        try:
+            s.connect(("8.8.8.8", 80))
+            cand = s.getsockname()[0]
+            if _is_direct_public_v4(cand):
+                return cand
+        finally:
+            s.close()
+    except Exception:
+        pass
+
+    try:
+        out = subprocess.check_output(
+            ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+            text=True,
+            timeout=1.5,
+            stderr=subprocess.DEVNULL,
+        )
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            ifname = parts[1].lower()
+            if any(ifname.startswith(p) for p in ("lo", "docker", "br-", "veth", "wg", "tun", "tap")):
+                continue
+            ip_s = parts[3].split("/")[0].strip()
+            if _is_direct_public_v4(ip_s):
+                return ip_s
+    except Exception:
+        pass
+
+    return ""
+
+
+def resolve_direct_pbx_host_for_sccp(
+    settings_db: dict,
+    request_host: str = "",
+    mode: str = "auto",
+    client_ip: str = "",
+) -> str:
+    """
+    Resolves the direct PBX IP/host for Cisco SCCP (Skinny / TCP 2000) phones.
+    CRITICAL: Cisco SCCP CANNOT traverse Nornia Connect / SIP Edge (Kamailio) tunnel domains
+    (`*.nornia.com.tr`) because Kamailio only proxies SIP, not binary SCCP TCP/2000.
+    Therefore, WAN/direct SCCP phones MUST always receive the PBX's direct public IP
+    (`nat.extern_ip` or direct public NIC IP) rather than `ras_sip_domain`.
+    """
+    net = get_provisioning_network_settings(settings_db, request_host=request_host)
+    ras_dom = str(net.get("ras_sip_domain") or "").strip().lower()
+
+    def _is_tunnel_host(h: str) -> bool:
+        hl = str(h or "").strip().lower()
+        if not hl:
+            return True
+        if hl in ("127.0.0.1", "localhost", "0.0.0.0"):
+            return True
+        if ras_dom and hl == ras_dom:
+            return True
+        if hl.endswith(".nornia.com.tr"):
+            return True
+        return False
+
+    m = str(mode or "auto").strip().lower()
+    req_h = str(request_host or "").split(":")[0].strip()
+    local_ip = str(net.get("local_ip") or "").strip()
+    direct_pub = detect_server_direct_public_ip()
+
+    if m == "lan" or (m == "auto" and (is_private_lan_ip(client_ip) or is_private_lan_ip(req_h))):
+        if local_ip and local_ip not in ("127.0.0.1", "localhost", "0.0.0.0"):
+            return local_ip
+        return direct_pub or local_ip or "127.0.0.1"
+
+    # WAN / direct internet SCCP mode — bypass SIP Edge tunnel domain
+    nat_ext = str(net.get("nat_extern_ip") or "").strip()
+    if nat_ext and not _is_tunnel_host(nat_ext):
+        return nat_ext
+    if direct_pub:
+        return direct_pub
+    cfg_wan = str(net.get("configured_wan_sip_host") or "").strip()
+    if cfg_wan and not _is_tunnel_host(cfg_wan):
+        return cfg_wan
+    if req_h and not _is_tunnel_host(req_h) and not is_private_lan_ip(req_h):
+        return req_h
+    return local_ip or "127.0.0.1"
+
+
 def resolve_pbx_sip_server_host(
     settings_db: dict,
     request_host: str = "",
