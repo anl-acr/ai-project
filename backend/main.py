@@ -35177,6 +35177,189 @@ async def get_call_callflow_trace_endpoint(
         )
 
     if not trace:
+        if not db_call:
+            return {"has_callflow": False, "call_id": cid, "is_live": is_live, "workflow": None, "trace": None}
+        try:
+            from backend.services.callflow_trace import build_non_ivr_visual_callflow
+            # Merge PostgreSQL SystemUser + settings_db["users"] so caller/callee names & devices resolve accurately
+            _cf_users: list = []
+            _seen_cf_u = set()
+            try:
+                _pg_u_res = await db.execute(select(SystemUser))
+                for _pu in _pg_u_res.scalars().all():
+                    _p_tid = getattr(_pu, "tenant_id", None) or "tenant-default"
+                    if not is_global_tenant(tenant_id):
+                        if is_default_tenant(tenant_id):
+                            if _p_tid not in ("tenant-default", "default", None, ""):
+                                continue
+                        elif _p_tid != tenant_id:
+                            continue
+                    _p_ext = str(getattr(_pu, "extension", "") or "").strip()
+                    _u_d = {
+                        "id": str(_pu.id),
+                        "extension": _p_ext,
+                        "full_name": getattr(_pu, "full_name", None) or getattr(_pu, "email", None) or _p_ext,
+                        "sip_username": getattr(_pu, "sip_username", None),
+                        "sip_devices": getattr(_pu, "sip_devices", None),
+                        "outbound_caller_id": getattr(_pu, "outbound_caller_id", None) if hasattr(_pu, "outbound_caller_id") else None,
+                    }
+                    _cf_users.append(_u_d)
+                    if _p_ext:
+                        _seen_cf_u.add(_p_ext)
+            except Exception:
+                pass
+            for _su_d in (settings_db.get("users") or []):
+                if not isinstance(_su_d, dict):
+                    continue
+                _se = str(_su_d.get("extension") or "").strip()
+                if _se and _se in _seen_cf_u:
+                    # Enrich PG user with settings_db extras (location_id, outbound_caller_id, sip_devices)
+                    for _ex_u in _cf_users:
+                        if _ex_u.get("extension") == _se:
+                            for _ek in ("outbound_caller_id", "caller_id", "did_number", "location_id", "sip_devices"):
+                                if not _ex_u.get(_ek) and _su_d.get(_ek):
+                                    _ex_u[_ek] = _su_d.get(_ek)
+                            break
+                    continue
+                _cf_users.append(_su_d)
+
+            _caller_s = str(getattr(db_call, "caller_number", "") or "").strip()
+            _callee_s = str(getattr(db_call, "callee_number", "") or "").strip()
+            _caller_u = next((u for u in _cf_users if str(u.get("extension") or "").strip() == _caller_s), None)
+            _callee_u = next((u for u in _cf_users if str(u.get("extension") or "").strip() == _callee_s), None)
+
+            # Collect trunks (DB + settings_db) filtered by tenant
+            _cf_trunks: list = []
+            _disk_t_map = {
+                str(dt.get("trunk_name") or dt.get("name") or dt.get("id") or "").strip().lower(): dt
+                for dt in (settings_db.get("trunks") or [])
+                if isinstance(dt, dict)
+            }
+            try:
+                _t_res = await db.execute(select(Trunk))
+                for _tr in _t_res.scalars().all():
+                    _t_tid = getattr(_tr, "tenant_id", None) or "tenant-default"
+                    if not is_global_tenant(tenant_id):
+                        if is_default_tenant(tenant_id):
+                            if _t_tid not in ("tenant-default", "default", None, ""):
+                                continue
+                        elif _t_tid != tenant_id:
+                            continue
+                    _tn = str(getattr(_tr, "trunk_name", "") or "").strip()
+                    _td = {
+                        "id": str(_tr.id),
+                        "trunk_name": _tn,
+                        "name": _tn,
+                        "host": getattr(_tr, "host", None) or "",
+                        "username": getattr(_tr, "username", None) or "",
+                        "did_number": getattr(_tr, "did_number", None) or getattr(_tr, "username", None) or "",
+                        "is_active": getattr(_tr, "is_active", True),
+                    }
+                    _dm = _disk_t_map.get(_tn.lower())
+                    if isinstance(_dm, dict):
+                        for _dk in ("did_number", "caller_id", "vlan_local_ip", "local_bind_ip", "priority"):
+                            if _dm.get(_dk) and not _td.get(_dk):
+                                _td[_dk] = _dm.get(_dk)
+                    _cf_trunks.append(_td)
+            except Exception:
+                pass
+            if not _cf_trunks:
+                _cf_trunks = [t for t in (settings_db.get("trunks") or []) if isinstance(t, dict)]
+
+            # Evaluate outbound route + ordered failover trunks
+            _route_info = None
+            _cand_trunks = []
+            _callee_digs = re.sub(r"\D", "", _callee_s)
+            if len(_callee_digs) >= 6 or getattr(db_call, "trunk_name", None):
+                try:
+                    _route_info = _match_and_transform_outbound_number(
+                        _callee_s,
+                        caller_ext=_caller_s,
+                        users_list=_cf_users,
+                    )
+                    _active_cf_t = [t for t in _cf_trunks if t.get("is_active", True) is not False]
+                    if _active_cf_t:
+                        _cand_trunks = build_ordered_outbound_trunks(
+                            _active_cf_t,
+                            matched_rule=(_route_info or {}).get("matched_rule"),
+                        )
+                except Exception:
+                    pass
+
+            _call_t_name = str(getattr(db_call, "trunk_name", "") or "").strip()
+            _sel_trunk = None
+            if _call_t_name:
+                _sel_trunk = next(
+                    (
+                        t for t in _cf_trunks
+                        if str(t.get("trunk_name") or t.get("name") or "").strip().lower() == _call_t_name.lower()
+                        or _sanitize_trunk_name(str(t.get("trunk_name") or t.get("name") or "")).lower() == _call_t_name.lower()
+                    ),
+                    None,
+                )
+            if not _sel_trunk and _cand_trunks:
+                _sel_trunk = _cand_trunks[0]
+
+            # Extract device label from transfer_details or caller's primary SIP device
+            _dev_lbl = ""
+            _td_raw = getattr(db_call, "transfer_details", None)
+            if isinstance(_td_raw, str) and _td_raw.strip().startswith("{"):
+                try:
+                    _td_raw = json.loads(_td_raw)
+                except Exception:
+                    _td_raw = {}
+            if isinstance(_td_raw, dict):
+                _dev_lbl = str(_td_raw.get("device_label") or _td_raw.get("caller_device") or _td_raw.get("device_name") or "").strip()
+            if not _dev_lbl and isinstance(_caller_u, dict):
+                _u_devs = _caller_u.get("sip_devices")
+                if isinstance(_u_devs, str) and _u_devs.strip().startswith("["):
+                    try:
+                        _u_devs = json.loads(_u_devs)
+                    except Exception:
+                        _u_devs = []
+                if isinstance(_u_devs, list) and _u_devs:
+                    _d0 = next((d for d in _u_devs if isinstance(d, dict) and d.get("is_active", True) is not False), None)
+                    if _d0:
+                        _dn = str(_d0.get("name") or _d0.get("model") or "").strip()
+                        _db = str(_d0.get("brand") or "").strip()
+                        _dd = str(_d0.get("sip_driver") or "").strip()
+                        if _dn and _db:
+                            _dev_lbl = f"{_dn} ({_db}{(' ' + _dd) if _dd and _dd != 'pjsip' else ''})"
+                        elif _dn:
+                            _dev_lbl = _dn
+
+            _synth = build_non_ivr_visual_callflow(
+                call_meta={
+                    "id": cid,
+                    "caller_number": _caller_s,
+                    "callee_number": _callee_s,
+                    "status": getattr(db_call, "status", ""),
+                    "agent_name": getattr(db_call, "agent_name", ""),
+                    "trunk_name": _call_t_name,
+                    "ended_by": getattr(db_call, "ended_by", ""),
+                    "start_time": getattr(db_call, "start_time", None),
+                    "answered_at": getattr(db_call, "answered_at", None),
+                    "end_time": getattr(db_call, "end_time", None),
+                    "talk_duration": getattr(db_call, "talk_duration", None),
+                    "device_label": _dev_lbl,
+                },
+                route_info=_route_info,
+                candidate_trunks=_cand_trunks,
+                selected_trunk=_sel_trunk,
+                caller_user=_caller_u,
+                callee_user=_callee_u,
+                is_live=is_live,
+            )
+            if _synth and _synth.get("workflow"):
+                return {
+                    "has_callflow": True,
+                    "call_id": cid,
+                    "is_live": is_live,
+                    "workflow": _synth["workflow"],
+                    "trace": _synth["trace"],
+                }
+        except Exception as _e_synth:
+            print(f"[CallFlow Synth Warning]: {_e_synth}")
         return {"has_callflow": False, "call_id": cid, "is_live": is_live, "workflow": None, "trace": None}
 
     wf_id = str(trace.get("workflow_id") or "").strip()
@@ -53952,18 +54135,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.0",
+        "version": "v3.12.1",
         "commit_hash": live_commit,
-        "release_date": "4 Aralık 2026",
+        "release_date": "5 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.0",
+                "version": "v3.12.1",
                 "commit_hash": live_commit,
-                "release_date": "4 Aralık 2026",
+                "release_date": "5 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Giden & Dahili Çağrılar İçin İnteraktif Görsel Arama Akış Tuvali (Abone → Arama Planı → Trunk → Hedef)",
+                "summary": "CDR Detay ve Canlı İzleme ekranlarındaki interaktif görsel akış tuvali artık yalnızca IVR gelen çağrılarında değil; giden dış çağrılarda (Dahili Abone → Arama Planı → Dış Hat / Failover Trunk → Aranan Hedef → Çağrı Sonucu), dahili aramalarda ve doğrudan gelen çağrılarda da otomatik olarak oluşturulur.",
+                "features": [
+                    "Giden Çağrı Görsel Akış Motoru: Eşleşen Giden Arama Kuralı (pattern, numara dönüşümü, CallerID), seçilen SIP Trunk (ve varsa yedek/failover hatlar + /30 VLAN çıkış IP'si), kullanılan cihaz (Cisco SCCP/WebPhone), çalma ve konuşma süreleri düğümler halinde çizilir.",
+                    "Dahili & Doğrudan Gelen Çağrı Akışı: IVR'dan geçmeyen dahili-dahili aramalar ve doğrudan dış hat çağrıları için de İkisi Birlikte / Görsel Akış / Liste geçişli akış haritası eklendi.",
+                    "CDR Yan Detay & Modal Eşitliği: Hem CDR Detay modalında hem yan inceleme panelinde giden/dahili görsel akışlar otomatik yüklenir."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.12.0",
+                "commit_hash": "4da020d4",
+                "release_date": "4 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "WebPhone Canlı Çağrı Yeniden Tasarımı, Cisco 6945/8961 SCCP & Stüdyo Görselleri, Anket Ön Onay",
                 "summary": "Temsilci Web Telefon canlı çağrı/çalarken/ACW deneyimi baştan sona yenilendi; Cisco 6945 (SCCP) ve 8961 için doğrudan TFTP/SCCP provizyon, Türkçe arayüz, Port-80 XML rehber ve birebir stüdyo cihaz görselleri eklendi.",
                 "features": [

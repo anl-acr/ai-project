@@ -1140,17 +1140,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       setSelectedCdrCallFlowData(null);
       return;
     }
-    const mightHaveFlow = Boolean(
-      selectedCall.has_callflow_trace ||
-        selectedCall.callflow_trace ||
-        selectedCall.workflow_id ||
-        (Array.isArray(selectedCall.ivr_events) && selectedCall.ivr_events.length > 0) ||
-        (typeof selectedCall.ivr_events === "string" && selectedCall.ivr_events.length > 4)
-    );
-    if (!mightHaveFlow) {
-      setSelectedCdrCallFlowData(null);
-      return;
-    }
     const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
     const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
     fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedCall.id)}/callflow-trace`, {

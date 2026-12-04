@@ -3,6 +3,8 @@ import {
   Play,
   GitBranch,
   PhoneForwarded,
+  PhoneOutgoing,
+  PhoneCall,
   Bot,
   Clock,
   Volume2,
@@ -120,15 +122,55 @@ function getNodeDimensions(node) {
     }
     case "hangup":
       return { w: 150, h: 70 };
+    case "outbound_caller": {
+      const hasDev = !!node?.extra_fields?.device_label;
+      return { w: 205, h: hasDev ? 106 : 86 };
+    }
+    case "outbound_route": {
+      const ef = node?.extra_fields || {};
+      const extraRows = (ef.pattern ? 1 : 0) + (ef.transform ? 1 : 0) + (ef.caller_id ? 1 : 0);
+      return { w: 215, h: 78 + extraRows * 22 };
+    }
+    case "outbound_trunk": {
+      const ef = node?.extra_fields || {};
+      const tPorts = Array.isArray(ef.trunk_ports) ? ef.trunk_ports : [];
+      if (tPorts.length > 1) {
+        return { w: 225, h: 66 + tPorts.length * 36 };
+      }
+      const extraRows = (ef.did_number ? 1 : 0) + (ef.vlan_ip ? 1 : 0);
+      return { w: 215, h: 82 + extraRows * 20 };
+    }
+    case "outbound_target":
+      return { w: 205, h: 98 };
+    case "outbound_result": {
+      const hasEnd = !!node?.extra_fields?.ended_by;
+      return { w: 195, h: hasEnd ? 102 : 84 };
+    }
     default:
       return { w: 175, h: 74 };
   }
 }
 
-function getHeaderStyle(type) {
+function getHeaderStyle(type, node = null) {
   switch (type) {
     case "start":
       return { bg: "bg-emerald-600", icon: Play, label: "Akış Başlangıcı" };
+    case "outbound_caller":
+      return { bg: "bg-sky-600", icon: PhoneOutgoing, label: "Dahili Abone" };
+    case "outbound_route":
+      return { bg: "bg-indigo-600", icon: GitBranch, label: "Arama Planı" };
+    case "outbound_trunk":
+      return { bg: "bg-teal-600", icon: Globe, label: "Dış Hat (Trunk)" };
+    case "outbound_target":
+      return { bg: "bg-slate-700", icon: PhoneCall, label: "Aranan Hedef" };
+    case "outbound_result": {
+      const ok = node?.extra_fields?.answered === true || node?.extra_fields?.outcome === "completed";
+      return {
+        bg: ok ? "bg-emerald-600" : "bg-rose-600",
+        icon: ok ? CheckCircle2 : PhoneOff,
+        label: "Çağrı Sonucu",
+      };
+    }
     case "menu":
       return { bg: "bg-sky-500", icon: GitBranch, label: "IVR Menü" };
     case "transfer":
@@ -335,6 +377,11 @@ function CanvasInner({
       if (node.type === "http_request") {
         const idx = ["success", "error"].indexOf(String(portId));
         if (idx !== -1) return { x: nx + dims.w, y: ny + 72 + idx * 34 };
+      }
+      if (node.type === "outbound_trunk") {
+        const tPorts = Array.isArray(node.extra_fields?.trunk_ports) ? node.extra_fields.trunk_ports : [];
+        const idx = tPorts.findIndex((p) => p.id === String(portId));
+        if (idx !== -1) return { x: nx + dims.w, y: ny + 54 + idx * 34 };
       }
       if (node.type === "user_input") {
         const idx = ["output", "error"].indexOf(String(portId));
@@ -579,7 +626,7 @@ function CanvasInner({
               const isVisited = visitedSet.has(nid);
               const ev = nodeEvents[nid] || {};
               const dims = getNodeDimensions(node);
-              const hdr = getHeaderStyle(node.type);
+              const hdr = getHeaderStyle(node.type, node);
               const IconComp = hdr.icon;
 
               const cardRing = isCurrent
@@ -632,7 +679,7 @@ function CanvasInner({
                   )}
 
                   {/* Left Input Port */}
-                  {node.type !== "start" && (
+                  {node.type !== "start" && node.type !== "outbound_caller" && (
                     <div
                       data-cf-port-id="input"
                       className={`absolute -left-[6px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 z-20 ${
@@ -852,7 +899,162 @@ function CanvasInner({
                       </div>
                     )}
 
-                    {!["start", "menu", "timerule", "compare", "http_request", "user_input", "loop", "transfer", "ai_agent"].includes(node.type) && (
+                    {node.type === "outbound_caller" && (
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200/70 dark:border-sky-800/50">
+                          <span className="text-[10px] font-extrabold text-sky-900 dark:text-sky-100 truncate">
+                            {node.value || "Abone"}
+                          </span>
+                          {node.extra_fields?.extension && (
+                            <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-sky-600 text-white shrink-0">
+                              {node.extra_fields.extension}
+                            </span>
+                          )}
+                        </div>
+                        {node.extra_fields?.device_label && (
+                          <div
+                            className="text-[8.5px] font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded px-1.5 py-0.5 truncate"
+                            title={node.extra_fields.device_label}
+                          >
+                            Cihaz: {node.extra_fields.device_label}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {node.type === "outbound_route" && (
+                      <div className="flex flex-col gap-1">
+                        <div className="text-[10px] font-extrabold text-indigo-900 dark:text-indigo-100 bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/50 rounded-lg px-2 py-1 truncate">
+                          {node.value || "Varsayılan Çıkış"}
+                        </div>
+                        {node.extra_fields?.pattern && (
+                          <div className="text-[8.5px] font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded px-1.5 py-0.5 truncate">
+                            Kalıp: {node.extra_fields.pattern}
+                          </div>
+                        )}
+                        {node.extra_fields?.transform && (
+                          <div className="text-[8.5px] font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/40 rounded px-1.5 py-0.5 truncate">
+                            {node.extra_fields.transform}
+                          </div>
+                        )}
+                        {node.extra_fields?.caller_id && (
+                          <div className="text-[8.5px] font-mono font-bold text-slate-500 dark:text-slate-400 px-1 truncate">
+                            Çıkış CID: {node.extra_fields.caller_id}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {node.type === "outbound_trunk" && (
+                      <div className="flex flex-col gap-1">
+                        {Array.isArray(node.extra_fields?.trunk_ports) && node.extra_fields.trunk_ports.length > 1 ? (
+                          node.extra_fields.trunk_ports.map((tp, idxTp) => {
+                            const portHit = traversedPortSet.has(`${nid}::${tp.id}`) || tp.is_selected;
+                            return (
+                              <div
+                                key={tp.id}
+                                className={`h-[30px] flex items-center justify-between gap-1 pr-2.5 pl-2 border rounded-lg relative ${
+                                  portHit
+                                    ? "bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200 font-black"
+                                    : "bg-slate-50/80 dark:bg-slate-950/40 border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400"
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-1 min-w-0 truncate text-[9px]">
+                                  {portHit ? (
+                                    <CheckCircle2 size={10} className="text-emerald-600 shrink-0" />
+                                  ) : (
+                                    <span className="text-[8px] font-mono opacity-60 shrink-0">#{idxTp + 1}</span>
+                                  )}
+                                  <span className="truncate">{tp.label}</span>
+                                </span>
+                                <div
+                                  data-cf-port-id={tp.id}
+                                  className={`absolute -right-[11px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 z-20 ${
+                                    portHit ? "bg-emerald-500 scale-125" : "bg-slate-400/60"
+                                  }`}
+                                />
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <>
+                            <div className="text-[10px] font-extrabold text-teal-900 dark:text-teal-100 bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200/70 dark:border-teal-800/50 rounded-lg px-2 py-1 truncate">
+                              {node.value || "SIP Trunk"}
+                            </div>
+                            {node.extra_fields?.did_number && node.extra_fields.did_number !== node.value && (
+                              <div className="text-[8.5px] font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded px-1.5 py-0.5 truncate">
+                                Hat: {node.extra_fields.did_number}
+                              </div>
+                            )}
+                            {node.extra_fields?.vlan_ip && (
+                              <div className="text-[8.5px] font-mono font-bold text-teal-700 dark:text-teal-300 px-1 truncate">
+                                VLAN IP: {node.extra_fields.vlan_ip}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {node.type === "outbound_target" && (
+                      <div className="flex flex-col gap-1">
+                        <div className="text-[10px] font-mono font-extrabold text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded-lg px-2 py-1 truncate">
+                          {node.value || "Hedef"}
+                        </div>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {Number(node.extra_fields?.ring_sec || 0) > 0 && (
+                            <span className="text-[8.5px] font-bold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/50">
+                              Çalma: {node.extra_fields.ring_sec}sn
+                            </span>
+                          )}
+                          {node.extra_fields?.answered ? (
+                            <span className="text-[8.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/50">
+                              Yanıtlandı
+                            </span>
+                          ) : (
+                            <span className="text-[8.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                              {isLive ? "Çaldırılıyor" : "Yanıt Yok"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {node.type === "outbound_result" && (
+                      <div className="flex flex-col gap-1">
+                        <div
+                          className={`text-[10px] font-extrabold rounded-lg px-2 py-1 text-center truncate border ${
+                            node.extra_fields?.answered
+                              ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-200/70 dark:border-emerald-800/50"
+                              : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-200 border-rose-200/70 dark:border-rose-800/50"
+                          }`}
+                        >
+                          {node.value || "Tamamlandı"}
+                        </div>
+                        {node.extra_fields?.ended_by && (
+                          <div className="text-[8.5px] font-bold text-slate-500 dark:text-slate-400 px-1 truncate text-center">
+                            Kapatan: {node.extra_fields.ended_by}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {![
+                      "start",
+                      "menu",
+                      "timerule",
+                      "compare",
+                      "http_request",
+                      "user_input",
+                      "loop",
+                      "transfer",
+                      "ai_agent",
+                      "outbound_caller",
+                      "outbound_route",
+                      "outbound_trunk",
+                      "outbound_target",
+                      "outbound_result",
+                    ].includes(node.type) && (
                       <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-lg px-2 py-1 truncate">
                         {node.value || hdr.label}
                       </div>
@@ -877,7 +1079,25 @@ function CanvasInner({
                   </div>
 
                   {/* Single Right Output Port for single-output nodes */}
-                  {["start", "play", "announcement", "tts", "whatsapp_notify", "setvalue", "transfer", "ai_agent", "stargate_in", "stargate_out"].includes(node.type) && (
+                  {(
+                    [
+                      "start",
+                      "play",
+                      "announcement",
+                      "tts",
+                      "whatsapp_notify",
+                      "setvalue",
+                      "transfer",
+                      "ai_agent",
+                      "stargate_in",
+                      "stargate_out",
+                      "outbound_caller",
+                      "outbound_route",
+                      "outbound_target",
+                    ].includes(node.type) ||
+                    (node.type === "outbound_trunk" &&
+                      !(Array.isArray(node.extra_fields?.trunk_ports) && node.extra_fields.trunk_ports.length > 1))
+                  ) && (
                     <div
                       data-cf-port-id="output"
                       className={`absolute -right-[6px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 z-20 ${
