@@ -2986,6 +2986,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 elif "ring_groups" not in db or not isinstance(db.get("ring_groups"), list):
                     db["ring_groups"] = []
             except Exception as _rg_load_err:
+                try:
+                    session.rollback()
+                except Exception:
+                    pass
                 if "ring_groups" not in db or not isinstance(db.get("ring_groups"), list):
                     db["ring_groups"] = []
                 print(f"[RingGroups Load Warning]: {_rg_load_err}")
@@ -2998,6 +3002,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 elif "emergency_alerts" not in db or not isinstance(db.get("emergency_alerts"), list):
                     db["emergency_alerts"] = []
             except Exception as _ea_load_err:
+                try:
+                    session.rollback()
+                except Exception:
+                    pass
                 if "emergency_alerts" not in db or not isinstance(db.get("emergency_alerts"), list):
                     db["emergency_alerts"] = []
                 print(f"[EmergencyAlerts Load Warning]: {_ea_load_err}")
@@ -8424,21 +8432,30 @@ same => n(cj_h_done),Hangup()
 ; ==========================================
 [emergency_alert_trigger_sub]
 exten => s,1,NoOp(Acil Durum Bildirim Tetikleniyor: ProfileID=${{ARG1}} Ext=${{ARG2}} PinEn=${{ARG3}} Arayan=${{CALLERID(num)}})
+same => n,Progress()
 same => n,Answer()
-same => n,Wait(0.3)
+same => n,Wait(0.8)
 same => n,GotoIf($["${{ARG3}}" != "1" | "${{ARG4}}" = ""]?ea_trig_go)
-same => n,Read(EA_IN_PIN,/var/spool/asterisk/monitor/tr_giden_parola,10,,2,10)
+same => n,Set(EA_PIN_LEN=${{LEN(${{ARG4}})}})
+same => n,Set(EA_PIN_MAX=${{IF($[${{EA_PIN_LEN}} > 0]?${{EA_PIN_LEN}}:10)}})
+same => n,Read(EA_IN_PIN,/var/spool/asterisk/monitor/tr_giden_parola,${{EA_PIN_MAX}},,2,10)
 same => n,GotoIf($["${{EA_IN_PIN}}" = "${{ARG4}}"]?ea_trig_go)
 same => n,Playback(/var/spool/asterisk/monitor/tr_hatali_parola)
+same => n,Wait(0.3)
 same => n,Hangup()
 same => n(ea_trig_go),Set(CURLOPT(conntimeout)=2)
-same => n,Set(CURLOPT(httptimeout)=4)
+same => n,Set(CURLOPT(httptimeout)=5)
 same => n,Set(EA_SRC=${{IF($["${{INBOUND_TRUNK_NAME}}" != ""]?did_inbound:internal_call)}})
 same => n,Set(EA_TRIG_RES=${{CURL(http://{backend_host}/api/emergency-alerts/internal/trigger?profile_id=${{URIENCODE(${{ARG1}})}}&ext=${{URIENCODE(${{ARG2}})}}&source=${{EA_SRC}}&by=${{URIENCODE(${{CALLERID(num)}})}})}})
 same => n,NoOp(Acil Durum Tetikleme Sonucu: ${{EA_TRIG_RES}})
+same => n,GotoIf($["${{EA_TRIG_RES:0:3}}" != "OK:"]?ea_trig_err)
 same => n,Playback(beep)
 same => n,Wait(0.25)
 same => n,Playback(beep)
+same => n,Wait(0.3)
+same => n,Hangup()
+same => n(ea_trig_err),Playback(beeperr)
+same => n,Wait(0.3)
 same => n,Hangup()
 
 [emergency_alert_dial_int]
@@ -25496,16 +25513,30 @@ async def _auto_invite_conference_participants(
 
 
 @app.get("/api/conferences/resolve_dial")
-async def resolve_special_extension_dial(exten: str = "", caller: str = "", call_id: str = ""):
+async def resolve_special_extension_dial(
+    exten: str = "",
+    caller: str = "",
+    call_id: str = "",
+    db: AsyncSession = Depends(get_db),
+):
     """
     Resolves whether a dialed extension in [webrtc_agents] is a Conference Room,
-    an ACD Queue, or a Speed Dial short code before falling through to subscriber PJSIP dial.
+    an ACD Queue, a Ring Group, an Emergency Alert Profile, or a Speed Dial short code
+    before falling through to subscriber PJSIP dial.
     """
     ext_s = str(exten or "").strip()
     caller_s = str(caller or "").strip()
     cid_s = str(call_id or "").strip()
     if not ext_s:
         return PlainTextResponse("SUBSCRIBER")
+
+    # Resolve caller's tenant (best-effort) so multi-tenant special extensions route accurately
+    caller_tenant = ""
+    if caller_s:
+        for _u in (settings_db.get("users", []) or []):
+            if isinstance(_u, dict) and str(_u.get("extension") or "").strip() == caller_s:
+                caller_tenant = str(_u.get("tenant_id") or "").strip()
+                break
 
     # 1. Check Conference Rooms
     confs = settings_db.get("conferences", []) or []
@@ -25562,15 +25593,44 @@ async def resolve_special_extension_dial(exten: str = "", caller: str = "", call
             if rg_ext and ext_s in (rg_ext, rg_name):
                 return PlainTextResponse(f"RINGGROUP|{rg_ext}")
 
-    # 2.6 Check Emergency Alert Profiles (Acil Durum Bildirim Merkezi)
-    for ea in (settings_db.get("emergency_alerts", []) or []):
-        if isinstance(ea, dict) and ea.get("is_active") is not False:
-            ea_ext = str(ea.get("extension") or "").strip()
-            if ea_ext and ea_ext == ext_s:
-                ea_id = ea.get("id") or ""
-                pin_en = "1" if (ea.get("pin_enabled") and str(ea.get("pin_code") or "").strip()) else "0"
-                pin_c = re.sub(r"[^\d]", "", str(ea.get("pin_code") or "").strip())
-                return PlainTextResponse(f"EMERG_ALERT|{ea_id}|{ea_ext}|{pin_en}|{pin_c}")
+    # 2.6 Check Emergency Alert Profiles (Acil Durum Bildirim Merkezi) — authoritative live DB lookup with cache fallback
+    try:
+        ea_res = await db.execute(
+            select(EmergencyAlertProfile)
+            .where(EmergencyAlertProfile.extension == ext_s)
+            .order_by(EmergencyAlertProfile.id.asc())
+        )
+        ea_rows = [r for r in ea_res.scalars().all() if r.is_active is not False]
+        matched_ea_row = None
+        if ea_rows:
+            if caller_tenant:
+                matched_ea_row = next(
+                    (r for r in ea_rows if _tenant_owns_record(r.tenant_id, caller_tenant)),
+                    None,
+                )
+            if not matched_ea_row:
+                matched_ea_row = ea_rows[0]
+        if matched_ea_row:
+            pin_raw = re.sub(r"[^\d]", "", str(matched_ea_row.pin_code or "").strip())
+            pin_en = "1" if (bool(matched_ea_row.pin_enabled) and pin_raw) else "0"
+            return PlainTextResponse(f"EMERG_ALERT|{matched_ea_row.id}|{matched_ea_row.extension}|{pin_en}|{pin_raw}")
+    except Exception as _ea_db_err:
+        print(f"[resolve_dial EmergencyAlert DB Warning] ext={ext_s}: {_ea_db_err}")
+
+    cached_eas = [
+        ea for ea in (settings_db.get("emergency_alerts", []) or [])
+        if isinstance(ea, dict) and ea.get("is_active") is not False and str(ea.get("extension") or "").strip() == ext_s
+    ]
+    if cached_eas:
+        ea_hit = next(
+            (ea for ea in cached_eas if caller_tenant and _tenant_owns_record(ea.get("tenant_id"), caller_tenant)),
+            cached_eas[0],
+        )
+        ea_id = ea_hit.get("id") or ""
+        ea_ext = str(ea_hit.get("extension") or ext_s).strip()
+        pin_c = re.sub(r"[^\d]", "", str(ea_hit.get("pin_code") or "").strip())
+        pin_en = "1" if (ea_hit.get("pin_enabled") and pin_c) else "0"
+        return PlainTextResponse(f"EMERG_ALERT|{ea_id}|{ea_ext}|{pin_en}|{pin_c}")
 
     # 3. Check Speed Dials
     for sd in (settings_db.get("speed_dials", []) or []):
@@ -64109,8 +64169,29 @@ def _enforce_emergency_alert_license_and_quota(target_tenant: str, existing_coun
         )
 
 
+def _ensure_emergency_alert_dialplan_synced(background_tasks: Optional[BackgroundTasks] = None):
+    """Ensures Asterisk extensions_custom.conf contains the Emergency Alert trigger dialplan."""
+    try:
+        etc_ext = "/etc/asterisk/extensions_custom.conf"
+        if os.path.exists("/etc/asterisk"):
+            needs_regen = True
+            if os.path.isfile(etc_ext):
+                try:
+                    with open(etc_ext, "r", encoding="utf-8", errors="ignore") as _f:
+                        txt = _f.read()
+                    if "[emergency_alert_trigger_sub]" in txt and "emerg_alert_route_ext" in txt and "EA_PIN_MAX" in txt:
+                        needs_regen = False
+                except Exception:
+                    needs_regen = True
+            if needs_regen:
+                regenerate_extensions_custom_conf(background_tasks)
+    except Exception as _e_dp:
+        print(f"[EmergencyAlert Dialplan Sync Warning]: {_e_dp}")
+
+
 @app.post("/api/emergency-alerts/profiles")
 async def create_emergency_alert_profile(
+    background_tasks: BackgroundTasks,
     payload: dict = Body(...),
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
@@ -64167,6 +64248,7 @@ async def create_emergency_alert_profile(
     await db.refresh(row)
     out = normalize_emergency_profile_dict(row)
     await _sync_emergency_alerts_cache(db)
+    _ensure_emergency_alert_dialplan_synced(background_tasks)
     try:
         await asyncio.to_thread(prepare_profile_audio_wav, out)
     except Exception:
@@ -64186,6 +64268,7 @@ async def create_emergency_alert_profile(
 @app.put("/api/emergency-alerts/profiles/{profile_id}")
 async def update_emergency_alert_profile(
     profile_id: int,
+    background_tasks: BackgroundTasks,
     payload: dict = Body(...),
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
@@ -64225,6 +64308,7 @@ async def update_emergency_alert_profile(
     await db.refresh(row)
     out = normalize_emergency_profile_dict(row)
     await _sync_emergency_alerts_cache(db)
+    _ensure_emergency_alert_dialplan_synced(background_tasks)
     try:
         await asyncio.to_thread(prepare_profile_audio_wav, out)
     except Exception:
@@ -64341,28 +64425,59 @@ async def get_emergency_alert_reports(
 
 @app.get("/api/emergency-alerts/internal/trigger", response_class=PlainTextResponse)
 async def internal_trigger_emergency_alert(
-    profile_id: Optional[int] = None,
+    profile_id: Optional[str] = "",
     ext: str = "",
     source: str = "internal_call",
     by: str = "",
     db: AsyncSession = Depends(get_db),
 ):
     from backend.services.emergency_alert_service import start_emergency_alert_run
-    target_pid = profile_id
-    if not target_pid and ext:
-        res = await db.execute(select(EmergencyAlertProfile).where(EmergencyAlertProfile.extension == str(ext).strip()))
-        row = res.scalars().first()
-        if row:
-            target_pid = row.id
-    if not target_pid:
+
+    pid_raw = str(profile_id or "").strip()
+    ext_clean = re.sub(r"[^\d]", "", str(ext or "").strip())
+    by_clean = str(by or "").strip()
+
+    row = None
+    if pid_raw.isdigit():
+        row = await db.get(EmergencyAlertProfile, int(pid_raw))
+    if not row and ext_clean:
+        caller_tenant = ""
+        if by_clean:
+            for _u in (settings_db.get("users", []) or []):
+                if isinstance(_u, dict) and str(_u.get("extension") or "").strip() == by_clean:
+                    caller_tenant = str(_u.get("tenant_id") or "").strip()
+                    break
+        res = await db.execute(
+            select(EmergencyAlertProfile)
+            .where(EmergencyAlertProfile.extension == ext_clean)
+            .order_by(EmergencyAlertProfile.id.asc())
+        )
+        cand_rows = [r for r in res.scalars().all() if r.is_active is not False]
+        if cand_rows:
+            if caller_tenant:
+                row = next((r for r in cand_rows if _tenant_owns_record(r.tenant_id, caller_tenant)), None)
+            if not row:
+                row = cand_rows[0]
+
+    if not row:
+        print(f"[EmergencyAlert Internal Trigger] NOT_FOUND: profile_id={pid_raw!r} ext={ext_clean!r} by={by_clean!r}")
         return PlainTextResponse("ERROR:NOT_FOUND")
+    if row.is_active is False:
+        print(f"[EmergencyAlert Internal Trigger] INACTIVE: id={row.id} ext={row.extension} by={by_clean!r}")
+        return PlainTextResponse("ERROR:INACTIVE")
+
     try:
         res_r = await start_emergency_alert_run(
-            profile_id=int(target_pid),
+            profile_id=int(row.id),
             trigger_source=str(source or "internal_call"),
-            triggered_by=str(by or "PBX"),
+            triggered_by=str(by_clean or "PBX"),
+            tenant_id=row.tenant_id or "tenant-default",
         )
+        print(f"[EmergencyAlert Internal Trigger] STARTED: run_id={res_r['run_id']} profile_id={row.id} ext={row.extension} source={source} by={by_clean}")
         return PlainTextResponse(f"OK:{res_r['run_id']}")
+    except ValueError as ve:
+        print(f"[EmergencyAlert Internal Trigger Validation]: {ve}")
+        return PlainTextResponse("ERROR:NO_TARGETS")
     except Exception as e:
         print(f"[EmergencyAlert Internal Trigger Error]: {e}")
         return PlainTextResponse("ERROR:FAILED")

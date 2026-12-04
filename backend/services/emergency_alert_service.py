@@ -392,16 +392,16 @@ async def _originate_single_attempt(
         channel = f"Local/{t_num}@emergency_alert_dial_ext/n"
         caller_id = '"908503607390" <908503607390>'
 
-    vars_str = (
-        f"__EA_RUN_ID={run_id},"
-        f"__EA_ATTEMPT_ID={att_id},"
-        f"__EA_WAV={wav_path},"
-        f"__EA_DTMF_EN={dtmf_en},"
-        f"__EA_DTMF_TO={dtmf_to},"
-        f"__EA_REPEAT={ann_rep},"
-        f"__EA_RING_TO={ring_to},"
-        f"__EA_TRUNK={trunk_id}"
-    )
+    vars_list = [
+        f"__EA_RUN_ID={run_id}",
+        f"__EA_ATTEMPT_ID={att_id}",
+        f"__EA_WAV={wav_path}",
+        f"__EA_DTMF_EN={dtmf_en}",
+        f"__EA_DTMF_TO={dtmf_to}",
+        f"__EA_REPEAT={ann_rep}",
+        f"__EA_RING_TO={ring_to}",
+        f"__EA_TRUNK={trunk_id}",
+    ]
 
     originated = False
     try:
@@ -420,7 +420,7 @@ async def _originate_single_attempt(
                         "CallerID": caller_id,
                         "Timeout": str(ring_to * 1000),
                         "Async": "true",
-                        "Variable": vars_str,
+                        "Variable": vars_list,
                     },
                     as_list=False,
                 ),
@@ -449,7 +449,7 @@ async def _originate_single_attempt(
     return originated
 
 
-async def _run_alert_coordinator(run_id: int, profile: Dict[str, Any]):
+async def _run_alert_coordinator(run_id: int, profile: Dict[str, Any], initial_delay_sec: float = 0.0):
     """
     Coordinates parallel/rate-limited dialing, retry timers, watchdog timeouts,
     and run completion for a single EmergencyAlertRun.
@@ -460,6 +460,11 @@ async def _run_alert_coordinator(run_id: int, profile: Dict[str, Any]):
     wakeup: asyncio.Event = reg["wakeup"]
 
     wav_path = await asyncio.to_thread(prepare_profile_audio_wav, profile)
+    if initial_delay_sec > 0 and not reg.get("stop"):
+        try:
+            await asyncio.sleep(initial_delay_sec)
+        except asyncio.CancelledError:
+            return
     conc_limited = bool(profile.get("concurrency_limit_enabled", False))
     max_conc = max(1, int(profile.get("max_concurrent_calls") or 10))
     ring_to = max(10, int(profile.get("ring_timeout_sec") or 30))
@@ -660,7 +665,8 @@ async def start_emergency_alert_run(
 
     wakeup = asyncio.Event()
     _active_run_registry[run_id] = {"wakeup": wakeup, "stop": False, "task": None}
-    task = asyncio.create_task(_run_alert_coordinator(run_id, prof_dict))
+    init_delay = 2.0 if str(trigger_source or "").strip().lower() == "internal_call" else 0.0
+    task = asyncio.create_task(_run_alert_coordinator(run_id, prof_dict, initial_delay_sec=init_delay))
     _active_run_registry[run_id]["task"] = task
 
     return {
