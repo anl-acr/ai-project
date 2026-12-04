@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   BellRing,
   Download,
@@ -13,10 +13,12 @@ import {
   Search,
   X,
   CheckCircle,
-  Clock
+  Clock,
+  Calendar
 } from "lucide-react";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { useTheme } from "../../utils/theme";
+import TablePagination from "../ui/TablePagination";
 
 const STATUS_META = {
   queued: { label: "Sırada", cls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700" },
@@ -37,11 +39,16 @@ function formatLocalYmd(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
+function formatDisplayDate(ymd) {
+  const s = String(ymd || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const [y, m, d] = s.split("-");
+  return `${d}.${m}.${y}`;
+}
+
 function getDefaultDates() {
-  const end = new Date();
-  const start = new Date();
-  start.setDate(start.getDate() - 30);
-  return { start: formatLocalYmd(start), end: formatLocalYmd(end) };
+  const today = formatLocalYmd(new Date());
+  return { start: today, end: today };
 }
 
 export default function EmergencyAlertReportPanel({ backendHost = "localhost:8000" }) {
@@ -68,6 +75,10 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
   // Run detail modal (opened via magnifying glass icon)
   const [detailRun, setDetailRun] = useState(null);
   const [detailTab, setDetailTab] = useState("summary"); // summary | attempts
+
+  // Pagination for Past Notification Sessions table
+  const [runsPage, setRunsPage] = useState(1);
+  const [runsPageSize, setRunsPageSize] = useState(10);
 
   useEffect(() => {
     let active = true;
@@ -111,7 +122,40 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
     fetchReports();
   }, [fetchReports]);
 
-  const hasActiveFilter = Boolean(repProfileId) || repTargetType !== "all";
+  useEffect(() => {
+    setRunsPage(1);
+  }, [repStartDate, repEndDate, repProfileId, repTargetType]);
+
+  const filteredRuns = useMemo(() => {
+    const rawRuns = Array.isArray(reportData?.runs) ? reportData.runs : [];
+    const sDate = String(repStartDate || "").slice(0, 10);
+    const eDate = String(repEndDate || "").slice(0, 10);
+    return rawRuns.filter((run) => {
+      const runYmd = String(run?.started_at || "").trim().slice(0, 10);
+      if (runYmd && /^\d{4}-\d{2}-\d{2}$/.test(runYmd)) {
+        if (sDate && runYmd < sDate) return false;
+        if (eDate && runYmd > eDate) return false;
+      }
+      if (repProfileId && String(run?.profile_id || "") !== String(repProfileId)) {
+        return false;
+      }
+      return true;
+    });
+  }, [reportData, repStartDate, repEndDate, repProfileId]);
+
+  const paginatedRuns = useMemo(() => {
+    const startIdx = (runsPage - 1) * runsPageSize;
+    return filteredRuns.slice(startIdx, startIdx + runsPageSize);
+  }, [filteredRuns, runsPage, runsPageSize]);
+
+  const selectedDateRangeLabel =
+    repStartDate && repEndDate && repStartDate !== repEndDate
+      ? `${formatDisplayDate(repStartDate)} — ${formatDisplayDate(repEndDate)}`
+      : formatDisplayDate(repStartDate || repEndDate);
+
+  const defaultDates = getDefaultDates();
+  const isCustomDateRange = repStartDate !== defaultDates.start || repEndDate !== defaultDates.end;
+  const hasActiveFilter = isCustomDateRange || Boolean(repProfileId) || repTargetType !== "all";
 
   const openFilterModal = () => {
     setDraftStartDate(repStartDate);
@@ -123,8 +167,16 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
 
   const applyFilters = (e) => {
     e.preventDefault();
-    setRepStartDate(draftStartDate || getDefaultDates().start);
-    setRepEndDate(draftEndDate || getDefaultDates().end);
+    const def = getDefaultDates();
+    let s = draftStartDate || def.start;
+    let en = draftEndDate || def.end;
+    if (s && en && s > en) {
+      const tmp = s;
+      s = en;
+      en = tmp;
+    }
+    setRepStartDate(s);
+    setRepEndDate(en);
     setRepProfileId(draftProfileId);
     setRepTargetType(draftTargetType);
     setIsFilterOpen(false);
@@ -263,6 +315,12 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
             <span className={`uppercase tracking-wider text-[10px] font-extrabold mr-1 ${text}`}>
               Aktif Filtreler:
             </span>
+            {isCustomDateRange && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                <Calendar size={11} />
+                Tarih: {selectedDateRangeLabel}
+              </span>
+            )}
             {repProfileId && (
               <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
                 Bildirim: {profiles.find((p) => String(p.id) === String(repProfileId))?.name || repProfileId}
@@ -292,9 +350,15 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
         <>
           {/* CDR-Style Past Notification Sessions Table with Magnifying Glass Detail Modal */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div className="text-xs font-extrabold text-slate-800 dark:text-white">
-                Geçmiş Bildirim Oturumları ({(reportData.runs || []).length})
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="text-xs font-extrabold text-slate-800 dark:text-white">
+                  Geçmiş Bildirim Oturumları ({filteredRuns.length})
+                </div>
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                  <Calendar size={10} />
+                  {selectedDateRangeLabel}
+                </span>
               </div>
               <span className="text-[10px] font-semibold text-slate-400">
                 Oturum içi açan/açmayan, tekrar deneme ve tuşlama detayları için büyüteç simgesine tıklayın
@@ -317,14 +381,14 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {(reportData.runs || []).length === 0 ? (
+                  {filteredRuns.length === 0 ? (
                     <tr>
                       <td colSpan={10} className="px-4 py-8 text-center text-slate-400 italic">
-                        Seçili aralıkta bildirim oturumu bulunamadı.
+                        Seçili tarih aralığında ({selectedDateRangeLabel}) bildirim oturumu bulunamadı.
                       </td>
                     </tr>
                   ) : (
-                    (reportData.runs || []).map((run) => (
+                    paginatedRuns.map((run) => (
                       <tr key={run.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
                         <td className="px-4 py-2.5">
                           <span className={`px-2 py-0.5 rounded-lg font-mono text-[11px] font-black border ${lightBg} ${text} ${borderLight}`}>
@@ -376,6 +440,22 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                 </tbody>
               </table>
             </div>
+            {filteredRuns.length > runsPageSize && (
+              <div className="p-3 border-t border-slate-100 dark:border-slate-800">
+                <TablePagination
+                  currentPage={runsPage}
+                  totalItems={filteredRuns.length}
+                  pageSize={runsPageSize}
+                  onPageChange={setRunsPage}
+                  onPageSizeChange={(nextSize) => {
+                    setRunsPageSize(nextSize);
+                    setRunsPage(1);
+                  }}
+                  pageSizeOptions={[10, 25, 50, 100]}
+                  itemLabel="oturum"
+                />
+              </div>
+            )}
           </div>
 
           {/* "EN'LER" TOP RANKING CARDS */}
@@ -552,16 +632,27 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                   { label: "Bugün", days: 0 },
                   { label: "Son 7 Gün", days: 7 },
                   { label: "Son 30 Gün", days: 30 }
-                ].map((pr) => (
-                  <button
-                    key={pr.label}
-                    type="button"
-                    onClick={() => setQuickRange(pr.days)}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-                  >
-                    {pr.label}
-                  </button>
-                ))}
+                ].map((pr) => {
+                  const pEnd = formatLocalYmd(new Date());
+                  const pStartDate = new Date();
+                  pStartDate.setDate(pStartDate.getDate() - pr.days);
+                  const pStart = formatLocalYmd(pStartDate);
+                  const isActivePreset = draftStartDate === pStart && draftEndDate === pEnd;
+                  return (
+                    <button
+                      key={pr.label}
+                      type="button"
+                      onClick={() => setQuickRange(pr.days)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+                        isActivePreset
+                          ? `${bg} ${border} text-white shadow-sm`
+                          : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                      }`}
+                    >
+                      {pr.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

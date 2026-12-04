@@ -986,6 +986,18 @@ async def build_live_dashboard_payload(tenant_id: str, run_id: Optional[int] = N
         }
 
 
+def _parse_filter_ymd(raw: str) -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+        try:
+            return datetime.datetime.strptime(s[:10], fmt).strftime("%Y-%m-%d")
+        except Exception:
+            continue
+    return ""
+
+
 async def build_reports_payload(
     tenant_id: str,
     start_date: str = "",
@@ -994,16 +1006,21 @@ async def build_reports_payload(
     target_type: str = "all",
 ) -> Dict[str, Any]:
     is_default = tenant_id in ("tenant-default", "default", "", None)
+    start_ymd = _parse_filter_ymd(start_date)
+    end_ymd = _parse_filter_ymd(end_date)
+    if start_ymd and end_ymd and start_ymd > end_ymd:
+        start_ymd, end_ymd = end_ymd, start_ymd
+
     dt_start = None
     dt_end = None
     try:
-        if start_date:
-            dt_start = datetime.datetime.strptime(start_date[:10], "%Y-%m-%d") - datetime.timedelta(hours=3)
+        if start_ymd:
+            dt_start = datetime.datetime.strptime(start_ymd, "%Y-%m-%d") - datetime.timedelta(hours=3)
     except Exception:
         pass
     try:
-        if end_date:
-            dt_end = datetime.datetime.strptime(end_date[:10], "%Y-%m-%d") + datetime.timedelta(days=1) - datetime.timedelta(hours=3)
+        if end_ymd:
+            dt_end = datetime.datetime.strptime(end_ymd, "%Y-%m-%d") + datetime.timedelta(days=1) - datetime.timedelta(hours=3)
     except Exception:
         pass
 
@@ -1017,10 +1034,16 @@ async def build_reports_payload(
             q_r = q_r.where(EmergencyAlertRun.started_at < dt_end)
 
         res_r = await sess.execute(q_r)
-        runs = [
-            r for r in res_r.scalars().all()
-            if (is_default and r.tenant_id in ("tenant-default", "default", "", None)) or r.tenant_id == tenant_id
-        ]
+        runs = []
+        for r in res_r.scalars().all():
+            if not ((is_default and r.tenant_id in ("tenant-default", "default", "", None)) or r.tenant_id == tenant_id):
+                continue
+            run_ymd = _to_iso_tr(r.started_at)[:10]
+            if start_ymd and (not run_ymd or run_ymd < start_ymd):
+                continue
+            if end_ymd and (not run_ymd or run_ymd > end_ymd):
+                continue
+            runs.append(r)
         run_ids = [r.id for r in runs]
         if not run_ids:
             return {
@@ -1060,6 +1083,8 @@ async def build_reports_payload(
         runs_out = []
         for r in runs:
             r_atts = atts_by_run.get(r.id, [])
+            if target_type in ("gsm", "internal") and not r_atts:
+                continue
             final_by_t: Dict[str, EmergencyAlertAttempt] = {}
             attempts_cnt_by_t: Dict[str, int] = {}
             for a in r_atts:
