@@ -6622,7 +6622,7 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                 d_brand = str(d.get("brand") or ("Cisco" if d_drv in ("sccp", "chan_sccp", "cisco_sccp", "chan_sip", "sip", "cisco_sip") else "")).strip()
                 d_model = str(d.get("model") or "").strip()
                 d_conn_mode = str(d.get("connection_mode") or "wan").strip().lower()
-                if d_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                if d_drv in ("sccp", "chan_sccp", "cisco_sccp", "chan_sip", "sip", "cisco_sip"):
                     dev_pbx_host = resolve_direct_pbx_host_for_sccp(settings_db, mode=d_conn_mode) or pbx_host
                 else:
                     dev_pbx_host = resolve_pbx_sip_server_host(settings_db, mode=d_conn_mode) or pbx_host
@@ -20051,7 +20051,7 @@ async def _render_autoprovision_file_for_phone(
                 _eff_sip_drv = str(dev.get("sip_driver") or ap_rec.get("sip_driver") or "pjsip").strip().lower()
                 _eff_pbx_host = prov_ep["pbx_host"]
                 _eff_pb_base_url = prov_ep["phonebook_base_url"]
-                if _eff_sip_drv in ("sccp", "chan_sccp", "cisco_sccp"):
+                if _eff_sip_drv in ("sccp", "chan_sccp", "cisco_sccp", "chan_sip", "sip", "cisco_sip"):
                     from backend.services.autoprovision_service import resolve_direct_pbx_host_for_sccp as _res_sccp_host
                     _eff_pbx_host = _res_sccp_host(
                         settings_db,
@@ -54142,18 +54142,35 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.2",
+        "version": "v3.12.3",
         "commit_hash": live_commit,
         "release_date": "5 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.2",
+                "version": "v3.12.3",
                 "commit_hash": live_commit,
                 "release_date": "5 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 78xx / 88xx Enterprise SIP Tam Uyumluluk (sp-sip.jar, <phoneServices>, Softkeys, Port 5160)",
+                "summary": "Cisco 7841 (ve 78xx/88xx) Enterprise SIP telefonları için modern CUCM XML şablonu, Port-80 Kurumsal Rehber menüsü, softkeys.xml/DefaultFP.xml, sp-sip.jar Türkçe dil algılaması ve chan_sip (5160) doğrudan santral IP yönlendirmesi tamamlandı.",
+                "features": [
+                    "Cisco 78xx/88xx Modern Enterprise XML: <fullConfig>, dinamik <versionStamp>, <phoneServices useHTTPS=\"false\"> (Port-80 Kurumsal Rehber/Dahili/Kişi Ara), <softKeyFile> ve <featurePolicyFile> desteği eklendi.",
+                    "Cisco 7841 Türkçe Dil Paketi Algılama: 7811/7821/7841/7861 modelleri için resmi Cisco dil paketi sp-sip.jar otomatik algılanır; 6945 ve 7841 şematik düzeni 2+2 (split) olarak eşitlendi.",
+                    "chan_sip (UseCallManager Port 5160) Doğrudan IP Koruması: SIP Edge tünel domaini yerine doğrudan santral IP'si (5160) kullanılarak WAN/LAN kayıt kopmaları önlendi."
+                ],
+                "fixes": [
+                    "Cisco 78xx/88xx WAN modunda <natEnabled>true</natEnabled> kaynaklı 0.0.0.0 SIP Contact kayıt hatası giderildi."
+                ]
+            },
+            {
+                "version": "v3.12.2",
+                "commit_hash": "cffc946d",
+                "release_date": "5 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Giden/Dahili Akış Bağlantı Etiket Boşlukları & Canlı Çağrı İzleme (Realtime) Desteği",
                 "summary": "Giden ve dahili görsel akış tuvalinde düğümler arası bağlantı mesafeleri genişletilerek açıklama rozetlerinin tam okunması sağlandı; ayrıca aynı görsel akış yapısı Canlı Çağrı İzleme (Realtime Call Monitor) ekranında da anlık olarak aktif edildi.",
                 "features": [

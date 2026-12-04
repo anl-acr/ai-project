@@ -215,11 +215,11 @@ PHONE_MODEL_CATALOG: List[Dict[str, Any]] = [
     # --- CISCO ---
     {"brand": "Cisco", "model": "3905", "label": "Cisco IP Phone 3905 (1 Hat • Monokrom SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 0, "dss_pages": 0, "max_dss": 0, "soft_keys": 0, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "6921", "label": "Cisco IP Phone 6921 (2 Hat • SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "6941", "label": "Cisco IP Phone 6941 (4 Hat • SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "6945", "label": "Cisco IP Phone 6945 (4 Hat • Gigabit SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "6941", "label": "Cisco IP Phone 6941 (4 Hat • SCCP/SIP)", "screen": "mono", "layout": "split", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "6945", "label": "Cisco IP Phone 6945 (4 Hat • Gigabit SCCP/SIP)", "screen": "mono", "layout": "split", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7811", "label": "Cisco IP Phone 7811 (1 Hat • Monokrom)", "screen": "mono", "layout": "left_only", "dss_per_page": 1, "dss_pages": 1, "max_dss": 1, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7821", "label": "Cisco IP Phone 7821 (2 Hat • Monokrom)", "screen": "mono", "layout": "left_only", "dss_per_page": 2, "dss_pages": 1, "max_dss": 2, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
-    {"brand": "Cisco", "model": "7841", "label": "Cisco IP Phone 7841 (4 Hat • Monokrom Gigabit)", "screen": "mono", "layout": "left_only", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
+    {"brand": "Cisco", "model": "7841", "label": "Cisco IP Phone 7841 (4 Hat • Monokrom Gigabit)", "screen": "mono", "layout": "split", "dss_per_page": 4, "dss_pages": 1, "max_dss": 4, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7861", "label": "Cisco IP Phone 7861 (16 Hat/BLF • Monokrom)", "screen": "mono", "layout": "split", "dss_per_page": 16, "dss_pages": 1, "max_dss": 16, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7911", "label": "Cisco IP Phone 7911G (1 Hat • SCCP/SIP)", "screen": "mono", "layout": "left_only", "dss_per_page": 1, "dss_pages": 1, "max_dss": 1, "soft_keys": 4, "expansion_model": None, "max_expansions": 0},
     {"brand": "Cisco", "model": "7925", "label": "Cisco Wireless IP Phone 7925G (6 Hat • Wi-Fi • SCCP)", "screen": "color", "layout": "left_only", "dss_per_page": 6, "dss_pages": 1, "max_dss": 6, "soft_keys": 2, "expansion_model": None, "max_expansions": 0, "sccp_only": True},
@@ -3780,8 +3780,10 @@ def generate_provisioning_config(
                     _jar_names = ("rtl-sccp.jar", "sl-be-sccp.jar", "be-sccp.jar", "tc-sccp.jar", "mk-sccp.jar")
                 elif any(x in mod_l for x in ("8941", "8945")):
                     _jar_names = ("be-sip.jar", "mk-sccp.jar", "tc-sccp.jar")
-                elif any(x in mod_l for x in ("7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861")):
-                    _jar_names = ("po-sip.jar", "rp-sip.jar", "be-sip.jar")
+                elif any(x in mod_l for x in ("7811", "7821", "7841", "7861")):
+                    _jar_names = ("sp-sip.jar", "po-sip.jar", "rp-sip.jar")
+                elif any(x in mod_l for x in ("8811", "8841", "8845", "8851", "8861")):
+                    _jar_names = ("po-sip.jar", "rp-sip.jar", "sp-sip.jar", "be-sip.jar")
                 else:
                     _jar_names = ("mk-sccp.jar", "tc-sccp.jar", "td-sip.jar", "gh-sip.jar")
                 _tone_names = (
@@ -4108,6 +4110,9 @@ def generate_provisioning_config(
                 ]
                 _sip_addons_xml = "\n  <addOnModules>\n" + "\n".join(_sip_addon_items) + "\n  </addOnModules>"
             is_cisco_89xx_99xx = any(m in model_low for m in ("8941", "8945", "8961", "9951", "9971"))
+            is_cisco_modern_enterprise_sip = is_cisco_89xx_99xx or any(
+                m in model_low for m in ("7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861")
+            )
 
             def _cisco_lcd_clean(raw_txt: str) -> str:
                 s_val = str(raw_txt or "").strip()
@@ -4133,7 +4138,7 @@ def generate_provisioning_config(
                 or (ext_s if (is_chan_sip and ext_s) else sip_u)
             )
 
-            if is_cisco_89xx_99xx:
+            if is_cisco_modern_enterprise_sip:
                 import uuid as _uuid_c89
                 _sk_89_keys = resolve_cisco_onhook_softkeys(soft_keys)
                 _ver_stamp_89 = str(
