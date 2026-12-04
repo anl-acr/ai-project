@@ -241,7 +241,20 @@ export const CHASSIS_SPECS = {
     softkeys: { left: 57.2, top: 30.8, width: 27.2, height: 3.0 },
   },
 
-  // ======================= CISCO (2 chassis -> 6 models) =======================
+  // ======================= CISCO (3 chassis -> 69xx, 78xx, 88xx/89xx) =======================
+  "cisco-6945": {
+    image: "/images/phones/cisco-6945.jpg",
+    aspect: "750 / 750",
+    lcd: { left: 50.1, top: 22.5, width: 31.2, height: 15.7 },
+    btnMode: "left_only",
+    leftBtnX: 42.6,
+    rightBtnX: 85.0,
+    btnW: 4.5,
+    btnH: 2.3,
+    btnTop: 23.0,
+    btnStep: 3.9,
+    softkeys: { left: 51.0, top: 40.6, width: 29.8, height: 2.8 },
+  },
   "cisco-7841": {
     image: "/images/phones/cisco-7841.jpg",
     aspect: "634 / 650",
@@ -316,6 +329,9 @@ export function resolvePhonePhotoSpec(brand = "Yealink", model = "T46U") {
   }
 
   if (b.includes("cisco")) {
+    if (m.includes("6921") || m.includes("6941") || m.includes("6945") || m.includes("6961") || m.startsWith("69")) {
+      return CHASSIS_SPECS["cisco-6945"];
+    }
     if (m.includes("78")) return CHASSIS_SPECS["cisco-7841"];
     if (m.includes("8941") || m.includes("8945") || m.includes("8961")) {
       return { ...CHASSIS_SPECS["cisco-8851"], btnMode: "left_only" };

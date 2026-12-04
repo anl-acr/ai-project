@@ -2799,6 +2799,27 @@ def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = No
     return mapped[:6]
 
 
+def resolve_cisco_sccp_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = None) -> List[str]:
+    """Maps Nornia UI soft_keys entries to exact Asterisk `chan_sccp` `[softkeyset]` `onhook` tokens."""
+    cisco_ids = resolve_cisco_onhook_softkeys(soft_keys)
+    sccp_map = {
+        "NewCall": "newcall",
+        "CFwdAll": "cfwdall",
+        "Redial": "redial",
+        "PickUp": "pickup",
+        "GPickUp": "gpickup",
+        "DND": "dnd",
+        "CallBack": "callback",
+        "MeetMe": "meetme",
+    }
+    out: List[str] = []
+    for cid in cisco_ids:
+        tok = sccp_map.get(cid)
+        if tok and tok not in out:
+            out.append(tok)
+    return out[:4] if out else ["newcall", "cfwdall", "redial", "pickup"]
+
+
 def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None) -> str:
     """Cisco Enterprise SIP Softkey Layout (softkeys.xml / softkeys_<MAC>.xml) with full CUCM <typeSoftKey> definitions."""
     import uuid as _uuid_sk
@@ -3751,6 +3772,8 @@ def generate_provisioning_config(
                     _jar_names = ("lk-sip.jar",)
                 elif "9971" in mod_l:
                     _jar_names = ("gd-sip.jar",)
+                elif any(x in mod_l for x in ("6921", "6941", "6945", "6961")):
+                    _jar_names = ("sl-be-sccp.jar", "be-sccp.jar", "tc-sccp.jar", "mk-sccp.jar")
                 elif any(x in mod_l for x in ("8941", "8945")):
                     _jar_names = ("be-sip.jar", "mk-sccp.jar", "tc-sccp.jar")
                 elif any(x in mod_l for x in ("7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861")):
@@ -3851,8 +3874,72 @@ def generate_provisioning_config(
             <processNodeName>{html.escape(failover_pbx_host.strip())}</processNodeName>
           </callManager>
         </member>"""
-                _sccp_locale_name = "turkish_turkey" if eff_language.lower().startswith("turk") else "english_united_states"
+                _sccp_locale_name = "Turkish_Turkey" if eff_language.lower().startswith("turk") else "English_United_States"
                 _sccp_lang_code = "tr" if eff_language.lower().startswith("turk") else "en"
+                _sccp_charset = "iso-8859-9" if eff_language.lower().startswith("turk") else "iso-8859-1"
+                _sccp_net_locale_xml = (
+                    """  <networkLocale>Turkey</networkLocale>
+  <networkLocaleInfo>
+    <name>Turkey</name>
+    <uid>64</uid>
+    <version></version>
+  </networkLocaleInfo>"""
+                    if _has_tr_tone
+                    else "  <networkLocale></networkLocale>"
+                )
+                # Build direct-PBX phonebook URLs + <phoneServices> required by Cisco 6945/69xx/89xx 9.x SCCP firmware
+                _sccp_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
+                _sccp_int_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-internal.xml?page=1" if _cisco_pb_base else ""
+                _sccp_srch_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-search.xml" if _cisco_pb_base else ""
+                _sccp_phone_services_xml = ""
+                if _sccp_list_url:
+                    _sccp_phone_services_xml = f"""
+  <phoneServices useHTTPS="false">
+    <provisioning>0</provisioning>
+    <phoneService type="1" category="0">
+      <name>Kurumsal Rehber</name>
+      <url>{html.escape(_sccp_list_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Dahili Numaralar</name>
+      <url>{html.escape(_sccp_int_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Kisi Ara</name>
+      <url>{html.escape(_sccp_srch_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Cevapsiz Aramalar</name>
+      <url>Application:Cisco/MissedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Gelen Aramalar</name>
+      <url>Application:Cisco/ReceivedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Giden Aramalar</name>
+      <url>Application:Cisco/PlacedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+  </phoneServices>"""
+                import uuid as _uuid_sccp
+                _sccp_ver_stamp = str(
+                    _uuid_sccp.uuid5(
+                        _uuid_sccp.NAMESPACE_DNS,
+                        f"sccp-v2:{mac_upper}:{ext_s}:{pbx_host}:{cisco_dir_url}:{_sccp_locale_name}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(resolve_cisco_sccp_onhook_softkeys(soft_keys))}"
+                    )
+                )
                 _sccp_addons_xml = ""
                 if exp_list_raw:
                     _addon_entries = []
@@ -3925,13 +4012,16 @@ def generate_provisioning_config(
       </members>
     </callManagerGroup>
   </devicePool>
-  <versionStamp>{{Jan 01 2005 00:00:00}}</versionStamp>{_sccp_load_tag}{_sccp_addons_xml}
+  <versionStamp>{_sccp_ver_stamp}</versionStamp>{_sccp_load_tag}{_sccp_addons_xml}
 {_sccp_vendor_cfg}
   <userLocale>
     <name>{_sccp_locale_name}</name>
+    <uid>1</uid>
     <langCode>{_sccp_lang_code}</langCode>
+    <version></version>
+    <winCharSet>{_sccp_charset}</winCharSet>
   </userLocale>
-  <networkLocale></networkLocale>
+{_sccp_net_locale_xml}{_sccp_phone_services_xml}
   <idleTimeout>0</idleTimeout>
   <authenticationURL></authenticationURL>
   <directoryURL>{html.escape(cisco_dir_url)}</directoryURL>

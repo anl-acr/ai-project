@@ -1387,12 +1387,50 @@ remove_existing=yes
                                         btn_ls.append(_fmt_btn_s(em_k_map[ek_i]) if ek_i in em_k_map else "button = empty")
                             addon_ls = ("\n".join(addon_s_list) + "\n") if addon_s_list else ""
                             sccp_ka_s = 30 if sccp_dt_s in ("7925", "7921", "7926") else 60
+                            _sk_map_s = {
+                                "new_call": "newcall", "newcall": "newcall",
+                                "forward": "cfwdall", "cfwdall": "cfwdall",
+                                "redial": "redial",
+                                "pickup": "pickup", "gpickup": "gpickup",
+                                "dnd": "dnd", "callback": "callback", "meetme": "meetme",
+                            }
+                            _raw_sk_s = dev.get("soft_keys") if isinstance(dev.get("soft_keys"), list) else []
+                            _sorted_sk_s = sorted([x for x in _raw_sk_s if isinstance(x, dict)], key=lambda x: int(x.get("key_index") or 99))
+                            _types_sk_s = [str(x.get("type") or "").strip().lower() for x in _sorted_sk_s]
+                            if _types_sk_s[:4] == ["history", "directory", "forward", "menu"]:
+                                _mapped_sk_s = ["newcall", "cfwdall", "redial", "pickup"]
+                            else:
+                                _mapped_sk_s = []
+                                for _ts in _types_sk_s:
+                                    _mt = _sk_map_s.get(_ts)
+                                    if _mt and _mt not in _mapped_sk_s:
+                                        _mapped_sk_s.append(_mt)
+                                if not _mapped_sk_s:
+                                    _mapped_sk_s = ["newcall", "cfwdall", "redial", "pickup"]
+                                elif "newcall" not in _mapped_sk_s:
+                                    _mapped_sk_s.insert(0, "newcall")
+                            _sk_name_s = f"sk_{sep_id_s}"
                             sccp_device_blocks_s.append(
+                                f"; --- CISCO SCCP SOFTKEYSET: {_sk_name_s} ({sccp_ext_s}) ---\n"
+                                f"[{_sk_name_s}]\n"
+                                f"type = softkeyset\n"
+                                f"onhook = {','.join(_mapped_sk_s[:4])}\n"
+                                f"connected = hold,endcall,park,trnsfer,confrn\n"
+                                f"onhold = resume,newcall,endcall,transfer,confrn\n"
+                                f"ringin = answer,endcall,idivert\n"
+                                f"offhook = redial,endcall,cfwdall,pickup,gpickup\n"
+                                f"conntrans = hold,endcall,transfer,confrn,park\n"
+                                f"digitsfoll = back,dial,endcall\n"
+                                f"connconf = hold,endcall,conflist,join\n"
+                                f"ringout = empty,endcall,transfer\n"
+                                f"offhookfeat = redial,endcall\n"
+                                f"onhint = pickup,barge\n\n"
                                 f"; --- CISCO SCCP DEVICE: {d_label} ({sccp_ext_s}) ---\n"
                                 f"[{sep_id_s}]\n"
                                 f"type = device\n"
                                 f"description = {sccp_ext_s}\n"
                                 f"devicetype = {sccp_dt_s}\n"
+                                f"softkeyset = {_sk_name_s}\n"
                                 f"{addon_ls}"
                                 f"keepalive = {sccp_ka_s}\n"
                                 f"transfer = on\n"

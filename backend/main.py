@@ -5992,12 +5992,38 @@ remove_existing=yes
                         addon_line = ("\n".join(addon_lines) + "\n") if addon_lines else ""
                         sccp_keepalive = 30 if sccp_devtype in ("7925", "7921", "7926") else 60
                         sccp_btns_txt = "\n".join(btn_lines)
+                        from backend.services.autoprovision_service import resolve_cisco_sccp_onhook_softkeys as _res_sccp_sk
+                        dev_sk_list = dev.get("soft_keys") if isinstance(dev.get("soft_keys"), list) and dev.get("soft_keys") else []
+                        if not dev_sk_list and sccp_ext:
+                            _dp_sk_obj = (
+                                all_desk_cfgs_for_sccp.get(f"{sccp_ext}::{dev_su}")
+                                or all_desk_cfgs_for_sccp.get(sccp_ext)
+                            )
+                            if isinstance(_dp_sk_obj, dict) and isinstance(_dp_sk_obj.get("soft_keys"), list):
+                                dev_sk_list = _dp_sk_obj.get("soft_keys") or []
+                        sccp_onhook_sk = ",".join(_res_sccp_sk(dev_sk_list))
+                        sccp_sk_name = f"sk_{sep_id}"
                         sccp_device_blocks.append(
+                            f"; --- CISCO SCCP SOFTKEYSET: {sccp_sk_name} ({sccp_ext}) ---\n"
+                            f"[{sccp_sk_name}]\n"
+                            f"type = softkeyset\n"
+                            f"onhook = {sccp_onhook_sk}\n"
+                            f"connected = hold,endcall,park,trnsfer,confrn\n"
+                            f"onhold = resume,newcall,endcall,transfer,confrn\n"
+                            f"ringin = answer,endcall,idivert\n"
+                            f"offhook = redial,endcall,cfwdall,pickup,gpickup\n"
+                            f"conntrans = hold,endcall,transfer,confrn,park\n"
+                            f"digitsfoll = back,dial,endcall\n"
+                            f"connconf = hold,endcall,conflist,join\n"
+                            f"ringout = empty,endcall,transfer\n"
+                            f"offhookfeat = redial,endcall\n"
+                            f"onhint = pickup,barge\n\n"
                             f"; --- CISCO SCCP DEVICE: {_safe_cid_label(dev.get('name') or sep_id, sep_id)} ({sccp_ext}) ---\n"
                             f"[{sep_id}]\n"
                             f"type = device\n"
                             f"description = {sccp_ext}\n"
                             f"devicetype = {sccp_devtype}\n"
+                            f"softkeyset = {sccp_sk_name}\n"
                             f"{addon_line}"
                             f"keepalive = {sccp_keepalive}\n"
                             f"transfer = on\n"
@@ -20010,6 +20036,7 @@ async def _render_autoprovision_file_for_phone(
 
                 _eff_sip_drv = str(dev.get("sip_driver") or ap_rec.get("sip_driver") or "pjsip").strip().lower()
                 _eff_pbx_host = prov_ep["pbx_host"]
+                _eff_pb_base_url = prov_ep["phonebook_base_url"]
                 if _eff_sip_drv in ("sccp", "chan_sccp", "cisco_sccp"):
                     from backend.services.autoprovision_service import resolve_direct_pbx_host_for_sccp as _res_sccp_host
                     _eff_pbx_host = _res_sccp_host(
@@ -20018,6 +20045,16 @@ async def _render_autoprovision_file_for_phone(
                         mode=prov_ep["effective_mode"],
                         client_ip=client_ip,
                     ) or _eff_pbx_host
+                    _ap_net_sccp = settings_db.get("autoprovision_network") if isinstance(settings_db.get("autoprovision_network"), dict) else {}
+                    try:
+                        _sccp_http_port = int(_ap_net_sccp.get("local_port") or 8000)
+                    except Exception:
+                        _sccp_http_port = 8000
+                    _eff_pb_base_url = (
+                        f"http://{_eff_pbx_host}/api/phonebook"
+                        if _sccp_http_port == 80
+                        else f"http://{_eff_pbx_host}:{_sccp_http_port}/api/phonebook"
+                    )
 
                 content_text, media_type, _ = generate_provisioning_config(
                     ext=ext_s,
@@ -20043,7 +20080,7 @@ async def _render_autoprovision_file_for_phone(
                     auto_answer=bool(eff_prefs_merged.get("auto_answer", dev.get("auto_answer", False))),
                     direct_ip_call_block=dev.get("direct_ip_call_block") is not False,
                     phonebooks=all_pbs,
-                    phonebook_base_url=prov_ep["phonebook_base_url"],
+                    phonebook_base_url=_eff_pb_base_url,
                     connection_mode=prov_ep["effective_mode"],
                     provision_server_url=prov_ep["active_prov_url"],
                     expansion_modules=eff_exp,
