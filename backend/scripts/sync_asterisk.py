@@ -1394,34 +1394,40 @@ remove_existing=yes
                                 "pickup": "pickup", "gpickup": "gpickup",
                                 "dnd": "dnd", "callback": "callback", "meetme": "meetme",
                             }
-                            _raw_sk_s = dev.get("soft_keys") if isinstance(dev.get("soft_keys"), list) else []
+                            _raw_sk_s = dev_obj.get("soft_keys") if isinstance(dev_obj.get("soft_keys"), list) else []
+                            if not _raw_sk_s and sccp_ext_s and isinstance(all_desk_cfgs_s.get(sccp_ext_s), dict):
+                                _raw_sk_s = all_desk_cfgs_s[sccp_ext_s].get("soft_keys") or []
                             _sorted_sk_s = sorted([x for x in _raw_sk_s if isinstance(x, dict)], key=lambda x: int(x.get("key_index") or 99))
                             _types_sk_s = [str(x.get("type") or "").strip().lower() for x in _sorted_sk_s]
                             if _types_sk_s[:4] == ["history", "directory", "forward", "menu"]:
-                                _mapped_sk_s = ["newcall", "cfwdall", "redial", "pickup"]
+                                _non_redial_s = ["newcall", "cfwdall", "pickup", "dnd"]
                             else:
-                                _mapped_sk_s = []
+                                _non_redial_s = []
                                 for _ts in _types_sk_s:
                                     _mt = _sk_map_s.get(_ts)
-                                    if _mt and _mt not in _mapped_sk_s:
-                                        _mapped_sk_s.append(_mt)
-                                if not _mapped_sk_s:
-                                    _mapped_sk_s = ["newcall", "cfwdall", "redial", "pickup"]
-                                elif "newcall" not in _mapped_sk_s:
-                                    _mapped_sk_s.insert(0, "newcall")
-                            _sk_name_s = f"sk_{sep_id_s}"
+                                    if _mt and _mt != "redial" and _mt not in _non_redial_s:
+                                        _non_redial_s.append(_mt)
+                                if not _non_redial_s:
+                                    _non_redial_s = ["newcall", "cfwdall", "pickup"]
+                                elif "newcall" not in _non_redial_s:
+                                    _non_redial_s.insert(0, "newcall")
+                                if len(_non_redial_s) < 4 and "dnd" not in _non_redial_s:
+                                    _non_redial_s.append("dnd")
+                            _mapped_sk_s = ["redial"] + _non_redial_s[:4]
+                            # chan_sccp truncates softkeyset names to 15 chars — keep <= 11 chars
+                            _sk_name_s = f"sk_{sccp_mac_clean[-8:].lower()}"
                             sccp_device_blocks_s.append(
                                 f"; --- CISCO SCCP SOFTKEYSET: {_sk_name_s} ({sccp_ext_s}) ---\n"
                                 f"[{_sk_name_s}]\n"
                                 f"type = softkeyset\n"
-                                f"onhook = {','.join(_mapped_sk_s[:4])}\n"
-                                f"connected = hold,endcall,park,trnsfer,confrn\n"
-                                f"onhold = resume,newcall,endcall,transfer,confrn\n"
+                                f"onhook = {','.join(_mapped_sk_s)}\n"
+                                f"connected = hold,endcall,transfer,park,meetme,idivert\n"
+                                f"onhold = resume,newcall,endcall,transfer,dirtrfr,meetme\n"
                                 f"ringin = answer,endcall,idivert\n"
                                 f"offhook = redial,endcall,cfwdall,pickup,gpickup\n"
-                                f"conntrans = hold,endcall,transfer,confrn,park\n"
+                                f"conntrans = hold,endcall,transfer,park,dirtrfr\n"
                                 f"digitsfoll = back,dial,endcall\n"
-                                f"connconf = hold,endcall,conflist,join\n"
+                                f"connconf = hold,endcall,conflist,meetme\n"
                                 f"ringout = empty,endcall,transfer\n"
                                 f"offhookfeat = redial,endcall\n"
                                 f"onhint = pickup,barge\n\n"

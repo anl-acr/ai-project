@@ -6002,19 +6002,20 @@ remove_existing=yes
                             if isinstance(_dp_sk_obj, dict) and isinstance(_dp_sk_obj.get("soft_keys"), list):
                                 dev_sk_list = _dp_sk_obj.get("soft_keys") or []
                         sccp_onhook_sk = ",".join(_res_sccp_sk(dev_sk_list))
-                        sccp_sk_name = f"sk_{sep_id}"
+                        # chan_sccp truncates softkeyset names to 15 chars — keep <= 11 chars (`sk_` + last 8 MAC hex)
+                        sccp_sk_name = f"sk_{sccp_mac_hex[-8:].lower()}"
                         sccp_device_blocks.append(
                             f"; --- CISCO SCCP SOFTKEYSET: {sccp_sk_name} ({sccp_ext}) ---\n"
                             f"[{sccp_sk_name}]\n"
                             f"type = softkeyset\n"
                             f"onhook = {sccp_onhook_sk}\n"
-                            f"connected = hold,endcall,park,trnsfer,confrn\n"
-                            f"onhold = resume,newcall,endcall,transfer,confrn\n"
+                            f"connected = hold,endcall,transfer,park,meetme,idivert\n"
+                            f"onhold = resume,newcall,endcall,transfer,dirtrfr,meetme\n"
                             f"ringin = answer,endcall,idivert\n"
                             f"offhook = redial,endcall,cfwdall,pickup,gpickup\n"
-                            f"conntrans = hold,endcall,transfer,confrn,park\n"
+                            f"conntrans = hold,endcall,transfer,park,dirtrfr\n"
                             f"digitsfoll = back,dial,endcall\n"
-                            f"connconf = hold,endcall,conflist,join\n"
+                            f"connconf = hold,endcall,conflist,meetme\n"
                             f"ringout = empty,endcall,transfer\n"
                             f"offhookfeat = redial,endcall\n"
                             f"onhint = pickup,barge\n\n"
@@ -6625,7 +6626,20 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                     dev_pbx_host = resolve_direct_pbx_host_for_sccp(settings_db, mode=d_conn_mode) or pbx_host
                 else:
                     dev_pbx_host = resolve_pbx_sip_server_host(settings_db, mode=d_conn_mode) or pbx_host
-                pb_base = f"http://{dev_pbx_host}:8000/api/phonebook" if dev_pbx_host else ""
+                _ap_net_tftp = settings_db.get("autoprovision_network") if isinstance(settings_db.get("autoprovision_network"), dict) else {}
+                try:
+                    _tftp_pb_port = int(_ap_net_tftp.get("local_port") or 80)
+                except Exception:
+                    _tftp_pb_port = 80
+                if dev_pbx_host:
+                    # Production uvicorn listens on 127.0.0.1:8000 while Nginx proxies port 80 `/api/phonebook/` directly
+                    pb_base = (
+                        f"http://{dev_pbx_host}/api/phonebook"
+                        if _tftp_pb_port in (80, 8000)
+                        else f"http://{dev_pbx_host}:{_tftp_pb_port}/api/phonebook"
+                    )
+                else:
+                    pb_base = ""
                 csip_pid = ""
                 if d_drv in ("chan_sip", "sip", "cisco_sip"):
                     csip_pid = ext_s if (ext_s and not used_csip_ext) else d_su
@@ -20052,7 +20066,7 @@ async def _render_autoprovision_file_for_phone(
                         _sccp_http_port = 8000
                     _eff_pb_base_url = (
                         f"http://{_eff_pbx_host}/api/phonebook"
-                        if _sccp_http_port == 80
+                        if _sccp_http_port in (80, 8000)
                         else f"http://{_eff_pbx_host}:{_sccp_http_port}/api/phonebook"
                     )
 
@@ -22441,7 +22455,7 @@ async def _resolve_phonebook_directory_items(target_id: str, db: AsyncSession, t
     return book_title, items
 
 
-@app.get("/api/prov/{token}/phonebook/{target_id}/{vendor_file}")
+@app.api_route("/api/prov/{token}/phonebook/{target_id}/{vendor_file}", methods=["GET", "HEAD"])
 async def serve_tokenized_xml_phonebook(
     token: str,
     target_id: str,
@@ -22460,7 +22474,7 @@ async def serve_tokenized_xml_phonebook(
     )
 
 
-@app.get("/api/phonebook/{target_id}/{vendor_file}")
+@app.api_route("/api/phonebook/{target_id}/{vendor_file}", methods=["GET", "HEAD"])
 async def serve_dynamic_xml_phonebook(
     target_id: str,
     vendor_file: str,
@@ -22532,6 +22546,10 @@ async def _render_dynamic_xml_phonebook(
                 str(request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
                 or str(request.headers.get("host") or "").strip()
             )
+            if _cisco_host.lower().startswith(("127.0.0.1", "localhost")):
+                from backend.services.autoprovision_service import resolve_direct_pbx_host_for_sccp as _res_pb_host
+                _cisco_host = _res_pb_host(settings_db, mode="wan") or _cisco_host
+            _cisco_host = re.sub(r":8000$", "", _cisco_host)
             _req_path = str(request.url.path or "").strip()
             if "/" in _req_path:
                 _cisco_dir_prefix = _req_path.rsplit("/", 1)[0]

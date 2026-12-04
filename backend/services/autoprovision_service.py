@@ -2800,7 +2800,14 @@ def resolve_cisco_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = No
 
 
 def resolve_cisco_sccp_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]] = None) -> List[str]:
-    """Maps Nornia UI soft_keys entries to exact Asterisk `chan_sccp` `[softkeyset]` `onhook` tokens."""
+    """Maps Nornia UI soft_keys entries to exact Asterisk `chan_sccp` `[softkeyset]` `onhook` tokens.
+
+    IMPORTANT (`chan_sccp` / Cisco 6945 SCCP behavior):
+    `chan_sccp` suppresses `ONHOOK` slot 0 (`redial`) until the phone has dialed at least one number.
+    Placing `newcall` at slot 0 hides `NewCall` on CP-6945/69xx! Keeping `redial` at slot 0 (identical
+    to `chan_sccp`'s built-in `default` softkeyset) guarantees `newcall` (slot 1) and all remaining
+    keys display immediately right after reboot, and `redial` appears automatically after the first call.
+    """
     cisco_ids = resolve_cisco_onhook_softkeys(soft_keys)
     sccp_map = {
         "NewCall": "newcall",
@@ -2812,12 +2819,19 @@ def resolve_cisco_sccp_onhook_softkeys(soft_keys: Optional[List[Dict[str, Any]]]
         "CallBack": "callback",
         "MeetMe": "meetme",
     }
-    out: List[str] = []
+    non_redial: List[str] = []
     for cid in cisco_ids:
         tok = sccp_map.get(cid)
-        if tok and tok not in out:
-            out.append(tok)
-    return out[:4] if out else ["newcall", "cfwdall", "redial", "pickup"]
+        if tok and tok != "redial" and tok not in non_redial:
+            non_redial.append(tok)
+    if not non_redial:
+        non_redial = ["newcall", "cfwdall", "pickup"]
+    elif "newcall" not in non_redial:
+        non_redial.insert(0, "newcall")
+    # Ensure 4 visible keys even before the first call (when `redial` at slot 0 is hidden by chan_sccp)
+    if len(non_redial) < 4 and "dnd" not in non_redial:
+        non_redial.append("dnd")
+    return ["redial"] + non_redial[:4]
 
 
 def generate_cisco_softkeys_xml(soft_keys: Optional[List[Dict[str, Any]]] = None) -> str:
@@ -3743,10 +3757,12 @@ def generate_provisioning_config(
 
         if is_sep_enterprise:
             mac_upper = mac_hex.upper() if mac_hex else f"{ext_s}"
-            # Cisco Enterprise phones (79xx/89xx/99xx/78xx/88xx) on legacy firmware (e.g. sip8961.9-4-1-9)
+            # Cisco Enterprise phones (69xx/79xx/89xx/99xx/78xx/88xx) on legacy firmware (e.g. sip8961.9-4-1-9 / SCCP69xx)
             # only support TLS 1.0 and cannot connect to TLS 1.2/1.3 HTTPS reverse proxies.
-            # Port 80 `/api/` is proxied directly on both LAN and WAN Hub without HTTPS redirect.
+            # Furthermore, production `uvicorn` binds `127.0.0.1:8000` while Nginx proxies plain HTTP port 80 `/api/`
+            # directly on both LAN and WAN without HTTPS redirect — so strip `:8000` to reach Nginx port 80 cleanly.
             _cisco_pb_base = re.sub(r"^https://", "http://", str(pb_base or "").strip(), flags=re.IGNORECASE)
+            _cisco_pb_base = re.sub(r":8000(?=/|$)", "", _cisco_pb_base)
             cisco_dir_url = (
                 f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-menu.xml"
                 if (not is_cp3905 and _cisco_pb_base)
@@ -3773,7 +3789,7 @@ def generate_provisioning_config(
                 elif "9971" in mod_l:
                     _jar_names = ("gd-sip.jar",)
                 elif any(x in mod_l for x in ("6921", "6941", "6945", "6961")):
-                    _jar_names = ("sl-be-sccp.jar", "be-sccp.jar", "tc-sccp.jar", "mk-sccp.jar")
+                    _jar_names = ("rtl-sccp.jar", "sl-be-sccp.jar", "be-sccp.jar", "tc-sccp.jar", "mk-sccp.jar")
                 elif any(x in mod_l for x in ("8941", "8945")):
                     _jar_names = ("be-sip.jar", "mk-sccp.jar", "tc-sccp.jar")
                 elif any(x in mod_l for x in ("7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861")):
