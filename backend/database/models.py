@@ -788,6 +788,9 @@ class EmergencyAlertProfile(Base):
     announcement_type = Column(String, default="recorded")  # "recorded" | "tts"
     announcement_file = Column(String, default="")
     tts_text = Column(Text, default="")
+    trigger_announcement_type = Column(String, default="none")  # "none" | "recorded" | "tts"
+    trigger_announcement_file = Column(String, default="")
+    trigger_tts_text = Column(Text, default="")
     targets = Column(JSON, default=list)  # [{"type":"internal"|"gsm", "number":"...", "name":"...", "contact_id":...}]
     dtmf_enabled = Column(Boolean, default=True)
     dtmf_options = Column(JSON, default=dict)  # {"1": "Onaylıyorum", "2": "Müsait Değilim", "3": "Destek Lazım"}

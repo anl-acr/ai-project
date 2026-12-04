@@ -2662,6 +2662,9 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("contacts_is_vip", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_vip BOOLEAN DEFAULT FALSE;"),
                     ("contacts_vip_priority", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_priority INTEGER DEFAULT 10;"),
                     ("contacts_vip_assigned_ext", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_assigned_extension VARCHAR;"),
+                    ("ea_trigger_ann_type", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_type VARCHAR DEFAULT 'none';"),
+                    ("ea_trigger_ann_file", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_file VARCHAR DEFAULT '';"),
+                    ("ea_trigger_tts_text", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_tts_text TEXT DEFAULT '';"),
                 ):
                     if existing_cols and col_name in existing_cols:
                         continue
@@ -8449,7 +8452,12 @@ same => n,Set(EA_SRC=${{IF($["${{INBOUND_TRUNK_NAME}}" != ""]?did_inbound:intern
 same => n,Set(EA_TRIG_RES=${{CURL(http://{backend_host}/api/emergency-alerts/internal/trigger?profile_id=${{URIENCODE(${{ARG1}})}}&ext=${{URIENCODE(${{ARG2}})}}&source=${{EA_SRC}}&by=${{URIENCODE(${{CALLERID(num)}})}})}})
 same => n,NoOp(Acil Durum Tetikleme Sonucu: ${{EA_TRIG_RES}})
 same => n,GotoIf($["${{EA_TRIG_RES:0:3}}" != "OK:"]?ea_trig_err)
-same => n,Playback(beep)
+same => n,Set(EA_TRIG_WAV=${{CUT(EA_TRIG_RES,|,2)}})
+same => n,GotoIf($["${{EA_TRIG_WAV}}" = ""]?ea_trig_beep)
+same => n,Playback(${{EA_TRIG_WAV}})
+same => n,Wait(0.3)
+same => n,Hangup()
+same => n(ea_trig_beep),Playback(beep)
 same => n,Wait(0.25)
 same => n,Playback(beep)
 same => n,Wait(0.3)
@@ -47577,6 +47585,9 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_post_announcement_action VARCHAR DEFAULT 'hangup';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_post_announcement_target VARCHAR DEFAULT '';",
                 "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS dtmf_actions JSON DEFAULT '{}';",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_type VARCHAR DEFAULT 'none';",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_file VARCHAR DEFAULT '';",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_tts_text TEXT DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_action VARCHAR DEFAULT 'hangup';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_target VARCHAR DEFAULT '';",
                 "ALTER TABLE queue_survey_responses ADD COLUMN IF NOT EXISTS question_answers JSON DEFAULT '[]';",
@@ -64179,7 +64190,7 @@ def _ensure_emergency_alert_dialplan_synced(background_tasks: Optional[Backgroun
                 try:
                     with open(etc_ext, "r", encoding="utf-8", errors="ignore") as _f:
                         txt = _f.read()
-                    if "[emergency_alert_trigger_sub]" in txt and "emerg_alert_route_ext" in txt and "EA_PIN_MAX" in txt:
+                    if "[emergency_alert_trigger_sub]" in txt and "emerg_alert_route_ext" in txt and "EA_PIN_MAX" in txt and "EA_TRIG_WAV" in txt:
                         needs_regen = False
                 except Exception:
                     needs_regen = True
@@ -64226,6 +64237,9 @@ async def create_emergency_alert_profile(
         announcement_type=norm["announcement_type"],
         announcement_file=norm["announcement_file"],
         tts_text=norm["tts_text"],
+        trigger_announcement_type=norm["trigger_announcement_type"],
+        trigger_announcement_file=norm["trigger_announcement_file"],
+        trigger_tts_text=norm["trigger_tts_text"],
         targets=norm["targets"],
         dtmf_enabled=norm["dtmf_enabled"],
         dtmf_options=norm["dtmf_options"],
@@ -64294,6 +64308,7 @@ async def update_emergency_alert_profile(
 
     for fld in (
         "extension", "name", "description", "announcement_type", "announcement_file", "tts_text",
+        "trigger_announcement_type", "trigger_announcement_file", "trigger_tts_text",
         "targets", "dtmf_enabled", "dtmf_options", "dtmf_actions", "dtmf_timeout_sec", "announcement_repeat",
         "ring_timeout_sec", "max_retries", "retry_interval_sec", "retry_on_no_dtmf",
         "pin_enabled", "pin_code", "concurrency_limit_enabled", "max_concurrent_calls",
@@ -64467,14 +64482,24 @@ async def internal_trigger_emergency_alert(
         return PlainTextResponse("ERROR:INACTIVE")
 
     try:
+        from backend.services.emergency_alert_service import (
+            normalize_emergency_profile_dict,
+            prepare_trigger_announcement_wav,
+        )
         res_r = await start_emergency_alert_run(
             profile_id=int(row.id),
             trigger_source=str(source or "internal_call"),
             triggered_by=str(by_clean or "PBX"),
             tenant_id=row.tenant_id or "tenant-default",
         )
-        print(f"[EmergencyAlert Internal Trigger] STARTED: run_id={res_r['run_id']} profile_id={row.id} ext={row.extension} source={source} by={by_clean}")
-        return PlainTextResponse(f"OK:{res_r['run_id']}")
+        trig_wav = ""
+        try:
+            prof_d = normalize_emergency_profile_dict(row)
+            trig_wav = await asyncio.to_thread(prepare_trigger_announcement_wav, prof_d, False)
+        except Exception as _tw_err:
+            print(f"[EmergencyAlert Trigger WAV Notice]: {_tw_err}")
+        print(f"[EmergencyAlert Internal Trigger] STARTED: run_id={res_r['run_id']} profile_id={row.id} ext={row.extension} source={source} by={by_clean} trig_wav={trig_wav}")
+        return PlainTextResponse(f"OK:{res_r['run_id']}|{trig_wav}")
     except ValueError as ve:
         print(f"[EmergencyAlert Internal Trigger Validation]: {ve}")
         return PlainTextResponse("ERROR:NO_TARGETS")

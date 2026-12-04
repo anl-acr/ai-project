@@ -107,6 +107,10 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
             "action_target": re.sub(r"[^\d]", "", str(act.get("action_target") or "").strip()),
         }
 
+    trig_ann_type = str(d.get("trigger_announcement_type") or "none").strip().lower()
+    if trig_ann_type not in ("none", "recorded", "tts"):
+        trig_ann_type = "none"
+
     return {
         "id": d.get("id"),
         "tenant_id": str(d.get("tenant_id") or "tenant-default").strip() or "tenant-default",
@@ -116,6 +120,9 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
         "announcement_type": "tts" if str(d.get("announcement_type") or "").strip().lower() == "tts" else "recorded",
         "announcement_file": str(d.get("announcement_file") or "").strip(),
         "tts_text": str(d.get("tts_text") or "").strip(),
+        "trigger_announcement_type": trig_ann_type,
+        "trigger_announcement_file": str(d.get("trigger_announcement_file") or "").strip(),
+        "trigger_tts_text": str(d.get("trigger_tts_text") or "").strip(),
         "targets": clean_targets,
         "dtmf_enabled": bool(d.get("dtmf_enabled", True)),
         "dtmf_options": clean_dtmf or dict(DEFAULT_DTMF_OPTIONS),
@@ -286,10 +293,41 @@ def prepare_dtmf_confirm_audio_wav(profile_id: Any, digit: str, action_cfg: Dict
     )
 
 
+def prepare_trigger_announcement_wav(profile: Dict[str, Any], force_rebuild: bool = False) -> str:
+    """
+    Prepares the optional confirmation announcement WAV (without .wav suffix)
+    played back to the caller who dialed the emergency alert prefix (e.g. 9000).
+    Returns '' if trigger announcement is disabled ('none') or unavailable.
+    """
+    if not isinstance(profile, dict):
+        return ""
+    t_type = str(profile.get("trigger_announcement_type") or "none").strip().lower()
+    if t_type not in ("recorded", "tts"):
+        return ""
+    pid = profile.get("id") or "tmp"
+    out_dir = ASTERISK_MONITOR_DIR if os.path.isdir(ASTERISK_MONITOR_DIR) else ANNOUNCEMENTS_DIR
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except Exception:
+        out_dir = ANNOUNCEMENTS_DIR
+        os.makedirs(out_dir, exist_ok=True)
+    dst_base = os.path.join(out_dir, f"ea_profile_{pid}_trigger")
+    dst_wav = f"{dst_base}.wav"
+    if not force_rebuild and os.path.isfile(dst_wav) and os.path.getsize(dst_wav) > 64:
+        return dst_base
+    return _synthesize_or_resolve_audio(
+        dst_base=dst_base,
+        audio_type=t_type,
+        audio_file=str(profile.get("trigger_announcement_file") or ""),
+        tts_text=str(profile.get("trigger_tts_text") or ""),
+    )
+
+
 def prepare_profile_audio_wav(profile: Dict[str, Any]) -> str:
     """
     Prepares the Asterisk playback path (without .wav suffix) for an EmergencyAlertProfile.
-    Also pre-generates any per-DTMF confirmation announcement WAVs.
+    Also pre-generates any per-DTMF confirmation announcement WAVs and the optional
+    caller/trigger confirmation announcement WAV.
     Returns Asterisk sound path (e.g. '/var/spool/asterisk/monitor/ea_profile_1' or 'beep').
     """
     pid = profile.get("id") or "tmp"
@@ -309,6 +347,11 @@ def prepare_profile_audio_wav(profile: Dict[str, Any]) -> str:
         audio_file=str(profile.get("announcement_file") or ""),
         tts_text=str(profile.get("tts_text") or ""),
     )
+
+    try:
+        prepare_trigger_announcement_wav(profile, force_rebuild=True)
+    except Exception as e_trig_wav:
+        print(f"[EmergencyAlert Trigger Audio Notice] pid={pid}: {e_trig_wav}")
 
     dtmf_actions = profile.get("dtmf_actions") if isinstance(profile.get("dtmf_actions"), dict) else {}
     for dk, act_cfg in dtmf_actions.items():

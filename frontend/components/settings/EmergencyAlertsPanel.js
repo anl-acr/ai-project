@@ -55,6 +55,9 @@ const EMPTY_FORM = {
   announcement_type: "recorded",
   announcement_file: "",
   tts_text: "",
+  trigger_announcement_type: "none",
+  trigger_announcement_file: "",
+  trigger_tts_text: "",
   targets: [],
   dtmf_enabled: true,
   dtmf_options: { ...DEFAULT_DTMF_OPTS },
@@ -306,6 +309,16 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     if (form.pin_enabled && !form.pin_code.trim()) {
       setModalTab("security");
       setModalError("PIN koruması açıkken sayısal bir PIN kodu girmelisiniz.");
+      return;
+    }
+    if (form.trigger_announcement_type === "recorded" && !String(form.trigger_announcement_file || "").trim()) {
+      setModalTab("announcement");
+      setModalError("Başlatıcıya çalınacak anons için kayıtlı bir anons dosyası seçmelisiniz.");
+      return;
+    }
+    if (form.trigger_announcement_type === "tts" && !String(form.trigger_tts_text || "").trim()) {
+      setModalTab("announcement");
+      setModalError("Başlatıcıya çalınacak TTS anons metnini girmelisiniz.");
       return;
     }
     setSaving(true);
@@ -907,6 +920,17 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                         p.announcement_type === "tts"
                           ? "TTS Anons"
                           : matchedAnn?.name || matchedAnn?.title || p.announcement_file || "Anons seçilmedi";
+                      const matchedTrigAnn = announcements.find(
+                        (a) =>
+                          String(a.filename || "") === String(p.trigger_announcement_file || "") ||
+                          String(a.id || "") === String(p.trigger_announcement_file || "")
+                      );
+                      const trigAnnLabel =
+                        p.trigger_announcement_type === "tts"
+                          ? "Başlatıcı: TTS"
+                          : p.trigger_announcement_type === "recorded"
+                          ? `Başlatıcı: ${matchedTrigAnn?.name || matchedTrigAnn?.title || p.trigger_announcement_file || "Anons"}`
+                          : "";
                       return (
                         <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
                           <td className="px-4 py-3 whitespace-nowrap">
@@ -924,10 +948,18 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                             </span>
                           </td>
                           <td className="px-4 py-3">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold max-w-[220px] truncate" title={annLabel}>
-                              <Volume2 size={11} className="shrink-0" />
-                              <span className="truncate">{annLabel}</span>
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold max-w-[220px] truncate" title={annLabel}>
+                                <Volume2 size={11} className="shrink-0" />
+                                <span className="truncate">{annLabel}</span>
+                              </span>
+                              {trigAnnLabel && (
+                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold max-w-[220px] truncate ${lightBg} ${text} ${borderLight}`} title={trigAnnLabel}>
+                                  <PhoneCall size={9} className="shrink-0" />
+                                  <span className="truncate">{trigAnnLabel}</span>
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
@@ -1256,6 +1288,76 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                             className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-xs font-bold text-slate-800 dark:text-white"
                           />
                         </div>
+                      </div>
+
+                      {/* Caller / Trigger Confirmation Announcement */}
+                      <div className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h5 className="text-xs font-extrabold text-slate-800 dark:text-white flex items-center gap-1.5">
+                              <PhoneCall size={13} className={text} />
+                              <span>Başlatıcıya (Arayana) Çalınacak Anons</span>
+                            </h5>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              Bildirim numarasını ({form.extension || "9000"}) telefon veya Web Phone&apos;dan tuşlayıp acil durumu başlatan kişiye dinletilecek onay anonsu.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { id: "none", lbl: "Yok (Çift Onay Tonu)" },
+                            { id: "recorded", lbl: "Kayıtlı Anons" },
+                            { id: "tts", lbl: "Ses Sentezleme (TTS)" }
+                          ].map((tat) => (
+                            <button
+                              key={tat.id}
+                              type="button"
+                              onClick={() =>
+                                setForm((p) => ({
+                                  ...p,
+                                  trigger_announcement_type: tat.id,
+                                  trigger_announcement_file:
+                                    tat.id === "recorded" && !p.trigger_announcement_file
+                                      ? announcements[0]?.filename || announcements[0]?.id || ""
+                                      : p.trigger_announcement_file
+                                }))
+                              }
+                              className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                                (form.trigger_announcement_type || "none") === tat.id
+                                  ? `${lightBg} ${text} ${borderLight}`
+                                  : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
+                              }`}
+                            >
+                              {tat.lbl}
+                            </button>
+                          ))}
+                        </div>
+
+                        {form.trigger_announcement_type === "recorded" && (
+                          <select
+                            value={form.trigger_announcement_file || ""}
+                            onChange={(e) => setForm((p) => ({ ...p, trigger_announcement_file: e.target.value }))}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-white"
+                          >
+                            <option value="">-- Başlatıcıya Çalınacak Anons Dosyası Seçin --</option>
+                            {announcements.map((a) => (
+                              <option key={a.id || a.filename} value={a.filename || a.id}>
+                                {a.name || a.title || a.filename} ({a.filename || a.id})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+
+                        {form.trigger_announcement_type === "tts" && (
+                          <textarea
+                            rows={2}
+                            value={form.trigger_tts_text || ""}
+                            onChange={(e) => setForm((p) => ({ ...p, trigger_tts_text: e.target.value }))}
+                            placeholder="Örn: Acil durum bildiriminiz başarıyla başlatılmıştır. Tanımlı tüm numaralar aranıyor."
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white focus:outline-none"
+                          />
+                        )}
                       </div>
 
                       {/* DTMF Options List (Editable Key + Label + Per-Key Confirmation & Action) */}
