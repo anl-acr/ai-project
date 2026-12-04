@@ -259,15 +259,25 @@ const TASK_CATALOG = [
     id: "announcement_tts",
     title: "Santral Karşılama & IVR Anons Ses Üretici",
     desc: "Metinden sabit santral karşılama ve bekleme müziği anonsu (.wav) üretir.",
-    savingBadge: "Ücretsiz Neural Mevcut",
+    savingBadge: "Ücretsiz Yerel / Neural",
     icon: Volume2,
     providers: [
       { value: "edge_tts", label: "Microsoft Edge Neural TTS (Ücretsiz / Sıfır Token)" },
+      { value: "ahenk_tts", label: "Ahenk Cep Türkçe TTS (Yerel CPU • Çevrimdışı • 0 Token)" },
       { value: "gemini", label: "Google Gemini 2.5 Native TTS" },
       { value: "elevenlabs", label: "ElevenLabs Multilingual v2" },
     ],
     defaultModelsByProvider: {
       edge_tts: ["tr-TR-EmelNeural", "tr-TR-AhmetNeural", "en-US-AriaNeural"],
+      ahenk_tts: [
+        "ahenk-cep-neutral",
+        "ahenk-cep-calm",
+        "ahenk-cep-cheerful",
+        "ahenk-cep-empathetic",
+        "ahenk-cep-sad",
+        "ahenk-cep-angry",
+        "ahenk-cep-surprised",
+      ],
       gemini: ["Aoede (Dişi - Türkçe / İngilizce)", "Kore (Dişi - Enerjik)", "Charon (Erkek - Kurumsal)"],
       elevenlabs: ["EXAVITQu4vr4xnSDxMaL"],
     },
@@ -588,6 +598,7 @@ export default function AITaskRoutingSettings() {
   const hw = statusData?.hardware || { cpu_cores: 4, ram_total_gb: 4, ram_available_gb: 2, is_low_ram_host: true };
   const ollamaInfo = statusData?.ollama || { online: false, models: [] };
   const whisperInfo = statusData?.whisper || { faster_whisper_installed: false };
+  const ahenkInfo = statusData?.ahenk_tts || { installed: false };
   const rStats = statusData?.runtime_stats || {};
   const isRemoteIp =
     config.ollama_base_url &&
@@ -1110,7 +1121,7 @@ export default function AITaskRoutingSettings() {
               const modelOptions = Array.from(new Set([...dynamicOllamaNames, ...baseSuggestions]));
               const datalistId = `models-${item.id}`;
               const tState = taskTestState[item.id];
-              const isZeroToken = ["ollama", "local_whisper", "edge_tts"].includes(selectedProv);
+              const isZeroToken = ["ollama", "local_whisper", "edge_tts", "ahenk_tts"].includes(selectedProv);
 
               return (
                 <div key={item.id} className="py-4 first:pt-2 last:pb-1 space-y-2">
@@ -1136,6 +1147,19 @@ export default function AITaskRoutingSettings() {
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                           {item.desc}
                         </p>
+                        {item.id === "announcement_tts" && selectedProv === "ahenk_tts" && (
+                          <p
+                            className={`text-[10px] font-semibold mt-1 ${
+                              ahenkInfo.installed
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {ahenkInfo.installed
+                              ? "✓ Ahenk Cep sunucuda kurulu ve çevrimdışı kullanıma hazır (48 kHz CPU)"
+                              : "⚠ Sunucuda Ahenk Cep henüz kurulu değil — aşağıdan kurulum komutunu çalıştırın."}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1199,13 +1223,22 @@ export default function AITaskRoutingSettings() {
                       }`}
                     >
                       {tState.result.status === "success" ? (
-                        <div>
-                          <strong>
-                            ✓ Başarılı ({tState.result.latency_ms} ms • {tState.result.provider_used}/
-                            {tState.result.model_used}
-                            {tState.result.fallback_used ? " - Bulut Yedek Devrede" : ""}):
-                          </strong>{" "}
-                          {tState.result.preview}
+                        <div className="space-y-2">
+                          <div>
+                            <strong>
+                              ✓ Başarılı ({tState.result.latency_ms} ms • {tState.result.provider_used}/
+                              {tState.result.model_used}
+                              {tState.result.fallback_used ? " - Bulut Yedek Devrede" : ""}):
+                            </strong>{" "}
+                            {tState.result.preview}
+                          </div>
+                          {tState.result.audio_base64 && (
+                            <audio
+                              controls
+                              className="h-8 w-full max-w-md"
+                              src={`data:${tState.result.audio_mime || "audio/wav"};base64,${tState.result.audio_base64}`}
+                            />
+                          )}
                         </div>
                       ) : (
                         <div>
@@ -1292,6 +1325,38 @@ export default function AITaskRoutingSettings() {
                   title="Komutu Kopyala"
                 >
                   {copiedCmd === "remote" ? <Check size={14} /> : <Copy size={14} />}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                <span>Seçenek C: Ahenk Cep Yerel CPU Türkçe TTS Kurulumu (Karşılama & IVR Anonsları • ~34 MB Model)</span>
+                {ahenkInfo.installed && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                    Kurulu
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                CPU-only PyTorch, <code>ema-lightning</code>, <code>trnorm</code> ve <code>ozgurguler/ahenk-cep-tr</code> ağırlıklarını (~34 MB, CC-BY-4.0) doğrudan sunucuya kurup canlı sentez testi yapar:
+              </p>
+              <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 text-slate-100 font-mono text-[11px]">
+                <code className="overflow-x-auto">
+                  cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend
+                </code>
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyCommand(
+                      "cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend",
+                      "ahenk"
+                    )
+                  }
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0"
+                  title="Komutu Kopyala"
+                >
+                  {copiedCmd === "ahenk" ? <Check size={14} /> : <Copy size={14} />}
                 </button>
               </div>
             </div>

@@ -1003,6 +1003,14 @@ async def probe_ai_router_status(tenant_id: str = "tenant-default") -> Dict[str,
 
     keys = _resolve_cloud_api_keys(tenant_id)
 
+    # 4. Check Ahenk Cep Local CPU Turkish TTS status
+    ahenk_status: Dict[str, Any] = {"installed": False, "packages_ok": False, "models_ok": False}
+    try:
+        from backend.services.ahenk_tts_service import get_ahenk_tts_status
+        ahenk_status = get_ahenk_tts_status()
+    except Exception:
+        pass
+
     return {
         "hardware": {
             "cpu_cores": cpu_cores,
@@ -1025,6 +1033,7 @@ async def probe_ai_router_status(tenant_id: str = "tenant-default") -> Dict[str,
             "remote_whisper_online": remote_whisper_online,
             "remote_url": cfg.get("whisper_remote_url", "http://127.0.0.1:8090"),
         },
+        "ahenk_tts": ahenk_status,
         "cloud_keys_configured": {
             "gemini": bool(keys["gemini"]),
             "openai": bool(keys["openai"]),

@@ -16332,15 +16332,47 @@ async def _synthesize_announcement_tts_async(
     elevenlabs_stability: float = 0.5,
     elevenlabs_similarity: float = 0.75,
     elevenlabs_style: float = 0.0,
-    target_tenant: str = "tenant-default"
+    target_tenant: str = "tenant-default",
+    strict_provider: bool = False,
 ) -> bytes:
-    """Synthesizes announcement audio using the AI Agent voice pipeline (ElevenLabs -> Google Gemini 2.5 Native TTS -> Microsoft Neural Edge-TTS -> Google TTS fallback)."""
+    """Synthesizes announcement audio using the configured voice pipeline (Ahenk Cep Local CPU -> ElevenLabs -> Google Gemini 2.5 Native TTS -> Microsoft Neural Edge-TTS -> Google TTS fallback)."""
     clean_text = re.sub(r"\s+", " ", str(text or "").strip())
     if not clean_text:
         return b""
 
     prov = str(tts_provider or "google").lower()
     v_lower = str(voice or "").lower()
+
+    # 0. Ahenk Cep Local CPU Turkish TTS (100% offline / zero-token / CC-BY-4.0)
+    if prov in ("ahenk_tts", "ahenk", "local_ahenk") or v_lower.startswith("ahenk-cep"):
+        try:
+            from backend.services.ahenk_tts_service import synthesize_ahenk_wav_bytes_async
+            from backend.services.ai_task_router import get_ai_task_routing_config
+
+            r_cfg = get_ai_task_routing_config(target_tenant)
+            ahenk_wav = await synthesize_ahenk_wav_bytes_async(
+                text=clean_text,
+                voice_or_model=voice or "ahenk-cep-neutral",
+                tone=tone,
+                speaking_rate=speaking_rate,
+                max_cpu_threads=int(r_cfg.get("max_cpu_threads") or 2),
+                auto_unload_ram=bool(r_cfg.get("auto_unload_ram", True)),
+                allow_auto_download=False,
+            )
+            if ahenk_wav and len(ahenk_wav) > 200:
+                return ahenk_wav
+        except Exception as ahenk_err:
+            print(f"[Announcement Ahenk Cep TTS Error]: {ahenk_err}")
+            if strict_provider:
+                raise
+            # If cloud fallback is disabled in AI Task Routing, do not silently fall back to cloud
+            try:
+                from backend.services.ai_task_router import get_ai_task_routing_config
+                if not bool(get_ai_task_routing_config(target_tenant).get("cloud_fallback_enabled", True)):
+                    raise
+            except Exception:
+                raise
+
     gemini_key, el_key = _resolve_tts_provider_keys(target_tenant)
 
     # 1. ElevenLabs synthesis if selected and API key is available
@@ -16461,7 +16493,10 @@ async def create_tts_announcement(payload: dict, user_info: dict = Depends(get_u
     ann_type = _normalize_announcement_type(payload.get("type"))
     raw_prov = str(payload.get("tts_provider") or "").strip().lower()
     if not raw_prov or raw_prov == "auto":
-        if default_tts_prov == "edge_tts":
+        if default_tts_prov in ("ahenk_tts", "ahenk", "local_ahenk"):
+            tts_provider = "ahenk_tts"
+            voice = str(payload.get("voice") or default_tts_model or "ahenk-cep-neutral").strip()
+        elif default_tts_prov == "edge_tts":
             tts_provider = "edge_tts"
             voice = str(payload.get("voice") or default_tts_model or "tr-TR-EmelNeural").strip()
         elif default_tts_prov == "elevenlabs":
@@ -16472,7 +16507,7 @@ async def create_tts_announcement(payload: dict, user_info: dict = Depends(get_u
             voice = str(payload.get("voice") or default_tts_model or "Aoede (Dişi - Türkçe / İngilizce)").strip()
     else:
         tts_provider = raw_prov
-        voice = str(payload.get("voice") or "Aoede (Dişi - Türkçe / İngilizce)").strip()
+        voice = str(payload.get("voice") or ("ahenk-cep-neutral" if raw_prov == "ahenk_tts" else "Aoede (Dişi - Türkçe / İngilizce)")).strip()
     if tts_provider == "edge_tts" and not any(k in voice.lower() for k in ["emelneural", "ahmetneural", "arianeural", "guyneural"]):
         voice = default_tts_model if "neural" in default_tts_model.lower() else "tr-TR-EmelNeural"
     tone = str(payload.get("tone") or "normal").strip()
@@ -26335,22 +26370,44 @@ async def test_ai_task_routing_endpoint(payload: dict, user_info: dict = Depends
             }
 
         if task_id == "announcement_tts":
+            import base64
             prov = (get_ai_task_routing_config(target_tenant)["tasks"]["announcement_tts"]["provider"])
             mod = (get_ai_task_routing_config(target_tenant)["tasks"]["announcement_tts"]["model"])
+            if prov in ("ahenk_tts", "ahenk", "local_ahenk"):
+                from backend.services.ahenk_tts_service import get_ahenk_tts_status
+                ast = get_ahenk_tts_status()
+                if not ast.get("installed"):
+                    ms = int((time.time() - t0) * 1000)
+                    missing_parts = []
+                    if ast.get("missing_packages"):
+                        missing_parts.append(f"eksik paketler: {', '.join(ast['missing_packages'])}")
+                    if ast.get("missing_files"):
+                        missing_parts.append(f"eksik model dosyaları: {', '.join(ast['missing_files'])}")
+                    detail_txt = f" ({'; '.join(missing_parts)})" if missing_parts else ""
+                    return {
+                        "status": "error",
+                        "latency_ms": ms,
+                        "message": f"Bu sunucuda Ahenk Cep TTS henüz kurulu değil{detail_txt}. Kurulum için sunucuda: {ast.get('install_command')}",
+                    }
             wav_b = await _synthesize_announcement_tts_async(
-                text="Merhaba, santral seslendirme testi başarılı.",
+                text="Merhaba, Nornia santral seslendirme testi başarılı.",
                 voice=mod,
                 tts_provider="google" if prov == "gemini" else prov,
                 target_tenant=target_tenant,
+                strict_provider=(prov in ("ahenk_tts", "ahenk", "local_ahenk")),
             )
             ms = int((time.time() - t0) * 1000)
             if wav_b and len(wav_b) > 200:
+                is_wav = wav_b[:4] == b"RIFF" and wav_b[8:12] == b"WAVE"
+                audio_mime = "audio/wav" if is_wav else "audio/mpeg"
                 return {
                     "status": "success",
                     "latency_ms": ms,
                     "provider_used": prov,
                     "model_used": mod,
-                    "preview": f"Ses dosyası başarıyla sentezlendi ({round(len(wav_b)/1024, 1)} KB).",
+                    "preview": f"Ses dosyası başarıyla sentezlendi ({round(len(wav_b)/1024, 1)} KB • {'48kHz WAV' if is_wav else 'MP3'}).",
+                    "audio_base64": base64.b64encode(wav_b).decode("ascii"),
+                    "audio_mime": audio_mime,
                 }
             return {"status": "error", "latency_ms": ms, "message": "Ses sentezlenemedi."}
 
@@ -29447,18 +29504,22 @@ async def tts_test_endpoint(payload: dict, user_info: dict = Depends(get_user_in
     if not text:
         raise HTTPException(status_code=400, detail="Test metni boş olamaz.")
 
-    audio_bytes = await _synthesize_announcement_tts_async(
-        text=text,
-        voice=voice or "Aoede (Dişi - Türkçe / İngilizce)",
-        tts_provider=tts_provider,
-        tone=tone,
-        speaking_rate=speaking_rate,
-        elevenlabs_voice_id=elevenlabs_voice_id,
-        elevenlabs_stability=elevenlabs_stability,
-        elevenlabs_similarity=elevenlabs_similarity,
-        elevenlabs_style=elevenlabs_style,
-        target_tenant=target_tenant
-    )
+    try:
+        audio_bytes = await _synthesize_announcement_tts_async(
+            text=text,
+            voice=voice or ("ahenk-cep-neutral" if tts_provider in ("ahenk_tts", "ahenk", "local_ahenk") else "Aoede (Dişi - Türkçe / İngilizce)"),
+            tts_provider=tts_provider,
+            tone=tone,
+            speaking_rate=speaking_rate,
+            elevenlabs_voice_id=elevenlabs_voice_id,
+            elevenlabs_stability=elevenlabs_stability,
+            elevenlabs_similarity=elevenlabs_similarity,
+            elevenlabs_style=elevenlabs_style,
+            target_tenant=target_tenant,
+            strict_provider=(tts_provider in ("ahenk_tts", "ahenk", "local_ahenk")),
+        )
+    except Exception as tts_err:
+        raise HTTPException(status_code=500, detail=str(tts_err))
     if not audio_bytes:
         raise HTTPException(status_code=500, detail="TTS ses sentezi başarısız oldu.")
 

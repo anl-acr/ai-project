@@ -1168,10 +1168,19 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                             </label>
                             <select
                               value={ttsProvider}
-                              onChange={(e) => setTtsProvider(e.target.value)}
+                              onChange={(e) => {
+                                const nextProv = e.target.value;
+                                setTtsProvider(nextProv);
+                                if (nextProv === "ahenk_tts" && !String(ttsVoice || "").startsWith("ahenk-cep-")) {
+                                  setTtsVoice("ahenk-cep-neutral");
+                                } else if (nextProv === "google" && String(ttsVoice || "").startsWith("ahenk-cep-")) {
+                                  setTtsVoice("Aoede (Dişi - Türkçe / İngilizce)");
+                                }
+                              }}
                               className={`w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
                             >
                               <option value="google">Google Gemini & Neural Doğal Ses Motoru</option>
+                              <option value="ahenk_tts">Ahenk Cep Türkçe TTS (Yerel CPU • Çevrimdışı • 0 Token)</option>
                               <option value="elevenlabs">ElevenLabs TTS (Ses Kütüphanesi & Klonlanmış Ses)</option>
                             </select>
                           </div>
@@ -1192,6 +1201,25 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                                   {v}
                                 </option>
                               ))}
+                            </select>
+                          </div>
+                        ) : ttsProvider === "ahenk_tts" ? (
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                              Ahenk Cep Ses Stili (Yerel CPU • 48 kHz Türkçe Kadın Sesi)
+                            </label>
+                            <select
+                              value={String(ttsVoice || "").startsWith("ahenk-cep-") ? ttsVoice : "ahenk-cep-neutral"}
+                              onChange={(e) => setTtsVoice(e.target.value)}
+                              className={`w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                            >
+                              <option value="ahenk-cep-neutral">Nötr / Kurumsal (ahenk-cep-neutral)</option>
+                              <option value="ahenk-cep-calm">Sakin / Yumuşak (ahenk-cep-calm)</option>
+                              <option value="ahenk-cep-cheerful">Neşeli / Sıcak Karşılama (ahenk-cep-cheerful)</option>
+                              <option value="ahenk-cep-empathetic">Empatik / Destek Tonu (ahenk-cep-empathetic)</option>
+                              <option value="ahenk-cep-sad">Üzgün (ahenk-cep-sad)</option>
+                              <option value="ahenk-cep-angry">Vurgulu / Sert (ahenk-cep-angry)</option>
+                              <option value="ahenk-cep-surprised">Şaşırmış / Canlı (ahenk-cep-surprised)</option>
                             </select>
                           </div>
                         ) : (
