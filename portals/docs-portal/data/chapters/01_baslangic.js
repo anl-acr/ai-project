@@ -91,7 +91,7 @@ sudo bash install_nornia_online.sh \\
 #   --destek-pass '<destek-sifre>'    : Kısıtlı 'destek' konsol şifresi (verilmezse rastgele üretilir)
 #   --lock-root-ssh                   : Root SSH girişini tamamen kapatır (PermitRootLogin no)
 #   --skip-ufw                        : Mevcut harici bulut güvenlik duvarını korur
-#   --skip-ahenk-tts                  : Yerel CPU Ahenk Cep Türkçe TTS (~34 MB) kurulumunu atlar (varsayılan: kurulur)
+#   --skip-ahenk-tts                  : Local TTS (Yerel CPU Türkçe TTS, ~34 MB) kurulumunu atlar (varsayılan: kurulur)
 
 # 3. Kurulum günlüğünü canlı izleme & üretilen parolaları görme
 tail -f /var/log/nornia-online-install.log
@@ -105,7 +105,7 @@ sudo cat /root/nornia-credentials.txt`
       },
       {
         heading: "3. Servis Mimarisi, Port Haritası, Yerel TTS ve Sağlık Doğrulama",
-        body: "Nornia tek sunucuda tümleşik kurumsal mimariyle çalışır. PM2 altında çalışan aida-app (Next.js 16.4.6 arayüz — 3D Login↔2FA kart geçişi, tam ekran Nornia logo karşılama ve WCAG 2.2.2 duraklatılabilir arka plan ses dalgaları ile 127.0.0.1:3000) ve aida-backend (FastAPI + AudioSocket AI TCP Motoru + Ahenk Cep Yerel CPU Türkçe TTS, 127.0.0.1:8000 / 9092), Nginx Reverse Proxy (80/443), PostgreSQL 16 (127.0.0.1:5444, ai_pbx veritabanı) ve Asterisk PJSIP (5060 UDP/TCP, 5061 TLS, 5160 Cisco TCP, 8089 WSS WebRTC, 10000–20000 UDP RTP) eşzamanlı çalışır. Çevrimdışı ISO imajları Ahenk Cep (~34 MB) modelini ve CPU-only wheel paketlerini gömülü olarak içerir; mevcut sunuculara ise tek komutla (`scripts/install_ahenk_tts.sh`) kurulabilir.",
+        body: "Nornia tek sunucuda tümleşik kurumsal mimariyle çalışır. PM2 altında çalışan aida-app (Next.js 16.4.6 arayüz — 3D Login↔2FA kart geçişi, tam ekran Nornia logo karşılama ve WCAG 2.2.2 duraklatılabilir arka plan ses dalgaları ile 127.0.0.1:3000) ve aida-backend (FastAPI + AudioSocket AI TCP Motoru + Local TTS Yerel CPU Türkçe Ses Üretici, 127.0.0.1:8000 / 9092), Nginx Reverse Proxy (80/443), PostgreSQL 16 (127.0.0.1:5444, ai_pbx veritabanı) ve Asterisk PJSIP (5060 UDP/TCP, 5061 TLS, 5160 Cisco TCP, 8089 WSS WebRTC, 10000–20000 UDP RTP) eşzamanlı çalışır. Çevrimdışı ISO imajları Local TTS (~34 MB) modelini ve CPU-only wheel paketlerini gömülü olarak içerir; mevcut sunuculara ise tek komutla (`scripts/install_ahenk_tts.sh`) kurulabilir.",
         codeBlock: {
           title: "Kurulum Sonrası Sunucu Sağlık Doğrulama Komutları (SSH)",
           lang: "bash",

@@ -82,21 +82,21 @@ export const CHAPTERS_SANTRAL_A = [
     fieldTable: [
       { field: "Anons Adı & Kategori", type: "Metin + Tip", defaultVal: "IVR / Mesai Dışı / Kuyruk / MOH", required: true, description: "Arama Akışı (CallFlow) ve ACD Kuyruk seçim listelerinde görünecek açıklayıcı ad." },
       { field: "Ses Dosyası Yükleme", type: "WAV / MP3 / OGG", defaultVal: "Otomatik 8kHz Mono PCM WAV", required: false, description: "Yüklenen dosya FFmpeg ile Asterisk'in sıfır gecikmeyle çalabildiği 8000 Hz 16-bit Mono WAV formatına otomatik dönüştürülür." },
-      { field: "AI Metinden Sese (TTS) Üretici", type: "4 Motor: Ahenk Cep / Edge / Gemini / ElevenLabs", defaultVal: "AI Görev Yönlendirme ile Senkron", required: false, description: "Metni yazıp yerel veya bulut ses motoruyla saniyeler içinde stüdyo anonsu üretir. Yeni anons açıldığında AI Görev & Model Yönlendirme'deki varsayılan motor (ör. Ahenk Cep veya Edge Neural) otomatik seçili gelir." },
-      { field: "Ahenk Cep Türkçe TTS (Yerel CPU)", type: "Çevrimdışı 48 kHz • 7 Stil • 0 Token", defaultVal: "ahenk-cep-neutral", required: false, description: "İnternet veya API anahtarı gerektirmeden sunucu CPU'sunda çalışan Türkçe kadın ses modeli (~34 MB, CC-BY-4.0). Dahili trnorm motoruyla saat, tarih, telefon numarası ve ekleri doğru telaffuz eder; Nötr, Sakin, Neşeli, Empatik, Üzgün, Vurgulu ve Şaşırmış stillerini destekler." },
+      { field: "AI Metinden Sese (TTS) Üretici", type: "4 Motor: Local TTS / Edge / Gemini / ElevenLabs", defaultVal: "AI Görev Yönlendirme ile Senkron", required: false, description: "Metni yazıp yerel veya bulut ses motoruyla saniyeler içinde stüdyo anonsu üretir. Yeni anons açıldığında AI Görev & Model Yönlendirme'deki varsayılan motor (ör. Local TTS veya Edge Neural) otomatik seçili gelir." },
+      { field: "Local TTS (Yerel CPU Türkçe)", type: "Çevrimdışı 48 kHz • 7 Stil • 0 Token", defaultVal: "local-tr-neutral", required: false, description: "İnternet veya API anahtarı gerektirmeden sunucu CPU'sunda çalışan yerel Türkçe kadın ses modeli (~34 MB; Ahenk Cep tabanlı, CC-BY-4.0). Dahili trnorm motoruyla saat, tarih, telefon numarası ve ekleri doğru telaffuz eder; Nötr, Sakin, Neşeli, Empatik, Üzgün, Vurgulu ve Şaşırmış stillerini destekler." },
       { field: "Bekleme Müziği (MOH) Ataması", type: "Toggle / Sınıf", defaultVal: "default", required: false, description: "Yüklenen müzik dosyasını santral genelinde veya belirli kuyruklarda bekleme müziği olarak etkinleştirir." }
     ],
     sections: [
       {
         heading: "1. Asterisk Format Dönüşümü ve Otomatik Sağlık Onarımı",
-        body: "Asterisk telefon hatlarında yüksek örnekleme hızlı stereo MP3 veya 48 kHz WAV dosyalarını doğrudan çalamaz. Nornia her yüklenen veya TTS (Ahenk Cep, Microsoft Edge Neural, Google Gemini, ElevenLabs) ile üretilen anonsu otomatik olarak /var/spool/asterisk/monitor ve /var/lib/asterisk/sounds/custom dizinlerine 8kHz 16-bit Mono WAV olarak dönüştürür ve senkronize eder."
+        body: "Asterisk telefon hatlarında yüksek örnekleme hızlı stereo MP3 veya 48 kHz WAV dosyalarını doğrudan çalamaz. Nornia her yüklenen veya TTS (Local TTS, Microsoft Edge Neural, Google Gemini, ElevenLabs) ile üretilen anonsu otomatik olarak /var/spool/asterisk/monitor ve /var/lib/asterisk/sounds/custom dizinlerine 8kHz 16-bit Mono WAV olarak dönüştürür ve senkronize eder."
       },
       {
-        heading: "2. Ahenk Cep (Yerel CPU) ile Sıfır İnternet / Sıfır Token Anons Üretimi",
-        body: "KVKK/air-gapped ortamlarda veya dış TTS API maliyeti olmadan karşılama anonsu üretmek için Seslendirme Motoru olarak 'Ahenk Cep Türkçe TTS (Yerel CPU • Çevrimdışı • 0 Token)' seçebilirsiniz. Anons tek seferde sentezlenip diske kaydedildiği için canlı çağrılar sırasında ek CPU yükü oluşturmaz.",
+        heading: "2. Local TTS (Yerel CPU) ile Sıfır İnternet / Sıfır Token Anons Üretimi",
+        body: "KVKK/air-gapped ortamlarda veya dış TTS API maliyeti olmadan karşılama anonsu üretmek için Seslendirme Motoru olarak 'Local TTS (Yerel CPU • Çevrimdışı • 0 Token)' seçebilirsiniz. Anons tek seferde sentezlenip diske kaydedildiği için canlı çağrılar sırasında ek CPU yükü oluşturmaz.",
         steps: [
-          "Sunucuda Ahenk Cep henüz kurulu değilse tek komutla kurun: `cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend` (yeni çevrimiçi ve ISO kurulumlarında hazır gelir).",
-          "Anons Yönetimi → Yeni Anons Ekle → Yapay Zeka Seslendirme (TTS) sekmesine geçin ve motor olarak 'Ahenk Cep Türkçe TTS' seçin.",
+          "Sunucuda Local TTS henüz kurulu değilse tek komutla kurun: `cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend` (yeni çevrimiçi ve ISO kurulumlarında hazır gelir).",
+          "Anons Yönetimi → Yeni Anons Ekle → Yapay Zeka Seslendirme (TTS) sekmesine geçin ve motor olarak 'Local TTS' seçin.",
           "Kurumsal stile uygun ses modunu (örn. Nötr / Kurumsal veya Sakin / Yumuşak) belirleyip 'Sesi Dinle / Ön İzle' ile kontrol ettikten sonra kaydedin."
         ]
       },

@@ -263,20 +263,20 @@ const TASK_CATALOG = [
     icon: Volume2,
     providers: [
       { value: "edge_tts", label: "Microsoft Edge Neural TTS (Ücretsiz / Sıfır Token)" },
-      { value: "ahenk_tts", label: "Ahenk Cep Türkçe TTS (Yerel CPU • Çevrimdışı • 0 Token)" },
+      { value: "ahenk_tts", label: "Local TTS (Yerel CPU • Çevrimdışı • 0 Token)" },
       { value: "gemini", label: "Google Gemini 2.5 Native TTS" },
       { value: "elevenlabs", label: "ElevenLabs Multilingual v2" },
     ],
     defaultModelsByProvider: {
       edge_tts: ["tr-TR-EmelNeural", "tr-TR-AhmetNeural", "en-US-AriaNeural"],
       ahenk_tts: [
-        "ahenk-cep-neutral",
-        "ahenk-cep-calm",
-        "ahenk-cep-cheerful",
-        "ahenk-cep-empathetic",
-        "ahenk-cep-sad",
-        "ahenk-cep-angry",
-        "ahenk-cep-surprised",
+        "local-tr-neutral",
+        "local-tr-calm",
+        "local-tr-cheerful",
+        "local-tr-empathetic",
+        "local-tr-sad",
+        "local-tr-angry",
+        "local-tr-surprised",
       ],
       gemini: ["Aoede (Dişi - Türkçe / İngilizce)", "Kore (Dişi - Enerjik)", "Charon (Erkek - Kurumsal)"],
       elevenlabs: ["EXAVITQu4vr4xnSDxMaL"],
@@ -1158,8 +1158,8 @@ export default function AITaskRoutingSettings() {
                             }`}
                           >
                             {ahenkInfo.installed
-                              ? "✓ Ahenk Cep sunucuda kurulu ve çevrimdışı kullanıma hazır (48 kHz CPU)"
-                              : "⚠ Sunucuda Ahenk Cep henüz kurulu değil — aşağıdan kurulum komutunu çalıştırın."}
+                              ? "✓ Local TTS sunucuda kurulu ve çevrimdışı kullanıma hazır (48 kHz CPU)"
+                              : "⚠ Sunucuda Local TTS henüz kurulu değil — aşağıdan kurulum komutunu çalıştırın."}
                           </p>
                         )}
                       </div>
@@ -1333,7 +1333,7 @@ export default function AITaskRoutingSettings() {
 
             <div className="space-y-1.5">
               <div className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                <span>Seçenek C: Ahenk Cep Yerel CPU Türkçe TTS Kurulumu (Karşılama & IVR Anonsları • ~34 MB Model)</span>
+                <span>Seçenek C: Local TTS Kurulumu (Yerel CPU Türkçe Karşılama &amp; IVR Anonsları • ~34 MB Model)</span>
                 {ahenkInfo.installed && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                     Kurulu
@@ -1341,7 +1341,7 @@ export default function AITaskRoutingSettings() {
                 )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                CPU-only PyTorch, <code>ema-lightning</code>, <code>trnorm</code> ve <code>ozgurguler/ahenk-cep-tr</code> ağırlıklarını (~34 MB, CC-BY-4.0) doğrudan sunucuya kurup canlı sentez testi yapar:
+                CPU-only PyTorch, <code>ema-lightning</code>, <code>trnorm</code> ve yerel Türkçe TTS model ağırlıklarını (~34 MB) doğrudan sunucuya kurup canlı sentez testi yapar:
               </p>
               <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 text-slate-100 font-mono text-[11px]">
                 <code className="overflow-x-auto">

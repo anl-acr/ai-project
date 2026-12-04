@@ -173,7 +173,7 @@ def _synthesize_ahenk_sync(
     if not status["packages_ok"]:
         missing_str = ", ".join(status["missing_packages"])
         raise RuntimeError(
-            f"Ahenk Cep Python paketleri eksik ({missing_str}). "
+            f"Local TTS Python paketleri eksik ({missing_str}). "
             f"Sunucuda şu komutu çalıştırın: {status['install_command']}"
         )
 
@@ -184,7 +184,7 @@ def _synthesize_ahenk_sync(
         else:
             missing_f = ", ".join(status["missing_files"])
             raise RuntimeError(
-                f"Ahenk Cep model dosyaları bulunamadı ({missing_f} @ {model_dir}). "
+                f"Local TTS model dosyaları bulunamadı ({missing_f} @ {model_dir}). "
                 f"Sunucuda şu komutu çalıştırın: {status['install_command']}"
             )
 

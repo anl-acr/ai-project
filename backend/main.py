@@ -16343,8 +16343,8 @@ async def _synthesize_announcement_tts_async(
     prov = str(tts_provider or "google").lower()
     v_lower = str(voice or "").lower()
 
-    # 0. Ahenk Cep Local CPU Turkish TTS (100% offline / zero-token / CC-BY-4.0)
-    if prov in ("ahenk_tts", "ahenk", "local_ahenk") or v_lower.startswith("ahenk-cep"):
+    # 0. Local TTS (Yerel CPU Türkçe TTS — 100% offline / zero-token)
+    if prov in ("ahenk_tts", "ahenk", "local_ahenk", "local_tts") or v_lower.startswith(("ahenk-cep", "local-tr-")):
         try:
             from backend.services.ahenk_tts_service import synthesize_ahenk_wav_bytes_async
             from backend.services.ai_task_router import get_ai_task_routing_config
@@ -16352,7 +16352,7 @@ async def _synthesize_announcement_tts_async(
             r_cfg = get_ai_task_routing_config(target_tenant)
             ahenk_wav = await synthesize_ahenk_wav_bytes_async(
                 text=clean_text,
-                voice_or_model=voice or "ahenk-cep-neutral",
+                voice_or_model=voice or "local-tr-neutral",
                 tone=tone,
                 speaking_rate=speaking_rate,
                 max_cpu_threads=int(r_cfg.get("max_cpu_threads") or 2),
@@ -16362,7 +16362,7 @@ async def _synthesize_announcement_tts_async(
             if ahenk_wav and len(ahenk_wav) > 200:
                 return ahenk_wav
         except Exception as ahenk_err:
-            print(f"[Announcement Ahenk Cep TTS Error]: {ahenk_err}")
+            print(f"[Announcement Local TTS Error]: {ahenk_err}")
             if strict_provider:
                 raise
             # If cloud fallback is disabled in AI Task Routing, do not silently fall back to cloud
@@ -26373,7 +26373,7 @@ async def test_ai_task_routing_endpoint(payload: dict, user_info: dict = Depends
             import base64
             prov = (get_ai_task_routing_config(target_tenant)["tasks"]["announcement_tts"]["provider"])
             mod = (get_ai_task_routing_config(target_tenant)["tasks"]["announcement_tts"]["model"])
-            if prov in ("ahenk_tts", "ahenk", "local_ahenk"):
+            if prov in ("ahenk_tts", "ahenk", "local_ahenk", "local_tts"):
                 from backend.services.ahenk_tts_service import get_ahenk_tts_status
                 ast = get_ahenk_tts_status()
                 if not ast.get("installed"):
@@ -26387,7 +26387,7 @@ async def test_ai_task_routing_endpoint(payload: dict, user_info: dict = Depends
                     return {
                         "status": "error",
                         "latency_ms": ms,
-                        "message": f"Bu sunucuda Ahenk Cep TTS henüz kurulu değil{detail_txt}. Kurulum için sunucuda: {ast.get('install_command')}",
+                        "message": f"Bu sunucuda Local TTS henüz kurulu değil{detail_txt}. Kurulum için sunucuda: {ast.get('install_command')}",
                     }
             wav_b = await _synthesize_announcement_tts_async(
                 text="Merhaba, Nornia santral seslendirme testi başarılı.",
