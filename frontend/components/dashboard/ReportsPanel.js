@@ -1111,9 +1111,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       return;
     }
     const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+    const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
     setTimelineCallFlowLoading(true);
     fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedTimelineCall.id)}/callflow-trace`, {
-      headers: { "X-Tenant-ID": activeTenantId },
+      headers: { "X-Tenant-ID": tid },
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -1131,7 +1132,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return () => {
       cancelled = true;
     };
-  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost, activeTenantId]);
+  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1151,8 +1152,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       return;
     }
     const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+    const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
     fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedCall.id)}/callflow-trace`, {
-      headers: { "X-Tenant-ID": activeTenantId },
+      headers: { "X-Tenant-ID": tid },
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -1166,7 +1168,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return () => {
       cancelled = true;
     };
-  }, [selectedCall?.id, backendHost, activeTenantId]);
+  }, [selectedCall?.id, backendHost]);
 
   useEffect(() => {
     let cancelled = false;
