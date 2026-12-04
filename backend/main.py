@@ -25656,7 +25656,13 @@ async def resolve_special_extension_dial(
     # 2. Check ACD Queues
     q_map = _get_queue_extensions_map()
     if ext_s in q_map:
-        return PlainTextResponse(f"QUEUE|{q_map[ext_s]}")
+        q_entry = q_map[ext_s]
+        if isinstance(q_entry, dict):
+            q_target_ext = str(q_entry.get("extension") or q_entry.get("id") or q_entry.get("name") or ext_s).strip()
+        else:
+            q_target_ext = str(q_entry or ext_s).strip()
+        if q_target_ext:
+            return PlainTextResponse(f"QUEUE|{q_target_ext}")
     for q in (settings_db.get("queues", []) or []):
         if isinstance(q, dict) and q.get("is_active") is not False:
             q_ext = str(q.get("extension") or "").strip()
