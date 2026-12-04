@@ -1770,7 +1770,7 @@ localnet=10.200.0.0/16
                     esccpf.write(sccp_custom_s_content)
                 os.chmod("/etc/asterisk/sccp_custom.conf", 0o644)
                 if sccp_device_blocks_s or os.path.isfile("/usr/lib/asterisk/modules/chan_sccp.so"):
-                    _sccp_nat_s = settings.get("nat") if isinstance(settings.get("nat"), dict) else {}
+                    _sccp_nat_s = nat_cfg if isinstance(nat_cfg, dict) else {}
                     _sccp_ext_s = str(_sccp_nat_s.get("extern_ip") or "").strip() if _sccp_nat_s.get("enabled") else ""
                     _sccp_ext_line_s = (
                         f"externip = {_sccp_ext_s}\n"
