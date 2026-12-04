@@ -2665,6 +2665,8 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("ea_trigger_ann_type", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_type VARCHAR DEFAULT 'none';"),
                     ("ea_trigger_ann_file", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_file VARCHAR DEFAULT '';"),
                     ("ea_trigger_tts_text", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_tts_text TEXT DEFAULT '';"),
+                    ("ea_allowed_callers_en", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers_enabled BOOLEAN DEFAULT FALSE;"),
+                    ("ea_allowed_callers", "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers JSON DEFAULT '[]';"),
                 ):
                     if existing_cols and col_name in existing_cols:
                         continue
@@ -7647,6 +7649,7 @@ same => n,Set(SPEC_TARGET=${{CURL(http://{backend_host}/api/conferences/resolve_
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "CONF"]?conf_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "QUEUE"]?queue_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "RINGGROUP"]?ringgroup_route_ext)
+same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "EMERG_ALERT_DENY"]?emerg_alert_deny_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "EMERG_ALERT"]?emerg_alert_route_ext)
 same => n,GotoIf($["${{CUT(SPEC_TARGET,|,1)}}" = "SPEEDDIAL"]?speeddial_route_ext)
 same => n,GotoIf($[${{LEN(${{EXTEN}})}} >= 7]?outbound_route_ext)
@@ -7710,6 +7713,11 @@ same => n(rg_ext_do_mix),StopMixMonitor()
 same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,${{IF($["${{APPEND_REC}}"="1"]?ab:b)}}r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Gosub(ring_group_router_sub,s,1(${{CUT(SPEC_TARGET,|,2)}}))
 same => n,Hangup()
+same => n(emerg_alert_deny_ext),NoOp(ACIL DURUM BILDIRIM YETKISIZ ARAMA REDDEDILDI: ID=${{CUT(SPEC_TARGET,|,2)}} Ext=${{CUT(SPEC_TARGET,|,3)}} Arayan=${{CALLERID(num)}})
+same => n,Set(DIALSTATUS=FAILED)
+same => n,Progress()
+same => n,Playback(/var/spool/asterisk/monitor/tr_yetkisiz_arama,noanswer)
+same => n,Hangup(21)
 same => n(emerg_alert_route_ext),NoOp(ACIL DURUM BILDIRIM MERKEZI TETIKLEME: ID=${{CUT(SPEC_TARGET,|,2)}} Ext=${{CUT(SPEC_TARGET,|,3)}} Arayan=${{CALLERID(num)}})
 same => n,Gosub(emergency_alert_trigger_sub,s,1(${{CUT(SPEC_TARGET,|,2)}},${{CUT(SPEC_TARGET,|,3)}},${{CUT(SPEC_TARGET,|,4)}},${{CUT(SPEC_TARGET,|,5)}}))
 same => n,Hangup()
@@ -8451,6 +8459,7 @@ same => n,Set(CURLOPT(httptimeout)=5)
 same => n,Set(EA_SRC=${{IF($["${{INBOUND_TRUNK_NAME}}" != ""]?did_inbound:internal_call)}})
 same => n,Set(EA_TRIG_RES=${{CURL(http://{backend_host}/api/emergency-alerts/internal/trigger?profile_id=${{URIENCODE(${{ARG1}})}}&ext=${{URIENCODE(${{ARG2}})}}&source=${{EA_SRC}}&by=${{URIENCODE(${{CALLERID(num)}})}})}})
 same => n,NoOp(Acil Durum Tetikleme Sonucu: ${{EA_TRIG_RES}})
+same => n,GotoIf($["${{EA_TRIG_RES}}" = "ERROR:UNAUTHORIZED"]?ea_trig_unauth)
 same => n,GotoIf($["${{EA_TRIG_RES:0:3}}" != "OK:"]?ea_trig_err)
 same => n,Set(EA_TRIG_WAV=${{CUT(EA_TRIG_RES,|,2)}})
 same => n,GotoIf($["${{EA_TRIG_WAV}}" = ""]?ea_trig_beep)
@@ -8462,6 +8471,9 @@ same => n,Wait(0.25)
 same => n,Playback(beep)
 same => n,Wait(0.3)
 same => n,Hangup()
+same => n(ea_trig_unauth),Playback(/var/spool/asterisk/monitor/tr_yetkisiz_arama)
+same => n,Wait(0.3)
+same => n,Hangup(21)
 same => n(ea_trig_err),Playback(beeperr)
 same => n,Wait(0.3)
 same => n,Hangup()
@@ -25602,6 +25614,10 @@ async def resolve_special_extension_dial(
                 return PlainTextResponse(f"RINGGROUP|{rg_ext}")
 
     # 2.6 Check Emergency Alert Profiles (Acil Durum Bildirim Merkezi) — authoritative live DB lookup with cache fallback
+    from backend.services.emergency_alert_service import (
+        normalize_emergency_profile_dict as _norm_ea_dial,
+        is_caller_authorized_for_profile as _is_ea_caller_auth,
+    )
     try:
         ea_res = await db.execute(
             select(EmergencyAlertProfile)
@@ -25619,6 +25635,19 @@ async def resolve_special_extension_dial(
             if not matched_ea_row:
                 matched_ea_row = ea_rows[0]
         if matched_ea_row:
+            ea_norm = _norm_ea_dial(matched_ea_row)
+            if not _is_ea_caller_auth(ea_norm, caller_s):
+                print(f"[EmergencyAlert ACL Denied] caller={caller_s!r} -> ext={matched_ea_row.extension} ({matched_ea_row.name})")
+                try:
+                    await log_event(
+                        user_id=caller_s or "unknown",
+                        action="EMERGENCY_ALERT_UNAUTHORIZED_CALL",
+                        details=f"Yetkisiz acil durum araması engellendi: Arayan={caller_s or 'Gizli'} -> [{matched_ea_row.extension}] {matched_ea_row.name}",
+                        tenant_id=matched_ea_row.tenant_id or "tenant-default",
+                    )
+                except Exception:
+                    pass
+                return PlainTextResponse(f"EMERG_ALERT_DENY|{matched_ea_row.id}|{matched_ea_row.extension}")
             pin_raw = re.sub(r"[^\d]", "", str(matched_ea_row.pin_code or "").strip())
             pin_en = "1" if (bool(matched_ea_row.pin_enabled) and pin_raw) else "0"
             return PlainTextResponse(f"EMERG_ALERT|{matched_ea_row.id}|{matched_ea_row.extension}|{pin_en}|{pin_raw}")
@@ -25636,6 +25665,18 @@ async def resolve_special_extension_dial(
         )
         ea_id = ea_hit.get("id") or ""
         ea_ext = str(ea_hit.get("extension") or ext_s).strip()
+        if not _is_ea_caller_auth(ea_hit, caller_s):
+            print(f"[EmergencyAlert ACL Denied Cache] caller={caller_s!r} -> ext={ea_ext}")
+            try:
+                await log_event(
+                    user_id=caller_s or "unknown",
+                    action="EMERGENCY_ALERT_UNAUTHORIZED_CALL",
+                    details=f"Yetkisiz acil durum araması engellendi: Arayan={caller_s or 'Gizli'} -> [{ea_ext}] {ea_hit.get('name') or ea_ext}",
+                    tenant_id=ea_hit.get("tenant_id") or "tenant-default",
+                )
+            except Exception:
+                pass
+            return PlainTextResponse(f"EMERG_ALERT_DENY|{ea_id}|{ea_ext}")
         pin_c = re.sub(r"[^\d]", "", str(ea_hit.get("pin_code") or "").strip())
         pin_en = "1" if (ea_hit.get("pin_enabled") and pin_c) else "0"
         return PlainTextResponse(f"EMERG_ALERT|{ea_id}|{ea_ext}|{pin_en}|{pin_c}")
@@ -47588,6 +47629,8 @@ async def startup_event():
                 "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_type VARCHAR DEFAULT 'none';",
                 "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_announcement_file VARCHAR DEFAULT '';",
                 "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS trigger_tts_text TEXT DEFAULT '';",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE emergency_alert_profiles ADD COLUMN IF NOT EXISTS allowed_callers JSON DEFAULT '[]';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_action VARCHAR DEFAULT 'hangup';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_post_announcement_target VARCHAR DEFAULT '';",
                 "ALTER TABLE queue_survey_responses ADD COLUMN IF NOT EXISTS question_answers JSON DEFAULT '[]';",
@@ -64190,7 +64233,14 @@ def _ensure_emergency_alert_dialplan_synced(background_tasks: Optional[Backgroun
                 try:
                     with open(etc_ext, "r", encoding="utf-8", errors="ignore") as _f:
                         txt = _f.read()
-                    if "[emergency_alert_trigger_sub]" in txt and "emerg_alert_route_ext" in txt and "EA_PIN_MAX" in txt and "EA_TRIG_WAV" in txt:
+                    if (
+                        "[emergency_alert_trigger_sub]" in txt
+                        and "emerg_alert_route_ext" in txt
+                        and "EMERG_ALERT_DENY" in txt
+                        and "EA_PIN_MAX" in txt
+                        and "EA_TRIG_WAV" in txt
+                        and "ea_trig_unauth" in txt
+                    ):
                         needs_regen = False
                 except Exception:
                     needs_regen = True
@@ -64225,6 +64275,8 @@ async def create_emergency_alert_profile(
         raise HTTPException(status_code=400, detail="Bildirim adı zorunludur.")
     if norm["pin_enabled"] and not norm["pin_code"]:
         raise HTTPException(status_code=400, detail="PIN koruması açıkken sayısal bir PIN kodu girmelisiniz.")
+    if norm["allowed_callers_enabled"] and not norm["allowed_callers"]:
+        raise HTTPException(status_code=400, detail="Yetkili arayan kısıtlaması açıkken en az bir dahili veya dış numara eklemelisiniz.")
     conflict = _check_emergency_ext_conflict(norm["extension"], target_tenant)
     if conflict:
         raise HTTPException(status_code=409, detail=conflict)
@@ -64252,6 +64304,8 @@ async def create_emergency_alert_profile(
         retry_on_no_dtmf=norm["retry_on_no_dtmf"],
         pin_enabled=norm["pin_enabled"],
         pin_code=norm["pin_code"],
+        allowed_callers_enabled=norm["allowed_callers_enabled"],
+        allowed_callers=norm["allowed_callers"],
         concurrency_limit_enabled=norm["concurrency_limit_enabled"],
         max_concurrent_calls=norm["max_concurrent_calls"],
         outbound_trunk_id=norm["outbound_trunk_id"],
@@ -64302,6 +64356,8 @@ async def update_emergency_alert_profile(
         raise HTTPException(status_code=400, detail="Bildirim adı zorunludur.")
     if norm["pin_enabled"] and not norm["pin_code"]:
         raise HTTPException(status_code=400, detail="PIN koruması açıkken sayısal bir PIN kodu girmelisiniz.")
+    if norm["allowed_callers_enabled"] and not norm["allowed_callers"]:
+        raise HTTPException(status_code=400, detail="Yetkili arayan kısıtlaması açıkken en az bir dahili veya dış numara eklemelisiniz.")
     conflict = _check_emergency_ext_conflict(norm["extension"], row.tenant_id, exclude_profile_id=profile_id)
     if conflict:
         raise HTTPException(status_code=409, detail=conflict)
@@ -64311,13 +64367,15 @@ async def update_emergency_alert_profile(
         "trigger_announcement_type", "trigger_announcement_file", "trigger_tts_text",
         "targets", "dtmf_enabled", "dtmf_options", "dtmf_actions", "dtmf_timeout_sec", "announcement_repeat",
         "ring_timeout_sec", "max_retries", "retry_interval_sec", "retry_on_no_dtmf",
-        "pin_enabled", "pin_code", "concurrency_limit_enabled", "max_concurrent_calls",
+        "pin_enabled", "pin_code", "allowed_callers_enabled", "allowed_callers",
+        "concurrency_limit_enabled", "max_concurrent_calls",
         "outbound_trunk_id", "is_active",
     ):
         setattr(row, fld, norm[fld])
     flag_modified(row, "targets")
     flag_modified(row, "dtmf_options")
     flag_modified(row, "dtmf_actions")
+    flag_modified(row, "allowed_callers")
     row.updated_at = datetime.datetime.utcnow()
     await db.commit()
     await db.refresh(row)
@@ -64485,7 +64543,21 @@ async def internal_trigger_emergency_alert(
         from backend.services.emergency_alert_service import (
             normalize_emergency_profile_dict,
             prepare_trigger_announcement_wav,
+            is_caller_authorized_for_profile,
         )
+        prof_d = normalize_emergency_profile_dict(row)
+        if not is_caller_authorized_for_profile(prof_d, by_clean):
+            print(f"[EmergencyAlert Internal Trigger] UNAUTHORIZED: id={row.id} ext={row.extension} source={source} by={by_clean!r}")
+            try:
+                await log_event(
+                    user_id=by_clean or "unknown",
+                    action="EMERGENCY_ALERT_UNAUTHORIZED_CALL",
+                    details=f"Yetkisiz acil durum tetikleme engellendi ({source}): Arayan={by_clean or 'Gizli'} -> [{row.extension}] {row.name}",
+                    tenant_id=row.tenant_id or "tenant-default",
+                )
+            except Exception:
+                pass
+            return PlainTextResponse("ERROR:UNAUTHORIZED")
         res_r = await start_emergency_alert_run(
             profile_id=int(row.id),
             trigger_source=str(source or "internal_call"),
@@ -64494,7 +64566,6 @@ async def internal_trigger_emergency_alert(
         )
         trig_wav = ""
         try:
-            prof_d = normalize_emergency_profile_dict(row)
             trig_wav = await asyncio.to_thread(prepare_trigger_announcement_wav, prof_d, False)
         except Exception as _tw_err:
             print(f"[EmergencyAlert Trigger WAV Notice]: {_tw_err}")

@@ -803,6 +803,8 @@ class EmergencyAlertProfile(Base):
     retry_on_no_dtmf = Column(Boolean, default=False)
     pin_enabled = Column(Boolean, default=False)
     pin_code = Column(String, default="")
+    allowed_callers_enabled = Column(Boolean, default=False)
+    allowed_callers = Column(JSON, default=list)  # [{"type":"internal"|"external", "number":"...", "name":"...", "contact_id":...}]
     concurrency_limit_enabled = Column(Boolean, default=False)
     max_concurrent_calls = Column(Integer, default=10)
     outbound_trunk_id = Column(String, default="auto")

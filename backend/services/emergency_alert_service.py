@@ -111,6 +111,40 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
     if trig_ann_type not in ("none", "recorded", "tts"):
         trig_ann_type = "none"
 
+    raw_allowed = d.get("allowed_callers") if isinstance(d.get("allowed_callers"), list) else []
+    clean_allowed = []
+    seen_allowed = set()
+    for ac in raw_allowed:
+        if isinstance(ac, str):
+            ac_num_raw = ac.strip()
+            ac_digits = re.sub(r"[^\d]", "", ac_num_raw)
+            ac_type = "internal" if (ac_digits and len(ac_digits) <= 6 and not ac_digits.startswith("0")) else "external"
+            ac_num = ac_digits if ac_type == "internal" else normalize_phone_number(ac_num_raw)
+            ac_name = ac_num
+            ac_cid = None
+        elif isinstance(ac, dict):
+            ac_type = str(ac.get("type") or "external").strip().lower()
+            if ac_type not in ("internal", "external"):
+                ac_type = "external"
+            ac_num_raw = str(ac.get("number") or "").strip()
+            ac_num = re.sub(r"[^\d]", "", ac_num_raw) if ac_type == "internal" else normalize_phone_number(ac_num_raw)
+            ac_name = str(ac.get("name") or ac_num).strip() or ac_num
+            ac_cid = ac.get("contact_id")
+        else:
+            continue
+        if not ac_num:
+            continue
+        ac_k = f"{ac_type}:{ac_num}"
+        if ac_k in seen_allowed:
+            continue
+        seen_allowed.add(ac_k)
+        clean_allowed.append({
+            "type": ac_type,
+            "number": ac_num,
+            "name": ac_name,
+            "contact_id": ac_cid,
+        })
+
     return {
         "id": d.get("id"),
         "tenant_id": str(d.get("tenant_id") or "tenant-default").strip() or "tenant-default",
@@ -135,6 +169,8 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
         "retry_on_no_dtmf": bool(d.get("retry_on_no_dtmf", False)),
         "pin_enabled": bool(d.get("pin_enabled", False)),
         "pin_code": re.sub(r"[^\d]", "", str(d.get("pin_code") or "").strip())[:10],
+        "allowed_callers_enabled": bool(d.get("allowed_callers_enabled", False)),
+        "allowed_callers": clean_allowed,
         "concurrency_limit_enabled": bool(d.get("concurrency_limit_enabled", False)),
         "max_concurrent_calls": max(1, min(100, int(d.get("max_concurrent_calls") or 10))),
         "outbound_trunk_id": str(d.get("outbound_trunk_id") or "auto").strip() or "auto",
@@ -142,6 +178,59 @@ def normalize_emergency_profile_dict(obj: Any) -> Dict[str, Any]:
         "created_at": _to_iso_tr(d.get("created_at")) if isinstance(d.get("created_at"), datetime.datetime) else str(d.get("created_at") or ""),
         "updated_at": _to_iso_tr(d.get("updated_at")) if isinstance(d.get("updated_at"), datetime.datetime) else str(d.get("updated_at") or ""),
     }
+
+
+def is_caller_authorized_for_profile(profile: Dict[str, Any], caller_number: Any) -> bool:
+    """
+    Validates whether `caller_number` is authorized to trigger an EmergencyAlertProfile.
+    - When `allowed_callers_enabled` is False, every caller is permitted.
+    - When True, matches internal extensions exactly and external/GSM numbers flexibly
+      (exact digits, TR normalized, or last-10-digits match to handle +90/90/0 prefixes).
+    """
+    if not isinstance(profile, dict):
+        return True
+    if not bool(profile.get("allowed_callers_enabled", False)):
+        return True
+
+    allowed_list = profile.get("allowed_callers") if isinstance(profile.get("allowed_callers"), list) else []
+    if not allowed_list:
+        return False
+
+    caller_raw = str(caller_number or "").strip()
+    caller_digits = re.sub(r"[^\d]", "", caller_raw)
+    if not caller_digits:
+        return False
+    caller_norm = normalize_phone_number(caller_digits)
+    caller_last10 = caller_digits[-10:] if len(caller_digits) >= 10 else ""
+
+    for item in allowed_list:
+        if isinstance(item, str):
+            e_raw = item.strip()
+            e_digits = re.sub(r"[^\d]", "", e_raw)
+            e_type = "internal" if (e_digits and len(e_digits) <= 6 and not e_digits.startswith("0")) else "external"
+        elif isinstance(item, dict):
+            e_raw = str(item.get("number") or "").strip()
+            e_digits = re.sub(r"[^\d]", "", e_raw)
+            e_type = str(item.get("type") or "external").strip().lower()
+        else:
+            continue
+
+        if not e_digits:
+            continue
+
+        if e_type == "internal" or (len(e_digits) <= 6 and not e_digits.startswith("0")):
+            if caller_digits == e_digits:
+                return True
+        else:
+            if caller_digits == e_digits:
+                return True
+            e_norm = normalize_phone_number(e_digits)
+            if caller_norm and e_norm and caller_norm == e_norm:
+                return True
+            if len(e_digits) >= 10 and caller_last10 and e_digits[-10:] == caller_last10:
+                return True
+
+    return False
 
 
 def _convert_to_asterisk_wav(src_path: str, dst_wav_path: str) -> bool:

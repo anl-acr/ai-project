@@ -70,6 +70,8 @@ const EMPTY_FORM = {
   retry_on_no_dtmf: false,
   pin_enabled: false,
   pin_code: "",
+  allowed_callers_enabled: false,
+  allowed_callers: [],
   concurrency_limit_enabled: false,
   max_concurrent_calls: 10,
   outbound_trunk_id: "auto",
@@ -127,6 +129,10 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
   const [targetSearch, setTargetSearch] = useState("");
   const [manualGsmName, setManualGsmName] = useState("");
   const [manualGsmNum, setManualGsmNum] = useState("");
+  const [allowedPickerTab, setAllowedPickerTab] = useState("internal"); // internal | contacts
+  const [allowedSearch, setAllowedSearch] = useState("");
+  const [manualAllowedName, setManualAllowedName] = useState("");
+  const [manualAllowedNum, setManualAllowedNum] = useState("");
   const [newDtmfKey, setNewDtmfKey] = useState("4");
   const [newDtmfLabel, setNewDtmfLabel] = useState("");
   const [editingDtmfKey, setEditingDtmfKey] = useState(null);
@@ -274,6 +280,10 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     setTargetSearch("");
     setManualGsmName("");
     setManualGsmNum("");
+    setAllowedSearch("");
+    setManualAllowedName("");
+    setManualAllowedNum("");
+    setAllowedPickerTab("internal");
     setNewDtmfLabel("");
     setIsModalOpen(true);
   };
@@ -284,6 +294,7 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
       ...prof,
       dtmf_enabled: true,
       targets: Array.isArray(prof.targets) ? [...prof.targets] : [],
+      allowed_callers: Array.isArray(prof.allowed_callers) ? [...prof.allowed_callers] : [],
       dtmf_options: prof.dtmf_options && typeof prof.dtmf_options === "object" ? { ...prof.dtmf_options } : { ...DEFAULT_DTMF_OPTS },
       dtmf_actions: prof.dtmf_actions && typeof prof.dtmf_actions === "object" ? { ...prof.dtmf_actions } : {}
     });
@@ -293,6 +304,10 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     setTargetSearch("");
     setManualGsmName("");
     setManualGsmNum("");
+    setAllowedSearch("");
+    setManualAllowedName("");
+    setManualAllowedNum("");
+    setAllowedPickerTab("internal");
     setNewDtmfLabel("");
     setIsModalOpen(true);
   };
@@ -309,6 +324,11 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     if (form.pin_enabled && !form.pin_code.trim()) {
       setModalTab("security");
       setModalError("PIN koruması açıkken sayısal bir PIN kodu girmelisiniz.");
+      return;
+    }
+    if (form.allowed_callers_enabled && (!Array.isArray(form.allowed_callers) || form.allowed_callers.length === 0)) {
+      setModalTab("security");
+      setModalError("Yetkili arayan kısıtlaması açıkken en az bir dahili veya dış numara eklemelisiniz.");
       return;
     }
     if (form.trigger_announcement_type === "recorded" && !String(form.trigger_announcement_file || "").trim()) {
@@ -442,6 +462,65 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
     setManualGsmName("");
     setManualGsmNum("");
   };
+
+  const addAllowedCaller = (item) => {
+    const numClean = String(item.number || "").replace(/[^\d+]/g, "").trim();
+    if (!numClean) return;
+    setForm((prev) => {
+      const curr = Array.isArray(prev.allowed_callers) ? prev.allowed_callers : [];
+      const exists = curr.some((x) => x.type === item.type && x.number === numClean);
+      if (exists) return prev;
+      return {
+        ...prev,
+        allowed_callers: [
+          ...curr,
+          { type: item.type, number: numClean, name: item.name || numClean, contact_id: item.contact_id || null }
+        ]
+      };
+    });
+  };
+
+  const removeAllowedCaller = (cType, num) => {
+    setForm((prev) => ({
+      ...prev,
+      allowed_callers: (prev.allowed_callers || []).filter((x) => !(x.type === cType && x.number === num))
+    }));
+  };
+
+  const handleAddManualAllowedCaller = () => {
+    const clean = manualAllowedNum.replace(/[^\d+]/g, "").trim();
+    if (!clean) return;
+    const digitsOnly = clean.replace(/[^\d]/g, "");
+    const inferredType = digitsOnly && digitsOnly.length <= 6 && !digitsOnly.startsWith("0") ? "internal" : "external";
+    addAllowedCaller({
+      type: inferredType,
+      number: inferredType === "internal" ? digitsOnly : clean,
+      name: manualAllowedName.trim() || clean
+    });
+    setManualAllowedName("");
+    setManualAllowedNum("");
+  };
+
+  const allowedKeysSet = new Set((form.allowed_callers || []).map((a) => `${a.type}:${a.number}`));
+  const aqLower = allowedSearch.trim().toLowerCase();
+
+  const availableAllowedInternals = users
+    .map((u) => ({ type: "internal", number: String(u.extension).trim(), name: u.full_name || u.username || `Dahili ${u.extension}` }))
+    .filter((item) => !allowedKeysSet.has(`internal:${item.number}`))
+    .filter((item) => !aqLower || item.number.includes(aqLower) || item.name.toLowerCase().includes(aqLower));
+
+  const availableAllowedContacts = contacts
+    .map((c) => {
+      const num = String(c.phone_number || c.phone || c.mobile || c.gsm || "").replace(/[^\d+]/g, "").trim();
+      const fullName =
+        [c.first_name, c.last_name].filter(Boolean).join(" ").trim() ||
+        c.name ||
+        c.full_name ||
+        num;
+      return { type: "external", number: num, name: fullName, contact_id: c.id };
+    })
+    .filter((item) => item.number && !allowedKeysSet.has(`external:${item.number}`))
+    .filter((item) => !aqLower || item.number.includes(aqLower) || item.name.toLowerCase().includes(aqLower));
 
   const selectedKeysSet = new Set((form.targets || []).map((t) => `${t.type}:${t.number}`));
   const qLower = targetSearch.trim().toLowerCase();
@@ -973,10 +1052,15 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                             </span>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {p.pin_enabled && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800" title="PIN Korumalı">
                                   <Lock size={10} /> PIN
+                                </span>
+                              )}
+                              {p.allowed_callers_enabled && (
+                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${lightBg} ${text} ${borderLight}`} title="Sadece yetkili numaralar arayabilir">
+                                  <Shield size={10} /> Yetkili: {(p.allowed_callers || []).length}
                                 </span>
                               )}
                               {p.concurrency_limit_enabled && (
@@ -984,7 +1068,7 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                                   <Layers size={10} /> Maks {p.max_concurrent_calls}
                                 </span>
                               )}
-                              {!p.pin_enabled && !p.concurrency_limit_enabled && (
+                              {!p.pin_enabled && !p.allowed_callers_enabled && !p.concurrency_limit_enabled && (
                                 <span className="text-[11px] text-slate-400">—</span>
                               )}
                             </div>
@@ -1931,6 +2015,190 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
                               placeholder="Örn: 1905"
                               className={`w-full sm:w-64 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-black text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
                             />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Allowed Callers Whitelist (ACL) */}
+                      <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className={`p-2 rounded-xl ${lightBg} ${text}`}>
+                              <Shield size={15} />
+                            </div>
+                            <div>
+                              <div className="text-xs font-extrabold text-slate-800 dark:text-white">
+                                Yetkili Arayan Kısıtlaması (Whitelist)
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                Açıkken yalnızca aşağıdaki dahili ve dış numaralar bu acil durum numarasını ({form.extension || "9000"}) tetikleyebilir; diğer tüm aramalar yetkisiz anonsuyla reddedilir.
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={Boolean(form.allowed_callers_enabled)}
+                            onClick={() => setForm((p) => ({ ...p, allowed_callers_enabled: !p.allowed_callers_enabled }))}
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${form.allowed_callers_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                          >
+                            <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${form.allowed_callers_enabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                          </button>
+                        </div>
+
+                        {form.allowed_callers_enabled && (
+                          <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                            {/* Selected Authorized Callers Chips */}
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                                  Yetkili Numaralar ({(form.allowed_callers || []).length})
+                                </span>
+                                {(form.allowed_callers || []).length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setForm((p) => ({ ...p, allowed_callers: [] }))}
+                                    className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                                  >
+                                    Tümünü Temizle
+                                  </button>
+                                )}
+                              </div>
+                              {(form.allowed_callers || []).length === 0 ? (
+                                <div className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-[11px] text-slate-400 italic">
+                                  Henüz yetkili numara eklenmedi. Aşağıdan dahili, rehber veya manuel dış numara ekleyin.
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                  {(form.allowed_callers || []).map((ac) => (
+                                    <span
+                                      key={`${ac.type}:${ac.number}`}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
+                                        ac.type === "internal"
+                                          ? `${lightBg} ${text} ${borderLight}`
+                                          : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"
+                                      }`}
+                                    >
+                                      {ac.type === "internal" ? <PhoneIncoming size={10} /> : <Smartphone size={10} />}
+                                      <span className="font-mono font-black">{ac.number}</span>
+                                      {ac.name && ac.name !== ac.number && (
+                                        <span className="opacity-80 truncate max-w-[110px]">({ac.name})</span>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => removeAllowedCaller(ac.type, ac.number)}
+                                        className="ml-0.5 hover:text-rose-600 cursor-pointer"
+                                        title="Yetkili listeden çıkar"
+                                      >
+                                        <X size={11} />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Picker Tabs: Internal vs External/Contacts */}
+                            <div className="grid grid-cols-2 gap-2">
+                              {[
+                                { id: "internal", lbl: `Dahili Aboneler (${availableAllowedInternals.length})` },
+                                { id: "contacts", lbl: `Dış Numaralar / Rehber (${availableAllowedContacts.length})` }
+                              ].map((pt) => (
+                                <button
+                                  key={pt.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setAllowedPickerTab(pt.id);
+                                    setAllowedSearch("");
+                                  }}
+                                  className={`py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                                    allowedPickerTab === pt.id
+                                      ? `${lightBg} ${text} ${borderLight}`
+                                      : "bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-800"
+                                  }`}
+                                >
+                                  {pt.lbl}
+                                </button>
+                              ))}
+                            </div>
+
+                            {/* Search Input */}
+                            <div className="relative">
+                              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                              <input
+                                type="text"
+                                value={allowedSearch}
+                                onChange={(e) => setAllowedSearch(e.target.value)}
+                                placeholder={allowedPickerTab === "internal" ? "Dahili veya isim ara..." : "Rehberde isim veya numara ara..."}
+                                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white focus:outline-none"
+                              />
+                            </div>
+
+                            {/* Selectable List */}
+                            <div className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+                              {(allowedPickerTab === "internal" ? availableAllowedInternals : availableAllowedContacts).length === 0 ? (
+                                <div className="p-3 text-center text-[11px] text-slate-400 italic">
+                                  Eklenecek kayıt bulunamadı.
+                                </div>
+                              ) : (
+                                (allowedPickerTab === "internal" ? availableAllowedInternals : availableAllowedContacts).map((item) => (
+                                  <button
+                                    key={`${item.type}:${item.number}`}
+                                    type="button"
+                                    onClick={() => addAllowedCaller(item)}
+                                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{item.name}</div>
+                                      <div className="text-[10px] font-mono text-slate-500">{item.number}</div>
+                                    </div>
+                                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border shrink-0 ${lightBg} ${text} ${borderLight}`}>
+                                      + Ekle
+                                    </span>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+
+                            {/* Manual External / Internal Number Entry */}
+                            <div className="pt-1 space-y-1.5">
+                              <label className="text-[10px] font-extrabold uppercase text-slate-500 block">
+                                Manuel Dış / GSM Numarası Ekle
+                              </label>
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="text"
+                                  value={manualAllowedName}
+                                  onChange={(e) => setManualAllowedName(e.target.value)}
+                                  placeholder="Yetkili Adı (opsiyonel)"
+                                  className="sm:w-44 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  value={manualAllowedNum}
+                                  onChange={(e) => setManualAllowedNum(e.target.value.replace(/[^\d+\s-]/g, ""))}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      handleAddManualAllowedCaller();
+                                    }
+                                  }}
+                                  placeholder="Örn: 05321234567 veya 0212..."
+                                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-800 dark:text-white focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={handleAddManualAllowedCaller}
+                                  title="Yetkili Numara Ekle"
+                                  className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 self-center transition cursor-pointer"
+                                >
+                                  <Plus size={16} />
+                                </button>
+                              </div>
+                              <p className="text-[10px] text-slate-400">
+                                Dış numaralarda <code className="font-mono">+90</code>, <code className="font-mono">90</code> ve <code className="font-mono">0</code> önekleri otomatik normalize edilir (son 10 hane eşleşmesi). Yetkisiz tüm girişimler Sistem Günlükleri&apos;ne kaydedilir.
+                              </p>
+                            </div>
                           </div>
                         )}
                       </div>
