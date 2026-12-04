@@ -1978,15 +1978,11 @@ export default function AgentWebphoneTab({
                   {/* Caller Identity */}
                   <div className="flex flex-col items-center gap-1.5">
                     <h2 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                      {resolvedDisplayName
-                        ? resolvedDisplayName
-                        : queueName
-                        ? `${displayPhoneNum} • ${queueName}`
-                        : displayPhoneNum}
+                      {resolvedDisplayName || displayPhoneNum}
                     </h2>
                     {resolvedDisplayName && (
                       <p className="text-base font-mono font-semibold text-slate-400">
-                        {queueName ? `${displayPhoneNum} • ${queueName}` : displayPhoneNum}
+                        {displayPhoneNum}
                       </p>
                     )}
 
@@ -2064,7 +2060,7 @@ export default function AgentWebphoneTab({
                   {/* Caller Info */}
                   <div className="flex items-center gap-3.5">
                     <div
-                      className={`w-13 h-13 rounded-2xl flex items-center justify-center shrink-0 ${
+                      className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
                         callStatus === "InCall"
                           ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
                           : "bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400"
@@ -2143,15 +2139,11 @@ export default function AgentWebphoneTab({
 
                       <div className="flex items-center gap-2.5 mt-1 flex-wrap">
                         <h2 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-wide">
-                          {resolvedDisplayName
-                            ? resolvedDisplayName
-                            : queueName
-                            ? `${displayPhoneNum} • ${queueName}`
-                            : displayPhoneNum}
+                          {resolvedDisplayName || displayPhoneNum}
                         </h2>
                         {resolvedDisplayName && (
                           <span className="text-sm font-mono font-semibold text-slate-400">
-                            {queueName ? `${displayPhoneNum} • ${queueName}` : displayPhoneNum}
+                            {displayPhoneNum}
                           </span>
                         )}
                         {!resolvedDisplayName && canSaveContact && (
