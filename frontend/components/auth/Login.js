@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from "react";
-import { flushSync } from "react-dom";
 import { Lock, Mail, ArrowRight, BrainCircuit, User, Smartphone, KeyRound, RefreshCw, Copy, Check, PhoneCall, Eye, EyeOff, CheckCircle2, AlertCircle, ShieldCheck } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
@@ -102,22 +101,23 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
   const [forgotError, setForgotError] = useState("");
   const [forgotSuccessInfo, setForgotSuccessInfo] = useState(null);
 
-  // Directional Transition & System Entry Animation States
+  // Directional 3D Card Flip & Full-Screen Logo Splash States
   const [isEnteringSystem, setIsEnteringSystem] = useState(false);
-  const [portalPhase, setPortalPhase] = useState(0); // 0: idle, 1: verified, 2: workspace ready, 3: exiting to app
+  const [portalPhase, setPortalPhase] = useState(0); // 0: idle, 1: card vanish, 2: full-screen logo splash
   const [enteringUserName, setEnteringUserName] = useState("");
-  const [stageAnimDir, setStageAnimDir] = useState(""); // "" | "forward" | "backward"
-  const [stageAnimKey, setStageAnimKey] = useState(0);
+  const [cardFlipClass, setCardFlipClass] = useState("");
   const [beamKey, setBeamKey] = useState(0);
   const enterTimerRef = useRef(null);
   const phaseTimerRef = useRef(null);
-  const exitTimerRef = useRef(null);
+  const flipMidTimerRef = useRef(null);
+  const flipEndTimerRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
       if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current);
-      if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+      if (flipMidTimerRef.current) clearTimeout(flipMidTimerRef.current);
+      if (flipEndTimerRef.current) clearTimeout(flipEndTimerRef.current);
     };
   }, []);
 
@@ -137,40 +137,27 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
   };
 
   const runStageTransition = (direction, updateFn, focusSelector = "") => {
-    const dirType = direction === "backward" ? "auth-backward" : "auth-forward";
+    const isBack = direction === "backward";
     const reduced = prefersReducedMotion();
-    if (!reduced) {
-      setBeamKey((k) => k + 1);
+    if (reduced) {
+      updateFn();
+      if (focusSelector) focusElementSafe(focusSelector);
+      return;
     }
-    const supportsTypedVT =
-      !reduced &&
-      typeof document !== "undefined" &&
-      typeof document.startViewTransition === "function" &&
-      typeof CSS !== "undefined" &&
-      typeof CSS.supports === "function" &&
-      CSS.supports("selector(:active-view-transition-type(auth-forward))");
+    if (flipMidTimerRef.current) clearTimeout(flipMidTimerRef.current);
+    if (flipEndTimerRef.current) clearTimeout(flipEndTimerRef.current);
 
-    if (supportsTypedVT) {
-      try {
-        const vt = document.startViewTransition({
-          update: () => {
-            flushSync(() => {
-              setStageAnimDir("");
-              updateFn();
-            });
-          },
-          types: [dirType]
-        });
-        if (focusSelector && vt?.finished) {
-          vt.finished.finally(() => focusElementSafe(focusSelector));
-        }
-        return;
-      } catch (_e) {}
-    }
-    setStageAnimDir(reduced ? "" : direction);
-    setStageAnimKey((k) => k + 1);
-    updateFn();
-    if (focusSelector) focusElementSafe(focusSelector);
+    setBeamKey((k) => k + 1);
+    setCardFlipClass(isBack ? "aida-card-flip-out-backward" : "aida-card-flip-out-forward");
+
+    flipMidTimerRef.current = setTimeout(() => {
+      updateFn();
+      setCardFlipClass(isBack ? "aida-card-flip-in-backward" : "aida-card-flip-in-forward");
+      flipEndTimerRef.current = setTimeout(() => {
+        setCardFlipClass("");
+        if (focusSelector) focusElementSafe(focusSelector);
+      }, 370);
+    }, 245);
   };
 
   const triggerEnterSystemTransition = (displayName, onCompleteCb) => {
@@ -183,7 +170,6 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
     setIsEnteringSystem(true);
     setPortalPhase(1);
     if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current);
-    if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
     if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
 
     phaseTimerRef.current = setTimeout(() => {
@@ -191,7 +177,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
     }, 150);
     enterTimerRef.current = setTimeout(() => {
       if (typeof onCompleteCb === "function") onCompleteCb();
-    }, 1780);
+    }, 2780);
   };
 
   const resolveApiUrl = (path) => {
@@ -563,45 +549,45 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
       {/* Subtle grid pattern overlay */}
       <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.02] dark:opacity-[0.03] pointer-events-none mix-blend-overlay"></div>
       
-      {/* Full-Screen Cinematic Nornia Logo Splash (Emerge -> Grow -> Shrink -> Pulse -> Enter System) */}
+      {/* Full-Screen Cinematic Nornia Logo Splash (2.5x Scale, 2.65s Emerge -> Grow -> Shrink -> Pulse -> Enter System) */}
       {isEnteringSystem && portalPhase >= 2 && (
         <div
           className="absolute inset-0 z-30 flex flex-col items-center justify-center pointer-events-none px-6"
           role="status"
           aria-live="polite"
         >
-          <div className="relative flex items-center justify-center w-44 h-44">
+          <div className="relative flex items-center justify-center w-80 h-80 sm:w-96 sm:h-96">
             {/* Soft breathing rainbow aura behind logo */}
             <div
               aria-hidden="true"
-              className="aida-logo-splash-aura absolute inset-0 rounded-full blur-2xl"
+              className="aida-logo-splash-aura absolute inset-0 rounded-full blur-3xl"
               style={{
                 backgroundImage:
-                  "radial-gradient(circle, rgba(16,185,129,0.38) 0%, rgba(14,165,233,0.28) 42%, rgba(124,58,237,0.22) 72%, transparent 100%)",
+                  "radial-gradient(circle, rgba(16,185,129,0.42) 0%, rgba(14,165,233,0.32) 42%, rgba(124,58,237,0.26) 72%, transparent 100%)",
               }}
             />
             {/* Concentric voice-wave rings */}
             <span
               aria-hidden="true"
-              className="aida-portal-ring absolute inset-5 rounded-full border-2 border-emerald-400/50 dark:border-emerald-400/40"
+              className="aida-portal-ring absolute inset-8 rounded-full border-[3px] border-emerald-400/55 dark:border-emerald-400/45"
             />
             <span
               aria-hidden="true"
-              className="aida-portal-ring-2 absolute inset-5 rounded-full border-2 border-sky-400/45 dark:border-sky-400/35"
+              className="aida-portal-ring-2 absolute inset-8 rounded-full border-[3px] border-sky-400/50 dark:border-sky-400/40"
             />
             <span
               aria-hidden="true"
-              className="aida-portal-ring-3 absolute inset-5 rounded-full border-2 border-violet-400/40 dark:border-violet-400/30"
+              className="aida-portal-ring-3 absolute inset-8 rounded-full border-[3px] border-violet-400/45 dark:border-violet-400/35"
             />
-            {/* Signature Nornia Logo Mark */}
-            <div className="aida-logo-splash-mark relative w-28 h-28 rounded-[2rem] bg-white/95 dark:bg-slate-900/95 shadow-[0_24px_70px_-12px_rgba(79,70,229,0.32)] ring-4 ring-white/80 dark:ring-slate-800/90 flex items-center justify-center overflow-hidden p-3">
+            {/* Large Commanding Nornia Logo Mark */}
+            <div className="aida-logo-splash-mark relative w-56 h-56 sm:w-64 sm:h-64 rounded-[3.2rem] bg-white/95 dark:bg-slate-900/95 shadow-[0_32px_95px_-16px_rgba(79,70,229,0.38)] ring-[6px] ring-white/85 dark:ring-slate-800/90 flex items-center justify-center overflow-hidden p-6">
               <img src="/favicon.svg" alt="Nornia" className="w-full h-full object-contain" />
             </div>
           </div>
 
-          <div className="aida-logo-splash-wordmark mt-6 text-center space-y-1.5">
+          <div className="aida-logo-splash-wordmark mt-7 text-center space-y-2">
             <h2
-              className="text-4xl font-black tracking-tight bg-clip-text text-transparent"
+              className="text-5xl sm:text-6xl font-black tracking-tight bg-clip-text text-transparent"
               style={{
                 backgroundImage:
                   "linear-gradient(90deg, #16A34A 0%, #0284C7 28%, #7C3AED 58%, #DB2777 80%, #EA580C 100%)",
@@ -612,7 +598,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
               Nornia
             </h2>
             {enteringUserName && (
-              <p className="text-sm font-bold text-slate-600 dark:text-slate-300 tracking-wide">
+              <p className="text-base sm:text-lg font-bold text-slate-600 dark:text-slate-300 tracking-wide">
                 Hoş geldiniz, {enteringUserName}
               </p>
             )}
@@ -621,8 +607,8 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
       )}
 
       <div className={`w-full max-w-[460px] relative z-10 flex flex-col items-center ${isEnteringSystem ? "aida-login-card-vanish pointer-events-none" : ""}`}>
-        {/* The Glassmorphism Panel with Rainbow Top Bar */}
-        <div className="aida-auth-card-shell w-full bg-white/90 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 rounded-[2.2rem] shadow-[0_25px_70px_-15px_rgba(79,70,229,0.14)] dark:shadow-[0_0_80px_-20px_rgba(79,70,229,0.3)] relative overflow-hidden group">
+        {/* The Glassmorphism Panel with 3D Flip Support & Rainbow Top Bar */}
+        <div className={`w-full bg-white/90 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-200/80 dark:border-white/10 rounded-[2.2rem] shadow-[0_25px_70px_-15px_rgba(79,70,229,0.14)] dark:shadow-[0_0_80px_-20px_rgba(79,70,229,0.3)] relative overflow-hidden group ${cardFlipClass}`}>
           
           {/* Nornia Rainbow Top Accent Bar + Shimmer Sweep */}
           <div
@@ -668,17 +654,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
             </p>
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            key={stageAnimKey}
-            className={`aida-auth-stage-body space-y-4 ${
-              stageAnimDir === "forward"
-                ? "aida-auth-slide-forward"
-                : stageAnimDir === "backward"
-                ? "aida-auth-slide-backward"
-                : ""
-            }`}
-          >
+          <form onSubmit={handleSubmit} className="space-y-4">
             {isForgotMode ? (
               <div className="space-y-4">
                 <div className="text-center">
