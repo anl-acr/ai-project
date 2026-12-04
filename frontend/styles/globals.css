@@ -1257,50 +1257,51 @@ input[data-custom-password-toggle="true"]::-ms-clear {
 }
 
 /* ==========================================================================
-   Nornia Auth & Login -> 2FA -> Dashboard Directional Transitions
-   Compositor-only (transform + opacity), non-linear easing, reduced-motion safe
+   Nornia Auth & Login -> 2FA -> Dashboard Cinematic Transitions
+   Compositor-only (transform + opacity + stroke-dashoffset), non-linear easing,
+   strict prefers-reduced-motion compliance
    ========================================================================== */
 @keyframes aidaAuthSlideOutLeft {
   from {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateX(-28px) scale(0.985);
+    transform: perspective(1100px) translateX(-64px) rotateY(7deg) scale(0.95);
   }
 }
 
 @keyframes aidaAuthSlideInRight {
   from {
     opacity: 0;
-    transform: translateX(28px) scale(0.985);
+    transform: perspective(1100px) translateX(64px) rotateY(-7deg) scale(0.95);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1);
   }
 }
 
 @keyframes aidaAuthSlideOutRight {
   from {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateX(28px) scale(0.985);
+    transform: perspective(1100px) translateX(64px) rotateY(-7deg) scale(0.95);
   }
 }
 
 @keyframes aidaAuthSlideInLeft {
   from {
     opacity: 0;
-    transform: translateX(-28px) scale(0.985);
+    transform: perspective(1100px) translateX(-64px) rotateY(7deg) scale(0.95);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1);
   }
 }
 
@@ -1311,14 +1312,14 @@ input[data-custom-password-toggle="true"]::-ms-clear {
   }
   to {
     opacity: 0;
-    transform: scale(1.03);
+    transform: scale(1.06);
   }
 }
 
 @keyframes aidaAppZoomIn {
   from {
     opacity: 0;
-    transform: scale(0.985);
+    transform: scale(0.975);
   }
   to {
     opacity: 1;
@@ -1329,24 +1330,108 @@ input[data-custom-password-toggle="true"]::-ms-clear {
 @keyframes aidaAuthBadgePop {
   0% {
     opacity: 0;
-    transform: scale(0.7);
+    transform: scale(0.58) rotate(-8deg);
   }
   65% {
     opacity: 1;
-    transform: scale(1.06);
+    transform: scale(1.08) rotate(2deg);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes aidaAuthCheckDraw {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
 @keyframes aidaAuthProgressFill {
   0% {
-    transform: scaleX(0.08);
+    transform: scaleX(0.05);
+  }
+  55% {
+    transform: scaleX(0.72);
   }
   100% {
     transform: scaleX(1);
+  }
+}
+
+@keyframes aidaAuthBeamSweep {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+@keyframes aidaPortalRingRipple {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+@keyframes aidaAuthStaggerUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes aidaDashSidebarIn {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes aidaDashTopbarIn {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes aidaDashContentIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -1360,62 +1445,120 @@ input[data-custom-password-toggle="true"]::-ms-clear {
 
 ::view-transition-group(auth-card-shell),
 ::view-transition-group(auth-stage-body) {
-  animation-duration: 360ms;
+  animation-duration: 440ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html:active-view-transition-type(auth-forward)::view-transition-old(auth-stage-body) {
-  animation: aidaAuthSlideOutLeft 280ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: aidaAuthSlideOutLeft 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 html:active-view-transition-type(auth-forward)::view-transition-new(auth-stage-body) {
-  animation: aidaAuthSlideInRight 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: aidaAuthSlideInRight 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 html:active-view-transition-type(auth-backward)::view-transition-old(auth-stage-body) {
-  animation: aidaAuthSlideOutRight 280ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: aidaAuthSlideOutRight 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 html:active-view-transition-type(auth-backward)::view-transition-new(auth-stage-body) {
-  animation: aidaAuthSlideInLeft 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: aidaAuthSlideInLeft 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 html:active-view-transition-type(auth-enter-app)::view-transition-old(root) {
-  animation: aidaAuthZoomOut 340ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: aidaAuthZoomOut 360ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 html:active-view-transition-type(auth-enter-app)::view-transition-new(root) {
-  animation: aidaAppZoomIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: aidaAppZoomIn 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Progressive enhancement fallback classes (opt-in motion only) */
+/* Progressive enhancement opt-in animations */
 @media (prefers-reduced-motion: no-preference) {
   .aida-auth-slide-forward {
-    animation: aidaAuthSlideInRight 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aidaAuthSlideInRight 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .aida-auth-slide-backward {
-    animation: aidaAuthSlideInLeft 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aidaAuthSlideInLeft 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .aida-auth-badge-pop {
-    animation: aidaAuthBadgePop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aidaAuthBadgePop 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .aida-auth-check-path {
+    stroke-dasharray: 36;
+    stroke-dashoffset: 36;
+    animation: aidaAuthCheckDraw 460ms cubic-bezier(0.22, 1, 0.36, 1) 160ms forwards;
   }
 
   .aida-auth-progress-fill {
     transform-origin: left center;
-    animation: aidaAuthProgressFill 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: aidaAuthProgressFill 1080ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  .aida-app-shell[data-fresh-login="true"] {
-    animation: aidaAppZoomIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  .aida-auth-beam {
+    animation: aidaAuthBeamSweep 950ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .aida-portal-ring {
+    animation: aidaPortalRingRipple 1400ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .aida-portal-ring-2 {
+    animation: aidaPortalRingRipple 1400ms cubic-bezier(0.22, 1, 0.36, 1) 420ms infinite;
+  }
+
+  .aida-portal-ring-3 {
+    animation: aidaPortalRingRipple 1400ms cubic-bezier(0.22, 1, 0.36, 1) 840ms infinite;
+  }
+
+  .aida-auth-stagger-1 {
+    animation: aidaAuthStaggerUp 380ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+  }
+
+  .aida-auth-stagger-2 {
+    animation: aidaAuthStaggerUp 380ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+  }
+
+  .aida-auth-stagger-3 {
+    animation: aidaAuthStaggerUp 380ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+  }
+
+  .aida-auth-card-exit {
+    animation: aidaAuthZoomOut 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  /* Choreographed Dashboard Arrival right after Login / 2FA */
+  .aida-app-shell[data-fresh-login="true"] .aida-sidebar {
+    animation: aidaDashSidebarIn 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .aida-app-shell[data-fresh-login="true"] .aida-app-topbar {
+    animation: aidaDashTopbarIn 480ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+  }
+
+  .aida-app-shell[data-fresh-login="true"] .aida-app-main > *:not(.aida-app-topbar) {
+    animation: aidaDashContentIn 560ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
   }
 }
 
 html[data-ui-motion="off"] .aida-auth-slide-forward,
 html[data-ui-motion="off"] .aida-auth-slide-backward,
 html[data-ui-motion="off"] .aida-auth-badge-pop,
+html[data-ui-motion="off"] .aida-auth-check-path,
 html[data-ui-motion="off"] .aida-auth-progress-fill,
-html[data-ui-motion="off"] .aida-app-shell[data-fresh-login="true"] {
+html[data-ui-motion="off"] .aida-auth-beam,
+html[data-ui-motion="off"] .aida-portal-ring,
+html[data-ui-motion="off"] .aida-portal-ring-2,
+html[data-ui-motion="off"] .aida-portal-ring-3,
+html[data-ui-motion="off"] .aida-auth-stagger-1,
+html[data-ui-motion="off"] .aida-auth-stagger-2,
+html[data-ui-motion="off"] .aida-auth-stagger-3,
+html[data-ui-motion="off"] .aida-auth-card-exit,
+html[data-ui-motion="off"] .aida-app-shell[data-fresh-login="true"] .aida-sidebar,
+html[data-ui-motion="off"] .aida-app-shell[data-fresh-login="true"] .aida-app-topbar,
+html[data-ui-motion="off"] .aida-app-shell[data-fresh-login="true"] .aida-app-main > *:not(.aida-app-topbar) {
   animation: none !important;
 }

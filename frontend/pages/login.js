@@ -129,6 +129,7 @@ export default function LoginPage() {
     try {
       if (typeof window !== "undefined") {
         sessionStorage.setItem("aida_just_logged_in", "1");
+        sessionStorage.setItem("aida_fresh_login_anim", "1");
       }
     } catch (e) {}
     const reduceMotion =

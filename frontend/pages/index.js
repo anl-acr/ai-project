@@ -1259,6 +1259,19 @@ export default function Home() {
 
   // Security settings states
   const [freshLoginEntrance, setFreshLoginEntrance] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (sessionStorage.getItem("aida_fresh_login_anim") === "1") {
+        sessionStorage.removeItem("aida_fresh_login_anim");
+        setFreshLoginEntrance(true);
+        const t = setTimeout(() => setFreshLoginEntrance(false), 950);
+        return () => clearTimeout(t);
+      }
+    } catch (_e) {}
+  }, []);
+
   const [autoLogoutEnabled, setAutoLogoutEnabled] = useState(false);
   const [autoLogoutDuration, setAutoLogoutDuration] = useState(1); // 1, 2, 3 (Hours)
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
