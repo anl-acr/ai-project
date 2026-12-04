@@ -110,7 +110,7 @@ export default function AgentWebphoneTab({
 
   // Quick Disposition & In-Call / Post-Call ACW Note State
   const [dispositionCodes, setDispositionCodes] = useState(DEFAULT_DISPOSITIONS);
-  const [defaultAcwSeconds, setDefaultAcwSeconds] = useState(20);
+  const [defaultAcwSeconds, setDefaultAcwSeconds] = useState(0);
   const [selectedDisposition, setSelectedDisposition] = useState("");
   const [callNote, setCallNote] = useState("");
   const [noteSaved, setNoteSaved] = useState(false);
@@ -195,15 +195,19 @@ export default function AgentWebphoneTab({
         const qData = await queuesRes.json();
         const list = Array.isArray(qData) ? qData : qData?.queues || [];
         const codes = new Set();
-        let resolvedAcw = 20;
+        let resolvedAcw = 0;
         let hasPos = false;
+        let allExplicitZero = list.length > 0;
         list.forEach((q) => {
           const qAcw = Number(q.acw_time);
           if (Number.isFinite(qAcw) && qAcw > 0) {
+            allExplicitZero = false;
             if (!hasPos || qAcw > resolvedAcw) {
               resolvedAcw = qAcw;
               hasPos = true;
             }
+          } else if (q.acw_time !== 0 && q.acw_time !== "0") {
+            allExplicitZero = false;
           }
           if (Array.isArray(q.disposition_codes)) {
             q.disposition_codes.forEach((c) => {
@@ -211,8 +215,8 @@ export default function AgentWebphoneTab({
             });
           }
         });
-        if (resolvedAcw > 0 && resolvedAcw <= 5) {
-          resolvedAcw = 20;
+        if (allExplicitZero && !hasPos) {
+          resolvedAcw = 0;
         }
         setDefaultAcwSeconds(resolvedAcw);
         if (codes.size > 0) setDispositionCodes(Array.from(codes));
@@ -569,10 +573,7 @@ export default function AgentWebphoneTab({
         snap.queueAcwTime !== null &&
         snap.queueAcwTime !== undefined &&
         Number.isFinite(Number(snap.queueAcwTime));
-      let wrapSecs = hasSpecificAcw ? Number(snap.queueAcwTime) : defaultAcwSeconds;
-      if (wrapSecs > 0 && wrapSecs <= 5) {
-        wrapSecs = 20;
-      }
+      const wrapSecs = Math.max(0, hasSpecificAcw ? Number(snap.queueAcwTime) : defaultAcwSeconds);
 
       if (wasQueueCall && wrapSecs > 0) {
         const endedCallId = snap.callId || activeCallId || null;

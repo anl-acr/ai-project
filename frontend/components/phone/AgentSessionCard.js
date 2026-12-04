@@ -150,9 +150,6 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
 
     if (allExplicitZero && !hasPositiveAcw) {
       acwTime = 0;
-    } else if (acwTime > 0 && acwTime <= 5) {
-      // Legacy DB default was 5s which is too brief to type/dictate notes; give at least 20s unless disabled (0)
-      acwTime = 20;
     }
 
     return {
@@ -194,10 +191,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
             endedQueueMeta.queueAcwTime !== null &&
             endedQueueMeta.queueAcwTime !== undefined &&
             Number.isFinite(Number(endedQueueMeta.queueAcwTime));
-          let effectiveAcw = hasSpecificAcw ? Number(endedQueueMeta.queueAcwTime) : acwTime;
-          if (effectiveAcw > 0 && effectiveAcw <= 5) {
-            effectiveAcw = 20;
-          }
+          const effectiveAcw = Math.max(0, hasSpecificAcw ? Number(endedQueueMeta.queueAcwTime) : acwTime);
           if (effectiveAcw > 0) {
             acwActiveRef.current = true;
             preAcwStateRef.current = {
