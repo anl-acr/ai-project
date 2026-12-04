@@ -1929,6 +1929,136 @@ export default function AgentWebphoneTab({
               )}
 
               {/* Main Active Call Card */}
+              {callStatus === "Ringing" ? (
+                /* CENTERED HERO RINGING CARD: Clean centered caller identity + Answer/Reject buttons without empty void */
+                <div className="flex-1 min-h-[380px] p-8 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col items-center justify-center text-center gap-5 animate-in fade-in duration-200">
+                  {/* Pulsing Ringing Icon */}
+                  <div className="relative flex items-center justify-center">
+                    <span className="absolute inset-0 rounded-3xl bg-amber-400/25 animate-ping" />
+                    <div className="relative w-20 h-20 rounded-3xl bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400 flex items-center justify-center shadow-sm">
+                      <Phone size={34} className="animate-bounce" />
+                    </div>
+                  </div>
+
+                  {/* Status & Context Badges */}
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-current animate-ping" />
+                      Gelen Çağrı...
+                    </span>
+                    {queueName && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-extrabold border ${lightBg} ${text} ${borderLight}`}
+                      >
+                        Kuyruk: {queueName}
+                      </span>
+                    )}
+                    {(matchedContact?.is_vip || String(remoteDisplayName || "").toUpperCase().includes("[VIP]")) && (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/50 shadow-sm">
+                        <Crown size={12} />
+                        <span>VIP Müşteri</span>
+                      </span>
+                    )}
+                    {(activeLine?.isCallFlipRing ||
+                      String(remoteDisplayName || "").toLowerCase().startsWith("cihaz degistir:")) && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-extrabold border ${lightBg} ${text} ${borderLight} animate-pulse`}
+                      >
+                        <ArrowLeftRight size={12} />
+                        Cihaz Değiştir
+                      </span>
+                    )}
+                    {resolvedDisplayName && (
+                      <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        {resolvedIsInternal ? "Dahili Abone" : "Kayıtlı Kişi"}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Caller Identity */}
+                  <div className="flex flex-col items-center gap-1.5">
+                    <h2 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                      {resolvedDisplayName
+                        ? resolvedDisplayName
+                        : queueName
+                        ? `${displayPhoneNum} • ${queueName}`
+                        : displayPhoneNum}
+                    </h2>
+                    {resolvedDisplayName && (
+                      <p className="text-base font-mono font-semibold text-slate-400">
+                        {queueName ? `${displayPhoneNum} • ${queueName}` : displayPhoneNum}
+                      </p>
+                    )}
+
+                    {/* Quick Action Pills */}
+                    <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">
+                      {!resolvedDisplayName && canSaveContact && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewContact({ firstName: "", lastName: "", email: "" });
+                            setContactError("");
+                            setIsAddContactOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
+                        >
+                          <UserPlus size={13} />
+                          Rehbere Ekle
+                        </button>
+                      )}
+                      {!maskPhoneNumbers && remoteNumber && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            window.dispatchEvent(
+                              new CustomEvent("OPEN_CUSTOMER_360", {
+                                detail: { phone: remoteNumber, name: resolvedDisplayName || "" },
+                              })
+                            )
+                          }
+                          title="Müşteri 360° Tüm Kanal Geçmişini Aç (Alt+C)"
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border ${lightBg} ${text} ${borderLight} text-xs font-extrabold transition-all cursor-pointer`}
+                        >
+                          <span>360° Kart</span>
+                        </button>
+                      )}
+                      {canCtiScreenPop && userCtiConfig?.enabled !== false && userCtiConfig?.screen_pop_url && (
+                        <button
+                          type="button"
+                          onClick={() => webphoneManager.triggerCtiScreenPop(null, "manual", true)}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl ${bg} ${hover} text-white text-xs font-bold shadow-sm transition-all cursor-pointer`}
+                          title="Müşteri CRM ekranını yeni sekmede aç"
+                        >
+                          <ExternalLink size={13} />
+                          {userCtiConfig.crm_name ? `${userCtiConfig.crm_name} Aç (2. Sekme)` : "Müşteri CRM Aç (2. Sekme)"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Centered Answer & Reject Buttons */}
+                  <div className="flex items-center justify-center gap-4 pt-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => handleAnswerCall()}
+                      className="h-13 min-w-[160px] px-8 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+                    >
+                      <Phone size={18} className="fill-current" />
+                      Yanıtla
+                    </button>
+                    {canRejectCall && (
+                      <button
+                        type="button"
+                        onClick={() => handleHangup()}
+                        className="h-13 min-w-[160px] px-8 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/25 transition-all cursor-pointer"
+                      >
+                        <PhoneOff size={18} />
+                        Reddet
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
               <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col justify-between gap-4 shrink-0">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   {/* Caller Info */}
@@ -2459,73 +2589,6 @@ export default function AgentWebphoneTab({
                   </div>
                 )}
 
-                {/* Live CTI Customer CRM Card */}
-                {canCtiScreenPop &&
-                  (wpState.ctiCustomerInfo?.local_contact ||
-                    wpState.ctiCustomerInfo?.customer_summary?.name ||
-                    (wpState.ctiCustomerInfo?.external_crm?.queried &&
-                      (wpState.ctiCustomerInfo?.external_crm?.data || wpState.ctiCustomerInfo?.external_crm?.error)) ||
-                    (wpState.ctiCustomerInfo?.upcoming_appointments || wpState.ctiCustomerInfo?.local_appointments || []).length > 0) && (
-                    <div className={`p-3.5 rounded-2xl border ${borderLight} ${lightBg} flex flex-wrap items-center justify-between gap-3`}>
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className={`p-2 rounded-xl bg-white dark:bg-slate-900 ${text} shadow-xs shrink-0`}>
-                          <Database size={16} />
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                              Canlı CRM Müşteri Kartı
-                            </span>
-                            {wpState.ctiCustomerInfo?.customer_summary?.name && (
-                              <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                                {wpState.ctiCustomerInfo.customer_summary.name}
-                              </span>
-                            )}
-                            {wpState.ctiCustomerInfo?.customer_summary?.segment && (
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} text-white`}>
-                                {wpState.ctiCustomerInfo.customer_summary.segment}
-                              </span>
-                            )}
-                            {wpState.ctiCustomerInfo?.customer_summary?.company && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                                <Building2 size={12} />
-                                {wpState.ctiCustomerInfo.customer_summary.company}
-                              </span>
-                            )}
-                          </div>
-                          {wpState.ctiCustomerInfo?.customer_summary?.notes && (
-                            <p className="text-xs text-slate-700 dark:text-slate-200 font-medium">
-                              Not: {wpState.ctiCustomerInfo.customer_summary.notes}
-                            </p>
-                          )}
-                          {(wpState.ctiCustomerInfo?.upcoming_appointments || wpState.ctiCustomerInfo?.local_appointments || []).length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                              {(wpState.ctiCustomerInfo?.upcoming_appointments || wpState.ctiCustomerInfo?.local_appointments || []).map((apt, idx) => (
-                                <span
-                                  key={idx}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200"
-                                >
-                                  <Calendar size={11} className={text} />
-                                  Randevu: {apt.date} {apt.time || ""} ({apt.status})
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      {userCtiConfig?.screen_pop_url && (
-                        <button
-                          type="button"
-                          onClick={() => webphoneManager.triggerCtiScreenPop(null, "manual", true)}
-                          className={`px-3 py-1.5 rounded-xl ${bg} ${hover} text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs`}
-                        >
-                          <ExternalLink size={13} />
-                          CRM&apos;de Görüntüle
-                        </button>
-                      )}
-                    </div>
-                  )}
-
                 {/* Integrated Quick Disposition & Call Note Bar — shown ONLY after call is answered (InCall) */}
                 {callStatus === "InCall" && (
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2.5 animate-in fade-in duration-200">
@@ -2652,6 +2715,7 @@ export default function AgentWebphoneTab({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Live Translator Chat Panel (Toggled from the call control bar button; VAD runs only when open) */}
               {hasAnyTranslatorPerm && (
