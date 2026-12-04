@@ -282,12 +282,13 @@ export const EDIT_GUIDES_PART3 = {
         ]
       },
       {
-        tabTitle: "Sekme 2: Anons & Tuşlama (Kayıtlı/TTS Anons, Tekrar & DTMF Seçenekleri)",
+        tabTitle: "Sekme 2: Anons & Tuşlama (Hedef Anonsu, Başlatıcı Onay Anonsu & DTMF)",
         badge: "Acil Bildirim 2/5",
-        screenshot: { src: "/screenshots/emergency-alerts/04-modal-announcement.jpg", caption: "Acil Durum Bildirim → Sekme 2 (Anons & Tuşlama): Kayıtlı WAV anonsu veya Türkçe TTS seçimi, anons tekrar sayısı, bekleme süresi ve tanımlı DTMF tuş seçenekleri", routeHint: "Acil Durum Bildirim → + / Düzenle → Anons & Tuşlama" },
-        description: "Çağrıyı açanlara okunacak ana anonsu (Kayıtlı WAV veya Türkçe TTS) ve toplanacak DTMF tuş seçeneklerini yönetir. Tüm tuşlamalar varsayılan olarak otomatik raporlanır.",
+        screenshot: { src: "/screenshots/emergency-alerts/04-modal-announcement.jpg", caption: "Acil Durum Bildirim → Sekme 2 (Anons & Tuşlama): Kayıtlı WAV/TTS hedef anonsu, başlatıcıya (arayana) çalınacak onay anonsu, anons tekrar/bekleme süresi ve DTMF tuş seçenekleri", routeHint: "Acil Durum Bildirim → + / Düzenle → Anons & Tuşlama" },
+        description: "Çağrıyı açan hedeflere okunacak ana anonsu (Kayıtlı WAV veya Türkçe TTS), bildirim numarasını arayıp tetikleyen kişiye dinletilecek onay anonsunu ve toplanacak DTMF tuş seçeneklerini yönetir.",
         fields: [
           { name: "Okunacak Anons (Kayıtlı WAV / Ses Sentezleme TTS), Tekrar & Bekleme", type: "Anons Dosyası / Türkçe TTS + Sayı", defaultVal: "2 tekrar / 8 sn", required: true, effect: "Kaydedildiğinde Asterisk'in 8 kHz mono PCM formatına otomatik çevrilir." },
+          { name: "Başlatıcıya (Arayana) Çalınacak Anons", type: "Yok (Çift Onay Tonu) / Kayıtlı Anons / Türkçe TTS", defaultVal: "Yok (Çift Onay Tonu)", required: false, effect: "Bildirim numarasını (örn. 9000) telefon, Web Phone veya dış hattan arayıp acil durumu başlatan kişiye özel onay anonsu (örn. 'Acil durum bildiriminiz başarıyla başlatılmıştır') dinletir; kapalıyken çift bip tonu çalar." },
           { name: "Tanımlı Tuş Seçenekleri (0–9, *, #)", type: "Dinamik Tuş Listesi", defaultVal: "1, 2, 3 hazır", required: false, effect: "Ekli olan tuşlar yeni tuş ekleme listesinden otomatik gizlenir; her tuşun yanında onay anonsu ve yönlendirme rozetleri görünür." }
         ]
       },
@@ -324,12 +325,14 @@ export const EDIT_GUIDES_PART3 = {
         ]
       },
       {
-        tabTitle: "Sekme 5: Güvenlik & Kanal Limiti (PIN Koruması & Eşzamanlı Arama Limiti)",
+        tabTitle: "Sekme 5: Güvenlik & Kanal Limiti (PIN, Yetkili Arayan Whitelist, Çift Tetikleme Koruması & Kanal Limiti)",
         badge: "Acil Bildirim 5/5",
-        screenshot: { src: "/screenshots/emergency-alerts/08-modal-security.jpg", caption: "Acil Durum Bildirim → Sekme 5 (Güvenlik & Limit): Sayısal PIN koruması anahtarı ve operatör dış hat kapasitesini koruyan Eşzamanlı Arama Limiti", routeHint: "Acil Durum Bildirim → + / Düzenle → Güvenlik & Limit" },
-        description: "Yetkisiz/yanlışlıkla tetiklemeyi önleyen PIN korumasını ve dış hat kapasitesini koruyan kayan kanal limitini yönetir.",
+        screenshot: { src: "/screenshots/emergency-alerts/08-modal-security.jpg", caption: "Acil Durum Bildirim → Sekme 5 (Güvenlik & Limit): PIN koruması, Yetkili Arayan Kısıtlaması (Whitelist), Çift Tetikleme Koruması (Cooldown) ve Eşzamanlı Arama Limiti", routeHint: "Acil Durum Bildirim → + / Düzenle → Güvenlik & Limit" },
+        description: "Yetkisiz veya panik anında mükerrer tetiklemeyi önleyen tüm güvenlik mekanizmalarını (PIN, Yetkili Arayan Whitelist, Çift Tetikleme Koruması) ve dış hat kapasitesini koruyan kayan kanal limitini yönetir.",
         fields: [
-          { name: "PIN Koruması (Aç / Kapat) & Sayısal PIN Kodu", type: "Toggle + 1–10 Hane PIN", defaultVal: "Kapalı", required: false, effect: "Açıkken hem telefonla (dahili/DID) aramalarda hem web paneli tetiklemelerinde PIN doğrulanmadan bildirim başlamaz." },
+          { name: "PIN Koruması (Aç / Kapat) & Sayısal PIN Kodu", type: "Toggle + 1–10 Hane PIN", defaultVal: "Kapalı", required: false, effect: "Açıkken hem telefonla (dahili/DID) aramalarda hem web paneli tetiklemelerinde tanımlı hane uzunluğu kadar PIN doğrulanmadan bildirim başlamaz." },
+          { name: "Yetkili Arayan Kısıtlaması (Whitelist — Dahili & Rehber/Manuel Dış Numara)", type: "Toggle + Dahili Seçici + Rehber / Manuel Dış Numara", defaultVal: "Kapalı", required: false, effect: "Açıkken yalnızca tanımlı dahili aboneler ve dış/GSM numaralar (son 10 hane eşleşmesiyle) bu acil durum numarasını tetikleyebilir. Yetkisiz tüm aramalar 'yetkisiz arama' anonsuyla reddedilir, bildirim başlamaz ve Sistem Günlükleri'ne işlenir." },
+          { name: "Çift Tetikleme Koruması (Aktif Oturum Kilidi & Cooldown)", type: "Toggle + 0–3600 sn Bekleme Süresi", defaultVal: "Açık (60 sn)", required: false, effect: "Profil devam ederken veya tamamlandıktan sonraki bekleme süresi dolmadan ikinci kez tetiklenirse mükerrer arama gönderilmez; arayana 'Bu acil durum bildirimi zaten aktiftir' anonsu dinletilir ve Sistem Günlükleri'ne kaydedilir. Manuel 'Durdur' ile bekleme süresi sıfırlanır." },
           { name: "Eşzamanlı Arama Limiti (Aç / Kapat) & Maks. Eşzamanlı Kanal", type: "Toggle + 1–100 Kanal", defaultVal: "Kapalı (Tümü Aynı Anda)", required: false, effect: "Açıkken en fazla N numara aynı anda aranır; çağrıyı tamamlayan kanal anında serbest kalıp sıradaki numarayı arar." }
         ]
       }

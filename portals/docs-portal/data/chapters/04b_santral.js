@@ -195,10 +195,10 @@ kamcmd htable.dump nornia_line_routes`
     menuPath: "IP Santral (PBX) → Acil Durum Bildirim",
     pbxRoute: "/?tab=acil-durum-bildirim-merkezi",
     permissions: ["emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete"],
-    badge: "Eşzamanlı Toplu Arama • DTMF Onay & Aksiyon • PIN • Canlı Dashboard",
-    readMinutes: 11,
+    badge: "Eşzamanlı Toplu Arama • Başlatıcı Anonsu • Whitelist & Çift Tetikleme Koruması • DTMF",
+    readMinutes: 12,
     summary:
-      "Yangın tahliye, iş güvenliği acil durumu, nöbetçi ekip çağırma veya kritik kurumsal duyuru anlarında tek bir bildirim numarasının (örn. 9000) dahili telefondan aranması, dış hat DID yönlendirmesi veya web panelinden tetiklenmesiyle tanımlı tüm dahili ve GSM numaralarını eşzamanlı arayan; sesli anons (kayıtlı WAV veya Türkçe TTS) dinletip 1-2-3 DTMF tuşlamalarıyla onay/aksiyon toplayan, açmayanları profil bazlı otomatik tekrar arayan ve her saniyeyi Canlı Dashboard'da gösteren kurumsal acil bildirim motorudur.",
+      "Yangın tahliye, iş güvenliği acil durumu, nöbetçi ekip çağırma veya kritik kurumsal duyuru anlarında tek bir bildirim numarasının (örn. 9000) Web Phone, masa telefonu, dış hat DID yönlendirmesi veya web panelinden tetiklenmesiyle tanımlı tüm dahili ve GSM numaralarını eşzamanlı arayan; tetikleyen kişiye özel onay anonsu (Kayıtlı/TTS) dinletebilen, Yetkili Arayan Kısıtlaması (Whitelist) ve Çift Tetikleme Koruması (Aktif Oturum Kilidi & Cooldown) ile korunan, hedeflere sesli anons (WAV/TTS) okuyup DTMF onay/aksiyon toplayan ve her saniyeyi Canlı Dashboard'da gösteren kurumsal acil bildirim motorudur.",
     screenshots: [
       {
         src: "/screenshots/emergency-alerts/01-live-dashboard.jpg",
@@ -207,17 +207,20 @@ kamcmd htable.dump nornia_line_routes`
       },
       {
         src: "/screenshots/emergency-alerts/02-profiles-list.jpg",
-        caption: "Tanımlı Bildirimler — Tam genişlikli tablo görünümü, lisans kota göstergesi (2/10), anons/tekrar/DTMF/PIN/limit özetleri ve Tetikle/Düzenle/Sil işlemleri",
+        caption: "Tanımlı Bildirimler — Tam genişlikli tablo görünümü, lisans kota göstergesi (2/10), anons/başlatıcı anonsu, tekrar/DTMF, PIN/Yetkili/Kilit/Limit rozetleri ve Tetikle/Düzenle/Sil işlemleri",
         routeHint: "IP Santral (PBX) → Acil Durum Bildirim → Tanımlı Bildirimler"
       }
     ],
     fieldTable: [
-      { field: "Bildirim Numarası (Dahili / DID)", type: "Benzersiz Sayısal Kod (örn. 9000)", defaultVal: "9000+", required: true, description: "Kuyruk veya konferans odası gibi tüm iç dahili telefonlardan doğrudan aranabilir; ayrıca Santral → Gelen Arama Kuralı (DID) ekranından dış hat hedefi olarak bağlanabilir." },
-      { field: "Okunacak Anons (Kayıtlı WAV / Türkçe TTS)", type: "Anons Dosyası veya Metin", defaultVal: "Kayıtlı Anons / TTS", required: true, description: "Çağrıyı açan kişiye otomatik 8 kHz PCM formatında hazırlanan acil anons veya Türkçe TTS metni okunur; anons tekrar sayısı ve bekleme süresi ayarlanabilir." },
+      { field: "Bildirim Numarası (Dahili / DID)", type: "Benzersiz Sayısal Kod (örn. 9000)", defaultVal: "9000+", required: true, description: "Kuyruk veya konferans odası gibi Web Phone, Runa ve tüm IP masa telefonlarından doğrudan aranabilir (canlı PostgreSQL çoklu-tenant çözümlemeli); ayrıca Santral → Gelen Arama Kuralı (DID) ekranından dış hat hedefi olarak bağlanabilir." },
+      { field: "Okunacak Anons (Kayıtlı WAV / Türkçe TTS)", type: "Anons Dosyası veya Metin", defaultVal: "Kayıtlı Anons / TTS", required: true, description: "Çağrıyı açan hedeflere otomatik 8 kHz PCM formatında hazırlanan acil anons veya Türkçe TTS metni okunur; anons tekrar sayısı ve bekleme süresi ayarlanabilir." },
+      { field: "Başlatıcıya (Arayana) Çalınacak Onay Anonsu", type: "Yok (Çift Onay Tonu) / Kayıtlı Anons / Türkçe TTS", defaultVal: "Yok (Çift Onay Tonu)", required: false, description: "Bildirim numarasını (örn. 9000) Web Phone, masa telefonu veya dış hattan arayıp acil durumu başlatan kişiye dinletilecek onay anonsudur. Kaydedildiğinde önceden 8 kHz WAV olarak hazırlanır; kapalıyken çift onay bip sesi çalınır." },
       { field: "Tuş Seçenekleri (DTMF), Onay Anonsu & Aksiyon", type: "0-9, *, # + Onay WAV/TTS + Yönlendirme", defaultVal: "Varsayılan Raporlama Aktif", required: false, description: "Her tuşun numarası ve ismi kalem ikonuyla düzenlenebilir. Tuşlama sonrası özel onay anonsu (kayıtlı veya TTS) okunabilir ve istenen tuş doğrudan bir Dahiliye, ACD Kuyruğa veya Çalma Grubuna bağlanabilir." },
       { field: "Aranacak Numaralar (Dahili & Rehber GSM)", type: "Çift Listeli Seçici + Manuel GSM", defaultVal: "Sınırsız Hedef", required: true, description: "Sistemdeki tüm sayısal dahililer, Telefon Rehberi'ndeki GSM kayıtları ('Tümünü Ekle' destekli) ve harici manuel cep telefonları aynı bildirime eklenebilir." },
       { field: "Tekrar Arama (Retry) Politikası", type: "Çaldırma sn / Tekrar Adedi / Aralık sn", defaultVal: "30sn • 3 tekrar • 45sn", required: true, description: "Çağrıyı açmayan, meşgul olan veya isteğe bağlı olarak açıp tuşlama yapmadan kapatan kullanıcılar her bildirim profili için ayrı yönetilen politikayla otomatik tekrar aranır. Açıp tuşlama yapan kişi tekrar aranmaz." },
-      { field: "PIN Koruması (Aç / Kapat)", type: "Toggle + Sayısal PIN", defaultVal: "Opsiyonel", required: false, description: "Açık olduğunda bildirim numarası dahili/DID'den arandığında sesli parola doğrulaması, web panelinden tetiklendiğinde ise PIN onay penceresi istenir." },
+      { field: "PIN Koruması (Aç / Kapat)", type: "Toggle + Sayısal PIN", defaultVal: "Opsiyonel", required: false, description: "Açık olduğunda bildirim numarası dahili/DID'den arandığında tanımlı hane uzunluğu kadar anında PIN doğrulaması, web panelinden tetiklendiğinde ise PIN onay penceresi istenir." },
+      { field: "Yetkili Arayan Kısıtlaması (Whitelist)", type: "Toggle + Dahili Aboneler + Rehber / Manuel Dış Numara", defaultVal: "Kapalı (Herkes Arayabilir)", required: false, description: "Açıkken yalnızca yetkili listedeki dahili ve dış numaralar bu kodu tetikleyebilir. Dış numaralarda +90/90/0 önekleri normalize edilerek son 10 hane eşleşmesi yapılır. Liste dışındaki tüm aramalar 'yetkisiz arama' anonsuyla reddedilir (Hangup 21), sistem başlatılmaz ve Sistem Günlükleri'ne (EMERGENCY_ALERT_UNAUTHORIZED_CALL) kaydedilir." },
+      { field: "Çift Tetikleme Koruması (Aktif Oturum Kilidi & Cooldown)", type: "Toggle + Bekleme Süresi (0–3600 sn)", defaultVal: "Açık (60 sn)", required: false, description: "Profil halihazırda çalışır (running) durumdayken veya tamamlandıktan sonraki bekleme süresi dolmadan ikinci kez tetiklenirse mükerrer arama gönderilmez; arayana 'Bu acil durum bildirimi zaten aktiftir' anonsu dinletilir, Web Panelde HTTP 409 uyarısı verilir ve Sistem Günlükleri'ne (EMERGENCY_ALERT_DUPLICATE_BLOCKED) işlenir. Manuel 'Durdur' yapıldığında bekleme süresi sıfırlanır." },
       { field: "Eşzamanlı Arama Limiti (Kayan Kanal Penceresi)", type: "Toggle + Maks. Eşzamanlı Kanal", defaultVal: "Kapalı (Tümü Aynı Anda)", required: false, description: "Kapalıyken tüm hedefler aynı anda aranır. Açıkken en fazla belirtilen sayıda dış hat kanalı kullanılır; çağrıyı açıp tuşlama yapan veya kapanan kanal anında boşaltılarak sıradaki numarayı arar." },
       { field: "Lisans Kotası & Rol Yetkileri", type: "max_emergency_alerts + CRUD + Rapor Erişimi", defaultVal: "Merkezi Lisans Kontrollü", required: false, description: "Merkezi Lisans Sunucusu'ndan müşteri bazlı 'Acil Durum Bildirim Merkezi' modül açma/kapatma ve maksimum bildirim adedi kotası (max_emergency_alerts; 999 = sınırsız) tanımlanır. Roller ekranında Görüntüleme (:read), Düzenleme/Tetikleme (:write), Silme (:delete) ve Rapor Erişimi (reports_emergency_alerts:access) ayrı ayrı yetkilendirilir." }
     ],
@@ -228,26 +231,32 @@ kamcmd htable.dump nornia_line_routes`
       },
       {
         heading: "2. Tanımlı Bildirimler & 5 Sekmeli Profil Yönetimi",
-        body: "Tanımlı Bildirimler sekmesi tüm bildirim profillerini tam genişlikli kurumsal tablo düzeninde (Numara, Bildirim Adı, Hedefler, Anons, Arama & Tekrar, Tuşlar, Güvenlik/Limit ve Tetikle/Düzenle/Sil) listeler. Sağ üstteki kırmızı '+' butonuyla açılan sol sekmeli yapılandırma penceresinde 5 ayrı sekme yer alır:",
+        body: "Tanımlı Bildirimler sekmesi tüm bildirim profillerini tam genişlikli kurumsal tablo düzeninde (Numara, Bildirim Adı, Hedefler, Anons + Başlatıcı Anonsu, Arama & Tekrar, Tuşlar, Güvenlik/Kilit/Limit rozetleri ve Tetikle/Düzenle/Sil) listeler. Sağ üstteki kırmızı '+' butonuyla açılan sol sekmeli yapılandırma penceresinde 5 ayrı sekme yer alır:",
         steps: [
           "Genel: Bildirim numarası (örn. 9000), bildirim adı, açıklama ve GSM aramaları için dış hat (Trunk) seçimi.",
-          "Anons & Tuşlama: Kayıtlı WAV anonsu veya Türkçe TTS metni, anons tekrar sayısı, bekleme süresi ve her tuş için numara değiştirme, onay anonsu (Kayıtlı/TTS) ve dahili/kuyruk/çalma grubu aktarma aksiyonu.",
+          "Anons & Tuşlama: Hedeflere okunacak kayıtlı WAV anonsu veya Türkçe TTS metni, anons tekrar sayısı, bekleme süresi, bildirim numarasını arayan başlatıcıya özel onay anonsu (Yok / Kayıtlı Anons / TTS) ve her tuş için numara değiştirme, onay anonsu ve dahili/kuyruk/çalma grubu aktarma aksiyonu.",
           "Aranacak Numaralar: Dahili aboneler, Telefon Rehberi GSM kayıtları ('Tümünü Ekle' / 'Tümünü Kaldır') ve manuel GSM ekleme.",
           "Tekrar Arama: Profil bazlı çaldırma süresi (sn), açmazsa tekrar arama adedi, tekrar aralığı (sn) ve 'Tuşlama yapmadan kapatanları tekrar ara' anahtarı.",
-          "Güvenlik & Limit: PIN koruması (aç/kapat + PIN kodu) ve Eşzamanlı Arama Limiti (aç/kapat + kayan kanal sayısı)."
+          "Güvenlik & Limit: PIN koruması, Yetkili Arayan Kısıtlaması (Whitelist — dahili aboneler + rehber ve manuel dış numaralar), Çift Tetikleme Koruması (Aktif Oturum Kilidi & 0–3600 sn Cooldown) ve Eşzamanlı Arama Limiti."
         ]
       },
       {
-        heading: "3. Telefon, DID ve Web Panelinden 3 Farklı Tetikleme Yolu",
-        body: "Bir bildirim numarası tanımlandığı anda ek santral yeniden başlatmasına gerek kalmadan üç yoldan tetiklenebilir: (1) Herhangi bir iç dahili telefondan (WebPhone, Runa veya IP masa telefonu) 9000 tuşlanarak, (2) Santral → Gelen Arama Kuralı ekranından belirli bir 0850/0212 DID numarası doğrudan 'Acil Durum Bildirim Merkezi' hedefine yönlendirilerek, (3) Canlı Dashboard veya Tanımlı Bildirimler ekranındaki 'Şimdi Tetikle / Tetikle' butonuna basılarak. Her tetikleme Raporlar → Santral Raporları → Acil Durum Bildirim ekranına ayrı bir çağrı oturumu olarak kaydedilir."
+        heading: "3. Telefon, Web Phone, DID ve Web Panelinden Tetikleme & Başlatıcı Onay Anonsu",
+        body: "Bir bildirim numarası tanımlandığı anda ek santral yeniden başlatmasına gerek kalmadan üç yoldan tetiklenebilir: (1) Herhangi bir iç dahili telefondan (Web Phone, Runa veya IP masa telefonu) 9000 tuşlanarak (WebRTC medya el sıkışması tamamlandıktan sonra PIN varsa anında doğrulanır, başlatıcıya tanımlı onay anonsu veya çift onay bip sesi dinletilir ve 2 sn sonra tüm hedefler çalmaya başlar), (2) Santral → Gelen Arama Kuralı ekranından belirli bir 0850/0212 DID numarası doğrudan 'Acil Durum Bildirim Merkezi' hedefine yönlendirilerek, (3) Canlı Dashboard veya Tanımlı Bildirimler ekranındaki 'Şimdi Tetikle / Tetikle' butonuna basılarak. Her tetikleme Raporlar → Santral Raporları → Acil Durum Bildirim ekranına ayrı bir çağrı oturumu olarak kaydedilir."
       },
       {
-        heading: "4. Lisans Adet Kotası (max_emergency_alerts) & Granüler Rol Koruması",
+        heading: "4. Çok Katmanlı Güvenlik: Whitelist, PIN & Çift Tetikleme Koruması",
+        body: "Acil durum kodlarının yetkisiz veya panik anında mükerrer tetiklenmesini önlemek için üç bağımsız koruma katmanı birlikte çalışır: (1) Yetkili Arayan Kısıtlaması (Whitelist) açıkken yalnızca listedeki dahili ve dış numaralar (son 10 hane eşleşmesiyle) kodu arayabilir; yetkisiz tüm aramalar hem erken dialplan aşamasında hem iç tetikleme kapısında 'yetkisiz arama' anonsuyla reddedilir ve Sistem Günlükleri'ne (EMERGENCY_ALERT_UNAUTHORIZED_CALL) kaydedilir. (2) PIN Koruması aktifse doğru sayısal PIN girilmeden yayın başlamaz. (3) Çift Tetikleme Koruması aktifken devam eden bir oturum sürerken veya tamamlandıktan sonraki Cooldown süresi dolmadan gelen ikinci tetiklemeler atomik kilit ile engellenir; arayana 'Bu acil durum bildirimi zaten aktiftir. Tekrar başlatılmadı.' anonsu dinletilir ve Sistem Günlükleri'ne (EMERGENCY_ALERT_DUPLICATE_BLOCKED) işlenir."
+      },
+      {
+        heading: "5. Lisans Adet Kotası (max_emergency_alerts) & Granüler Rol Koruması",
         body: "Merkezi Lisans Sunucusu'nda (panel.nornia.com.tr) müşteri lisansına tanımlanan 'Acil Durum Bildirim Merkezi' modül izni ve bildirim adedi kotası (max_emergency_alerts), hem 'Tanımlı Bildirimler (mevcut/kota)' göstergesinde hem de Sistem Ayarları → Lisans & Key Yönetimi ekranında canlı olarak izlenir. Kota dolduğunda yeni bildirim eklenmesi sunucu tarafından (HTTP 403) engellenir. Roller & Yetkiler ekranında ise sadece izleme yapacak kullanıcıya 'emergency_alerts:read', profil oluşturup tetikleyebilecek kullanıcıya 'emergency_alerts:write', silme yapacak yöneticiye 'emergency_alerts:delete' ve raporları görecek kullanıcıya 'reports_emergency_alerts:access' yetkisi atanabilir."
       }
     ],
     troubleshooting: [
-      { problem: "Bildirim numarasını aradığımda PIN istiyor", cause: "Profil ayarlarındaki 'Güvenlik & Limit → PIN Koruması' anahtarı aktif bırakılmıştır.", solution: "Doğru sayısal PIN kodunu tuşlayın veya PIN doğrulaması istemiyorsanız profilin 'Güvenlik & Limit' sekmesinden PIN Korumasını kapatın." },
+      { problem: "Bildirim numarasını aradığımda PIN istiyor", cause: "Profil ayarlarındaki 'Güvenlik & Limit → PIN Koruması' anahtarı aktif bırakılmıştır.", solution: "Doğru sayısal PIN kodunu tuşlayın (tanımlı hane sayısı tamamlandığı anda otomatik onaylanır) veya PIN doğrulaması istemiyorsanız profilin 'Güvenlik & Limit' sekmesinden PIN Korumasını kapatın." },
+      { problem: "9000 numarasını aradığımda 'yetkisiz arama' anonsu duyuyorum ve sistem başlamıyor", cause: "Profilin 'Güvenlik & Limit → Yetkili Arayan Kısıtlaması (Whitelist)' özelliği açıktır ve arayan dahili/dış numara yetkili listede değildir.", solution: "Profili düzenleyip Güvenlik sekmesinden ilgili dahili aboneyi veya dış/GSM numarasını Yetkili Numaralar listesine ekleyin. Engellenen tüm denemeler Sistem Günlükleri'nde görüntülenebilir." },
+      { problem: "Aynı acil durum numarasını tekrar aradığımda 'bu acil durum bildirimi zaten aktiftir' anonsu duyuyorum", cause: "Çift Tetikleme Koruması aktiftir; ilgili profil için bir oturum halen devam ediyordur veya tamamlandıktan sonraki Cooldown bekleme süresi henüz dolmamıştır.", solution: "Mevcut oturumun tamamlanmasını ve Cooldown süresinin dolmasını bekleyin; acilen yeniden başlatmanız gerekiyorsa Canlı Dashboard'dan mevcut oturumu 'Durdur' butonuyla sonlandırıp hemen tekrar tetikleyebilirsiniz." },
       { problem: "GSM numaraları aranırken dış hat meşgul kalıyor", cause: "Operatör dış hat kanal sayısından daha fazla GSM hedefi aynı anda aranıyor olabilir.", solution: "Profilin 'Güvenlik & Limit' sekmesinde 'Eşzamanlı Arama Limiti'ni açıp operatör kanal sayınıza uygun bir limit (örn. 5 veya 10) belirleyin; kapanan kanal anında sıradaki numarayı arayacaktır." }
     ],
     relatedPages: ["rapor-acil-durum-bildirim", "gelen-arama-kurali", "anons-yonetimi", "rehber"],
