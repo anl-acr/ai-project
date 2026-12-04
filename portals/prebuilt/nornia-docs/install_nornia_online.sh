@@ -37,6 +37,7 @@
 #   NORNIA_SYSADMIN_PASS    (varsayılan: her kurulumda otomatik rastgele üretilir)
 #   NORNIA_DESTEK_PASS      (varsayılan: her kurulumda otomatik rastgele üretilir)
 #   NORNIA_LOCK_ROOT_SSH    (1 ise PermitRootLogin no; varsayılan: 0 -> prohibit-password)
+#   NORNIA_WITH_AHENK_TTS   (1 ise Ahenk Cep yerel CPU Türkçe TTS kurulur; varsayılan: 1)
 # ==============================================================================
 if [ -z "${BASH_VERSION:-}" ]; then
   exec bash "$0" "$@"
@@ -66,6 +67,7 @@ SESSION_SECRET_GEN="${NORNIA_SESSION_SECRET:-$(openssl rand -hex 32)}"
 LOCK_ROOT_SSH="${NORNIA_LOCK_ROOT_SSH:-0}"
 SKIP_UFW="${NORNIA_SKIP_UFW:-0}"
 SKIP_SSH_CONFIG="${NORNIA_SKIP_SSH_CONFIG:-0}"
+WITH_AHENK_TTS="${NORNIA_WITH_AHENK_TTS:-1}"
 PROJECT_DIR="/opt/ai-project"
 
 while [[ $# -gt 0 ]]; do
@@ -117,6 +119,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-ssh-config)
       SKIP_SSH_CONFIG="1"
+      shift
+      ;;
+    --skip-ahenk-tts)
+      WITH_AHENK_TTS="0"
       shift
       ;;
     -h|--help)
@@ -416,6 +422,12 @@ REQ_COMBINED="/tmp/nornia_online_requirements.txt"
 "${PROJECT_DIR}/venv/bin/pip" install -r "$REQ_COMBINED"
 rm -f "$REQ_COMBINED"
 
+if [[ "$WITH_AHENK_TTS" == "1" && -f "${PROJECT_DIR}/scripts/install_ahenk_tts.sh" ]]; then
+  echo "[6b/12] Ahenk Cep Yerel CPU Türkçe TTS (~34 MB) kuruluyor..."
+  NORNIA_PROJECT_DIR="$PROJECT_DIR" bash "${PROJECT_DIR}/scripts/install_ahenk_tts.sh" \
+    || echo "[UYARI] Ahenk Cep TTS kurulumu tamamlanamadı; sonradan 'sudo bash /opt/ai-project/scripts/install_ahenk_tts.sh' ile kurulabilir."
+fi
+
 # ------------------------------------------------------------------------------
 # 7. Backend .env, settings.json (/setup Hazır) & Veritabanı Tablo İlklendirme
 # ------------------------------------------------------------------------------
@@ -620,6 +632,21 @@ touch /etc/asterisk/pjsip_custom.conf /etc/asterisk/sip_custom.conf /etc/asteris
 chown -R asterisk:asterisk /etc/asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/run/asterisk
 chmod -R 775 /etc/asterisk /var/run/asterisk
 chmod 644 /etc/asterisk/keys/asterisk.pem
+
+# Reboot sonrası /run/asterisk (tmpfs) silinmesine karşı kalıcı tmpfiles + systemd drop-in koruması
+cat <<'EOF' > /etc/tmpfiles.d/asterisk.conf
+d /run/asterisk 0775 asterisk asterisk -
+EOF
+systemd-tmpfiles --create /etc/tmpfiles.d/asterisk.conf 2>/dev/null || true
+
+mkdir -p /etc/systemd/system/asterisk.service.d
+cat <<'EOF' > /etc/systemd/system/asterisk.service.d/10-runtime-dir.conf
+[Service]
+RuntimeDirectory=asterisk
+RuntimeDirectoryMode=0775
+RuntimeDirectoryPreserve=yes
+EOF
+systemctl daemon-reload 2>/dev/null || true
 
 "${PROJECT_DIR}/venv/bin/python" "${PROJECT_DIR}/backend/scripts/sync_asterisk.py" || true
 systemctl enable asterisk 2>/dev/null || true

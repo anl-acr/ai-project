@@ -100,15 +100,17 @@ export const CHAPTERS_RAPORLAR_A = [
       { field: "Çoklu Filtre Çubuğu", type: "Tarih / Numara / Yön / Durum / Kuyruk / Temsilci / DID / Sonuç Kodu", defaultVal: "Tam Metin & Kırılım", required: false, description: "Milyonlarca kayıt arasından tek bir müşterinin veya belirli bir kuyruğun çağrılarını milisaniyede süzer." },
       { field: "Çağrı Bacakları (Transfer & *8 Pickup Zinciri)", type: "Genişletilebilir call_legs Satırı", defaultVal: "Otomatik İzleme", required: false, description: "Bir çağrı önce IVR'a, sonra 1001'e, oradan 1002'ye aktarıldıysa her bacağın süresini ve kimlerin konuştuğunu ayrı ayrı listeler." },
       { field: "Satır İçi Popup'lar (Transkript, AI Özet, QA Puanı, Temsilci Notları)", type: "4 Derin İnceleme Modalı", defaultVal: "Tek Tık", required: false, description: "Sayfadan çıkmadan görüşme kaydını dinlemenizi, dökümü okumanızı ve QA puan kartını incelemenizi sağlar." },
+      { field: "Geçmiş Görsel Arama Akışı (CallFlow Trace)", type: "İkisi Birlikte / Görsel Akış / Liste + Tam Ekran", defaultVal: "Call.callflow_trace", required: false, description: "Çağrı tamamlandıktan sonra kaydedilen arama akışı izini görsel diyagram (LiveCallFlowCanvas) üzerinde tekrar görüntüler; müşterinin hangi IVR tuşlamalarından, zaman koşullarından ve kuyruklardan geçtiğini görsel olarak kanıtlar." },
       { field: "CSV / Excel Dışa Aktarım", type: "UTF-8 BOM Excel Uyumlu", defaultVal: "Filtrelenmiş Veri", required: false, description: "Türkçe karakter bozulması olmadan tüm sütunları muhasebe/BI analizine aktarır." }
     ],
     sections: [
       {
-        heading: "1. Bir Müşterinin Tüm Transfer Hikayesini İzleme",
-        body: "Karmaşık çağrı yönlendirmelerinde 'bu müşteri kiminle konuştu, nereye aktarıldı?' sorusunun kesin yanıtı CDR tablosundaki bacak (call_legs) genişletmesindedir.",
+        heading: "1. Bir Müşterinin Tüm Transfer Hikayesini ve Görsel Akış Yolculuğunu İzleme",
+        body: "Karmaşık çağrı yönlendirmelerinde 'bu müşteri hangi menüde hangi tuşa bastı, kiminle konuştu, nereye aktarıldı?' sorusunun kesin yanıtı CDR tablosundaki çağrı bacakları (call_legs) ve görsel arama akışı (CallFlow Trace) inceleyicisindedir.",
         steps: [
           "Arama kutusuna müşterinin telefon numarasının son 7–10 hanesini yazın.",
           "İlgili satırın solundaki genişletme okuna tıklayarak IVR → Kuyruk → Dahili → Transfer bacaklarını görün.",
+          "Arama akışından geçen çağrılarda görsel akış görünümünü ('İkisi Birlikte' / 'Görsel Akış' / 'Liste') veya Tam Ekran tuvali açarak geçmiş çağrının tüm düğüm geçişlerini ve zaman damgalarını inceleyin.",
           "Satır sonundaki kulaklık, döküm veya QA ikonlarına basarak ses kaydını ve yapay zeka analizini inceleyin."
         ]
       }
@@ -116,8 +118,8 @@ export const CHAPTERS_RAPORLAR_A = [
     troubleshooting: [
       { problem: "CDR'da DID sütunu boş veya 's' görünüyor", cause: "Eski Asterisk dialplan'ında REAL_DID çıkarıcısı güncellenmemiş.", solution: "Sistem Ayarları → Santral Entegrasyonu'ndan Asterisk senkronizasyonunu çalıştırın; REAL_DID PJSIP To başlığından otomatik okunur." }
     ],
-    relatedPages: ["rapor-ses-kayitlari", "rapor-cagri-transkripti", "rapor-aktarma-bekletme"],
-    relatedApis: ["GET /api/v1/reports/cdr", "GET /api/v1/recordings/{call_id}"]
+    relatedPages: ["canli-cagri-izleme", "arama-akis-yonetimi", "rapor-ses-kayitlari", "rapor-cagri-transkripti"],
+    relatedApis: ["GET /api/v1/reports/cdr", "GET /api/calls/{call_id}/callflow-trace", "GET /api/v1/recordings/{call_id}"]
   },
   {
     id: "rapor-ses-kayitlari",

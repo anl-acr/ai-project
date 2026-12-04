@@ -261,7 +261,8 @@ export const CHAPTERS_YONETIM_A = [
     ],
     fieldTable: [
       { field: "Yapay Zeka API Sağlayıcıları", type: "API Key + Bağlantı Testi", defaultVal: "Gemini / OpenAI / ElevenLabs / Deepgram / Groq / Anthropic", required: true, description: "Girilen anahtarlar veritabanında güvenli saklanır; arayüzde maskelenir." },
-      { field: "AI Görev & Model Yönlendirme (ai-task-routing)", type: "Görev → Model Eşleşmesi", defaultVal: "Hibrit Bulut / Yerel LLM", required: false, description: "Canlı sesli görüşme, transkript, QA puanlama, özetleme ve özel rapor görevlerini farklı modellere (veya şirket içi Ollama/vLLM yerel sunucusuna) atayarak token tasarrufu ve KVKK veri mahremiyeti sağlar." },
+      { field: "AI Görev & Model Yönlendirme (ai-task-routing)", type: "Görev → Model Eşleşmesi (12 Görev)", defaultVal: "Hibrit Bulut / Yerel AI", required: false, description: "Transkript (faster-whisper), özetleme, QA puanlama, RAG vektörleme, rapor/konfigürasyon asistanı ve Santral Karşılama & IVR Anons Ses Üretici (Ahenk Cep Yerel CPU / Microsoft Edge Neural / Gemini / ElevenLabs) görevlerini ayrı ayrı yerel veya bulut modellere yönlendirir." },
+      { field: "Santral Karşılama & IVR Anons Ses Üretici (Ahenk Cep)", type: "Yerel CPU Türkçe TTS • 7 Stil • Test Oynatıcı", defaultVal: "ahenk_tts / edge_tts", required: false, description: "Ahenk Cep (ozgurguler/ahenk-cep-tr, ~34 MB, 48 kHz, CC-BY-4.0) seçildiğinde IVR anonsları internet ve API anahtarı olmadan sunucu CPU'sunda sentezlenir; satırdaki 'Test' butonu anında satır içi ses oynatıcısı açar. 4 vCPU / 4 GB RAM koruma kalkanlarına (maksimum çekirdek sınırı, FIFO kilit, işlem sonrası RAM boşaltma) tam uyumludur." },
       { field: "Çağrı Kalite Kontrol (QA)", type: "Soru + Kategori + Ağırlık Puanı", defaultVal: "Toplam 100 Puan", required: false, description: "AI denetçinin her çağrıda kontrol edeceği kurumsal kalite soru havuzu." },
       { field: "Otomatik Dil Algılama & Dinamik Duygu", type: "Eşik & Aksiyon", defaultVal: "TR/EN/DE/AR/RU", required: false, description: "Arayanın konuştuğu dili ilk cümlede algılayıp AI dilini değiştirir; öfke skoru eşiği aşarsa Kriz Alarmı tetikler." },
       { field: "AI Fısıldama (AI Whisper)", type: "Canlı Temsilci Koçluğu", defaultVal: "Opsiyonel", required: false, description: "İnsan temsilci konuşurken AI müşterinin sorusunu RAG'da bulup ekrana anlık yanıt önerisi fısıldar." },
@@ -272,12 +273,22 @@ export const CHAPTERS_YONETIM_A = [
       {
         heading: "1. Yerel LLM (On-Premise Ollama / vLLM) ile KVKK Tam Veri Egemenliği",
         body: "Bankacılık, sağlık ve kamu kurumları, çağrı transkript ve QA analizlerinin yurt dışı bulut API'lere hiç çıkmaması için 'AI Görev & Model Yönlendirme' ekranından yerel sunucuda çalışan Ollama/vLLM uç noktasını (örn. http://192.168.1.90:11434) atayabilir."
+      },
+      {
+        heading: "2. Ahenk Cep Yerel CPU Türkçe TTS Kurulumu & Canlı Ses Testi",
+        body: "Karşılama ve IVR anonslarını tamamen yerel CPU'da üretmek için mevcut sunucularda tek komutluk kurulum betiği çalıştırılır (yeni çevrimiçi ve ISO kurulumlarında otomatik kurulur). Kurulum sonrası 'Santral Karşılama & IVR Anons Ses Üretici' satırından Ahenk Cep seçilip 'Test' butonuna basıldığında üretilen Türkçe ses doğrudan satır içinde dinlenebilir.",
+        codeBlock: {
+          title: "Mevcut Sunucuda Ahenk Cep Yerel Türkçe TTS Kurulumu",
+          lang: "bash",
+          code: `cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend`
+        }
       }
     ],
     troubleshooting: [
-      { problem: "AI sağlayıcı testi '401/403' hatası veriyor", cause: "API anahtarı süresi dolmuş, kredi bakiyesi bitmiş veya kopyalanırken başında/sonunda boşluk kalmış.", solution: "Anahtarı sağlayıcı konsolundan teyit edip yeniden yapıştırın ve 'Bağlantıyı Test Et' ile yeşil onay alın." }
+      { problem: "AI sağlayıcı testi '401/403' hatası veriyor", cause: "API anahtarı süresi dolmuş, kredi bakiyesi bitmiş veya kopyalanırken başında/sonunda boşluk kalmış.", solution: "Anahtarı sağlayıcı konsolundan teyit edip yeniden yapıştırın ve 'Bağlantıyı Test Et' ile yeşil onay alın." },
+      { problem: "Ahenk Cep TTS testi 'henüz kurulu değil' uyarısı veriyor", cause: "Sunucuda CPU-only PyTorch / ema-lightning / trnorm veya /opt/ai-project/models/ahenk-cep-tr ağırlıkları henüz indirilmemiş.", solution: "SSH üzerinden `cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend` komutunu çalıştırıp testi tekrarlayın." }
     ],
-    relatedPages: ["ai-temsilcileri", "api-butce-ve-tuketim", "rapor-duygu-analizi"],
-    relatedApis: ["GET /api/qa/questions", "POST /api/qa/questions", "POST /api/live-translator/translate-text"]
+    relatedPages: ["anons-yonetimi", "ai-temsilcileri", "api-butce-ve-tuketim", "rapor-duygu-analizi"],
+    relatedApis: ["GET /api/settings/ai-task-routing", "POST /api/settings/ai-task-routing/test", "GET /api/qa/questions", "POST /api/qa/questions", "POST /api/live-translator/translate-text"]
   }
 ];

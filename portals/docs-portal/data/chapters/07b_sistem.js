@@ -224,17 +224,21 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     ],
     fieldTable: [
       { field: "CPU / RAM / Disk Kullanımı", type: "Canlı % Gösterge", defaultVal: "5 sn yenileme", required: false, description: "Disk %85 üzerine çıktığında sarı, %92 üzerine çıktığında kırmızı uyarı verir (ses kayıtlarını harici NAS'a taşıma sinyali)." },
-      { field: "Çekirdek Servis Durumları", type: "Asterisk / PostgreSQL / AudioSocket / AMI / Connect", defaultVal: "Yeşil Çevrimiçi", required: false, description: "Herhangi bir arka plan servisinde kesinti olursa anında kırmızı alarm gösterir." },
+      { field: "Çekirdek Servis Durumları & Derin Alarmlar", type: "Asterisk (asterisk.ctl) / PostgreSQL / Nginx / Fail2Ban / WireGuard / NTP", defaultVal: "Yeşil Çevrimiçi + Merkezi Panel Alarmı", required: false, description: "Yalnızca systemd process'ini değil gerçek asterisk.ctl soket erişimini ve tüm kritik PBX/ağ servislerini (Nginx, Fail2Ban, WireGuard, Chrony NTP, PostgreSQL) derinlemesine denetler; herhangi bir kesintide Merkezi Panel'e anlık alarm gönderir." },
       { field: "Ağ & FQDN Kimliği", type: "LAN IP / WAN IP / NAT / FQDN", defaultVal: "Canlı", required: false, description: "Santralin yerel IP'sini, dış IP'sini, aktif <ad>.nornia.com.tr adresini ve HW-ID bilgisini tek bakışta verir." }
     ],
     sections: [
       {
         heading: "1. Proaktif Kapasite Planlama Eşikleri",
         body: "Sağlıklı bir üretim santralinde ortalama CPU %60 altında, RAM %75 altında ve Disk kullanımı %80 altında tutulmalıdır. Disk %80'e yaklaşıyorsa Kayıt & Saklama Sistemi'nden otomatik saklama süresi veya harici NAS arşivleme etkinleştirilmelidir."
+      },
+      {
+        heading: "2. Sunucu Yeniden Başlatmalarında Asterisk /run/asterisk Koruması (Self-Heal)",
+        body: "Linux sunucularda /run dizini geçici bellek (tmpfs) üzerinde tutulduğu için yeniden başlatma sonrası /run/asterisk dizini kaybolursa Asterisk CLI soketi (asterisk.ctl) oluşmayabilir. Nornia; /etc/tmpfiles.d/asterisk.conf, systemd RuntimeDirectory=asterisk drop-in dosyası ve backend başlangıcındaki otomatik onarım (self-heal) katmanıyla bu sorunu kalıcı olarak engeller."
       }
     ],
     troubleshooting: [
-      { problem: "Asterisk AMI durumu kırmızı görünüyor", cause: "Asterisk servisi yeniden başlamış veya /etc/asterisk/manager.conf şifresi değişmiş olabilir.", solution: "Web SSH terminalinden 'systemctl status asterisk' ve 'pm2 restart aida-backend' ile bağlantıyı tazeleyin." }
+      { problem: "Asterisk AMI veya asterisk.ctl durumu kırmızı görünüyor", cause: "Sunucu reboot sonrası /run/asterisk izinleri eksilmiş veya Asterisk servisi yeniden başlamış olabilir.", solution: "Nornia backend başlangıcında /run/asterisk dizinini otomatik onarır; manuel doğrulama için `systemctl status asterisk` ve `ls -la /run/asterisk/asterisk.ctl` kontrolü yapın." }
     ],
     relatedPages: ["sorun-inceleme-sip-debugger", "bakim-yedekleme-ve-kayit-saklama", "olay-gunlukleri"],
     relatedApis: ["GET /api/system/overview", "GET /api/v1/system/capacity"]
@@ -318,6 +322,10 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
 488 Not Acceptable Here  -> Kodek uyuşmazlığı (Trunk'ta G.711 A-Law / alaw aktif olmalı)
 503 Service Unavailable  -> Operatör hattı dolu veya erişilemiyor (Yedek Trunk devreye girer)`
         }
+      },
+      {
+        heading: "2. Talep Anında (On-Demand) PJSIP Paket İzleme ve Log Koruması",
+        body: "Asterisk konsolunda gereksiz OPTIONS/SIP paket akışı ve disk I/O oluşmaması için Nornia `pjsip set logger` özelliğini varsayılan olarak kapalı tutar; yalnızca Sorun İnceleme ekranında canlı yakalama başlatıldığında talep anında (on-demand) etkinleştirir ve yakalama durdurulduğunda otomatik kapatır."
       }
     ],
     troubleshooting: [

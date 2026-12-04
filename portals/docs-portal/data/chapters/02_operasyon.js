@@ -120,7 +120,8 @@ export const CHAPTERS_OPERASYON = [
       { field: "Araya Gir (Barge-In)", type: "ChanSpy Modu (qB)", defaultVal: "Yetki: call_monitor:barge", required: false, description: "Süpervizörü 3'lü konferans gibi görüşmeye dahil eder; hem müşteri hem temsilci süpervizörü duyar." },
       { field: "Canlı Transfer / Sonlandır", type: "AMI Redirect / Hangup", defaultVal: "Yetki: realtime_calls:write", required: false, description: "Aktif bir çağrıyı başka dahiliye/kuyruğa anında yönlendirir veya zorla sonlandırır." },
       { field: "Temsilci Durum Müdahalesi", type: "Müsait / Mola / Logout", defaultVal: "Yetki: supervisor:agent_status", required: false, description: "Molada unutulmuş temsilciyi Müsait'e alır, mola onay talebini onaylar/reddeder veya oturumunu uzaktan kapatır." },
-      { field: "Süpervizör Denetim Kaydı", type: "Otomatik Audit Log", defaultVal: "Her zaman aktif", required: false, description: "Yapılan her Listen/Whisper/Barge işlemi kim, kimi, ne zaman ve kaç saniye dinledi bilgisiyle Süpervizör Denetim Raporu'na işlenir." }
+      { field: "Süpervizör Denetim Kaydı", type: "Otomatik Audit Log", defaultVal: "Her zaman aktif", required: false, description: "Yapılan her Listen/Whisper/Barge işlemi kim, kimi, ne zaman ve kaç saniye dinledi bilgisiyle Süpervizör Denetim Raporu'na işlenir." },
+      { field: "Görsel Arama Akışı İzleme (LiveCallFlowCanvas)", type: "İkisi Birlikte / Görsel Akış / Liste", defaultVal: "Canlı + Tam Ekran", required: false, description: "Çağrı detayı açıldığında çağrının Görsel Arama Akışı (CallFlow) üzerindeki geçmiş ve aktif düğümlerini canlı olarak vurgular; kullanıcı tek tıkla Görsel Akış, Liste veya İkisi Birlikte görünümüne ya da Tam Ekran tuvale geçebilir." }
     ],
     sections: [
       {
@@ -133,15 +134,24 @@ export const CHAPTERS_OPERASYON = [
         ]
       },
       {
-        heading: "2. Kuyruk Mola Onay Talepleri",
+        heading: "2. Canlı Görsel Arama Akışı (CallFlow) Yolculuğu İzleme",
+        body: "Bir çağrı Arama Akışı (CallFlow) üzerinden geçiyorsa, canlı çağrı kartındaki 'İncele' penceresini açtığınızda çağrının hangi IVR menüsünde, hangi tuşlamada, hangi kuyrukta veya AI düğümünde olduğunu doğrudan görsel akış diyagramı üzerinde canlı olarak görebilirsiniz.",
+        steps: [
+          "Aktif Çağrılar tablosunda ilgili çağrının sağındaki 'İncele' butonuna tıklayın.",
+          "'Adım Adım Çağrı Yolculuğu' başlığındaki görünüm anahtarından 'İkisi Birlikte', 'Görsel Akış' veya 'Liste' seçeneklerinden dilediğinizi seçin.",
+          "Geniş akış şemalarını detaylı incelemek için görsel tuvalin sağ üstündeki 'Tam Ekran' düğmesine basın; geçilen adımlar yeşil, aktif adım vurgulu halkayla işaretlenir."
+        ]
+      },
+      {
+        heading: "3. Kuyruk Mola Onay Talepleri",
         body: "Kuyruk ayarlarında eşzamanlı mola limiti (örn. aynı anda en fazla 2 kişi molada olabilir) doluysa, temsilcinin mola isteği bu ekranda süpervizöre canlı bildirim olarak düşer. Süpervizör tek tıkla onaylayabilir veya gerekçeli reddedebilir."
       }
     ],
     troubleshooting: [
       { problem: "Dinle / Whisper butonuna basınca kendi telefonum çalmıyor", cause: "Süpervizör kullanıcısına dahili numara atanmamış veya dahili SIP kayıtlı (registered) değil.", solution: "Kullanıcı kartında geçerli bir dahili numara tanımlı olduğunu ve WebPhone/IP telefonun yeşil 'Bağlı' olduğunu doğrulayın." }
     ],
-    relatedPages: ["canli-izleme-paneli", "temsilci-cagri-paneli", "rapor-mola-puantaj"],
-    relatedApis: ["GET /api/v1/calls/active", "POST /api/v1/calls/monitor", "POST /api/v1/calls/{call_id}/transfer", "GET /api/supervisor/break-requests"]
+    relatedPages: ["canli-izleme-paneli", "temsilci-cagri-paneli", "arama-akis-yonetimi", "rapor-cdr"],
+    relatedApis: ["GET /api/v1/calls/active", "GET /api/calls/{call_id}/callflow-trace", "POST /api/v1/calls/monitor", "POST /api/v1/calls/{call_id}/transfer", "GET /api/supervisor/break-requests"]
   },
   {
     id: "ortak-gelen-kutusu",

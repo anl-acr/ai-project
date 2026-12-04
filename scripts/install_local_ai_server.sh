@@ -60,12 +60,18 @@ if [ -d "/opt/ai-project/backend/venv" ]; then
   /opt/ai-project/backend/venv/bin/pip install --upgrade faster-whisper
 fi
 if [ -d "/opt/ai-project/venv" ]; then
-  echo "[4/4] /opt/ai-project/venv içerisine faster-whisper kuruluyor..."
+  echo "[4/5] /opt/ai-project/venv içerisine faster-whisper kuruluyor..."
   /opt/ai-project/venv/bin/pip install --upgrade faster-whisper
+fi
+
+# 5. Karşılama & IVR Anonsları için Ahenk Cep Yerel CPU Türkçe TTS (~34 MB, CC-BY-4.0)
+if [ -f "/opt/ai-project/scripts/install_ahenk_tts.sh" ]; then
+  echo "[5/5] Ahenk Cep Yerel CPU Türkçe TTS kuruluyor..."
+  bash /opt/ai-project/scripts/install_ahenk_tts.sh || echo "[UYARI] Ahenk Cep TTS daha sonra scripts/install_ahenk_tts.sh ile kurulabilir."
 fi
 
 echo "=========================================================="
 echo " Kurulum Tamamlandı!"
 echo " Ollama Adresi : http://${BIND_HOST}"
-echo " Hazır Modeller: qwen2.5:1.5b , nomic-embed-text"
+echo " Hazır Modeller: qwen2.5:1.5b , nomic-embed-text , Ahenk Cep TTS"
 echo "=========================================================="

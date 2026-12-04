@@ -14,6 +14,7 @@
 #   NORNIA_DESTEK_PASS     (varsayılan: destekgiris2027!*)
 #   UBUNTU_ISO_PATH        (önceden indirilmiş ubuntu-24.04-live-server-amd64.iso yolu)
 #   OUT_DIR                (varsayılan: <repo>/dist)
+#   NORNIA_INCLUDE_AHENK_TTS (1 ise Ahenk Cep yerel CPU Türkçe TTS ISO'ya gömülür; varsayılan: 1)
 # ==============================================================================
 set -euo pipefail
 
@@ -211,6 +212,36 @@ REQ_COMBINED="${BUNDLE_ROOT}/wheels/requirements-locked.txt"
 
 pip3 download --dest "${BUNDLE_ROOT}/wheels" -r "$REQ_COMBINED"
 
+# Ahenk Cep Yerel CPU Türkçe TTS (çevrimdışı wheels + ~34 MB ağırlıklar, önbellekli)
+INCLUDE_AHENK_TTS="${NORNIA_INCLUDE_AHENK_TTS:-1}"
+if [[ "$INCLUDE_AHENK_TTS" == "1" ]]; then
+  echo "[5b/8] Ahenk Cep Yerel CPU Türkçe TTS (çevrimdışı wheels + ~34 MB model) hazırlanıyor..."
+  AHENK_WHL_CACHE="${CACHE_DIR}/wheels-ahenk"
+  AHENK_MDL_CACHE="${CACHE_DIR}/ahenk-cep-tr"
+  mkdir -p "$AHENK_WHL_CACHE" "$AHENK_MDL_CACHE" "${BUNDLE_ROOT}/wheels-ahenk" "${BUNDLE_ROOT}/models/ahenk-cep-tr"
+
+  if [[ -z "$(find "$AHENK_WHL_CACHE" -maxdepth 1 -name 'torch-*.whl' 2>/dev/null)" ]]; then
+    pip3 download --dest "$AHENK_WHL_CACHE" --index-url https://download.pytorch.org/whl/cpu torch
+  fi
+  if [[ -z "$(find "$AHENK_WHL_CACHE" -maxdepth 1 -name 'ema_lightning-*.whl' 2>/dev/null)" ]]; then
+    pip3 download --dest "$AHENK_WHL_CACHE" --extra-index-url https://download.pytorch.org/whl/cpu numpy ema-lightning==1.1.2
+  fi
+  if [[ -z "$(find "$AHENK_WHL_CACHE" -maxdepth 1 -name 'ahenk_turkish_tts-*.whl' -o -name 'trnorm-*.whl' 2>/dev/null)" ]]; then
+    pip3 wheel --wheel-dir "$AHENK_WHL_CACHE" --extra-index-url https://download.pytorch.org/whl/cpu --no-deps "git+https://github.com/ozguradmin/ahenk-turkish-tts"
+  fi
+  cp -a "${AHENK_WHL_CACHE}/." "${BUNDLE_ROOT}/wheels-ahenk/"
+
+  HF_AHENK_BASE="https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/main"
+  for AFNAME in ahenk_cep.py config.json student.pt decoder.pt; do
+    if [[ ! -s "${AHENK_MDL_CACHE}/${AFNAME}" ]]; then
+      curl -fL --retry 3 --retry-delay 2 -o "${AHENK_MDL_CACHE}/${AFNAME}.part" "${HF_AHENK_BASE}/${AFNAME}"
+      mv "${AHENK_MDL_CACHE}/${AFNAME}.part" "${AHENK_MDL_CACHE}/${AFNAME}"
+    fi
+  done
+  cp -a "${AHENK_MDL_CACHE}/." "${BUNDLE_ROOT}/models/ahenk-cep-tr/"
+  echo "  [OK] Ahenk Cep çevrimdışı paketi ISO'ya eklendi ($(du -sh "${BUNDLE_ROOT}/models/ahenk-cep-tr" | cut -f1) model + $(ls -1 "${BUNDLE_ROOT}/wheels-ahenk"/*.whl 2>/dev/null | wc -l) wheel)."
+fi
+
 # PM2 çevrimdışı kurulum paketi (npm install --prefix ile sıfır internet kurulumu)
 npm install -g --prefix "${BUNDLE_ROOT}/npm/pm2-global" pm2
 
@@ -230,6 +261,7 @@ rsync -a \
   --exclude='desktop' \
   --exclude='mobile' \
   --exclude='dist' \
+  --exclude='models' \
   --exclude='recordings/*' \
   --exclude='uploads/*' \
   --exclude='backups/*' \

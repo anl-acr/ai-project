@@ -253,6 +253,19 @@ if [[ -d "${BUNDLE_DIR}/wheels" ]]; then
   fi
 fi
 
+# Çevrimdışı Ahenk Cep Yerel CPU Türkçe TTS (ISO paketinde varsa otomatik kur)
+if [[ -d "${BUNDLE_DIR}/wheels-ahenk" && -d "${BUNDLE_DIR}/models/ahenk-cep-tr" ]]; then
+  echo "[5b/11] Çevrimdışı Ahenk Cep Yerel CPU Türkçe TTS kuruluyor..."
+  "${PROJECT_DIR}/venv/bin/pip" install --no-index --find-links="${BUNDLE_DIR}/wheels-ahenk" --find-links="${BUNDLE_DIR}/wheels" \
+    torch numpy ema-lightning trnorm 2>/dev/null \
+    || "${PROJECT_DIR}/venv/bin/pip" install --no-index --find-links="${BUNDLE_DIR}/wheels-ahenk" --find-links="${BUNDLE_DIR}/wheels" "${BUNDLE_DIR}/wheels-ahenk"/*.whl \
+    || echo "[UYARI] Çevrimdışı Ahenk Cep wheel kurulumu tamamlanamadı."
+  mkdir -p "${PROJECT_DIR}/models/ahenk-cep-tr"
+  cp -a "${BUNDLE_DIR}/models/ahenk-cep-tr/." "${PROJECT_DIR}/models/ahenk-cep-tr/"
+  chmod -R a+rX "${PROJECT_DIR}/models/ahenk-cep-tr"
+  echo "  [OK] Ahenk Cep yerel Türkçe TTS ağırlıkları yerleştirildi (/opt/ai-project/models/ahenk-cep-tr)."
+fi
+
 # Veritabanı tablolarını başlangıçta oluştur
 cd "$PROJECT_DIR"
 "${PROJECT_DIR}/venv/bin/python" -c "
@@ -422,6 +435,21 @@ touch /etc/asterisk/pjsip_custom.conf /etc/asterisk/extensions_custom.conf /etc/
 chown -R asterisk:asterisk /etc/asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/run/asterisk
 chmod -R 775 /etc/asterisk /var/run/asterisk
 chmod 644 /etc/asterisk/keys/asterisk.pem
+
+# Reboot sonrası /run/asterisk (tmpfs) silinmesine karşı kalıcı tmpfiles + systemd drop-in koruması
+cat <<'EOF' > /etc/tmpfiles.d/asterisk.conf
+d /run/asterisk 0775 asterisk asterisk -
+EOF
+systemd-tmpfiles --create /etc/tmpfiles.d/asterisk.conf 2>/dev/null || true
+
+mkdir -p /etc/systemd/system/asterisk.service.d
+cat <<'EOF' > /etc/systemd/system/asterisk.service.d/10-runtime-dir.conf
+[Service]
+RuntimeDirectory=asterisk
+RuntimeDirectoryMode=0775
+RuntimeDirectoryPreserve=yes
+EOF
+systemctl daemon-reload 2>/dev/null || true
 
 "${PROJECT_DIR}/venv/bin/python" "${PROJECT_DIR}/backend/scripts/sync_asterisk.py" || true
 systemctl enable asterisk 2>/dev/null || true
