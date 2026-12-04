@@ -2037,11 +2037,11 @@ export default function AgentWebphoneTab({
                   </div>
 
                   {/* Centered Answer & Reject Buttons */}
-                  <div className="flex items-center justify-center gap-4 pt-2 flex-wrap">
+                  <div className="flex items-center justify-center gap-4 pt-3 flex-wrap">
                     <button
                       type="button"
                       onClick={() => handleAnswerCall()}
-                      className="h-13 min-w-[160px] px-8 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+                      className="h-12 min-w-[164px] px-8 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
                     >
                       <Phone size={18} className="fill-current" />
                       Yanıtla
@@ -2050,7 +2050,7 @@ export default function AgentWebphoneTab({
                       <button
                         type="button"
                         onClick={() => handleHangup()}
-                        className="h-13 min-w-[160px] px-8 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/25 transition-all cursor-pointer"
+                        className="h-12 min-w-[164px] px-8 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-rose-500/25 transition-all cursor-pointer"
                       >
                         <PhoneOff size={18} />
                         Reddet
