@@ -53952,18 +53952,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.11.0",
+        "version": "v3.12.0",
         "commit_hash": live_commit,
-        "release_date": "25 Kasım 2026",
+        "release_date": "4 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.11.0",
+                "version": "v3.12.0",
                 "commit_hash": live_commit,
-                "release_date": "25 Kasım 2026",
+                "release_date": "4 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "WebPhone Canlı Çağrı Yeniden Tasarımı, Cisco 6945/8961 SCCP & Stüdyo Görselleri, Anket Ön Onay",
+                "summary": "Temsilci Web Telefon canlı çağrı/çalarken/ACW deneyimi baştan sona yenilendi; Cisco 6945 (SCCP) ve 8961 için doğrudan TFTP/SCCP provizyon, Türkçe arayüz, Port-80 XML rehber ve birebir stüdyo cihaz görselleri eklendi.",
+                "features": [
+                    "WebPhone Canlı Çağrı & ACW Arayüzü: Gelen çağrı (Ringing) ekranı ortalanmış hero kart ve büyük Yanıtla/Reddet tuşlarıyla yenilendi; Aktif Görüşme (InCall) ve Çağrı Sonrası (ACW) tam yükseklikli çalışma alanına dönüştürüldü, WebPhone sekmesinde sağ alt yüzen kısayol otomatik gizlendi.",
+                    "Cisco 6945 (SCCP) & 8961 Tam Destek: chan_sccp per-device softkeyset, Port-80 <phoneServices> Kurumsal Rehber/Dahili/Kişi Ara XML menüsü, rtl-sccp.jar Türkçe dil desteği ve gerçek 6945 (2+2 tuş) & 8961 (5+5 tuş) stüdyo görselleri eklendi.",
+                    "Kuyruk Öncesi Anket Ön Onay (Opt-In): Kuyruk ayarlarında TTS veya ses dosyası ile anket katılım onayı, Asterisk dialplan yönlendirmesi ve çağrı yolculuğu kaydı eklendi.",
+                    "Sonuç Kodları Raporu Yeniden Tasarımı: Tekleştirilmiş sekmeli kart, kuyruk bazlı DualListBox sonuç kodu seçici ve kullanıcı/numara filtreleri eklendi.",
+                    "Nornia Docs Portal & PDF Güncellemesi: 7 canlı WebPhone ekran görüntüsü yeniden yakalandı ve tüm kullanım kılavuzu PDF'leri güncellendi."
+                ],
+                "fixes": [
+                    "WebPhone Transfer/Konferans açılır menülerinin sağ kenardan taşması (right-0) ve tekrarlayan kuyruk adı etiketi düzeltildi.",
+                    "Cisco SCCP cihazların SIP Edge tünel domaini yerine doğrudan santral IP'sine (TCP 2000) bağlanması ve PostgreSQL SystemUser senkronizasyonu düzeltildi.",
+                    "RONA otomatik mola Local/ kanal ayrıştırması ve kuyruk ACW süre sınırı (<=5sn) düzeltildi."
+                ]
+            },
+            {
+                "version": "v3.11.0",
+                "commit_hash": "68a7b65f",
+                "release_date": "25 Kasım 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Bulut Santral (Multi-Tenant) Tam İzolasyon & Güvenlik Mimarisi",
                 "summary": "Çoklu müşteri (Cloud PBX) barındırma için tam tenant izolasyonu sağlandı. Yerel tek-tenant (tenant-default) kurulumlar %100 geriye uyumlu çalışırken ikincil müşteri tenant'ları birbirinin çağrılarını, kayıtlarını, kullanıcılarını, trunklarını, AI bilgi bankasını ve sunucu altyapısını göremez veya etkileyemez.",
                 "features": [
