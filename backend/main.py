@@ -44479,7 +44479,9 @@ def configure_and_sync_fail2ban(install_if_missing: bool = False) -> dict:
     ban_seconds = ban_minutes * 60
 
     wl_entries = _normalize_whitelist_entries()
-    ignore_ips = ["127.0.0.1/8", "::1"]
+    # WireGuard SIP/RAS Edge Hub (10.200.0.0/16) asla Fail2Ban tarafından engellenmemelidir;
+    # aksi halde tüm tünel üzerinden gelen Peer Trunk OPTIONS/200 OK ve çağrılar kesilir.
+    ignore_ips = ["127.0.0.1/8", "::1", "10.200.0.0/16"]
     for w in wl_entries:
         wip = str(w.get("ip") or "").strip()
         if wip and wip not in ignore_ips:
@@ -44546,6 +44548,15 @@ ignoreip = {ignore_ip_str}
 
             subprocess.run(["systemctl", "enable", "fail2ban"], check=False, capture_output=True, timeout=3.0)
             subprocess.run(["systemctl", "restart", "fail2ban"], check=False, capture_output=True, timeout=4.0)
+            # Fail2Ban SQLite veritabanında önceden kalmış olabilecek WireGuard Hub (10.200.0.1) banını temizle
+            for _j in ("asterisk", "asterisk-pjsip"):
+                subprocess.run(["fail2ban-client", "set", _j, "unbanip", "10.200.0.1"], check=False, capture_output=True, timeout=2.0)
+            subprocess.run(["fail2ban-client", "unban", "10.200.0.1"], check=False, capture_output=True, timeout=2.0)
+            for _ in range(3):
+                r_raw = subprocess.run(["iptables", "-t", "raw", "-D", "PREROUTING", "-s", "10.200.0.1", "-j", "DROP"], check=False, capture_output=True, timeout=1.5)
+                r_in = subprocess.run(["iptables", "-D", "INPUT", "-s", "10.200.0.1", "-j", "DROP"], check=False, capture_output=True, timeout=1.5)
+                if r_raw.returncode != 0 and r_in.returncode != 0:
+                    break
         except Exception as e_f2b:
             print(f"[Fail2Ban Config Error]: {e_f2b}")
 
