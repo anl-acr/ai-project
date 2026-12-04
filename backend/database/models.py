@@ -405,6 +405,13 @@ class PBXQueue(Base):
     survey_questions = Column(JSON, default=list)
     survey_timeout_sec = Column(Integer, default=10)
     survey_low_score_threshold = Column(Integer, default=2)
+    survey_optin_enabled = Column(Boolean, default=False)
+    survey_optin_announcement = Column(String, default="")
+    survey_optin_text = Column(String, default="")
+    survey_optin_voice = Column(String, default="tr-TR-EmelNeural")
+    survey_optin_accept_digit = Column(String, default="1")
+    survey_optin_timeout_sec = Column(Integer, default=4)
+    survey_optin_default_join = Column(Boolean, default=False)
 
     # Per-Queue Auto-Pause (Otomatik Mola - Çağrı Kaçırma & Bağlantı Kopması)
     auto_pause_missed_enabled = Column(Boolean, default=False)

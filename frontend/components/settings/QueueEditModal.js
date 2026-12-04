@@ -37,6 +37,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
   const [playingAudioKey, setPlayingAudioKey] = useState(null);
   const [deleteQuestionIdx, setDeleteQuestionIdx] = useState(null);
   const [thankYouMode, setThankYouMode] = useState("tts");
+  const [optinMode, setOptinMode] = useState("tts");
   const surveyAudioRef = useRef(null);
 
   useEffect(() => {
@@ -175,6 +176,13 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     survey_questions: [{ ...DEFAULT_SURVEY_QUESTION }],
     survey_timeout_sec: 10,
     survey_low_score_threshold: 2,
+    survey_optin_enabled: false,
+    survey_optin_announcement: "",
+    survey_optin_text: "Görüşmeniz sonrasında hizmet kalitemizi değerlendirmek için kısa bir ankete katılmak ister misiniz? Katılmak için 1'e basınız, aksi halde lütfen bekleyiniz.",
+    survey_optin_voice: "tr-TR-EmelNeural",
+    survey_optin_accept_digit: "1",
+    survey_optin_timeout_sec: 4,
+    survey_optin_default_join: false,
 
     // Per-Queue Automatic Break (Otomatik Mola / RONA & Bağlantı Kopma)
     auto_pause_missed_enabled: false,
@@ -397,6 +405,13 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           survey_thank_you_voice: "tr-TR-EmelNeural",
           survey_timeout_sec: 10,
           survey_low_score_threshold: 2,
+          survey_optin_enabled: false,
+          survey_optin_announcement: "",
+          survey_optin_text: "Görüşmeniz sonrasında hizmet kalitemizi değerlendirmek için kısa bir ankete katılmak ister misiniz? Katılmak için 1'e basınız, aksi halde lütfen bekleyiniz.",
+          survey_optin_voice: "tr-TR-EmelNeural",
+          survey_optin_accept_digit: "1",
+          survey_optin_timeout_sec: 4,
+          survey_optin_default_join: false,
           auto_pause_missed_enabled: false,
           auto_pause_missed_count: 1,
           auto_pause_disconnect_enabled: false,
@@ -435,6 +450,15 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             queueData.survey_thank_you_text ||
             "Değerlendirmeniz için teşekkür eder, iyi günler dileriz.",
           survey_thank_you_voice: queueData.survey_thank_you_voice || "tr-TR-EmelNeural",
+          survey_optin_enabled: Boolean(queueData.survey_optin_enabled),
+          survey_optin_announcement: queueData.survey_optin_announcement || "",
+          survey_optin_text:
+            queueData.survey_optin_text ||
+            "Görüşmeniz sonrasında hizmet kalitemizi değerlendirmek için kısa bir ankete katılmak ister misiniz? Katılmak için 1'e basınız, aksi halde lütfen bekleyiniz.",
+          survey_optin_voice: queueData.survey_optin_voice || "tr-TR-EmelNeural",
+          survey_optin_accept_digit: queueData.survey_optin_accept_digit || "1",
+          survey_optin_timeout_sec: Number(queueData.survey_optin_timeout_sec) > 0 ? Number(queueData.survey_optin_timeout_sec) : 4,
+          survey_optin_default_join: Boolean(queueData.survey_optin_default_join),
           disposition_codes: Array.isArray(queueData.disposition_codes) && queueData.disposition_codes.length > 0
             ? queueData.disposition_codes
             : DEFAULT_DISPOSITION_CODES
@@ -491,6 +515,13 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           survey_questions: [{ ...DEFAULT_SURVEY_QUESTION }],
           survey_timeout_sec: 10,
           survey_low_score_threshold: 2,
+          survey_optin_enabled: false,
+          survey_optin_announcement: "",
+          survey_optin_text: "Görüşmeniz sonrasında hizmet kalitemizi değerlendirmek için kısa bir ankete katılmak ister misiniz? Katılmak için 1'e basınız, aksi halde lütfen bekleyiniz.",
+          survey_optin_voice: "tr-TR-EmelNeural",
+          survey_optin_accept_digit: "1",
+          survey_optin_timeout_sec: 4,
+          survey_optin_default_join: false,
           auto_pause_missed_enabled: false,
           auto_pause_missed_count: 1,
           auto_pause_disconnect_enabled: false,
@@ -3451,6 +3482,51 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       } finally {
         setGeneratingTtsKey(null);
       }
+    } else if (targetType === "optin") {
+      const optText = String(formData.survey_optin_text || "").trim();
+      if (!optText) {
+        setError("Lütfen seslendirilecek anket ön onay sorusu metnini giriniz.");
+        return;
+      }
+      const key = "optin";
+      setGeneratingTtsKey(key);
+      try {
+        const res = await tenantFetch(`${API_BASE}/api/settings/announcements/tts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: formData.survey_optin_announcement || undefined,
+            name: `Anket_${queueLabel}_Onay`,
+            type: "announcement",
+            text: optText,
+            voice: formData.survey_optin_voice || "tr-TR-EmelNeural"
+          })
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || "TTS ön onay anonsu oluşturulamadı.");
+        }
+        const data = await res.json();
+        const createdAnn = data.announcement;
+        if (createdAnn && createdAnn.id) {
+          setAnnouncementsList(prev => {
+            const exists = prev.some(a => String(a.id) === String(createdAnn.id));
+            return exists
+              ? prev.map(a => (String(a.id) === String(createdAnn.id) ? createdAnn : a))
+              : [...prev, createdAnn];
+          });
+          setFormData(prev => ({
+            ...prev,
+            survey_optin_announcement: createdAnn.id
+          }));
+          setTtsSuccessKey(key);
+          setTimeout(() => setTtsSuccessKey(prevKey => (prevKey === key ? null : prevKey)), 3500);
+        }
+      } catch (err) {
+        setError(err.message || "Ön onay TTS anonsu güncellenirken hata oluştu.");
+      } finally {
+        setGeneratingTtsKey(null);
+      }
     }
   };
 
@@ -3563,6 +3639,255 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                 </p>
               </div>
             </div>
+          </div>
+
+          {/* Kuyruk Öncesi Anket Onayı (Opt-In) */}
+          <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h5 className="text-xs font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                  <Sparkles size={14} className={text} />
+                  Kuyruk Öncesi Anket Onayı Sor (Opt-In)
+                </h5>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Açık olduğunda çağrı kuyruğa girmeden önce müşteriye ankete katılmak isteyip istemediği sorulur; yalnızca onay verenler görüşme bitince otomatik ankete aktarılır.
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  name="survey_optin_enabled"
+                  checked={!!formData.survey_optin_enabled}
+                  onChange={handleChange}
+                  disabled={!isEnabled}
+                  className="sr-only peer"
+                />
+                <div className={"w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:" + bg}></div>
+              </label>
+            </div>
+
+            {formData.survey_optin_enabled && (
+              <div className="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-800 animate-in fade-in duration-200">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-4">
+                  <div className="flex flex-col">
+                    <label
+                      htmlFor="queue-survey-optin-digit"
+                      className="text-[11px] text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider mb-1.5"
+                    >
+                      Katılım Onay Tuşu
+                    </label>
+                    <select
+                      id="queue-survey-optin-digit"
+                      name="survey_optin_accept_digit"
+                      value={formData.survey_optin_accept_digit || "1"}
+                      onChange={handleChange}
+                      disabled={!isEnabled}
+                      className={"w-full h-[40px] px-3 py-2 bg-slate-50/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 " + ring}
+                    >
+                      <option value="1">1 Tuşu (Varsayılan)</option>
+                      <option value="2">2 Tuşu</option>
+                      <option value="9">9 Tuşu</option>
+                      <option value="*">* (Yıldız)</option>
+                      <option value="#"># (Kare)</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col">
+                    <label
+                      htmlFor="queue-survey-optin-timeout"
+                      className="text-[11px] text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider mb-1.5"
+                    >
+                      Onay Bekleme Süresi (Sn)
+                    </label>
+                    <input
+                      id="queue-survey-optin-timeout"
+                      type="number"
+                      name="survey_optin_timeout_sec"
+                      value={formData.survey_optin_timeout_sec ?? 4}
+                      onChange={handleChange}
+                      disabled={!isEnabled}
+                      min="2"
+                      max="15"
+                      className={"w-full h-[40px] px-3 py-2 bg-slate-50/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 " + ring + " font-mono"}
+                    />
+                  </div>
+
+                  <div className="flex flex-col">
+                    <label
+                      htmlFor="queue-survey-optin-default"
+                      className="text-[11px] text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider mb-1.5"
+                    >
+                      Tuşlama Olmazsa (Timeout)
+                    </label>
+                    <select
+                      id="queue-survey-optin-default"
+                      value={formData.survey_optin_default_join ? "yes" : "no"}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          survey_optin_default_join: e.target.value === "yes"
+                        }))
+                      }
+                      disabled={!isEnabled}
+                      className={"w-full h-[40px] px-3 py-2 bg-slate-50/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 " + ring}
+                    >
+                      <option value="no">Ankete Katılmasın (Önerilen)</option>
+                      <option value="yes">Ankete Katılsın</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Ön Onay Anonsu: TTS veya Ses Dosyası */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                      Ön Onay Sorusu Anonsu
+                    </span>
+                    <div className="inline-flex rounded-xl p-0.5 bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setOptinMode("tts")}
+                        className={
+                          "px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 " +
+                          (optinMode === "tts"
+                            ? "bg-white dark:bg-slate-900 " + text + " shadow-sm"
+                            : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300")
+                        }
+                      >
+                        <Sparkles size={11} /> TTS ile Anons
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOptinMode("file")}
+                        className={
+                          "px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 " +
+                          (optinMode === "file"
+                            ? "bg-white dark:bg-slate-900 " + text + " shadow-sm"
+                            : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300")
+                        }
+                      >
+                        <Volume2 size={11} /> Ses Dosyası Seç
+                      </button>
+                    </div>
+                  </div>
+
+                  {optinMode === "tts" ? (
+                    <div className="space-y-2.5">
+                      <textarea
+                        rows={2}
+                        name="survey_optin_text"
+                        value={formData.survey_optin_text || ""}
+                        onChange={handleChange}
+                        placeholder="Örn: Görüşmeniz sonrasında hizmet kalitemizi değerlendirmek için kısa bir ankete katılmak ister misiniz? Katılmak için 1'e basınız, aksi halde lütfen bekleyiniz."
+                        className={`w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <select
+                            name="survey_optin_voice"
+                            value={formData.survey_optin_voice || "tr-TR-EmelNeural"}
+                            onChange={handleChange}
+                            className={`text-xs px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-700 dark:text-slate-200 font-semibold focus:outline-none focus:ring-2 ${ring}`}
+                          >
+                            <option value="tr-TR-EmelNeural">👩 Kadın Sesi (Emel Neural - Doğal)</option>
+                            <option value="tr-TR-AhmetNeural">👨 Erkek Sesi (Ahmet Neural - Kurumsal)</option>
+                          </select>
+
+                          {resolveAnnouncementVal(formData.survey_optin_announcement) && (
+                            <button
+                              type="button"
+                              onClick={() => handlePlaySurveyAnnouncement(formData.survey_optin_announcement, "optin")}
+                              className={
+                                "px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer " +
+                                (playingAudioKey === "optin"
+                                  ? "bg-rose-600 text-white border-rose-600"
+                                  : `bg-white dark:bg-slate-900 ${text} ${borderLight}`)
+                              }
+                            >
+                              {playingAudioKey === "optin" ? <Square size={11} /> : <Play size={11} />}
+                              {playingAudioKey === "optin" ? "Durdur" : "Anonsu Dinle"}
+                            </button>
+                          )}
+
+                          {ttsSuccessKey === "optin" && (
+                            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 animate-in fade-in">
+                              <Check size={13} /> Ön Onay Anonsu Güncellendi!
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateSurveyTts({ targetType: "optin" })}
+                          disabled={generatingTtsKey === "optin"}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold text-white shadow-sm flex items-center gap-1.5 transition-all cursor-pointer ${bg} ${hover} disabled:opacity-50`}
+                        >
+                          {generatingTtsKey === "optin" ? (
+                            <>
+                              <RefreshCw size={12} className="animate-spin" />
+                              Seslendiriliyor...
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles size={12} />
+                              {resolveAnnouncementVal(formData.survey_optin_announcement)
+                                ? "TTS ile Anonsu Güncelle"
+                                : "TTS ile Anons Oluştur"}
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <select
+                        name="survey_optin_announcement"
+                        value={resolveAnnouncementVal(formData.survey_optin_announcement)}
+                        onChange={handleChange}
+                        disabled={!isEnabled}
+                        className={"flex-1 px-3.5 py-2.5 bg-slate-50/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 " + ring}
+                      >
+                        <option value="">Otomatik TTS Ön Onay Anonsu</option>
+                        {systemAnnouncementsList.length > 0 && (
+                          <optgroup label="Sistem Anonsları">
+                            {systemAnnouncementsList.map(a => (
+                              <option key={a.id || a.filename || a.name} value={a.id}>
+                                {formatAnnouncementLabel(a)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {customAnnouncementsList.length > 0 && (
+                          <optgroup label="Özel Anonslar">
+                            {customAnnouncementsList.map(a => (
+                              <option key={a.id || a.filename || a.name} value={a.id}>
+                                {formatAnnouncementLabel(a)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+
+                      {resolveAnnouncementVal(formData.survey_optin_announcement) && (
+                        <button
+                          type="button"
+                          onClick={() => handlePlaySurveyAnnouncement(formData.survey_optin_announcement, "optin")}
+                          className={
+                            "px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border shrink-0 transition-all cursor-pointer " +
+                            (playingAudioKey === "optin"
+                              ? "bg-rose-600 text-white border-rose-600"
+                              : `bg-white dark:bg-slate-900 ${text} ${borderLight}`)
+                          }
+                        >
+                          {playingAudioKey === "optin" ? <Square size={11} /> : <Play size={11} />}
+                          {playingAudioKey === "optin" ? "Durdur" : "Dinle"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Çoklu Anket Soruları ve TTS Seslendirme Bölümü */}

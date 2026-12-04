@@ -608,6 +608,8 @@ _LOOPBACK_INTERNAL_PATHS = {
     "/api/queues/evaluate_routing",
     "/api/queues/resolve_display_name",
     "/api/queues/survey/config",
+    "/api/queues/survey/optin_config",
+    "/api/queues/survey/optin_record",
     "/api/queues/survey/submit",
     "/api/ring-groups/mark_result",
     "/api/ring-groups/plan",

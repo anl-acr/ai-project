@@ -7190,7 +7190,21 @@ same => n,Set(QUEUE_PRIO=${{CUT(VIP_Q_RES,:,2)}})
 same => n,Set(VIP_Q_NAME=${{CUT(VIP_Q_RES,:,3)}})
 same => n,Set(ORIG_CID_LABEL=[VIP] ${{IF($["${{VIP_Q_NAME}}" != ""]?${{VIP_Q_NAME}}:${{ORIG_CID_LABEL}})}})
 same => n(q_after_vip),Set(CALLERID(name)=${{IF($["${{Q_DISP_NAME}}" != ""]?[${{Q_DISP_NAME}}] ${{ORIG_CID_LABEL}}:${{ORIG_CID_LABEL}})}})
-same => n,GotoIf($["${{Q_MAX_WAIT}}" != ""]?q_with_timeout:q_no_timeout)
+; Kuyruk Öncesi Memnuniyet Anketi Ön Onayı (Opt-In)
+same => n,GotoIf($["${{SURVEY_OPT_IN}}" != ""]?q_after_optin)
+same => n,Set(Q_OPTIN_CFG=${{CURL(http://{backend_host}/api/queues/survey/optin_config?queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}})}})
+same => n,GotoIf($["${{CUT(Q_OPTIN_CFG,|,1)}}" != "OPTIN"]?q_after_optin)
+same => n,Set(OPTIN_WAV=${{CUT(Q_OPTIN_CFG,|,2)}})
+same => n,Set(OPTIN_ACC=${{CUT(Q_OPTIN_CFG,|,3)}})
+same => n,Set(OPTIN_TO=${{CUT(Q_OPTIN_CFG,|,4)}})
+same => n,Set(OPTIN_DEF=${{CUT(Q_OPTIN_CFG,|,5)}})
+same => n,Answer()
+same => n,Set(OPTIN_DIG=)
+same => n,Read(OPTIN_DIG,/var/spool/asterisk/monitor/${{OPTIN_WAV}},1,,1,${{OPTIN_TO}})
+same => n,Set(__SURVEY_OPT_IN=${{IF($["${{OPTIN_DIG}}" = "${{OPTIN_ACC}}"]?1:${{IF($["${{OPTIN_DIG}}" = ""]?${{OPTIN_DEF}}:0)}})}})
+same => n,Set(OPTIN_DEC=${{IF($["${{OPTIN_DIG}}" = "${{OPTIN_ACC}}"]?accepted:${{IF($["${{OPTIN_DIG}}" = ""]?timeout:declined)}})}})
+same => n,Set(OPTIN_LOG=${{CURL(http://{backend_host}/api/queues/survey/optin_record?call_id=${{URIENCODE(${{CALL_UUID}})}}&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&digit=${{URIENCODE(${{OPTIN_DIG}})}}&decision=${{OPTIN_DEC}}&will_join=${{SURVEY_OPT_IN}})}})
+same => n(q_after_optin),GotoIf($["${{Q_MAX_WAIT}}" != ""]?q_with_timeout:q_no_timeout)
 same => n(q_with_timeout),Queue(${{CUR_Q_EXT}},tTc,,,${{Q_MAX_WAIT}})
 same => n,Goto(q_after_queue)
 same => n(q_no_timeout),Queue(${{CUR_Q_EXT}},tTc,,,600)
@@ -7250,6 +7264,35 @@ same => n,Hangup()
 same => n(q_fb_hangup),Set(DIALSTATUS=NOANSWER)
 same => n,Goto(q_ret)
 same => n(q_answered),Set(DIALSTATUS=ANSWER)
+; Temsilci görüşmeyi sonlandırdığında (Queue 'c' bayrağı) onaylıysa anketi otomatik başlat
+same => n,GotoIf($["${{SURVEY_ALREADY_DONE}}" = "1" | "${{SURVEY_OPT_IN}}" = "0"]?q_ret)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(SURVEY_CFG=${{CURL(http://{backend_host}/api/queues/survey/config?queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&agent_ext=${{URIENCODE(${{MEMBERINTERFACE}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}}&opt_in=${{URIENCODE(${{SURVEY_OPT_IN}})}})}})
+same => n,GotoIf($["${{CUT(SURVEY_CFG,:,1)}}" != "ENABLED"]?q_ret)
+same => n,Set(__SURVEY_ALREADY_DONE=1)
+same => n,Set(SURVEY_Q_EXT=${{CUT(SURVEY_CFG,:,2)}})
+same => n,Set(SURVEY_MAX_DIGITS=${{CUT(SURVEY_CFG,:,3)}})
+same => n,Set(SURVEY_TIMEOUT=${{CUT(SURVEY_CFG,:,4)}})
+same => n,Set(SURVEY_Q_WAVS=${{CUT(SURVEY_CFG,:,5)}})
+same => n,Set(SURVEY_TY_WAV=${{CUT(SURVEY_CFG,:,6)}})
+same => n,Set(SURVEY_Q_CNT=${{CUT(SURVEY_CFG,:,7)}})
+same => n,Set(SURVEY_Q_CNT=${{IF($["${{SURVEY_Q_CNT}}" = ""]?1:${{SURVEY_Q_CNT}})}})
+same => n,Set(SURVEY_Q_IDX=1)
+same => n,Set(SURVEY_ALL_SCORES=)
+same => n,Set(SURVEY_ANY_ANS=0)
+same => n(q_srv_loop),GotoIf($[${{SURVEY_Q_IDX}} > ${{SURVEY_Q_CNT}}]?q_srv_done)
+same => n,Set(CUR_Q_WAV=${{CUT(SURVEY_Q_WAVS,&,${{SURVEY_Q_IDX}})}})
+same => n,Set(CUR_Q_WAV=${{IF($["${{CUR_Q_WAV}}" = ""]?tr_anket_soru:${{CUR_Q_WAV}})}})
+same => n,Set(SURVEY_SCORE=)
+same => n,Read(SURVEY_SCORE,/var/spool/asterisk/monitor/${{CUR_Q_WAV}},${{SURVEY_MAX_DIGITS}},,,${{SURVEY_TIMEOUT}})
+same => n,Set(SURVEY_ANY_ANS=${{IF($["${{SURVEY_SCORE}}" != ""]?1:${{SURVEY_ANY_ANS}})}})
+same => n,Set(SURVEY_ALL_SCORES=${{IF($[${{SURVEY_Q_IDX}} = 1]?${{SURVEY_SCORE}}:${{SURVEY_ALL_SCORES}},${{SURVEY_SCORE}})}})
+same => n,Set(SURVEY_Q_IDX=$[${{SURVEY_Q_IDX}} + 1])
+same => n,Goto(q_srv_loop)
+same => n(q_srv_done),Set(SURVEY_RES=${{CURL(http://{backend_host}/api/queues/survey/submit?call_id=${{URIENCODE(${{CALL_UUID}})}}&queue_ext=${{URIENCODE(${{SURVEY_Q_EXT}})}}&agent_ext=${{URIENCODE(${{MEMBERINTERFACE}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&score=${{URIENCODE(${{SURVEY_ALL_SCORES}})}})}})
+same => n,GotoIf($["${{SURVEY_ANY_ANS}}" != "1"]?q_ret)
+same => n,Playback(/var/spool/asterisk/monitor/${{SURVEY_TY_WAV}})
 same => n,Goto(q_ret)
 same => n(q_unanswered),Set(DIALSTATUS=NOANSWER)
 same => n(q_ret),Return()
@@ -7497,10 +7540,10 @@ same => n,StopMixMonitor()
 same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,abr(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Playback(/var/spool/asterisk/monitor/tr_aktariliyor)
 same => n,Gosub(queue_router_sub,s,1(temsilci_kuyrugu))
-same => n,GotoIf($["${{DIALSTATUS}}" != "ANSWER"]?hangup_transfer)
+same => n,GotoIf($["${{DIALSTATUS}}" != "ANSWER" | "${{SURVEY_ALREADY_DONE}}" = "1" | "${{SURVEY_OPT_IN}}" = "0"]?hangup_transfer)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(SURVEY_CFG=${{CURL(http://{backend_host}/api/queues/survey/config?queue_ext=temsilci_kuyrugu&agent_ext=${{URIENCODE(${{MEMBERINTERFACE}})}}&call_id=${{CALL_UUID}})}})
+same => n,Set(SURVEY_CFG=${{CURL(http://{backend_host}/api/queues/survey/config?queue_ext=temsilci_kuyrugu&agent_ext=${{URIENCODE(${{MEMBERINTERFACE}})}}&call_id=${{CALL_UUID}}&opt_in=${{URIENCODE(${{SURVEY_OPT_IN}})}})}})
 same => n,GotoIf($["${{CUT(SURVEY_CFG,:,1)}}" != "ENABLED"]?hangup_transfer)
 same => n,Set(SURVEY_Q_EXT=${{CUT(SURVEY_CFG,:,2)}})
 same => n,Set(SURVEY_MAX_DIGITS=${{CUT(SURVEY_CFG,:,3)}})
@@ -7917,10 +7960,11 @@ same => n(after_play_unavail),GotoIf($["${{DIALSTATUS}}"="NOANSWER"]?hangup_noan
 same => n(hangup_noans),Hangup(19)
 same => n(hangup_unavail),Hangup(20)
 same => n(hangup_cancel),Hangup(16)
-same => n(check_post_call_survey),Set(EFF_AGENT_REF=${{EXTEN}})
+same => n(check_post_call_survey),GotoIf($["${{SURVEY_ALREADY_DONE}}" = "1" | "${{SURVEY_OPT_IN}}" = "0"]?final_hangup)
+same => n,Set(EFF_AGENT_REF=${{EXTEN}})
 same => n,GotoIf($["${{MEMBERINTERFACE}}" = ""]?run_post_survey)
 same => n,Set(EFF_AGENT_REF=${{MEMBERINTERFACE}})
-same => n(run_post_survey),Set(SURVEY_CFG=${{CURL(http://{backend_host}/api/queues/survey/config?queue_ext=${{EXTEN}}&agent_ext=${{URIENCODE(${{EFF_AGENT_REF}})}}&call_id=${{CALL_UUID}})}})
+same => n(run_post_survey),Set(SURVEY_CFG=${{CURL(http://{backend_host}/api/queues/survey/config?queue_ext=${{EXTEN}}&agent_ext=${{URIENCODE(${{EFF_AGENT_REF}})}}&call_id=${{CALL_UUID}}&opt_in=${{URIENCODE(${{SURVEY_OPT_IN}})}})}})
 same => n,GotoIf($["${{CUT(SURVEY_CFG,:,1)}}" != "ENABLED"]?final_hangup)
 same => n,Set(SURVEY_Q_EXT=${{CUT(SURVEY_CFG,:,2)}})
 same => n,Set(SURVEY_MAX_DIGITS=${{CUT(SURVEY_CFG,:,3)}})
@@ -15650,6 +15694,16 @@ BUILTIN_SYSTEM_ANNOUNCEMENTS = [
         "type": "system",
         "system_key": "survey_thankyou",
         "description": "Memnuniyet anketi tuşlaması sonrasında dinletilen varsayılan kapanış anonsu.",
+        "is_builtin": True,
+    },
+    {
+        "id": "tr_anket_onay",
+        "name": "Memnuniyet Anketi Ön Onay Sorusu (Varsayılan)",
+        "filename": "tr_anket_onay.wav",
+        "original_filename": "tr_anket_onay.wav",
+        "type": "system",
+        "system_key": "survey_optin",
+        "description": "Kuyruğa girmeden önce müşteriye görüşme sonu anketine katılmak isteyip istemediğini soran varsayılan ön onay anonsu.",
         "is_builtin": True,
     },
     {
@@ -27762,6 +27816,13 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
                     survey_questions=getattr(q, "survey_questions", []),
                     survey_timeout_sec=getattr(q, "survey_timeout_sec", 10),
                     survey_low_score_threshold=getattr(q, "survey_low_score_threshold", 2),
+                    survey_optin_enabled=getattr(q, "survey_optin_enabled", False),
+                    survey_optin_announcement=getattr(q, "survey_optin_announcement", ""),
+                    survey_optin_text=getattr(q, "survey_optin_text", ""),
+                    survey_optin_voice=getattr(q, "survey_optin_voice", "tr-TR-EmelNeural"),
+                    survey_optin_accept_digit=getattr(q, "survey_optin_accept_digit", "1"),
+                    survey_optin_timeout_sec=getattr(q, "survey_optin_timeout_sec", 4),
+                    survey_optin_default_join=getattr(q, "survey_optin_default_join", False),
                     auto_pause_missed_enabled=getattr(q, "auto_pause_missed_enabled", False),
                     auto_pause_missed_count=getattr(q, "auto_pause_missed_count", 1),
                     auto_pause_disconnect_enabled=getattr(q, "auto_pause_disconnect_enabled", False),
@@ -47987,6 +48048,13 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_questions JSON DEFAULT '[]';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_timeout_sec INTEGER DEFAULT 10;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_low_score_threshold INTEGER DEFAULT 2;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_announcement VARCHAR DEFAULT '';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_text VARCHAR DEFAULT '';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_voice VARCHAR DEFAULT 'tr-TR-EmelNeural';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_accept_digit VARCHAR DEFAULT '1';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_timeout_sec INTEGER DEFAULT 4;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_default_join BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_concurrent_breaks INTEGER DEFAULT 0;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS disposition_codes JSON DEFAULT '[]';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_missed_enabled BOOLEAN DEFAULT FALSE;",
@@ -51325,6 +51393,10 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
                 ip_address=user_info.get("ip_address")
             ))
 
+        for q_saved in new_queues_out:
+            if isinstance(q_saved, dict) and q_saved.get("survey_enabled") and q_saved.get("survey_optin_enabled"):
+                asyncio.create_task(_ensure_survey_optin_wav(q_saved))
+
         return {"status": "success", "queues": new_queues_out}
     except HTTPException:
         raise
@@ -51878,17 +51950,188 @@ async def get_active_call_queue_info(
     }
 
 
+_call_survey_optin_decisions: Dict[str, str] = {}
+_DEFAULT_SURVEY_OPTIN_TEXT = (
+    "Görüşmeniz sonrasında hizmet kalitemizi değerlendirmek için kısa bir ankete katılmak ister misiniz? "
+    "Katılmak için 1'e basınız, aksi halde lütfen bekleyiniz."
+)
+
+
+async def _ensure_survey_optin_wav(q_dict: dict) -> str:
+    """
+    Resolves the Asterisk monitor WAV basename for a queue's pre-call survey opt-in prompt.
+    If no custom announcement WAV exists yet on disk, synthesizes it once via the active TTS pipeline.
+    """
+    ann_ref = str(q_dict.get("survey_optin_announcement") or "").strip()
+    q_ext_clean = re.sub(r"[^0-9a-zA-Z_-]", "", str(q_dict.get("extension") or "").strip())
+    default_id = f"tr_anket_onay_{q_ext_clean}" if (q_ext_clean and str(q_dict.get("survey_optin_text") or "").strip()) else "tr_anket_onay"
+    wav_base = _resolve_survey_announcement_wav(ann_ref, default_id)
+
+    mon_wav = os.path.join("/var/spool/asterisk/monitor", f"{wav_base}.wav")
+    local_wav = os.path.join(ASTERISK_CONFIG_DIR, "sounds_tr", f"{wav_base}.wav")
+    if os.path.isfile(mon_wav) or os.path.isfile(local_wav):
+        return wav_base
+
+    # Synthesize on-the-fly so Opt-In works even if admin enabled the switch without clicking 'TTS ile Anonsu Güncelle'
+    try:
+        optin_text = str(q_dict.get("survey_optin_text") or "").strip() or _DEFAULT_SURVEY_OPTIN_TEXT
+        optin_voice = str(q_dict.get("survey_optin_voice") or "tr-TR-EmelNeural").strip()
+        target_tid = str(q_dict.get("tenant_id") or "tenant-default").strip()
+        from backend.services.ai_task_router import get_ai_task_routing_config
+        routed_tts = (get_ai_task_routing_config(target_tid).get("tasks") or {}).get("announcement_tts") or {}
+        tts_prov = str(routed_tts.get("provider") or "edge_tts").lower()
+        audio_bytes = await _synthesize_announcement_tts_async(
+            text=optin_text,
+            voice=optin_voice,
+            tts_provider=tts_prov,
+            target_tenant=target_tid,
+        )
+        if audio_bytes and len(audio_bytes) > 200:
+            os.makedirs("uploads/announcements", exist_ok=True)
+            is_wav_raw = audio_bytes[:4] == b"RIFF"
+            tmp_src = os.path.join("uploads/announcements", f"{wav_base}_raw.{'wav' if is_wav_raw else 'mp3'}")
+            with open(tmp_src, "wb") as f_raw:
+                f_raw.write(audio_bytes)
+            await asyncio.to_thread(_convert_and_sync_announcement_wav, tmp_src, wav_base)
+            try:
+                os.remove(tmp_src)
+            except Exception:
+                pass
+    except Exception as e_opt_tts:
+        print(f"[Survey Opt-In Auto-TTS Warning]: {e_opt_tts}")
+    return wav_base
+
+
+@app.get("/api/queues/survey/optin_config")
+async def get_queue_survey_optin_config(
+    queue_ext: Optional[str] = "",
+    call_id: Optional[str] = "",
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Called by Asterisk [queue_router_sub] BEFORE entering Queue().
+    Returns: OPTIN|<wav_basename>|<accept_digit>|<timeout_sec>|<default_join_0_or_1> or SKIP
+    """
+    try:
+        res = await db.execute(select(PBXQueue).order_by(PBXQueue.id))
+        db_queues = res.scalars().all()
+        queues_list = [{c.name: getattr(item, c.name) for c in item.__table__.columns} for item in db_queues]
+    except Exception:
+        queues_list = []
+    if not queues_list:
+        queues_list = settings_db.get("queues", [])
+
+    clean_q = str(queue_ext or "").strip()
+    matched_q = None
+    if clean_q and clean_q != "temsilci_kuyrugu":
+        for q in queues_list:
+            if str(q.get("extension") or "") == clean_q or str(q.get("name") or "") == clean_q:
+                matched_q = q
+                break
+    if not matched_q and clean_q == "temsilci_kuyrugu":
+        matched_q = next((q for q in queues_list if q.get("survey_enabled") and q.get("survey_optin_enabled")), None)
+
+    if not matched_q or not matched_q.get("survey_enabled") or not matched_q.get("survey_optin_enabled"):
+        return PlainTextResponse("SKIP")
+
+    accept_digit = re.sub(r"[^0-9*#]", "", str(matched_q.get("survey_optin_accept_digit") or "1").strip())[:1] or "1"
+    try:
+        timeout_sec = max(2, min(15, int(matched_q.get("survey_optin_timeout_sec") or 4)))
+    except Exception:
+        timeout_sec = 4
+    default_join = 1 if bool(matched_q.get("survey_optin_default_join", False)) else 0
+    wav_base = await _ensure_survey_optin_wav(matched_q)
+    return PlainTextResponse(f"OPTIN|{wav_base}|{accept_digit}|{timeout_sec}|{default_join}")
+
+
+@app.get("/api/queues/survey/optin_record")
+async def record_queue_survey_optin_choice(
+    call_id: Optional[str] = "",
+    queue_ext: Optional[str] = "",
+    digit: Optional[str] = "",
+    decision: Optional[str] = "",
+    will_join: Optional[str] = "",
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Records the caller's pre-queue survey opt-in choice in memory and Call.ivr_events
+    so post-call survey routing and Call Journey reports reflect the exact selection.
+    """
+    cid_s = str(call_id or "").strip()
+    q_s = str(queue_ext or "").strip()
+    dig_s = str(digit or "").strip()
+    dec_s = str(decision or "").strip().lower()
+    join_bool = str(will_join or "").strip() in ("1", "true", "yes", "join")
+
+    if cid_s:
+        if len(_call_survey_optin_decisions) > 500:
+            for old_k in list(_call_survey_optin_decisions.keys())[:100]:
+                _call_survey_optin_decisions.pop(old_k, None)
+        _call_survey_optin_decisions[cid_s] = "join" if join_bool else "skip"
+
+    outcome_key = (
+        "survey_optin_accepted" if dec_s == "accepted"
+        else ("survey_optin_timeout" if dec_s == "timeout" else "survey_optin_declined")
+    )
+    q_name = f"Kuyruk {q_s}" if q_s else "Çağrı Kuyruğu"
+    q_map = _get_queue_extensions_map()
+    if q_s and isinstance(q_map.get(q_s), dict):
+        q_name = str(q_map[q_s].get("name") or q_name).strip()
+
+    if cid_s:
+        try:
+            call_row = await db.get(Call, cid_s)
+            if call_row:
+                raw_ev = getattr(call_row, "ivr_events", None)
+                if isinstance(raw_ev, str):
+                    try:
+                        ev_list = json.loads(raw_ev) if raw_ev else []
+                    except Exception:
+                        ev_list = []
+                elif isinstance(raw_ev, list):
+                    ev_list = list(raw_ev)
+                else:
+                    ev_list = []
+
+                ev_list.append({
+                    "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+                    "workflow_name": q_name,
+                    "menu_name": "Anket Ön Onayı",
+                    "digit": dig_s,
+                    "outcome": outcome_key,
+                    "will_join": join_bool,
+                    "queue_ext": q_s,
+                    "queue_name": q_name,
+                    "target_label": "Görüşme Sonu Anketi (Onaylandı)" if join_bool else "Anket Atlanacak",
+                    "duration_sec": 2,
+                })
+                call_row.ivr_events = ev_list
+                await db.commit()
+        except Exception as e_opt_rec:
+            print(f"[Survey Opt-In Record Warning]: {e_opt_rec}")
+
+    return PlainTextResponse("JOIN" if join_bool else "SKIP")
+
+
 @app.get("/api/queues/survey/config")
 async def get_queue_survey_config_for_dialplan(
     queue_ext: Optional[str] = "",
     agent_ext: Optional[str] = "",
     call_id: Optional[str] = "",
+    opt_in: Optional[str] = "",
     db: AsyncSession = Depends(get_db)
 ):
     """
     Called by Asterisk dialplan right after a queue or agent call ends from the agent side.
     Returns: ENABLED:<queue_ext>:<max_digits>:<timeout>:<q_wav_1>&<q_wav_2>...:<thankyou_wav>:<q_count> or DISABLED
     """
+    opt_in_clean = str(opt_in or "").strip().lower()
+    cid_clean = str(call_id or "").strip()
+    if opt_in_clean in ("0", "false", "no", "skip"):
+        return PlainTextResponse("DISABLED")
+    if cid_clean and _call_survey_optin_decisions.get(cid_clean) == "skip":
+        return PlainTextResponse("DISABLED")
+
     try:
         res = await db.execute(select(PBXQueue).order_by(PBXQueue.id))
         db_queues = res.scalars().all()
@@ -51930,6 +52173,13 @@ async def get_queue_survey_config_for_dialplan(
 
     if not matched_q or not matched_q.get("survey_enabled"):
         return PlainTextResponse("DISABLED")
+
+    # If pre-call opt-in is enabled on this queue, honor opt-in default if no explicit opt_in=1 was recorded
+    if matched_q.get("survey_optin_enabled"):
+        mem_dec = _call_survey_optin_decisions.get(cid_clean) if cid_clean else None
+        if opt_in_clean not in ("1", "true", "yes") and mem_dec != "join":
+            if not bool(matched_q.get("survey_optin_default_join", False)):
+                return PlainTextResponse("DISABLED")
 
     q_ext_resolved = str(matched_q.get("extension") or clean_q or "2000")
     scale = str(matched_q.get("survey_scale") or "1-5")

@@ -5414,7 +5414,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           let stepDesc = "";
           let stepStatus = "info";
 
-          if (ev.outcome === "pressed") {
+          if (ev.outcome === "survey_optin_accepted") {
+            stepTitle = "Anket Ön Onayı — Katılım Onaylandı";
+            stepDesc = `Müşteri kuyruğa girmeden önce [${ev.digit || "1"}] tuşlayarak görüşme sonu memnuniyet anketine katılmayı onayladı.`;
+            stepStatus = "success";
+          } else if (ev.outcome === "survey_optin_declined") {
+            stepTitle = "Anket Ön Onayı — Katılım Reddedildi";
+            stepDesc = `Müşteri [${ev.digit || "-"}] tuşlayarak görüşme sonu anketine katılmamayı seçti.`;
+            stepStatus = "info";
+          } else if (ev.outcome === "survey_optin_timeout") {
+            stepTitle = "Anket Ön Onayı — Tuşlama Yapılmadı";
+            stepDesc = ev.will_join
+              ? `Müşteri anket onay sorusunda tuşlama yapmadı → Varsayılan kural gereği görüşme sonu anketine yönlendirilecek.`
+              : `Müşteri anket onay sorusunda tuşlama yapmadı → Varsayılan kural gereği görüşme sonu anketi atlanacak.`;
+            stepStatus = "warning";
+          } else if (ev.outcome === "pressed") {
             stepTitle = `Menü Tuşlaması — ${ev.menu_name}`;
             stepDesc = `"${ev.workflow_name} › ${ev.menu_name}" menüsünde [${ev.digit}] tuşlandı → ${ev.target_label} adımına yönlendirildi.`;
             stepStatus = "success";
