@@ -1293,7 +1293,7 @@ class WebphoneManager {
         this.setState({ registered: true, error: "" });
         this.startRegisterNotifyLoop();
         this.runDiagnosticsCheck({ reason: "sip_registered", autoOpenIfCritical: true });
-        const registerer = new SIP.Registerer(ua);
+        const registerer = new SIP.Registerer(ua, { expires: 120 });
         this.registerer = registerer;
         registerer.stateChange.addListener((st) => {
           if (st === SIP.RegistererState.Registered) {
@@ -1313,6 +1313,37 @@ class WebphoneManager {
         this.runDiagnosticsCheck({ reason: "sip_register_failed", autoOpenIfCritical: true });
         this.scheduleReconnect(config, false);
       });
+  }
+
+  forceRegisterNow(reason = "manual") {
+    if (typeof window === "undefined") return;
+    if (this.state.webrtcConfig?.webPhoneEnabled === false) return;
+    const now = Date.now();
+    if (this._lastForceRegisterAt && now - this._lastForceRegisterAt < 5000) {
+      return;
+    }
+    this._lastForceRegisterAt = now;
+    try {
+      const wsConnected =
+        this.userAgent &&
+        this.userAgent.transport &&
+        typeof this.userAgent.transport.isConnected === "function" &&
+        this.userAgent.transport.isConnected();
+      if (wsConnected && this.registerer) {
+        console.log(`[WebphoneManager] Asterisk SIP REGISTER yenileniyor (${reason})...`);
+        this.registerer.register().catch((err) => {
+          console.warn("[WebphoneManager] Immediate re-REGISTER failed, rebuilding UA:", err);
+          this.reloadWebrtcConfig();
+        });
+        return;
+      }
+      if (this.state.currentUser || this.state.webrtcConfig) {
+        console.log(`[WebphoneManager] WebSocket bağlı değil (${reason}) — WebRTC bağlantısı yeniden kuruluyor...`);
+        this.reloadWebrtcConfig();
+      }
+    } catch (e) {
+      console.warn("[WebphoneManager] forceRegisterNow error:", e);
+    }
   }
 
   detectClientEnv() {
@@ -1418,6 +1449,9 @@ class WebphoneManager {
           });
           this.runDiagnosticsCheck({ reason: "device_blocked", autoOpenIfCritical: true });
           return;
+        }
+        if (d?.needs_reregister) {
+          this.forceRegisterNow("asterisk_contact_missing");
         }
         if (d && (d.active_profile || Array.isArray(d.profiles))) {
           const nextActProf = d.active_profile || this.state.currentUser?.active_profile || "available";

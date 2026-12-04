@@ -6172,16 +6172,19 @@ mailboxes={cid_ext_val}@default
         return "\n".join(sig_lines)
 
     prev_transport_sig = ""
+    prev_etc_pjsip_raw = None
     etc_dir = "/etc/asterisk"
     etc_pjsip_existing = os.path.join(etc_dir, "pjsip_custom.conf")
     if os.path.isfile(etc_pjsip_existing):
         try:
             with open(etc_pjsip_existing, "r", encoding="utf-8") as _f_old:
-                prev_transport_sig = _extract_pjsip_transport_signature(_f_old.read())
+                prev_etc_pjsip_raw = _f_old.read()
+                prev_transport_sig = _extract_pjsip_transport_signature(prev_etc_pjsip_raw)
         except Exception:
             pass
     new_transport_sig = _extract_pjsip_transport_signature(conf_content)
     pjsip_transports_changed = bool(prev_transport_sig and prev_transport_sig != new_transport_sig)
+    pjsip_content_changed = (prev_etc_pjsip_raw is None) or (prev_etc_pjsip_raw != conf_content)
 
     config_dir = ASTERISK_CONFIG_DIR
     os.makedirs(config_dir, exist_ok=True)
@@ -6453,7 +6456,10 @@ session_keep_alive=15000
             background_tasks.add_task(run_pjsip_reload)
         background_tasks.add_task(sync_static_tftp_root_files)
     else:
-        run_pjsip_reload()
+        if pjsip_content_changed:
+            run_pjsip_reload()
+        else:
+            print("[Asterisk Config] pjsip_custom.conf değişmedi — mevcut WebRTC/SIP kayıtlarını korumak için res_pjsip reload atlandı.")
         try:
             sync_static_tftp_root_files()
         except Exception:
@@ -13184,6 +13190,42 @@ def _has_any_other_webrtc_client_online(ext: str, exclude_client_type: str = "")
     return False
 
 
+_live_pjsip_contacts_cache = {"ts": 0.0, "aors": None}
+
+
+def _get_live_asterisk_pjsip_contact_aors(max_age_sec: float = 8.0) -> Optional[set]:
+    """
+    Returns the set of PJSIP AOR names that currently have at least one active Contact in Asterisk
+    (cached for `max_age_sec` seconds). Returns None if Asterisk CLI is unreachable.
+    """
+    now_t = time.time()
+    if _live_pjsip_contacts_cache["aors"] is not None and (now_t - _live_pjsip_contacts_cache["ts"]) < max_age_sec:
+        return _live_pjsip_contacts_cache["aors"]
+    try:
+        res = subprocess.run(
+            ["asterisk", "-rx", "pjsip show contacts"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+        if res.returncode != 0 or not res.stdout:
+            return _live_pjsip_contacts_cache["aors"]
+        aors = set()
+        for line in res.stdout.splitlines():
+            m = re.match(r"^\s*Contact:\s+([^/\s]+)/\S+\s+\S+\s+(\S+)", line)
+            if m:
+                aor_nm = m.group(1).strip()
+                c_stat = m.group(2).strip().lower()
+                if aor_nm and c_stat not in ("unavail", "removed"):
+                    aors.add(aor_nm)
+        _live_pjsip_contacts_cache["ts"] = now_t
+        _live_pjsip_contacts_cache["aors"] = aors
+        return aors
+    except Exception:
+        return _live_pjsip_contacts_cache["aors"]
+
+
 @app.post("/api/webrtc/register_notify")
 async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSession = Depends(get_db)):
     from backend.services.ami_manager import registered_endpoints, parse_browser_and_os_from_ua
@@ -13319,6 +13361,14 @@ async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSessi
             pass
 
     resp_payload = {"status": "success", "ip": client_ip}
+    try:
+        chk_aor = (web_su_resolved if ext else "") or sip_su_payload
+        if chk_aor:
+            live_aors = await asyncio.to_thread(_get_live_asterisk_pjsip_contact_aors, 8.0)
+            if live_aors is not None and chk_aor not in live_aors:
+                resp_payload["needs_reregister"] = True
+    except Exception:
+        pass
     if isinstance(matched_user_obj, dict):
         voip_tok = str(payload.get("voip_token") or "").strip()
         apns_tok = str(payload.get("apns_token") or "").strip()
@@ -13937,6 +13987,8 @@ async def update_agent_status_endpoint(
         elif payload.status == "break":
             b_reason = str((brk_payload or {}).get("name") or "Break")
             asyncio.create_task(sync_asterisk_queue_pause(ext_str, True, reason=b_reason))
+        elif not payload.is_logged_in or payload.status == "offline":
+            asyncio.create_task(sync_asterisk_queue_pause(ext_str, True, reason="AgentLogout"))
 
     try:
         conditions = []

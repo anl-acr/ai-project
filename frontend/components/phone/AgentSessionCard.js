@@ -644,6 +644,8 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       extension: currentUser.extension
     };
     await updateStateOnBackend(newState);
+    // Asterisk PJSIP kaydının canlı (Reachable) olduğundan emin ol — kuyrukta bekleyen çağrı anında çalsın
+    webphoneManager.forceRegisterNow("agent_login");
   };
 
   const handleLogout = () => {
@@ -719,6 +721,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       extension: currentUser?.extension
     };
     updateStateOnBackend(newState);
+    webphoneManager.forceRegisterNow("agent_available");
   };
 
   // Find currently logged in user profile
