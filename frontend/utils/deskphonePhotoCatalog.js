@@ -302,55 +302,50 @@ export const CHASSIS_SPECS = {
 export function resolvePhonePhotoSpec(brand = "Yealink", model = "T46U") {
   const b = String(brand || "").trim().toLowerCase();
   const m = String(model || "").trim().toLowerCase().replace(/\s+/g, "");
+  let key = "";
 
   if (b.includes("yealink")) {
-    if (m.includes("t21") || m.includes("t23") || m.includes("t19")) return CHASSIS_SPECS["yealink-t23g"];
-    if (m.includes("t27") || m.includes("t29")) return CHASSIS_SPECS["yealink-t29g"];
-    if (m.includes("t30") || m.includes("t31")) return CHASSIS_SPECS["yealink-t31g"];
-    if (m.includes("t33")) return CHASSIS_SPECS["yealink-t33g"];
-    if (m.includes("t40") || m.includes("t41") || m.includes("t42")) return CHASSIS_SPECS["yealink-t42s"];
-    if (m.includes("t43") || m.includes("t46")) return CHASSIS_SPECS["yealink-t46u"];
-    if (m.includes("t48")) return CHASSIS_SPECS["yealink-t48u"];
-    if (m.includes("t53") || m.includes("t54")) return CHASSIS_SPECS["yealink-t54w"];
-    if (m.includes("t57") || m.includes("t58")) return CHASSIS_SPECS["yealink-t57w"];
-    return CHASSIS_SPECS["yealink-t46u"];
+    if (m.includes("t21") || m.includes("t23") || m.includes("t19")) key = "yealink-t23g";
+    else if (m.includes("t27") || m.includes("t29")) key = "yealink-t29g";
+    else if (m.includes("t30") || m.includes("t31")) key = "yealink-t31g";
+    else if (m.includes("t33")) key = "yealink-t33g";
+    else if (m.includes("t40") || m.includes("t41") || m.includes("t42")) key = "yealink-t42s";
+    else if (m.includes("t43") || m.includes("t46")) key = "yealink-t46u";
+    else if (m.includes("t48")) key = "yealink-t48u";
+    else if (m.includes("t53") || m.includes("t54")) key = "yealink-t54w";
+    else if (m.includes("t57") || m.includes("t58")) key = "yealink-t57w";
+    else key = "yealink-t46u";
+  } else if (b.includes("grandstream")) {
+    if (m.includes("1628")) key = "grandstream-gxp2170";
+    else if (m.includes("162") || m.includes("2601") || m.includes("2602") || m.includes("2603") || m.includes("2604")) {
+      key = "grandstream-grp2602";
+    } else if (m.includes("2612") || m.includes("2613")) key = "grandstream-grp2613";
+    else if (m.includes("2615") || m.includes("2624")) key = "grandstream-grp2615";
+    else if (m.includes("2614") || m.includes("2616") || m.includes("2634") || m.includes("2636")) {
+      key = "grandstream-grp2616";
+    } else if (m.includes("213") || m.includes("214") || m.includes("216") || m.includes("217")) {
+      key = "grandstream-gxp2170";
+    } else {
+      key = "grandstream-grp2615";
+    }
+  } else if (b.includes("fanvil")) {
+    if (m.includes("x3")) key = "fanvil-x3u";
+    else if (m.includes("x4") || m.includes("x5")) key = "fanvil-x4u";
+    else if (m.includes("x6") || m.includes("x210")) key = "fanvil-x6u";
+    else if (m.includes("x7")) key = "fanvil-x7";
+    else key = "fanvil-v64";
+  } else if (b.includes("cisco")) {
+    if (m.includes("78")) key = "cisco-7841";
+    else if (m.includes("6921") || m.includes("6941") || m.includes("6945") || m.includes("6961") || m.startsWith("69")) {
+      key = "cisco-6945";
+    } else if (m.includes("8941") || m.includes("8945") || m.includes("8961") || m.includes("9951") || m.includes("9971")) {
+      key = "cisco-8961";
+    } else {
+      key = "cisco-8851";
+    }
   }
 
-  if (b.includes("grandstream")) {
-    if (m.includes("1628")) return CHASSIS_SPECS["grandstream-gxp2170"];
-    if (m.includes("162") || m.includes("2601") || m.includes("2602") || m.includes("2603") || m.includes("2604")) {
-      return CHASSIS_SPECS["grandstream-grp2602"];
-    }
-    if (m.includes("2612") || m.includes("2613")) return CHASSIS_SPECS["grandstream-grp2613"];
-    if (m.includes("2615") || m.includes("2624")) return CHASSIS_SPECS["grandstream-grp2615"];
-    if (m.includes("2614") || m.includes("2616") || m.includes("2634") || m.includes("2636")) {
-      return CHASSIS_SPECS["grandstream-grp2616"];
-    }
-    if (m.includes("213") || m.includes("214") || m.includes("216") || m.includes("217")) {
-      return CHASSIS_SPECS["grandstream-gxp2170"];
-    }
-    return CHASSIS_SPECS["grandstream-grp2615"];
-  }
-
-  if (b.includes("fanvil")) {
-    if (m.includes("x3")) return CHASSIS_SPECS["fanvil-x3u"];
-    if (m.includes("x4") || m.includes("x5")) return CHASSIS_SPECS["fanvil-x4u"];
-    if (m.includes("x6") || m.includes("x210")) return CHASSIS_SPECS["fanvil-x6u"];
-    if (m.includes("x7")) return CHASSIS_SPECS["fanvil-x7"];
-    if (m.includes("v6")) return CHASSIS_SPECS["fanvil-v64"];
-    return CHASSIS_SPECS["fanvil-v64"];
-  }
-
-  if (b.includes("cisco")) {
-    if (m.includes("6921") || m.includes("6941") || m.includes("6945") || m.includes("6961") || m.startsWith("69")) {
-      return CHASSIS_SPECS["cisco-6945"];
-    }
-    if (m.includes("78")) return CHASSIS_SPECS["cisco-7841"];
-    if (m.includes("8941") || m.includes("8945") || m.includes("8961") || m.includes("9951") || m.includes("9971")) {
-      return CHASSIS_SPECS["cisco-8961"];
-    }
-    return CHASSIS_SPECS["cisco-8851"];
-  }
-
-  return null;
+  return key && Object.prototype.hasOwnProperty.call(CHASSIS_SPECS, key)
+    ? CHASSIS_SPECS[key]
+    : null;
 }

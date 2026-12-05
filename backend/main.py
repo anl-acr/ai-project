@@ -54157,18 +54157,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.9",
+        "version": "v3.12.10",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.9",
+                "version": "v3.12.10",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Next.js 16 SWC Minifier Masa Telefonu Görsel Çakışma Düzeltmesi (Cisco 7841/8961/6945, Yealink, Grandstream, Fanvil)",
+                "summary": "Next.js 16 SWC minifier'ın deskphonePhotoCatalog.js içindeki statik tireli anahtar erişimlerini (CHASSIS_SPECS['cisco-7841'], ['cisco-8961'], ['cisco-6945'] vb.) tek değişkende birleştirerek Cisco 7841 seçildiğinde bile 6945 görselini göstermesine yol açan üretim derleme hatası dinamik anahtar çözümlemesiyle kesin olarak düzeltildi.",
+                "features": [
+                    "Tüm 23 Masa Telefonu Fotoğrafı Korundu: Production bundle doğrulamasıyla Cisco 7841, 8961, 6945, 8851 ve tüm Yealink/Grandstream/Fanvil görsellerinin ayrı ayrı korunduğu teyit edildi."
+                ],
+                "fixes": [
+                    "Cisco 7841 ve 8961 seçiliyken SWC minifier nedeniyle Cisco 6945 fotoğrafının gösterilmesi giderildi."
+                ]
+            },
+            {
+                "version": "v3.12.9",
+                "commit_hash": "dc81aeb3",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 7841 Recents Softkey Kapatma (<recentsSoftKey>0) & 7841 Görsel Önbellek Yenileme",
                 "summary": "Cisco 78xx serisinde 4. softkey (PickUp) tuşunun '...' (More) menüsü altına itilmesine yol açan otomatik Recents softkey'ini kapatmak için <vendorConfig><recentsSoftKey>0</recentsSoftKey></vendorConfig> eklendi ve cisco-7841 fotoğraf URL'si cache-busting ile yenilendi.",
                 "features": [
