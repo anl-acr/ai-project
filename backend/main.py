@@ -54145,18 +54145,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.5",
+        "version": "v3.12.6",
         "commit_hash": live_commit,
         "release_date": "5 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.5",
+                "version": "v3.12.6",
                 "commit_hash": live_commit,
                 "release_date": "5 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 78xx/88xx Sadeleştirilmiş Resmi UseCallManager XML Şablonu (Unprovisioned Düzeltmesi)",
+                "summary": "Cisco 7841 (sip78xx.10-3-1-12) yazılımında 'Unprovisioned' reddine yol açan 8961/99xx eklentileri (<phoneServices>, <capfList>, <featurePolicyFile>, <fullConfig> ve geçersiz transport=4) 78xx/88xx şablonundan tamamen ayrıştırıldı.",
+                "features": [
+                    "Dedicated Cisco 78xx/88xx Şablonu: Yalnızca sip78xx/sip88xx tarafından resmi olarak desteklenen çekirdek SIP, webAccess/sshAccess, Port-80 directoryURL ve transportLayerProtocol=1 (TCP) etiketlerini üretir."
+                ],
+                "fixes": [
+                    "Cisco 7841 açılışında SEP<MAC>.cnf.xml 3 kez indirilip reddedilerek 'Unprovisioned' ekranında kalması giderildi."
+                ]
+            },
+            {
+                "version": "v3.12.5",
+                "commit_hash": "6e12a1c2",
+                "release_date": "5 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 78xx/88xx (sip78xx.10-3-1) XML Şema Uyumu & TCP+UDP Taşıma Desteği",
                 "summary": "Cisco 7841 (sip78xx.10-3-1-12) ve 78xx/88xx Enterprise telefonlarda XML ayrıştırma uyumsuzluğuna yol açabilen 8961'e özgü etiketler ayrıştırıldı; featurePolicyFile <commonProfile> içine taşındı, SSH erişimi ve TCP+UDP (<transportLayerProtocol>4</transportLayerProtocol>) desteği eklendi.",
                 "features": [

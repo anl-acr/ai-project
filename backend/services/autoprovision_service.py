@@ -4139,26 +4139,192 @@ def generate_provisioning_config(
                 or (ext_s if (is_chan_sip and ext_s) else sip_u)
             )
 
-            if is_cisco_modern_enterprise_sip:
+            if is_cisco_78xx_88xx:
+                import uuid as _uuid_c78
+                _ver_stamp_78 = str(
+                    _uuid_c78.uuid5(
+                        _uuid_c78.NAMESPACE_DNS,
+                        f"v12-78xx-minimal:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
+                    )
+                )
+                sep_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<device>
+  <deviceProtocol>SIP</deviceProtocol>
+  <sshUserId>admin</sshUserId>
+  <sshPassword>nornia7800</sshPassword>
+  <devicePool>
+    <dateTimeSetting>
+      <dateTemplate>{cisco_date_tpl}</dateTemplate>
+      <timeZone>{cisco_tz_name}</timeZone>
+      <ntps>
+        <ntp>
+          <name>{html.escape(cisco_ntp_ip)}</name>
+          <ntpMode>Unicast</ntpMode>
+        </ntp>
+      </ntps>
+    </dateTimeSetting>
+    <callManagerGroup>
+      <members>
+        <member priority="0">
+          <callManager>
+            <name>{html.escape(pbx_host)}</name>
+            <description>Nornia PBX</description>
+            <ports>
+              <ethernetPhonePort>2000</ethernetPhonePort>
+              <sipPort>{sip_port}</sipPort>
+              <securedSipPort>5061</securedSipPort>
+            </ports>
+            <processNodeName>{html.escape(pbx_host)}</processNodeName>
+          </callManager>
+        </member>
+      </members>
+    </callManagerGroup>
+  </devicePool>
+  <sipProfile>
+    <sipProxies>
+      <backupProxy></backupProxy>
+      <backupProxyPort>{sip_port}</backupProxyPort>
+      <emergencyProxy></emergencyProxy>
+      <emergencyProxyPort>{sip_port}</emergencyProxyPort>
+      <outboundProxy>{cisco_outbound_proxy}</outboundProxy>
+      <outboundProxyPort>{sip_port}</outboundProxyPort>
+      <registerWithProxy>true</registerWithProxy>
+    </sipProxies>
+    <sipCallFeatures>
+      <cnfJoinEnabled>true</cnfJoinEnabled>
+      <callForwardURI>x-cisco-serviceuri-cfwdall</callForwardURI>
+      <callPickupURI>x-cisco-serviceuri-pickup</callPickupURI>
+      <callPickupListURI>x-cisco-serviceuri-opickup</callPickupListURI>
+      <callPickupGroupURI>x-cisco-serviceuri-gpickup</callPickupGroupURI>
+      <meetMeServiceURI>x-cisco-serviceuri-meetme</meetMeServiceURI>
+      <abbreviatedDialURI>x-cisco-serviceuri-abbrdial</abbreviatedDialURI>
+      <rfc2543Hold>false</rfc2543Hold>
+      <callHoldRingback>2</callHoldRingback>
+      <localCfwdEnable>true</localCfwdEnable>
+      <semiAttendedTransfer>true</semiAttendedTransfer>
+      <anonymousCallBlock>2</anonymousCallBlock>
+      <callerIdBlocking>2</callerIdBlocking>
+      <dndControl>0</dndControl>
+      <remoteCcEnable>true</remoteCcEnable>
+    </sipCallFeatures>
+    <sipStack>
+      <sipInviteRetx>6</sipInviteRetx>
+      <sipRetx>10</sipRetx>
+      <timerInviteExpires>180</timerInviteExpires>
+      <timerRegisterExpires>120</timerRegisterExpires>
+      <timerRegisterDelta>5</timerRegisterDelta>
+      <timerKeepAliveExpires>60</timerKeepAliveExpires>
+      <timerSubscribeExpires>120</timerSubscribeExpires>
+      <timerSubscribeDelta>5</timerSubscribeDelta>
+      <timerT1>500</timerT1>
+      <timerT2>4000</timerT2>
+      <maxRedirects>70</maxRedirects>
+      <remotePartyID>true</remotePartyID>
+      <userInfo>None</userInfo>
+    </sipStack>
+    <autoAnswerTimer>1</autoAnswerTimer>
+    <autoAnswerAltBehavior>false</autoAnswerAltBehavior>
+    <autoAnswerOverride>true</autoAnswerOverride>
+    <transferOnhookEnabled>true</transferOnhookEnabled>
+    <enableVad>false</enableVad>
+    <preferredCodec>none</preferredCodec>
+    <dtmfAvtPayload>101</dtmfAvtPayload>
+    <dtmfDbLevel>3</dtmfDbLevel>
+    <dtmfOutofBand>avt</dtmfOutofBand>
+    <alwaysUsePrimeLine>false</alwaysUsePrimeLine>
+    <alwaysUsePrimeLineVoiceMail>false</alwaysUsePrimeLineVoiceMail>
+    <kpml>0</kpml>
+    <phoneLabel>{html.escape(cisco_phone_label)}</phoneLabel>
+    <stutterMsgWaiting>1</stutterMsgWaiting>
+    <callStats>false</callStats>
+    <silentPeriodBetweenCallWaitingBursts>10</silentPeriodBetweenCallWaitingBursts>
+    <disableLocalSpeedDialConfig>false</disableLocalSpeedDialConfig>
+    <natEnabled>false</natEnabled>
+    <natReceivedProcessing>false</natReceivedProcessing>
+    <sipLines>
+      <line button="1" lineIndex="1">
+        <featureID>9</featureID>
+        <featureLabel>{html.escape(cisco_feature_label)}</featureLabel>
+        <proxy>{cisco_line_proxy}</proxy>
+        <port>{sip_port}</port>
+        <name>{html.escape(cisco_line_name)}</name>
+        <displayName>{html.escape(_disp_lcd)}</displayName>
+        <autoAnswer>
+          <autoAnswerEnabled>{'2' if eff_auto_answer else '0'}</autoAnswerEnabled>
+        </autoAnswer>
+        <callWaiting>{'3' if prefs['call_waiting'] else '0'}</callWaiting>
+        <authName>{html.escape(cisco_line_name)}</authName>
+        <authPassword>{html.escape(sip_password)}</authPassword>
+        <sharedLine>false</sharedLine>
+        <messageWaitingLampPolicy>1</messageWaitingLampPolicy>
+        <messagesNumber>*97</messagesNumber>
+        <ringSettingIdle>4</ringSettingIdle>
+        <ringSettingActive>5</ringSettingActive>
+        <contact>{html.escape(cisco_line_name)}</contact>
+        <forwardCallInfoDisplay>
+          <callerName>true</callerName>
+          <callerNumber>true</callerNumber>
+          <redirectedNumber>false</redirectedNumber>
+          <dialedNumber>true</dialedNumber>
+        </forwardCallInfoDisplay>
+        <maxNumCalls>4</maxNumCalls>
+        <busyTrigger>2</busyTrigger>
+      </line>
+{extra_lines_xml}
+    </sipLines>
+    <voipControlPort>5060</voipControlPort>
+    <startMediaPort>16384</startMediaPort>
+    <stopMediaPort>32766</stopMediaPort>
+    <dscpForAudio>184</dscpForAudio>
+    <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
+    <dialTemplate>dialplan.xml</dialTemplate>
+  </sipProfile>
+  <commonProfile>
+    <phonePassword></phonePassword>
+    <backgroundImageAccess>true</backgroundImageAccess>
+    <callLogBlfEnabled>2</callLogBlfEnabled>
+  </commonProfile>
+  <loadInformation></loadInformation>
+  <vendorConfig>
+    <disableSpeaker>false</disableSpeaker>
+    <disableSpeakerAndHeadset>false</disableSpeakerAndHeadset>
+    <pcPort>0</pcPort>
+    <settingsAccess>1</settingsAccess>
+    <garp>0</garp>
+    <voiceVlanAccess>0</voiceVlanAccess>
+    <autoSelectLineEnable>0</autoSelectLineEnable>
+    <webAccess>0</webAccess>
+    <sshAccess>0</sshAccess>
+    <spanToPCPort>1</spanToPCPort>
+    <loggingDisplay>1</loggingDisplay>
+  </vendorConfig>
+  <versionStamp>{_ver_stamp_78}</versionStamp>{_cisco_user_locale_xml}
+{_cisco_net_locale_xml}
+  <deviceSecurityMode>1</deviceSecurityMode>
+  <idleTimeout>0</idleTimeout>
+  <authenticationURL></authenticationURL>
+  <directoryURL>{html.escape(cisco_dir_url)}</directoryURL>
+  <idleURL></idleURL>
+  <informationURL></informationURL>
+  <messagesURL></messagesURL>
+  <proxyServerURL></proxyServerURL>
+  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>
+  <transportLayerProtocol>{cisco_tr_code}</transportLayerProtocol>{_sip_addons_xml}
+</device>
+"""
+                fname = f"SEP{mac_upper}.cnf.xml"
+                return sep_xml, "application/xml; charset=utf-8", fname
+
+            if is_cisco_89xx_99xx:
                 import uuid as _uuid_c89
                 _sk_89_keys = resolve_cisco_onhook_softkeys(soft_keys)
-                _eff_tr_modern = ("4" if cisco_tr_code in ("1", "2") else cisco_tr_code) if is_cisco_78xx_88xx else cisco_tr_code
+                _eff_tr_modern = cisco_tr_code
                 _sip_sk_fp_xml = (
                     "    <softKeyFile>softkeys.xml</softKeyFile>\n"
                     "    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>\n"
-                    if is_cisco_89xx_99xx
-                    else "    <softKeyFile></softKeyFile>\n"
                 )
-                _common_fp_xml = (
-                    "    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>\n"
-                    if is_cisco_78xx_88xx
-                    else ""
-                )
-                _vendor_extra_xml = (
-                    "    <softkeyControl>1</softkeyControl>\n"
-                    if is_cisco_89xx_99xx
-                    else "    <sshAccess>0</sshAccess>\n"
-                )
+                _common_fp_xml = ""
+                _vendor_extra_xml = "    <softkeyControl>1</softkeyControl>\n"
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
