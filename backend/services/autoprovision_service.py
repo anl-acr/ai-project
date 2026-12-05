@@ -2005,6 +2005,20 @@ def _resolve_chan_sip_peer_for_notify(sip_username: str, fallback_ext: str = "")
     return None
 
 
+_CISCO_FORCE_RELOAD_NONCE: Dict[str, str] = {}
+
+
+def bump_cisco_config_version_nonce(mac_hex: str) -> str:
+    """Forces a fresh Cisco <versionStamp> on the next TFTP fetch after manual Reboot / Check-Sync."""
+    import time as _time_nonce
+    mh = re.sub(r"[^0-9a-fA-F]", "", str(mac_hex or "").strip()).upper()
+    if not mh:
+        return ""
+    nonce = str(int(_time_nonce.time() * 1000))
+    _CISCO_FORCE_RELOAD_NONCE[mh] = nonce
+    return nonce
+
+
 def trigger_phone_sip_notify(
     sip_username: str,
     brand: str = "Yealink",
@@ -2018,6 +2032,8 @@ def trigger_phone_sip_notify(
     ext_clean = re.sub(r"[^a-zA-Z0-9_.-]", "", str(extension or "").strip())
     drv_low = str(sip_driver or "").strip().lower()
     mh_clean = re.sub(r"[^0-9a-fA-F]", "", str(mac_hex or "").strip()).upper()
+    if mh_clean:
+        bump_cisco_config_version_nonce(mh_clean)
 
     # 0. Cisco SCCP (Skinny / chan_sccp — TCP Port 2000)
     if drv_low in ("sccp", "chan_sccp", "cisco_sccp") and len(mh_clean) == 12:
@@ -4213,13 +4229,14 @@ def generate_provisioning_config(
                 _is_c78_series = any(m in model_low for m in ("7811", "7821", "7841", "7861"))
                 _sk_78_keys = resolve_cisco_onhook_softkeys(soft_keys)
                 _sk_78_file = f"softkeys_{mac_upper.lower()}.xml" if mac_upper else "softkeys.xml"
+                _c78_nonce = _CISCO_FORCE_RELOAD_NONCE.get(mac_upper, "")
                 _ver_uuid_78 = str(
                     _uuid_c78.uuid5(
                         _uuid_c78.NAMESPACE_DNS,
-                        f"v15-78xx-norecents:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_78_keys)}"
+                        f"v16-78xx-remotecc:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_78_keys)}:{_c78_nonce}"
                     )
                 )
-                _ver_stamp_78 = f"1765000001-{_ver_uuid_78}"
+                _ver_stamp_78 = f"1765000002-{_ver_uuid_78}"
                 _c78_recents_xml = "\n    <recentsSoftKey>0</recentsSoftKey>" if _is_c78_series else ""
                 _c78_net_locale_xml = (
                     """
@@ -4330,7 +4347,15 @@ def generate_provisioning_config(
       <rfc2543Hold>false</rfc2543Hold>
       <localCfwdEnable>true</localCfwdEnable>
       <semiAttendedTransfer>true</semiAttendedTransfer>
+      <remoteCcEnable>true</remoteCcEnable>
     </sipCallFeatures>
+    <sipStack>
+      <timerRegisterExpires>120</timerRegisterExpires>
+      <timerRegisterDelta>5</timerRegisterDelta>
+      <timerKeepAliveExpires>60</timerKeepAliveExpires>
+      <timerSubscribeExpires>120</timerSubscribeExpires>
+      <timerSubscribeDelta>5</timerSubscribeDelta>
+    </sipStack>
     <phoneLabel>{html.escape(cisco_phone_label)}</phoneLabel>
     <sipLines>
       <line button="1" lineIndex="1">

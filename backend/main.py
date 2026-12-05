@@ -54183,18 +54183,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.11",
+        "version": "v3.12.12",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.11",
+                "version": "v3.12.12",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 78xx/88xx Uzaktan Kontrol (remoteCcEnable), NAT Keepalive & Dinamik VersionStamp Yenileme",
+                "summary": "Cisco 7841 (sip78xx) üzerinde Reboot ve Hızlı Gönder SIP NOTIFY komutlarının cihaz tarafından aktif işlenmesi için <remoteCcEnable>true</remoteCcEnable>, NAT TCP bağlantısını canlı tutan 60/120 sn <sipStack> keepalive zamanlayıcıları ve her manuel Reboot/Hızlı Gönder tetiklemesinde <versionStamp> yenileyen dinamik nonce mekanizması eklendi.",
+                "features": [
+                    "Anlık Config Yenileme Nonce: Hızlı Gönder veya Reboot tıklandığında SEP<MAC>.cnf.xml içindeki <versionStamp> otomatik yenilenir, böylece telefon konfigürasyonu önbellekten atlamadan yeniden indirip uygular.",
+                    "NAT TCP Canlı Tutma (<sipStack>): 60 sn keepalive ve 120 sn register yenilemesi ile ofis NAT arkasındaki Cisco 7841 TCP soketinin kopup gelen çağrı/NOTIFY kaçırması engellenir."
+                ],
+                "fixes": [
+                    "Cisco 7841 cihazının SIP NOTIFY (cisco-restart / cisco-reset) paketine 200 OK dönüp konfigürasyonu yeniden çekmemesi giderildi."
+                ]
+            },
+            {
+                "version": "v3.12.11",
+                "commit_hash": "583fcb6d",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Oto-Provizyon Reboot & Hızlı Gönder Düzeltmesi (Cisco chan_sip 5160 + SCCP + Auth/Tenant Header)",
                 "summary": "Oto-Provizyon ekranındaki Hızlı Gönder (Check-Sync) ve Reboot butonlarına eksik X-User-ID/X-Tenant-ID kimlik başlıkları ve temiz MAC hex URL'si eklendi; backend tarafında Cisco chan_sip (cisco-restart / cisco-reset) çift bölüm çakışması giderilip dahili fallback + Cisco SCCP (sccp restart/reset) desteği eklendi.",
                 "features": [
