@@ -4110,9 +4110,10 @@ def generate_provisioning_config(
                 ]
                 _sip_addons_xml = "\n  <addOnModules>\n" + "\n".join(_sip_addon_items) + "\n  </addOnModules>"
             is_cisco_89xx_99xx = any(m in model_low for m in ("8941", "8945", "8961", "9951", "9971"))
-            is_cisco_modern_enterprise_sip = is_cisco_89xx_99xx or any(
+            is_cisco_78xx_88xx = any(
                 m in model_low for m in ("7811", "7821", "7841", "7861", "8811", "8841", "8845", "8851", "8861")
             )
+            is_cisco_modern_enterprise_sip = is_cisco_89xx_99xx or is_cisco_78xx_88xx
 
             def _cisco_lcd_clean(raw_txt: str) -> str:
                 s_val = str(raw_txt or "").strip()
@@ -4141,10 +4142,27 @@ def generate_provisioning_config(
             if is_cisco_modern_enterprise_sip:
                 import uuid as _uuid_c89
                 _sk_89_keys = resolve_cisco_onhook_softkeys(soft_keys)
+                _eff_tr_modern = ("4" if cisco_tr_code in ("1", "2") else cisco_tr_code) if is_cisco_78xx_88xx else cisco_tr_code
+                _sip_sk_fp_xml = (
+                    "    <softKeyFile>softkeys.xml</softKeyFile>\n"
+                    "    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>\n"
+                    if is_cisco_89xx_99xx
+                    else "    <softKeyFile></softKeyFile>\n"
+                )
+                _common_fp_xml = (
+                    "    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>\n"
+                    if is_cisco_78xx_88xx
+                    else ""
+                )
+                _vendor_extra_xml = (
+                    "    <softkeyControl>1</softkeyControl>\n"
+                    if is_cisco_89xx_99xx
+                    else "    <sshAccess>0</sshAccess>\n"
+                )
                 _ver_stamp_89 = str(
                     _uuid_c89.uuid5(
                         _uuid_c89.NAMESPACE_DNS,
-                        f"v10-vendor-skctrl:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
+                        f"v11-modern-cisco:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{_eff_tr_modern}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_89_keys)}"
                     )
                 )
                 _cisco_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
@@ -4325,14 +4343,12 @@ def generate_provisioning_config(
     <dscpForAudio>184</dscpForAudio>
     <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
     <dialTemplate>dialplan.xml</dialTemplate>
-    <softKeyFile>softkeys.xml</softKeyFile>
-    <featurePolicyFile>DefaultFP.xml</featurePolicyFile>
-  </sipProfile>
+{_sip_sk_fp_xml}  </sipProfile>
   <commonProfile>
     <phonePassword></phonePassword>
     <backgroundImageAccess>true</backgroundImageAccess>
     <callLogBlfEnabled>2</callLogBlfEnabled>
-  </commonProfile>
+{_common_fp_xml}  </commonProfile>
   <loadInformation></loadInformation>
   <vendorConfig>
     <disableSpeaker>false</disableSpeaker>
@@ -4346,8 +4362,7 @@ def generate_provisioning_config(
     <webAccess>0</webAccess>
     <spanToPCPort>1</spanToPCPort>
     <loggingDisplay>1</loggingDisplay>
-    <softkeyControl>1</softkeyControl>
-    <loadServer></loadServer>
+{_vendor_extra_xml}    <loadServer></loadServer>
   </vendorConfig>
   <versionStamp>{_ver_stamp_89}</versionStamp>{_cisco_user_locale_xml}
 {_cisco_net_locale_xml}
@@ -4367,7 +4382,7 @@ def generate_provisioning_config(
       <processNodeName></processNodeName>
     </capf>
   </capfList>
-  <transportLayerProtocol>{cisco_tr_code}</transportLayerProtocol>{_sip_addons_xml}
+  <transportLayerProtocol>{_eff_tr_modern}</transportLayerProtocol>{_sip_addons_xml}
 </device>
 """
                 fname = f"SEP{mac_upper}.cnf.xml"

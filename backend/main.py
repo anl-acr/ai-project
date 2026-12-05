@@ -54145,18 +54145,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.4",
+        "version": "v3.12.5",
         "commit_hash": live_commit,
         "release_date": "5 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.4",
+                "version": "v3.12.5",
                 "commit_hash": live_commit,
                 "release_date": "5 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 78xx/88xx (sip78xx.10-3-1) XML Şema Uyumu & TCP+UDP Taşıma Desteği",
+                "summary": "Cisco 7841 (sip78xx.10-3-1-12) ve 78xx/88xx Enterprise telefonlarda XML ayrıştırma uyumsuzluğuna yol açabilen 8961'e özgü etiketler ayrıştırıldı; featurePolicyFile <commonProfile> içine taşındı, SSH erişimi ve TCP+UDP (<transportLayerProtocol>4</transportLayerProtocol>) desteği eklendi.",
+                "features": [
+                    "Cisco 78xx/88xx Temiz Şema: 8961/99xx'e özel <softkeyControl> ve <sipProfile>/<featurePolicyFile> etiketleri 78xx/88xx'ten ayrıldı; <featurePolicyFile> doğru konumu olan <commonProfile> içine alındı ve <sshAccess>0</sshAccess> eklendi.",
+                    "TCP + UDP Otomatik Taşıma: 78xx/88xx cihazlarda <transportLayerProtocol>4</transportLayerProtocol> ile hem TCP hem UDP 5160/5060 üzerinden sorunsuz kayıt sağlanır."
+                ],
+                "fixes": [
+                    "Cisco 7841 sip78xx.10-3-1-12 yazılımında <softKeyFile> / 8961 şeması nedeniyle SEP XML'in reddedilmesi ve web arayüzünün açılmaması sorunu giderildi."
+                ]
+            },
+            {
+                "version": "v3.12.4",
+                "commit_hash": "1295fb8c",
+                "release_date": "5 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 7841 SoftKey.xml TFTP/HTTP Desteği",
                 "summary": "Cisco 78xx Enterprise telefonlarının istediği SoftKey.xml dosya adı hem TFTP sunucusunda hem HTTP provizyon uçlarında ve /srv/tftp/ statik aynasında eksiksiz sunulacak şekilde eklendi.",
                 "features": [
