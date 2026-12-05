@@ -3766,9 +3766,17 @@ def generate_provisioning_config(
                     os.path.join(_base_backend, "data", "tftp_root"),
                     os.path.join(_base_backend, "data", "tftp_root", "Turkish_Turkey"),
                     os.path.join(_base_backend, "data", "tftp_root", "turkish_turkey"),
+                    os.path.join(_base_backend, "data", "tftp_root", "tr_TR"),
                     os.path.join(_base_backend, "data", "tftp_root", "Turkey"),
                     os.path.join(_base_backend, "data", "tftp_root", "turkey"),
+                    os.path.join(_base_backend, "data", "firmware"),
                     os.path.join(_base_backend, "data", "firmware_repo"),
+                    "/srv/tftp",
+                    "/srv/tftp/Turkish_Turkey",
+                    "/srv/tftp/turkish_turkey",
+                    "/srv/tftp/tr_TR",
+                    "/srv/tftp/Turkey",
+                    "/srv/tftp/turkey",
                 ]
                 if "8961" in mod_l:
                     _jar_names = ("gh-sip.jar",)
@@ -4117,22 +4125,23 @@ def generate_provisioning_config(
 
             def _cisco_lcd_clean(raw_txt: str) -> str:
                 s_val = str(raw_txt or "").strip()
-                if not (is_cp3905 or is_cisco_89xx_99xx):
+                if not (is_cp3905 or is_cisco_89xx_99xx or is_cisco_78xx_88xx):
                     return s_val
                 tr_map = str.maketrans("ıİğĞüÜşŞöÖçÇ", "iIgGuUsSoOcC")
                 return s_val.translate(tr_map)
 
             _disp_lcd = _cisco_lcd_clean(disp_name)
             _custom_lcd = _cisco_lcd_clean(custom_screen_label)
+            _is_short_label_cisco = is_cisco_89xx_99xx or is_cisco_78xx_88xx
             if _custom_lcd:
-                cisco_phone_label = _custom_lcd[:11] if is_cisco_89xx_99xx else _custom_lcd
-                cisco_feature_label = _custom_lcd[:20] if is_cisco_89xx_99xx else _custom_lcd
+                cisco_phone_label = _custom_lcd[:11] if _is_short_label_cisco else _custom_lcd
+                cisco_feature_label = _custom_lcd[:20] if _is_short_label_cisco else _custom_lcd
             elif ext_s and _disp_lcd and _disp_lcd != ext_s and not _disp_lcd.startswith(f"Dahili {ext_s}"):
-                cisco_phone_label = (f"{ext_s} {_disp_lcd}"[:11].strip() if is_cisco_89xx_99xx else f"{ext_s} {_disp_lcd}"[:24])
-                cisco_feature_label = f"{ext_s} - {_disp_lcd}"[:20 if is_cisco_89xx_99xx else 24]
+                cisco_phone_label = (f"{ext_s} {_disp_lcd}"[:11].strip() if _is_short_label_cisco else f"{ext_s} {_disp_lcd}"[:24])
+                cisco_feature_label = f"{ext_s} - {_disp_lcd}"[:20 if _is_short_label_cisco else 24]
             else:
-                cisco_phone_label = (_disp_lcd or ext_s or sip_u)[:11 if is_cisco_89xx_99xx else 24]
-                cisco_feature_label = (ext_s or _disp_lcd or sip_u)[:20 if is_cisco_89xx_99xx else 24]
+                cisco_phone_label = (_disp_lcd or ext_s or sip_u)[:11 if _is_short_label_cisco else 24]
+                cisco_feature_label = (ext_s or _disp_lcd or sip_u)[:20 if _is_short_label_cisco else 24]
             # Match Asterisk chan_sip peer ID ([1000] for 1st chan_sip phone on ext, [<sip_u>] for 2nd+ Cisco phone on same ext)
             cisco_line_name = (
                 str(chan_sip_peer_id or "").strip()
@@ -4141,20 +4150,83 @@ def generate_provisioning_config(
 
             if is_cisco_78xx_88xx:
                 import uuid as _uuid_c78
-                _ver_stamp_78 = str(
+                _sk_78_keys = resolve_cisco_onhook_softkeys(soft_keys)
+                _sk_78_file = f"softkeys_{mac_upper.lower()}.xml" if mac_upper else "softkeys.xml"
+                _ver_uuid_78 = str(
                     _uuid_c78.uuid5(
                         _uuid_c78.NAMESPACE_DNS,
-                        f"v13-78xx-fullconfig:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
+                        f"v14-78xx-clean:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_78_keys)}"
                     )
+                )
+                _ver_stamp_78 = f"1765000000-{_ver_uuid_78}"
+                _c78_net_locale_xml = (
+                    """
+  <networkLocale>Turkey</networkLocale>
+  <networkLocaleInfo>
+    <name>Turkey</name>
+    <uid>64</uid>
+    <version></version>
+  </networkLocaleInfo>"""
+                    if _has_tr_tone
+                    else ""
+                )
+                _c78_list_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-list.xml?page=1" if _cisco_pb_base else ""
+                _c78_int_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-internal.xml?page=1" if _cisco_pb_base else ""
+                _c78_srch_url = f"{_cisco_pb_base}/{ext_s or 'all'}/cisco-search.xml" if _cisco_pb_base else ""
+                _c78_phone_services_xml = ""
+                if _c78_list_url:
+                    _c78_phone_services_xml = f"""
+  <phoneServices useHTTPS="false">
+    <provisioning>2</provisioning>
+    <phoneService type="1" category="0">
+      <name>Kurumsal Rehber</name>
+      <url>{html.escape(_c78_list_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Dahili Numaralar</name>
+      <url>{html.escape(_c78_int_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Kisi Ara</name>
+      <url>{html.escape(_c78_srch_url)}</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Cevapsiz Aramalar</name>
+      <url>Application:Cisco/MissedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Gelen Aramalar</name>
+      <url>Application:Cisco/ReceivedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+    <phoneService type="1" category="0">
+      <name>Giden Aramalar</name>
+      <url>Application:Cisco/PlacedCalls</url>
+      <vendor></vendor>
+      <version></version>
+    </phoneService>
+  </phoneServices>"""
+                _c78_extra_lines = f"\n{extra_lines_xml}" if extra_lines_xml.strip() else ""
+                _c78_dir_xml = (
+                    f"\n  <directoryURL>{html.escape(cisco_dir_url)}</directoryURL>"
+                    f"\n  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>"
+                    if cisco_dir_url
+                    else ""
                 )
                 sep_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <device>
   <fullConfig>true</fullConfig>
   <deviceProtocol>SIP</deviceProtocol>
   <ipAddressMode>0</ipAddressMode>
-  <allowAutoConfig>true</allowAutoConfig>
-  <sshUserId>admin</sshUserId>
-  <sshPassword>nornia7800</sshPassword>
   <devicePool>
     <dateTimeSetting>
       <dateTemplate>{cisco_date_tpl}</dateTemplate>
@@ -4170,7 +4242,6 @@ def generate_provisioning_config(
       <members>
         <member priority="0">
           <callManager>
-            <name>{html.escape(pbx_host)}</name>
             <ports>
               <ethernetPhonePort>2000</ethernetPhonePort>
               <sipPort>{sip_port}</sipPort>
@@ -4184,12 +4255,6 @@ def generate_provisioning_config(
   </devicePool>
   <sipProfile>
     <sipProxies>
-      <backupProxy></backupProxy>
-      <backupProxyPort>{sip_port}</backupProxyPort>
-      <emergencyProxy></emergencyProxy>
-      <emergencyProxyPort>{sip_port}</emergencyProxyPort>
-      <outboundProxy>{cisco_outbound_proxy}</outboundProxy>
-      <outboundProxyPort>{sip_port}</outboundProxyPort>
       <registerWithProxy>true</registerWithProxy>
     </sipProxies>
     <sipCallFeatures>
@@ -4201,48 +4266,10 @@ def generate_provisioning_config(
       <meetMeServiceURI>x-cisco-serviceuri-meetme</meetMeServiceURI>
       <abbreviatedDialURI>x-cisco-serviceuri-abbrdial</abbreviatedDialURI>
       <rfc2543Hold>false</rfc2543Hold>
-      <callHoldRingback>2</callHoldRingback>
       <localCfwdEnable>true</localCfwdEnable>
       <semiAttendedTransfer>true</semiAttendedTransfer>
-      <anonymousCallBlock>2</anonymousCallBlock>
-      <callerIdBlocking>2</callerIdBlocking>
-      <dndControl>0</dndControl>
-      <remoteCcEnable>true</remoteCcEnable>
     </sipCallFeatures>
-    <sipStack>
-      <sipInviteRetx>6</sipInviteRetx>
-      <sipRetx>10</sipRetx>
-      <timerInviteExpires>180</timerInviteExpires>
-      <timerRegisterExpires>120</timerRegisterExpires>
-      <timerRegisterDelta>5</timerRegisterDelta>
-      <timerKeepAliveExpires>60</timerKeepAliveExpires>
-      <timerSubscribeExpires>120</timerSubscribeExpires>
-      <timerSubscribeDelta>5</timerSubscribeDelta>
-      <timerT1>500</timerT1>
-      <timerT2>4000</timerT2>
-      <maxRedirects>70</maxRedirects>
-      <remotePartyID>true</remotePartyID>
-      <userInfo>None</userInfo>
-    </sipStack>
-    <autoAnswerTimer>1</autoAnswerTimer>
-    <autoAnswerAltBehavior>false</autoAnswerAltBehavior>
-    <autoAnswerOverride>true</autoAnswerOverride>
-    <transferOnhookEnabled>true</transferOnhookEnabled>
-    <enableVad>false</enableVad>
-    <preferredCodec>none</preferredCodec>
-    <dtmfAvtPayload>101</dtmfAvtPayload>
-    <dtmfDbLevel>3</dtmfDbLevel>
-    <dtmfOutofBand>avt</dtmfOutofBand>
-    <alwaysUsePrimeLine>false</alwaysUsePrimeLine>
-    <alwaysUsePrimeLineVoiceMail>false</alwaysUsePrimeLineVoiceMail>
-    <kpml>0</kpml>
     <phoneLabel>{html.escape(cisco_phone_label)}</phoneLabel>
-    <stutterMsgWaiting>1</stutterMsgWaiting>
-    <callStats>false</callStats>
-    <silentPeriodBetweenCallWaitingBursts>10</silentPeriodBetweenCallWaitingBursts>
-    <disableLocalSpeedDialConfig>false</disableLocalSpeedDialConfig>
-    <natEnabled>false</natEnabled>
-    <natReceivedProcessing>false</natReceivedProcessing>
     <sipLines>
       <line button="1" lineIndex="1">
         <featureID>9</featureID>
@@ -4257,68 +4284,23 @@ def generate_provisioning_config(
         <callWaiting>{'3' if prefs['call_waiting'] else '0'}</callWaiting>
         <authName>{html.escape(cisco_line_name)}</authName>
         <authPassword>{html.escape(sip_password)}</authPassword>
-        <sharedLine>false</sharedLine>
-        <messageWaitingLampPolicy>1</messageWaitingLampPolicy>
         <messagesNumber>*97</messagesNumber>
-        <ringSettingIdle>4</ringSettingIdle>
-        <ringSettingActive>5</ringSettingActive>
         <contact>{html.escape(cisco_line_name)}</contact>
-        <forwardCallInfoDisplay>
-          <callerName>true</callerName>
-          <callerNumber>true</callerNumber>
-          <redirectedNumber>false</redirectedNumber>
-          <dialedNumber>true</dialedNumber>
-        </forwardCallInfoDisplay>
         <maxNumCalls>4</maxNumCalls>
         <busyTrigger>2</busyTrigger>
-      </line>
-{extra_lines_xml}
+      </line>{_c78_extra_lines}
     </sipLines>
-    <voipControlPort>5060</voipControlPort>
-    <startMediaPort>16384</startMediaPort>
-    <stopMediaPort>32766</stopMediaPort>
-    <dscpForAudio>184</dscpForAudio>
-    <ringSettingBusyStationPolicy>0</ringSettingBusyStationPolicy>
     <dialTemplate>dialplan.xml</dialTemplate>
+    <softKeyFile>{_sk_78_file}</softKeyFile>
   </sipProfile>
-  <commonProfile>
-    <phonePassword></phonePassword>
-    <backgroundImageAccess>true</backgroundImageAccess>
-    <callLogBlfEnabled>2</callLogBlfEnabled>
-  </commonProfile>
-  <loadInformation></loadInformation>
   <vendorConfig>
     <disableSpeaker>false</disableSpeaker>
-    <disableSpeakerAndHeadset>false</disableSpeakerAndHeadset>
-    <pcPort>0</pcPort>
     <settingsAccess>1</settingsAccess>
-    <garp>0</garp>
-    <voiceVlanAccess>0</voiceVlanAccess>
-    <autoSelectLineEnable>0</autoSelectLineEnable>
     <webAccess>0</webAccess>
-    <sshAccess>0</sshAccess>
-    <spanToPCPort>1</spanToPCPort>
     <loggingDisplay>1</loggingDisplay>
-    <loadServer></loadServer>
   </vendorConfig>
-  <versionStamp>{_ver_stamp_78}</versionStamp>{_cisco_user_locale_xml}
-{_cisco_net_locale_xml}
-  <deviceSecurityMode>1</deviceSecurityMode>
-  <idleTimeout>0</idleTimeout>
-  <authenticationURL></authenticationURL>
-  <directoryURL>{html.escape(cisco_dir_url)}</directoryURL>
-  <idleURL></idleURL>
-  <informationURL></informationURL>
-  <messagesURL></messagesURL>
-  <proxyServerURL></proxyServerURL>
-  <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>
-  <capfAuthMode>0</capfAuthMode>
-  <capfList>
-    <capf>
-      <phonePort>3804</phonePort>
-      <processNodeName></processNodeName>
-    </capf>
-  </capfList>
+  <versionStamp>{_ver_stamp_78}</versionStamp>{_cisco_user_locale_xml}{_c78_net_locale_xml}
+  <deviceSecurityMode>1</deviceSecurityMode>{_c78_dir_xml}{_c78_phone_services_xml}
   <transportLayerProtocol>{cisco_tr_code}</transportLayerProtocol>{_sip_addons_xml}
 </device>
 """

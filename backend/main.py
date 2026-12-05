@@ -20872,6 +20872,18 @@ async def _resolve_cisco_ip_only_file(filename: str, client_ip: str = "127.0.0.1
         except Exception:
             pass
 
+    # 1b. System /srv/tftp locale & tone packs (e.g. /srv/tftp/Turkish_Turkey/sp-sip.jar, g4-tones.xml)
+    if fn_low.endswith((".jar", ".tones", ".utf8", ".sbn", ".loads", ".zz")) or fn_low in ("g3-tones.xml", "g4-tones.xml", "tones.xml"):
+        srv_tftp = _find_disk_file_case_insensitive("/srv/tftp", fn_clean)
+        if srv_tftp:
+            try:
+                with open(srv_tftp, "rb") as _fs:
+                    data = _fs.read()
+                ctype = "application/xml; charset=utf-8" if fn_low.endswith(".xml") else "application/octet-stream"
+                return data, ctype
+            except Exception:
+                pass
+
     # 2. Central firmware repository files
     fw_file = _find_firmware_file_by_name(fn_clean)
     if fw_file:
@@ -54145,18 +54157,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.7",
+        "version": "v3.12.8",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.7",
+                "version": "v3.12.8",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 7841 Tam Entegrasyon: Rehber, Softkey, UTC+3 Saat, Türkçe Locale & Görsel Kalibrasyon",
+                "summary": "Cisco 7841 (sip78xx.10-3-1-12) üzerinde canlı doğrulanan minimal XML çekirdeği üzerine Kurumsal Rehber (<phoneServices provisioning=2> + <directoryURL>), cihaza özel softkey (<softKeyFile>softkeys_<mac>.xml</softKeyFile>), UTC+3 saat/NTP, /srv/tftp sp-sip.jar Türkçe dil servisi ve 7841 görsel şema/fotoğraf kalibrasyonu eklendi.",
+                "features": [
+                    "Cisco 7841 Rehber & Arama Geçmişi: Contacts tuşunda 'Contacts not available' yerine Kurumsal Rehber, Dahili Numaralar, Kişi Ara ve Arama Geçmişi menüleri açılır.",
+                    "Cihaza Özel Softkey Düzeni: Panelde ayarlanan Yeni Arama | Tümünü İlet | Tekrar Ara | Çağrı Çek sırası softkeys_<mac>.xml üzerinden 7841 ekranına birebir aktarılır.",
+                    "Türkçe Dil Paketi (/srv/tftp + tftp_root): sp-sip.jar ve g4-tones.xml dosyaları hem /srv/tftp hem tftp_root altında otomatik algılanıp dahili TFTP sunucusundan servis edilir.",
+                    "Cisco 7841 Görsel & Fallback Kalibrasyonu: AdminDeskphoneVisualEditor fallback kataloğuna 69xx/78xx modelleri eklendi, 7841 fotoğraf LCD/tuş katmanları hassas hizalandı."
+                ],
+                "fixes": [
+                    "Cisco 7841'de 'Error Verifying Config Info' hatasına yol açan 11 karakter üzeri Türkçe phoneLabel, boş proxy/locale etiketleri ve uyumsuz sipStack/capf blokları tamamen kaldırıldı.",
+                    "UTC+0 saat farkı (21:36 yerine 00:36) Saudi Arabia Standard Time (UTC+3) + NTP ile düzeltildi."
+                ]
+            },
+            {
+                "version": "v3.12.7",
+                "commit_hash": "00632324",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 78xx/88xx <fullConfig>, <ipAddressMode> & <capfList> Geri Yükleme",
                 "summary": "Cisco 7841 (sip78xx.10-3-1-12) cihazının SEP<MAC>.cnf.xml dosyasını doğrulayıp dialplan.xml aşamasına geçmesi için zorunlu olan <fullConfig>true</fullConfig>, <ipAddressMode>0</ipAddressMode>, <allowAutoConfig>true</allowAutoConfig> ve <capfList> blokları 78xx/88xx şablonuna geri eklendi.",
                 "features": [
