@@ -286,6 +286,8 @@ const SYSTEM_FEATURES = [
   { id: "active_directory", name: "Kimlik & Kurumsal SSO (LDAP / OIDC / SAML 2.0)", icon: Users, type: "crud", color: "blue" },
   { id: "universal_api", name: "Evrensel API Sihirbazı", icon: Cable, type: "crud", color: "indigo" },
   { id: "api_management", name: "Kurumsal Dış API & Anahtar (Token) Yönetimi", icon: Lock, type: "crud", color: "indigo" },
+  { id: "api_rate_limit", name: "Global API Hız Limiti (Rate Limit) & Karantina", icon: Activity, type: "crud", color: "rose" },
+  { id: "error_center", name: "Merkezi Hata Yönetim Merkezi (Error Center)", icon: AlertTriangle, type: "crud", color: "amber" },
   { id: "autoprovision_templates", name: "Otoprovizyon Şablonları", icon: FileText, type: "crud", color: "amber" },
   { id: "roi_settings", name: "ROI Rapor Ayarları", icon: FileText, type: "crud", color: "amber" },
   { id: "ssl", name: "SSL Sertifikaları", icon: Lock, type: "crud_partial", color: "emerald" },

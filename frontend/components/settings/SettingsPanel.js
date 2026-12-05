@@ -33,7 +33,9 @@ import {
   Sliders,
   Terminal,
   Power,
-  UserCheck
+  UserCheck,
+  Gauge,
+  Bug
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { getTurkishSlugForSubtab, getSubtabFromTurkishSlug } from "../../utils/slugHelper";
@@ -89,6 +91,8 @@ const KvkkConsentSettingsPanel = lazySub(() => import("./KvkkConsentSettingsPane
 const DateTimeSettingsPanel = lazySub(() => import("./DateTimeSettingsPanel"));
 const OmnichannelCsatPanel = lazySub(() => import("./OmnichannelCsatPanel"));
 const HotelPmsPanel = lazySub(() => import("./HotelPmsPanel"));
+const ApiRateLimitPanel = lazySub(() => import("./ApiRateLimitPanel"));
+const ErrorCenterPanel = lazySub(() => import("./ErrorCenterPanel"));
 import InfoTooltip from "../common/InfoTooltip";
 
 const normalizeSubTab = (subTab) => {
@@ -167,6 +171,8 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
   const [hasKvkkConsentPermission, setHasKvkkConsentPermission] = useState(true);
   const [hasFederationPermission, setHasFederationPermission] = useState(true);
   const [hasDateTimePermission, setHasDateTimePermission] = useState(true);
+  const [hasApiRateLimitPermission, setHasApiRateLimitPermission] = useState(true);
+  const [hasErrorCenterPermission, setHasErrorCenterPermission] = useState(true);
   const [resolvedUserPerms, setResolvedUserPerms] = useState(["*"]);
   const [licensedFeatures, setLicensedFeatures] = useState(["*"]);
   const [hideProviderInfra, setHideProviderInfra] = useState(false);
@@ -299,6 +305,16 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
           currentRole.permissions.includes("*") ||
             currentRole.permissions.includes("datetime_settings:read") ||
             currentRole.permissions.includes("datetime_settings:write")
+        );
+        setHasApiRateLimitPermission(
+          currentRole.permissions.includes("*") ||
+            currentRole.permissions.includes("api_rate_limit:read") ||
+            currentRole.permissions.includes("api_rate_limit:write")
+        );
+        setHasErrorCenterPermission(
+          currentRole.permissions.includes("*") ||
+            currentRole.permissions.includes("error_center:read") ||
+            currentRole.permissions.includes("error_center:write")
         );
         setResolvedUserPerms(currentRole.permissions || []);
       } catch (err) {
@@ -584,6 +600,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             visible: hasAPIPermission
           },
           {
+            id: "api-rate-limit",
+            label: "API Hız Limiti (Rate Limit)",
+            subtitle: "Global dakikalık limit, burst koruması, endpoint kuralları ve IP karantinası",
+            icon: Gauge,
+            visible: hasApiRateLimitPermission
+          },
+          {
             id: "email-notifications",
             label: "E-Mail Bildirimleri",
             subtitle: "SMTP uyarı ve sistem bildirimleri",
@@ -625,6 +648,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             subtitle: "Ses kaydı arşiv ve engelli IP saklama süresi",
             icon: Database,
             visible: hasRecordingRetentionPermission
+          },
+          {
+            id: "error-center",
+            label: "Merkezi Hata Yönetimi",
+            subtitle: "Backend & Frontend hataları, fingerprint gruplama ve stack trace inceleyici",
+            icon: Bug,
+            visible: hasErrorCenterPermission
           },
           {
             id: "version",
@@ -672,11 +702,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "canned-responses": "canned_responses",
       "universal-api": "universal_api",
       "api-management": "api_management",
+      "api-rate-limit": "api_rate_limit",
       "email-notifications": "email_notifications",
       backup: "backup_restore",
       "restore-points": "restore_points",
       "recording-retention": "recording_retention",
       "datetime-settings": "datetime_settings",
+      "error-center": "error_center",
       version: "system_version"
     };
     const providerInfraSubTabs = [
@@ -693,6 +725,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "datetime-settings",
       "federation-multisite",
       "recording-retention",
+      "api-rate-limit",
       "version"
     ];
     const activeTenantIdNow =
@@ -712,7 +745,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
       const mappedFeat = subTabToFeatureMap[subId] || subId;
       if (licensedFeatures.includes(`-${mappedFeat}`)) return false;
-      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control"].includes(mappedFeat)) {
+      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control", "api_rate_limit", "error_center"].includes(mappedFeat)) {
         return (
           licensedFeatures.includes(mappedFeat) ||
           licensedFeatures.includes("users") ||
@@ -746,6 +779,8 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
     hasKvkkConsentPermission,
     hasFederationPermission,
     hasDateTimePermission,
+    hasApiRateLimitPermission,
+    hasErrorCenterPermission,
     licensedFeatures,
     hideProviderInfra
   ]);
@@ -1038,6 +1073,9 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             {activeSubTab === "api-management" && (
               <ApiManagementPanel backendHost={backendHost} />
             )}
+            {activeSubTab === "api-rate-limit" && (
+              <ApiRateLimitPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />
+            )}
             {activeSubTab === "voice-biometrics" && (
               <VoiceBiometricsSettings backendHost={backendHost} />
             )}
@@ -1099,6 +1137,9 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
                 backendHost={backendHost}
                 canWrite={resolvedUserPerms.includes("*") || resolvedUserPerms.includes("datetime_settings:write")}
               />
+            )}
+            {activeSubTab === "error-center" && (
+              <ErrorCenterPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />
             )}
             {activeSubTab === "version" && <ChangelogPanel backendHost={backendHost} />}
               </>

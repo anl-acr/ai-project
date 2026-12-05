@@ -534,6 +534,7 @@ _PUBLIC_EXACT_PATHS = {
     "/api/settings/version",
     "/api/system/health",
     "/api/system/ready",
+    "/api/system/errors/ingest",
     "/api/downloads/desktop-info",
     "/api/webhooks/telegram",
     "/api/webhooks/meta",

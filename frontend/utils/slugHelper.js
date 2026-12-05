@@ -94,6 +94,8 @@ export const SUBTAB_TURKISH_SLUGS = {
   "work-hours": "mesai-ve-tatiller",
   "bulk-config": "toplu-konfigurasyon",
   "api-management": "dis-api-ve-anahtar-yonetimi",
+  "api-rate-limit": "api-hiz-limiti",
+  "error-center": "merkezi-hata-yonetimi",
   "users": "kullanici-yonetimi",
   "roles": "rol-ve-yetkiler",
   "kvkk-consent": "kvkk-gizlilik-onayi",

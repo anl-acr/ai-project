@@ -231,6 +231,7 @@ async def security_auth_middleware(request: Request, call_next):
             "/api/system/backup",
             "/api/system/backups",
             "/api/system/update",
+            "/api/system/rate-limit",
             "/api/security/fail2ban",
         )
         is_provider_infra_req = (
@@ -241,7 +242,7 @@ async def security_auth_middleware(request: Request, call_next):
             # Allow default-tenant users with explicit RBAC role permissions on /api/server/control (e.g. local custom role)
             auth_tid_low = str(auth_payload.get("tid") or "tenant-default").strip().lower()
             is_def_tid = auth_tid_low in ("", "tenant-default", "default")
-            if not (is_def_tid and req_p.startswith("/api/server/control")):
+            if not (is_def_tid and (req_p.startswith("/api/server/control") or req_p.startswith("/api/system/rate-limit"))):
                 return JSONResponse(
                     status_code=403,
                     content={"detail": "Bu sunucu altyapı modülü yalnızca Platform Sağlayıcı (Ana Sunucu Yöneticisi) erişimine açıktır."},
@@ -261,11 +262,150 @@ async def security_auth_middleware(request: Request, call_next):
         content={"detail": "Yetkisiz erişim: Geçerli bir oturum gerekli (Unauthorized)."},
     )
 
-from backend.routers import sip_debugger, workspace_enhancements, hotel_pms
+
+@app.middleware("http")
+async def observability_rate_limit_and_error_middleware(request: Request, call_next):
+    """
+    Central API Rate Limiter & Global Error Capture Middleware.
+    Runs inside CORSMiddleware (so 429 and 500 JSON responses receive CORS headers)
+    and wraps security_auth_middleware + route handlers.
+    """
+    from backend.services.rate_limit_service import evaluate_request_rate_limit
+    from backend.services.error_tracking_service import record_error_event, format_exception_stack
+    from backend.services.auth_service import extract_session_token_from_request, verify_session_token
+
+    req_path = str(request.scope.get("path") or request.url.path or "")
+    req_method = request.method.upper()
+    client_ip = extract_client_ip(request)
+
+    # Peek lightweight auth payload for user_or_ip rate-limit scoping
+    rl_uid = request.headers.get("X-User-ID", "")
+    rl_tid = request.headers.get("X-Tenant-ID") or request.headers.get("Tenant-ID") or "tenant-default"
+    try:
+        tok = extract_session_token_from_request(request)
+        if tok:
+            ap = verify_session_token(tok)
+            if isinstance(ap, dict):
+                rl_uid = str(ap.get("uid") or ap.get("sub") or rl_uid)
+                rl_tid = str(ap.get("tid") or rl_tid)
+    except Exception:
+        pass
+
+    rl_res = None
+    if req_path.startswith("/api/"):
+        rl_res = evaluate_request_rate_limit(
+            path=req_path,
+            method=req_method,
+            client_ip=client_ip,
+            user_id=rl_uid,
+            tenant_id=rl_tid,
+        )
+        if not rl_res.get("allowed", True):
+            headers = {
+                "Retry-After": str(rl_res.get("retry_after", 60)),
+            }
+            if rl_res.get("include_headers", True):
+                headers["X-RateLimit-Limit"] = str(rl_res.get("limit", 0))
+                headers["X-RateLimit-Remaining"] = "0"
+                headers["X-RateLimit-Reset"] = str(rl_res.get("reset_epoch", 0))
+            return JSONResponse(
+                status_code=429,
+                headers=headers,
+                content={
+                    "detail": f"İstek hız limiti aşıldı ({rl_res.get('rule_name')}). Lütfen {rl_res.get('retry_after', 60)} saniye sonra tekrar deneyin.",
+                    "rate_limit": {
+                        "rule_id": rl_res.get("rule_id"),
+                        "rule_name": rl_res.get("rule_name"),
+                        "limit": rl_res.get("limit"),
+                        "window_seconds": rl_res.get("window_seconds"),
+                        "retry_after": rl_res.get("retry_after"),
+                    },
+                },
+            )
+
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        auth_u = getattr(request.state, "auth_user", None)
+        err_tid = str(auth_u.get("tid")) if isinstance(auth_u, dict) and auth_u.get("tid") else rl_tid
+        err_user = (
+            str(auth_u.get("sub") or auth_u.get("uid"))
+            if isinstance(auth_u, dict)
+            else (rl_uid or "anonymous")
+        )
+        stack_str = format_exception_stack(exc)
+        recorded = await record_error_event(
+            source="backend",
+            severity="critical",
+            error_type=type(exc).__name__,
+            message=str(exc) or type(exc).__name__,
+            stack_trace=stack_str,
+            http_method=req_method,
+            endpoint=req_path,
+            status_code=500,
+            client_ip=client_ip,
+            user_label=err_user,
+            user_agent=request.headers.get("user-agent", ""),
+            tenant_id=err_tid,
+            request_context={
+                "query_params": dict(request.query_params),
+                "host": request.headers.get("host", ""),
+            },
+        )
+        err_code = recorded.get("error_code") if isinstance(recorded, dict) else "ERR-INTERNAL"
+        print(f"[ErrorCenter] Unhandled {type(exc).__name__} on {req_method} {req_path} ({err_code}): {exc}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": "Beklenmeyen bir sunucu hatası oluştu. Hata merkezi kayıt altına aldı.",
+                "error_code": err_code,
+            },
+        )
+
+    # Capture HTTP 5xx responses returned cleanly via HTTPException / Starlette
+    if response.status_code >= 500 and not req_path.startswith("/api/system/errors"):
+        try:
+            auth_u = getattr(request.state, "auth_user", None)
+            err_tid = str(auth_u.get("tid")) if isinstance(auth_u, dict) and auth_u.get("tid") else rl_tid
+            err_user = (
+                str(auth_u.get("sub") or auth_u.get("uid"))
+                if isinstance(auth_u, dict)
+                else (rl_uid or "anonymous")
+            )
+            asyncio.create_task(
+                record_error_event(
+                    source="backend",
+                    severity="error",
+                    error_type=f"HTTP_{response.status_code}",
+                    message=f"{req_method} {req_path} yanıtı HTTP {response.status_code} döndürdü.",
+                    stack_trace="",
+                    http_method=req_method,
+                    endpoint=req_path,
+                    status_code=response.status_code,
+                    client_ip=client_ip,
+                    user_label=err_user,
+                    user_agent=request.headers.get("user-agent", ""),
+                    tenant_id=err_tid,
+                    request_context={"query_params": dict(request.query_params)},
+                )
+            )
+        except Exception:
+            pass
+
+    if rl_res and rl_res.get("include_headers") and rl_res.get("action") in ("allow", "log_only"):
+        response.headers["X-RateLimit-Limit"] = str(rl_res.get("limit", 0))
+        response.headers["X-RateLimit-Remaining"] = str(rl_res.get("remaining", 0))
+        response.headers["X-RateLimit-Reset"] = str(rl_res.get("reset_epoch", 0))
+
+    return response
+
+
+from backend.routers import sip_debugger, workspace_enhancements, hotel_pms, observability
 from backend.services.federation_service import federation_router, start_federation_sync_worker
 app.include_router(sip_debugger.router)
 app.include_router(workspace_enhancements.router)
 app.include_router(hotel_pms.router)
+app.include_router(observability.router)
 app.include_router(federation_router)
 
 @app.on_event("startup")
@@ -289,6 +429,11 @@ async def on_startup_telemetry():
                 print("[Asterisk Startup Fix] /etc/asterisk/asterisk.conf maxload=100.0 olarak güncellendi ve Asterisk yeniden başlatıldı.")
     except Exception as e_ast:
         print(f"[Asterisk Startup Check Warning]: {e_ast}")
+    try:
+        from backend.services.error_tracking_service import ensure_error_events_table
+        await ensure_error_events_table()
+    except Exception as e_ec:
+        print(f"[ErrorCenter Startup Warning]: {e_ec}")
     try:
         from backend.services.telemetry_worker import start_telemetry_heartbeat_loop
         asyncio.create_task(start_telemetry_heartbeat_loop())
@@ -1972,6 +2117,8 @@ DEFAULT_SETTINGS = {
                 "profile_settings:hardware", "profile_settings:shortcuts", "profile_settings:hotdesk",
                 "profile_settings:security", "profile_settings:applications", "profile_settings:call_panel",
                 "profile_settings:topbar", "profile_settings:wallboard",
+                "api_rate_limit:read", "api_rate_limit:write", "api_rate_limit:delete",
+                "error_center:read", "error_center:write", "error_center:delete",
                 "system_version:access", "system_version:read", "system_version:write"
             ],
             "allowed_breaks": [1, 2, 3, 4]
@@ -3281,11 +3428,23 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     new_perms.append("bulk_config:delete")
                 if "api_management:read" not in new_perms:
                     new_perms.append("api_management:read")
+                if "api_rate_limit:read" not in new_perms:
+                    new_perms.append("api_rate_limit:read")
+                if "error_center:read" not in new_perms:
+                    new_perms.append("error_center:read")
                 if r.get("role_code") == "admin":
                     if "api_management:write" not in new_perms:
                         new_perms.append("api_management:write")
                     if "api_management:delete" not in new_perms:
                         new_perms.append("api_management:delete")
+                    if "api_rate_limit:write" not in new_perms:
+                        new_perms.append("api_rate_limit:write")
+                    if "api_rate_limit:delete" not in new_perms:
+                        new_perms.append("api_rate_limit:delete")
+                    if "error_center:write" not in new_perms:
+                        new_perms.append("error_center:write")
+                    if "error_center:delete" not in new_perms:
+                        new_perms.append("error_center:delete")
             elif r.get("role_code") == "agent":
                 if "contacts:read" not in new_perms:
                     new_perms.append("contacts:read")
@@ -54183,18 +54342,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.12",
+        "version": "v3.13.0",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.12",
+                "version": "v3.13.0",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Global API Hız Limiti (Rate Limit) Motoru & Merkezi Hata Yönetim Merkezi (Error Center)",
+                "summary": "Tüm FastAPI /api/* trafiğini gerçek zamanlı koruyan kayan pencereli Global API Rate Limit middleware + yönetim paneli ve backend/frontend tüm çalışma zamanı hatalarını fingerprint ile gruplayıp PostgreSQL'de takip eden Merkezi Hata Yönetim Merkezi eklendi.",
+                "features": [
+                    "Global API Hız Limiti (Rate Limit): Dakikalık genel limit, 10 sn ani trafik (burst) koruması, endpoint bazlı özel kurallar (block / log_only), IP/CIDR beyaz liste, Asterisk/oto-provizyon güvenli muafiyetleri, otomatik geçici IP karantinası ve canlı kural simülatörü.",
+                    "Merkezi Hata Yönetim Merkezi: Backend unhandled exception / HTTP 5xx yakalayıcı + Frontend ErrorBoundary & window.onerror otomatik raporlayıcı, SHA-256 fingerprint gruplama (tekrar sayısı, ilk/son görülme), yığın izi (stack trace) inceleyici ve Açık / İnceleniyor / Çözüldü / Yoksay iş akışı.",
+                    "Granüler RBAC Yetkilendirme: api_rate_limit ve error_center modülleri Rol ve Yetkiler matrisine (:read, :write, :delete) eklendi ve mevcut yönetici rollerine otomatik göç sağlandı."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.12.12",
+                "commit_hash": "53362bd6",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 78xx/88xx Uzaktan Kontrol (remoteCcEnable), NAT Keepalive & Dinamik VersionStamp Yenileme",
                 "summary": "Cisco 7841 (sip78xx) üzerinde Reboot ve Hızlı Gönder SIP NOTIFY komutlarının cihaz tarafından aktif işlenmesi için <remoteCcEnable>true</remoteCcEnable>, NAT TCP bağlantısını canlı tutan 60/120 sn <sipStack> keepalive zamanlayıcıları ve her manuel Reboot/Hızlı Gönder tetiklemesinde <versionStamp> yenileyen dinamik nonce mekanizması eklendi.",
                 "features": [

@@ -4,6 +4,7 @@ import Head from 'next/head'
 import { getSafeThemeColor, applyDocumentUiTemplate, readDocumentUiTemplate } from '../utils/theme'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import SystemInfoHintManager from '../components/common/SystemInfoHintManager'
+import { installGlobalFrontendErrorListeners } from '../utils/errorReporter'
 
 function MyApp({ Component, pageProps }) {
   useEffect(() => {
@@ -16,6 +17,8 @@ function MyApp({ Component, pageProps }) {
     // Resolve client's real public IP so backend audit logs & presence never show 127.0.0.1 behind local proxies
     let cachedClientIp = localStorage.getItem('client_public_ip') || '';
     const originalFetch = window.fetch;
+    window.__NORNIA_RAW_FETCH__ = originalFetch;
+    const uninstallErrorListeners = installGlobalFrontendErrorListeners();
 
     const refreshPublicIp = async () => {
       const endpoints = [
@@ -93,6 +96,7 @@ function MyApp({ Component, pageProps }) {
 
     return () => {
       window.fetch = originalFetch;
+      if (typeof uninstallErrorListeners === 'function') uninstallErrorListeners();
     };
   }, []);
 

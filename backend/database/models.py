@@ -866,6 +866,35 @@ class EmergencyAlertAttempt(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 
+class SystemErrorEvent(Base):
+    __tablename__ = "system_error_events"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    error_code = Column(String, index=True, nullable=False)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    fingerprint = Column(String, index=True, nullable=False)
+    source = Column(String, default="backend", index=True)      # backend | frontend | sip | worker
+    severity = Column(String, default="error", index=True)      # critical | error | warning
+    status = Column(String, default="open", index=True)         # open | investigating | resolved | ignored
+    error_type = Column(String, default="Exception", index=True)
+    message = Column(Text, default="")
+    stack_trace = Column(Text, default="")
+    http_method = Column(String, default="")
+    endpoint = Column(String, default="", index=True)
+    status_code = Column(Integer, default=500, index=True)
+    client_ip = Column(String, default="")
+    user_label = Column(String, default="")
+    user_agent = Column(String, default="")
+    request_context = Column(Text, default="{}")
+    occurrence_count = Column(Integer, default=1)
+    first_seen = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    last_seen = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    resolved_by = Column(String, default="")
+    resolved_at = Column(DateTime, nullable=True)
+    resolution_note = Column(Text, default="")
+
+
+
 
 
 
