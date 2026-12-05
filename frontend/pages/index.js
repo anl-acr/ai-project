@@ -619,7 +619,7 @@ export default function Home() {
         <div className="flex flex-col gap-2 max-w-lg">
           <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{title}</h2>
           <p className="text-[10px] text-primary font-extrabold uppercase tracking-widest">Çok Yakında</p>
-          <p className="text-xs text-slate-500 dark:text-slate-405 leading-relaxed font-semibold mt-2">{description}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold mt-2">{description}</p>
         </div>
         <div className="w-24 h-1 bg-gradient-to-r from-purple-500/20 via-purple-500 to-purple-500/20 rounded-full" />
         <p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">
@@ -638,7 +638,7 @@ export default function Home() {
         <div className="flex flex-col gap-2 max-w-lg">
           <h2 className="text-xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{title}</h2>
           <p className="text-[10px] text-primary font-extrabold uppercase tracking-widest">Çok Yakında</p>
-          <p className="text-xs text-slate-500 dark:text-slate-405 leading-relaxed font-semibold mt-2">{description}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold mt-2">{description}</p>
         </div>
         <div className="w-24 h-1 bg-gradient-to-r from-rose-500/20 via-rose-500 to-rose-500/20 rounded-full" />
         <p className="text-[10px] text-slate-400 dark:text-slate-550 font-bold uppercase tracking-wider">
@@ -2331,18 +2331,41 @@ export default function Home() {
     return () => clearInterval(checkInterval);
   }, [isLoggedIn, autoLogoutEnabled, autoLogoutDuration]);
 
-  // Restrict admin-only tabs for non-admin users
+  // Restrict system/admin tabs only when the user lacks the corresponding RBAC permission
   useEffect(() => {
-    if (currentUser && currentUser.role !== "admin") {
-      const adminOnlyTabs = [
-        "settings", "system-status", "event-logs", "troubleshooting", "sip-debugger", "security", "tenant-management"
-      ];
-      if (adminOnlyTabs.includes(activeTab)) {
-        console.warn(`[SECURITY] User role '${currentUser.role}' is not authorized to access '${activeTab}'. Redirecting to call-center.`);
+    if (currentUser && currentUser.role !== "admin" && currentUser.role !== "superadmin") {
+      const perms = Array.isArray(currentRolePermissions) ? currentRolePermissions : [];
+      const hasAny = (...prefixes) =>
+        perms.includes("*") ||
+        prefixes.some((p) => perms.some((perm) => perm === p || perm.startsWith(`${p}:`)));
+      const tabPermMap = {
+        "system-status": () => hasAny("system_status"),
+        "event-logs": () => hasAny("logs"),
+        troubleshooting: () => hasAny("troubleshooting", "sip_debugger"),
+        "sip-debugger": () => hasAny("sip_debugger", "troubleshooting"),
+        security: () => hasAny("security"),
+        "tenant-management": () => hasAny("tenants", "tenant_license"),
+        settings: () =>
+          hasAny(
+            "pbx", "nat", "roles", "breaks", "channels", "qa", "locations",
+            "numbering_plan", "sticky_routing", "lang_detect", "emotion_management",
+            "ai_whisper", "voice_biometrics", "canned_responses", "universal_api",
+            "api_management", "api_rate_limit", "error_center", "autoprovision_templates",
+            "roi_settings", "ssl", "backup_restore", "recording_retention",
+            "ai_providers", "ai_task_routing", "tenants", "tenant_license",
+            "email_notifications", "restore_points", "datetime_settings",
+            "kvkk_consent", "crm_integrations", "active_directory",
+            "hotel_pms", "omnichannel_csat", "server_control", "server_network",
+            "server_ssh", "ras_settings", "federation_multisite", "system_version"
+          ),
+      };
+      const checkFn = tabPermMap[activeTab];
+      if (checkFn && perms.length > 0 && !checkFn()) {
+        console.warn(`[SECURITY] User role '${currentUser.role}' lacks permission for '${activeTab}'. Redirecting to call-center.`);
         setActiveTab("call-center");
       }
     }
-  }, [currentUser, activeTab]);
+  }, [currentUser, activeTab, currentRolePermissions]);
 
   // Load audio device settings from localStorage on mount and sync labels if permission is already granted
   useEffect(() => {
@@ -6204,7 +6227,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -6334,8 +6357,20 @@ export default function Home() {
           {activeTab === "bulk-config" && (
             <BulkConfigPanel
               backendHost={backendHost}
-              canWrite={isAdminRole || hasPermPrefix("bulk_config:write", "users:write", "pbx:write")}
-              canDelete={isAdminRole || hasPermPrefix("bulk_config:delete", "users:delete", "pbx:delete")}
+              canWrite={
+                isAdminRole ||
+                currentRolePermissions.includes("*") ||
+                currentRolePermissions.includes("bulk_config:write") ||
+                currentRolePermissions.includes("users:write") ||
+                currentRolePermissions.includes("pbx:write")
+              }
+              canDelete={
+                isAdminRole ||
+                currentRolePermissions.includes("*") ||
+                currentRolePermissions.includes("bulk_config:delete") ||
+                currentRolePermissions.includes("users:delete") ||
+                currentRolePermissions.includes("pbx:delete")
+              }
             />
           )}
 
@@ -11481,7 +11516,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={handleCancelSettingsModal}
-                      className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm shadow-rose-500/20 transition-all cursor-pointer"
+                      className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
                     >
                       Vazgeç
                     </button>

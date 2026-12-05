@@ -220,7 +220,7 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
           </div>
           <div>
             <h3 className="font-bold text-sm text-slate-800 dark:text-white uppercase tracking-wider">HIZLI CEVAP TASLAKLARI (CANNED RESPONSES)</h3>
-            <p className="text-[10px] text-slate-505 dark:text-slate-400 mt-0.5 font-medium">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               Omnichannel sohbet pencerelerinde temsilcilerin hızlıca gönderebileceği şablonları tanımlayın.
             </p>
           </div>
@@ -252,7 +252,7 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
       </div>
 
       {successMsg && (
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-xl text-primary dark:text-emerald-450 text-xs font-semibold flex items-center gap-1.5">
+        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-xl text-primary dark:text-emerald-400 text-xs font-semibold flex items-center gap-1.5">
           <CheckCircle size={14} />
           <span>{successMsg}</span>
         </div>
@@ -305,7 +305,7 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
                       {hasDeletePermission && (
                         <button
                           onClick={() => setDeleteTargetId(item.id)}
-                          className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-rose-455 transition"
+                          className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-rose-500 transition"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -327,7 +327,7 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
               <h3 className="text-xs font-extrabold text-slate-850 dark:text-white uppercase tracking-wider">
                 {editingResponse ? "Taslağı Düzenle" : "Yeni Taslak Şablonu"}
               </h3>
-              <button onClick={closeFormModal} className="p-1 text-slate-400 hover:text-slate-650 dark:hover:text-slate-250 transition">
+              <button onClick={closeFormModal} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition">
                 <X size={16} />
               </button>
             </div>
@@ -347,7 +347,7 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
                   onChange={(e) => setShortcut(e.target.value)}
                   required
                   placeholder="/merhaba"
-                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-855 dark:text-slate-200 focus:outline-none focus:border-pink-500 font-mono"
+                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-850 dark:text-slate-200 focus:outline-none focus:border-pink-500 font-mono"
                 />
               </div>
 
@@ -359,7 +359,7 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
                   onChange={(e) => setTitle(e.target.value)}
                   required
                   placeholder="Müşteri Karşılama Taslağı"
-                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-855 dark:text-slate-200 focus:outline-none focus:border-pink-500"
+                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-850 dark:text-slate-200 focus:outline-none focus:border-pink-500"
                 />
               </div>
 
@@ -371,7 +371,7 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
                   required
                   rows={4}
                   placeholder="Merhaba, size nasıl yardımcı olabilirim?"
-                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-855 dark:text-slate-200 focus:outline-none focus:border-pink-500"
+                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-850 dark:text-slate-200 focus:outline-none focus:border-pink-500"
                 />
               </div>
 

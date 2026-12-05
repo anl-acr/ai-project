@@ -698,7 +698,49 @@ export default function EventLogsPanel({ backendHost }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const rows = Array.isArray(filteredLogs) ? filteredLogs : logs;
+              const header = ["ID", "Tarih", "Kullanici", "Modul", "Islem", "IP", "Detay"];
+              const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+              const csv = [
+                header.join(","),
+                ...rows.map((r) =>
+                  [r.id, r.timestamp || r.created_at, r.user_id, r.module, r.action, r.ip_address, typeof r.details === "string" ? r.details : JSON.stringify(r.details || "")].map(esc).join(",")
+                ),
+              ].join("\n");
+              const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+              const u = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = u;
+              a.download = `nornia-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(u);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm cursor-pointer"
+          >
+            <span>CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const rows = Array.isArray(filteredLogs) ? filteredLogs : logs;
+              const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+              const u = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = u;
+              a.download = `nornia-audit-logs-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(u);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm cursor-pointer"
+          >
+            <span>JSON</span>
+          </button>
+
           <button
             onClick={fetchLogs}
             disabled={loading}

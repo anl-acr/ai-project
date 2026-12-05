@@ -736,7 +736,7 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
             </div>
             <div>
               <h3 className="font-bold text-sm text-slate-850 dark:text-white uppercase tracking-wider">Anons &amp; Medya Yönetimi</h3>
-              <p className="text-[10px] text-slate-505 dark:text-slate-400 mt-0.5 font-medium">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
                 Santral sistem anonslarını, bekleme müziklerini (MoH) ve özel IVR karşılama anonslarını sekmelerden yönetin.
               </p>
             </div>

@@ -194,17 +194,23 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
     return () => clearInterval(timer);
   }, [is2FA, emailCountdown]);
 
-  const triggerSendEmailOtp = async (uid, emailAddr) => {
+  const triggerSendEmailOtp = async (uid, emailAddr, tokenOverride = "") => {
     setEmailSending(true);
     setTwoFactorError("");
     setTwoFactorInfo("");
+    const active2faTok = tokenOverride || twoFactorToken || "";
     try {
       const res = await fetch(resolveApiUrl("/api/auth/2fa/send-email-otp"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(active2faTok ? { "X-2FA-Token": active2faTok } : {})
+        },
         body: JSON.stringify({
           user_id: String(uid),
-          email: emailAddr || undefined
+          email: emailAddr || undefined,
+          two_factor_token: active2faTok || undefined
         })
       });
       const data = await res.json();
@@ -222,17 +228,23 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
     }
   };
 
-  const triggerSendWhatsAppOtp = async (uid, phoneStr) => {
+  const triggerSendWhatsAppOtp = async (uid, phoneStr, tokenOverride = "") => {
     setEmailSending(true);
     setTwoFactorError("");
     setTwoFactorInfo("");
+    const active2faTok = tokenOverride || twoFactorToken || "";
     try {
       const res = await fetch(resolveApiUrl("/api/auth/2fa/send-whatsapp-otp"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(active2faTok ? { "X-2FA-Token": active2faTok } : {})
+        },
         body: JSON.stringify({
           user_id: String(uid),
-          phone: phoneStr || undefined
+          phone: phoneStr || undefined,
+          two_factor_token: active2faTok || undefined
         })
       });
       const data = await res.json();
@@ -249,14 +261,21 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
     }
   };
 
-  const fetchAuthenticatorSetup = async (uid, methodType) => {
+  const fetchAuthenticatorSetup = async (uid, methodType, tokenOverride = "") => {
     setSetupLoading(true);
+    const active2faTok = tokenOverride || twoFactorToken || "";
     try {
       const qs = new URLSearchParams({
         reset: "false",
         method: methodType || "google_auth"
       });
-      const res = await fetch(resolveApiUrl(`/api/auth/setup_2fa/${encodeURIComponent(String(uid))}?${qs.toString()}`));
+      const res = await fetch(
+        resolveApiUrl(`/api/auth/setup_2fa/${encodeURIComponent(String(uid))}?${qs.toString()}`),
+        {
+          credentials: "include",
+          headers: active2faTok ? { "X-2FA-Token": active2faTok } : {}
+        }
+      );
       const data = await res.json();
       if (res.ok && data.status === "success") {
         setTwoFactorSecret(data.secret || "");
@@ -334,7 +353,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
     }
   };
 
-  const activate2faMethodStage = (uid, methodKey, methodsMapObj = {}, emailAddr = "", preserveInfoMsg = "") => {
+  const activate2faMethodStage = (uid, methodKey, methodsMapObj = {}, emailAddr = "", preserveInfoMsg = "", tokenOverride = "") => {
     const normM = !methodKey || methodKey === "app" ? "google_auth" : methodKey;
     const mInfo = methodsMapObj && typeof methodsMapObj[normM] === "object" ? methodsMapObj[normM] : null;
     const isEnr = mInfo !== null && mInfo.enrolled !== undefined ? Boolean(mInfo.enrolled) : true;
@@ -352,14 +371,14 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
 
     if (normM === "email") {
       setShowQrSetup(false);
-      triggerSendEmailOtp(uid, emailAddr);
+      triggerSendEmailOtp(uid, emailAddr, tokenOverride);
     } else if (normM === "whatsapp") {
       setShowQrSetup(false);
       setEmailCountdown(0);
     } else {
       if (!isEnr) {
         setShowQrSetup(true);
-        fetchAuthenticatorSetup(uid, normM);
+        fetchAuthenticatorSetup(uid, normM, tokenOverride);
       } else {
         setShowQrSetup(false);
       }
@@ -483,7 +502,7 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
             setTwoFactorStepIndex(0);
             setTwoFactorEmail(result.email || "");
             setTwoFactorPhone(result.phone || "");
-            activate2faMethodStage(result.user_id, firstMethod, methodsMapInit, result.email || "");
+            activate2faMethodStage(result.user_id, firstMethod, methodsMapInit, result.email || "", "", result.two_factor_token || "");
           },
           "#login-2fa-otp"
         );

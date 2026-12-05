@@ -161,7 +161,7 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
       </div>
 
       {success && (
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-250 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-355 text-xs flex items-center gap-2 font-semibold shadow-sm">
+        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2 font-semibold shadow-sm">
           <CheckCircle size={15} />
           <span>Biyometrik doğrulama ve deepfake koruma ayarları kaydedildi.</span>
         </div>
@@ -176,7 +176,7 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Güvenlik Yapılandırması</h3>
           </div>
 
-          <div className="space-y-5 text-xs font-semibold text-slate-650 dark:text-slate-400">
+          <div className="space-y-5 text-xs font-semibold text-slate-600 dark:text-slate-400">
             {/* Enable Switch */}
             <div className="flex items-center justify-between">
               <div className="space-y-0.5 max-w-[70%]">
@@ -224,7 +224,7 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
             <div className="flex items-center justify-between">
               <div className="space-y-0.5 max-w-[70%]">
                 <span className="font-extrabold text-[10px] uppercase text-slate-750 dark:text-slate-300">Otomatik Engelleme (Kara Liste)</span>
-                <p className="text-[9px] text-slate-455 dark:text-slate-500 font-semibold leading-relaxed">Deepfake risk oranı eşiği aştığında arayan numarayı doğrudan Abuse Shield kara listesine yazar.</p>
+                <p className="text-[9px] text-slate-450 dark:text-slate-500 font-semibold leading-relaxed">Deepfake risk oranı eşiği aştığında arayan numarayı doğrudan Abuse Shield kara listesine yazar.</p>
               </div>
               <button
                 type="button"
@@ -259,7 +259,7 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/60 pb-3">
             <div className="flex items-center gap-2">
               <BookOpen size={16} className="text-primary" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-350">Kayıtlı Ses İmzaları</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Kayıtlı Ses İmzaları</h3>
             </div>
             <span className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-primary dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/30 rounded-full text-[9px] font-black font-mono">
               {contacts.length} Kişi
@@ -300,7 +300,7 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
                           {c.first_name} {c.last_name}
                         </td>
                         <td className="py-2.5 px-3 font-mono text-[9px] text-slate-500">{c.phone_number}</td>
-                        <td className="py-2.5 px-3 font-mono text-[9px] text-primary dark:text-emerald-450 font-bold flex items-center gap-1">
+                        <td className="py-2.5 px-3 font-mono text-[9px] text-primary dark:text-emerald-400 font-bold flex items-center gap-1">
                           <ShieldCheck size={11} className="text-primary shrink-0" />
                           {c.voiceprint.replace("AES256:", "").slice(0, 10)}...
                         </td>
@@ -308,7 +308,7 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
                           <td className="py-2.5 px-3 text-right">
                             <button
                               onClick={() => triggerDeleteVoiceprint(c.phone_number, c.first_name, c.last_name)}
-                              className="p-1 text-slate-400 dark:text-slate-500 hover:text-primary dark:hover:text-rose-450 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-md transition"
+                              className="p-1 text-slate-400 dark:text-slate-500 hover:text-primary dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-md transition"
                               title="Ses İzini Sil"
                             >
                               <Trash2 size={12} />

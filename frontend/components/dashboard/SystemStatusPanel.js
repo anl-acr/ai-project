@@ -116,7 +116,7 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 text-xs text-primary dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/20 px-3 py-1.5 rounded-xl border border-emerald-250/30 dark:border-emerald-900/30 shadow-sm">
+          <span className="flex items-center gap-1.5 text-xs text-primary dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/20 px-3 py-1.5 rounded-xl border border-emerald-200/30 dark:border-emerald-900/30 shadow-sm">
             <span className="h-2 w-2 rounded-full bg-primary animate-pulse"></span>
             Tüm Servisler Aktif
           </span>
@@ -128,7 +128,7 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
         
         {/* Asterisk AMI Status Card */}
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm hover:shadow-md transition-all duration-300 flex items-start gap-4">
-          <div className={`p-3 rounded-xl ${stats.asterisk_ami_status === "OK" ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-450" : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-450"}`}>
+          <div className={`p-3 rounded-xl ${stats.asterisk_ami_status === "OK" ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400" : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400"}`}>
             <Server size={22} className={stats.asterisk_ami_status === "OK" ? "animate-pulse" : ""} />
           </div>
           <div className="flex-1 min-w-0">
@@ -136,8 +136,8 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
               <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200">Asterisk AMI Bağlantısı</h3>
               <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
                 stats.asterisk_ami_status === "OK" 
-                  ? "bg-emerald-50/50 dark:bg-emerald-950/10 text-primary dark:text-emerald-450 border-emerald-200/50 dark:border-emerald-900/30" 
-                  : "bg-rose-50/50 dark:bg-rose-950/10 text-primary dark:text-rose-450 border-rose-200/50 dark:border-rose-900/30"
+                  ? "bg-emerald-50/50 dark:bg-emerald-950/10 text-primary dark:text-emerald-400 border-emerald-200/50 dark:border-emerald-900/30" 
+                  : "bg-rose-50/50 dark:bg-rose-950/10 text-primary dark:text-rose-400 border-rose-200/50 dark:border-rose-900/30"
               }`}>
                 {stats.asterisk_ami_status}
               </span>
@@ -154,7 +154,7 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
 
         {/* Gemini Live API Status Card */}
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm hover:shadow-md transition-all duration-300 flex items-start gap-4">
-          <div className={`p-3 rounded-xl ${stats.gemini_live_status === "OK" ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary dark:text-indigo-400" : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-450"}`}>
+          <div className={`p-3 rounded-xl ${stats.gemini_live_status === "OK" ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary dark:text-indigo-400" : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400"}`}>
             <Zap size={22} className={stats.gemini_live_status === "OK" ? "animate-bounce" : ""} />
           </div>
           <div className="flex-1 min-w-0">
@@ -163,7 +163,7 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
               <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
                 stats.gemini_live_status === "OK" 
                   ? "bg-indigo-50/50 dark:bg-indigo-950/10 text-primary dark:text-indigo-400 border-indigo-200/50 dark:border-indigo-900/30" 
-                  : "bg-rose-50/50 dark:bg-rose-950/10 text-primary dark:text-rose-450 border-rose-200/50 dark:border-rose-900/30"
+                  : "bg-rose-50/50 dark:bg-rose-950/10 text-primary dark:text-rose-400 border-rose-200/50 dark:border-rose-900/30"
               }`}>
                 {stats.gemini_live_status === "OK" ? "AKTİF" : "HATA"}
               </span>

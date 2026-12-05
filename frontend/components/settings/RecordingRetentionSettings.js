@@ -1578,7 +1578,7 @@ export default function RecordingRetentionSettings({ backendHost = "localhost:80
                     onChange={(e) => setKeepDays(e.target.value)}
                     className="w-32 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-850 text-slate-800 dark:text-slate-100 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-rose-500 font-bold"
                   />
-                  <span className="text-xs font-semibold text-slate-550 dark:text-slate-455">
+                  <span className="text-xs font-semibold text-slate-550 dark:text-slate-450">
                     gün sonra silinir.
                   </span>
                 </div>
@@ -1709,7 +1709,7 @@ export default function RecordingRetentionSettings({ backendHost = "localhost:80
 
         {/* Never delete safeguard */}
         {!deleteByDisk && !deleteByDays && !dynamicRecordingEnabled && (
-          <div className="p-4 bg-rose-50/50 dark:bg-rose-955/10 border border-rose-100/65 dark:border-rose-900/30 rounded-2xl flex flex-col gap-1">
+          <div className="p-4 bg-rose-50/50 dark:bg-rose-950/10 border border-rose-100/65 dark:border-rose-900/30 rounded-2xl flex flex-col gap-1">
             <h4 className={`font-black text-xs ${text}`}>
               ⚠️ Koruma Modu Aktif (Ömür Boyu Saklama)
             </h4>

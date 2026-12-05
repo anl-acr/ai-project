@@ -130,7 +130,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
         {/* Add / Edit Rule Form (Left Panel - 1/3 wide) */}
         <div className="flex flex-col p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/85 rounded-2xl md:col-span-1 h-fit shadow-sm transition-colors duration-300">
           <div className="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-800/60 pb-3">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-350">
+            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
               {editingId ? "Kuralı Düzenle" : "Yeni Kural Tanımla"}
             </h3>
             {editingId && (
@@ -151,7 +151,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
               <select
                 value={ruleType}
                 onChange={(e) => setRuleType(e.target.value)}
-                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl text-xs text-slate-700 dark:text-slate-350 focus:outline-none focus:border-indigo-500 font-medium"
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-indigo-500 font-medium"
               >
                 <option value="faq">Soru-Cevap (FAQ) Eşleşmesi</option>
                 <option value="routing">Özel Yönlendirme (Aksiyon)</option>
@@ -183,7 +183,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
                 <select
                   value={action}
                   onChange={(e) => setAction(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl text-xs text-slate-700 dark:text-slate-350 focus:outline-none focus:border-indigo-500 font-medium"
+                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-indigo-500 font-medium"
                 >
                   <option value="transfer_to_human">İnsana Çağrı/Chat Transferi Başlat</option>
                   <option value="book_appointment">Randevu Oluşturma Ajanını Tetikle</option>
@@ -222,7 +222,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
           </form>
 
           {successMsg && (
-            <div className="mt-4 p-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-250 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-305 text-xs flex items-center gap-1.5 font-semibold">
+            <div className="mt-4 p-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-1.5 font-semibold">
               <CheckCircle size={14} />
               <span>{successMsg}</span>
             </div>
@@ -231,7 +231,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
 
         {/* Rule List Panel (Right Panel - 2/3 wide) */}
         <div className="flex flex-col p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/85 rounded-2xl md:col-span-2 shadow-sm transition-colors duration-300">
-          <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-350 mb-4 border-b border-slate-100 dark:border-slate-800/60 pb-3">Aktif Yapay Zeka Kuralları</h3>
+          <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-4 border-b border-slate-100 dark:border-slate-800/60 pb-3">Aktif Yapay Zeka Kuralları</h3>
           
           {loading ? (
             <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-10 font-semibold animate-pulse">Kurallar yükleniyor...</p>
@@ -255,7 +255,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
                         rule.rule_type === "faq" 
                           ? "bg-blue-50 dark:bg-primary/20 text-primary dark:text-blue-400 border border-blue-100 dark:border-blue-800/50"
                           : rule.rule_type === "routing"
-                          ? "bg-rose-50 dark:bg-primary/20 text-primary dark:text-rose-455 border border-rose-100 dark:border-rose-800/50"
+                          ? "bg-rose-50 dark:bg-primary/20 text-primary dark:text-rose-500 border border-rose-100 dark:border-rose-800/50"
                           : "bg-purple-50 dark:bg-primary/20 text-primary dark:text-purple-400 border border-purple-100 dark:border-purple-800/50"
                       }`}>
                         {rule.rule_type === "faq" ? "SORU-CEVAP" : rule.rule_type === "routing" ? "YÖNLENDİRME" : "PROMPT / KARAKTER"}
@@ -268,7 +268,7 @@ export default function RuleEditor({ backendHost = "localhost:8000" }) {
                     {/* Rule Body */}
                     {rule.rule_type === "routing" ? (
                       <div className="flex items-center text-xs text-slate-600 dark:text-slate-300 gap-1 mt-1 font-semibold">
-                        <CornerDownRight size={14} className="text-rose-550 dark:text-rose-400" />
+                        <CornerDownRight size={14} className="text-rose-500 dark:text-rose-400" />
                         <span>Aksiyon Çalıştır:</span>
                         <span className="font-semibold text-slate-800 dark:text-white font-mono bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
                           {rule.action_to_trigger}

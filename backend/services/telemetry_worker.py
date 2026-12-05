@@ -562,7 +562,10 @@ async def start_telemetry_heartbeat_loop():
     await asyncio.sleep(5)
 
     while True:
-        await send_single_telemetry_heartbeat()
+        try:
+            await send_single_telemetry_heartbeat()
+        except Exception as loop_err:
+            print(f"[Telemetry Worker Loop Guard] Recovered from error: {loop_err}")
         # Sleep 60 seconds
         await asyncio.sleep(60)
 

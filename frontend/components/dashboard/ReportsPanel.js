@@ -6808,7 +6808,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {!isPanoMode && (
                 <button 
                   onClick={handleExportExcel}
-                  className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold bg-emerald-50 dark:bg-primary/20 text-primary dark:text-emerald-450 border-emerald-100 dark:border-emerald-800/40 hover:bg-primary hover:text-white transition cursor-pointer"
+                  className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold bg-emerald-50 dark:bg-primary/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/40 hover:bg-primary hover:text-white transition cursor-pointer"
                 >
                   <Download size={10} />
                   <span>Excel'e Aktar</span>
@@ -7514,7 +7514,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               isCustomer
                                 ? "bg-slate-50 dark:bg-slate-955 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-tl-sm"
                                 : isAI
-                                ? "bg-purple-50 dark:bg-purple-955 border-purple-100 dark:border-purple-900/50 text-purple-800 dark:text-purple-100 rounded-tr-sm"
+                                ? "bg-purple-50 dark:bg-purple-950 border-purple-100 dark:border-purple-900/50 text-purple-800 dark:text-purple-100 rounded-tr-sm"
                                 : "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/60 text-slate-800 dark:text-slate-100 rounded-tr-sm"
                             }`}
                           >
@@ -7712,7 +7712,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             }}
                             className={`px-3 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
                               rule.satisfied
-                                ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-450 border border-emerald-100/50"
+                                ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border border-emerald-100/50"
                                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
                             }`}
                           >
@@ -7737,7 +7737,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             }}
                             className={`px-3 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
                               !rule.satisfied
-                                ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 border border-rose-100/50"
+                                ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-500 border border-rose-100/50"
                                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
                             }`}
                           >
@@ -7790,7 +7790,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     });
                   }}
                   placeholder="Müşteri temsilcisi gelişimi için yapıcı tavsiyelerinizi girin..."
-                  className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-955/20 text-slate-800 dark:text-slate-150 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition"
+                  className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-955/20 text-slate-800 dark:text-slate-105 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition"
                   rows={2}
                 />
               </div>
@@ -7996,7 +7996,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           <div className="fixed inset-0 bg-slate-955/65 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">
             <div className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-850 rounded-3xl p-6 shadow-2xl w-full ${viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary" ? "max-w-lg" : "max-w-2xl"} max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200`}>
               {/* Modal Header */}
-              <div className="flex items-center justify-between pb-2 border-b border-slate-150 dark:border-slate-800">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-105 dark:border-slate-800">
                 <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Filter size={16} className="text-primary" />
                   <span>Detaylı Filtreleme</span>
@@ -9060,7 +9060,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
 
           {/* Modal Footer */}
-              <div className="flex items-center gap-3 pt-3 border-t border-slate-150 dark:border-slate-800">
+              <div className="flex items-center gap-3 pt-3 border-t border-slate-105 dark:border-slate-800">
                 <button
                   onClick={handleClearFilters}
                   className="flex-1 py-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-550 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
@@ -9131,22 +9131,22 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </div>
                   {/* Card 4: Kaçan Çağrılar */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
-                    <span className="text-[9px] font-extrabold text-slate-455 dark:text-slate-500 uppercase tracking-wider">Kaçan Çağrılar</span>
+                    <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Kaçan Çağrılar</span>
                     <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-2xl font-black text-primary dark:text-rose-455"><AnimatedNumber value={chartData.missedCount || 0} /></span>
+                      <span className="text-2xl font-black text-primary dark:text-rose-500"><AnimatedNumber value={chartData.missedCount || 0} /></span>
                       <span className="text-[10px] text-slate-400 font-bold">Adet</span>
                     </div>
                   </div>
                   {/* Card 5: Ort. Konuşma Süresi */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
-                    <span className="text-[9px] font-extrabold text-slate-455 dark:text-slate-500 uppercase tracking-wider">Ort. Görüşme Süresi</span>
+                    <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Ort. Görüşme Süresi</span>
                     <div className="flex items-baseline gap-2 mt-1">
                       <span className="text-xl font-black text-primary dark:text-purple-400">{chartData.avgTalkTime}</span>
                     </div>
                   </div>
                   {/* Card 6: Toplam Konuşma */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
-                    <span className="text-[9px] font-extrabold text-slate-455 dark:text-slate-500 uppercase tracking-wider">Toplam Konuşma</span>
+                    <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Toplam Konuşma</span>
                     <div className="flex items-baseline gap-2 mt-1">
                       <span className="text-xl font-black text-primary dark:text-blue-400">{chartData.totalTalkTime}</span>
                     </div>
@@ -9161,9 +9161,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     </div>
                     <div className="flex items-center gap-2">
                       <Crown size={14} className="text-primary dark:text-purple-400" />
-                      <h4 className="font-extrabold text-xs text-purple-750 dark:text-purple-400 uppercase tracking-wider">CEO Yönetici Özeti (AI Analizi)</h4>
+                      <h4 className="font-extrabold text-xs text-purple-700 dark:text-purple-400 uppercase tracking-wider">CEO Yönetici Özeti (AI Analizi)</h4>
                     </div>
-                    <blockquote className="text-xs text-slate-650 dark:text-slate-200 leading-relaxed font-semibold italic pl-3 border-l-2 border-purple-500 mt-2 max-w-4xl whitespace-pre-line">
+                    <blockquote className="text-xs text-slate-600 dark:text-slate-200 leading-relaxed font-semibold italic pl-3 border-l-2 border-purple-500 mt-2 max-w-4xl whitespace-pre-line">
                       "{chartData.ceoSummary}"
                     </blockquote>
                   </div>
@@ -9306,7 +9306,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     {/* AI vs. İnsan Performansı (Side-by-side Bar Chart) */}
                     {visiblePanels.performanceComparison && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
-                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-355 uppercase tracking-wider">AI vs. İnsan Performansı</h4>
+                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">AI vs. İnsan Performansı</h4>
                         <div className="flex flex-col gap-5 justify-center py-2">
                           {/* Metric 1: Ortalama Çağrı Süresi (AHT) */}
                           <div className="space-y-2">
@@ -9317,7 +9317,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 <span className="text-slate-500">İnsan: {chartData.humanStats.aht}sn</span>
                               </div>
                             </div>
-                            <div className="h-6 w-full bg-slate-50 dark:bg-slate-955 rounded-xl overflow-hidden flex p-1 border border-slate-150 dark:border-slate-850">
+                            <div className="h-6 w-full bg-slate-50 dark:bg-slate-955 rounded-xl overflow-hidden flex p-1 border border-slate-105 dark:border-slate-850">
                               <div 
                                 style={{ width: `${(chartData.aiStats.aht / (chartData.aiStats.aht + chartData.humanStats.aht || 1)) * 100}%` }}
                                 className="bg-primary rounded-lg flex items-center justify-center text-[9px] font-black text-white transition-all overflow-hidden"
@@ -9342,7 +9342,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 <span className="text-slate-500">İnsan: %{chartData.humanStats.fcr}</span>
                               </div>
                             </div>
-                            <div className="h-6 w-full bg-slate-50 dark:bg-slate-955 rounded-xl overflow-hidden flex p-1 border border-slate-150 dark:border-slate-850">
+                            <div className="h-6 w-full bg-slate-50 dark:bg-slate-955 rounded-xl overflow-hidden flex p-1 border border-slate-105 dark:border-slate-850">
                               <div 
                                 style={{ width: `${chartData.aiStats.fcr}%` }}
                                 className="bg-primary rounded-lg flex items-center justify-center text-[9px] font-black text-white transition-all overflow-hidden"
@@ -9364,7 +9364,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     {/* Kuyruk Terk Süreleri (Yatay Bar) */}
                     {visiblePanels.queueWaitDistribution && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
-                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-355 uppercase tracking-wider">Kuyruk Terk Süresi Dağılımı</h4>
+                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Kuyruk Terk Süresi Dağılımı</h4>
                         <div className="flex flex-col gap-3.5">
                           {(() => {
                             const totalW = chartData.waitBuckets.wait_0_10 + chartData.waitBuckets.wait_10_30 + chartData.waitBuckets.wait_30_60 + chartData.waitBuckets.wait_60_plus || 1;
@@ -9378,7 +9378,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 {/* Bucket 1 */}
                                 <div className="space-y-1">
                                   <div className="flex justify-between text-[10px] font-bold">
-                                    <span className="text-slate-650 dark:text-slate-400">0 - 10 Saniye</span>
+                                    <span className="text-slate-600 dark:text-slate-400">0 - 10 Saniye</span>
                                     <span className="text-slate-800 dark:text-slate-200">{chartData.waitBuckets.wait_0_10} Adet (%{pct_1})</span>
                                   </div>
                                   <div className="h-2 w-full bg-slate-100 dark:bg-slate-955 rounded-full overflow-hidden">
@@ -9388,7 +9388,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 {/* Bucket 2 */}
                                 <div className="space-y-1">
                                   <div className="flex justify-between text-[10px] font-bold">
-                                    <span className="text-slate-650 dark:text-slate-400">10 - 30 Saniye</span>
+                                    <span className="text-slate-600 dark:text-slate-400">10 - 30 Saniye</span>
                                     <span className="text-slate-800 dark:text-slate-200">{chartData.waitBuckets.wait_10_30} Adet (%{pct_2})</span>
                                   </div>
                                   <div className="h-2 w-full bg-slate-100 dark:bg-slate-955 rounded-full overflow-hidden">
@@ -9398,7 +9398,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 {/* Bucket 3 */}
                                 <div className="space-y-1">
                                   <div className="flex justify-between text-[10px] font-bold">
-                                    <span className="text-slate-650 dark:text-slate-400">30 - 60 Saniye</span>
+                                    <span className="text-slate-600 dark:text-slate-400">30 - 60 Saniye</span>
                                     <span className="text-slate-800 dark:text-slate-200">{chartData.waitBuckets.wait_30_60} Adet (%{pct_3})</span>
                                   </div>
                                   <div className="h-2 w-full bg-slate-100 dark:bg-slate-955 rounded-full overflow-hidden">
@@ -9408,7 +9408,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 {/* Bucket 4 */}
                                 <div className="space-y-1">
                                   <div className="flex justify-between text-[10px] font-bold">
-                                    <span className="text-slate-650 dark:text-slate-400">+60 Saniye</span>
+                                    <span className="text-slate-600 dark:text-slate-400">+60 Saniye</span>
                                     <span className="text-slate-800 dark:text-slate-200">{chartData.waitBuckets.wait_60_plus} Adet (%{pct_4})</span>
                                   </div>
                                   <div className="h-2 w-full bg-slate-100 dark:bg-slate-955 rounded-full overflow-hidden">
@@ -9459,11 +9459,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Mutlu</p>
                                   </div>
                                   <div className="bg-slate-50/50 dark:bg-slate-955 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
-                                    <p className="text-[14px] font-black text-slate-655 dark:text-slate-400">%{pctNotr}</p>
+                                    <p className="text-[14px] font-black text-slate-700 dark:text-slate-400">%{pctNotr}</p>
                                     <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Nötr</p>
                                   </div>
                                   <div className="bg-rose-50/50 dark:bg-rose-950/20 p-2 rounded-xl border border-rose-100/60 dark:border-rose-900/30">
-                                    <p className="text-[14px] font-black text-primary dark:text-rose-455">%{pctSinirli}</p>
+                                    <p className="text-[14px] font-black text-primary dark:text-rose-500">%{pctSinirli}</p>
                                     <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Sinirli</p>
                                   </div>
                                 </div>
@@ -9510,7 +9510,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <span>KVKK Aydınlatma Uyumu</span>
                               <span className="text-primary dark:text-purple-400">%94</span>
                             </div>
-                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-full overflow-hidden">
+                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-950 border border-slate-105 dark:border-slate-850 rounded-full overflow-hidden">
                               <div className="h-full w-[94%] bg-primary rounded-full" />
                             </div>
                           </div>
@@ -9518,9 +9518,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <div className="space-y-1">
                             <div className="flex justify-between text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">
                               <span>Söz Kesmeme Uyumu</span>
-                              <span className="text-purple-655 dark:text-purple-400">%88</span>
+                              <span className="text-purple-700 dark:text-purple-400">%88</span>
                             </div>
-                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-850 rounded-full overflow-hidden">
+                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-950 border border-slate-105 dark:border-slate-850 rounded-full overflow-hidden">
                               <div className="h-full w-[88%] bg-primary rounded-full" />
                             </div>
                           </div>
@@ -9530,7 +9530,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <span>Nezaket ve Profesyonel Üslup</span>
                               <span className="text-primary dark:text-purple-400">%96</span>
                             </div>
-                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-955 border border-slate-150 dark:border-slate-850 rounded-full overflow-hidden">
+                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-955 border border-slate-105 dark:border-slate-850 rounded-full overflow-hidden">
                               <div className="h-full w-[96%] bg-primary rounded-full" />
                             </div>
                           </div>
@@ -9538,9 +9538,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <div className="space-y-1">
                             <div className="flex justify-between text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">
                               <span>Ürün & Süreç Bilgisi</span>
-                              <span className="text-purple-655 dark:text-purple-400">%82</span>
+                              <span className="text-purple-700 dark:text-purple-400">%82</span>
                             </div>
-                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-955 border border-slate-150 dark:border-slate-850 rounded-full overflow-hidden">
+                            <div className="h-2 w-full bg-slate-50 dark:bg-slate-955 border border-slate-105 dark:border-slate-850 rounded-full overflow-hidden">
                               <div className="h-full w-[82%] bg-primary rounded-full" />
                             </div>
                           </div>
@@ -9557,11 +9557,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     {/* Konu Trendleri Word Cloud (Kelime Bulutu) */}
                     {visiblePanels.topicTrends && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
-                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-355 uppercase tracking-wider">Konu Trendleri (Kelime Bulutu)</h4>
+                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Konu Trendleri (Kelime Bulutu)</h4>
                         <div className="h-44 bg-slate-50/45 dark:bg-slate-955/20 border border-slate-100 dark:border-slate-850 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-4 relative overflow-hidden">
                           <span className="text-3xl font-black text-primary dark:text-purple-400 animate-pulse">Kargo Gecikti</span>
                           <span className="text-2xl font-extrabold text-primary dark:text-indigo-400">İade Talebi</span>
-                          <span className="text-xl font-bold text-slate-755 dark:text-slate-200">Fatura Hatası</span>
+                          <span className="text-xl font-bold text-slate-750 dark:text-slate-200">Fatura Hatası</span>
                           <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">AI Agent</span>
                           <span className="text-sm font-semibold text-primary">Sözleşme Onayı</span>
                           <span className="text-lg font-bold text-primary">Üyelik İptali</span>
@@ -9576,7 +9576,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     {/* Customer Friction Funnel (Huni Grafiği) */}
                     {visiblePanels.frictionFunnel && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
-                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-355 uppercase tracking-wider">Müşteri Çile Noktaları (Friction Funnel)</h4>
+                        <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Müşteri Çile Noktaları (Friction Funnel)</h4>
                         <div className="flex flex-col gap-3 py-1">
                           {/* Step 1 */}
                           <div className="flex items-center gap-3">
@@ -12802,33 +12802,51 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="p-5 flex flex-col gap-6 flex-1 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
-                  
-                  // Mock A/B Testing Scenarios Data
+                  const isAiCall = (c) =>
+                    String(c.handled_by || c.agent_type || c.extension || "").toLowerCase().includes("ai") ||
+                    Boolean(c.ai_agent_id);
+                  const aiCalls = filteredCalls.filter(isAiCall);
+                  const humanCalls = filteredCalls.filter((c) => !isAiCall(c));
+
+                  const calcGroupStats = (arr) => {
+                    const n = arr.length;
+                    if (n === 0) return { volume: 0, fcr: 0, avgDuration: 0, csat: 0, transferRate: 0 };
+                    const answered = arr.filter((c) => (c.duration_seconds || c.duration || 0) > 0);
+                    const fcrCnt = arr.filter((c) => (c.qa_score != null ? Number(c.qa_score) >= 75 : (c.duration_seconds || c.duration || 0) > 15 && !c.transferred_to)).length;
+                    const trCnt = arr.filter((c) => Boolean(c.transferred_to || c.is_transferred)).length;
+                    const avgDur = Math.round(arr.reduce((s, c) => s + Number(c.duration_seconds || c.duration || 0), 0) / n);
+                    const scored = arr.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
+                    const csatVal = scored.length > 0
+                      ? Number(((scored.reduce((s, c) => s + Number(c.qa_score), 0) / scored.length) / 20).toFixed(1))
+                      : (answered.length > 0 ? Number(((answered.length / n) * 5).toFixed(1)) : 0);
+                    return {
+                      volume: n,
+                      fcr: Math.round((fcrCnt / n) * 100),
+                      avgDuration: avgDur,
+                      csat: csatVal,
+                      transferRate: Math.round((trCnt / n) * 100),
+                    };
+                  };
+
+                  const statsA = calcGroupStats(humanCalls);
+                  const statsB = calcGroupStats(aiCalls);
                   const scenarios = [
-                    { 
-                      id: "A", 
-                      name: "Klasik IVR Anonsu", 
-                      desc: "Standart tuşlamalı karşılama anonsu", 
-                      volume: Math.round(totalFiltered * 0.45), 
-                      fcr: 52, 
-                      avgDuration: 185, 
-                      csat: 3.8,
-                      transferRate: 42
+                    {
+                      id: "A",
+                      name: "Standart / Temsilci Çağrıları",
+                      desc: "Klasik IVR ve canlı temsilci karşılama akışı",
+                      ...statsA
                     },
-                    { 
-                      id: "B", 
-                      name: "Yapay Zeka (AI) Asistan", 
-                      desc: "Doğal dil anlama destekli akıllı karşılama", 
-                      volume: Math.round(totalFiltered * 0.55), 
-                      fcr: 74, 
-                      avgDuration: 112, 
-                      csat: 4.6,
-                      transferRate: 15
+                    {
+                      id: "B",
+                      name: "Yapay Zeka (AI) Asistan",
+                      desc: "Doğal dil anlama destekli akıllı karşılama",
+                      ...statsB
                     }
                   ];
-                  
-                  const totalVolume = scenarios.reduce((acc, curr) => acc + curr.volume, 0);
-                  const winner = scenarios.reduce((prev, current) => (prev.fcr > current.fcr) ? prev : current);
+
+                  const totalVolume = totalFiltered;
+                  const winner = scenarios[1].fcr >= scenarios[0].fcr ? scenarios[1] : scenarios[0];
                   const fcrDiff = Math.abs(scenarios[0].fcr - scenarios[1].fcr);
 
                   return (
@@ -13010,21 +13028,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="p-5 flex flex-col gap-6 flex-1 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
-                  
-                  // Calculations for Friction Points
-                  const frictionCallsCount = totalFiltered > 0 ? Math.max(1, Math.round(totalFiltered * 0.18)) : 0;
-                  const frictionRatePct = totalFiltered > 0 ? 18 : 0;
-                  const avgFrictionScore = totalFiltered > 0 ? 7.4 : 0;
-                  const repeatCallRate = totalFiltered > 0 ? 12.5 : 0;
-                  
-                  const frictionDrivers = [
-                    { reason: "Karmaşık IVR / Yanlış Yönlendirme", count: frictionCallsCount > 0 ? Math.max(1, Math.round(frictionCallsCount * 0.35)) : 0, severity: "Kritik", trend: "+2.1%" },
-                    { reason: "Sürekli Aktarım (Temsilciden Temsilciye)", count: frictionCallsCount > 0 ? Math.max(1, Math.round(frictionCallsCount * 0.25)) : 0, severity: "Kritik", trend: "+0.8%" },
-                    { reason: "Uzun Kuyruk Beklemesi", count: frictionCallsCount > 0 ? Math.max(1, Math.round(frictionCallsCount * 0.20)) : 0, severity: "Yüksek", trend: "-1.2%" },
-                    { reason: "Sistemsel Hata / Ses Kesintisi", count: frictionCallsCount > 0 ? Math.max(1, Math.round(frictionCallsCount * 0.12)) : 0, severity: "Orta", trend: "-0.5%" },
-                    { reason: "Temsilci Bilgi Eksikliği", count: frictionCallsCount > 0 ? Math.max(1, Math.round(frictionCallsCount * 0.08)) : 0, severity: "Orta", trend: "+0.1%" }
-                  ];
-                  
+
                   const formatSentimentBadgeLabel = (raw) => {
                     const trimmed = String(raw || "").trim();
                     if (!trimmed) return "Nötr";
@@ -13037,19 +13041,80 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     return trimmed;
                   };
 
-                  // Map DB calls to friction signals
-                  const highFrictionCalls = filteredCalls.map((call, idx) => {
-                    const seed = (call.id ? call.id.charCodeAt(0) : 0) + idx;
-                    const qa = call.qa_score || 80;
-                    const sentKey = normalizeFrictionSentimentKey(call.sentiment);
-                    return {
-                      ...call,
-                      frictionScore: Math.round(((100 - qa) / 10) * 10) / 10,
-                      primaryDriver: call.sentiment === "Hüsran" ? "Sistemsel Hata" : frictionDrivers[seed % frictionDrivers.length].reason,
-                      sentimentKey: sentKey,
-                      sentimentLabel: formatSentimentBadgeLabel(call.sentiment)
-                    };
-                  }).sort((a, b) => b.frictionScore - a.frictionScore);
+                  // Compute real friction metrics from filteredCalls (no hardcoded ratios or seed hashes)
+                  const callerFreq = {};
+                  filteredCalls.forEach((c) => {
+                    const num = String(c.caller_number || c.from || "").trim();
+                    if (num) callerFreq[num] = (callerFreq[num] || 0) + 1;
+                  });
+                  const repeatCallsCnt = filteredCalls.filter((c) => {
+                    const num = String(c.caller_number || c.from || "").trim();
+                    return num && callerFreq[num] > 1;
+                  }).length;
+
+                  const highFrictionCalls = filteredCalls
+                    .map((call) => {
+                      const qa = call.qa_score != null ? Number(call.qa_score) : null;
+                      const sentKey = normalizeFrictionSentimentKey(call.sentiment);
+                      const isNeg = sentKey === "negative" || sentKey === "very_negative";
+                      const isMissed = ["missed", "no_answer", "failed", "abandoned", "busy"].includes(
+                        String(call.status || "").toLowerCase()
+                      );
+                      const isTransferred = Boolean(call.transferred_to || call.is_transferred);
+                      const num = String(call.caller_number || call.from || "").trim();
+                      const isRepeat = Boolean(num && callerFreq[num] > 1);
+                      let driver = "Normal Görüşme";
+                      let fScore = qa != null ? Math.round(((100 - qa) / 10) * 10) / 10 : 0;
+                      if (isNeg) {
+                        driver = "Olumsuz Duygu / Memnuniyetsizlik";
+                        fScore = Math.max(fScore, 7.5);
+                      } else if (isMissed) {
+                        driver = "Cevapsız / Kuyruk Terki";
+                        fScore = Math.max(fScore, 6.5);
+                      } else if (isTransferred) {
+                        driver = "Temsilciye Aktarım";
+                        fScore = Math.max(fScore, 4.5);
+                      } else if (isRepeat) {
+                        driver = "Mükerrer Arama";
+                        fScore = Math.max(fScore, 5.0);
+                      } else if (qa != null && qa < 70) {
+                        driver = "Düşük Kalite Skoru (QA < 70)";
+                      }
+                      return {
+                        ...call,
+                        isFriction: isNeg || isMissed || (qa != null && qa < 70),
+                        frictionScore: fScore,
+                        primaryDriver: driver,
+                        sentimentKey: sentKey,
+                        sentimentLabel: formatSentimentBadgeLabel(call.sentiment)
+                      };
+                    })
+                    .filter((c) => c.isFriction)
+                    .sort((a, b) => b.frictionScore - a.frictionScore);
+
+                  const frictionCallsCount = highFrictionCalls.length;
+                  const frictionRatePct = totalFiltered > 0 ? Math.round((frictionCallsCount / totalFiltered) * 100) : 0;
+                  const avgFrictionScore =
+                    frictionCallsCount > 0
+                      ? Number((highFrictionCalls.reduce((s, c) => s + c.frictionScore, 0) / frictionCallsCount).toFixed(1))
+                      : 0;
+                  const repeatCallRate = totalFiltered > 0 ? Number(((repeatCallsCnt / totalFiltered) * 100).toFixed(1)) : 0;
+
+                  const driverCounts = {};
+                  highFrictionCalls.forEach((c) => {
+                    driverCounts[c.primaryDriver] = (driverCounts[c.primaryDriver] || 0) + 1;
+                  });
+                  const frictionDrivers = Object.entries(driverCounts)
+                    .map(([reason, count]) => ({
+                      reason,
+                      count,
+                      severity: reason.includes("Olumsuz") || reason.includes("Cevapsız") ? "Kritik" : "Yüksek",
+                      trend: `${frictionCallsCount > 0 ? Math.round((count / frictionCallsCount) * 100) : 0}%`
+                    }))
+                    .sort((a, b) => b.count - a.count);
+                  if (frictionDrivers.length === 0) {
+                    frictionDrivers.push({ reason: "Bu dönemde zorlu çağrı tespit edilmedi", count: 0, severity: "Orta", trend: "0%" });
+                  }
 
                   return (
                     <>
@@ -13181,31 +13246,35 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="p-4 flex flex-col gap-6 h-full overflow-y-auto">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
-                  
-                  // Mock Calculations for Compliance
-                  const avgComplianceScore = 86.4; // 86.4%
-                  const perfectCallsCount = Math.round(totalFiltered * 0.42); // 42% perfect compliance
-                  
-                  const complianceSteps = [
-                    { name: "Standart Kurumsal Açılış", score: 95 },
-                    { name: "Müşteri Kimlik Doğrulama (KVKK)", score: 98 },
-                    { name: "Aktif Dinleme ve Empati Gösterimi", score: 76 },
-                    { name: "Çözüm veya Doğru Aktarım", score: 82 },
-                    { name: "Görüşme Kayıt Onayı Hatırlatması", score: 64 }, // High failure point
-                    { name: "Standart Kapanış Anonsu", score: 89 }
-                  ];
+                  const scoredCalls = filteredCalls.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
+                  const avgComplianceScore =
+                    scoredCalls.length > 0
+                      ? Number((scoredCalls.reduce((s, c) => s + Number(c.qa_score), 0) / scoredCalls.length).toFixed(1))
+                      : 0;
+                  const perfectCallsCount = scoredCalls.filter((c) => Number(c.qa_score) >= 90).length;
+                  const perfectPct = scoredCalls.length > 0 ? Math.round((perfectCallsCount / scoredCalls.length) * 100) : 0;
 
-                  // Map DB calls to compliance scores
-                  const complianceViolations = filteredCalls.map((call, idx) => {
-                    const seed = (call.id ? call.id.charCodeAt(0) : 0) + idx;
-                    const violatedStep = complianceSteps[seed % complianceSteps.length];
-                    return {
-                      ...call,
-                      complianceScore: call.qa_score || (50 + (seed % 40)),
-                      missedStep: violatedStep.name,
-                      severity: violatedStep.name.includes("KVKK") || violatedStep.name.includes("Kayıt") ? "Kritik" : "Normal"
-                    };
-                  }).sort((a, b) => a.complianceScore - b.complianceScore);
+                  const complianceSteps = [
+                    { name: "Genel Kalite Uyumu (QA >= 80)", score: scoredCalls.length > 0 ? Math.round((scoredCalls.filter((c) => Number(c.qa_score) >= 80).length / scoredCalls.length) * 100) : 0 },
+                    { name: "Yüksek Memnuniyet / Pozitif Ton", score: totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => !["negative", "very_negative"].includes(normalizeFrictionSentimentKey(c.sentiment))).length / totalFiltered) * 100) : 0 },
+                    { name: "Aktarımsız Çözüm Uyumu", score: totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => !c.transferred_to && !c.is_transferred).length / totalFiltered) * 100) : 0 },
+                    { name: "Başarılı Çağrı Tamamlama", score: totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => (c.duration_seconds || c.duration || 0) > 0).length / totalFiltered) * 100) : 0 }
+                  ];
+                  const weakestStep = complianceSteps.reduce((min, cur) => (cur.score < min.score ? cur : min), complianceSteps[0]);
+
+                  // Only list calls that actually have a real QA score below 80 (no synthetic seed violations)
+                  const complianceViolations = scoredCalls
+                    .filter((call) => Number(call.qa_score) < 80)
+                    .map((call) => {
+                      const sc = Math.round(Number(call.qa_score));
+                      return {
+                        ...call,
+                        complianceScore: sc,
+                        missedStep: call.qa_summary || (sc < 60 ? "Düşük Kalite Değerlendirmesi (QA < 60)" : "Senaryo Kalite Eşiği Altında (QA < 80)"),
+                        severity: sc < 60 ? "Kritik" : "Normal"
+                      };
+                    })
+                    .sort((a, b) => a.complianceScore - b.complianceScore);
 
                   return (
                     <>
@@ -13223,16 +13292,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Kusursuz Çağrı Oranı</p>
                           <h4 className="text-4xl font-black text-emerald-500 flex items-center gap-3">
                             <ListChecks size={28} />
-                            %42
+                            %{perfectPct}
                           </h4>
-                          <p className="text-sm font-medium text-slate-500">Tüm zorunlu adımların eksiksiz uygulandığı çağrılar</p>
+                          <p className="text-sm font-medium text-slate-500">QA skoru 90+ olan çağrılar ({perfectCallsCount} adet)</p>
                         </div>
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
-                          <p className={"text-xs font-bold uppercase tracking-wider " + text}>En Çok İhlal Edilen Adım</p>
+                          <p className={"text-xs font-bold uppercase tracking-wider " + text}>En Düşük Uyum Alanı</p>
                           <h4 className="text-xl font-bold text-rose-500 flex items-center gap-3 h-10 mt-1 line-clamp-2 leading-tight">
-                            Görüşme Kayıt Onayı Hatırlatması
+                            {scoredCalls.length > 0 ? weakestStep.name : "Veri Bekleniyor"}
                           </h4>
-                          <p className="text-sm font-medium text-slate-500 mt-auto">Sadece %64 uyum sağlanıyor</p>
+                          <p className="text-sm font-medium text-slate-500 mt-auto">
+                            {scoredCalls.length > 0 ? `%${weakestStep.score} uyum oranı` : "QA değerlendirmesi olan çağrı yok"}
+                          </p>
                         </div>
                       </div>
                       
@@ -13335,30 +13406,39 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="p-4 flex flex-col gap-6 h-full overflow-y-auto">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
-                  
-                  // Mock Calculations for Silence
-                  const avgSilencePercent = 14.5; // % of call is dead air
-                  const avgInterruptionsPerCall = 3.2; // total cross-talk events per call
-                  const agentInterruptRate = 65; // % of interruptions caused by agent
-                  
+                  const silenceMeasured = filteredCalls.filter(
+                    (c) => c.silence_percent != null || c.interruption_count != null
+                  );
+                  const avgSilencePercent =
+                    silenceMeasured.length > 0
+                      ? Number((silenceMeasured.reduce((s, c) => s + Number(c.silence_percent || 0), 0) / silenceMeasured.length).toFixed(1))
+                      : 0;
+                  const avgInterruptionsPerCall =
+                    silenceMeasured.length > 0
+                      ? Number((silenceMeasured.reduce((s, c) => s + Number(c.interruption_count || 0), 0) / silenceMeasured.length).toFixed(1))
+                      : 0;
+                  const agentInterruptRate =
+                    silenceMeasured.length > 0
+                      ? Math.round((silenceMeasured.filter((c) => Number(c.interruption_count || 0) > 0).length / silenceMeasured.length) * 100)
+                      : 0;
+
+                  const longCallsPct = totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 300).length / totalFiltered) * 100) : 0;
+                  const shortDropPct = totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 0 && Number(c.duration_seconds || c.duration || 0) < 15).length / totalFiltered) * 100) : 0;
+                  const lowQaPct = totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => c.qa_score != null && Number(c.qa_score) < 70).length / totalFiltered) * 100) : 0;
                   const silenceTopDrivers = [
-                    { reason: "Sistem/CRM Yavaşlığı", percentage: 45 },
-                    { reason: "Bilgi Araştırma (Hold Dışı)", percentage: 30 },
-                    { reason: "Müşteri Düşünme Payı", percentage: 15 },
-                    { reason: "Bağlantı/Ses Sorunu", percentage: 10 }
+                    { reason: "Uzun Süreli Görüşme (>5 dk)", percentage: longCallsPct },
+                    { reason: "Kısa / Erken Kopan Görüşme (<15 sn)", percentage: shortDropPct },
+                    { reason: "Düşük QA Skorlu Görüşme (<70)", percentage: lowQaPct }
                   ];
 
-                  // Map DB calls to silence scores
-                  const problematicCalls = filteredCalls.map((call, idx) => {
-                    const seed = (call.id ? call.id.charCodeAt(0) : 0) + idx;
-                    const qa = call.qa_score || 80;
-                    return {
+                  const problematicCalls = silenceMeasured
+                    .map((call) => ({
                       ...call,
-                      silencePercent: Math.max(0, 30 - (qa / 4)), // Roughly 5-15%
-                      interruptionCount: Math.max(0, 10 - Math.floor(qa / 10)),
-                      primaryIssue: qa < 75 ? "Yüksek Sessizlik" : "N/A"
-                    };
-                  }).sort((a, b) => b.silencePercent - a.silencePercent);
+                      silencePercent: Number(call.silence_percent || 0),
+                      interruptionCount: Number(call.interruption_count || 0),
+                      primaryIssue: Number(call.silence_percent || 0) > 20 ? "Yüksek Sessizlik" : Number(call.interruption_count || 0) > 3 ? "Sık Söz Kesme" : "Normal"
+                    }))
+                    .sort((a, b) => b.silencePercent - a.silencePercent);
 
                   return (
                     <>
@@ -13483,12 +13563,24 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="p-6 flex flex-col gap-6 h-full overflow-y-auto">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
-                  
-                  // Map DB Calls for Executive Summary
-                  const aiSavings = Math.round(totalFiltered * 12.5).toLocaleString('tr-TR'); 
-                  const globalCsat = filteredCalls.length > 0 ? (filteredCalls.reduce((acc, call) => acc + (call.qa_score || 80), 0) / filteredCalls.length / 20).toFixed(1) : 4.6;
-                  const globalFcr = filteredCalls.length > 0 ? (filteredCalls.filter(c => (c.qa_score || 80) > 75).length / filteredCalls.length * 100).toFixed(1) : 72.8;
-                  const revenueSaved = Math.round(totalFiltered * 18.2).toLocaleString('tr-TR');
+                  const scoredCeo = filteredCalls.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
+                  const answeredCeo = filteredCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 0);
+                  const aiHandledCeo = filteredCalls.filter(
+                    (c) => String(c.handled_by || c.agent_type || "").toLowerCase().includes("ai") || Boolean(c.ai_agent_id)
+                  );
+                  const aiSharePct = totalFiltered > 0 ? Math.round((aiHandledCeo.length / totalFiltered) * 100) : 0;
+                  const globalCsat =
+                    scoredCeo.length > 0
+                      ? (scoredCeo.reduce((acc, call) => acc + Number(call.qa_score), 0) / scoredCeo.length / 20).toFixed(1)
+                      : "0.0";
+                  const globalFcr =
+                    scoredCeo.length > 0
+                      ? ((scoredCeo.filter((c) => Number(c.qa_score) >= 75).length / scoredCeo.length) * 100).toFixed(1)
+                      : totalFiltered > 0
+                        ? ((answeredCeo.length / totalFiltered) * 100).toFixed(1)
+                        : "0.0";
+                  const aiSavings = Math.round(aiHandledCeo.length * 12.5).toLocaleString("tr-TR");
+                  const revenueSaved = Math.round(answeredCeo.length * 18.2).toLocaleString("tr-TR");
                   
                   return (
                     <div className="flex flex-col gap-8 max-w-7xl mx-auto w-full">
@@ -13504,13 +13596,23 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <span className="bg-white/20 px-3 py-1 rounded-full text-xs font-bold tracking-widest uppercase backdrop-blur-md border border-white/20">
                                 Otomatik Yönetici Özeti
                               </span>
-                              <span className="text-white/60 text-sm font-medium">Bu analiz yapay zeka tarafından son verilere göre derlenmiştir.</span>
+                              <span className="text-white/60 text-sm font-medium">Seçili tarih aralığındaki {totalFiltered} çağrı kaydından hesaplanmıştır.</span>
                             </div>
                             
-                            <h2 className="text-3xl font-black leading-tight">Operasyonlarınız şu anda hedeflenen hizmet standartlarının %12 üzerinde seyrediyor.</h2>
+                            <h2 className="text-3xl font-black leading-tight">
+                              {totalFiltered > 0
+                                ? `Seçili dönemde ${totalFiltered} çağrı işlendi (Cevaplanan: ${answeredCeo.length}).`
+                                : "Seçili tarih aralığında henüz çağrı verisi bulunmuyor."}
+                            </h2>
                             
                             <p className="text-blue-100 font-medium leading-relaxed text-lg">
-                              Son incelediğimiz döneme göre müşteri memnuniyeti <strong>(CSAT) 4.6</strong> seviyesine çıkmış olup, çağrı karşılama kapasiteniz Yapay Zeka botları sayesinde canlı insan gücü maliyeti eklenmeden <strong>%40</strong> artırılmıştır. FCR (İlk Aramada Çözüm) oranındaki istikrarlı büyüme devam etmektedir.
+                              {totalFiltered > 0 ? (
+                                <>
+                                  Gerçek çağrı verilerine göre ortalama memnuniyet <strong>(CSAT) {globalCsat} / 5.0</strong>, ilk aramada çözüm oranı <strong>%{globalFcr}</strong> ve yapay zeka karşılama payı <strong>%{aiSharePct}</strong> ({aiHandledCeo.length} çağrı) olarak gerçekleşmiştir.
+                                </>
+                              ) : (
+                                "Çağrı kayıtları ve QA değerlendirmeleri oluştukça yönetici özeti metrikleri burada canlı olarak hesaplanacaktır."
+                              )}
                             </p>
                           </div>
                         </div>
@@ -15333,9 +15435,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 direction === "Gelen"
                                   ? "bg-teal-50 dark:bg-teal-950/20 text-teal-600 dark:text-teal-400 border-teal-100 dark:border-teal-900/30"
                                   : direction === "Giden (AI)"
-                                  ? "bg-purple-50 dark:bg-purple-955/20 text-primary dark:text-purple-400 border-purple-100 dark:border-purple-900/30"
+                                  ? "bg-purple-50 dark:bg-purple-950/20 text-primary dark:text-purple-400 border-purple-100 dark:border-purple-900/30"
                                   : direction === "Giden (Temsilci)"
-                                  ? "bg-blue-50 dark:bg-blue-955/20 text-primary dark:text-blue-400 border-blue-100 dark:border-blue-900/30"
+                                  ? "bg-blue-50 dark:bg-blue-950/20 text-primary dark:text-blue-400 border-blue-100 dark:border-blue-900/30"
                                   : "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-400 border-amber-100 dark:border-amber-900/30"
                               }`}>
                                 {direction}
@@ -15403,7 +15505,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 return (
                                   <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold ${
                                     conversant === "AI Asistan" 
-                                      ? "bg-purple-50 dark:bg-purple-950/30 text-primary dark:text-purple-405 border border-purple-100 dark:border-purple-900/30"
+                                      ? "bg-purple-50 dark:bg-purple-950/30 text-primary dark:text-purple-400 border border-purple-100 dark:border-purple-900/30"
                                       : "bg-blue-50 dark:bg-blue-950/30 text-primary dark:text-blue-400 border border-blue-100 dark:border-blue-900/30"
                                   }`}>
                                     {conversant}
@@ -15527,7 +15629,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     setSelectedTranscriptCall(call);
                                     setIsSummaryPopupOpen(true);
                                   }}
-                                  className="p-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-primary dark:text-purple-455 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer hover:scale-105 active:scale-95 duration-150 inline-flex items-center justify-center shadow-sm"
+                                  className="p-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-primary dark:text-purple-500 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer hover:scale-105 active:scale-95 duration-150 inline-flex items-center justify-center shadow-sm"
                                   title="Görüşme Özetini Görüntüle"
                                 >
                                   <FileText size={12} />
@@ -15542,10 +15644,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 call.sentiment === "Pozitif" || call.sentiment === "Memnun" || call.sentiment === "Mutlu"
                                   ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
                                   : call.sentiment === "Negatif" || call.sentiment === "Öfkeli" || call.sentiment === "Olumsuz" || call.sentiment === "Kızgın"
-                                  ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 border-rose-100 dark:border-rose-900/30"
+                                  ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-500 border-rose-100 dark:border-rose-900/30"
                                   : call.sentiment === "Şüpheli"
-                                  ? "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-455 border-amber-100 dark:border-amber-900/30"
-                                  : "bg-slate-50 dark:bg-slate-955 text-slate-650 dark:text-slate-400 border-slate-200 dark:border-slate-800"
+                                  ? "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-500 border-amber-100 dark:border-amber-900/30"
+                                  : "bg-slate-50 dark:bg-slate-955 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800"
                               }`}>
                                 {call.sentiment || "Nötr"}
                               </span>
@@ -15557,10 +15659,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <div className="flex items-center justify-center gap-2">
                                 <span className={`px-2.5 py-1 rounded-xl text-[11px] font-black border tracking-wide shadow-sm ${
                                   (call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90) >= 80
-                                    ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-455 border-emerald-100 dark:border-emerald-900/30"
+                                    ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-500 border-emerald-100 dark:border-emerald-900/30"
                                     : (call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90) >= 50
-                                    ? "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-455 border-amber-100 dark:border-amber-900/30"
-                                    : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 border-rose-100 dark:border-rose-900/30"
+                                    ? "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-500 border-amber-100 dark:border-amber-900/30"
+                                    : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-500 border-rose-100 dark:border-rose-900/30"
                                 }`}>
                                   {call.qa_score !== null && call.qa_score !== undefined ? call.qa_score : 90} / 100
                                 </span>
@@ -16006,7 +16108,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 isCustomer
                                   ? "bg-white dark:bg-slate-955 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-tl-sm"
                                   : isAI
-                                  ? "bg-purple-50 dark:bg-purple-955 border-purple-100 dark:border-purple-900/50 text-purple-800 dark:text-purple-100 rounded-tr-sm"
+                                  ? "bg-purple-50 dark:bg-purple-950 border-purple-100 dark:border-purple-900/50 text-purple-800 dark:text-purple-100 rounded-tr-sm"
                                   : "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/60 text-slate-800 dark:text-slate-100 rounded-tr-sm"
                               }`}
                             >
@@ -16059,7 +16161,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-slate-400 dark:text-slate-550 p-8">
-              <MessageSquare size={48} className="text-slate-205 dark:text-slate-700 mb-3" />
+              <MessageSquare size={48} className="text-slate-200 dark:text-slate-700 mb-3" />
               <p className="text-sm font-bold">Görüntülenecek Görüşme Seçin</p>
               <p className="text-xs text-slate-450 dark:text-slate-600 mt-1 font-medium">Sol menüden çağrı detaylarını incelemek için bir görüşme seçebilirsiniz.</p>
             </div>
@@ -16140,7 +16242,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       {isAgentDetailsOpen && selectedAgentDetails && (
         <div className="fixed inset-0 bg-slate-955/65 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-850 rounded-3xl p-6 shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-150 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-105 dark:border-slate-800">
               <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
                 <img
                   src={getAgentAvatarUrl(selectedAgentDetails.agent)}
@@ -16189,7 +16291,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {/* Answered Calls */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold border-b border-emerald-100 dark:border-emerald-900/30 pb-2">
-                  <span className="bg-emerald-100 dark:bg-emerald-955/30 px-2 py-0.5 rounded-md text-xs">{selectedAgentDetails.answeredCalls}</span>
+                  <span className="bg-emerald-100 dark:bg-emerald-950/30 px-2 py-0.5 rounded-md text-xs">{selectedAgentDetails.answeredCalls}</span>
                   <span>Cevaplanan Çağrılar</span>
                 </div>
                 <div className="flex flex-col gap-2 max-h-[400px] overflow-y-auto pr-1">
@@ -16224,7 +16326,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {/* Missed Calls */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold border-b border-rose-100 dark:border-rose-900/30 pb-2">
-                  <span className="bg-rose-100 dark:bg-rose-955/30 px-2 py-0.5 rounded-md text-xs">{selectedAgentDetails.missedCalls}</span>
+                  <span className="bg-rose-100 dark:bg-rose-950/30 px-2 py-0.5 rounded-md text-xs">{selectedAgentDetails.missedCalls}</span>
                   <span>Kaçan Çağrılar</span>
                 </div>
                 <div className="flex flex-col gap-2 max-h-[400px] overflow-y-auto pr-1">
@@ -16270,7 +16372,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       {isQueueDetailsOpen && selectedQueueDetails && (
         <div className="fixed inset-0 bg-slate-955/65 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-850 rounded-3xl p-6 shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-150 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-105 dark:border-slate-800">
               <h3 className="font-extrabold text-lg text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <span className={"w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs " + bg + " text-white"}>
                   <CalendarIcon size={14} />
@@ -16291,7 +16393,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {/* Queued Calls */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold border-b border-blue-100 dark:border-blue-900/30 pb-2">
-                  <span className="bg-blue-100 dark:bg-blue-955/30 px-2 py-0.5 rounded-md text-xs">{selectedQueueDetails.queuedCalls}</span>
+                  <span className="bg-blue-100 dark:bg-blue-950/30 px-2 py-0.5 rounded-md text-xs">{selectedQueueDetails.queuedCalls}</span>
                   <span>Kuyruğa Girenler</span>
                 </div>
                 <div className="flex flex-col gap-2 max-h-[400px] overflow-y-auto pr-1">
@@ -16312,7 +16414,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {/* Abandoned Calls */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold border-b border-rose-100 dark:border-rose-900/30 pb-2">
-                  <span className="bg-rose-100 dark:bg-rose-955/30 px-2 py-0.5 rounded-md text-xs">{selectedQueueDetails.abandonedInQueue}</span>
+                  <span className="bg-rose-100 dark:bg-rose-950/30 px-2 py-0.5 rounded-md text-xs">{selectedQueueDetails.abandonedInQueue}</span>
                   <span>Kuyrukta Kaçanlar</span>
                 </div>
                 <div className="flex flex-col gap-2 max-h-[400px] overflow-y-auto pr-1">

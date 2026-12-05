@@ -307,7 +307,7 @@ export default function AcdQueuesPanel({ backendHost }) {
           </div>
           <div>
             <h3 className="font-bold text-sm text-slate-850 dark:text-white uppercase tracking-wider">ACD KUYRUK YÖNETİMİ</h3>
-            <p className="text-[10px] text-slate-505 dark:text-slate-400 mt-0.5 font-medium">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               Çağrı merkezi destek ve satış kuyrukları, temsilci atamaları ve dağıtım stratejilerini yönetin.
             </p>
           </div>
@@ -385,7 +385,7 @@ export default function AcdQueuesPanel({ backendHost }) {
               <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xl z-30 flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-150">
                 <h4 className="font-bold text-[9px] text-slate-400 dark:text-slate-555 uppercase tracking-wider mb-1 px-1">Görünür Sütunlar</h4>
                 {Object.keys(columnLabels).map((key) => (
-                  <label key={key} className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-350 cursor-pointer select-none hover:bg-slate-50 dark:hover:bg-slate-800/50 p-1.5 rounded-lg transition-colors">
+                  <label key={key} className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none hover:bg-slate-50 dark:hover:bg-slate-800/50 p-1.5 rounded-lg transition-colors">
                     <input 
                       type="checkbox"
                       checked={visibleColumns[key]}

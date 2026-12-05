@@ -108,7 +108,7 @@ export default function CalendarPanel({ backendHost = "localhost:8000" }) {
           isSelected 
             ? "bg-purple-100/40 dark:bg-primary/10 border-purple-500/60 z-10" 
             : isToday
-            ? "bg-purple-50/50 dark:bg-slate-850/80 border-purple-250 dark:border-slate-700"
+            ? "bg-purple-50/50 dark:bg-slate-850/80 border-purple-200 dark:border-slate-700"
             : "hover:bg-slate-100/50 dark:hover:bg-slate-850/40 bg-white dark:bg-slate-900/50"
         }`}
       >
@@ -224,7 +224,7 @@ export default function CalendarPanel({ backendHost = "localhost:8000" }) {
                       minute: "2-digit"
                     })}</span>
                   </div>
-                  <span className="text-[9px] font-bold bg-emerald-50 dark:bg-primary/15 text-emerald-650 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/10 px-2 py-0.5 rounded-full uppercase tracking-wide">
+                  <span className="text-[9px] font-bold bg-emerald-50 dark:bg-primary/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/10 px-2 py-0.5 rounded-full uppercase tracking-wide">
                     Onaylandı
                   </span>
                 </div>

@@ -1072,7 +1072,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
 
       {/* Error Alert Banner */}
       {error && (
-        <div className="p-3.5 bg-rose-50 dark:bg-rose-955/15 border border-rose-200/50 dark:border-rose-900/30 rounded-2xl text-primary dark:text-rose-400 text-xs font-bold flex items-center justify-between gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+        <div className="p-3.5 bg-rose-50 dark:bg-rose-950/15 border border-rose-200/50 dark:border-rose-900/30 rounded-2xl text-primary dark:text-rose-400 text-xs font-bold flex items-center justify-between gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
           <span>{error}</span>
           <button type="button" onClick={() => setError("")} className="text-slate-400 hover:text-slate-600">
             <X size={14} />
@@ -1082,7 +1082,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
 
       {/* Success Alert Banner */}
       {success && (
-        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/15 border border-emerald-200/50 dark:border-emerald-900/30 rounded-2xl text-primary dark:text-emerald-450 text-xs font-bold flex items-center gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/15 border border-emerald-200/50 dark:border-emerald-900/30 rounded-2xl text-primary dark:text-emerald-400 text-xs font-bold flex items-center gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
           <CheckCircle size={15} /> Değişiklikler başarıyla kaydedildi!
         </div>
       )}
@@ -1239,7 +1239,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
               {/* Top Bar: Rol Kodu & Rol İsmi */}
               <div className="px-6 py-4 bg-slate-50/40 dark:bg-slate-950/20 border-b border-slate-100 dark:border-slate-800/60 shrink-0">
                 {error && (
-                  <div className="mb-3 p-3 bg-rose-50 dark:bg-rose-955/15 border border-rose-200/50 dark:border-rose-900/30 rounded-xl text-primary dark:text-rose-400 text-xs font-bold flex items-center justify-between gap-2.5">
+                  <div className="mb-3 p-3 bg-rose-50 dark:bg-rose-950/15 border border-rose-200/50 dark:border-rose-900/30 rounded-xl text-primary dark:text-rose-400 text-xs font-bold flex items-center justify-between gap-2.5">
                     <span>{error}</span>
                     <button type="button" onClick={() => setError("")} className="text-slate-400 hover:text-slate-600">
                       <X size={14} />
@@ -1509,7 +1509,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                                           onClick={() => togglePermission(`${feat.id}:delete`)}
                                           className={`px-2.5 py-1.5 rounded-xl border text-[9px] font-bold transition-all flex items-center gap-1.5 ${
                                             selectedPermissions.includes(`${feat.id}:delete`)
-                                              ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 border-rose-200 dark:border-rose-900/40"
+                                              ? "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-500 border-rose-200 dark:border-rose-900/40"
                                               : "bg-white dark:bg-slate-900 text-slate-450 border-slate-200 dark:border-slate-800 hover:bg-slate-50"
                                           }`}
                                         >
@@ -1557,7 +1557,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                                         onClick={() => togglePermission(accessKey)}
                                         className={`px-3 py-1.5 rounded-xl border text-[9px] font-bold transition-all flex items-center gap-1.5 ${
                                           hasAccessSelected
-                                            ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-450 border-emerald-200 dark:border-emerald-900/40"
+                                            ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/40"
                                             : "bg-white dark:bg-slate-900 text-slate-450 border-slate-200 dark:border-slate-800 hover:bg-slate-50"
                                         }`}
                                       >

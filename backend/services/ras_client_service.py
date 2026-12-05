@@ -765,30 +765,38 @@ async def _ras_tunnel_loop():
         _ras_reconnect_event = asyncio.Event()
 
     while True:
-        cfg = get_ras_config()
-        if not cfg.get("enabled") or not str(cfg.get("hub_url") or "").strip():
-            RAS_RUNTIME_STATE["status"] = "disabled"
-            RAS_RUNTIME_STATE["connected"] = False
-            RAS_RUNTIME_STATE["latency_ms"] = None
+        try:
+            cfg = get_ras_config()
+            if not cfg.get("enabled") or not str(cfg.get("hub_url") or "").strip():
+                RAS_RUNTIME_STATE["status"] = "disabled"
+                RAS_RUNTIME_STATE["connected"] = False
+                RAS_RUNTIME_STATE["latency_ms"] = None
+                _ras_reconnect_event.clear()
+                try:
+                    await asyncio.wait_for(_ras_reconnect_event.wait(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    pass
+                continue
+
+            hw_info = get_hardware_fingerprint()
+            hw_id = hw_info.get("hardware_id", "HW-UNKNOWN")
+            subdomain = str(cfg.get("subdomain") or "merkez").strip().lower()
+            ws_candidates = _compute_hub_ws_candidates(str(cfg.get("hub_url")), subdomain, hw_id)
+            urls_info = _compute_public_ras_urls(str(cfg.get("hub_url")), subdomain)
+            RAS_RUNTIME_STATE.update(urls_info)
+            if not RAS_RUNTIME_STATE.get("connected"):
+                RAS_RUNTIME_STATE["status"] = "connecting"
+
             _ras_reconnect_event.clear()
-            try:
-                await asyncio.wait_for(_ras_reconnect_event.wait(), timeout=5.0)
-            except asyncio.TimeoutError:
-                pass
+            last_conn_err = ""
+            connected_once = False
+        except Exception as outer_ras_err:
+            RAS_RUNTIME_STATE["status"] = "error"
+            RAS_RUNTIME_STATE["connected"] = False
+            RAS_RUNTIME_STATE["last_error"] = str(outer_ras_err)[:240]
+            print(f"[RAS Tunnel Loop Guard] Transient error recovered: {outer_ras_err}")
+            await asyncio.sleep(5.0)
             continue
-
-        hw_info = get_hardware_fingerprint()
-        hw_id = hw_info.get("hardware_id", "HW-UNKNOWN")
-        subdomain = str(cfg.get("subdomain") or "merkez").strip().lower()
-        ws_candidates = _compute_hub_ws_candidates(str(cfg.get("hub_url")), subdomain, hw_id)
-        urls_info = _compute_public_ras_urls(str(cfg.get("hub_url")), subdomain)
-        RAS_RUNTIME_STATE.update(urls_info)
-        if not RAS_RUNTIME_STATE.get("connected"):
-            RAS_RUNTIME_STATE["status"] = "connecting"
-
-        _ras_reconnect_event.clear()
-        last_conn_err = ""
-        connected_once = False
 
         for ws_url in ws_candidates:
             try:

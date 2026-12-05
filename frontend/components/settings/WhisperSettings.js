@@ -58,7 +58,7 @@ export default function WhisperSettings({ backendHost = "localhost:8000" }) {
         </div>
         <div>
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">AI Fısıldama Yönetimi (Whispering)</h3>
-          <p className="text-[11px] text-slate-505 dark:text-slate-400 font-medium mt-0.5">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
             Süpervizörlerin canlı çağrı sırasında yapay zeka asistanına anlık direktif iletebilmesini yönetin.
           </p>
         </div>
@@ -91,10 +91,10 @@ export default function WhisperSettings({ backendHost = "localhost:8000" }) {
         </div>
 
         {/* Feature Explanation Banner */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-950/60 border border-slate-150 dark:border-slate-850 rounded-2xl text-[10px] text-slate-505 dark:text-slate-400 leading-relaxed flex gap-2.5 font-semibold text-left">
+        <div className="p-4 bg-slate-50 dark:bg-slate-950/60 border border-slate-105 dark:border-slate-850 rounded-2xl text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed flex gap-2.5 font-semibold text-left">
           <HelpCircle size={16} className="text-primary shrink-0 mt-0.5" />
           <div className="space-y-1.5">
-            <p className="font-bold text-slate-800 dark:text-slate-350">Nasıl Çalışır?</p>
+            <p className="font-bold text-slate-800 dark:text-slate-300">Nasıl Çalışır?</p>
             <p>
               Süpervizör canlı izleme panelinden görüşmeyi dinlerken AI asistanına anlık direktifler yazıp fısıldayabilir (Örn: "Müşteriye %10 indirim teklif et", "Fiyatı doğrula"). Bu direktifler Gemini Live oturumuna arka planda anında enjekte edilerek yapay zekanın davranışı gerçek zamanlı değiştirilir. Fısıltılar veritabanında saklanır ve çağrı dökümünde altın renkli fısıltı kartları olarak gösterilir.
             </p>
@@ -106,14 +106,14 @@ export default function WhisperSettings({ backendHost = "localhost:8000" }) {
           <button
             onClick={handleSave}
             disabled={loading}
-            className="flex items-center gap-2 px-5 py-2.5 bg-amber-550 hover:bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-amber-500/10 transition disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2.5 bg-amber-500 hover:bg-primary text-white rounded-xl text-xs font-bold shadow-md shadow-amber-500/10 transition disabled:opacity-50"
           >
             <Save size={13} />
             <span>{loading ? "Kaydediliyor..." : "Ayarları Kaydet"}</span>
           </button>
 
           {success && (
-            <div className="flex items-center gap-1.5 text-primary dark:text-emerald-450 text-[10px] font-bold">
+            <div className="flex items-center gap-1.5 text-primary dark:text-emerald-400 text-[10px] font-bold">
               <CheckCircle size={12} />
               <span>AI fısıldama ayarları kaydedildi.</span>
             </div>

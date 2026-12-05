@@ -249,7 +249,7 @@ export default function ChangelogPanel({ onBack, backendHost = "localhost:8000" 
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const currentVer = versionData?.version || "v3.13.0";
+  const currentVer = versionData?.version || "v3.14.0";
   const commitHash = versionData?.commit_hash || "auto";
   const releaseDate = versionData?.release_date || "6 Aralık 2026";
   const changelogList = versionData?.changelog || [];

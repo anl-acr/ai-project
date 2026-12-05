@@ -177,7 +177,7 @@ export default function QASettings({ backendHost = "localhost:8000" }) {
       </div>
 
       {success && (
-        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/15 border border-emerald-200/50 dark:border-emerald-900/30 rounded-2xl text-primary dark:text-emerald-455 text-xs font-bold flex items-center gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/15 border border-emerald-200/50 dark:border-emerald-900/30 rounded-2xl text-primary dark:text-emerald-500 text-xs font-bold flex items-center gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
           <CheckCircle size={15} /> İşlem başarıyla kaydedildi!
         </div>
       )}
@@ -185,7 +185,7 @@ export default function QASettings({ backendHost = "localhost:8000" }) {
       {loading ? (
         <div className="text-center py-12 text-xs text-slate-500">Değerlendirme kuralları yükleniyor...</div>
       ) : filteredQuestions.length === 0 ? (
-        <div className="p-16 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-3xl text-slate-550 dark:text-slate-455 text-xs">
+        <div className="p-16 text-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-3xl text-slate-550 dark:text-slate-450 text-xs">
           Kayıtlı kalite değerlendirme kuralı bulunamadı.
         </div>
       ) : (
@@ -202,7 +202,7 @@ export default function QASettings({ backendHost = "localhost:8000" }) {
                   {q.question}
                 </p>
                 <div className="flex items-center gap-3 text-[10px] text-slate-400 dark:text-slate-555 font-bold">
-                  <span className="bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-455 px-2 py-0.5 rounded-lg">
+                  <span className="bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-500 px-2 py-0.5 rounded-lg">
                     Maks Ceza: -{q.max_score} Puan
                   </span>
                   <span>Durum: {q.is_active ? "Aktif" : "Pasif"}</span>
@@ -261,7 +261,7 @@ export default function QASettings({ backendHost = "localhost:8000" }) {
 
             <form onSubmit={handleFormSubmit} className="p-6 space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-455 uppercase tracking-wider">
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-450 uppercase tracking-wider">
                   Kural Sorusu (AI Kontrol Kriteri)
                 </label>
                 <textarea
@@ -275,7 +275,7 @@ export default function QASettings({ backendHost = "localhost:8000" }) {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-455 uppercase tracking-wider">
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-450 uppercase tracking-wider">
                   Maksimum Ceza Puanı (İhlal Halinde Düşülecek)
                 </label>
                 <input
@@ -290,7 +290,7 @@ export default function QASettings({ backendHost = "localhost:8000" }) {
               </div>
 
               <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-950/40 rounded-xl border border-slate-200 dark:border-slate-800/80">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-455 uppercase tracking-wider">
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-450 uppercase tracking-wider">
                   Kural Aktiflik Durumu
                 </span>
                 <button

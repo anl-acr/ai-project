@@ -366,7 +366,8 @@ function formatLocalYMD(d) {
 export default function EnterpriseReportsPanel({ backendHost, reportType = "breaks-attendance" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl(backendHost);
-  const meta = REPORT_META[reportType] || REPORT_META["breaks-attendance"];
+  const fallbackMeta = Object.values(REPORT_META)[0];
+  const meta = REPORT_META[reportType] || fallbackMeta;
   const HeaderIcon = meta.icon || Activity;
 
   const [loading, setLoading] = useState(true);
@@ -788,7 +789,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               type="button"
               onClick={handleExportExcel}
               disabled={!data || loading}
-              className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold bg-emerald-50 dark:bg-primary/20 text-primary dark:text-emerald-450 border-emerald-100 dark:border-emerald-800/40 hover:bg-primary hover:text-white transition cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold bg-emerald-50 dark:bg-primary/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/40 hover:bg-primary hover:text-white transition cursor-pointer disabled:opacity-50"
             >
               <Download size={10} />
               <span>Excel&apos;e Aktar</span>
@@ -818,7 +819,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         <div className="fixed inset-0 bg-slate-955/65 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-850 rounded-3xl p-6 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-2 border-b border-slate-150 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-105 dark:border-slate-800">
               <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Filter size={16} className="text-primary" />
                 <span>Detaylı Filtreleme</span>
@@ -1179,7 +1180,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
             </div>
 
             {/* Modal Footer */}
-            <div className="flex items-center gap-3 pt-3 border-t border-slate-150 dark:border-slate-800">
+            <div className="flex items-center gap-3 pt-3 border-t border-slate-105 dark:border-slate-800">
               <button
                 type="button"
                 onClick={handleClearFilters}

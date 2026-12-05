@@ -161,7 +161,7 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Add New Break Card */}
         <div className="lg:col-span-1 p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm h-fit">
-          <h4 className="font-bold text-xs text-slate-700 dark:text-slate-350 uppercase tracking-wider pb-3 border-b border-slate-100 dark:border-slate-800/60 mb-4">
+          <h4 className="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider pb-3 border-b border-slate-100 dark:border-slate-800/60 mb-4">
             Yeni Mola Tipi Ekle
           </h4>
           <form onSubmit={handleAddBreak} className="space-y-4">
@@ -270,7 +270,7 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
         <div className="lg:col-span-2 p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800/60 mb-4">
-              <h4 className="font-bold text-xs text-slate-700 dark:text-slate-350 uppercase tracking-wider">
+              <h4 className="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                 Mola Tanımları Listesi
               </h4>
               {success && (
@@ -350,7 +350,7 @@ export default function BreakDefinitions({ backendHost = "localhost:8000" }) {
                             className="h-3 w-3 rounded-full border border-slate-200/20 shadow-sm shrink-0"
                             style={{ backgroundColor: b.color }}
                           />
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-350">{b.name}</span>
+                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{b.name}</span>
                           {Number(b.max_duration_minutes) > 0 && (
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                               Maks: {b.max_duration_minutes} dk

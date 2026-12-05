@@ -493,7 +493,7 @@ export default function BlacklistSettings({ backendHost }) {
         </div>
       )}
       {success && (
-        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 text-primary dark:text-emerald-450 rounded-xl text-xs flex items-center gap-2.5">
+        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 text-primary dark:text-emerald-400 rounded-xl text-xs flex items-center gap-2.5">
           <Check size={15} />
           <span className="font-semibold">{success}</span>
         </div>
@@ -675,7 +675,7 @@ export default function BlacklistSettings({ backendHost }) {
               </h4>
               <button
                 onClick={() => { setShowAddModal(false); setEditingItem(null); setFormValue(""); setFormReason(""); }}
-                className="text-slate-400 hover:text-slate-655 dark:hover:text-slate-250 transition"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition"
               >
                 <X size={16} />
               </button>
@@ -764,7 +764,7 @@ export default function BlacklistSettings({ backendHost }) {
               </h4>
               <button
                 onClick={() => { setShowAddWordModal(false); setEditingWord(null); setFormWord(""); }}
-                className="text-slate-400 hover:text-slate-655 dark:hover:text-slate-250 transition"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition"
               >
                 <X size={16} />
               </button>

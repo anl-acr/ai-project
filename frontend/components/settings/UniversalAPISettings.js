@@ -50,17 +50,37 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
 
   const API_BASE = `${window.location.protocol}//${backendHost}`;
 
-  // Mock Activity Logs
-  const [activityLogs, setActivityLogs] = useState([
-    { id: 1, time: "00:15:22", channel: "WhatsApp", api: "kargo_sorgu", param: 'tracking_no: "MNG8872"', status: 200, label: "OK" },
-    { id: 2, time: "00:08:10", channel: "Telefon (Ses)", api: "borc_sorgula", param: 'tckn: "283******92"', status: 200, label: "OK" },
-    { id: 3, time: "23:54:19", channel: "Instagram", api: "kargo_sorgu", param: 'tracking_no: "invalid_no"', status: 404, label: "NOT FOUND" }
-  ]);
+  // Live Integration Activity Logs (fetched from backend — no hardcoded mock data)
+  const [activityLogs, setActivityLogs] = useState([]);
+
+  const fetchActivityLogs = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/settings/custom-apis/logs?limit=30`);
+      if (res.ok) {
+        const data = await res.json();
+        const rows = Array.isArray(data.logs) ? data.logs : [];
+        setActivityLogs(
+          rows.map((r, idx) => ({
+            id: r.id || idx + 1,
+            time: r.timestamp ? String(r.timestamp).slice(11, 19) || r.timestamp : "-",
+            channel: r.method || "REST",
+            api: r.endpoint || r.key_name || "API",
+            param: r.client_ip ? `ip: ${r.client_ip}` : "",
+            status: Number(r.status_code || 200),
+            label: Number(r.status_code || 200) < 400 ? "OK" : "ERR",
+          }))
+        );
+      }
+    } catch {
+      setActivityLogs([]);
+    }
+  };
 
   useEffect(() => {
     fetchApis();
     checkPermissions();
     fetchBioSettings();
+    fetchActivityLogs();
   }, []);
 
   const fetchBioSettings = async () => {
@@ -432,7 +452,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
           </div>
           <div>
             <h3 className="font-bold text-sm text-slate-800 dark:text-white uppercase tracking-wider">Evrensel API ve Webhook Sihirbazı</h3>
-            <p className="text-[10px] text-slate-505 dark:text-slate-400 mt-0.5 font-medium">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               CRM, kargo ve borç sorgulama servislerinizi low-code olarak yapay zekaya bağlayın.
             </p>
           </div>
@@ -464,7 +484,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
       </div>
 
       {success && (
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-250 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-305 text-xs flex items-center gap-2 font-semibold shadow-sm">
+        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold shadow-sm">
           <CheckCircle size={15} />
           <span>API entegrasyonları başarıyla kaydedildi! Yapay zeka bu servisleri kullanmaya başlayacaktır.</span>
         </div>
@@ -494,8 +514,8 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                   onClick={() => selectApiForTesting(api)}
                   className={`p-4 rounded-2xl border transition-all duration-250 cursor-pointer text-left space-y-2.5 shadow-sm relative group ${
                     selectedApi && selectedApi.id === api.id
-                      ? "bg-indigo-50/40 dark:bg-indigo-950/20 border-indigo-350 dark:border-indigo-800 ring-1 ring-indigo-300/20"
-                      : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800/85 hover:border-slate-350 dark:hover:border-slate-700"
+                      ? "bg-indigo-50/40 dark:bg-indigo-950/20 border-indigo-300 dark:border-indigo-800 ring-1 ring-indigo-300/20"
+                      : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800/85 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -504,7 +524,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                         <span className={`px-1.5 py-0.5 text-[8px] font-extrabold rounded-md uppercase tracking-wider ${
                           api.method === "GET" ? "bg-emerald-50 dark:bg-emerald-950/40 text-primary dark:text-emerald-400 border border-emerald-100/50 dark:border-emerald-900/30" :
                           api.method === "POST" ? "bg-blue-50 dark:bg-blue-950/40 text-primary dark:text-blue-400 border border-blue-100/50 dark:border-blue-900/30" :
-                          "bg-amber-50 dark:bg-amber-950/40 text-primary dark:text-amber-450 border border-amber-100/50 dark:border-amber-900/30"
+                          "bg-amber-50 dark:bg-amber-950/40 text-primary dark:text-amber-400 border border-amber-100/50 dark:border-amber-900/30"
                         }`}>
                           {api.method}
                         </span>
@@ -559,7 +579,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                 <button
                   onClick={runApiTest}
                   disabled={testing}
-                  className="px-3.5 py-1.5 bg-primary hover:bg-emerald-550 text-white disabled:opacity-40 transition font-bold rounded-xl text-[10px] shadow-sm flex items-center gap-1 shrink-0"
+                  className="px-3.5 py-1.5 bg-primary hover:bg-emerald-500 text-white disabled:opacity-40 transition font-bold rounded-xl text-[10px] shadow-sm flex items-center gap-1 shrink-0"
                 >
                   {testing ? "İstek Atılıyor..." : "Çalıştır"}
                 </button>
@@ -567,7 +587,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
             </div>
 
             {selectedApi ? (
-              <div className="space-y-4 flex-1 overflow-y-auto pr-1 scrollbar-thin text-[11px] font-semibold text-slate-700 dark:text-slate-350">
+              <div className="space-y-4 flex-1 overflow-y-auto pr-1 scrollbar-thin text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                 {/* Endpoint URL Preview */}
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-extrabold text-slate-450 dark:text-slate-500 uppercase">Endpoint URL</span>
@@ -612,7 +632,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                         {testResult.http_status || "HATA"}
                       </span>
                     </div>
-                    <pre className="p-3 bg-slate-950 text-slate-350 font-mono text-[9px] rounded-xl overflow-x-auto max-h-[140px] border border-slate-850 scrollbar-thin">
+                    <pre className="p-3 bg-slate-950 text-slate-300 font-mono text-[9px] rounded-xl overflow-x-auto max-h-[140px] border border-slate-850 scrollbar-thin">
                       {typeof testResult.data === "object" ? JSON.stringify(testResult.data, null, 2) : testResult.data}
                     </pre>
                   </div>
@@ -690,13 +710,13 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                 <div className={`h-6 w-6 rounded-xl flex items-center justify-center shrink-0 border ${
                   msg.sender === "bot" 
                     ? "bg-indigo-50 dark:bg-primary/20 text-primary dark:text-primary border-indigo-100/50 dark:border-indigo-900/30" 
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-400 border-slate-200/60 dark:border-slate-800"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-slate-800"
                 }`}>
                   {msg.sender === "bot" ? <Bot size={12} /> : <User size={12} />}
                 </div>
                 <div className={`p-2.5 rounded-2xl border leading-relaxed whitespace-pre-line text-[10px] font-semibold shadow-sm text-left ${
                   msg.sender === "bot" 
-                    ? "bg-slate-50 dark:bg-slate-950/65 border-slate-200/60 dark:border-slate-850 text-slate-705 dark:text-slate-300 rounded-tl-none" 
+                    ? "bg-slate-50 dark:bg-slate-950/65 border-slate-200/60 dark:border-slate-850 text-slate-700 dark:text-slate-300 rounded-tl-none" 
                     : "bg-primary border-indigo-700 text-white rounded-tr-none"
                 }`}>
                   {msg.text}
@@ -728,7 +748,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
             />
             <button
               type="submit"
-              className="flex items-center justify-center p-2.5 bg-primary hover:bg-primary text-white transition rounded-xl shrink-0 shadow-md shadow-indigo-550/15"
+              className="flex items-center justify-center p-2.5 bg-primary hover:bg-primary text-white transition rounded-xl shrink-0 shadow-md shadow-indigo-500/15"
             >
               <Send size={13} />
             </button>
@@ -742,21 +762,21 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
           <div className="w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
             
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-855 bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-105 dark:border-slate-850 bg-slate-50/50 dark:bg-slate-950/20 shrink-0">
               <h3 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
                 <Cable size={14} className="text-primary" />
                 {editingApi ? "API Düzenle" : "Yeni API Ekle"}
               </h3>
               <button
                 onClick={() => setShowModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 rounded-lg transition"
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition"
               >
                 <X size={14} />
               </button>
             </div>
 
             {/* Modal Body (Scrollable) */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1 text-[11px] font-semibold text-slate-700 dark:text-slate-350 scrollbar-thin">
+            <div className="p-6 overflow-y-auto space-y-6 flex-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 scrollbar-thin">
               {formError && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center gap-2">
                   <AlertCircle size={14} className="shrink-0" />
@@ -767,7 +787,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                 {/* ID, Name & Method */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-455 uppercase mb-1.5">API Anahtarı (ID) <span className="text-primary">*</span></label>
+                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-450 uppercase mb-1.5">API Anahtarı (ID) <span className="text-primary">*</span></label>
                     <input
                       type="text"
                       required
@@ -779,21 +799,21 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-455 uppercase mb-1.5">API Adı (Başlık) <span className="text-primary">*</span></label>
+                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-450 uppercase mb-1.5">API Adı (Başlık) <span className="text-primary">*</span></label>
                     <input
                       type="text"
                       required
                       placeholder="MNG Kargo Takip Servisi"
                       value={apiName}
                       onChange={(e) => setApiName(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-855 rounded-xl focus:outline-none focus:border-indigo-500"
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 </div>
 
                 {/* LLM Description Instruction */}
                 <div>
-                  <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-455 uppercase mb-1.5">Yapay Zeka Açıklaması (LLM Instruction) <span className="text-primary">*</span></label>
+                  <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-450 uppercase mb-1.5">Yapay Zeka Açıklaması (LLM Instruction) <span className="text-primary">*</span></label>
                   <textarea
                     required
                     rows={2}
@@ -802,13 +822,13 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                     onChange={(e) => setApiDescription(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl focus:outline-none focus:border-indigo-500 leading-relaxed font-semibold text-[10px]"
                   />
-                  <p className="text-[9px] text-slate-455 dark:text-slate-500 font-semibold mt-1">Yapay zeka bu açıklamayı okuyarak fonksiyonu hangi senaryoda çağıracağına karar verir.</p>
+                  <p className="text-[9px] text-slate-450 dark:text-slate-500 font-semibold mt-1">Yapay zeka bu açıklamayı okuyarak fonksiyonu hangi senaryoda çağıracağına karar verir.</p>
                 </div>
 
                 {/* URL and HTTP Method */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div>
-                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-455 uppercase mb-1.5">Metot <span className="text-primary">*</span></label>
+                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-450 uppercase mb-1.5">Metot <span className="text-primary">*</span></label>
                     <select
                       value={apiMethod}
                       onChange={(e) => setApiMethod(e.target.value)}
@@ -821,7 +841,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                     </select>
                   </div>
                   <div className="md:col-span-3">
-                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-455 uppercase mb-1.5">Endpoint URL <span className="text-primary">*</span></label>
+                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-450 uppercase mb-1.5">Endpoint URL <span className="text-primary">*</span></label>
                     <input
                       type="text"
                       required
@@ -836,11 +856,11 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                 {/* Headers configuration */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-455 uppercase">Headers (Başlıklar)</label>
+                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-450 uppercase">Headers (Başlıklar)</label>
                     <button
                       type="button"
                       onClick={addHeader}
-                      className="flex items-center gap-1 text-[9px] font-extrabold text-primary hover:text-indigo-505 transition"
+                      className="flex items-center gap-1 text-[9px] font-extrabold text-primary hover:text-indigo-500 transition"
                     >
                       <Plus size={12} /> Header Ekle
                     </button>
@@ -882,11 +902,11 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                 {/* Parameters configuration */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-455 uppercase">API Parametreleri</label>
+                    <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-450 uppercase">API Parametreleri</label>
                     <button
                       type="button"
                       onClick={addParameter}
-                      className="flex items-center gap-1 text-[9px] font-extrabold text-primary hover:text-indigo-505 transition"
+                      className="flex items-center gap-1 text-[9px] font-extrabold text-primary hover:text-indigo-500 transition"
                     >
                       <Plus size={12} /> Parametre Ekle
                     </button>
@@ -959,10 +979,10 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
                 </div>
 
                 {/* API Status Switch */}
-                <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-855 rounded-xl">
+                <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded-xl">
                   <div className="space-y-0.5">
-                    <span className="font-extrabold text-[10px] uppercase text-slate-650 dark:text-slate-300">Entegrasyon Durumu</span>
-                    <p className="text-[9px] text-slate-455 dark:text-slate-500 font-semibold">Aktif edildiğinde yapay zeka bu aracı aramada kullanabilir.</p>
+                    <span className="font-extrabold text-[10px] uppercase text-slate-600 dark:text-slate-300">Entegrasyon Durumu</span>
+                    <p className="text-[9px] text-slate-450 dark:text-slate-500 font-semibold">Aktif edildiğinde yapay zeka bu aracı aramada kullanabilir.</p>
                   </div>
                   <button
                     type="button"
@@ -982,7 +1002,7 @@ export default function UniversalAPISettings({ backendHost = "localhost:8000" })
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 border-t border-slate-150 dark:border-slate-850 bg-slate-50/50 dark:bg-slate-950/20 flex justify-end gap-3 shrink-0">
+            <div className="px-6 py-4 border-t border-slate-105 dark:border-slate-850 bg-slate-50/50 dark:bg-slate-950/20 flex justify-end gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowModal(false)}

@@ -246,7 +246,7 @@ export default function WebRTCIstemci({ agentExtension, sipUsername, password, a
             <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
           )}
         </span>
-        <Phone size={14} className={registered ? "text-primary dark:text-emerald-400" : "text-primary dark:text-rose-450"} />
+        <Phone size={14} className={registered ? "text-primary dark:text-emerald-400" : "text-primary dark:text-rose-400"} />
         <span className="text-xs font-bold tracking-wide">
           {registered ? `Dahili ${agentExtension}` : `Dahili ${agentExtension} (Bağlı Değil)`}
         </span>
@@ -303,13 +303,13 @@ export default function WebRTCIstemci({ agentExtension, sipUsername, password, a
               <Phone size={20} className="animate-spin" />
             </div>
             <p className="text-primary dark:text-amber-400 font-extrabold text-sm tracking-wide uppercase">Yapay Zekadan Aktarım!</p>
-            <p className="text-xs text-slate-500 dark:text-slate-350 mt-1.5 font-medium">Gelen Çağrı Alınıyor...</p>
+            <p className="text-xs text-slate-500 dark:text-slate-300 mt-1.5 font-medium">Gelen Çağrı Alınıyor...</p>
           </div>
         )}
 
         {callStatus === "InCall" && (
           <div className="text-center py-2">
-            <div className="h-12 w-12 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-250 dark:border-emerald-900/50 flex items-center justify-center mx-auto mb-2 text-primary dark:text-emerald-400">
+            <div className="h-12 w-12 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 flex items-center justify-center mx-auto mb-2 text-primary dark:text-emerald-400">
               <Phone size={20} className="animate-pulse" />
             </div>
             <p className="text-primary dark:text-emerald-400 font-extrabold text-base tracking-wide uppercase">Görüşme Aktif</p>

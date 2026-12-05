@@ -367,41 +367,65 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
       })
       .catch((err) => console.error("Gecmis transkriptler alinamadi:", err));
 
-    // Connect WebSocket
+    // Connect WebSocket with automatic exponential-backoff reconnect
     const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${wsProtocol}//${backendHost}/ws/transcripts/${selectedCall.id}`;
-    
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    const wsUrl = `${wsProtocol}//${backendHost}/api/ws/transcripts/${selectedCall.id}`;
+    let closedByCleanup = false;
+    let retryAttempt = 0;
+    let reconnectTimer = null;
 
-    ws.onopen = () => {
-      setWsStatus("connected");
-    };
+    const connectWs = () => {
+      if (closedByCleanup) return;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
 
-    ws.onmessage = (event) => {
-      try {
-        const message = JSON.parse(event.data);
-        if (message.type === "transcript") {
-          setTranscripts((prev) => [
-            ...prev,
-            {
-              speaker: message.speaker,
-              text: message.text,
-              timestamp: new Date().toISOString()
-            }
-          ]);
+      ws.onopen = () => {
+        retryAttempt = 0;
+        setWsStatus("connected");
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.type === "transcript") {
+            setTranscripts((prev) => [
+              ...prev,
+              {
+                speaker: message.speaker,
+                text: message.text,
+                timestamp: new Date().toISOString()
+              }
+            ]);
+          }
+        } catch (err) {
+          console.error("WS transcript error:", err);
         }
-      } catch (err) {
-        console.error("WS transcript error:", err);
-      }
+      };
+
+      ws.onerror = () => {
+        try {
+          ws.close();
+        } catch {}
+      };
+
+      ws.onclose = () => {
+        setWsStatus("disconnected");
+        if (!closedByCleanup) {
+          const delayMs = Math.min(15000, 1000 * Math.pow(2, retryAttempt));
+          retryAttempt += 1;
+          reconnectTimer = setTimeout(connectWs, delayMs);
+        }
+      };
     };
 
-    ws.onclose = () => {
-      setWsStatus("disconnected");
-    };
+    connectWs();
 
     return () => {
-      ws.close();
+      closedByCleanup = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      try {
+        wsRef.current?.close();
+      } catch {}
     };
   }, [selectedCall, backendHost]);
 
@@ -950,7 +974,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
             <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-slate-400 dark:text-slate-555">
               <ShieldAlert size={36} className="text-slate-300 dark:text-slate-700 mb-2 animate-bounce" />
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Aktif Görüşme Bulunmuyor</p>
-              <p className="text-[10px] text-slate-400 dark:text-slate-650 mt-1">Telefon hattı boşta. Arama yapıldığında listelenecektir.</p>
+              <p className="text-[10px] text-slate-400 dark:text-slate-600 mt-1">Telefon hattı boşta. Arama yapıldığında listelenecektir.</p>
             </div>
           ) : (
             <div className="flex-1 overflow-y-auto space-y-2.5">
@@ -973,7 +997,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                         {call.caller_name ? `${call.caller_name} (${call.caller_number})` : call.caller_number}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[9px] font-bold bg-purple-100 dark:bg-purple-900/30 text-purple-755 dark:text-purple-400 px-2 py-0.5 rounded border border-purple-200/50 dark:border-purple-900/50">
+                        <span className="text-[9px] font-bold bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 px-2 py-0.5 rounded border border-purple-200/50 dark:border-purple-900/50">
                           Yapay Zeka
                         </span>
 
@@ -1315,7 +1339,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                     <button
                       type="submit"
                       disabled={sendingWhisper || !whisperText.trim()}
-                      className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-450 hover:to-orange-450 text-white rounded-xl text-[11px] font-extrabold shadow-md shadow-amber-500/10 transition shrink-0 flex items-center gap-1 disabled:opacity-50"
+                      className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white rounded-xl text-[11px] font-extrabold shadow-md shadow-amber-500/10 transition shrink-0 flex items-center gap-1 disabled:opacity-50"
                     >
                       <span>{sendingWhisper ? "İletiliyor..." : "Sufle Gönder"}</span>
                     </button>
@@ -1328,7 +1352,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Temsilci Çağrı Notu</span>
                   {notesSuccess && (
-                    <span className="text-[9px] text-primary dark:text-emerald-450 font-bold flex items-center gap-1">
+                    <span className="text-[9px] text-primary dark:text-emerald-400 font-bold flex items-center gap-1">
                       <CheckCircle size={10} /> Not Kaydedildi
                     </span>
                   )}

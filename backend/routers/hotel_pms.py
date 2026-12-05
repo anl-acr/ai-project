@@ -61,7 +61,9 @@ def _verify_pms_api_key(request: Request, tenant_id: str):
         or request.query_params.get("api_key")
         or ""
     ).strip()
-    if provided and provided in {k for k in (expected, elektra_sec) if k}:
+    import hmac
+    valid_keys = [k for k in (expected, elektra_sec) if k]
+    if provided and any(hmac.compare_digest(provided, k) for k in valid_keys):
         return True
     raise HTTPException(status_code=401, detail="Geçersiz PMS API anahtarı (X-PMS-API-Key).")
 
@@ -195,7 +197,14 @@ async def api_hotel_manual_charge(request: Request, payload: HotelManualChargeSc
     cfg = get_hotel_pms_config(tid)
     currency = (cfg.get("tariffs") or {}).get("currency", "TRY")
     async with AsyncSessionLocal() as db:
-        q = await db.execute(select(HotelRoom).where(HotelRoom.room_number == str(payload.room_number).strip()))
+        q = await db.execute(
+            select(HotelRoom).where(
+                HotelRoom.room_number == str(payload.room_number).strip(),
+                or_(HotelRoom.tenant_id.in_(["tenant-default", "default"]), HotelRoom.tenant_id.is_(None))
+                if tid in ("", "default", "tenant-default")
+                else (HotelRoom.tenant_id == tid),
+            )
+        )
         room = q.scalar_one_or_none()
         charge = HotelCallCharge(
             tenant_id=tid,
@@ -240,16 +249,18 @@ async def api_create_hotel_wakeup(request: Request, payload: HotelWakeupSchema):
 
 
 @router.delete("/api/hotel/wakeups/{wakeup_id}")
-async def api_cancel_hotel_wakeup(wakeup_id: int):
-    ok = await cancel_hotel_wakeup(wakeup_id)
+async def api_cancel_hotel_wakeup(request: Request, wakeup_id: int):
+    ok = await cancel_hotel_wakeup(wakeup_id, tenant_id=_extract_tenant(request))
     if not ok:
         raise HTTPException(status_code=404, detail="Uyandırma kaydı bulunamadı.")
     return {"status": "success"}
 
 
 @router.post("/api/hotel/wakeups/{wakeup_id}/trigger")
-async def api_trigger_hotel_wakeup_now(wakeup_id: int):
-    res = await execute_hotel_wakeup_call(wakeup_id)
+async def api_trigger_hotel_wakeup_now(request: Request, wakeup_id: int):
+    res = await execute_hotel_wakeup_call(wakeup_id, tenant_id=_extract_tenant(request))
+    if isinstance(res, dict) and res.get("status") == "error":
+        raise HTTPException(status_code=404, detail=res.get("message") or "Uyandırma kaydı bulunamadı.")
     return {"status": "success", "wakeup": res}
 
 

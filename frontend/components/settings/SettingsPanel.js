@@ -597,7 +597,10 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             label: "Kurumsal Dış API & Token Yönetimi",
             subtitle: "Dış yazılımlar için API Anahtarı (Token), GET/POST/PUT/DELETE yetkileri ve doküman",
             icon: KeyRound,
-            visible: hasAPIPermission
+            visible:
+              resolvedUserPerms.includes("*") ||
+              resolvedUserPerms.includes("api_management:read") ||
+              resolvedUserPerms.includes("api_management:write")
           },
           {
             id: "api-rate-limit",
@@ -756,10 +759,21 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       return licensedFeatures.includes(mappedFeat);
     };
 
+    const hasSubTabRolePerm = (subId) => {
+      if (isNorniaRoot) return true;
+      if (!Array.isArray(resolvedUserPerms) || resolvedUserPerms.includes("*")) return true;
+      const feat = subTabToFeatureMap[subId] || subId;
+      return resolvedUserPerms.some(
+        (p) => p === "*" || p === feat || p.startsWith(`${feat}:`)
+      );
+    };
+
     return rawCategories
       .map((cat) => ({
         ...cat,
-        items: cat.items.filter((item) => item.visible && isSubTabLicensed(item.id))
+        items: cat.items.filter(
+          (item) => item.visible && hasSubTabRolePerm(item.id) && isSubTabLicensed(item.id)
+        )
       }))
       .filter((cat) => cat.items.length > 0);
   }, [
@@ -781,6 +795,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
     hasDateTimePermission,
     hasApiRateLimitPermission,
     hasErrorCenterPermission,
+    resolvedUserPerms,
     licensedFeatures,
     hideProviderInfra
   ]);

@@ -464,7 +464,7 @@ export default function ConferencesPanel({ backendHost = "localhost:8000" }) {
         </div>
       )}
       {success && (
-        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 text-emerald-600 dark:text-emerald-450 rounded-xl text-xs flex items-center gap-2.5">
+        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-xl text-xs flex items-center gap-2.5">
           <Check size={15} />
           <span className="font-semibold">{success}</span>
         </div>

@@ -1165,18 +1165,18 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             Arama akış şablonları yükleniyor...
           </div>
         ) : workflows.length === 0 ? (
-          <div className="text-center py-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 rounded-3xl text-slate-505 dark:text-slate-450 font-semibold text-xs flex flex-col items-center justify-center gap-3 shadow-sm w-full">
+          <div className="text-center py-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 rounded-3xl text-slate-500 dark:text-slate-450 font-semibold text-xs flex flex-col items-center justify-center gap-3 shadow-sm w-full">
             <GitBranch size={36} className="text-slate-300 dark:text-slate-700 animate-pulse" />
             <p>Kayıtlı herhangi bir arama akış şeması bulunamadı.</p>
             <button
               onClick={handleCreateNewWorkflow}
-              className="mt-2 px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 text-primary dark:text-rose-450 border border-rose-100 rounded-xl text-[10px] font-bold transition"
+              className="mt-2 px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 text-primary dark:text-rose-400 border border-rose-100 rounded-xl text-[10px] font-bold transition"
             >
               İlk Akış Şemasını Oluştur
             </button>
           </div>
         ) : filteredWorkflows.length === 0 ? (
-          <div className="p-12 text-center border-2 border-dashed border-slate-100 dark:border-slate-800 rounded-2xl text-slate-505 dark:text-slate-450 text-xs w-full">
+          <div className="p-12 text-center border-2 border-dashed border-slate-100 dark:border-slate-800 rounded-2xl text-slate-500 dark:text-slate-450 text-xs w-full">
             Arama kriterine uygun arama akış şeması bulunmuyor.
           </div>
         ) : (
@@ -1221,7 +1221,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       <p className="text-[9px] text-slate-400 dark:text-slate-550 font-medium mt-0.5">ID: {wf.id}</p>
                     </div>
 
-                    <div className="text-[10px] text-slate-505 dark:text-slate-400 space-y-1">
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 space-y-1">
                       <div className="flex items-center gap-1.5 font-semibold">
                         <Layers size={12} className="text-slate-400 shrink-0" />
                         <span>Düğümler: {wf.nodes?.length || 0}</span>
@@ -1231,7 +1231,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       </div>
                     </div>
 
-                    <div className="text-[10px] text-slate-505 dark:text-slate-400 space-y-1 min-w-0">
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 space-y-1 min-w-0">
                       {(() => {
                         const refs = getWorkflowEntryReferences(wf.id);
                         if (refs.length === 0) {
@@ -1280,7 +1280,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     </button>
                     <button
                       onClick={(e) => openDeleteModal(e, wf.id)}
-                      className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-primary rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-250"
+                      className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-primary rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
                       title="Akış Şemasını Sil"
                     >
                       <Trash2 size={12} />
@@ -1370,7 +1370,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                 setConnections((prev) => prev.filter((c) => c.id !== selectedConnectionId));
                 setSelectedConnectionId(null);
               }}
-              className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/20 text-rose-650 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 rounded-xl text-xs font-bold hover:bg-rose-100/50 transition flex items-center gap-1.5 cursor-pointer shrink-0"
+              className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 rounded-xl text-xs font-bold hover:bg-rose-100/50 transition flex items-center gap-1.5 cursor-pointer shrink-0"
               title="Seçili bağlantı çizgisini siler"
             >
               <Trash2 size={13} /> Bağlantıyı Sil
@@ -1388,7 +1388,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
       </div>
 
       {saveSuccess && (
-        <div className="absolute top-20 left-1/2 transform -translate-x-1/2 p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-250 dark:border-emerald-800/40 rounded-xl text-emerald-700 dark:text-emerald-350 text-xs flex items-center gap-1.5 font-bold transition-all z-40 animate-in fade-in duration-200">
+        <div className="absolute top-20 left-1/2 transform -translate-x-1/2 p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-1.5 font-bold transition-all z-40 animate-in fade-in duration-200">
           <CheckCircle size={14} />
           <span>Arama akış şeması başarıyla kaydedildi ve listeye dönülüyor.</span>
         </div>
@@ -1746,11 +1746,11 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       {/* Custom Render per type */}
                       {node.type === "play" && (
                         <div className="flex flex-col gap-1 w-full text-left">
-                          <div className="text-[10px] font-bold text-slate-600 dark:text-slate-350 border border-slate-150 dark:border-slate-800 rounded bg-slate-50/50 dark:bg-slate-950/40 p-1.5 truncate text-center font-mono">
+                          <div className="text-[10px] font-bold text-slate-600 dark:text-slate-300 border border-slate-105 dark:border-slate-800 rounded bg-slate-50/50 dark:bg-slate-950/40 p-1.5 truncate text-center font-mono">
                             {node.extra_fields?.announcement_type === "tts" ? "TTS: " : ""}
                             {node.value || "Anons seçilmedi"}
                           </div>
-                          <div className="text-[8px] font-bold text-amber-650 dark:text-amber-400 bg-amber-50/40 dark:bg-amber-950/20 border border-amber-100/40 rounded px-1.5 py-0.5 text-center truncate italic">
+                          <div className="text-[8px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50/40 dark:bg-amber-950/20 border border-amber-100/40 rounded px-1.5 py-0.5 text-center truncate italic">
                             {node.extra_fields?.announcement_type === "tts" ? "Metin Okuma" : "Ses Dosyası"}
                           </div>
                         </div>
@@ -1806,7 +1806,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                           <div className="flex flex-col gap-1 w-full text-left">
                             <div className="flex items-center gap-1.5 bg-slate-50/50 dark:bg-slate-950/30 border border-slate-100/60 dark:border-slate-850 rounded p-1.5">
                               <ArrowRight size={10} className="text-primary shrink-0" />
-                              <span className="text-[9px] font-extrabold text-slate-600 dark:text-slate-350 truncate" title={`${label}: ${displayVal}`}>
+                              <span className="text-[9px] font-extrabold text-slate-600 dark:text-slate-300 truncate" title={`${label}: ${displayVal}`}>
                                 {label}: {displayVal}
                               </span>
                             </div>
@@ -1912,7 +1912,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       {node.type === "menu" && (
                         <div className="flex flex-col gap-1 w-full text-[10px] font-bold">
                           {node.value && (
-                            <div className="text-[8px] font-bold text-sky-650 dark:text-sky-400 bg-sky-50/40 dark:bg-sky-950/20 border border-sky-100/40 rounded px-1.5 py-0.5 text-center truncate italic mb-0.5">
+                            <div className="text-[8px] font-bold text-sky-600 dark:text-sky-400 bg-sky-50/40 dark:bg-sky-950/20 border border-sky-100/40 rounded px-1.5 py-0.5 text-center truncate italic mb-0.5">
                               {node.extra_fields?.announcement_type === "tts" ? "TTS" : "Ses"} • Hata: {node.extra_fields?.max_retries || 3}x
                               {node.extra_fields?.allow_direct_ext && (
                                 <> • Dahili: {(node.extra_fields?.allowed_extensions || []).length}</>
@@ -1989,7 +1989,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         <div className="flex flex-col gap-1 w-full text-[10px] font-bold">
                           <div className="text-[8px] text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-1.5 space-y-0.5">
                             <div>Context: <span className="font-mono text-primary dark:text-purple-400">{node.value}</span></div>
-                            <div>Değişken: <span className="font-mono text-slate-655 dark:text-slate-350">{node.extra_fields?.variable_name}</span></div>
+                            <div>Değişken: <span className="font-mono text-slate-700 dark:text-slate-300">{node.extra_fields?.variable_name}</span></div>
                           </div>
                           
                           {["90", "75", "50", "none"].map((opt) => (
@@ -2075,7 +2075,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                           </div>
                           {node.options?.map((opt) => (
                             <div key={opt} className="h-[30px] flex items-center justify-end pr-2.5 bg-slate-50/60 dark:bg-slate-955/35 border border-slate-100/60 dark:border-slate-850 rounded-lg relative select-none">
-                              <span className="text-slate-655 dark:text-slate-400 font-mono text-[9px] truncate mr-1.5">{opt}</span>
+                              <span className="text-slate-700 dark:text-slate-400 font-mono text-[9px] truncate mr-1.5">{opt}</span>
                               <div
                                 data-port-id={opt}
                                 className="port absolute -right-[11px] top-1/2 transform translate-x-1/2 -translate-y-1/2 w-3 h-3 bg-primary border-2 border-white dark:border-slate-900 rounded-full cursor-pointer z-20 hover:scale-125 transition"
@@ -2133,7 +2133,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             className={`m-auto p-0 bg-transparent border-0 ${node?.type === "menu" ? "max-w-3xl" : "max-w-lg"} w-[calc(100%-2rem)] overscroll-contain backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm backdrop:overflow-hidden backdrop:overscroll-contain focus:outline-none`}
           >
             {node && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-h-[85vh] overflow-y-auto overscroll-contain p-6 flex flex-col gap-4 text-slate-800 dark:text-slate-100">
+            <div className="bg-white dark:bg-slate-900 border border-slate-105 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-h-[85vh] overflow-y-auto overscroll-contain p-6 flex flex-col gap-4 text-slate-800 dark:text-slate-100">
               
               {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -2183,7 +2183,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                 <button
                   type="button"
                   onClick={closeNodeModal}
-                  className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-655 dark:hover:text-white rounded-lg transition cursor-pointer"
+                  className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg transition cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -2191,7 +2191,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
 
               {/* Title Input */}
               <div className="flex flex-col gap-1.5 text-left">
-                <label htmlFor="cf-node-title-input" className="text-[10px] text-slate-450 dark:text-slate-505 font-bold uppercase tracking-wider">Düğüm Başlığı</label>
+                <label htmlFor="cf-node-title-input" className="text-[10px] text-slate-450 dark:text-slate-500 font-bold uppercase tracking-wider">Düğüm Başlığı</label>
                 <input
                   id="cf-node-title-input"
                   type="text"
@@ -2280,7 +2280,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
 
                 return (
                   <div className="flex flex-col gap-4 text-left">
-                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="text-[10px] text-slate-450 dark:text-slate-550 font-bold uppercase tracking-wider">Anons Seçenekleri</div>
                       
                       {/* Announcement Type Selector */}
@@ -2303,7 +2303,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                 }}
                                 className={`flex-1 py-1.5 rounded-lg border text-center text-xs font-bold transition cursor-pointer ${
                                   active
-                                    ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-250"
+                                    ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-200"
                                     : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
                                 }`}
                               >
@@ -2317,7 +2317,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       {/* Input based on type */}
                       {announcementType === "tts" ? (
                         <div className="flex flex-col gap-1">
-                          <span className="text-[9px] text-slate-455 dark:text-slate-555 font-bold">Seslendirilecek Mesaj Metni (TTS)</span>
+                          <span className="text-[9px] text-slate-450 dark:text-slate-555 font-bold">Seslendirilecek Mesaj Metni (TTS)</span>
                           <textarea
                             value={node.value || ""}
                             onChange={(e) => handleUpdateNodeField("value", e.target.value)}
@@ -2328,7 +2328,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         </div>
                       ) : (
                         <div className="flex flex-col gap-1">
-                          <span className="text-[9px] text-slate-455 dark:text-slate-555 font-bold">Anons Dosyası Seçin (Özel / Sistem Anonsları)</span>
+                          <span className="text-[9px] text-slate-450 dark:text-slate-555 font-bold">Anons Dosyası Seçin (Özel / Sistem Anonsları)</span>
                           <select
                             value={node.value || ""}
                             onChange={(e) => handleUpdateNodeField("value", e.target.value)}
@@ -2380,7 +2380,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                   <div className="flex flex-col gap-4 text-left">
                     
                     {/* Announcement Section */}
-                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="text-[10px] text-slate-450 dark:text-slate-550 font-bold uppercase tracking-wider">Menü Karşılama Anonsu</div>
                       
                       {/* Announcement Type Selector */}
@@ -2404,7 +2404,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                 }}
                                 className={`flex-1 py-1.5 rounded-lg border text-center text-xs font-bold transition cursor-pointer ${
                                   active
-                                    ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-250"
+                                    ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-200"
                                     : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
                                 }`}
                               >
@@ -2418,7 +2418,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       {/* Input based on type */}
                       {announcementType === "tts" ? (
                         <div className="flex flex-col gap-1">
-                          <span className="text-[9px] text-slate-455 dark:text-slate-555 font-bold">Seslendirilecek Mesaj Metni (TTS)</span>
+                          <span className="text-[9px] text-slate-450 dark:text-slate-555 font-bold">Seslendirilecek Mesaj Metni (TTS)</span>
                           <textarea
                             value={node.value || ""}
                             onChange={(e) => handleUpdateNodeField("value", e.target.value)}
@@ -2429,7 +2429,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         </div>
                       ) : (
                         <div className="flex flex-col gap-1">
-                          <span className="text-[9px] text-slate-455 dark:text-slate-555 font-bold">Özel Anons Dosyası Seçin</span>
+                          <span className="text-[9px] text-slate-450 dark:text-slate-555 font-bold">Özel Anons Dosyası Seçin</span>
                           <select
                             value={node.value || ""}
                             onChange={(e) => handleUpdateNodeField("value", e.target.value)}
@@ -2448,7 +2448,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     </div>
 
                     {/* Digit Selection Section */}
-                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="flex flex-col text-left">
                         <span className="text-[10px] text-slate-450 dark:text-slate-550 font-bold uppercase tracking-wider">Menü Seçenekleri (Tuşlar)</span>
                         <span className="text-[9px] text-slate-400">Aktif etmek istediğiniz tuşlama seçeneklerini seçin.</span>
@@ -2492,7 +2492,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                               className={`py-2 rounded-lg border text-center transition cursor-pointer ${
                                 isActive
                                   ? isSpecial
-                                    ? "bg-rose-50 dark:bg-rose-950/20 text-rose-650 border-rose-250 font-black"
+                                    ? "bg-rose-50 dark:bg-rose-950/20 text-rose-600 border-rose-200 font-black"
                                     : `${lightBg} ${text} ${borderLight} font-black`
                                   : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
                               }`}
@@ -3325,7 +3325,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     </div>
 
                     {/* Prompt Announcement */}
-                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="text-[10px] text-slate-450 dark:text-slate-550 font-bold uppercase tracking-wider">Karşılama / Tuşlama İsteme Anonsu</div>
                       <div className="flex gap-2">
                         {[
@@ -3340,7 +3340,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                               onClick={() => handleUpdateNodeExtraField("announcement_type", t.id)}
                               className={`flex-1 py-1.5 rounded-lg border text-center text-xs font-bold transition cursor-pointer ${
                                 active
-                                  ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-250"
+                                  ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-200"
                                   : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
                               }`}
                             >
@@ -3373,7 +3373,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     </div>
 
                     {/* Digit Constraints */}
-                    <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="flex flex-col gap-1">
                         <span className="text-[9px] text-slate-500 font-bold">Min. Hane Sayısı</span>
                         <input
@@ -3520,7 +3520,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
 
                   {/* JSON Body Template */}
                   {(node.extra_fields?.method || "POST") === "POST" && (
-                    <div className="flex flex-col gap-1.5 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="flex flex-col gap-1.5 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="flex items-center justify-between">
                         <span className="text-[9px] text-slate-500 font-bold uppercase">Karşı Tarafa Gönderilecek JSON Şablonu</span>
                         <span className="text-[8px] text-slate-400">Değişken eklemek için tıklayın:</span>
@@ -3662,7 +3662,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                   <div className="flex flex-col gap-4 text-left">
                     
                     {/* Destination Selection Section */}
-                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="text-[10px] text-slate-450 dark:text-slate-555 font-bold uppercase tracking-wider">Transfer Hedefi</div>
                       
                       {/* Transfer Target Type Select */}
@@ -3706,7 +3706,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                 }}
                                 className={`py-1.5 px-2 rounded-lg border text-center text-[11px] font-bold transition cursor-pointer ${
                                   active
-                                    ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-250"
+                                    ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-200"
                                     : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
                                 }`}
                               >
@@ -3841,7 +3841,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     </div>
 
                     {/* Play Announcement Before Transfer Section */}
-                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800/80 rounded-2xl">
+                    <div className="flex flex-col gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800/80 rounded-2xl">
                       <div className="flex items-center justify-between">
                         <div className="flex flex-col text-left">
                           <span className="text-[10px] text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider">Transfer Öncesi Anons</span>
@@ -3864,7 +3864,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                       </div>
 
                       {playAnnouncement && (
-                        <div className="flex flex-col gap-3 border-t border-slate-150 dark:border-slate-850/60 pt-3 animate-in fade-in duration-200">
+                        <div className="flex flex-col gap-3 border-t border-slate-105 dark:border-slate-850/60 pt-3 animate-in fade-in duration-200">
                           {/* Announcement Type Selector */}
                           <div className="flex flex-col gap-1">
                             <span className="text-[9px] text-slate-400 font-bold">Anons Türü</span>
@@ -3881,7 +3881,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                     onClick={() => handleUpdateNodeExtraField("announcement_type", t.id)}
                                     className={`flex-1 py-1.5 rounded-lg border text-center text-xs font-bold transition cursor-pointer ${
                                       active
-                                        ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-250"
+                                        ? "bg-indigo-50 dark:bg-indigo-950/20 text-primary border-indigo-200"
                                         : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"
                                     }`}
                                   >
@@ -3895,7 +3895,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                           {/* Announcement Input Fields */}
                           {announcementType === "tts" ? (
                             <div className="flex flex-col gap-1">
-                              <span className="text-[9px] text-slate-455 dark:text-slate-555 font-bold">Seslendirilecek Mesaj Metni (TTS)</span>
+                              <span className="text-[9px] text-slate-450 dark:text-slate-555 font-bold">Seslendirilecek Mesaj Metni (TTS)</span>
                               <textarea
                                 value={node.extra_fields?.announcement_tts || ""}
                                 onChange={(e) => handleUpdateNodeExtraField("announcement_tts", e.target.value)}
@@ -3906,7 +3906,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                             </div>
                           ) : (
                             <div className="flex flex-col gap-1">
-                              <span className="text-[9px] text-slate-455 dark:text-slate-555 font-bold">Transfer Anonsu Seçin (Sistem / Özel Anonslar)</span>
+                              <span className="text-[9px] text-slate-450 dark:text-slate-555 font-bold">Transfer Anonsu Seçin (Sistem / Özel Anonslar)</span>
                               <select
                                 value={node.extra_fields?.announcement_recorded || ""}
                                 onChange={(e) => handleUpdateNodeExtraField("announcement_recorded", e.target.value)}
@@ -4481,7 +4481,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                         {/* Holiday List container */}
                         <div className="flex flex-col gap-1.5 mt-1">
                           <div className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Tanımlı Tatil Günleri</div>
-                          <div className="flex flex-col border border-slate-150 dark:border-slate-850 rounded-xl max-h-[140px] overflow-y-auto divide-y divide-slate-150 dark:divide-slate-850 bg-slate-50/20">
+                          <div className="flex flex-col border border-slate-105 dark:border-slate-850 rounded-xl max-h-[140px] overflow-y-auto divide-y divide-slate-105 dark:divide-slate-850 bg-slate-50/20">
                             {getHolidayList(node).length === 0 ? (
                               <div className="text-center py-4 text-[10px] text-slate-400 font-semibold italic">
                                 Tanımlı tatil günü bulunmamaktadır.
@@ -4493,7 +4493,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteHoliday(node.id, idx)}
-                                    className="p-1 text-slate-400 hover:text-rose-650 dark:hover:text-rose-455 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                    className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-500 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                                   >
                                     <Trash2 size={11} />
                                   </button>
@@ -4541,7 +4541,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     </div>
 
                     {/* Add Transfer Rule Form */}
-                    <div className="flex gap-2 items-center bg-slate-50/50 dark:bg-slate-950/20 border border-slate-150 dark:border-slate-850 p-2.5 rounded-xl">
+                    <div className="flex gap-2 items-center bg-slate-50/50 dark:bg-slate-950/20 border border-slate-105 dark:border-slate-850 p-2.5 rounded-xl">
                       <div className="flex-1 flex flex-col gap-1">
                         <span className="text-[9px] text-slate-400 dark:text-slate-550 font-bold">Talep / Intent (Örn: satis, destek, muhasebe)</span>
                         <input
@@ -4564,7 +4564,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     {/* Configured Rules List */}
                     <div className="flex flex-col gap-1.5 mt-1">
                       <div className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Aktif Yönlendirme Çıkışları (Intents)</div>
-                      <div className="flex flex-col border border-slate-150 dark:border-slate-850 rounded-xl max-h-[140px] overflow-y-auto divide-y divide-slate-150 dark:divide-slate-850 bg-slate-50/20">
+                      <div className="flex flex-col border border-slate-105 dark:border-slate-850 rounded-xl max-h-[140px] overflow-y-auto divide-y divide-slate-105 dark:divide-slate-850 bg-slate-50/20">
                         {(!node.options || node.options.length === 0) ? (
                           <div className="text-center py-4 text-[10px] text-slate-400 font-semibold italic">
                             Tanımlı aktarma çıkışı bulunmamaktadır.
@@ -4704,7 +4704,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             </div>
 
             {/* Simulation Inputs */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 dark:bg-slate-950/50 border border-slate-150 dark:border-slate-800 rounded-2xl text-left">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 dark:bg-slate-950/50 border border-slate-105 dark:border-slate-800 rounded-2xl text-left">
               <div className="flex flex-col gap-1">
                 <label className="text-[9px] text-slate-400 font-bold uppercase">Arayan Numara (Caller ID)</label>
                 <input
@@ -4817,7 +4817,7 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                   {(simResult.steps || []).map((st, idx) => (
                     <div
                       key={idx}
-                      className="p-2.5 rounded-xl bg-white dark:bg-slate-950/60 border border-slate-150 dark:border-slate-800/80 flex flex-col gap-1 text-xs"
+                      className="p-2.5 rounded-xl bg-white dark:bg-slate-950/60 border border-slate-105 dark:border-slate-800/80 flex flex-col gap-1 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">

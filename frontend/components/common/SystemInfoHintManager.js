@@ -73,7 +73,7 @@ function hasMutedHelperClasses(el) {
     cls.includes("text-slate-400") ||
     cls.includes("text-slate-450") ||
     cls.includes("text-slate-500") ||
-    cls.includes("text-slate-505");
+    cls.includes("text-slate-500");
 
   return hasMutedColor;
 }

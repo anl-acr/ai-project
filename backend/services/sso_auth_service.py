@@ -236,7 +236,7 @@ async def build_oidc_authorization_url(
     nonce = secrets.token_urlsafe(24)
     verifier, challenge = _generate_pkce_pair()
 
-    _OIDC_STATES[state] = {
+    state_payload = {
         "nonce": nonce,
         "code_verifier": verifier,
         "redirect_uri": redirect_uri,
@@ -244,6 +244,12 @@ async def build_oidc_authorization_url(
         "frontend_origin": frontend_origin,
         "created_at": time.time(),
     }
+    _OIDC_STATES[state] = state_payload
+    try:
+        from backend.services.redis_state import kv_set
+        kv_set(f"sso:oidc:{state}", state_payload, STATE_TTL_SECONDS)
+    except Exception:
+        pass
 
     params = {
         "response_type": "code",
@@ -324,6 +330,12 @@ async def exchange_and_verify_oidc_callback(
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     _prune_expired(_OIDC_STATES, STATE_TTL_SECONDS)
     st_obj = _OIDC_STATES.pop(state, None)
+    if not st_obj:
+        try:
+            from backend.services.redis_state import kv_pop
+            st_obj = kv_pop(f"sso:oidc:{state}")
+        except Exception:
+            st_obj = None
     if not st_obj:
         raise ValueError("OIDC oturum durumu (state) geçersiz veya süresi dolmuş.")
 
@@ -462,7 +474,7 @@ def build_saml_authn_redirect_url(
     relay_state = secrets.token_urlsafe(24)
     issue_instant = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    _SAML_REQUESTS[req_id] = {
+    saml_payload = {
         "relay_state": relay_state,
         "acs_url": acs_url,
         "entity_id": entity_id,
@@ -470,6 +482,13 @@ def build_saml_authn_redirect_url(
         "frontend_origin": frontend_origin,
         "created_at": time.time(),
     }
+    _SAML_REQUESTS[req_id] = saml_payload
+    try:
+        from backend.services.redis_state import kv_set
+        kv_set(f"sso:saml:{req_id}", saml_payload, STATE_TTL_SECONDS)
+        kv_set(f"sso:saml_rs:{relay_state}", saml_payload, STATE_TTL_SECONDS)
+    except Exception:
+        pass
 
     authn_xml = (
         f'<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" '
@@ -605,13 +624,28 @@ def parse_and_verify_saml_response(
     if in_resp_to:
         matched = _SAML_REQUESTS.pop(in_resp_to, None)
         if not matched:
+            try:
+                from backend.services.redis_state import kv_pop
+                matched = kv_pop(f"sso:saml:{in_resp_to}")
+            except Exception:
+                matched = None
+        if not matched:
             raise ValueError("SAML InResponseTo kimliği geçersiz veya süresi dolmuş (replay koruması).")
         req_ctx = matched
     elif relay_state:
+        found_rs = None
         for k, v in list(_SAML_REQUESTS.items()):
             if v.get("relay_state") == relay_state:
-                req_ctx = _SAML_REQUESTS.pop(k)
+                found_rs = _SAML_REQUESTS.pop(k)
                 break
+        if not found_rs:
+            try:
+                from backend.services.redis_state import kv_pop
+                found_rs = kv_pop(f"sso:saml_rs:{relay_state}")
+            except Exception:
+                found_rs = None
+        if found_rs:
+            req_ctx = found_rs
 
     # 3. Verify XML-DSig Signature if required (default True)
     want_signed = bool(saml_cfg.get("want_assertions_signed", True))
@@ -721,13 +755,19 @@ def resolve_sso_role(groups: List[str], mapping: Any, default_role: str = "agent
 def issue_sso_exchange_code(user_id: Any, username: str, tenant_id: str, protocol: str) -> str:
     _prune_expired(_SSO_EXCHANGE_CODES, EXCHANGE_CODE_TTL_SECONDS)
     code = secrets.token_urlsafe(32)
-    _SSO_EXCHANGE_CODES[code] = {
+    ex_payload = {
         "user_id": user_id,
         "username": username,
         "tenant_id": tenant_id,
         "protocol": protocol,
         "created_at": time.time(),
     }
+    _SSO_EXCHANGE_CODES[code] = ex_payload
+    try:
+        from backend.services.redis_state import kv_set
+        kv_set(f"sso:code:{code}", ex_payload, EXCHANGE_CODE_TTL_SECONDS)
+    except Exception:
+        pass
     return code
 
 
@@ -735,4 +775,17 @@ def consume_sso_exchange_code(code: str) -> Optional[Dict[str, Any]]:
     _prune_expired(_SSO_EXCHANGE_CODES, EXCHANGE_CODE_TTL_SECONDS)
     if not code:
         return None
-    return _SSO_EXCHANGE_CODES.pop(code.strip(), None)
+    clean = code.strip()
+    local_hit = _SSO_EXCHANGE_CODES.pop(clean, None)
+    if local_hit is not None:
+        try:
+            from backend.services.redis_state import kv_delete
+            kv_delete(f"sso:code:{clean}")
+        except Exception:
+            pass
+        return local_hit
+    try:
+        from backend.services.redis_state import kv_pop
+        return kv_pop(f"sso:code:{clean}")
+    except Exception:
+        return None

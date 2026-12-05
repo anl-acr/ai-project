@@ -41,14 +41,19 @@ _INGEST_BUCKETS: Dict[str, Deque[float]] = defaultdict(deque)
 
 def _extract_tenant(request: Request) -> str:
     auth_u = getattr(request.state, "auth_user", None)
-    if isinstance(auth_u, dict) and auth_u.get("tid"):
-        return str(auth_u["tid"])
-    return (
+    hdr_tid = (
         request.headers.get("X-Tenant-ID")
         or request.headers.get("Tenant-ID")
         or request.query_params.get("tenant_id")
-        or "tenant-default"
-    )
+        or ""
+    ).strip()
+    if isinstance(auth_u, dict):
+        # Provider root may inspect a specific tenant via the UI tenant switcher
+        if bool(auth_u.get("root")) and hdr_tid:
+            return hdr_tid
+        if auth_u.get("tid"):
+            return str(auth_u["tid"])
+    return hdr_tid or "tenant-default"
 
 
 def _extract_actor(request: Request) -> str:
@@ -287,13 +292,25 @@ async def ingest_client_error_endpoint(request: Request, payload: FrontendErrorI
         return {"status": "throttled", "recorded": False}
     dq.append(now)
 
-    tid = _extract_tenant(request)
-    actor = _extract_actor(request)
+    auth_u = getattr(request.state, "auth_user", None)
+    is_authed = isinstance(auth_u, dict) and bool(auth_u.get("uid"))
+    # Unauthenticated login-page reports are strictly clamped to frontend/error/tenant-default
+    # so anonymous callers cannot poison arbitrary tenants or trigger fake backend/critical alerts.
+    if is_authed:
+        tid = _extract_tenant(request)
+        actor = _extract_actor(request)
+        safe_source = payload.source or "frontend"
+        safe_severity = payload.severity or "error"
+    else:
+        tid = "tenant-default"
+        actor = "anonymous-login"
+        safe_source = "frontend"
+        safe_severity = "error" if (payload.severity or "error") != "warning" else "warning"
     ua = request.headers.get("user-agent", "")
 
     recorded = await record_error_event(
-        source=payload.source or "frontend",
-        severity=payload.severity or "error",
+        source=safe_source,
+        severity=safe_severity,
         error_type=payload.error_type or "FrontendError",
         message=payload.message,
         stack_trace=payload.stack_trace,
@@ -435,3 +452,171 @@ async def create_test_error_endpoint(request: Request):
         request_context={"triggered_by": actor, "diagnostic": True},
     )
     return {"status": "ok", "item": recorded}
+
+
+# =============================================================================
+# 3. OBSERVABILITY ALERTS, PROMETHEUS /api/metrics & MOBILE VOIP PUSH GATEWAY
+# =============================================================================
+
+
+class ObservabilityAlertsSchema(BaseModel):
+    enabled: Optional[bool] = None
+    webhook_url: Optional[str] = None
+    email_recipients: Optional[List[str]] = None
+    alert_on_critical_error: Optional[bool] = None
+    alert_on_ip_quarantine: Optional[bool] = None
+    cooldown_seconds: Optional[int] = None
+    error_retention_days: Optional[int] = None
+
+
+class MobilePushConfigSchema(BaseModel):
+    enabled: Optional[bool] = None
+    apns_enabled: Optional[bool] = None
+    apns_sandbox: Optional[bool] = None
+    apns_team_id: Optional[str] = None
+    apns_key_id: Optional[str] = None
+    apns_bundle_id: Optional[str] = None
+    apns_p8_key: Optional[str] = None
+    fcm_enabled: Optional[bool] = None
+    fcm_project_id: Optional[str] = None
+    fcm_service_account_json: Optional[str] = None
+    fcm_legacy_server_key: Optional[str] = None
+
+
+class MobilePushTokenRegisterSchema(BaseModel):
+    extension: str
+    platform: str  # ios | android
+    push_token: str
+    device_name: str = ""
+
+
+class MobilePushTestSchema(BaseModel):
+    extension: str
+    caller_number: str = "+908503607390"
+    caller_name: str = "Nornia Push Test"
+
+
+@router.get("/api/system/observability/alerts")
+async def get_observability_alerts_endpoint(request: Request):
+    _require_permission(request, "error_center:read")
+    from backend.services.error_tracking_service import get_observability_alert_config
+    from backend.services.redis_state import is_redis_active
+    return {
+        "config": get_observability_alert_config(),
+        "redis_active": is_redis_active(),
+    }
+
+
+@router.post("/api/system/observability/alerts")
+async def update_observability_alerts_endpoint(request: Request, payload: ObservabilityAlertsSchema):
+    _require_permission(request, "error_center:write")
+    from backend.services.error_tracking_service import save_observability_alert_config
+    saved = save_observability_alert_config(payload.dict(exclude_none=True))
+    return {"status": "ok", "config": saved}
+
+
+@router.get("/api/metrics")
+async def prometheus_metrics_endpoint(request: Request):
+    """Standard Prometheus text exposition format for Grafana / Prometheus scraping."""
+    from fastapi.responses import PlainTextResponse
+    from backend.services.redis_state import is_redis_active
+
+    tel = get_rate_limit_telemetry(limit_violations=10)
+    counters = tel.get("counters") or {}
+    err_data = await list_error_events(tenant_id="all", limit=1, offset=0)
+    err_sum = err_data.get("summary") or {}
+    redis_up = 1 if is_redis_active() else 0
+
+    lines = [
+        "# HELP nornia_http_rate_limit_requests_total Total HTTP requests evaluated by rate limiter",
+        "# TYPE nornia_http_rate_limit_requests_total counter",
+        f'nornia_http_rate_limit_requests_total{{action="allowed"}} {int(counters.get("allowed", 0))}',
+        f'nornia_http_rate_limit_requests_total{{action="blocked"}} {int(counters.get("blocked", 0))}',
+        f'nornia_http_rate_limit_requests_total{{action="logged_only"}} {int(counters.get("logged_only", 0))}',
+        f'nornia_http_rate_limit_requests_total{{action="exempt"}} {int(counters.get("exempt", 0))}',
+        "# HELP nornia_http_rate_limit_quarantined_ips Currently quarantined IP count",
+        "# TYPE nornia_http_rate_limit_quarantined_ips gauge",
+        f'nornia_http_rate_limit_quarantined_ips {len(tel.get("blocked_ips") or [])}',
+        "# HELP nornia_error_center_groups Error groups by status",
+        "# TYPE nornia_error_center_groups gauge",
+        f'nornia_error_center_groups{{status="open"}} {int(err_sum.get("open_count", 0))}',
+        f'nornia_error_center_groups{{status="investigating"}} {int(err_sum.get("investigating_count", 0))}',
+        f'nornia_error_center_groups{{status="resolved"}} {int(err_sum.get("resolved_count", 0))}',
+        f'nornia_error_center_groups{{status="critical_open"}} {int(err_sum.get("critical_open_count", 0))}',
+        "# HELP nornia_redis_connected Whether Redis shared state backend is connected (1=yes, 0=no)",
+        "# TYPE nornia_redis_connected gauge",
+        f"nornia_redis_connected {redis_up}",
+        "",
+    ]
+    return PlainTextResponse("\n".join(lines), media_type="text/plain; version=0.0.4")
+
+
+@router.get("/api/system/mobile-push/config")
+async def get_mobile_push_config_endpoint(request: Request):
+    _require_permission(request, "api_rate_limit:read")
+    from backend.services.mobile_push_service import get_mobile_push_config
+    cfg = dict(get_mobile_push_config())
+    # Mask sensitive keys when returning to UI
+    for sec_k in ("apns_p8_key", "fcm_service_account_json", "fcm_legacy_server_key"):
+        if cfg.get(sec_k):
+            cfg[sec_k] = "***"
+    return {"config": cfg}
+
+
+@router.post("/api/system/mobile-push/config")
+async def save_mobile_push_config_endpoint(request: Request, payload: MobilePushConfigSchema):
+    _require_permission(request, "api_rate_limit:write")
+    from backend.services.mobile_push_service import save_mobile_push_config
+    saved = save_mobile_push_config(payload.dict(exclude_none=True))
+    return {"status": "ok", "enabled": bool(saved.get("enabled"))}
+
+
+@router.post("/api/system/mobile-push/register-token")
+async def register_mobile_push_token_endpoint(request: Request, payload: MobilePushTokenRegisterSchema):
+    from backend.services.mobile_push_service import register_mobile_push_token
+    tid = _extract_tenant(request)
+    try:
+        rec = register_mobile_push_token(
+            extension=payload.extension,
+            platform=payload.platform,
+            push_token=payload.push_token,
+            tenant_id=tid,
+            device_name=payload.device_name,
+        )
+        return {"status": "ok", "device": rec}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@router.post("/api/system/mobile-push/test")
+async def test_mobile_push_endpoint(request: Request, payload: MobilePushTestSchema):
+    _require_permission(request, "api_rate_limit:write")
+    from backend.services.mobile_push_service import dispatch_incoming_call_push
+    tid = _extract_tenant(request)
+    results = await dispatch_incoming_call_push(
+        extension=payload.extension,
+        caller_number=payload.caller_number,
+        caller_name=payload.caller_name,
+        call_id=f"test-{uuid.uuid4().hex[:8]}",
+        tenant_id=tid,
+    )
+    return {"status": "ok", "dispatched": len(results), "results": results}
+
+
+@router.get("/api/settings/custom-apis/logs")
+async def get_custom_api_live_logs_endpoint(request: Request, limit: int = Query(50, ge=1, le=200)):
+    """Returns real tenant-scoped external/custom API invocation logs (replaces hardcoded UI mocks)."""
+    from backend.main import settings_db, is_default_tenant
+    tid = _extract_tenant(request)
+    raw = settings_db.get("external_api_logs") or []
+    out = []
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        r_tid = str(row.get("tenant_id") or "tenant-default")
+        if tid in ("all", "global") or (is_default_tenant(tid) and is_default_tenant(r_tid)) or r_tid == tid:
+            out.append(row)
+        if len(out) >= limit:
+            break
+    return {"logs": out}
+

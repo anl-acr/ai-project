@@ -277,7 +277,7 @@ export default function WebPhoneDiagnosticsModal() {
                         ? "bg-rose-50/50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/70"
                         : isWarn
                         ? "bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/70"
-                        : "bg-slate-50/70 dark:bg-slate-950/40 border-slate-150 dark:border-slate-800/80"
+                        : "bg-slate-50/70 dark:bg-slate-950/40 border-slate-105 dark:border-slate-800/80"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">

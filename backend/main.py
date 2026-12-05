@@ -224,7 +224,8 @@ async def security_auth_middleware(request: Request, call_next):
             "/api/tenants",
             "/api/settings/tenants",
             "/api/server/control",
-            "/api/settings/ras/web-ssh",
+            "/api/settings/ras",
+            "/api/federation",
             "/api/settings/network",
             "/api/settings/nat",
             "/api/settings/ssl",
@@ -234,9 +235,19 @@ async def security_auth_middleware(request: Request, call_next):
             "/api/system/rate-limit",
             "/api/security/fail2ban",
         )
+        _is_edge_federation_sync = req_p in (
+            "/api/federation/heartbeat",
+            "/api/federation/config-pull",
+            "/api/federation/config-ack",
+            "/api/federation/sync/events",
+            "/api/federation/sync/media",
+        )
         is_provider_infra_req = (
-            any(req_p == pfx or req_p.startswith(pfx + "/") for pfx in provider_only_prefixes)
-            or (req_p.startswith("/api/sip-debugger") and not req_p.startswith("/api/sip-debugger/ingest/webrtc"))
+            (
+                any(req_p == pfx or req_p.startswith(pfx + "/") for pfx in provider_only_prefixes)
+                and not _is_edge_federation_sync
+            )
+            or (req_p.startswith("/api/sip-debugger") and not req_p.startswith("/api/sip-debugger/ingest"))
         )
         if is_provider_infra_req and not is_request_provider_root(request):
             # Allow default-tenant users with explicit RBAC role permissions on /api/server/control (e.g. local custom role)
@@ -434,6 +445,29 @@ async def on_startup_telemetry():
         await ensure_error_events_table()
     except Exception as e_ec:
         print(f"[ErrorCenter Startup Warning]: {e_ec}")
+    try:
+        # Ensure legacy PostgreSQL schemas have all newer model columns (non-blocking)
+        _missing_col_ddls = [
+            "ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS tenant_id VARCHAR DEFAULT 'tenant-default'",
+            "ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS scenario_flow TEXT",
+            "ALTER TABLE calls ADD COLUMN IF NOT EXISTS agent_topic VARCHAR",
+            "ALTER TABLE calls ADD COLUMN IF NOT EXISTS agent_notes TEXT",
+            "ALTER TABLE calls ADD COLUMN IF NOT EXISTS hangup_source VARCHAR",
+            "ALTER TABLE calls ADD COLUMN IF NOT EXISTS sentiment VARCHAR",
+            "ALTER TABLE calls ADD COLUMN IF NOT EXISTS qa_score FLOAT",
+            "ALTER TABLE calls ADD COLUMN IF NOT EXISTS qa_report TEXT",
+            "ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS qa_score FLOAT",
+            "ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS qa_report TEXT",
+            "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS voiceprint TEXT",
+        ]
+        async with engine.begin() as _mc_conn:
+            for _ddl in _missing_col_ddls:
+                try:
+                    await _mc_conn.execute(text(_ddl))
+                except Exception:
+                    pass
+    except Exception as e_ddl:
+        print(f"[Startup Column Migration Warning]: {e_ddl}")
     try:
         from backend.services.telemetry_worker import start_telemetry_heartbeat_loop
         asyncio.create_task(start_telemetry_heartbeat_loop())
@@ -9555,6 +9589,7 @@ async def trigger_emergency_call_alert(
                     from backend.services.email_service import send_email_message
                     test_tag = "[TEST] " if is_test else ""
                     subj = f"Nornia — {test_tag}Acil Arama Alarmı: Dahili {c_ext} ({caller_name}) -> {emergency_number}"
+                    test_note_line = "- Not: Bu bir test alarmıdır.\n" if is_test else ""
                     body = (
                         f"Acil durum araması tespit edildi.\n\n"
                         f"- Aranan Acil Numara: {emergency_number}\n"
@@ -9562,7 +9597,7 @@ async def trigger_emergency_call_alert(
                         f"- Lokasyon / Bina: {loc_name or 'Belirtilmemiş'}\n"
                         f"- Departman: {dept_name or 'Belirtilmemiş'}\n"
                         f"- Tarih / Saat: {time_str}\n"
-                        f"{'- Not: Bu bir test alarmıdır.\n' if is_test else ''}\n"
+                        f"{test_note_line}\n"
                         f"Lütfen acil durum prosedürüne göre ilgili lokasyona yönlendirme yapınız.\n"
                         f"— Nornia"
                     )
@@ -10783,18 +10818,68 @@ async def test_crm_integration_endpoint(crm_id: str, payload: dict = Body(defaul
 
     if not sim_mode:
         api_url = str(payload.get("api_url") or "").strip()
-        if not api_url:
+        if not api_url or not (api_url.startswith("http://") or api_url.startswith("https://")):
             return {
                 "status": "error",
-                "message": f"Lütfen {crm_name} için geçerli bir API / Webhook URL adresi girin.",
+                "message": f"Lütfen {crm_name} için geçerli bir http(s):// API / Webhook URL adresi girin.",
+            }
+        # Real live HTTP connectivity & lookup test against the customer's CRM endpoint
+        import httpx
+        req_headers = {"Accept": "application/json", "User-Agent": "Nornia-PBX-CRM/3.14"}
+        api_token = str(payload.get("api_key") or payload.get("access_token") or payload.get("token") or "").strip()
+        auth_type = str(payload.get("auth_type") or "bearer").strip().lower()
+        if api_token:
+            if auth_type == "api_key":
+                req_headers["X-API-Key"] = api_token
+            elif auth_type == "basic":
+                req_headers["Authorization"] = f"Basic {api_token}"
+            else:
+                req_headers["Authorization"] = f"Bearer {api_token}"
+        t0 = time.time()
+        try:
+            async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
+                resp = await client.get(api_url, headers=req_headers, params={"phone": test_phone})
+            latency_ms = max(1, int((time.time() - t0) * 1000))
+            ok_live = 200 <= resp.status_code < 400
+            if isinstance(saved_map, dict) and crm_id in saved_map:
+                saved_map[crm_id]["last_test_status"] = "success" if ok_live else f"http_{resp.status_code}"
+                save_settings(settings_db)
+            try:
+                body_preview = resp.json()
+            except Exception:
+                body_preview = {"raw_text": (resp.text or "")[:600]}
+            return {
+                "status": "success" if ok_live else "error",
+                "mode": "live",
+                "http_status": resp.status_code,
+                "latency_ms": latency_ms,
+                "tested_at": now_iso,
+                "message": (
+                    f"{crm_name} canlı API bağlantısı başarılı (HTTP {resp.status_code}, {latency_ms} ms)."
+                    if ok_live
+                    else f"{crm_name} canlı API HTTP {resp.status_code} yanıtı döndürdü."
+                ),
+                "sample_payload": body_preview,
+            }
+        except Exception as live_err:
+            latency_ms = max(1, int((time.time() - t0) * 1000))
+            if isinstance(saved_map, dict) and crm_id in saved_map:
+                saved_map[crm_id]["last_test_status"] = "error"
+                save_settings(settings_db)
+            return {
+                "status": "error",
+                "mode": "live",
+                "latency_ms": latency_ms,
+                "tested_at": now_iso,
+                "message": f"{crm_name} canlı API bağlantı hatası: {live_err}",
             }
 
     return {
         "status": "success",
-        "mode": "simulation" if sim_mode else "live",
+        "mode": "simulation",
         "latency_ms": 42,
         "tested_at": now_iso,
-        "message": f"{crm_name} bağlantı ve müşteri sorgulama testi başarıyla doğrulandı!",
+        "message": f"{crm_name} simülasyon testi tamamlandı (Canlı bağlantı için Simülasyon Modunu kapatıp API URL girin).",
         "sample_payload": sample_response,
     }
 
@@ -12111,14 +12196,65 @@ async def delete_contact_voiceprint(phone_number: str):
         await session.commit()
     return {"status": "success", "message": "Ses izi silindi."}
 
-# In-memory storage for Dialer Records and state
-DIALER_RECORDS = [
-    {"id": 1, "name": "Ahmet Yılmaz", "phone": "05051234567", "status": "Answered", "retries": 1, "last_call": "2026-07-04 14:22"},
-    {"id": 2, "name": "Ayşe Demir", "phone": "05329876543", "status": "Pending", "retries": 0, "last_call": "-"},
-    {"id": 3, "name": "Mehmet Kaya", "phone": "05445556677", "status": "Failed", "retries": 3, "last_call": "2026-07-04 15:10"},
-    {"id": 4, "name": "Fatma Şahin", "phone": "05553332211", "status": "Pending", "retries": 0, "last_call": "-"},
-]
+# Live storage for Dialer Records and active pacing tasks (no hardcoded demo contacts)
+DIALER_RECORDS = []
 DIALER_STATE = {"status": "paused", "current_calls": 0}
+_ACTIVE_DIALER_TASKS: Dict[str, asyncio.Task] = {}
+
+
+async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
+    """Real Asterisk AMI Originate outbound campaign pacing worker."""
+    try:
+        while True:
+            campaigns = settings_db.get("dialer_campaigns", [])
+            camp = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+            if not camp or camp.get("status") != "running":
+                break
+            records = camp.get("records") or []
+            pending = [r for r in records if str(r.get("status") or "").lower() in ("pending", "retry")]
+            if not pending:
+                camp["status"] = "completed"
+                save_settings(settings_db)
+                break
+
+            max_ch = max(1, int(camp.get("concurrent_calls") or 1))
+            batch = pending[:max_ch]
+            ami = get_ami_manager()
+            for rec in batch:
+                phone = re.sub(r"[^\d+]", "", str(rec.get("phone") or ""))
+                if not phone:
+                    rec["status"] = "Failed"
+                    continue
+                rec["status"] = "Dialing"
+                rec["retries"] = int(rec.get("retries") or 0) + 1
+                rec["last_call"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                try:
+                    ext_target = str(camp.get("agent_extension") or camp.get("queue_extension") or "1000").strip()
+                    if ami and getattr(ami, "connected", False):
+                        await ami.send_action({
+                            "Action": "Originate",
+                            "Channel": f"PJSIP/{phone}@Operator_Trunk",
+                            "Context": "webrtc_agents",
+                            "Exten": ext_target,
+                            "Priority": "1",
+                            "CallerID": f"Nornia Dialer <{phone}>",
+                            "Timeout": "30000",
+                            "Async": "true",
+                        })
+                        rec["status"] = "Initiated"
+                    else:
+                        rec["status"] = "AMI_Offline"
+                except Exception as dial_err:
+                    rec["status"] = "Failed"
+                    rec["error"] = str(dial_err)[:120]
+            save_settings(settings_db)
+            await asyncio.sleep(max(3, int(camp.get("pacing_interval_sec") or 8)))
+    except asyncio.CancelledError:
+        pass
+    except Exception as e_dl:
+        print(f"[Dialer Worker Error] campaign={campaign_id}: {e_dl}")
+    finally:
+        _ACTIVE_DIALER_TASKS.pop(str(campaign_id), None)
 
 @app.get("/api/settings/dialer")
 @app.get("/settings/dialer")
@@ -12210,12 +12346,28 @@ async def save_dialer_campaign(request: Request, user_info: dict = Depends(get_u
 
 @app.delete("/api/settings/dialer/campaigns/{campaign_id}")
 @app.delete("/settings/dialer/campaigns/{campaign_id}")
-async def delete_dialer_campaign(campaign_id: str):
+async def delete_dialer_campaign(campaign_id: str, user_info: dict = Depends(get_user_info)):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
     campaigns = settings_db.get("dialer_campaigns", [])
+    target = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Kampanya bulunamadı.")
+    c_tid = str(target.get("tenant_id") or "tenant-default")
+    if target_tenant not in ("all", "global") and not (is_default_tenant(target_tenant) and is_default_tenant(c_tid)) and c_tid != target_tenant:
+        raise HTTPException(status_code=403, detail="Bu kampanyayı silme yetkiniz yok.")
+    t_old = _ACTIVE_DIALER_TASKS.pop(str(campaign_id), None)
+    if t_old and not t_old.done():
+        t_old.cancel()
     filtered = [c for c in campaigns if str(c.get("id")) != str(campaign_id)]
     settings_db["dialer_campaigns"] = filtered
     save_settings(settings_db)
-    return {"status": "success", "message": "Kampanya başarıyla silindi.", "campaigns": filtered}
+    tenant_list = [
+        c for c in filtered
+        if target_tenant in ("all", "global")
+        or c.get("tenant_id") == target_tenant
+        or (not c.get("tenant_id") and is_default_tenant(target_tenant))
+    ]
+    return {"status": "success", "message": "Kampanya başarıyla silindi.", "campaigns": tenant_list}
 
 class CampaignControlPayload(BaseModel):
     action: str
@@ -12223,15 +12375,19 @@ class CampaignControlPayload(BaseModel):
 @app.post("/api/settings/dialer/campaigns/{campaign_id}/control")
 @app.post("/settings/dialer/campaigns/{campaign_id}/control")
 async def control_dialer_campaign(campaign_id: str, payload: CampaignControlPayload, user_info: dict = Depends(get_user_info)):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
     campaigns = settings_db.get("dialer_campaigns", [])
     target = None
     for c in campaigns:
         if str(c.get("id")) == str(campaign_id):
             target = c
             break
-            
+
     if not target:
         raise HTTPException(status_code=404, detail="Kampanya bulunamadı.")
+    c_tid = str(target.get("tenant_id") or "tenant-default")
+    if target_tenant not in ("all", "global") and not (is_default_tenant(target_tenant) and is_default_tenant(c_tid)) and c_tid != target_tenant:
+        raise HTTPException(status_code=403, detail="Bu kampanyayı kontrol etme yetkiniz yok.")
         
     action = payload.action
     if action == "start":
@@ -12272,6 +12428,11 @@ async def control_dialer_campaign(campaign_id: str, payload: CampaignControlPayl
             except Exception:
                 pass
         target["status"] = "running"
+        old_task = _ACTIVE_DIALER_TASKS.get(str(campaign_id))
+        if not old_task or old_task.done():
+            _ACTIVE_DIALER_TASKS[str(campaign_id)] = asyncio.create_task(
+                _run_dialer_campaign_loop(str(campaign_id), t_id)
+            )
         try:
             from backend.services.notification_service import trigger_notification_bg
             trigger_notification_bg(
@@ -12285,6 +12446,9 @@ async def control_dialer_campaign(campaign_id: str, payload: CampaignControlPayl
             pass
     elif action == "pause":
         target["status"] = "paused"
+        old_task = _ACTIVE_DIALER_TASKS.pop(str(campaign_id), None)
+        if old_task and not old_task.done():
+            old_task.cancel()
         try:
             from backend.services.notification_service import trigger_notification_bg
             t_id = target.get("tenant_id") or user_info.get("tenant_id") or "tenant-default"
@@ -17821,22 +17985,48 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
 
 
 @app.delete("/api/settings/autoprovision/{mac:path}")
-async def delete_autoprovision(mac: str, user_info: dict = Depends(get_user_info)):
+async def delete_autoprovision(
+    mac: str,
+    request: Request,
+    filename: str = "",
+    user_info: dict = Depends(get_user_info),
+):
+    # Dispatch specific static sub-paths that would otherwise be shadowed by {mac:path}
+    clean_sub = str(mac or "").strip().strip("/")
+    if clean_sub == "tftp-directory/file":
+        return await delete_tftp_directory_file(filename=filename, user_info=user_info)
+    if clean_sub == "tftp-logs":
+        return await clear_tftp_live_logs_endpoint(user_info=user_info)
+
     from backend.services.autoprovision_service import normalize_mac_address
     target_tenant = user_info.get("tenant_id") or "tenant-default"
+    is_prov_root = is_request_provider_root(request)
     _, mac_hex = normalize_mac_address(mac or "")
     if not mac_hex:
         raise HTTPException(status_code=400, detail="Geçersiz MAC adresi.")
 
+    def _belongs_to_target_tenant(item_tid: Any) -> bool:
+        if is_prov_root:
+            return True
+        it = str(item_tid or "tenant-default").strip()
+        if is_default_tenant(target_tenant):
+            return is_default_tenant(it)
+        return it == target_tenant
+
     settings_db["autoprovision"] = [
         d for d in (settings_db.get("autoprovision") or [])
-        if normalize_mac_address(d.get("mac") or "")[1] != mac_hex
+        if not (
+            normalize_mac_address(d.get("mac") or "")[1] == mac_hex
+            and _belongs_to_target_tenant(d.get("tenant_id"))
+        )
     ]
 
-    # Also clear MAC from any user's sip_devices so it doesn't ghost-reappear
+    # Also clear MAC from matching-tenant user's sip_devices so it doesn't ghost-reappear
     cleared_exts = []
     for u in settings_db.get("users", []) or []:
         if not isinstance(u, dict) or not isinstance(u.get("sip_devices"), list):
+            continue
+        if not _belongs_to_target_tenant(u.get("tenant_id")):
             continue
         changed_u = False
         for sd in u["sip_devices"]:
@@ -20697,7 +20887,13 @@ async def serve_sip_device_autoprovision_file_wan(token: str, filename: str, req
 @app.api_route("/api/prov/{token}/{filename:path}", methods=["GET", "HEAD"])
 async def serve_sip_device_autoprovision_file(token: str, filename: str, request: Request):
     """Akıllı (Auto / Cihaz Modu) oto-provizyon dosyası sunucusu."""
-    fn_norm = os.path.basename(str(filename or "").replace("\\", "/").strip("/"))
+    clean_fp = str(filename or "").replace("\\", "/").strip("/")
+    # Dispatch tokenized XML phonebook paths that would otherwise be shadowed by {filename:path}
+    if clean_fp.startswith("phonebook/"):
+        parts = clean_fp.split("/", 2)
+        if len(parts) == 3 and parts[1] and parts[2]:
+            return await serve_tokenized_xml_phonebook(token=token, target_id=parts[1], vendor_file=parts[2], request=request)
+    fn_norm = os.path.basename(clean_fp)
     return await _render_autoprovision_file_for_phone(token, fn_norm, request, explicit_mode=None)
 
 
@@ -29499,7 +29695,14 @@ async def auth_login_endpoint(request: Request, response: Response, payload: Aut
 @app.post("/api/auth/logout")
 @app.post("/auth/logout")
 async def auth_logout_endpoint(request: Request, response: Response):
-    from backend.services.auth_service import clear_session_cookie
+    from backend.services.auth_service import (
+        clear_session_cookie,
+        extract_session_token_from_request,
+        revoke_session_token,
+    )
+    tok = extract_session_token_from_request(request)
+    if tok:
+        revoke_session_token(tok)
     clear_session_cookie(response, request)
     return {"status": "ok", "message": "Oturum kapatıldı."}
 
@@ -35663,8 +35866,50 @@ async def resolve_recording_pause_dialplan_endpoint(
     return await _handle_dialplan_recording_pause(eff_ext, raw_ch)
 
 
+@app.get("/api/calls/{call_id}/recording")
+async def get_call_recording_file_endpoint(
+    call_id: str,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(Call).where(Call.id == call_id)
+    result = await db.execute(stmt)
+    call = result.scalar_one_or_none()
+    if not call:
+        raise HTTPException(status_code=404, detail="Çağrı kaydı bulunamadı.")
+    t_id = user_info.get("tenant_id") or "tenant-default"
+    c_tid = getattr(call, "tenant_id", None) or "tenant-default"
+    if not is_default_tenant(t_id) and c_tid != t_id:
+        raise HTTPException(status_code=403, detail="Bu ses kaydına erişim yetkiniz yok.")
+    rec_path = getattr(call, "recording_path", None) or ""
+    if rec_path and os.path.isfile(rec_path):
+        return FileResponse(rec_path)
+    # Try standard Asterisk monitor path
+    for ext in ("wav", "mp3", "gsm"):
+        cand = os.path.join("/var/spool/asterisk/monitor", f"{os.path.basename(str(rec_path or call_id))}")
+        if not cand.endswith(f".{ext}"):
+            cand = f"{cand}.{ext}"
+        if os.path.isfile(cand):
+            return FileResponse(cand)
+    raise HTTPException(status_code=404, detail="Ses kaydı dosyası bulunamadı.")
+
+
 @app.get("/api/calls/{call_id}")
-async def get_call_details(call_id: str, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+async def get_call_details(
+    call_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    # Prevent shadowing of Asterisk dialplan GET /api/calls/resolve_chanspy
+    if call_id == "resolve_chanspy":
+        qp = request.query_params
+        return await resolve_chanspy_endpoint(
+            caller=qp.get("caller", ""),
+            exten=qp.get("exten", ""),
+            mode=qp.get("mode", ""),
+            channel=qp.get("channel", ""),
+            db=db,
+        )
     stmt = select(Call).where(Call.id == call_id)
     result = await db.execute(stmt)
     call = result.scalar_one_or_none()
@@ -46361,14 +46606,17 @@ class Setup2FASchema(BaseModel):
     method: Optional[str] = "google_auth"
     email: Optional[str] = None
     secret: Optional[str] = None
+    two_factor_token: Optional[str] = None
 
 class SendEmailOTPSchema(BaseModel):
     user_id: str
     email: Optional[str] = None
+    two_factor_token: Optional[str] = None
 
 class SendWhatsAppOTPSchema(BaseModel):
     user_id: str
     phone: Optional[str] = None
+    two_factor_token: Optional[str] = None
 
 class Save2FAConfigSchema(BaseModel):
     user_id: Union[int, str]
@@ -46513,14 +46761,96 @@ def _sync_user_2fa_to_db(user_dict: dict, explicit_methods_map: Optional[Dict[st
     except Exception as e:
         print(f"[2FA DB Sync Notice]: {e}")
 
+def _authorize_2fa_target_access(
+    request: Request,
+    target_user: Optional[dict],
+    req_two_factor_token: Optional[str] = None,
+    require_session_only: bool = False,
+) -> Tuple[str, dict]:
+    """
+    SEC-02 Strict 2FA Authorization Guard:
+    Ensures 2FA setup, OTP dispatch, and 2FA verification are ONLY permitted by:
+      1. The target user themselves via a valid NSESS session (`session_self`),
+      2. A provider_root or same-tenant admin via a valid NSESS session (`session_admin`), OR
+      3. A cryptographically signed N2FA login challenge token whose `uid` & `tid`
+         STRICTLY match `target_user` (`challenge`).
+    Prevents unauthenticated secret leakage, ?reset=true takeover, OTP redirection,
+    and cross-user/cross-tenant N2FA or session privilege escalation.
+    """
+    from backend.services.auth_service import verify_2fa_challenge_token as _v2fa_chal
+
+    existing_auth = getattr(request.state, "auth_user", None)
+    if target_user is None:
+        # Preview/new user flows in UserSettings require an authenticated session
+        if isinstance(existing_auth, dict) and existing_auth.get("uid"):
+            role_c = str(existing_auth.get("role") or "").lower()
+            if bool(existing_auth.get("root")) or role_c in ("admin", "superadmin", "supervisor"):
+                return ("session_admin", existing_auth)
+            return ("session_self", existing_auth)
+        raise HTTPException(status_code=401, detail="Bu 2FA işlemi için oturum doğrulaması gereklidir.")
+
+    t_tid = str(target_user.get("tenant_id") or "tenant-default").strip().lower()
+    t_role = str(target_user.get("role") or "").strip().lower()
+    t_ids = {
+        str(x).strip().lower()
+        for x in (
+            target_user.get("id"),
+            target_user.get("extension"),
+            target_user.get("email"),
+            target_user.get("username"),
+        )
+        if x is not None and str(x).strip()
+    }
+    if t_role == "admin" and is_default_tenant(t_tid):
+        t_ids.update({"admin", "9999"})
+
+    def _same_tenant(tid_a: str, tid_b: str) -> bool:
+        if is_default_tenant(tid_a) and is_default_tenant(tid_b):
+            return True
+        return tid_a == tid_b
+
+    # 1. Check valid N2FA login challenge token first if explicitly supplied
+    raw_chal_tok = (
+        str(req_two_factor_token or "").strip()
+        or str(request.headers.get("X-2FA-Token") or request.headers.get("x-2fa-token") or "").strip()
+        or str(request.query_params.get("two_factor_token") or "").strip()
+    )
+    if raw_chal_tok and not require_session_only:
+        chal = _v2fa_chal(raw_chal_tok)
+        if not chal:
+            raise HTTPException(status_code=401, detail="2FA doğrulama oturumu süresi dolmuş. Lütfen tekrar giriş yapın.")
+        c_uid = str(chal.get("uid") or "").strip().lower()
+        c_tid = str(chal.get("tid") or "tenant-default").strip().lower()
+        if c_uid not in t_ids or not _same_tenant(c_tid, t_tid):
+            raise HTTPException(status_code=403, detail="2FA doğrulama jetonu hedef kullanıcı ile eşleşmiyor.")
+        return ("challenge", chal)
+
+    # 2. Check authenticated NSESS session
+    if isinstance(existing_auth, dict) and existing_auth.get("uid"):
+        a_uid = str(existing_auth.get("uid") or "").strip().lower()
+        a_role = str(existing_auth.get("role") or "").strip().lower()
+        a_tid = str(existing_auth.get("tid") or "tenant-default").strip().lower()
+        if bool(existing_auth.get("root")):
+            return ("session_admin", existing_auth)
+        if _same_tenant(a_tid, t_tid) and a_uid in t_ids:
+            return ("session_self", existing_auth)
+        if _same_tenant(a_tid, t_tid) and a_role in ("admin", "superadmin"):
+            return ("session_admin", existing_auth)
+        raise HTTPException(status_code=403, detail="Başka bir kullanıcının 2FA ayarlarına erişim yetkiniz yok.")
+
+    raise HTTPException(status_code=401, detail="Bu 2FA işlemi için geçerli oturum veya 2FA giriş doğrulama jetonu gereklidir.")
+
+
 @app.get("/api/auth/setup_2fa/{user_id}")
 @app.post("/api/auth/setup_2fa/{user_id}")
 async def setup_2fa(
     user_id: str,
+    request: Request,
     reset: bool = False,
     method: str = "google_auth",
     email: Optional[str] = None,
     secret: Optional[str] = None,
+    two_factor_token: Optional[str] = None,
     payload: Optional[Setup2FASchema] = None
 ):
     if payload:
@@ -46532,6 +46862,8 @@ async def setup_2fa(
             email = payload.email
         if payload.secret:
             secret = payload.secret
+        if payload.two_factor_token:
+            two_factor_token = payload.two_factor_token
 
     norm_method = str(method or "google_auth").strip().lower()
     if norm_method == "app":
@@ -46539,8 +46871,9 @@ async def setup_2fa(
 
     biz_wa = resolve_business_whatsapp_number(settings_db)
 
-    # Support preview/new user creation inside UserSettings modal before saving
+    # Support preview/new user creation inside UserSettings modal before saving (authenticated only)
     if str(user_id).strip().lower() in ["new", "preview", "temp", "0"]:
+        _authorize_2fa_target_access(request, None, require_session_only=True)
         active_secret = secret if (secret and not reset) else generate_totp_secret()
         acct = str(email or "kullanici@nornia.local").strip()
         uri = build_otpauth_uri(active_secret, account_name=acct, issuer="Nornia", method=norm_method)
@@ -46579,6 +46912,10 @@ async def setup_2fa(
 
     if not user:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
+
+    auth_mode, _ = _authorize_2fa_target_access(request, user, req_two_factor_token=two_factor_token)
+    if reset and auth_mode == "challenge":
+        raise HTTPException(status_code=403, detail="Giriş aşamasında 2FA anahtarı sıfırlanamaz.")
 
     db_u_setup = None
     try:
@@ -46620,7 +46957,10 @@ async def setup_2fa(
                 save_settings(settings_db)
 
     acct_label = str(email or user.get("email") or user.get("extension") or user.get("full_name") or user_id).strip()
-    uri = build_otpauth_uri(active_secret, account_name=acct_label, issuer="Nornia", method=norm_method) if active_secret else ""
+    # In pre-session challenge mode, NEVER leak live secrets for an already-enrolled TOTP method
+    hide_live_secret = (auth_mode == "challenge" and method_enrolled)
+    out_secret = "" if hide_live_secret else active_secret
+    uri = build_otpauth_uri(out_secret, account_name=acct_label, issuer="Nornia", method=norm_method) if out_secret else ""
     qr_svg = generate_qr_svg_data_uri(uri) if uri else ""
     fm_setup_raw = user.get("follow_me")
     if isinstance(fm_setup_raw, str) and fm_setup_raw.strip().startswith("{"):
@@ -46631,10 +46971,15 @@ async def setup_2fa(
     user_gsm = user.get("gsm_number") or ((fm_setup_raw if isinstance(fm_setup_raw, dict) else {}).get("mobile_number")) or ""
 
     act_list_setup, multi_mode_setup = _extract_2fa_active_config(db_u_setup, user)
+    safe_methods_out = (
+        {mk: {"enrolled": bool((mv or {}).get("enrolled", False))} for mk, mv in methods_map.items()}
+        if auth_mode == "challenge"
+        else methods_map
+    )
 
     return {
         "status": "success",
-        "secret": active_secret,
+        "secret": out_secret,
         "uri": uri,
         "qr_svg": qr_svg,
         "enrolled": method_enrolled,
@@ -46642,10 +46987,10 @@ async def setup_2fa(
         "active_method": _normalize_2fa_method(user.get("two_factor_method")),
         "active_methods": act_list_setup,
         "multi_mode": multi_mode_setup,
-        "methods": methods_map,
-        "email": user.get("email", ""),
+        "methods": safe_methods_out,
+        "email": "" if auth_mode == "challenge" else user.get("email", ""),
         "masked_email": mask_email_address(user.get("email", "")),
-        "phone": user_gsm,
+        "phone": "" if auth_mode == "challenge" else user_gsm,
         "masked_phone": mask_phone_number(user_gsm),
         "business_whatsapp_number": biz_wa
     }
@@ -46825,7 +47170,18 @@ async def send_email_otp_endpoint(payload: SendEmailOTPSchema, request: Request)
         except Exception:
             pass
 
-    target_email = str(payload.email or (user.get("email") if user else "") or "").strip()
+    if uid_str.lower() in ["new", "preview", "temp", "0"]:
+        auth_mode_em, _ = _authorize_2fa_target_access(request, None, require_session_only=True)
+    else:
+        if not user:
+            raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
+        auth_mode_em, _ = _authorize_2fa_target_access(request, user, req_two_factor_token=payload.two_factor_token)
+
+    # In login challenge mode, NEVER accept caller-supplied destination email (prevents OTP hijack)
+    if auth_mode_em == "challenge":
+        target_email = str((user.get("email") if user else "") or "").strip()
+    else:
+        target_email = str(payload.email or (user.get("email") if user else "") or "").strip()
     if not target_email or "@" not in target_email or target_email.endswith("@localhost"):
         raise HTTPException(
             status_code=400,
@@ -46867,7 +47223,7 @@ async def send_email_otp_endpoint(payload: SendEmailOTPSchema, request: Request)
 @app.post("/auth/2fa/send-whatsapp-otp")
 @app.post("/api/auth/send_2fa_whatsapp")
 @app.post("/auth/send_2fa_whatsapp")
-async def send_whatsapp_otp_endpoint(payload: SendWhatsAppOTPSchema):
+async def send_whatsapp_otp_endpoint(payload: SendWhatsAppOTPSchema, request: Request):
     from backend.services.whatsapp_service import send_whatsapp_message
     uid_str = str(payload.user_id or "").strip()
 
@@ -46891,6 +47247,13 @@ async def send_whatsapp_otp_endpoint(payload: SendWhatsAppOTPSchema):
         except Exception:
             pass
 
+    if uid_str.lower() in ["new", "preview", "temp", "0"]:
+        auth_mode_wa, _ = _authorize_2fa_target_access(request, None, require_session_only=True)
+    else:
+        if not user:
+            raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
+        auth_mode_wa, _ = _authorize_2fa_target_access(request, user, req_two_factor_token=payload.two_factor_token)
+
     user_gsm = ""
     if user:
         fm_raw = user.get("follow_me")
@@ -46900,7 +47263,11 @@ async def send_whatsapp_otp_endpoint(payload: SendWhatsAppOTPSchema):
             except Exception:
                 fm_raw = {}
         user_gsm = user.get("gsm_number") or ((fm_raw if isinstance(fm_raw, dict) else {}).get("mobile_number")) or ""
-    target_phone = str(payload.phone or user_gsm or "").strip()
+    # In login challenge mode, NEVER accept caller-supplied phone or overwrite user's GSM
+    if auth_mode_wa == "challenge":
+        target_phone = str(user_gsm or "").strip()
+    else:
+        target_phone = str(payload.phone or user_gsm or "").strip()
     last10 = normalize_phone_last10(target_phone)
 
     if len(last10) < 10:
@@ -46909,8 +47276,8 @@ async def send_whatsapp_otp_endpoint(payload: SendWhatsAppOTPSchema):
             detail="Kullanıcıya tanımlı geçerli bir Cep Telefonu (GSM) numarası bulunamadı. Lütfen önce GSM numarası tanımlayın."
         )
 
-    # Persist phone number & WhatsApp 2FA state immediately for existing users so sending 'Giriş Kodu' on WhatsApp works right away!
-    if user is not None:
+    # Only mutate user GSM/2FA config during authenticated admin/self settings setup (never in challenge mode)
+    if user is not None and auth_mode_wa != "challenge":
         prev_wa_act, prev_wa_mode = _extract_2fa_active_config(user)
         user["gsm_number"] = target_phone
         if not isinstance(user.get("follow_me"), dict):
@@ -47049,20 +47416,12 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
         sanitize_user_for_client as _sanitize_2fa_user,
     )
 
-    def _issue_2fa_session_fields(u_obj: dict) -> dict:
-        # Only skip session issuance during in-panel test/enrollment (secret sent WITHOUT a login two_factor_token).
-        # During login-time first-enrollment, BOTH two_factor_token and secret are sent -> MUST issue session token & cookie!
-        if payload.secret and not payload.two_factor_token:
+    def _issue_2fa_session_fields(u_obj: dict, auth_mode_v: str, auth_ctx_v: dict) -> dict:
+        # Only issue a brand-new login session when verified via a bound N2FA login challenge token!
+        # In-panel enrollment tests (session_self / session_admin) must NEVER mint/overwrite sessions.
+        if auth_mode_v != "challenge":
             return {}
-        rem_flag = bool(payload.remember_me)
-        existing_auth = getattr(request.state, "auth_user", None)
-        if not payload.two_factor_token and not (isinstance(existing_auth, dict) and existing_auth.get("uid")):
-            raise HTTPException(status_code=401, detail="Geçerli 2FA doğrulama oturumu bulunamadı. Lütfen tekrar giriş yapın.")
-        if payload.two_factor_token:
-            chal = _verify_2fa_chal(payload.two_factor_token)
-            if not chal:
-                raise HTTPException(status_code=401, detail="2FA doğrulama oturumu süresi dolmuş. Lütfen tekrar giriş yapın.")
-            rem_flag = bool(chal.get("rem", rem_flag))
+        rem_flag = bool(auth_ctx_v.get("rem", bool(payload.remember_me)))
         uid_s = str(u_obj.get("id") or u_obj.get("extension") or "admin")
         role_s = str(u_obj.get("role") or "agent")
         tid_s = str(u_obj.get("tenant_id") or "tenant-default")
@@ -47086,8 +47445,9 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
     uid_str = str(payload.user_id or "").strip()
     code = str(payload.code or "").strip()
 
-    # Handle preview/new user verification in UserSettings modal
+    # Handle preview/new user verification in UserSettings modal (authenticated only)
     if uid_str.lower() in ["new", "preview", "temp", "0"]:
+        _authorize_2fa_target_access(request, None, require_session_only=True)
         req_method = str(payload.method or "google_auth").strip().lower()
         if req_method == "email":
             if verify_email_otp(uid_str, code):
@@ -47125,14 +47485,20 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
     if not user:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
 
-    # Verify Trusted Device Binding on 2FA Login when not called from admin UserSettings setup test
+    auth_mode_v, auth_ctx_v = _authorize_2fa_target_access(
+        request,
+        user,
+        req_two_factor_token=payload.two_factor_token,
+    )
+
+    # ALWAYS enforce Trusted Device Binding on login 2FA challenges (even during first-time enrollment with secret)
     device_key_2fa = _normalize_device_key(
         payload.device_key
         or request.headers.get("X-Device-Key")
         or request.headers.get("x-device-key")
         or ""
     )
-    if not payload.secret:
+    if auth_mode_v == "challenge":
         allowed_dev, lock_on, norm_dk_2fa, _ = _verify_user_device_access(user, device_key_2fa)
         if lock_on and not allowed_dev:
             from backend.services.ami_manager import parse_browser_and_os_from_ua
@@ -47214,7 +47580,7 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
                 "active_methods": user.get("two_factor_active_methods", ["email"]),
                 "multi_mode": user.get("two_factor_multi_mode", "single"),
                 "methods": methods_map_v,
-                **_issue_2fa_session_fields(user),
+                **_issue_2fa_session_fields(user, auth_mode_v, auth_ctx_v),
             }
         raise HTTPException(status_code=401, detail="Geçersiz veya süresi dolmuş E-Posta doğrulama kodu.")
 
@@ -47231,12 +47597,13 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
             uid_str,
             str(user.get("extension") or ""),
             str(user_gsm),
-            str(payload.phone or "")
         ]
+        if auth_mode_v != "challenge" and payload.phone:
+            candidate_keys.append(str(payload.phone))
         if verify_whatsapp_otp(candidate_keys, code):
             methods_map_v["whatsapp"] = {"enrolled": True}
             _preserve_multi_or_set_method("whatsapp")
-            if payload.phone and str(payload.phone).strip():
+            if auth_mode_v != "challenge" and payload.phone and str(payload.phone).strip():
                 clean_ph = str(payload.phone).strip()
                 user["gsm_number"] = clean_ph
                 if not isinstance(user.get("follow_me"), dict):
@@ -47259,7 +47626,7 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
                 "active_methods": user.get("two_factor_active_methods", ["whatsapp"]),
                 "multi_mode": user.get("two_factor_multi_mode", "single"),
                 "methods": methods_map_v,
-                **_issue_2fa_session_fields(user),
+                **_issue_2fa_session_fields(user, auth_mode_v, auth_ctx_v),
             }
         raise HTTPException(
             status_code=401,
@@ -47281,7 +47648,9 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
             candidate_secrets.append(s_val)
 
     _add_cand_secret((methods_map_v.get(eff_method) or {}).get("secret"), allow_if_matches_other=True)
-    _add_cand_secret(payload.secret)
+    # Never trust client-supplied secret during login challenge (prevents TOTP bypass)
+    if auth_mode_v != "challenge":
+        _add_cand_secret(payload.secret)
 
     def _collect_from_source(src_obj: Any):
         if not src_obj:
@@ -47341,8 +47710,12 @@ async def verify_2fa(request: Request, response: Response, payload: Verify2FASch
             "method": eff_method,
             "active_methods": user.get("two_factor_active_methods", [eff_method]),
             "multi_mode": user.get("two_factor_multi_mode", "single"),
-            "methods": methods_map_v,
-            **_issue_2fa_session_fields(user),
+            "methods": (
+                {mk: {"enrolled": bool((mv or {}).get("enrolled", False))} for mk, mv in methods_map_v.items()}
+                if auth_mode_v == "challenge"
+                else methods_map_v
+            ),
+            **_issue_2fa_session_fields(user, auth_mode_v, auth_ctx_v),
         }
     else:
         raise HTTPException(status_code=401, detail="Geçersiz 6 haneli doğrulama kodu. Lütfen uygulamadaki güncel kodu giriniz.")
@@ -47452,15 +47825,41 @@ async def request_password_reset_endpoint(payload: PasswordResetRequestSchema, r
     theme_color = str(user.get("theme_color") or "indigo").strip()
     user_tenant = str(user.get("tenant_id") or request.headers.get("X-Tenant-ID") or "tenant-default").strip()
 
-    raw_origin = str(payload.origin or "").strip()
-    if not (raw_origin.startswith("http://") or raw_origin.startswith("https://")):
-        hdr_origin = str(request.headers.get("origin") or "").strip()
-        if hdr_origin.startswith("http://") or hdr_origin.startswith("https://"):
-            raw_origin = hdr_origin
-        else:
-            proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
-            host = request.headers.get("x-forwarded-host") or request.headers.get("host") or "localhost:3000"
-            raw_origin = f"{proto}://{host}"
+    def _is_trusted_reset_origin(candidate: str) -> bool:
+        c = str(candidate or "").strip().rstrip("/")
+        if not (c.startswith("http://") or c.startswith("https://")):
+            return False
+        if c in _EXTRA_CORS_ORIGINS:
+            return True
+        if re.match(
+            r"^https?://(localhost|127\.0\.0\.1|"
+            r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
+            r"172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|"
+            r"192\.168\.\d{1,3}\.\d{1,3})(:\d+)?$"
+            r"|^https://([a-z0-9-]+\.)?nornia\.com\.tr$",
+            c,
+            re.IGNORECASE,
+        ):
+            return True
+        # Also trust exact match with the server's own Host header (for custom customer domains)
+        try:
+            parsed = urllib.parse.urlparse(c)
+            srv_host = (request.headers.get("host") or "").strip().lower()
+            if parsed.netloc and srv_host and parsed.netloc.lower() == srv_host:
+                return True
+        except Exception:
+            pass
+        return False
+
+    raw_origin = ""
+    for cand in (payload.origin, request.headers.get("origin")):
+        if cand and _is_trusted_reset_origin(cand):
+            raw_origin = str(cand).strip().rstrip("/")
+            break
+    if not raw_origin:
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "https"
+        host = (request.headers.get("host") or "localhost:3000").strip()
+        raw_origin = f"{proto}://{host}"
 
     token = create_password_reset_token(
         user_id=uid_val,
@@ -47488,7 +47887,14 @@ async def request_password_reset_endpoint(payload: PasswordResetRequestSchema, r
         )
 
     try:
-        log_event("PASSWORD_RESET_REQUEST", "Auth", f"{full_name} ({target_email}) için şifre sıfırlama bağlantısı gönderildi.")
+        await log_event(
+            category="SECURITY",
+            action="PASSWORD_RESET_REQUEST",
+            details=f"{full_name} ({target_email}) için şifre sıfırlama bağlantısı gönderildi.",
+            user=str(uid_val),
+            ip=extract_client_ip(request),
+            tenant_id=user_tenant,
+        )
     except Exception:
         pass
 
@@ -54342,18 +54748,40 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.13.0",
+        "version": "v3.14.0",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.13.0",
+                "version": "v3.14.0",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kapsamlı Güvenlik Sertleştirmesi, Kırık Route/Yetki Onarımları, 259 UI/CSS Düzeltmesi, Redis HA & Mobil VoIP Push Gateway",
+                "summary": "Tam sistem denetimi sonucu tespit edilen tüm kritik güvenlik açıkları (2FA izolasyon, Origin kontrolü, RAS/Federation & IDOR koruması, NSESS oturum iptali), gölgelenen 4 API route, AudioSocket AI Tool/TTS kırıkları, 259 geçersiz Tailwind sınıfı, mock rapor/dialer/CRM modülleri ve Redis/Kamailio/APNs-FCM/Prometheus altyapı eksikleri giderildi.",
+                "features": [
+                    "Sıfır-Tolerans Güvenlik Sertleştirmesi: 2FA uç noktaları sıkı N2FA challenge/oturum kullanıcı bağlamına alındı, NSESS jti oturum iptal listesi eklendi, Parola Sıfırlama Origin beyaz listesi ve RAS/Federation/Hotel/Dialer/Autoprovision tenant izolasyonu kapatıldı.",
+                    "Redis HA Paylaşımlı Durum & Tek Komut Kurulum Scripti: Rate Limit, OIDC/SAML SSO state ve oturum iptalleri REDIS_URL varsa otomatik Redis üzerinde paylaşılır (deploy/scripts/install_redis_secure.sh eklendi).",
+                    "Üretim Mobil VoIP Push Gateway: iOS APNs HTTP/2 (PushKit ES256 .p8 JWT) ve Android FCM HTTP v1 servisleri (/api/system/mobile-push/*) ile kapalı uygulamada gelen çağrı uyandırma altyapısı eklendi.",
+                    "Gözlemlenebilirlik Alarm & Prometheus /api/metrics: Kritik hata ve IP karantinasında Webhook/E-Posta alarmı, SQL agregasyonlu Error Center, 30 günlük TTL temizliği ve Denetim Günlüğü CSV/JSON dışa aktarımı eklendi.",
+                    "Kamailio HA Edge Sertleştirme: SIPS 5061 TLS dinleyici, tls.cfg, aktif pike_check_req() SIP flood koruması ve sticky dispatcher hash eklendi."
+                ],
+                "fixes": [
+                    "Gölgelenen 4 FastAPI route (ChanSpy resolve_chanspy, tokenized XML phonebook, TFTP dosya silme & TFTP log temizleme) ve Sesli Posta /api/calls/{id}/recording 404 hatası giderildi.",
+                    "AudioSocket AI randevu/CRM tool kırık import & şema hataları, CallFlow menü TTS ve Python < 3.12 f-string uyumluluğu düzeltildi.",
+                    "Biyometrik Ses Analizindeki 44/99 numaraları otomatik karalisteye alan tehlikeli mock kural kaldırıldı; 5 rapordaki sabit mock rakamlar gerçek çağrı verisiyle hesaplanacak şekilde yenilendi; CRM canlı HTTP testi ve gerçek AMI Dialer işçisi eklendi.",
+                    "32 frontend dosyasında 259 geçersiz Tailwind renk sınıfı, admin dışı rol yönlendirme engeli, SettingsPanel/BulkConfigPanel yetkileri, EnterpriseReportsPanel SWC riski, LiveDashboardPanel WebSocket otomatik yeniden bağlanma ve eksik 39 Türkçe URL slug'ı giderildi."
+                ]
+            },
+            {
+                "version": "v3.13.0",
+                "commit_hash": "a4526618",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Global API Hız Limiti (Rate Limit) Motoru & Merkezi Hata Yönetim Merkezi (Error Center)",
                 "summary": "Tüm FastAPI /api/* trafiğini gerçek zamanlı koruyan kayan pencereli Global API Rate Limit middleware + yönetim paneli ve backend/frontend tüm çalışma zamanı hatalarını fingerprint ile gruplayıp PostgreSQL'de takip eden Merkezi Hata Yönetim Merkezi eklendi.",
                 "features": [
@@ -62527,9 +62955,17 @@ async def delete_external_api_key(
 @app.delete("/api/settings/api-keys-logs")
 @app.delete("/settings/api-keys-logs")
 async def clear_external_api_logs(
+    request: Request,
     user_info: dict = Depends(get_user_info),
 ):
-    settings_db["external_api_logs"] = []
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    if is_request_provider_root(request) or target_tenant in ("all", "global"):
+        settings_db["external_api_logs"] = []
+    else:
+        settings_db["external_api_logs"] = [
+            row for row in (settings_db.get("external_api_logs") or [])
+            if isinstance(row, dict) and str(row.get("tenant_id") or "tenant-default") != target_tenant
+        ]
     save_settings(settings_db)
     return {"status": "success"}
 

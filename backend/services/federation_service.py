@@ -466,7 +466,10 @@ async def list_federation_sites(request: Request):
     tenant_id = _extract_tenant_id(request)
     async with AsyncSessionLocal() as db:
         await ensure_federation_tables_async(db)
-        res = await db.execute(select(FederationSite).order_by(FederationSite.id.asc()))
+        q_sites = select(FederationSite).order_by(FederationSite.id.asc())
+        if tenant_id not in ("", "default", "tenant-default", "all", "global"):
+            q_sites = q_sites.where(FederationSite.tenant_id == tenant_id)
+        res = await db.execute(q_sites)
         rows = res.scalars().all()
         sites = [_serialize_site(r) for r in rows]
 
@@ -598,9 +601,13 @@ async def push_config_to_federation_site(
         except Exception:
             r_start, r_end = 2000, 2999
 
+        site_tid = str(getattr(site, "tenant_id", None) or "tenant-default").strip()
         site_users = []
         for u in settings_db.get("users") or []:
             if not isinstance(u, dict):
+                continue
+            u_tid = str(u.get("tenant_id") or "tenant-default").strip()
+            if site_tid not in ("", "default", "tenant-default") and u_tid != site_tid:
                 continue
             ext_s = str(u.get("extension") or "").strip()
             in_range = ext_s.isdigit() and r_start <= int(ext_s) <= r_end

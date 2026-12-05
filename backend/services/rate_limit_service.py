@@ -496,8 +496,17 @@ def evaluate_request_rate_limit(
     with _LOCK:
         _prune_locked(now)
 
-        # 1. Check temporary IP quarantine first
+        # 1. Check temporary IP quarantine first (local + optional shared Redis)
         temp_info = _TEMP_BLOCKED_IPS.get(client_ip)
+        if not temp_info and client_ip:
+            try:
+                from backend.services.redis_state import kv_get
+                r_blk = kv_get(f"rl_quarantine:{client_ip}")
+                if isinstance(r_blk, dict) and r_blk.get("until", 0) > now:
+                    temp_info = r_blk
+                    _TEMP_BLOCKED_IPS[client_ip] = r_blk
+            except Exception:
+                pass
         if temp_info and temp_info.get("until", 0) > now:
             temp_info["hits"] = temp_info.get("hits", 0) + 1
             retry_after = max(1, int(temp_info["until"] - now))
@@ -535,13 +544,26 @@ def evaluate_request_rate_limit(
                 "include_headers": bool(cfg.get("include_headers", True)),
             }
 
-        # 2. Check sliding window for matched rule / global default
+        # 2. Check sliding window (Redis shared cluster counter when active, else local deque)
+        redis_res = None
+        try:
+            from backend.services.redis_state import sliding_window_hit
+            redis_res = sliding_window_hit(bucket_key, window_s, limit)
+        except Exception:
+            redis_res = None
+
         dq = _BUCKETS[bucket_key]
         cutoff = now - window_s
         while dq and dq[0] <= cutoff:
             dq.popleft()
 
-        exceeded_rule = len(dq) >= limit
+        if redis_res is not None:
+            r_allowed, r_used, r_retry = redis_res
+            exceeded_rule = not r_allowed
+        else:
+            exceeded_rule = len(dq) >= limit
+            r_used = len(dq)
+            r_retry = 0
         exceeded_burst = False
         burst_retry = 0
 
@@ -585,7 +607,7 @@ def evaluate_request_rate_limit(
                     vdq.append(now)
                     if len(vdq) >= int(cfg["auto_block_threshold"]):
                         block_mins = int(cfg["auto_block_minutes"])
-                        _TEMP_BLOCKED_IPS[client_ip] = {
+                        q_entry = {
                             "ip": client_ip,
                             "until": now + block_mins * 60,
                             "blocked_at": datetime.datetime.utcnow().isoformat() + "Z",
@@ -593,6 +615,33 @@ def evaluate_request_rate_limit(
                             "hits": 1,
                             "manual": False,
                         }
+                        _TEMP_BLOCKED_IPS[client_ip] = q_entry
+                        try:
+                            from backend.services.redis_state import kv_set
+                            kv_set(f"rl_quarantine:{client_ip}", q_entry, block_mins * 60)
+                        except Exception:
+                            pass
+                        try:
+                            import asyncio
+                            from backend.services.error_tracking_service import (
+                                dispatch_observability_alert,
+                                get_observability_alert_config,
+                            )
+                            al_cfg = get_observability_alert_config()
+                            if al_cfg.get("enabled") and al_cfg.get("alert_on_ip_quarantine", True):
+                                loop = asyncio.get_running_loop()
+                                loop.create_task(
+                                    dispatch_observability_alert(
+                                        event_key=f"rlq:{client_ip}",
+                                        title=f"Otomatik IP Karantinası: {client_ip}",
+                                        message=f"{q_entry['reason']} | Son istek: {m_up} {path}",
+                                        severity="warning",
+                                        tenant_id=tenant_id or "tenant-default",
+                                        extra={"ip": client_ip, "path": path},
+                                    )
+                                )
+                        except Exception:
+                            pass
                         vdq.clear()
 
             _RECENT_VIOLATIONS.appendleft(
@@ -669,11 +718,21 @@ def block_ip_temporarily(ip: str, minutes: int = 30, reason: str = "Yönetici ta
     }
     with _LOCK:
         _TEMP_BLOCKED_IPS[ip_clean] = entry
+    try:
+        from backend.services.redis_state import kv_set
+        kv_set(f"rl_quarantine:{ip_clean}", entry, mins * 60)
+    except Exception:
+        pass
     return entry
 
 
 def unblock_ip(ip: str) -> bool:
     ip_clean = (ip or "").strip()
+    try:
+        from backend.services.redis_state import kv_delete
+        kv_delete(f"rl_quarantine:{ip_clean}")
+    except Exception:
+        pass
     with _LOCK:
         existed = ip_clean in _TEMP_BLOCKED_IPS
         _TEMP_BLOCKED_IPS.pop(ip_clean, None)

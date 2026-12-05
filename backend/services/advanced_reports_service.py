@@ -4626,25 +4626,48 @@ async def save_scheduled_report(request: Request, payload: Dict[str, Any] = Body
 
 @advanced_reports_router.delete("/api/settings/scheduled-reports/{schedule_id}")
 async def delete_scheduled_report(schedule_id: str, request: Request):
-    from backend.main import save_settings, settings_db
+    from backend.main import save_settings, settings_db, is_default_tenant, is_request_provider_root
 
-    scheds = [
-        s for s in (settings_db.get("scheduled_reports", []) or [])
-        if str(s.get("id")) != str(schedule_id)
+    auth_u = getattr(request.state, "auth_user", None)
+    tid = (
+        str(auth_u.get("tid"))
+        if isinstance(auth_u, dict) and auth_u.get("tid")
+        else (request.headers.get("X-Tenant-ID") or "tenant-default")
+    )
+    is_root = is_request_provider_root(request)
+    scheds = list(settings_db.get("scheduled_reports", []) or [])
+    target = next((s for s in scheds if str(s.get("id")) == str(schedule_id)), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Zamanlanmış rapor bulunamadı.")
+    t_tid = str(target.get("tenant_id") or "tenant-default")
+    if not is_root and not (is_default_tenant(tid) and is_default_tenant(t_tid)) and t_tid != tid:
+        raise HTTPException(status_code=403, detail="Bu zamanlanmış raporu silme yetkiniz yok.")
+
+    settings_db["scheduled_reports"] = [
+        s for s in scheds if str(s.get("id")) != str(schedule_id)
     ]
-    settings_db["scheduled_reports"] = scheds
     save_settings(settings_db)
     return {"status": "success"}
 
 
 @advanced_reports_router.post("/api/settings/scheduled-reports/{schedule_id}/run-now")
 async def run_scheduled_report_now(schedule_id: str, request: Request):
-    from backend.main import settings_db
+    from backend.main import settings_db, is_default_tenant, is_request_provider_root
 
+    auth_u = getattr(request.state, "auth_user", None)
+    tid = (
+        str(auth_u.get("tid"))
+        if isinstance(auth_u, dict) and auth_u.get("tid")
+        else (request.headers.get("X-Tenant-ID") or "tenant-default")
+    )
+    is_root = is_request_provider_root(request)
     scheds = settings_db.get("scheduled_reports", []) or []
     target = next((s for s in scheds if str(s.get("id")) == str(schedule_id)), None)
     if not target:
         raise HTTPException(status_code=404, detail="Zamanlanmış rapor bulunamadı.")
+    t_tid = str(target.get("tenant_id") or "tenant-default")
+    if not is_root and not (is_default_tenant(tid) and is_default_tenant(t_tid)) and t_tid != tid:
+        raise HTTPException(status_code=403, detail="Bu zamanlanmış raporu çalıştırma yetkiniz yok.")
     res = await execute_scheduled_report(target)
     return res
 

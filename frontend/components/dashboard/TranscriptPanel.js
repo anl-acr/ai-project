@@ -324,9 +324,9 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
   if (!activeCallId) {
     return (
       <div className="flex flex-col items-center justify-center p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-slate-400 dark:text-slate-500 min-h-[420px] w-full shadow-sm transition-colors duration-300">
-        <MessageSquare size={48} className="text-slate-350 dark:text-slate-700 mb-3 animate-pulse" />
+        <MessageSquare size={48} className="text-slate-300 dark:text-slate-700 mb-3 animate-pulse" />
         <p className="font-extrabold text-sm text-slate-700 dark:text-slate-300 uppercase tracking-wider">Aktif Görüşme Bulunmuyor</p>
-        <p className="text-xs text-slate-455 dark:text-slate-500 mt-1.5 text-center max-w-sm leading-relaxed">
+        <p className="text-xs text-slate-450 dark:text-slate-500 mt-1.5 text-center max-w-sm leading-relaxed">
           Yapay zeka veya temsilci görüşmeye başladığında canlı transkript, not alma alanı ve müşteri geçmişi burada listelenecektir.
         </p>
       </div>
@@ -341,7 +341,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
         <div className="flex items-center gap-2">
           <MessageSquare className="text-primary dark:text-emerald-400 animate-pulse" size={18} />
           <div>
-            <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-350">Müşteri Çağrı Konsolu</h3>
+            <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">Müşteri Çağrı Konsolu</h3>
             <p className="text-[9px] text-slate-400 dark:text-slate-500 font-mono mt-0.5">Çağrı ID: {activeCallId}</p>
           </div>
         </div>
@@ -358,12 +358,12 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
           <div className="flex items-center gap-2 font-semibold">
             {wsStatus === "connected" && (
               <span className="flex items-center gap-1.5 text-[10px] text-primary dark:text-emerald-400 uppercase tracking-wide">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary dark:bg-emerald-450 animate-ping"></span>
+                <span className="h-1.5 w-1.5 rounded-full bg-primary dark:bg-emerald-400 animate-ping"></span>
                 Canlı Bağlantı
               </span>
             )}
             {wsStatus === "connecting" && (
-              <span className="text-[10px] text-primary dark:text-amber-455 animate-pulse uppercase tracking-wide">Bağlanıyor...</span>
+              <span className="text-[10px] text-primary dark:text-amber-500 animate-pulse uppercase tracking-wide">Bağlanıyor...</span>
             )}
             {wsStatus === "disconnected" && (
               <span className="text-[10px] text-slate-400 dark:text-slate-550 uppercase tracking-wide">Bağlantı Yok</span>
@@ -377,7 +377,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-widest">Çağrı Kontrolleri:</span>
           {isHold && (
-            <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-250/30 dark:border-amber-900/30 text-primary dark:text-amber-400 text-[8px] font-extrabold uppercase animate-pulse">
+            <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/30 dark:border-amber-900/30 text-primary dark:text-amber-400 text-[8px] font-extrabold uppercase animate-pulse">
               Beklemede (Hold)
             </span>
           )}
@@ -394,7 +394,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
             className={`px-3 py-1.5 rounded-xl border text-[10px] font-extrabold uppercase tracking-wide transition-all flex items-center gap-1.5 focus:outline-none ${
               isHold 
                 ? "bg-primary border-amber-600 text-white shadow-sm" 
-                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm"
             }`}
           >
             {isHold ? <Play size={11} className="fill-white" /> : <Square size={11} />}
@@ -411,8 +411,8 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                 }}
                 className={`px-3 py-1.5 rounded-xl border text-[10px] font-extrabold uppercase tracking-wide transition-all flex items-center gap-1.5 focus:outline-none ${
                   transferOpen
-                    ? "bg-violet-50 dark:bg-violet-950/30 border-violet-300 dark:border-violet-850 text-violet-600 dark:text-violet-400"
-                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm"
+                    ? "bg-violet-50 dark:bg-violet-950/30 border-violet-300 dark:border-violet-800 text-violet-600 dark:text-violet-400"
+                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm"
                 }`}
               >
                 <ArrowRight size={11} className={transferOpen ? "text-violet-500" : "text-slate-400"} />
@@ -472,8 +472,8 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                 }}
                 className={`px-3 py-1.5 rounded-xl border text-[10px] font-extrabold uppercase tracking-wide transition-all flex items-center gap-1.5 focus:outline-none ${
                   conferenceOpen
-                    ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-850 text-primary dark:text-emerald-400"
-                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm"
+                    ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-primary dark:text-emerald-400"
+                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm"
                 }`}
               >
                 <Radio size={11} className={conferenceOpen ? "text-primary animate-pulse" : "text-slate-400"} />
@@ -552,7 +552,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                       <Radio size={10} className="animate-pulse" />
                       <span>SÜPERVİZÖR FISILTISI</span>
                     </div>
-                    <div className="mt-1.5 px-4 py-2.5 bg-amber-50/40 dark:bg-amber-950/10 border border-amber-100 dark:border-amber-900/20 text-amber-850 dark:text-amber-300 rounded-2xl text-[11px] leading-relaxed shadow-sm text-center italic font-semibold">
+                    <div className="mt-1.5 px-4 py-2.5 bg-amber-50/40 dark:bg-amber-950/10 border border-amber-100 dark:border-amber-900/20 text-amber-800 dark:text-amber-300 rounded-2xl text-[11px] leading-relaxed shadow-sm text-center italic font-semibold">
                       "{turn.text}"
                     </div>
                     <span className="text-[8px] text-slate-400 dark:text-slate-500 mt-1 font-semibold">
@@ -587,8 +587,8 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                         isCustomer
                           ? "bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-850 dark:text-slate-100 rounded-tl-none"
                           : isHuman
-                          ? "bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/30 text-emerald-800 dark:text-emerald-350 rounded-tr-none"
-                          : "bg-purple-50 dark:bg-purple-950/20 border-purple-100 dark:border-purple-900/30 text-purple-850 dark:text-purple-350 rounded-tr-none"
+                          ? "bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/30 text-emerald-800 dark:text-emerald-300 rounded-tr-none"
+                          : "bg-purple-50 dark:bg-purple-950/20 border-purple-100 dark:border-purple-900/30 text-purple-800 dark:text-purple-300 rounded-tr-none"
                       }`}
                     >
                       <p className="font-extrabold text-[8px] mb-0.5 opacity-60 tracking-wider">
@@ -647,7 +647,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
 
             <div className="space-y-2">
               <div>
-                <label className="text-[8px] font-extrabold text-slate-455 dark:text-slate-550 uppercase tracking-wider flex items-center gap-1 mb-1">
+                <label className="text-[8px] font-extrabold text-slate-450 dark:text-slate-550 uppercase tracking-wider flex items-center gap-1 mb-1">
                   <Tag size={9} /> Hızlı Sonuç Kodu (Disposition)
                 </label>
                 <div className="flex flex-wrap gap-1 mb-2">
@@ -676,7 +676,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
               </div>
 
               <div>
-                <label className="text-[8px] font-extrabold text-slate-455 dark:text-slate-550 uppercase tracking-wider block mb-1">Çağrı Notları</label>
+                <label className="text-[8px] font-extrabold text-slate-450 dark:text-slate-550 uppercase tracking-wider block mb-1">Çağrı Notları</label>
                 <textarea
                   value={noteContent}
                   onChange={(e) => setNoteContent(e.target.value)}
@@ -726,7 +726,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                 <History size={12} className="text-slate-400" />
                 <span>Geçmiş Çağrılar</span>
               </div>
-              <span className="px-1.5 py-0.5 rounded-md bg-slate-150 dark:bg-slate-850 text-[8px] font-bold text-slate-500">
+              <span className="px-1.5 py-0.5 rounded-md bg-slate-105 dark:bg-slate-850 text-[8px] font-bold text-slate-500">
                 {customerHistory.length} Kayıt
               </span>
             </div>
@@ -743,7 +743,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                   return (
                     <div
                       key={pastCall.id}
-                      className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 shadow-sm hover:border-slate-350 dark:hover:border-slate-700 transition-colors"
+                      className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1 text-slate-450">
@@ -753,7 +753,7 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                         <span className={`px-1 rounded text-[7px] font-extrabold uppercase ${
                           pastCall.status === "completed"
                             ? "bg-slate-100 dark:bg-slate-850 text-slate-600 dark:text-slate-400"
-                            : "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-455"
+                            : "bg-amber-50 dark:bg-amber-950/20 text-primary dark:text-amber-500"
                         }`}>
                           {pastCall.status === "completed" ? "Tamamlandı" : "Aktarıldı"}
                         </span>
@@ -776,14 +776,14 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
                       {isExpanded && (
                         <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800/60 text-[9px] space-y-1.5 text-slate-600 dark:text-slate-400 animate-in fade-in duration-200">
                           {pastCall.summary && (
-                            <div className="p-1.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800 rounded">
+                            <div className="p-1.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-105 dark:border-slate-800 rounded">
                               <span className="font-extrabold text-[8px] text-slate-400 block uppercase">AI Özeti</span>
                               <p className="italic font-medium leading-normal mt-0.5">{pastCall.summary}</p>
                             </div>
                           )}
                           <div>
                             <span className="font-extrabold text-[8px] text-slate-450 block uppercase">Temsilci Notu</span>
-                            <p className="font-semibold leading-normal mt-0.5 bg-slate-50/50 dark:bg-slate-950/20 p-1.5 border border-slate-150 rounded whitespace-pre-wrap">
+                            <p className="font-semibold leading-normal mt-0.5 bg-slate-50/50 dark:bg-slate-950/20 p-1.5 border border-slate-105 rounded whitespace-pre-wrap">
                               {pastCall.agent_notes || "Bu çağrıda temsilci notu kaydedilmemiş."}
                             </p>
                           </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Building2, Plus, Trash2, Edit3, Shield, CheckCircle, AlertTriangle, Calendar, Clock, Lock, ShieldAlert, Key, Bot, PhoneCall, Cpu, Network, GitMerge, PhoneOutgoing, Users, Volume2, BookOpen, Ban, MapPin, Briefcase, Zap, Copy, Check } from "lucide-react";
 import { getApiBaseUrl } from "../../utils/apiHost";
+import { useTheme } from "../../utils/theme";
 
 const PROVIDER_LABELS = {
   google: "Google Gemini",
@@ -85,7 +86,8 @@ const PLAN_PRESETS = {
 };
 
 export default function TenantManagementPanel({ backendHost }) {
-  const [tenants, setTenants] = useState(DEFAULT_TENANTS);
+  const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const [tenants, setTenants] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editingTenant, setEditingTenant] = useState(null);
 
@@ -536,7 +538,7 @@ export default function TenantManagementPanel({ backendHost }) {
       {/* Panel Header */}
       <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-5 mb-6">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 rounded-xl">
+          <div className={"p-2.5 rounded-xl " + lightBg + " " + text}>
             <Key size={20} />
           </div>
           <div>
@@ -550,7 +552,7 @@ export default function TenantManagementPanel({ backendHost }) {
         <div className="flex items-center gap-2 flex-wrap">
           {tenants?.[0]?.system_serial_number && (
             <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Cpu size={13} className="text-rose-500 shrink-0" />
+              <Cpu size={13} className={"shrink-0 " + text} />
               <span>Sistem Seri No: <strong className="text-slate-900 dark:text-white">{tenants[0].system_serial_number}</strong></span>
               <button
                 type="button"
@@ -568,7 +570,7 @@ export default function TenantManagementPanel({ backendHost }) {
             className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
             title="Lisans Sunucusundan alınan imzalı offline key'i yapıştırın ve aktifleştirin"
           >
-            <Key size={14} className="text-rose-500" />
+            <Key size={14} className={text} />
             <span>🔑 Offline Key Yükle</span>
           </button>
 

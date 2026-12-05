@@ -3661,7 +3661,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
           </div>
           <div>
             <h3 className="font-bold text-sm text-slate-850 dark:text-white uppercase tracking-wider">KULLANICI YÖNETİMİ</h3>
-            <p className="text-[10px] text-slate-505 dark:text-slate-400 mt-0.5 font-medium">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               Sistem yöneticileri ve çağrı merkezi temsilcilerinin erişim tanımlarını yönetin.
             </p>
           </div>
@@ -3741,7 +3741,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                 {Object.keys(columnLabels).map((key) => {
                   if (key === "tenant" && !showTenantUi) return null;
                   return (
-                    <label key={key} className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-350 cursor-pointer select-none hover:bg-slate-50 dark:hover:bg-slate-800/50 p-1.5 rounded-lg transition-colors">
+                    <label key={key} className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none hover:bg-slate-50 dark:hover:bg-slate-800/50 p-1.5 rounded-lg transition-colors">
                       <input 
                         type="checkbox"
                         checked={visibleColumns[key] !== false}
@@ -4254,7 +4254,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                   </button>
                   <button
                     onClick={() => handleDeleteUser(u.id)}
-                    className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-primary rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-250"
+                    className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-primary rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
                     title="Kullanıcıyı Sil"
                   >
                     <Trash2 size={12} />
@@ -4489,7 +4489,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                         className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-7 space-y-6"
                     >
                         {error && (
-                          <div className="p-3.5 bg-rose-50 dark:bg-rose-955/15 border border-rose-200/50 dark:border-rose-900/30 rounded-2xl text-primary dark:text-rose-400 text-xs font-bold flex items-center justify-between gap-2.5">
+                          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/15 border border-rose-200/50 dark:border-rose-900/30 rounded-2xl text-primary dark:text-rose-400 text-xs font-bold flex items-center justify-between gap-2.5">
                             <span>{error}</span>
                             <button type="button" onClick={() => setError(null)} className="text-slate-400 hover:text-slate-600">
                               <X size={14} />

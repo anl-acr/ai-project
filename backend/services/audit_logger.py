@@ -1,5 +1,6 @@
 import json
 import re
+from typing import Any
 import contextvars
 import urllib.request
 from backend.database.config import AsyncSessionLocal
@@ -58,6 +59,7 @@ def resolve_real_ip(ip_address: str = None, user_id: str = None) -> str:
 
     try:
         from backend.services.ami_manager import registered_endpoints
+        # Only match the specific user's own registered SIP endpoint (never borrow another user's IP!)
         if uid_str:
             ep_ip = registered_endpoints.get_ip(uid_str)
             if not is_loopback_or_empty_ip(ep_ip):
@@ -69,40 +71,55 @@ def resolve_real_ip(ip_address: str = None, user_id: str = None) -> str:
                 if not is_loopback_or_empty_ip(ext_ip):
                     record_known_user_ip(uid_str, ext_ip)
                     return ext_ip
-        for _, reg_ip in registered_endpoints.items():
-            if not is_loopback_or_empty_ip(reg_ip):
-                return reg_ip
     except Exception:
         pass
-
-    if "__last_global__" in LAST_KNOWN_USER_IPS:
-        return LAST_KNOWN_USER_IPS["__last_global__"]
 
     return "127.0.0.1"
 
 
-async def log_event(user_id: str, action: str, module: str, details: dict = None, ip_address: str = None):
+async def log_event(
+    user_id: str = "System",
+    action: str = "INFO",
+    module: str = "System",
+    details: Any = None,
+    ip_address: str = None,
+    *,
+    category: str = None,
+    user: str = None,
+    ip: str = None,
+    tenant_id: str = None,
+):
     """
-    Logs an event into the EventLog table with automatic real client IP resolution.
+    Logs an event into the EventLog table with accurate client IP & tenant_id attribution.
     """
     try:
-        if details is not None:
-            if isinstance(details, (dict, list)):
-                details_str = json.dumps(details, ensure_ascii=False)
-            else:
-                details_str = str(details)
-        else:
-            details_str = None
+        eff_user = str(user or user_id or "System")
+        eff_module = str(category or module or "System")
+        eff_ip = ip or ip_address
+        eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
 
-        resolved_ip = resolve_real_ip(ip_address, user_id)
+        if details is not None:
+            if isinstance(details, dict):
+                det_copy = dict(details)
+                if "tenant_id" not in det_copy:
+                    det_copy["tenant_id"] = eff_tid
+                details_str = json.dumps(det_copy, ensure_ascii=False)
+            elif isinstance(details, list):
+                details_str = json.dumps({"items": details, "tenant_id": eff_tid}, ensure_ascii=False)
+            else:
+                details_str = json.dumps({"summary": str(details), "tenant_id": eff_tid}, ensure_ascii=False)
+        else:
+            details_str = json.dumps({"tenant_id": eff_tid}, ensure_ascii=False)
+
+        resolved_ip = resolve_real_ip(eff_ip, eff_user)
 
         async with AsyncSessionLocal() as session:
             new_log = EventLog(
-                user_id=str(user_id) if user_id else "System",
+                user_id=eff_user,
                 action=str(action) if action else "INFO",
-                module=str(module) if module else "System",
+                module=eff_module,
                 details=details_str,
-                ip_address=resolved_ip
+                ip_address=resolved_ip,
             )
             session.add(new_log)
             await session.commit()

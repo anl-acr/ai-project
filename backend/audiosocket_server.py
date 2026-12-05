@@ -135,41 +135,54 @@ async def execute_async_tool_and_feed_context(tool_name: str, args_dict: dict, c
         print(f"[Async Tool Engine] Executing '{tool_name}' with args: {args_dict}")
         
         if tool_name in ["randevu_olustur", "book_appointment", "create_appointment"]:
-            date_val = args_dict.get("date") or args_dict.get("tarih") or datetime.now().strftime("%Y-%m-%d")
-            time_val = args_dict.get("time") or args_dict.get("saat") or "14:00"
-            customer_val = args_dict.get("customer_name") or args_dict.get("isim") or "Müşteri"
-            
-            from backend.database.db import AsyncSessionLocal
+            date_val = str(args_dict.get("date") or args_dict.get("tarih") or datetime.now().strftime("%Y-%m-%d")).strip()
+            time_val = str(args_dict.get("time") or args_dict.get("saat") or "14:00").strip()
+            customer_val = str(args_dict.get("customer_name") or args_dict.get("isim") or "Müşteri").strip()
+            phone_val = str(args_dict.get("phone") or args_dict.get("telefon") or args_dict.get("customer_phone") or "Bilinmiyor").strip()
+
+            from backend.database.config import AsyncSessionLocal as _ToolAsyncSessionLocal
             from backend.database.models import Appointment
-            
-            async with AsyncSessionLocal() as session:
+
+            try:
+                appt_dt = datetime.strptime(f"{date_val} {time_val}", "%Y-%m-%d %H:%M")
+            except Exception:
+                appt_dt = datetime.utcnow()
+
+            async with _ToolAsyncSessionLocal() as session:
                 new_app = Appointment(
                     tenant_id=tenant_id,
-                    customer_name=str(customer_val),
-                    appointment_date=str(date_val),
-                    appointment_time=str(time_val),
-                    status="approved",
-                    note=f"Gemini Live AI Ajan Randevusu (Call ID: {call_id})"
+                    customer_name=customer_val,
+                    customer_phone=phone_val,
+                    appointment_time=appt_dt,
+                    status="confirmed",
+                    notes=f"Gemini Live AI Ajan Randevusu (Call ID: {call_id})"
                 )
                 session.add(new_app)
                 await session.commit()
             tool_result = f"Randevu Başarıyla Kaydedildi! Tarih: {date_val}, Saat: {time_val}, İsim: {customer_val}."
-            
+
         elif tool_name in ["musteri_sorgula", "fetch_crm_contact"]:
             phone_val = str(args_dict.get("phone") or args_dict.get("telefon") or "").strip()
             phone_digits = "".join(ch for ch in phone_val if ch.isdigit())
             last_10 = phone_digits[-10:] if len(phone_digits) >= 10 else phone_digits
+            from backend.database.config import AsyncSessionLocal as _ToolAsyncSessionLocal
             from backend.database.models import Contact
-            from sqlalchemy import select
-            
+            from sqlalchemy import select, or_
+
             found_parts = []
-            async with AsyncSessionLocal() as session:
-                res = await session.execute(select(Contact))
+            async with _ToolAsyncSessionLocal() as session:
+                q_c = select(Contact)
+                if tenant_id in ("", "default", "tenant-default"):
+                    q_c = q_c.where(or_(Contact.tenant_id.in_(["tenant-default", "default"]), Contact.tenant_id.is_(None)))
+                else:
+                    q_c = q_c.where(Contact.tenant_id == tenant_id)
+                res = await session.execute(q_c)
                 for c in res.scalars().all():
-                    c_digits = "".join(ch for ch in str(c.phone or "") if ch.isdigit())
+                    c_digits = "".join(ch for ch in str(c.phone_number or "") if ch.isdigit())
                     if c_digits and (c_digits == phone_digits or (len(last_10) >= 7 and c_digits.endswith(last_10))):
+                        full_n = f"{c.first_name or ''} {c.last_name or ''}".strip() or "Kayıtlı Kişi"
                         found_parts.append(
-                            f"Yerel Rehber Kaydı: {c.name}, Firma: {c.company or '-'}, E-Posta: {c.email or '-'}, Etiket: {c.tag or '-'}, Not: {c.notes or '-'}"
+                            f"Yerel Rehber Kaydı: {full_n}, Telefon: {c.phone_number or '-'}, E-Posta: {c.email or '-'}"
                         )
                         break
 
@@ -1288,16 +1301,30 @@ def _load_menu_prompt_pcm_8k(node: dict, settings: dict, flow_vars: dict = None)
             except Exception:
                 pass
         try:
-            from backend.main import synthesize_announcement_tts_mp3
-            mp3_bytes = synthesize_announcement_tts_mp3(raw_val)
-            if mp3_bytes:
-                tmp_mp3 = os.path.join("uploads/announcements", f"_menu_tts_{h}.mp3")
-                with open(tmp_mp3, "wb") as mf:
-                    mf.write(mp3_bytes)
+            tmp_mp3 = os.path.join("uploads/announcements", f"_menu_tts_{h}.mp3")
+            synth_ok = False
+            try:
+                ep = subprocess.run(
+                    ["edge-tts", "--voice", "tr-TR-EmelNeural", "--text", raw_val, "--write-media", tmp_mp3],
+                    capture_output=True,
+                    timeout=8.0,
+                )
+                synth_ok = ep.returncode == 0 and os.path.exists(tmp_mp3) and os.path.getsize(tmp_mp3) > 200
+            except Exception:
+                synth_ok = False
+            if not synth_ok:
+                try:
+                    from gtts import gTTS
+                    tts_obj = gTTS(text=raw_val, lang="tr")
+                    tts_obj.save(tmp_mp3)
+                    synth_ok = os.path.exists(tmp_mp3) and os.path.getsize(tmp_mp3) > 200
+                except Exception:
+                    synth_ok = False
+            if synth_ok:
                 proc = subprocess.run(
                     ["ffmpeg", "-y", "-i", tmp_mp3, "-f", "s16le", "-acodec", "pcm_s16le", "-ar", "8000", "-ac", "1", cached_raw],
                     capture_output=True,
-                    timeout=5.0,
+                    timeout=8.0,
                 )
                 if proc.returncode == 0 and os.path.exists(cached_raw):
                     with open(cached_raw, "rb") as rf:

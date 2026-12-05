@@ -200,6 +200,7 @@ services:
       - nornia-rtpengine
     volumes:
       - ./kamailio-midgard.cfg:/etc/kamailio/kamailio.cfg:ro
+      - ./tls.cfg:/etc/kamailio/tls.cfg:ro
       - ./dispatcher-midgard.list:/etc/kamailio/dispatcher.list:ro
       - ${NORNIA_CERTS_DIR:-/etc/nornia/certs}:/etc/kamailio/certs:ro
 

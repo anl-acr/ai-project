@@ -732,11 +732,14 @@ async def list_hotel_wakeups(tenant_id: str = "tenant-default") -> List[Dict[str
         return [_serialize_wakeup(w) for w in rows]
 
 
-async def cancel_hotel_wakeup(wakeup_id: int) -> bool:
+async def cancel_hotel_wakeup(wakeup_id: int, tenant_id: Optional[str] = None) -> bool:
     async with AsyncSessionLocal() as db:
         wk = await db.get(HotelWakeupCall, wakeup_id)
         if not wk:
             return False
+        if tenant_id and _norm_tid(tenant_id) not in ("all", "global"):
+            if _norm_tid(wk.tenant_id) != _norm_tid(tenant_id):
+                return False
         wk.status = "cancelled"
         await db.commit()
         return True
@@ -761,12 +764,15 @@ def _synthesize_wakeup_wav_sync(wakeup_id: int, language: str, guest_name: str, 
         return "beep"
 
 
-async def execute_hotel_wakeup_call(wakeup_id: int) -> Dict[str, Any]:
+async def execute_hotel_wakeup_call(wakeup_id: int, tenant_id: Optional[str] = None) -> Dict[str, Any]:
     """Originates an Asterisk AMI wake-up call with personalized multilingual AI voice."""
     async with AsyncSessionLocal() as db:
         wk = await db.get(HotelWakeupCall, wakeup_id)
         if not wk:
             return {"status": "error", "message": "Uyandırma kaydı bulunamadı."}
+        if tenant_id and _norm_tid(tenant_id) not in ("all", "global"):
+            if _norm_tid(wk.tenant_id) != _norm_tid(tenant_id):
+                return {"status": "error", "message": "Bu uyandırma kaydına erişim yetkiniz yok."}
         cfg = get_hotel_pms_config(wk.tenant_id)
         audio_file = "beep"
         if cfg.get("wakeup_use_ai_tts", True):

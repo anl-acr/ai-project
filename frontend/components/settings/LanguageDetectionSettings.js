@@ -91,10 +91,10 @@ export default function LanguageDetectionSettings({ backendHost = "localhost:800
         </div>
 
         {/* Feature Explanation Banner */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-950/60 border border-slate-150 dark:border-slate-850 rounded-2xl text-[10px] text-slate-505 dark:text-slate-400 leading-relaxed flex gap-2.5 font-semibold">
+        <div className="p-4 bg-slate-50 dark:bg-slate-950/60 border border-slate-105 dark:border-slate-850 rounded-2xl text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed flex gap-2.5 font-semibold">
           <HelpCircle size={16} className="text-primary shrink-0 mt-0.5" />
           <div className="space-y-1.5">
-            <p className="font-bold text-slate-800 dark:text-slate-350">Nasıl Çalışır?</p>
+            <p className="font-bold text-slate-800 dark:text-slate-300">Nasıl Çalışır?</p>
             <p>
               Müşteri çağrıya cevap verdiğinde sistem kelime dağılımlarını ve ses tonlamalarını takip eder. İngilizce bir ifade (Örn: "Hello, good morning", "representative please") algılandığında Gemini Live ses motoruna anlık direktif enjekte edilir. Asistan hiçbir kesinti veya gecikme yaşanmadan konuşmasını İngilizce ses tonuyla devam ettirir.
             </p>
@@ -105,7 +105,7 @@ export default function LanguageDetectionSettings({ backendHost = "localhost:800
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
           <div>
             {success && (
-              <span className="text-[10px] text-primary dark:text-emerald-450 font-bold flex items-center gap-1.5">
+              <span className="text-[10px] text-primary dark:text-emerald-400 font-bold flex items-center gap-1.5">
                 <CheckCircle size={13} /> Değişiklikler Kaydedildi!
               </span>
             )}

@@ -68,7 +68,7 @@ export default function SmartCallbackSettings({ backendHost = "localhost:8000" }
     <div className="flex flex-col gap-8 text-slate-800 dark:text-slate-100 w-full">
       {/* Title */}
       <div className="flex items-center gap-3">
-        <div className="p-3 bg-indigo-50 dark:bg-primary/20 text-primary dark:text-indigo-455 border border-indigo-100 dark:border-indigo-900/40 rounded-2xl">
+        <div className="p-3 bg-indigo-50 dark:bg-primary/20 text-primary dark:text-indigo-500 border border-indigo-100 dark:border-indigo-900/40 rounded-2xl">
           <Shuffle size={24} />
         </div>
         <div>
@@ -86,7 +86,7 @@ export default function SmartCallbackSettings({ backendHost = "localhost:8000" }
           <div className="lg:col-span-2 flex flex-col gap-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/85 rounded-2xl p-6 shadow-sm transition-colors duration-300">
             <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/60 pb-3">
               <Shuffle size={16} className="text-primary" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-350">Geri Arama Kuralları</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Geri Arama Kuralları</h3>
             </div>
 
             {/* Enable/Disable Toggle */}
@@ -176,7 +176,7 @@ export default function SmartCallbackSettings({ backendHost = "localhost:8000" }
                   value={config.priority_level}
                   onChange={handleChange}
                   disabled={!config.enabled}
-                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs text-slate-700 dark:text-slate-350 focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                  className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-indigo-500 disabled:opacity-50"
                 >
                   <option value="high">Yüksek (Temsilciye ilk olarak iletilir)</option>
                   <option value="medium">Orta</option>
@@ -195,7 +195,7 @@ export default function SmartCallbackSettings({ backendHost = "localhost:8000" }
                 value={config.outbound_trunk_id}
                 onChange={handleChange}
                 disabled={!config.enabled}
-                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs text-slate-700 dark:text-slate-350 focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200/65 dark:border-slate-800 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-indigo-500 disabled:opacity-50"
               >
                 {trunks.length === 0 ? (
                   <option value="1">Varsayılan Hat</option>
@@ -218,7 +218,7 @@ export default function SmartCallbackSettings({ backendHost = "localhost:8000" }
             </button>
 
             {saveSuccess && (
-              <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-350 text-[10px] flex items-center gap-1.5 font-semibold">
+              <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-300 text-[10px] flex items-center gap-1.5 font-semibold">
                 <CheckCircle size={12} />
                 <span>Geri Arama (Smart Callback) ayarları güncellendi.</span>
               </div>

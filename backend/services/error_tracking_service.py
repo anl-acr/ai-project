@@ -17,13 +17,124 @@ import re
 import traceback
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import desc, func, or_, select, text
+from sqlalchemy import case, delete, desc, func, or_, select, text
 
 from backend.database.config import AsyncSessionLocal, engine
 from backend.database.models import Base, SystemErrorEvent
 
 
 _TABLE_READY = False
+_LAST_PRUNE_AT: float = 0.0
+_LAST_ALERT_SENT: Dict[str, float] = {}
+
+
+def get_observability_alert_config() -> Dict[str, Any]:
+    cfg = {
+        "enabled": False,
+        "webhook_url": "",
+        "email_recipients": [],
+        "alert_on_critical_error": True,
+        "alert_on_ip_quarantine": True,
+        "cooldown_seconds": 300,
+        "error_retention_days": 30,
+    }
+    try:
+        from backend.main import settings_db
+        saved = settings_db.get("observability_alerts")
+        if isinstance(saved, dict):
+            cfg.update({k: v for k, v in saved.items() if v is not None})
+    except Exception:
+        pass
+    return cfg
+
+
+def save_observability_alert_config(updates: Dict[str, Any]) -> Dict[str, Any]:
+    cfg = get_observability_alert_config()
+    for k, v in updates.items():
+        if k in cfg and v is not None:
+            cfg[k] = v
+    cfg["cooldown_seconds"] = max(30, min(86400, int(cfg.get("cooldown_seconds") or 300)))
+    cfg["error_retention_days"] = max(1, min(365, int(cfg.get("error_retention_days") or 30)))
+    try:
+        from backend.main import settings_db, save_settings
+        settings_db["observability_alerts"] = cfg
+        save_settings(settings_db)
+    except Exception as e:
+        print(f"[ObservabilityAlerts] Save warning: {e}")
+    return cfg
+
+
+async def dispatch_observability_alert(
+    *,
+    event_key: str,
+    title: str,
+    message: str,
+    severity: str = "critical",
+    tenant_id: str = "tenant-default",
+    extra: Optional[Dict[str, Any]] = None,
+) -> bool:
+    """Sends rate-limited Slack/Teams/Webhook & SMTP Email alerts on critical errors or IP quarantines."""
+    import time as _t
+    cfg = get_observability_alert_config()
+    if not cfg.get("enabled"):
+        return False
+    now = _t.time()
+    cooldown = int(cfg.get("cooldown_seconds") or 300)
+    if (now - _LAST_ALERT_SENT.get(event_key, 0.0)) < cooldown:
+        return False
+    _LAST_ALERT_SENT[event_key] = now
+    dispatched = False
+
+    webhook_url = str(cfg.get("webhook_url") or "").strip()
+    if webhook_url and (webhook_url.startswith("http://") or webhook_url.startswith("https://")):
+        try:
+            import httpx
+            payload = {
+                "text": f"🚨 *[{severity.upper()}] {title}*\n{message}",
+                "title": title,
+                "message": message,
+                "severity": severity,
+                "tenant_id": tenant_id,
+                "extra": extra or {},
+                "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+            }
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                await client.post(webhook_url, json=payload)
+            dispatched = True
+        except Exception as wh_err:
+            print(f"[ObservabilityAlerts] Webhook failed: {wh_err}")
+
+    recipients = [str(e).strip() for e in (cfg.get("email_recipients") or []) if "@" in str(e)]
+    if recipients:
+        try:
+            from backend.services.email_service import send_email_message
+            for addr in recipients[:5]:
+                await send_email_message(
+                    to_email=addr,
+                    subject=f"[Nornia {severity.upper()}] {title}",
+                    body_text=f"{title}\n\n{message}\n\nTenant: {tenant_id}",
+                    email_subtitle="Sistem Gözlemlenebilirlik Alarmı",
+                    email_title=title,
+                    footer_note="Nornia Merkezi Hata & Hız Limiti İzleme",
+                )
+            dispatched = True
+        except Exception as em_err:
+            print(f"[ObservabilityAlerts] Email failed: {em_err}")
+    return dispatched
+
+
+async def prune_old_error_events(retention_days: Optional[int] = None) -> int:
+    """Deletes error events older than retention_days so PostgreSQL never grows unbounded."""
+    await ensure_error_events_table()
+    days = int(retention_days or get_observability_alert_config().get("error_retention_days") or 30)
+    cutoff = datetime.datetime.utcnow() - datetime.timedelta(days=max(1, days))
+    try:
+        async with AsyncSessionLocal() as db:
+            res = await db.execute(delete(SystemErrorEvent).where(SystemErrorEvent.last_seen < cutoff))
+            await db.commit()
+            return int(res.rowcount or 0)
+    except Exception:
+        return 0
 _UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _NUM_RE = re.compile(r"\b\d{4,}\b")
 _HEX_RE = re.compile(r"\b0x[0-9a-fA-F]+\b")
@@ -271,7 +382,36 @@ async def record_error_event(
             db.add(row)
             await db.commit()
             await db.refresh(row)
-            return serialize_error_event(row, include_stack=False)
+            serialized = serialize_error_event(row, include_stack=False)
+            # Fire critical observability alert asynchronously if configured
+            if sev == "critical":
+                try:
+                    import asyncio
+                    cfg_al = get_observability_alert_config()
+                    if cfg_al.get("enabled") and cfg_al.get("alert_on_critical_error", True):
+                        asyncio.create_task(
+                            dispatch_observability_alert(
+                                event_key=f"err:{fp}",
+                                title=f"Kritik Hata ({serialized['error_code']}): {etype}",
+                                message=f"{method} {ep} -> {msg[:300]}",
+                                severity="critical",
+                                tenant_id=tid,
+                                extra={"error_code": serialized["error_code"], "source": src},
+                            )
+                        )
+                except Exception:
+                    pass
+            # Lazy daily TTL pruning
+            try:
+                import time as _t_pr
+                global _LAST_PRUNE_AT
+                if _t_pr.time() - _LAST_PRUNE_AT > 3600:
+                    _LAST_PRUNE_AT = _t_pr.time()
+                    import asyncio
+                    asyncio.create_task(prune_old_error_events())
+            except Exception:
+                pass
+            return serialized
     except Exception as e:
         print(f"[ErrorCenter] record_error_event failed safely: {e}")
         return None
@@ -304,52 +444,65 @@ async def list_error_events(
         if tf is not None:
             base_conds.append(tf)
 
-        # KPI summary across the tenant (independent of list filter so cards stay informative)
-        kpi_q = select(SystemErrorEvent)
+        # Fast SQL aggregation for KPI summary (never loads full table into Python memory)
+        agg_q = select(
+            func.count(SystemErrorEvent.id).label("total_groups"),
+            func.coalesce(func.sum(case((SystemErrorEvent.status == "open", 1), else_=0)), 0).label("open_count"),
+            func.coalesce(func.sum(case((SystemErrorEvent.status == "investigating", 1), else_=0)), 0).label("investigating_count"),
+            func.coalesce(func.sum(case((SystemErrorEvent.status == "resolved", 1), else_=0)), 0).label("resolved_count"),
+            func.coalesce(func.sum(case((SystemErrorEvent.status == "ignored", 1), else_=0)), 0).label("ignored_count"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            SystemErrorEvent.status.in_(["open", "investigating"])
+                            & (SystemErrorEvent.severity == "critical"),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("critical_open_count"),
+            func.coalesce(
+                func.sum(case((SystemErrorEvent.last_seen >= since_24h, SystemErrorEvent.occurrence_count), else_=0)),
+                0,
+            ).label("last_24h_occurrences"),
+            func.coalesce(func.sum(case((SystemErrorEvent.source == "frontend", 1), else_=0)), 0).label("frontend_count"),
+            func.coalesce(func.sum(case((SystemErrorEvent.source != "frontend", 1), else_=0)), 0).label("backend_count"),
+        )
         if base_conds:
-            kpi_q = kpi_q.where(*base_conds)
-        all_rows = (await db.execute(kpi_q)).scalars().all()
+            agg_q = agg_q.where(*base_conds)
+        agg_row = (await db.execute(agg_q)).first()
 
-        open_count = 0
-        investigating_count = 0
-        resolved_count = 0
-        ignored_count = 0
-        critical_open_count = 0
-        last_24h_occurrences = 0
-        backend_count = 0
-        frontend_count = 0
-        endpoint_hits: Dict[str, int] = {}
+        total_groups = int(agg_row.total_groups or 0) if agg_row else 0
+        open_count = int(agg_row.open_count or 0) if agg_row else 0
+        investigating_count = int(agg_row.investigating_count or 0) if agg_row else 0
+        resolved_count = int(agg_row.resolved_count or 0) if agg_row else 0
+        ignored_count = int(agg_row.ignored_count or 0) if agg_row else 0
+        critical_open_count = int(agg_row.critical_open_count or 0) if agg_row else 0
+        last_24h_occurrences = int(agg_row.last_24h_occurrences or 0) if agg_row else 0
+        frontend_count = int(agg_row.frontend_count or 0) if agg_row else 0
+        backend_count = int(agg_row.backend_count or 0) if agg_row else 0
 
-        for r in all_rows:
-            st = (r.status or "open").lower()
-            if st == "open":
-                open_count += 1
-            elif st == "investigating":
-                investigating_count += 1
-            elif st == "resolved":
-                resolved_count += 1
-            elif st == "ignored":
-                ignored_count += 1
-
-            if st in ("open", "investigating") and (r.severity or "").lower() == "critical":
-                critical_open_count += 1
-
-            if r.last_seen and r.last_seen >= since_24h:
-                last_24h_occurrences += int(r.occurrence_count or 1)
-
-            if (r.source or "backend") == "frontend":
-                frontend_count += 1
-            else:
-                backend_count += 1
-
-            if r.endpoint and st in ("open", "investigating"):
-                endpoint_hits[r.endpoint] = endpoint_hits.get(r.endpoint, 0) + int(r.occurrence_count or 1)
-
-        top_endpoints = sorted(
-            [{"endpoint": k, "count": v} for k, v in endpoint_hits.items()],
-            key=lambda x: x["count"],
-            reverse=True,
-        )[:6]
+        top_ep_q = (
+            select(
+                SystemErrorEvent.endpoint,
+                func.coalesce(func.sum(SystemErrorEvent.occurrence_count), 0).label("hits"),
+            )
+            .where(
+                SystemErrorEvent.status.in_(["open", "investigating"]),
+                SystemErrorEvent.endpoint != "",
+                *base_conds,
+            )
+            .group_by(SystemErrorEvent.endpoint)
+            .order_by(desc("hits"))
+            .limit(6)
+        )
+        top_endpoints = [
+            {"endpoint": r.endpoint, "count": int(r.hits or 0)}
+            for r in (await db.execute(top_ep_q)).all()
+        ]
 
         # Filtered list query
         conds = list(base_conds)
@@ -389,7 +542,7 @@ async def list_error_events(
 
         return {
             "summary": {
-                "total_groups": len(all_rows),
+                "total_groups": total_groups,
                 "open_count": open_count,
                 "investigating_count": investigating_count,
                 "resolved_count": resolved_count,

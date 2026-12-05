@@ -78,7 +78,7 @@ export default function AddContactModal({ isOpen, onClose, initialPhone = "", in
         {/* Header */}
         <div className="p-5 border-b border-slate-100 dark:border-slate-850 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/20">
           <h3 className="text-xs font-extrabold text-slate-850 dark:text-white uppercase tracking-wider">Hızlı Rehbere Kaydet</h3>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-650 dark:hover:text-slate-250 transition">
+          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition">
             <X size={16} />
           </button>
         </div>

@@ -210,6 +210,36 @@ def create_session_token(
     return f"NSESS.{b64}.{sig}"
 
 
+def revoke_session_token(token: Optional[str]) -> bool:
+    """Immediately revokes a signed NSESS token via shared Redis/memory jti denylist."""
+    payload = verify_session_token(token)
+    if not payload:
+        return False
+    jti = str(payload.get("jti") or "").strip()
+    if not jti:
+        return False
+    now = int(time.time())
+    ttl = max(60, int(payload.get("exp", now + 3600)) - now + 60)
+    try:
+        from backend.services.redis_state import kv_set
+        kv_set(f"revoked_jti:{jti}", {"revoked_at": now}, ttl_seconds=ttl)
+        return True
+    except Exception:
+        return False
+
+
+def revoke_all_user_sessions(user_id: str, ttl_seconds: int = SESSION_TTL_REMEMBER_SECONDS) -> None:
+    """Invalidates all NSESS tokens issued for `user_id` before the current timestamp."""
+    uid = str(user_id or "").strip()
+    if not uid:
+        return
+    try:
+        from backend.services.redis_state import kv_set
+        kv_set(f"revoked_uid_before:{uid}", int(time.time()), ttl_seconds=max(3600, int(ttl_seconds)))
+    except Exception:
+        pass
+
+
 def verify_session_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
     if not token or not isinstance(token, str):
         return None
@@ -231,8 +261,20 @@ def verify_session_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
         payload = json.loads(_b64url_decode(b64).decode("utf-8"))
         if int(payload.get("exp", 0)) < int(time.time()):
             return None
-        if not payload.get("uid"):
+        uid = str(payload.get("uid") or "").strip()
+        if not uid:
             return None
+        # Check server-side jti revocation denylist & per-user invalidation watermark
+        try:
+            from backend.services.redis_state import kv_exists, kv_get
+            jti = str(payload.get("jti") or "").strip()
+            if jti and kv_exists(f"revoked_jti:{jti}"):
+                return None
+            revoked_before = kv_get(f"revoked_uid_before:{uid}")
+            if revoked_before is not None and int(payload.get("iat", 0)) <= int(revoked_before):
+                return None
+        except Exception:
+            pass
         return payload
     except Exception:
         return None

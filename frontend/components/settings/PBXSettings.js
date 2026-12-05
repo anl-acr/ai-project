@@ -870,7 +870,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
       {viewMode === "trunks" ? (
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-indigo-50 dark:bg-indigo-955/20 text-primary rounded-xl">
+            <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/20 text-primary rounded-xl">
               <Cable size={20} />
             </div>
             <div>
@@ -949,8 +949,8 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
           <div className="lg:col-span-5 flex flex-col gap-6">
             <form onSubmit={handlePbxSave} className="flex flex-col p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/85 rounded-2xl gap-4 shadow-sm transition-colors duration-300">
               <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800/60 pb-3">
-                <Server size={16} className="text-primary dark:text-rose-455" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-350">Sunucu & AMI Ayarları</h3>
+                <Server size={16} className="text-primary dark:text-rose-500" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Sunucu & AMI Ayarları</h3>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1028,8 +1028,8 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
               </div>
               <div className="mt-4 border-t border-slate-100 dark:border-slate-800/60 pt-4">
                 <div className="flex items-center gap-2 mb-3">
-                  <Shield size={16} className="text-primary dark:text-rose-455" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-350">SIP Güvenliği</h3>
+                  <Shield size={16} className="text-primary dark:text-rose-500" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">SIP Güvenliği</h3>
                 </div>
                 
                 <div className="flex flex-col gap-3">
@@ -1076,7 +1076,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
               </button>
 
               {pbxSuccess && (
-                <div className="mt-2 p-2.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-350 text-[10px] flex items-center gap-1.5 font-semibold">
+                <div className="mt-2 p-2.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-700 dark:text-emerald-300 text-[10px] flex items-center gap-1.5 font-semibold">
                   <CheckCircle size={12} />
                   <span>Santral bağlantı ayarları güncellendi.</span>
                 </div>
@@ -1260,14 +1260,14 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                               <div className="flex justify-end gap-1.5">
                                 <button
                                   onClick={() => handleEditTrunk(t)}
-                                  className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-primary dark:hover:text-blue-450 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+                                  className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-primary dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
                                   title="Düzenle"
                                 >
                                   <Edit2 size={13} />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteTrunk(t.id)}
-                                  className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-primary dark:hover:text-rose-450 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-lg transition"
+                                  className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-primary dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 rounded-lg transition"
                                   title="Sil"
                                 >
                                   <Trash2 size={13} />

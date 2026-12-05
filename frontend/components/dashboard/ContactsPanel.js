@@ -1451,7 +1451,7 @@ export default function ContactsPanel({ backendHost }) {
               </h3>
               <button
                 onClick={closeFormModal}
-                className="p-1 text-slate-400 hover:text-slate-650 dark:hover:text-slate-250 transition"
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
               >
                 <X size={16} />
               </button>

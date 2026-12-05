@@ -513,7 +513,7 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
           </div>
           <div>
             <h3 className="font-bold text-sm text-slate-850 dark:text-white uppercase tracking-wider">NUMARA PLANI</h3>
-            <p className="text-[10px] text-slate-505 dark:text-slate-400 mt-0.5 font-medium">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               Sisteminizdeki farklı modüller için tahsis edilecek numara (ID) aralıklarını, acil durum numaralarını ve tuşlama (prefix) kodlarını belirleyin.
             </p>
           </div>
