@@ -54157,18 +54157,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.8",
+        "version": "v3.12.9",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.8",
+                "version": "v3.12.9",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 7841 Recents Softkey Kapatma (<recentsSoftKey>0) & 7841 Görsel Önbellek Yenileme",
+                "summary": "Cisco 78xx serisinde 4. softkey (PickUp) tuşunun '...' (More) menüsü altına itilmesine yol açan otomatik Recents softkey'ini kapatmak için <vendorConfig><recentsSoftKey>0</recentsSoftKey></vendorConfig> eklendi ve cisco-7841 fotoğraf URL'si cache-busting ile yenilendi.",
+                "features": [
+                    "Cisco 78xx Softkey Tam Görünüm: <recentsSoftKey>0</recentsSoftKey> ile New Call | Fwd All | Redial | PickUp tuşlarının '...' altına gizlenmesi engellenir (11.5+ firmware tam destekler)."
+                ],
+                "fixes": [
+                    "Cisco 7841 fotoğraf önbellek sürümü yenilendi (?v=2)."
+                ]
+            },
+            {
+                "version": "v3.12.8",
+                "commit_hash": "7c3ac9ae",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 7841 Tam Entegrasyon: Rehber, Softkey, UTC+3 Saat, Türkçe Locale & Görsel Kalibrasyon",
                 "summary": "Cisco 7841 (sip78xx.10-3-1-12) üzerinde canlı doğrulanan minimal XML çekirdeği üzerine Kurumsal Rehber (<phoneServices provisioning=2> + <directoryURL>), cihaza özel softkey (<softKeyFile>softkeys_<mac>.xml</softKeyFile>), UTC+3 saat/NTP, /srv/tftp sp-sip.jar Türkçe dil servisi ve 7841 görsel şema/fotoğraf kalibrasyonu eklendi.",
                 "features": [

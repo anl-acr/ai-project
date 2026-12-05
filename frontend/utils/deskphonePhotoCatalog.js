@@ -256,7 +256,7 @@ export const CHASSIS_SPECS = {
     softkeys: { left: 53.6, top: 29.8, width: 25.8, height: 3.1 },
   },
   "cisco-7841": {
-    image: "/images/phones/cisco-7841.jpg",
+    image: "/images/phones/cisco-7841.jpg?v=2",
     aspect: "634 / 650",
     lcd: { left: 52.0, top: 11.1, width: 35.0, height: 13.8 },
     btnMode: "split",

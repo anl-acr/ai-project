@@ -4150,15 +4150,17 @@ def generate_provisioning_config(
 
             if is_cisco_78xx_88xx:
                 import uuid as _uuid_c78
+                _is_c78_series = any(m in model_low for m in ("7811", "7821", "7841", "7861"))
                 _sk_78_keys = resolve_cisco_onhook_softkeys(soft_keys)
                 _sk_78_file = f"softkeys_{mac_upper.lower()}.xml" if mac_upper else "softkeys.xml"
                 _ver_uuid_78 = str(
                     _uuid_c78.uuid5(
                         _uuid_c78.NAMESPACE_DNS,
-                        f"v14-78xx-clean:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_78_keys)}"
+                        f"v15-78xx-norecents:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}:{','.join(_sk_78_keys)}"
                     )
                 )
-                _ver_stamp_78 = f"1765000000-{_ver_uuid_78}"
+                _ver_stamp_78 = f"1765000001-{_ver_uuid_78}"
+                _c78_recents_xml = "\n    <recentsSoftKey>0</recentsSoftKey>" if _is_c78_series else ""
                 _c78_net_locale_xml = (
                     """
   <networkLocale>Turkey</networkLocale>
@@ -4297,7 +4299,7 @@ def generate_provisioning_config(
     <disableSpeaker>false</disableSpeaker>
     <settingsAccess>1</settingsAccess>
     <webAccess>0</webAccess>
-    <loggingDisplay>1</loggingDisplay>
+    <loggingDisplay>1</loggingDisplay>{_c78_recents_xml}
   </vendorConfig>
   <versionStamp>{_ver_stamp_78}</versionStamp>{_cisco_user_locale_xml}{_c78_net_locale_xml}
   <deviceSecurityMode>1</deviceSecurityMode>{_c78_dir_xml}{_c78_phone_services_xml}
