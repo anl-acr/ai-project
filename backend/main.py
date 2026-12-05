@@ -54145,18 +54145,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.6",
+        "version": "v3.12.7",
         "commit_hash": live_commit,
-        "release_date": "5 Aralık 2026",
+        "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.6",
+                "version": "v3.12.7",
                 "commit_hash": live_commit,
-                "release_date": "5 Aralık 2026",
+                "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 78xx/88xx <fullConfig>, <ipAddressMode> & <capfList> Geri Yükleme",
+                "summary": "Cisco 7841 (sip78xx.10-3-1-12) cihazının SEP<MAC>.cnf.xml dosyasını doğrulayıp dialplan.xml aşamasına geçmesi için zorunlu olan <fullConfig>true</fullConfig>, <ipAddressMode>0</ipAddressMode>, <allowAutoConfig>true</allowAutoConfig> ve <capfList> blokları 78xx/88xx şablonuna geri eklendi.",
+                "features": [
+                    "Cisco 78xx/88xx Full Config Uyumu: sip78xx yazılımının konfigürasyonu eksik sayıp TFTP döngüsüne girmesini engelleyen çekirdek başlık etiketleri eklendi."
+                ],
+                "fixes": [
+                    "v3.12.6 sonrasında Cisco 7841'in dialplan.xml indirmeden SEP<MAC>.cnf.xml döngüsünde kalması giderildi."
+                ]
+            },
+            {
+                "version": "v3.12.6",
+                "commit_hash": "f9b6a2bc",
+                "release_date": "5 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 78xx/88xx Sadeleştirilmiş Resmi UseCallManager XML Şablonu (Unprovisioned Düzeltmesi)",
                 "summary": "Cisco 7841 (sip78xx.10-3-1-12) yazılımında 'Unprovisioned' reddine yol açan 8961/99xx eklentileri (<phoneServices>, <capfList>, <featurePolicyFile>, <fullConfig> ve geçersiz transport=4) 78xx/88xx şablonundan tamamen ayrıştırıldı.",
                 "features": [

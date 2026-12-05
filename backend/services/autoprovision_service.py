@@ -4144,12 +4144,15 @@ def generate_provisioning_config(
                 _ver_stamp_78 = str(
                     _uuid_c78.uuid5(
                         _uuid_c78.NAMESPACE_DNS,
-                        f"v12-78xx-minimal:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
+                        f"v13-78xx-fullconfig:{mac_upper}:{ext_s}:{cisco_line_name}:{sip_password}:{pbx_host}:{sip_port}:{cisco_tr_code}:{len(sep_lines)}:{cisco_dir_url}:{int(_has_tr_jar)}:{int(_has_tr_tone)}"
                     )
                 )
                 sep_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <device>
+  <fullConfig>true</fullConfig>
   <deviceProtocol>SIP</deviceProtocol>
+  <ipAddressMode>0</ipAddressMode>
+  <allowAutoConfig>true</allowAutoConfig>
   <sshUserId>admin</sshUserId>
   <sshPassword>nornia7800</sshPassword>
   <devicePool>
@@ -4168,7 +4171,6 @@ def generate_provisioning_config(
         <member priority="0">
           <callManager>
             <name>{html.escape(pbx_host)}</name>
-            <description>Nornia PBX</description>
             <ports>
               <ethernetPhonePort>2000</ethernetPhonePort>
               <sipPort>{sip_port}</sipPort>
@@ -4297,6 +4299,7 @@ def generate_provisioning_config(
     <sshAccess>0</sshAccess>
     <spanToPCPort>1</spanToPCPort>
     <loggingDisplay>1</loggingDisplay>
+    <loadServer></loadServer>
   </vendorConfig>
   <versionStamp>{_ver_stamp_78}</versionStamp>{_cisco_user_locale_xml}
 {_cisco_net_locale_xml}
@@ -4309,6 +4312,13 @@ def generate_provisioning_config(
   <messagesURL></messagesURL>
   <proxyServerURL></proxyServerURL>
   <servicesURL>{html.escape(cisco_dir_url)}</servicesURL>
+  <capfAuthMode>0</capfAuthMode>
+  <capfList>
+    <capf>
+      <phonePort>3804</phonePort>
+      <processNodeName></processNodeName>
+    </capf>
+  </capfList>
   <transportLayerProtocol>{cisco_tr_code}</transportLayerProtocol>{_sip_addons_xml}
 </device>
 """
