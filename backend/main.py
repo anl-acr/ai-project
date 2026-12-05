@@ -54748,18 +54748,32 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.14.0",
+        "version": "v3.14.1",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.14.0",
+                "version": "v3.14.1",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kurulum Öncesi Otomatik Preflight QA Motoru & 14 Modüllük Master UAT Test Kılavuzu",
+                "summary": "Her müşteri kurulumu öncesi 65+ altyapı, güvenlik, Redis, Asterisk, dialplan, Rate Limit, Error Center ve tüm modül API'lerini 30 saniyede doğrulayan sıfır-bağımlılıklı preflight_qa.py aracı ve 14 modüllük manuel UAT kabul testi rehberi eklendi.",
+                "features": [
+                    "Otomatik Preflight QA Motoru (backend/scripts/preflight_qa.py): Port, Asterisk, Redis, 2FA/Logout token iptali, Rate Limit simülasyonu, Error Center CRUD ve 45+ API/rapor endpoint taraması + Markdown teslim raporu üretimi.",
+                    "Kurulum Öncesi Master UAT Kılavuzu (docs/NORNIA_UAT_TEST_GUIDE.md): 14 modül ve 95+ gerçek ses, donanım, AI, Omnichannel, RBAC, görsel ve reboot testi."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.14.0",
+                "commit_hash": "6ab3874d",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Kapsamlı Güvenlik Sertleştirmesi, Kırık Route/Yetki Onarımları, 259 UI/CSS Düzeltmesi, Redis HA & Mobil VoIP Push Gateway",
                 "summary": "Tam sistem denetimi sonucu tespit edilen tüm kritik güvenlik açıkları (2FA izolasyon, Origin kontrolü, RAS/Federation & IDOR koruması, NSESS oturum iptali), gölgelenen 4 API route, AudioSocket AI Tool/TTS kırıkları, 259 geçersiz Tailwind sınıfı, mock rapor/dialer/CRM modülleri ve Redis/Kamailio/APNs-FCM/Prometheus altyapı eksikleri giderildi.",
                 "features": [
