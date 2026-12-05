@@ -1882,10 +1882,10 @@ Event=>check-sync\\;reboot=true
 
 def ensure_sip_notify_conf(asterisk_config_dir: str) -> bool:
     """Ensures /etc/asterisk/sip_notify_custom.conf exists with Cisco UseCallManager restart/reset NOTIFY profiles
-    and is included from /etc/asterisk/sip_notify.conf. Returns True if file changed (caller should run `sip reload`).
+    when /etc/asterisk/sip_notify.conf does not already provide them. Returns True if file changed.
     """
     custom_notify = """; ==========================================
-; AIDA Otoprovizyon chan_sip NOTIFY Tanımları (Cisco 8961 / 99xx / 79xx / 3905)
+; AIDA Otoprovizyon chan_sip NOTIFY Tanımları (Cisco 78xx / 88xx / 89xx / 99xx / 79xx / 3905)
 ; ==========================================
 
 [cisco-restart]
@@ -1897,6 +1897,8 @@ Content=>RegisterCallId={${SIPPEER(${PEERNAME},regcallid)}}
 Content=>ConfigVersionStamp={00000000-0000-0000-0000-000000000000}
 Content=>DialplanVersionStamp={00000000-0000-0000-0000-000000000000}
 Content=>SoftkeyVersionStamp={00000000-0000-0000-0000-000000000000}
+Content=>FeatureControlVersionStamp={00000000-0000-0000-0000-000000000000}
+Content=>HeadsetVersionStamp={0-0000000000}
 
 [cisco-reset]
 Event=>service-control
@@ -1907,6 +1909,8 @@ Content=>RegisterCallId={${SIPPEER(${PEERNAME},regcallid)}}
 Content=>ConfigVersionStamp={00000000-0000-0000-0000-000000000000}
 Content=>DialplanVersionStamp={00000000-0000-0000-0000-000000000000}
 Content=>SoftkeyVersionStamp={00000000-0000-0000-0000-000000000000}
+Content=>FeatureControlVersionStamp={00000000-0000-0000-0000-000000000000}
+Content=>HeadsetVersionStamp={0-0000000000}
 
 [cisco-check-cfg]
 Event=>check-sync
@@ -1925,35 +1929,49 @@ Content-Length=>0
 
     if os.path.exists("/etc/asterisk"):
         try:
-            etc_custom = "/etc/asterisk/sip_notify_custom.conf"
-            old_etc = open(etc_custom, "r", encoding="utf-8").read() if os.path.isfile(etc_custom) else ""
-            if old_etc != custom_notify:
-                with open(etc_custom, "w", encoding="utf-8") as f:
-                    f.write(custom_notify)
-                os.chmod(etc_custom, 0o644)
-                changed = True
-
             etc_main = "/etc/asterisk/sip_notify.conf"
-            inc_line = "#include /etc/asterisk/sip_notify_custom.conf"
             main_txt = open(etc_main, "r", encoding="utf-8").read() if os.path.isfile(etc_main) else ""
-            if inc_line not in main_txt:
-                with open(etc_main, "a", encoding="utf-8") as fm:
-                    if main_txt and not main_txt.endswith("\n"):
-                        fm.write("\n")
-                    fm.write(f"\n{inc_line}\n")
-                os.chmod(etc_main, 0o644)
-                changed = True
+            # If Asterisk's native/usecallmanager sip_notify.conf ALREADY defines [cisco-restart] and [cisco-reset],
+            # do not duplicate them (avoids duplicate Content headers in Asterisk config merge).
+            has_native_cisco = ("[cisco-restart]" in main_txt) and ("[cisco-reset]" in main_txt)
+            etc_custom = "/etc/asterisk/sip_notify_custom.conf"
+            if has_native_cisco:
+                # Keep custom file empty/comment-only so native [cisco-restart]/[cisco-reset] stay authoritative
+                clean_stub = "; Managed by Nornia PBX (native [cisco-restart]/[cisco-reset] active in sip_notify.conf)\n"
+                old_etc = open(etc_custom, "r", encoding="utf-8").read() if os.path.isfile(etc_custom) else ""
+                if old_etc != clean_stub:
+                    with open(etc_custom, "w", encoding="utf-8") as f:
+                        f.write(clean_stub)
+                    os.chmod(etc_custom, 0o644)
+                    changed = True
+            else:
+                old_etc = open(etc_custom, "r", encoding="utf-8").read() if os.path.isfile(etc_custom) else ""
+                if old_etc != custom_notify:
+                    with open(etc_custom, "w", encoding="utf-8") as f:
+                        f.write(custom_notify)
+                    os.chmod(etc_custom, 0o644)
+                    changed = True
+
+                inc_line = "#include /etc/asterisk/sip_notify_custom.conf"
+                if inc_line not in main_txt:
+                    with open(etc_main, "a", encoding="utf-8") as fm:
+                        if main_txt and not main_txt.endswith("\n"):
+                            fm.write("\n")
+                        fm.write(f"\n{inc_line}\n")
+                    os.chmod(etc_main, 0o644)
+                    changed = True
         except Exception:
             pass
     return changed
 
 
-def _resolve_chan_sip_peer_for_notify(sip_username: str) -> Optional[str]:
-    """Looks up whether sip_username maps to a chan_sip peer in /etc/asterisk/sip_custom.conf.
-    Supports both direct section `[<sip_username>]` and comment-mapped `contact=<sip_username>` (e.g. `[1000]`).
+def _resolve_chan_sip_peer_for_notify(sip_username: str, fallback_ext: str = "") -> Optional[str]:
+    """Looks up whether sip_username (or fallback_ext) maps to a chan_sip peer in /etc/asterisk/sip_custom.conf.
+    Supports both direct section `[<sip_username>]`, `[<ext>]`, and comment-mapped `contact=<sip_username>`.
     """
     ep = str(sip_username or "").strip()
-    if not ep:
+    ext_fb = str(fallback_ext or "").strip()
+    if not ep and not ext_fb:
         return None
     for cfg_path in (
         "/etc/asterisk/sip_custom.conf",
@@ -1965,6 +1983,7 @@ def _resolve_chan_sip_peer_for_notify(sip_username: str) -> Optional[str]:
             with open(cfg_path, "r", encoding="utf-8", errors="ignore") as f:
                 lines = f.readlines()
             pending_contact = ""
+            ext_match = None
             for raw_line in lines:
                 line = raw_line.strip()
                 if line.startswith(";"):
@@ -1974,25 +1993,64 @@ def _resolve_chan_sip_peer_for_notify(sip_username: str) -> Optional[str]:
                 m_sec = re.match(r"^\[([A-Za-z0-9_.-]+)\]$", line)
                 if m_sec:
                     sec_name = m_sec.group(1)
-                    if sec_name == ep or (pending_contact and pending_contact == ep):
+                    if ep and (sec_name == ep or (pending_contact and pending_contact == ep)):
                         return sec_name
+                    if ext_fb and sec_name == ext_fb:
+                        ext_match = sec_name
                     pending_contact = ""
+            if ext_match:
+                return ext_match
         except Exception:
             continue
     return None
 
 
-def trigger_phone_sip_notify(sip_username: str, brand: str = "Yealink", reboot: bool = False) -> Tuple[bool, str]:
-    """Triggers SIP NOTIFY check-sync/reboot on either chan_sip (Cisco 5160) or PJSIP (5060) hardware endpoints."""
+def trigger_phone_sip_notify(
+    sip_username: str,
+    brand: str = "Yealink",
+    reboot: bool = False,
+    extension: str = "",
+    sip_driver: str = "",
+    mac_hex: str = "",
+) -> Tuple[bool, str]:
+    """Triggers remote Restart/Reboot/Check-Sync on Cisco SCCP (2000), chan_sip (5160), or PJSIP (5060) endpoints."""
     ep = re.sub(r"[^a-zA-Z0-9_.-]", "", str(sip_username or "").strip())
-    if not ep:
+    ext_clean = re.sub(r"[^a-zA-Z0-9_.-]", "", str(extension or "").strip())
+    drv_low = str(sip_driver or "").strip().lower()
+    mh_clean = re.sub(r"[^0-9a-fA-F]", "", str(mac_hex or "").strip()).upper()
+
+    # 0. Cisco SCCP (Skinny / chan_sccp — TCP Port 2000)
+    if drv_low in ("sccp", "chan_sccp", "cisco_sccp") and len(mh_clean) == 12:
+        sccp_dev = f"SEP{mh_clean}"
+        sccp_cmd = f"sccp {'reset' if reboot else 'restart'} {sccp_dev}"
+        try:
+            proc = subprocess.run(
+                ["asterisk", "-rx", sccp_cmd],
+                capture_output=True,
+                text=True,
+                timeout=3.5,
+                check=False,
+            )
+            out = (proc.stdout or proc.stderr or "").strip()
+            print(f"[NOTIFY SCCP] {sccp_cmd} -> rc={proc.returncode} out={out}", flush=True)
+            if proc.returncode == 0 and "not found" not in out.lower() and "no such command" not in out.lower():
+                return True, out or f"Cisco SCCP {sccp_cmd} gönderildi."
+            return False, out or f"Cisco SCCP cihazı ({sccp_dev}) çevrimdışı veya bulunamadı."
+        except FileNotFoundError:
+            return False, "Bu ortamda Asterisk servisi bulunamadı (yalnızca üretim sunucusunda çalışır)."
+        except Exception as e:
+            return False, str(e)
+
+    if not ep and not ext_clean:
         return False, "Geçersiz SIP kullanıcı adı."
 
     b_low = str(brand or "Yealink").lower()
     ast_cfg_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "asterisk_config")
 
     # 1. Check if this device is registered on chan_sip (port 5160 — Cisco Enterprise / UseCallManager)
-    csip_peer = _resolve_chan_sip_peer_for_notify(ep)
+    csip_peer = _resolve_chan_sip_peer_for_notify(ep, fallback_ext=ext_clean)
+    if not csip_peer and drv_low in ("chan_sip", "sip", "cisco_sip") and (ext_clean or ep):
+        csip_peer = ext_clean or ep
     if csip_peer:
         try:
             if ensure_sip_notify_conf(ast_cfg_dir):
@@ -2012,7 +2070,7 @@ def trigger_phone_sip_notify(sip_username: str, brand: str = "Yealink", reboot: 
                 ["asterisk", "-rx", f"sip notify {csip_notify_type} {csip_peer}"],
                 capture_output=True,
                 text=True,
-                timeout=3.0,
+                timeout=3.5,
                 check=False,
             )
             out = (proc.stdout or proc.stderr or "").strip()
@@ -2023,15 +2081,17 @@ def trigger_phone_sip_notify(sip_username: str, brand: str = "Yealink", reboot: 
                     ["asterisk", "-rx", f"sip notify {csip_notify_type} {csip_peer}"],
                     capture_output=True,
                     text=True,
-                    timeout=3.0,
+                    timeout=3.5,
                     check=False,
                 )
                 out = (proc.stdout or proc.stderr or "").strip()
+            print(f"[NOTIFY chan_sip] sip notify {csip_notify_type} {csip_peer} -> rc={proc.returncode} out={out}", flush=True)
             if (
                 proc.returncode == 0
                 and "Unable to find" not in out
                 and "Could not find" not in out
                 and "No such command" not in out
+                and "not found" not in out.lower()
             ):
                 return True, out or f"chan_sip NOTIFY ({csip_notify_type}) -> {csip_peer} gönderildi."
             return False, out or f"chan_sip peer ({csip_peer}) aktif değil veya ulaşılamadı."

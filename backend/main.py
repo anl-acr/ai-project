@@ -17727,14 +17727,23 @@ async def notify_autoprovision_device(mac: str, payload: dict = Body(default={})
     if not target:
         raise HTTPException(status_code=404, detail="Cihaz bulunamadı.")
     su = str(target.get("sip_username") or target.get("assigned_extension") or "").strip()
-    if not su:
+    ext_assigned = str(target.get("assigned_extension") or "").strip()
+    dev_drv = str(target.get("sip_driver") or "").strip().lower()
+    if not su and not ext_assigned and dev_drv not in ("sccp", "chan_sccp", "cisco_sccp"):
         raise HTTPException(status_code=400, detail="Bu cihaza atanmış bir SIP dahili bulunamadı.")
 
     try:
         ensure_pjsip_notify_conf(os.path.join(os.path.dirname(__file__), "asterisk_config"))
     except Exception:
         pass
-    ok, out = trigger_phone_sip_notify(su, brand=str(target.get("brand") or "Yealink"), reboot=reboot)
+    ok, out = trigger_phone_sip_notify(
+        su,
+        brand=str(target.get("brand") or "Yealink"),
+        reboot=reboot,
+        extension=ext_assigned,
+        sip_driver=dev_drv,
+        mac_hex=mac_hex,
+    )
     return {
         "status": "success" if ok else "warning",
         "notified": ok,
@@ -19004,7 +19013,7 @@ async def trigger_agent_deskphone_notify(
     payload: dict = Body(default={}),
     user_info: dict = Depends(get_user_info),
 ):
-    from backend.services.autoprovision_service import trigger_phone_sip_notify
+    from backend.services.autoprovision_service import trigger_phone_sip_notify, normalize_mac_address
     ext_clean = str(extension).strip()
     _assert_agent_extension_access(ext_clean, user_info)
     caller_tid = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
@@ -19029,10 +19038,14 @@ async def trigger_agent_deskphone_notify(
             "message": "Masa telefonunuzda şu an aktif bir görüşme görünüyor. Yeniden başlatma komutu görüşmeyi kesebilir.",
         }
 
+    _, t_mac_hex = normalize_mac_address(str(target.get("mac") or ""))
     ok, out = trigger_phone_sip_notify(
         str(target.get("sip_username") or ext_clean),
         brand=str(target.get("brand") or "Yealink"),
         reboot=reboot,
+        extension=ext_clean,
+        sip_driver=str(target.get("sip_driver") or ""),
+        mac_hex=t_mac_hex,
     )
     return {
         "status": "success" if ok else "warning",
@@ -19060,6 +19073,7 @@ async def save_agent_deskphone_config(
         enforce_primary_line_key,
         ensure_pjsip_notify_conf,
         normalize_expansion_modules,
+        normalize_mac_address,
         normalize_phone_prefs,
         trigger_phone_sip_notify,
     )
@@ -19233,10 +19247,14 @@ async def save_agent_deskphone_config(
             ensure_pjsip_notify_conf(os.path.join(os.path.dirname(__file__), "asterisk_config"))
         except Exception:
             pass
+        _, _save_mac_hex = normalize_mac_address(str((target_dev or {}).get("mac") or payload.get("mac") or ""))
         notify_ok, notify_out = trigger_phone_sip_notify(
             target_su or ext_clean,
             brand=new_brand,
             reboot=(apply_mode == "reboot"),
+            extension=ext_clean,
+            sip_driver=str((target_dev or {}).get("sip_driver") or payload.get("sip_driver") or ""),
+            mac_hex=_save_mac_hex,
         )
 
     if apply_mode == "save_only":
@@ -19560,13 +19578,21 @@ async def notify_user_sip_device_endpoint(
     payload: dict = Body(default={}),
     user_info: dict = Depends(get_user_info),
 ):
-    from backend.services.autoprovision_service import trigger_phone_sip_notify
+    from backend.services.autoprovision_service import trigger_phone_sip_notify, normalize_mac_address
     ext_s = str(extension or "").strip()
     su_s = re.sub(r"[^a-zA-Z0-9_.-]", "", str(sip_username or "").strip())
     _, matched_dev = _find_user_and_sip_device(ext_s, su_s)
     brand = str(payload.get("brand") or (matched_dev or {}).get("brand") or "Yealink").strip()
     reboot = bool(payload.get("reboot", False))
-    ok, msg = trigger_phone_sip_notify(su_s, brand=brand, reboot=reboot)
+    _, _u_mac_hex = normalize_mac_address(str((matched_dev or {}).get("mac") or ""))
+    ok, msg = trigger_phone_sip_notify(
+        su_s,
+        brand=brand,
+        reboot=reboot,
+        extension=ext_s,
+        sip_driver=str((matched_dev or {}).get("sip_driver") or ""),
+        mac_hex=_u_mac_hex,
+    )
     return {
         "status": "success" if ok else "warning",
         "sent": ok,
@@ -54157,18 +54183,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.12.10",
+        "version": "v3.12.11",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.12.10",
+                "version": "v3.12.11",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Oto-Provizyon Reboot & Hızlı Gönder Düzeltmesi (Cisco chan_sip 5160 + SCCP + Auth/Tenant Header)",
+                "summary": "Oto-Provizyon ekranındaki Hızlı Gönder (Check-Sync) ve Reboot butonlarına eksik X-User-ID/X-Tenant-ID kimlik başlıkları ve temiz MAC hex URL'si eklendi; backend tarafında Cisco chan_sip (cisco-restart / cisco-reset) çift bölüm çakışması giderilip dahili fallback + Cisco SCCP (sccp restart/reset) desteği eklendi.",
+                "features": [
+                    "Tam Çoklu Protokol Uzaktan Kontrol: Tek tıkla Hızlı Gönder / Reboot artık PJSIP (5060), Cisco chan_sip UseCallManager (5160) ve Cisco SCCP (2000) cihazlarının tamamında çalışır."
+                ],
+                "fixes": [
+                    "AutoprovisionPanel.js handleDeviceNotify isteğinde eksik oturum/tenant başlıkları ve URL'de %3A MAC kodlaması düzeltildi.",
+                    "Asterisk sip_notify.conf içinde zaten bulunan [cisco-restart]/[cisco-reset] bölümlerinin sip_notify_custom.conf ile çiftlenerek bozulması engellendi."
+                ]
+            },
+            {
+                "version": "v3.12.10",
+                "commit_hash": "79c4edce",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Next.js 16 SWC Minifier Masa Telefonu Görsel Çakışma Düzeltmesi (Cisco 7841/8961/6945, Yealink, Grandstream, Fanvil)",
                 "summary": "Next.js 16 SWC minifier'ın deskphonePhotoCatalog.js içindeki statik tireli anahtar erişimlerini (CHASSIS_SPECS['cisco-7841'], ['cisco-8961'], ['cisco-6945'] vb.) tek değişkende birleştirerek Cisco 7841 seçildiğinde bile 6945 görselini göstermesine yol açan üretim derleme hatası dinamik anahtar çözümlemesiyle kesin olarak düzeltildi.",
                 "features": [

@@ -440,9 +440,10 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
     if (!dev?.mac) return;
     setNotifyingMac(`${dev.mac}:${reboot ? "reboot" : "sync"}`);
     try {
-      const res = await fetch(`${API_BASE}/api/settings/autoprovision/${encodeURIComponent(dev.mac)}/notify`, {
+      const macKey = dev.mac_hex || dev.mac;
+      const res = await fetch(`${API_BASE}/api/settings/autoprovision/${encodeURIComponent(macKey)}/notify`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify({ reboot }),
       });
       const data = await res.json();
