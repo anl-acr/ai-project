@@ -54805,18 +54805,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.10",
+        "version": "v3.15.11",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.10",
+                "version": "v3.15.11",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor Ekranlarındaki Excel İndirme Butonları İkon Tabanlı Standart Hale Getirildi",
+                "summary": "Tüm rapor ekranlarındaki yazılı Excel indirme butonları ('Excel', 'Excel'e Aktar', 'Excel İndir') hover ipuçlu standart kare (h-8 w-8) indirme ikonu butonlarına dönüştürülerek üst araç çubukları sadeleştirildi.",
+                "features": [],
+                "fixes": [
+                    "DirectMissedReportPanel, RingGroupReportPanel, SubscriberSummaryReportPanel, ReportsPanel, EnterpriseReportsPanel, QueueSurveyReportPanel ve CustomReportBuilderPanel dışa aktarım butonları ikon tabanlı kompakt tasarıma geçirildi."
+                ]
+            },
+            {
+                "version": "v3.15.10",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor Üst Barındaki Gereksiz Tarih Aralığı Etiketinin Kaldırılması",
                 "summary": "Çalma Grubu Raporu, Abone Çağrı Özeti ve Doğrudan Cevapsız rapor ekranlarının üst barındaki sabit tarih aralığı etiketi ('YYYY-AA-GG — YYYY-AA-GG') kaldırılarak başlık hizası sadeleştirildi.",
                 "features": [],

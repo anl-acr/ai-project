@@ -465,11 +465,10 @@ export default function QueueSurveyReportPanel({ backendHost }) {
             <button
               type="button"
               onClick={handleExportExcel}
-              className={"px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm flex items-center gap-2 transition-all cursor-pointer " + bg + " " + hover}
+              className="h-8 w-8 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               title="Excel Raporu İndir"
             >
               <Download size={14} />
-              <span>Excel İndir</span>
             </button>
 
             {/* Filtrele Butonu (Diğer Rapor Tipleriyle Uyumlu) */}

@@ -6806,12 +6806,13 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
               {/* Excel Export Button */}
               {!isPanoMode && (
-                <button 
+                <button
+                  type="button"
                   onClick={handleExportExcel}
-                  className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold bg-emerald-50 dark:bg-primary/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/40 hover:bg-primary hover:text-white transition cursor-pointer"
+                  title="Excel'e Dışa Aktar"
+                  className="h-8 w-8 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 >
-                  <Download size={10} />
-                  <span>Excel'e Aktar</span>
+                  <Download size={14} />
                 </button>
               )}
 

@@ -177,9 +177,10 @@ export default function RingGroupReportPanel() {
               type="button"
               onClick={handleExportExcel}
               disabled={!report}
-              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 font-bold cursor-pointer disabled:opacity-50"
+              title="Excel'e Dışa Aktar"
+              className="h-8 w-8 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <Download size={12} /> Excel
+              <Download size={14} />
             </button>
             <button
               type="button"

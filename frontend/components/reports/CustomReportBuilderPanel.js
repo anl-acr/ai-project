@@ -1196,28 +1196,25 @@ export default function CustomReportBuilderPanel({ userPermissions = null, initi
                   type="button"
                   onClick={handleExportExcel}
                   title="Excel (.xlsx) Olarak İndir"
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1 shadow-sm"
+                  className="h-8 w-8 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 >
-                  <FileSpreadsheet size={13} />
-                  Excel
+                  <FileSpreadsheet size={15} />
                 </button>
                 <button
                   type="button"
                   onClick={handleExportCsv}
                   title="CSV (.csv) Olarak İndir"
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1"
+                  className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 >
-                  <Download size={13} />
-                  CSV
+                  <Download size={15} />
                 </button>
                 <button
                   type="button"
                   onClick={handlePrintReport}
                   title="Yazdır veya PDF Olarak Kaydet"
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1"
+                  className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 >
-                  <Printer size={13} />
-                  PDF / Yazdır
+                  <Printer size={15} />
                 </button>
               </div>
             </div>
