@@ -53965,14 +53965,31 @@ async def get_queue_survey_reports(
         except Exception:
             return None
 
+    # Parse multi-select comma-separated filter tokens (backward compatible with single values)
+    selected_queue_exts = {
+        tok.strip()
+        for tok in str(queue_extension or "").split(",")
+        if tok.strip() and tok.strip().lower() != "all"
+    }
+    selected_agent_exts = {
+        tok.strip()
+        for tok in str(agent_extension or "").split(",")
+        if tok.strip() and tok.strip().lower() != "all"
+    }
+    selected_score_tokens = [
+        tok.strip().lower()
+        for tok in str(score_filter or "").split(",")
+        if tok.strip() and tok.strip().lower() != "all"
+    ]
+
     # Filter rows
     filtered = []
     for row in raw_rows:
-        if queue_extension and queue_extension != "all":
-            if str(row.get("queue_extension")) != str(queue_extension):
+        if selected_queue_exts:
+            if str(row.get("queue_extension") or "").strip() not in selected_queue_exts:
                 continue
-        if agent_extension and agent_extension != "all":
-            if str(row.get("agent_extension")) != str(agent_extension):
+        if selected_agent_exts:
+            if str(row.get("agent_extension") or "").strip() not in selected_agent_exts:
                 continue
         if s_bound_tr or e_bound_tr:
             r_dt_tr = _row_tr_datetime(row.get("timestamp", ""))
@@ -53992,22 +54009,30 @@ async def get_queue_survey_reports(
         q_info = queues_meta.get(str(row.get("queue_extension")), {})
         low_thr = q_info.get("low_threshold", 2)
 
-        if score_filter and score_filter != "all":
-            if score_filter == "high":
-                if st != "completed" or sc is None or sc < 4:
-                    continue
-            elif score_filter == "low":
-                if st != "completed" or sc is None or sc > low_thr:
-                    continue
-            elif score_filter == "timeout":
-                if st == "completed":
-                    continue
-            else:
-                try:
-                    if sc != int(score_filter):
-                        continue
-                except Exception:
-                    pass
+        if selected_score_tokens:
+            score_matched = False
+            for tok in selected_score_tokens:
+                if tok == "high":
+                    if st == "completed" and sc is not None and sc >= 4:
+                        score_matched = True
+                        break
+                elif tok == "low":
+                    if st == "completed" and sc is not None and sc <= low_thr:
+                        score_matched = True
+                        break
+                elif tok == "timeout":
+                    if st != "completed":
+                        score_matched = True
+                        break
+                else:
+                    try:
+                        if st == "completed" and sc is not None and int(sc) == int(tok):
+                            score_matched = True
+                            break
+                    except Exception:
+                        pass
+            if not score_matched:
+                continue
 
         is_crit = bool(st == "completed" and sc is not None and sc <= low_thr)
         row["is_critical"] = is_crit
@@ -55196,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.21",
+        "version": "v3.15.22",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.21",
+                "version": "v3.15.22",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "ACD Kuyruk Memnuniyet Anketi (CSAT) Raporuna Çoklu DualListBox Filtreleri Eklendi",
+                "summary": "CSAT anket raporu Detaylı Filtreleme penceresi diğer raporlarla birebir aynı çift listeli (DualListBox) çoklu seçim yapısına geçirildi; birden fazla kuyruk, temsilci ve puan/durum aynı anda seçilerek filtrelenebiliyor.",
+                "features": [
+                    {
+                        "title": "Çoklu Kuyruk, Temsilci ve Puan/Durum Filtreleme",
+                        "desc": "GET /api/reports/queue-surveys ve QueueSurveyReportPanel çoklu kuyruk, temsilci ve puan/durum filtrelerini destekleyecek şekilde güncellendi."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.21",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Çağrı Sonuç Kodları (Disposition) Raporuna Çoklu Kuyruk Filtresi Eklendi",
                 "summary": "Çağrı Sonuç Kodları (Disposition) raporunun Detaylı Filtreleme penceresine standart çift listeli (DualListBox) çoklu Kuyruklar seçici eklendi ve backend endpoint'i çoklu kuyruk parametresini destekleyecek şekilde güncellendi.",
                 "features": [

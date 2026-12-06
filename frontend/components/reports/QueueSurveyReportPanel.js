@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   Star,
   Users,
@@ -17,12 +17,241 @@ import {
   Award,
   TrendingUp,
   Settings,
+  ChevronRight,
+  ChevronLeft,
+  ArrowDown,
+  ArrowUp,
   X
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import DateTimePickerInput from "../common/DateTimePickerInput";
+
+const SCORE_FILTER_OPTIONS = [
+  { id: "5", label: "5 Yıldız", badge: "⭐⭐⭐⭐⭐" },
+  { id: "4", label: "4 Yıldız", badge: "⭐⭐⭐⭐" },
+  { id: "3", label: "3 Yıldız", badge: "⭐⭐⭐" },
+  { id: "2", label: "2 Yıldız", badge: "⭐⭐" },
+  { id: "1", label: "1 Yıldız", badge: "⭐" },
+  { id: "high", label: "Yüksek Memnuniyet (4-5 Puan)", badge: "CSAT +" },
+  { id: "low", label: "Düşük / Kritik Puan (1-2 Puan)", badge: "Kritik" },
+  { id: "timeout", label: "Yanıtsız / Zaman Aşımı", badge: "Cevapsız" }
+];
+
+const DualListBox = ({
+  title,
+  availableItems,
+  selectedIds,
+  onChangeSelectedIds,
+  columns,
+  renderRow,
+  ring,
+  lightBg,
+  borderLight,
+}) => {
+  const [availableSearch, setAvailableSearch] = useState("");
+  const [selectedSearch, setSelectedSearch] = useState("");
+  const [checkedAvailable, setCheckedAvailable] = useState([]);
+  const [checkedSelected, setCheckedSelected] = useState([]);
+
+  const unselectedItems = (availableItems || []).filter((i) => !selectedIds.includes(i.id));
+  const selectedItems = selectedIds
+    .map((id) => (availableItems || []).find((i) => i.id === id))
+    .filter(Boolean);
+
+  const filteredAvailable = unselectedItems.filter((i) =>
+    Object.values(i).some((v) => String(v || "").toLowerCase().includes(availableSearch.toLowerCase()))
+  );
+  const filteredSelected = selectedItems.filter((i) =>
+    Object.values(i).some((v) => String(v || "").toLowerCase().includes(selectedSearch.toLowerCase()))
+  );
+
+  const toggleAvailable = (id) => {
+    setCheckedAvailable((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelected = (id) => {
+    setCheckedSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const moveRight = (e) => {
+    e.preventDefault();
+    onChangeSelectedIds([...selectedIds, ...checkedAvailable]);
+    setCheckedAvailable([]);
+  };
+
+  const moveLeft = (e) => {
+    e.preventDefault();
+    onChangeSelectedIds(selectedIds.filter((id) => !checkedSelected.includes(id)));
+    setCheckedSelected([]);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-xs font-bold text-slate-800 dark:text-white">{title}</h4>
+      <div className="flex flex-col md:flex-row items-stretch gap-3 w-full">
+        {/* Available */}
+        <div className={"flex-1 rounded-xl flex flex-col overflow-hidden h-[200px] border " + borderLight + " " + lightBg}>
+          <div className={"flex items-center justify-between p-2.5 border-b bg-slate-50 dark:bg-slate-900/50 " + borderLight}>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkedAvailable.length === filteredAvailable.length && filteredAvailable.length > 0}
+                onChange={(e) => setCheckedAvailable(e.target.checked ? filteredAvailable.map((i) => i.id) : [])}
+                className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
+              />
+              {filteredAvailable.length} Öğe
+            </label>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Müsait</span>
+          </div>
+          <div className={"p-2 border-b " + borderLight}>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+              <input
+                type="text"
+                placeholder="Arama..."
+                value={availableSearch}
+                onChange={(e) => setAvailableSearch(e.target.value)}
+                className={"w-full pl-8 pr-3 py-1 text-xs rounded-lg border bg-white dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 " + borderLight + " " + ring}
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-2 pt-1">
+            <table className="w-full text-left text-xs border-collapse">
+              {columns && columns.length > 1 && (
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800">
+                  <tr>
+                    <th className="p-1.5 w-7 bg-slate-50 dark:bg-slate-900"></th>
+                    {columns.map((col, idx) => (
+                      <th key={idx} className="p-1.5 font-semibold text-slate-500 bg-slate-50 dark:bg-slate-900">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60">
+                {filteredAvailable.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`cursor-pointer transition-colors duration-150 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 ${checkedAvailable.includes(item.id) ? lightBg : ""}`}
+                    onClick={() => toggleAvailable(item.id)}
+                  >
+                    <td className="p-1.5 w-7">
+                      <input
+                        type="checkbox"
+                        checked={checkedAvailable.includes(item.id)}
+                        onChange={() => toggleAvailable(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
+                      />
+                    </td>
+                    {renderRow(item)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Transfer Buttons */}
+        <div className="flex flex-row md:flex-col items-center justify-center gap-2 px-1">
+          <button
+            type="button"
+            onClick={moveRight}
+            disabled={checkedAvailable.length === 0}
+            className={`p-1.5 rounded-lg border transition-colors ${
+              checkedAvailable.length > 0
+                ? "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white cursor-pointer"
+                : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-300 dark:text-slate-600 cursor-not-allowed"
+            }`}
+          >
+            <ChevronRight size={16} className="hidden md:block" />
+            <ArrowDown size={16} className="block md:hidden" />
+          </button>
+          <button
+            type="button"
+            onClick={moveLeft}
+            disabled={checkedSelected.length === 0}
+            className={`p-1.5 rounded-lg border transition-colors ${
+              checkedSelected.length > 0
+                ? "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white cursor-pointer"
+                : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-300 dark:text-slate-600 cursor-not-allowed"
+            }`}
+          >
+            <ChevronLeft size={16} className="hidden md:block" />
+            <ArrowUp size={16} className="block md:hidden" />
+          </button>
+        </div>
+
+        {/* Selected */}
+        <div className={"flex-1 rounded-xl flex flex-col overflow-hidden h-[200px] border " + borderLight + " " + lightBg}>
+          <div className={"flex items-center justify-between p-2.5 border-b bg-slate-50 dark:bg-slate-900/50 " + borderLight}>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkedSelected.length === filteredSelected.length && filteredSelected.length > 0}
+                onChange={(e) => setCheckedSelected(e.target.checked ? filteredSelected.map((i) => i.id) : [])}
+                className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
+              />
+              {filteredSelected.length} Öğe
+            </label>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Seçili</span>
+          </div>
+          <div className={"p-2 border-b " + borderLight}>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+              <input
+                type="text"
+                placeholder="Arama..."
+                value={selectedSearch}
+                onChange={(e) => setSelectedSearch(e.target.value)}
+                className={"w-full pl-8 pr-3 py-1 text-xs rounded-lg border bg-white dark:bg-slate-900/80 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 " + borderLight + " " + ring}
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-2 pt-1">
+            <table className="w-full text-left text-xs border-collapse">
+              {columns && columns.length > 1 && (
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800">
+                  <tr>
+                    <th className="p-1.5 w-7 bg-slate-50 dark:bg-slate-900"></th>
+                    {columns.map((col, idx) => (
+                      <th key={idx} className="p-1.5 font-semibold text-slate-500 bg-slate-50 dark:bg-slate-900">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60">
+                {filteredSelected.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`cursor-pointer transition-colors duration-150 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 ${checkedSelected.includes(item.id) ? lightBg : ""}`}
+                    onClick={() => toggleSelected(item.id)}
+                  >
+                    <td className="p-1.5 w-7">
+                      <input
+                        type="checkbox"
+                        checked={checkedSelected.includes(item.id)}
+                        onChange={() => toggleSelected(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
+                      />
+                    </td>
+                    {renderRow(item)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const SURVEY_REPORT_COLUMNS = {
   createdAt: { label: "Tarih / Saat", defaultVisible: true },
@@ -91,15 +320,68 @@ export default function QueueSurveyReportPanel({ backendHost }) {
     queues: []
   });
 
-  // Filters
-  const [selectedQueue, setSelectedQueue] = useState("");
-  const [selectedAgent, setSelectedAgent] = useState("");
-  const [scoreFilter, setScoreFilter] = useState("");
+  // Multi-select Filters (Unified DualListBox structure matching other reports)
+  const [allQueuesList, setAllQueuesList] = useState([]);
+  const [allUsersList, setAllUsersList] = useState([]);
+  const [selectedQueues, setSelectedQueues] = useState([]);
+  const [selectedAgents, setSelectedAgents] = useState([]);
+  const [selectedScores, setSelectedScores] = useState([]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [startTime, setStartTime] = useState("00:00");
   const [endTime, setEndTime] = useState("23:59");
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([
+      tenantFetch(`${API_BASE}/api/settings/queues`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      tenantFetch(`${API_BASE}/api/settings/users`).then((r) => (r.ok ? r.json() : [])).catch(() => [])
+    ]).then(([qData, uData]) => {
+      if (!mounted) return;
+      setAllQueuesList(Array.isArray(qData) ? qData : qData?.queues || []);
+      setAllUsersList(Array.isArray(uData) ? uData : uData?.users || []);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [API_BASE]);
+
+  const queueFilterItems = useMemo(() => {
+    const map = new Map();
+    (allQueuesList || []).forEach((q) => {
+      const ext = String(q.extension || "").trim();
+      if (!ext) return;
+      const nm = String(q.name || `Kuyruk ${ext}`).trim();
+      map.set(ext, { id: ext, extension: ext, name: nm, display: `${nm} (${ext})` });
+    });
+    (reportData.queues || []).forEach((q) => {
+      const ext = String(q.extension || "").trim();
+      if (ext && !map.has(ext)) {
+        const nm = String(q.name || `Kuyruk ${ext}`).trim();
+        map.set(ext, { id: ext, extension: ext, name: nm, display: `${nm} (${ext})` });
+      }
+    });
+    return Array.from(map.values());
+  }, [allQueuesList, reportData.queues]);
+
+  const agentFilterItems = useMemo(() => {
+    const map = new Map();
+    (allUsersList || []).forEach((u) => {
+      const ext = String(u.extension || "").trim();
+      if (!ext || ext === "9999") return;
+      const nm = String(u.full_name || u.name || `Dahili ${ext}`).trim();
+      map.set(ext, { id: ext, extension: ext, name: nm });
+    });
+    (reportData.by_agent || []).forEach((ag) => {
+      const ext = String(ag.agent_extension || "").trim();
+      if (ext && !map.has(ext)) {
+        const nm = String(ag.agent_name || `Dahili ${ext}`).trim();
+        map.set(ext, { id: ext, extension: ext, name: nm });
+      }
+    });
+    return Array.from(map.values());
+  }, [allUsersList, reportData.by_agent]);
 
   const formatLocalYMD = (d) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -175,45 +457,61 @@ export default function QueueSurveyReportPanel({ backendHost }) {
 
   const hasCustomTime = startTime !== "00:00" || endTime !== "23:59";
 
-  const activeFilterCount = [
-    selectedQueue,
-    selectedAgent,
-    scoreFilter,
-    startDate,
-    endDate,
-    hasCustomTime ? "time" : "",
-    searchQuery.trim()
-  ].filter(Boolean).length;
+  const activeFilterCount =
+    selectedQueues.length +
+    selectedAgents.length +
+    selectedScores.length +
+    (startDate ? 1 : 0) +
+    (endDate ? 1 : 0) +
+    (hasCustomTime ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0);
 
   const handleClearFilters = () => {
-    setSelectedQueue("");
-    setSelectedAgent("");
-    setScoreFilter("");
+    setSelectedQueues([]);
+    setSelectedAgents([]);
+    setSelectedScores([]);
     setStartDate("");
     setEndDate("");
     setStartTime("00:00");
     setEndTime("23:59");
     setSearchQuery("");
+    fetchSurveyReport({
+      queues: [],
+      agents: [],
+      scores: [],
+      startDate: "",
+      endDate: "",
+      startTime: "00:00",
+      endTime: "23:59"
+    });
   };
 
   // Audio playback
   const [playingCallId, setPlayingCallId] = useState(null);
   const audioRef = useRef(null);
 
-  const fetchSurveyReport = async () => {
+  const fetchSurveyReport = async (overrides = null) => {
     setLoading(true);
     try {
+      const effQueues = overrides?.queues !== undefined ? overrides.queues : selectedQueues;
+      const effAgents = overrides?.agents !== undefined ? overrides.agents : selectedAgents;
+      const effScores = overrides?.scores !== undefined ? overrides.scores : selectedScores;
+      const effStart = overrides?.startDate !== undefined ? overrides.startDate : startDate;
+      const effEnd = overrides?.endDate !== undefined ? overrides.endDate : endDate;
+      const effStartTime = overrides?.startTime !== undefined ? overrides.startTime : startTime;
+      const effEndTime = overrides?.endTime !== undefined ? overrides.endTime : endTime;
+
       const params = new URLSearchParams();
-      if (selectedQueue) params.append("queue_ext", selectedQueue);
-      if (selectedAgent) params.append("agent_ext", selectedAgent);
-      if (scoreFilter) params.append("score_filter", scoreFilter);
-      if (startDate) {
-        params.append("start_date", startDate);
-        if (startTime) params.append("start_time", startTime);
+      if (Array.isArray(effQueues) && effQueues.length > 0) params.append("queue_ext", effQueues.join(","));
+      if (Array.isArray(effAgents) && effAgents.length > 0) params.append("agent_ext", effAgents.join(","));
+      if (Array.isArray(effScores) && effScores.length > 0) params.append("score_filter", effScores.join(","));
+      if (effStart) {
+        params.append("start_date", effStart);
+        if (effStartTime) params.append("start_time", effStartTime);
       }
-      if (endDate) {
-        params.append("end_date", endDate);
-        if (endTime) params.append("end_time", endTime);
+      if (effEnd) {
+        params.append("end_date", effEnd);
+        if (effEndTime) params.append("end_time", effEndTime);
       }
 
       const res = await tenantFetch(`${API_BASE}/api/reports/queue-surveys?${params.toString()}`);
@@ -236,7 +534,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
 
   useEffect(() => {
     fetchSurveyReport();
-  }, [selectedQueue, selectedAgent, scoreFilter, startDate, endDate, startTime, endTime]);
+  }, [API_BASE]);
 
   useEffect(() => {
     return () => {
@@ -504,7 +802,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
           onClick={() => setIsFilterOpen(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200"
+            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -524,9 +822,9 @@ export default function QueueSurveyReportPanel({ backendHost }) {
             </div>
 
             {/* Modal Body */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-4">
               {/* Tarih & Saat Aralığı */}
-              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/60 dark:bg-slate-950/40 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800/60">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/60 dark:bg-slate-950/40 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800/60">
                 <DateTimePickerInput
                   label="Başlangıç Tarihi & Saati"
                   dateValue={startDate}
@@ -557,69 +855,63 @@ export default function QueueSurveyReportPanel({ backendHost }) {
                 />
               </div>
 
-              {/* Kuyruk Filtresi */}
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Kuyruk Filtresi
-                </label>
-                <select
-                  value={selectedQueue}
-                  onChange={(e) => setSelectedQueue(e.target.value)}
-                  className={"w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 " + ring}
-                >
-                  <option value="">Tüm Kuyruklar</option>
-                  {(reportData.queues || []).map((q) => (
-                    <option key={q.extension} value={q.extension}>
-                      {q.name} ({q.extension})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Kuyruklar (Çoklu Seçim DualListBox) */}
+              <DualListBox
+                title="Kuyruklar"
+                availableItems={queueFilterItems}
+                selectedIds={selectedQueues}
+                onChangeSelectedIds={setSelectedQueues}
+                columns={["Kuyruk"]}
+                ring={ring}
+                lightBg={lightBg}
+                borderLight={borderLight}
+                renderRow={(item) => (
+                  <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">
+                    {item.display}
+                  </td>
+                )}
+              />
 
-              {/* Temsilci Filtresi */}
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Temsilci Filtresi
-                </label>
-                <select
-                  value={selectedAgent}
-                  onChange={(e) => setSelectedAgent(e.target.value)}
-                  className={"w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 " + ring}
-                >
-                  <option value="">Tüm Temsilciler</option>
-                  {(reportData.by_agent || []).map((ag) => (
-                    <option key={ag.agent_extension} value={ag.agent_extension}>
-                      {ag.agent_name} ({ag.agent_extension})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Temsilciler (Çoklu Seçim DualListBox) */}
+              <DualListBox
+                title="Temsilciler"
+                availableItems={agentFilterItems}
+                selectedIds={selectedAgents}
+                onChangeSelectedIds={setSelectedAgents}
+                columns={["Dahili", "Kullanıcı / Temsilci"]}
+                ring={ring}
+                lightBg={lightBg}
+                borderLight={borderLight}
+                renderRow={(item) => (
+                  <>
+                    <td className="p-1.5 text-slate-600 dark:text-slate-400 font-mono text-xs">{item.extension}</td>
+                    <td className="p-1.5 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                  </>
+                )}
+              />
 
-              {/* Puan / Durum Filtresi */}
-              <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Puan / Durum Filtresi
-                </label>
-                <select
-                  value={scoreFilter}
-                  onChange={(e) => setScoreFilter(e.target.value)}
-                  className={"w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 " + ring}
-                >
-                  <option value="">Tüm Yanıtlar</option>
-                  <option value="high">⭐ Yüksek Memnuniyet (4-5 Puan)</option>
-                  <option value="low">🚨 Düşük / Kritik Puan (1-2 Puan)</option>
-                  <option value="5">⭐⭐⭐⭐⭐ Sadece 5 Yıldız</option>
-                  <option value="4">⭐⭐⭐⭐ Sadece 4 Yıldız</option>
-                  <option value="3">⭐⭐⭐ Sadece 3 Yıldız</option>
-                  <option value="2">⭐⭐ Sadece 2 Yıldız</option>
-                  <option value="1">⭐ Sadece 1 Yıldız</option>
-                </select>
-              </div>
+              {/* Puan / Durum (Çoklu Seçim DualListBox) */}
+              <DualListBox
+                title="Puan / Durum"
+                availableItems={SCORE_FILTER_OPTIONS}
+                selectedIds={selectedScores}
+                onChangeSelectedIds={setSelectedScores}
+                columns={["Puan / Durum", "Etiket"]}
+                ring={ring}
+                lightBg={lightBg}
+                borderLight={borderLight}
+                renderRow={(item) => (
+                  <>
+                    <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">{item.label}</td>
+                    <td className="p-1.5 text-slate-500 dark:text-slate-400 text-[11px]">{item.badge}</td>
+                  </>
+                )}
+              />
 
               {/* Hızlı Arama */}
               <div className="flex flex-col gap-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Hızlı Arama
+                  Numara / Hızlı Arama
                 </label>
                 <div className="relative">
                   <input
@@ -627,6 +919,12 @@ export default function QueueSurveyReportPanel({ backendHost }) {
                     placeholder="Numara, temsilci, kuyruk..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        fetchSurveyReport();
+                        setIsFilterOpen(false);
+                      }
+                    }}
                     className={"w-full text-xs pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-semibold focus:outline-none focus:ring-2 " + ring}
                   />
                   <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
