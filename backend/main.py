@@ -54805,18 +54805,32 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.2",
+        "version": "v3.15.3",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.2",
+                "version": "v3.15.3",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sol Menü Alt Bilgi Kısayolu (Sistem Panosu & Sade Versiyon)",
+                "summary": "Sol menü altındaki 'Sistem Çevrimiçi' göstergesi tıklanabilir kısayol haline getirilerek doğrudan Sistem Panosu & Sağlık Durumu ekranına bağlandı; sürüm etiketindeki '(On-Premise)' ibaresi kaldırıldı.",
+                "features": [
+                    "Tıklanabilir 'Sistem Çevrimiçi' Göstergesi: Yetkili kullanıcılar tıkladığında doğrudan Sistem Panosu & Sağlık Durumu (system-status) ekranı açılır.",
+                    "Sadeleştirilmiş Sürüm Etiketi: Sol alt köşedeki sürüm metninden '(On-Premise)' ifadesi kaldırıldı."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.2",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Sol Menü Akordeon Sadeleştirmesi & Katlanabilir Rapor Alt Grupları",
                 "summary": "Sol ana navigasyon menüsü tek-açık-grup akordeon yapısına geçirildi: bir kategori başlığına tıklandığında diğer tüm kategoriler otomatik minimize edilir, aktif ekranın bulunduğu kategori renk vurgusu ve nokta göstergesiyle belirginleşir; Raporlar & Analiz altındaki 3 rapor grubu da kendi içinde katlanabilir akordeona dönüştürüldü.",
                 "features": [

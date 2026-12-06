@@ -5629,23 +5629,36 @@ export default function Home() {
             isSidebarCollapsed ? "flex flex-col items-center text-center" : ""
           }`}
         >
-          <p
-            title="Sistem Çevrimiçi"
-            className={`flex items-center gap-1.5 ${text} font-bold`}
-          >
-            <span className={`h-2 w-2 rounded-full ${bg} animate-pulse shrink-0`}></span>
-            <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[140px] opacity-100"}`}>Sistem Çevrimiçi</span>
-          </p>
+          {(currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings")) ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab("system-status")}
+              title="Sistem Panosu & Sağlık Durumu"
+              className={`flex items-center gap-1.5 ${text} font-bold hover:underline cursor-pointer bg-transparent border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded transition`}
+            >
+              <span className={`h-2 w-2 rounded-full ${bg} animate-pulse shrink-0`}></span>
+              <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[140px] opacity-100"}`}>Sistem Çevrimiçi</span>
+            </button>
+          ) : (
+            <p
+              title="Sistem Çevrimiçi"
+              className={`flex items-center gap-1.5 ${text} font-bold`}
+            >
+              <span className={`h-2 w-2 rounded-full ${bg} animate-pulse shrink-0`}></span>
+              <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[140px] opacity-100"}`}>Sistem Çevrimiçi</span>
+            </p>
+          )}
           <button
+            type="button"
             onClick={() => setActiveTab("changelog")}
             title={
               availableUpdateVer
                 ? `Yeni Güncelleme Mevcut (${availableUpdateVer}) — Güncelleme Merkezini Aç`
-                : `Sistem Versiyonu ve Güncelleme Merkezi (${systemVersion} On-Premise)`
+                : `Sistem Versiyonu ve Güncelleme Merkezi (${systemVersion})`
             }
             className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary hover:underline transition cursor-pointer bg-transparent border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded"
           >
-            <span>{isSidebarCollapsed ? systemVersion : `${systemVersion} (On-Premise)`}</span>
+            <span>{systemVersion}</span>
             {availableUpdateVer && !isSidebarCollapsed && (
               <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black text-white ${bg} animate-pulse`}>
                 Yeni
