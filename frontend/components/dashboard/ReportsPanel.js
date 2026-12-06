@@ -15248,26 +15248,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       </button>
                     )}
                   </div>
-
-                  <div className="relative w-full sm:w-72">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
-                    <input
-                      type="text"
-                      value={filterInvalidSearch}
-                      onChange={(e) => setFilterInvalidSearch(e.target.value)}
-                      placeholder="Numara, dahili, DID veya sebep ara..."
-                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-8 pr-7 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-primary"
-                    />
-                    {filterInvalidSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setFilterInvalidSearch("")}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
                 </div>
 
                 {/* Sortable Invalid & Unmatched Calls Table */}
