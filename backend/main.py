@@ -54805,18 +54805,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.3",
+        "version": "v3.15.4",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.3",
+                "version": "v3.15.4",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Birleşik Liste & Tablo Tasarım Standardı (Kuyruk, Kullanıcı, Çağrı Akışı & AI)",
+                "summary": "Ayrık yüzen kart satırları kullanan Kuyruklar, Kullanıcılar, Görsel Çağrı Akışları ve AI Temsilcileri ekranları, sistemin diğer 40+ ekranıyla birebir uyumlu tek çerçeveli birleşik tablo standardına (UnifiedListCard) geçirildi ve kuyruk satırlarının yanlışlıkla silik görünmesi hatası giderildi.",
+                "features": [
+                    "Ortak Liste Standardı (UnifiedListCard): Tüm liste ekranları için tek çerçeveli, başlık şeritli, divide-y ayraçlı ve soft hover vurgulu ortak bileşen oluşturuldu.",
+                    "4 Ana Ekran Standardizasyonu: ACD Kuyruklar, Kullanıcılar, Görsel Çağrı Akışı (IVR) ve AI Temsilcileri ekranları birleşik tablo yapısına geçirildi."
+                ],
+                "fixes": [
+                    "ACD Kuyruklar ekranında is_active alanı tanımlı olmayan aktif kuyrukların '!q.is_active' kontrolü nedeniyle %60 silik (opacity-60) görünmesi hatası düzeltildi; pasif kayıtlar satırı silikleştirmek yerine net 'Pasif' rozetiyle gösterilir."
+                ]
+            },
+            {
+                "version": "v3.15.3",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Sol Menü Alt Bilgi Kısayolu (Sistem Panosu & Sade Versiyon)",
                 "summary": "Sol menü altındaki 'Sistem Çevrimiçi' göstergesi tıklanabilir kısayol haline getirilerek doğrudan Sistem Panosu & Sağlık Durumu ekranına bağlandı; sürüm etiketindeki '(On-Premise)' ibaresi kaldırıldı.",
                 "features": [

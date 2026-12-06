@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import {
+  UnifiedListCard,
+  UnifiedListHeader,
+  UnifiedListBody,
+  UnifiedListRow
+} from "../common/UnifiedListCard";
 import { 
   GitBranch, 
   Save, 
@@ -1180,9 +1186,9 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             Arama kriterine uygun arama akış şeması bulunmuyor.
           </div>
         ) : (
-          <div className="space-y-3.5 w-full">
+          <UnifiedListCard>
             {/* Column Header Row */}
-            <div className="hidden sm:flex items-center justify-between px-4 py-2 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none border-b border-slate-100 dark:border-slate-800/40 pb-2.5">
+            <UnifiedListHeader>
               <div className="flex items-center gap-4 flex-1">
                 <div className="w-12 text-center shrink-0">Simge</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 items-center">
@@ -1191,105 +1197,103 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                   <div className="pl-1">Tetikleyen Giriş Noktaları</div>
                 </div>
               </div>
-              <div className="w-24 text-right pr-4 shrink-0">İşlemler</div>
-            </div>
+              <div className="w-24 text-right shrink-0">İşlemler</div>
+            </UnifiedListHeader>
 
-            {filteredWorkflows.map((wf) => (
-              <div 
-                key={wf.id}
-                className={`p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/85 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:scale-[1.005] w-full ${
-                  wf.status !== "active" ? "opacity-60" : ""
-                }`}
-              >
-                {/* Left Side: Icon & Details */}
-                <div className="flex items-center gap-4 flex-1">
-                  <div className="w-12 h-12 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-2.5 text-primary dark:text-rose-400 shrink-0 flex items-center justify-center">
-                    <GitBranch size={22} />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 items-center">
-                    <div>
-                      <h4 className="font-bold text-xs text-slate-800 dark:text-white flex items-center gap-1.5">
-                        {wf.name}
-                        <span className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase border ${
-                          wf.status === "active"
-                            ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-200/50 dark:border-emerald-900/30"
-                            : "bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800"
-                        }`}>
-                          {wf.status === "active" ? "Aktif" : "Taslak"}
-                        </span>
-                      </h4>
-                      <p className="text-[9px] text-slate-400 dark:text-slate-550 font-medium mt-0.5">ID: {wf.id}</p>
+            <UnifiedListBody>
+              {filteredWorkflows.map((wf) => (
+                <UnifiedListRow key={wf.id}>
+                  {/* Left Side: Icon & Details */}
+                  <div className="flex items-center gap-4 flex-1 min-w-0">
+                    <div className={`w-10 h-10 rounded-xl border ${borderLight} ${lightBg} ${text} shrink-0 flex items-center justify-center`}>
+                      <GitBranch size={18} />
                     </div>
-
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 space-y-1">
-                      <div className="flex items-center gap-1.5 font-semibold">
-                        <Layers size={12} className="text-slate-400 shrink-0" />
-                        <span>Düğümler: {wf.nodes?.length || 0}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 items-center min-w-0">
+                      <div className="min-w-0">
+                        <h4
+                          onClick={() => handleEditWorkflow(wf)}
+                          className="font-bold text-xs text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap cursor-pointer hover:text-primary transition-colors"
+                        >
+                          <span className="truncate">{wf.name}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                            wf.status === "active"
+                              ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-900/40"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200/70 dark:border-slate-700"
+                          }`}>
+                            {wf.status === "active" ? "Aktif" : "Taslak"}
+                          </span>
+                        </h4>
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5 truncate">ID: {wf.id}</p>
                       </div>
-                      <div className="text-[9px] text-slate-450 dark:text-slate-500">
-                        Bağlantılar: <span className="font-mono">{wf.connections?.length || 0}</span>
-                      </div>
-                    </div>
 
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 space-y-1 min-w-0">
-                      {(() => {
-                        const refs = getWorkflowEntryReferences(wf.id);
-                        if (refs.length === 0) {
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          <Layers size={12} className="text-slate-400 shrink-0" />
+                          <span>Düğümler: {wf.nodes?.length || 0}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          Bağlantılar: <span className="font-mono">{wf.connections?.length || 0}</span>
+                        </div>
+                      </div>
+
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 min-w-0">
+                        {(() => {
+                          const refs = getWorkflowEntryReferences(wf.id);
+                          if (refs.length === 0) {
+                            return (
+                              <>
+                                <div className="flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
+                                  <PhoneIncoming size={12} className="shrink-0" />
+                                  <span className="truncate">Gelen Kural Bekliyor</span>
+                                </div>
+                                <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                                  Gelen Arama Kurallarından bağlayabilirsiniz
+                                </div>
+                              </>
+                            );
+                          }
                           return (
                             <>
-                              <div className="flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
+                              <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
                                 <PhoneIncoming size={12} className="shrink-0" />
-                                <span className="truncate">Gelen Kural Bekliyor</span>
+                                <span className="truncate">{refs[0].name}</span>
+                                {refs.length > 1 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-[9px] font-extrabold shrink-0">
+                                    +{refs.length - 1}
+                                  </span>
+                                )}
                               </div>
-                              <div className="text-[9px] text-slate-400 dark:text-slate-500 truncate">
-                                Gelen Arama Kurallarından bağlayabilirsiniz
+                              <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate" title={refs.map((r) => `${r.name} (${r.detail})`).join(" • ")}>
+                                {refs[0].detail}
                               </div>
                             </>
                           );
-                        }
-                        return (
-                          <>
-                            <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
-                              <PhoneIncoming size={12} className="shrink-0" />
-                              <span className="truncate">{refs[0].name}</span>
-                              {refs.length > 1 && (
-                                <span className="px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/40 text-[8px] font-extrabold shrink-0">
-                                  +{refs.length - 1}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[9px] text-slate-400 dark:text-slate-500 truncate" title={refs.map((r) => `${r.name} (${r.detail})`).join(" • ")}>
-                              {refs[0].detail}
-                            </div>
-                          </>
-                        );
-                      })()}
+                        })()}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Right Side: Actions */}
-                <div className="flex items-center gap-4 justify-between sm:justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60">
-                  <div className="flex items-center gap-2">
+                  {/* Right Side: Actions */}
+                  <div className="flex items-center gap-1.5 justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60 w-24 shrink-0">
                     <button
                       onClick={() => handleEditWorkflow(wf)}
-                      className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-white rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       title="Düzenle"
                     >
-                      <Edit2 size={12} />
+                      <Edit2 size={14} />
                     </button>
                     <button
                       onClick={(e) => openDeleteModal(e, wf.id)}
-                      className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-primary rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                       title="Akış Şemasını Sil"
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
-                </div>
-              </div>
-            ))}
-          </div>
+                </UnifiedListRow>
+              ))}
+            </UnifiedListBody>
+          </UnifiedListCard>
         )}
 
         {/* Custom Delete Confirmation Modal */}

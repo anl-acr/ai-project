@@ -1,4 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
+import {
+  UnifiedListCard,
+  UnifiedListHeader,
+  UnifiedListBody,
+  UnifiedListRow
+} from "../common/UnifiedListCard";
 import { 
   Bot, 
   Plus, 
@@ -926,120 +932,118 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
               Arama kriterine uygun yapay zeka temsilcisi bulunmuyor.
             </div>
           ) : (
-            <div className="space-y-3.5 w-full">
-              <div className="hidden sm:flex items-center justify-between px-4 py-2 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none border-b border-slate-100 dark:border-slate-800/40 pb-2.5">
+            <UnifiedListCard>
+              <UnifiedListHeader>
                 <div className="flex items-center gap-4 flex-1">
-                  <div className="w-12 text-center shrink-0">Avatar</div>
+                  <div className="w-10 text-center shrink-0">Avatar</div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 items-center">
                     <div className="pl-1">Temsilci Adı / Durum</div>
                     <div className="pl-1">Zeka Modeli & Özellikler</div>
                     <div className="pl-1">Ses / Sistem Yönergesi</div>
                   </div>
                 </div>
-                <div className="w-24 text-right pr-4 shrink-0">İşlemler</div>
-              </div>
+                <div className="w-28 text-right shrink-0">İşlemler</div>
+              </UnifiedListHeader>
 
-              {filteredAgents.map((agent) => (
-                <div
-                  key={agent.id}
-                  onClick={() => handleEditAgent(agent)}
-                  className={`p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/85 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:scale-[1.003] cursor-pointer w-full ${
-                    agent.status !== "active" ? "opacity-60" : ""
-                  }`}
-                >
-                  <div className="flex items-center gap-4 flex-1">
-                    <div className="w-12 h-12 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-2.5 text-primary shrink-0 flex items-center justify-center">
-                      <Bot size={22} />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 items-center">
-                      <div>
-                        <h4 className="font-bold text-xs text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
-                          {agent.name}
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase border ${
-                              agent.status === "active"
-                                ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-200/50 dark:border-emerald-900/30"
-                                : "bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800"
-                            }`}
-                          >
-                            {agent.status === "active" ? "Aktif" : "Pasif"}
-                          </span>
-                        </h4>
-                        <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
-                          {agent.role_title || "Müşteri Temsilcisi"}
-                        </p>
-                      </div>
-
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 space-y-1.5">
-                        <div className="flex items-center gap-1.5 font-semibold">
-                          <Cpu size={12} className="text-slate-400 shrink-0" />
-                          <span className="truncate">{agent.model}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {agent.bg_noise_enabled && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40 text-[9px] font-bold flex items-center gap-1">
-                              <Headphones size={10} /> Ortam Sesi Açık
-                            </span>
-                          )}
-                          <span
-                            className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold border flex items-center gap-1 ${
-                              agent.barge_in_enabled !== false
-                                ? "bg-sky-50 dark:bg-sky-950/30 text-sky-600 dark:text-sky-400 border-sky-200/60 dark:border-sky-800/40"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700"
-                            }`}
-                          >
-                            {agent.barge_in_enabled !== false ? <Mic size={10} /> : <MicOff size={10} />}
-                            {agent.barge_in_enabled !== false ? "Söz Kesme: Açık" : "Söz Kesme: Kapalı"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 space-y-1 min-w-0">
-                        <div className="flex items-center gap-1.5 font-semibold">
-                          <Volume2 size={12} className="text-slate-400 shrink-0" />
-                          <span className="truncate">{agent.voice}</span>
-                        </div>
-                        <div className="text-[9px] text-slate-400 dark:text-slate-500 truncate italic" title={agent.system_instruction}>
-                          {agent.system_instruction}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className="flex items-center gap-4 justify-between sm:justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60"
-                    onClick={(e) => e.stopPropagation()}
+              <UnifiedListBody>
+                {filteredAgents.map((agent) => (
+                  <UnifiedListRow
+                    key={agent.id}
+                    interactive={true}
+                    onClick={() => handleEditAgent(agent)}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-4 flex-1 min-w-0">
+                      <div className={`w-10 h-10 rounded-xl border ${borderLight} ${lightBg} ${text} shrink-0 flex items-center justify-center`}>
+                        <Bot size={18} />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1 items-center min-w-0">
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-xs text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
+                            <span className="truncate">{agent.name}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                                agent.status === "active"
+                                  ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-900/40"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200/70 dark:border-slate-700"
+                              }`}
+                            >
+                              {agent.status === "active" ? "Aktif" : "Pasif"}
+                            </span>
+                          </h4>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
+                            {agent.role_title || "Müşteri Temsilcisi"}
+                          </p>
+                        </div>
+
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            <Cpu size={12} className="text-slate-400 shrink-0" />
+                            <span className="truncate">{agent.model}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {agent.bg_noise_enabled && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40 text-[9px] font-bold flex items-center gap-1">
+                                <Headphones size={10} /> Ortam Sesi Açık
+                              </span>
+                            )}
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold border flex items-center gap-1 ${
+                                agent.barge_in_enabled !== false
+                                  ? "bg-sky-50 dark:bg-sky-950/30 text-sky-600 dark:text-sky-400 border-sky-200/60 dark:border-sky-800/40"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700"
+                              }`}
+                            >
+                              {agent.barge_in_enabled !== false ? <Mic size={10} /> : <MicOff size={10} />}
+                              {agent.barge_in_enabled !== false ? "Söz Kesme: Açık" : "Söz Kesme: Kapalı"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            <Volume2 size={12} className="text-slate-400 shrink-0" />
+                            <span className="truncate">{agent.voice}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate italic" title={agent.system_instruction}>
+                            {agent.system_instruction}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-1.5 justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60 w-28 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         onClick={() => {
                           setSelectedAgentForScenario(agent);
                           setViewMode("scenario");
                         }}
-                        className="p-1.5 text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-purple-200 dark:hover:border-purple-900/50"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/30 transition-colors"
                         title="Senaryo & Davranış Akış Editörü"
                       >
-                        <GitBranch size={13} />
+                        <GitBranch size={14} />
                       </button>
                       <button
                         onClick={() => handleEditAgent(agent)}
-                        className="p-1.5 text-slate-400 hover:text-primary dark:hover:text-white rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                         title="Düzenle & Yapılandır"
                       >
-                        <Edit2 size={13} />
+                        <Edit2 size={14} />
                       </button>
                       <button
                         onClick={(e) => openDeleteModal(e, agent.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-rose-200"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                         title="Temsilciyi Sil"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                       </button>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  </UnifiedListRow>
+                ))}
+              </UnifiedListBody>
+            </UnifiedListCard>
           )}
         </div>
 

@@ -5,6 +5,12 @@ import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import QueueEditModal from "./QueueEditModal";
 import TablePagination from "../ui/TablePagination";
 import BulkConfigPanel from "./BulkConfigPanel";
+import {
+  UnifiedListCard,
+  UnifiedListHeader,
+  UnifiedListBody,
+  UnifiedListRow
+} from "../common/UnifiedListCard";
 import { useTheme } from "../../utils/theme";
 import { getBackendHost, getApiBaseUrl } from "../../utils/apiHost";
 
@@ -180,7 +186,7 @@ export default function AcdQueuesPanel({ backendHost }) {
       "Kuyruk No": q.extension || "",
       "Kuyruk Adı": q.name || "",
       "Strateji": strategyLabels[q.strategy] || q.strategy || "",
-      "Aktif": q.is_active ? "Evet" : "Hayır",
+      "Aktif": q.is_active !== false ? "Evet" : "Hayır",
       "Sıra Anonsu": q.announce_position ? "Evet" : "Hayır",
       "Müzik Sınıfı": q.music_on_hold || "",
       "Temsilciler": q.members_list ? q.members_list.join(", ") : "",
@@ -445,184 +451,189 @@ export default function AcdQueuesPanel({ backendHost }) {
           Arama kriterine uygun veya kayıtlı kuyruk bulunmuyor.
         </div>
       ) : (
-        <div className="space-y-3.5 w-full">
-          {/* Column Header Row */}
-          <div className="hidden sm:flex items-center justify-between px-4 py-2 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none border-b border-slate-100 dark:border-slate-800/40 pb-2.5">
-            <div className="flex items-center gap-4 flex-1 min-w-0">
-              <div className="w-5 flex items-center justify-center shrink-0">
-                <input
-                  type="checkbox"
-                  checked={
-                    filteredQueues.length > 0 &&
-                    filteredQueues.every((q) => selectedQueueIds.includes(String(q.id)))
-                  }
-                  onChange={(e) =>
-                    setSelectedQueueIds(
-                      e.target.checked ? filteredQueues.map((q) => String(q.id)) : []
-                    )
-                  }
-                  className="w-4 h-4 rounded border-slate-300 cursor-pointer"
-                />
-              </div>
-              <div className="w-12 text-center shrink-0 min-w-0">ID</div>
-              {visibleColumns.extension && <div className="min-w-0" style={{ flex: '4 4 0%' }}>Kuyruk Adı / No</div>}
-              {visibleColumns.strategy && <div className="min-w-0" style={{ flex: '3 3 0%' }}>Strateji</div>}
-              {visibleColumns.members && <div className="min-w-0" style={{ flex: '5 5 0%' }}>Üyeler & Yöneticiler</div>}
-            </div>
-            <div className="w-24 text-right shrink-0">İşlem</div>
-          </div>
-
-          {paginatedQueues.map((q, index) => (
-            <div
-              key={q.id}
-              className={`p-4 bg-white dark:bg-slate-900 border ${
-                selectedQueueIds.includes(String(q.id))
-                  ? `${border} ring-1 ${ring}`
-                  : "border-slate-200/80 dark:border-slate-800/85"
-              } rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:scale-[1.005] relative hover:z-50 w-full ${
-                !q.is_active ? "opacity-60" : ""
-              }`}
-            >
-              {/* Left Side */}
+        <div className="space-y-4 w-full">
+          <UnifiedListCard>
+            {/* Column Header Row */}
+            <UnifiedListHeader>
               <div className="flex items-center gap-4 flex-1 min-w-0">
                 <div className="w-5 flex items-center justify-center shrink-0">
                   <input
                     type="checkbox"
-                    checked={selectedQueueIds.includes(String(q.id))}
-                    onChange={() =>
-                      setSelectedQueueIds((prev) =>
-                        prev.includes(String(q.id))
-                          ? prev.filter((x) => x !== String(q.id))
-                          : [...prev, String(q.id)]
+                    checked={
+                      filteredQueues.length > 0 &&
+                      filteredQueues.every((q) => selectedQueueIds.includes(String(q.id)))
+                    }
+                    onChange={(e) =>
+                      setSelectedQueueIds(
+                        e.target.checked ? filteredQueues.map((q) => String(q.id)) : []
                       )
                     }
                     className="w-4 h-4 rounded border-slate-300 cursor-pointer"
                   />
                 </div>
-                <div className="w-12 flex items-center justify-center shrink-0 min-w-0">
-                  <span 
-                    onClick={() => { setSelectedQueue(q); setShowModal(true); }}
-                    className="text-[10px] font-black text-slate-500 hover:text-primary dark:text-slate-400 dark:hover:text-blue-400 font-mono tracking-wider cursor-pointer transition-colors"
-                    title="Kuyruğu Düzenle"
-                  >
-                    {q.extension}
-                  </span>
-                </div>
-                
-                {visibleColumns.extension && (
-                  <div className="min-w-0 flex items-center gap-2" style={{ flex: '4 4 0%' }}>
-                    <h4 
-                      onClick={() => { setSelectedQueue(q); setShowModal(true); }}
-                      className="font-bold text-xs text-slate-800 dark:text-white truncate cursor-pointer hover:text-primary dark:hover:text-blue-400 transition-colors"
-                      title="Kuyruğu Düzenle"
-                    >
-                      {q.name}
-                    </h4>
-                    {q.smart_callback_enabled && (
-                      <span
-                        className={`px-2 py-0.5 rounded-lg text-[9px] font-bold flex items-center gap-1 shrink-0 ${lightBg} ${text} border ${borderLight}`}
-                        title={`Otomatik Geri Arama Aktif (Eşik: ${q.smart_callback_max_wait_seconds || 60}sn, Deneme: ${q.smart_callback_max_retries || 3})`}
-                      >
-                        <Shuffle size={10} /> Geri Arama
-                      </span>
-                    )}
-                    {q.survey_enabled && (
-                      <span
-                        className="px-2 py-0.5 rounded-lg text-[9px] font-bold flex items-center gap-1 shrink-0 bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60"
-                        title={`Memnuniyet Anketi Aktif (Ölçek: ${q.survey_scale || '1-5'}, Süre: ${q.survey_timeout_sec || 10}sn)`}
-                      >
-                        <Star size={10} className="fill-amber-500 text-amber-500" /> Anket Aktif
-                      </span>
-                    )}
-                    {q.auto_logout_enabled && (
-                      <span
-                        className={`px-2 py-0.5 rounded-lg text-[9px] font-bold flex items-center gap-1 shrink-0 ${lightBg} ${text} border ${borderLight}`}
-                        title={
-                          q.auto_logout_mode === "custom_schedule"
-                            ? `Otomatik Logout Aktif (Özel Saat: ${q.auto_logout_time || "18:00"})`
-                            : "Otomatik Logout Aktif (Sistem Mesai Saatlerine Göre)"
+                <div className="w-12 text-center shrink-0 min-w-0">ID</div>
+                {visibleColumns.extension && <div className="min-w-0" style={{ flex: '4 4 0%' }}>Kuyruk Adı / No</div>}
+                {visibleColumns.strategy && <div className="min-w-0" style={{ flex: '3 3 0%' }}>Strateji</div>}
+                {visibleColumns.members && <div className="min-w-0" style={{ flex: '5 5 0%' }}>Üyeler & Yöneticiler</div>}
+              </div>
+              <div className="w-24 text-right shrink-0">İşlem</div>
+            </UnifiedListHeader>
+
+            <UnifiedListBody>
+              {paginatedQueues.map((q) => (
+                <UnifiedListRow
+                  key={q.id}
+                  selected={selectedQueueIds.includes(String(q.id))}
+                  selectedClassName={lightBg}
+                  className="hover:z-40"
+                >
+                  {/* Left Side */}
+                  <div className="flex items-center gap-4 flex-1 min-w-0">
+                    <div className="w-5 flex items-center justify-center shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedQueueIds.includes(String(q.id))}
+                        onChange={() =>
+                          setSelectedQueueIds((prev) =>
+                            prev.includes(String(q.id))
+                              ? prev.filter((x) => x !== String(q.id))
+                              : [...prev, String(q.id)]
+                          )
                         }
+                        className="w-4 h-4 rounded border-slate-300 cursor-pointer"
+                      />
+                    </div>
+                    <div className="w-12 flex items-center justify-center shrink-0 min-w-0">
+                      <span
+                        onClick={() => { setSelectedQueue(q); setShowModal(true); }}
+                        className="text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:text-primary font-mono tracking-wider cursor-pointer transition-colors"
+                        title="Kuyruğu Düzenle"
                       >
-                        <LogOut size={10} />{" "}
-                        {q.auto_logout_mode === "custom_schedule"
-                          ? `Oto. Çıkış (${q.auto_logout_time || "18:00"})`
-                          : "Oto. Çıkış (Mesai)"}
+                        {q.extension}
                       </span>
+                    </div>
+
+                    {visibleColumns.extension && (
+                      <div className="min-w-0 flex items-center gap-2 flex-wrap" style={{ flex: '4 4 0%' }}>
+                        <h4
+                          onClick={() => { setSelectedQueue(q); setShowModal(true); }}
+                          className="font-bold text-xs text-slate-800 dark:text-white truncate cursor-pointer hover:text-primary transition-colors"
+                          title="Kuyruğu Düzenle"
+                        >
+                          {q.name}
+                        </h4>
+                        {q.is_active === false && (
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            Pasif
+                          </span>
+                        )}
+                        {q.smart_callback_enabled && (
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[9px] font-bold flex items-center gap-1 shrink-0 ${lightBg} ${text} border ${borderLight}`}
+                            title={`Otomatik Geri Arama Aktif (Eşik: ${q.smart_callback_max_wait_seconds || 60}sn, Deneme: ${q.smart_callback_max_retries || 3})`}
+                          >
+                            <Shuffle size={10} /> Geri Arama
+                          </span>
+                        )}
+                        {q.survey_enabled && (
+                          <span
+                            className="px-2 py-0.5 rounded-lg text-[9px] font-bold flex items-center gap-1 shrink-0 bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60"
+                            title={`Memnuniyet Anketi Aktif (Ölçek: ${q.survey_scale || '1-5'}, Süre: ${q.survey_timeout_sec || 10}sn)`}
+                          >
+                            <Star size={10} className="fill-amber-500 text-amber-500" /> Anket Aktif
+                          </span>
+                        )}
+                        {q.auto_logout_enabled && (
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[9px] font-bold flex items-center gap-1 shrink-0 ${lightBg} ${text} border ${borderLight}`}
+                            title={
+                              q.auto_logout_mode === "custom_schedule"
+                                ? `Otomatik Logout Aktif (Özel Saat: ${q.auto_logout_time || "18:00"})`
+                                : "Otomatik Logout Aktif (Sistem Mesai Saatlerine Göre)"
+                            }
+                          >
+                            <LogOut size={10} />{" "}
+                            {q.auto_logout_mode === "custom_schedule"
+                              ? `Oto. Çıkış (${q.auto_logout_time || "18:00"})`
+                              : "Oto. Çıkış (Mesai)"}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {visibleColumns.strategy && (
+                      <div className="min-w-0 text-[11px] text-slate-600 dark:text-slate-300 font-semibold truncate" style={{ flex: '3 3 0%' }}>
+                        {strategyLabels[q.strategy] || q.strategy}
+                      </div>
+                    )}
+
+                    {visibleColumns.members && (
+                      <div className="min-w-0 flex items-center gap-4" style={{ flex: '5 5 0%' }}>
+                        {/* Temsilciler */}
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-2 group relative">
+                          <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300 font-bold shrink-0">
+                            <Users size={11} /> Temsilciler:
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-extrabold text-slate-700 dark:text-slate-200 text-[10px] shrink-0 cursor-help">
+                            {q.members_count || 0} Kişi
+                          </span>
+
+                          {/* Tooltip for Members */}
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-48 p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-[10px] rounded-lg shadow-xl z-50 pointer-events-none">
+                            <p className="font-bold border-b border-slate-200 dark:border-slate-700 pb-1 mb-1">Temsilciler</p>
+                            <ul className="space-y-0.5">
+                              {q.members_list?.length > 0 ? q.members_list.map((m, i) => <li key={i}>• {m}</li>) : <li className="text-slate-500">Kayıtlı temsilci yok.</li>}
+                            </ul>
+                          </div>
+                        </div>
+
+                        {/* Yöneticiler */}
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-2 group relative">
+                          <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300 font-bold shrink-0">
+                            <ShieldAlert size={11} /> Yöneticiler:
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-900/30 font-extrabold text-amber-600 dark:text-amber-400 text-[10px] shrink-0 cursor-help">
+                            {q.supervisors_count || 0} Kişi
+                          </span>
+
+                          {/* Tooltip for Supervisors */}
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-48 p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-[10px] rounded-lg shadow-xl z-50 pointer-events-none">
+                            <p className="font-bold text-amber-600 dark:text-amber-400 border-b border-slate-200 dark:border-slate-700 pb-1 mb-1">Yöneticiler</p>
+                            <ul className="space-y-0.5">
+                              {q.supervisors_list?.length > 0 ? q.supervisors_list.map((m, i) => <li key={i}>• {m}</li>) : <li className="text-slate-500">Kayıtlı yönetici yok.</li>}
+                            </ul>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
-                )}
-                  
-                {visibleColumns.strategy && (
-                  <div className="min-w-0 text-[10px] text-slate-500 dark:text-slate-400 font-bold truncate" style={{ flex: '3 3 0%' }}>
-                    {strategyLabels[q.strategy] || q.strategy}
-                  </div>
-                )}
 
-                {visibleColumns.members && (
-                  <div className="min-w-0 flex items-center gap-4" style={{ flex: '5 5 0%' }}>
-                    {/* Temsilciler */}
-                    <div className="text-[10px] text-slate-500 dark:text-slate-450 flex items-center gap-2 group relative">
-                      <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400 font-bold shrink-0">
-                        <Users size={10} /> Temsilciler:
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-extrabold text-slate-700 dark:text-slate-300 text-[9px] shrink-0 cursor-help">
-                        {q.members_count || 0} Kişi
-                      </span>
-                      
-                      {/* Tooltip for Members */}
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-48 p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-[10px] rounded-lg shadow-xl z-20 pointer-events-none">
-                        <p className="font-bold border-b border-slate-200 dark:border-slate-700 pb-1 mb-1">Temsilciler</p>
-                        <ul className="space-y-0.5">
-                          {q.members_list?.length > 0 ? q.members_list.map((m, i) => <li key={i}>• {m}</li>) : <li className="text-slate-500">Kayıtlı temsilci yok.</li>}
-                        </ul>
-                      </div>
-                    </div>
-
-                    {/* Yöneticiler */}
-                    <div className="text-[10px] text-slate-500 dark:text-slate-450 flex items-center gap-2 group relative">
-                      <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400 font-bold shrink-0">
-                        <ShieldAlert size={10} /> Yöneticiler:
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 font-extrabold text-amber-600 dark:text-amber-400 text-[9px] shrink-0 cursor-help">
-                        {q.supervisors_count || 0} Kişi
-                      </span>
-
-                      {/* Tooltip for Supervisors */}
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-48 p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-[10px] rounded-lg shadow-xl z-20 pointer-events-none">
-                        <p className="font-bold text-amber-600 dark:text-amber-400 border-b border-slate-200 dark:border-slate-700 pb-1 mb-1">Yöneticiler</p>
-                        <ul className="space-y-0.5">
-                          {q.supervisors_list?.length > 0 ? q.supervisors_list.map((m, i) => <li key={i}>• {m}</li>) : <li className="text-slate-500">Kayıtlı yönetici yok.</li>}
-                        </ul>
-                      </div>
+                  {/* Right Side: Actions */}
+                  <div className="flex items-center gap-1.5 justify-between sm:justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60 w-24 shrink-0">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => {
+                          setSelectedQueue(q);
+                          setShowModal(true);
+                        }}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        title="Düzenle"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        onClick={() => setDeleteConfirm({ show: true, id: q.id })}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        title="Kuyruğu Sil"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </div>
-                )}
-              </div>
-
-              {/* Right Side: Actions */}
-              <div className="flex items-center gap-2 justify-between sm:justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60 w-24 shrink-0">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      setSelectedQueue(q);
-                      setShowModal(true);
-                    }}
-                    className="p-1.5 text-slate-450 hover:text-slate-700 dark:hover:text-white rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
-                    title="Düzenle"
-                  >
-                    <Edit2 size={12} />
-                  </button>
-                  <button
-                    onClick={() => setDeleteConfirm({ show: true, id: q.id })}
-                    className="p-1.5 text-slate-450 hover:text-rose-500 dark:hover:text-rose-400 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-rose-200"
-                    title="Kuyruğu Sil"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
+                </UnifiedListRow>
+              ))}
+            </UnifiedListBody>
+          </UnifiedListCard>
 
           <TablePagination
             currentPage={currentPage}

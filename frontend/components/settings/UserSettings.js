@@ -4,6 +4,12 @@ import { Plus, Trash2, Edit2, X, User, Mail, Phone, PhoneIncoming, Shield, Check
 import * as XLSX from "../../utils/excelHelper";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import {
+  UnifiedListCard,
+  UnifiedListHeader,
+  UnifiedListBody,
+  UnifiedListRow
+} from "../common/UnifiedListCard";
+import {
   useTheme,
   SYSTEM_THEME_PRESETS,
   SYSTEM_UI_TEMPLATES,
@@ -3880,49 +3886,47 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
           Arama kriterine uygun veya kayıtlı sistem kullanıcısı bulunmuyor.
         </div>
       ) : (
-        <div className="space-y-3.5 w-full">
-          {/* Column Header Row */}
-          <div className="hidden sm:flex items-center justify-between px-4 py-2 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none border-b border-slate-100 dark:border-slate-800/40 pb-2.5">
-            <div className="flex items-center gap-4 flex-1 min-w-0">
-              <div className="w-5 flex items-center justify-center shrink-0">
-                <input
-                  type="checkbox"
-                  checked={
-                    filteredUsers.length > 0 &&
-                    filteredUsers.every((u) => selectedUserIds.includes(String(u.id)))
-                  }
-                  onChange={toggleSelectAllUsers}
-                  title="Tüm Kullanıcıları Seç / Bırak"
-                  className="w-4 h-4 rounded border-slate-300 cursor-pointer"
-                />
+        <div className="space-y-4 w-full">
+          <UnifiedListCard>
+            {/* Column Header Row */}
+            <UnifiedListHeader>
+              <div className="flex items-center gap-4 flex-1 min-w-0">
+                <div className="w-5 flex items-center justify-center shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredUsers.length > 0 &&
+                      filteredUsers.every((u) => selectedUserIds.includes(String(u.id)))
+                    }
+                    onChange={toggleSelectAllUsers}
+                    title="Tüm Kullanıcıları Seç / Bırak"
+                    className="w-4 h-4 rounded border-slate-300 cursor-pointer"
+                  />
+                </div>
+                {visibleColumns.status && <div className="w-10 text-center shrink-0 min-w-0">Durum</div>}
+                {visibleColumns.profile && <div className="w-12 text-center shrink-0 min-w-0">Profil</div>}
+                {visibleColumns.username && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Kullanıcı Adı</div>}
+                {visibleColumns.role && <div className="flex-1 min-w-0 truncate">Rol</div>}
+                {visibleColumns.email && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>E-Posta Adresi</div>}
+                {visibleColumns.extension && <div className="min-w-0 truncate" style={{ flex: '2.6 2.6 0%' }}>Dahili Numarası</div>}
+                {visibleColumns.recording && <div className="flex-1 text-center min-w-[44px] truncate">Ses Kayıt</div>}
+                {visibleColumns.outboundRule && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Giden Kuralı</div>}
+                {visibleColumns.pickupGroup && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Çağrı Toplama Grubu</div>}
+                {visibleColumns.location && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Lokasyon</div>}
+                {visibleColumns.department && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Departman</div>}
+                {visibleColumns.tenant !== false && showTenantUi && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Müşteri / Tenant</div>}
               </div>
-              {visibleColumns.status && <div className="w-10 text-center shrink-0 min-w-0">Durum</div>}
-              {visibleColumns.profile && <div className="w-12 text-center shrink-0 min-w-0">Profil</div>}
-              {visibleColumns.username && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Kullanıcı Adı</div>}
-              {visibleColumns.role && <div className="flex-1 min-w-0 truncate">Rol</div>}
-              {visibleColumns.email && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>E-Posta Adresi</div>}
-              {visibleColumns.extension && <div className="min-w-0 truncate" style={{ flex: '2.6 2.6 0%' }}>Dahili Numarası</div>}
-              {visibleColumns.recording && <div className="flex-1 text-center min-w-[44px] truncate">Ses Kayıt</div>}
-              {visibleColumns.outboundRule && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Giden Kuralı</div>}
-              {visibleColumns.pickupGroup && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Çağrı Toplama Grubu</div>}
-              {visibleColumns.location && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Lokasyon</div>}
-              {visibleColumns.department && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Departman</div>}
-              {visibleColumns.tenant !== false && showTenantUi && <div className="min-w-0 truncate" style={{ flex: '2 2 0%' }}>Müşteri / Tenant</div>}
-            </div>
-            <div className="w-24 text-right shrink-0">İşlem</div>
-          </div>
+              <div className="w-24 text-right shrink-0">İşlem</div>
+            </UnifiedListHeader>
 
-          {paginatedUsers.map((u) => (
-            <div
-              key={u.id}
-              className={`p-4 bg-white dark:bg-slate-900 border ${
-                selectedUserIds.includes(String(u.id))
-                  ? `${border} ring-1 ${ring}`
-                  : "border-slate-200/80 dark:border-slate-800/85"
-              } rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center gap-3 transition-all duration-200 hover:scale-[1.005] w-full ${
-                !checkIsUserActive(u) ? "opacity-60" : ""
-              }`}
-            >
+            <UnifiedListBody>
+              {paginatedUsers.map((u) => (
+                <UnifiedListRow
+                  key={u.id}
+                  selected={selectedUserIds.includes(String(u.id))}
+                  selectedClassName={lightBg}
+                  className="hover:z-40"
+                >
               <div className="flex items-center gap-4 flex-1 min-w-0">
                   <div className="w-5 flex items-center justify-center shrink-0">
                     <input
@@ -4244,24 +4248,26 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                 </div>
 
                 {/* Right Side: Actions */}
-                <div className="flex items-center gap-2 justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60 w-24 shrink-0">
+                <div className="flex items-center gap-1.5 justify-end border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800/60 w-24 shrink-0">
                   <button
                     onClick={() => openEditModal(u)}
-                    className="p-1.5 text-slate-450 hover:text-slate-700 dark:hover:text-white rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     title="Düzenle"
                   >
-                    <Edit2 size={12} />
+                    <Edit2 size={14} />
                   </button>
                   <button
                     onClick={() => handleDeleteUser(u.id)}
-                    className="p-1.5 text-slate-450 hover:text-primary dark:hover:text-primary rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                     title="Kullanıcıyı Sil"
                   >
-                    <Trash2 size={12} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
-              </div>
-          ))}
+                </UnifiedListRow>
+              ))}
+            </UnifiedListBody>
+          </UnifiedListCard>
 
           <TablePagination
             currentPage={currentPage}
