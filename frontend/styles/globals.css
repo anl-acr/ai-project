@@ -567,7 +567,7 @@ label.flex.items-center {
 }
 
 .aida-sidebar-group-body--scroll[data-open="true"] {
-  max-block-size: 300px;
+  max-block-size: 52vh;
   overflow-y: auto;
 }
 

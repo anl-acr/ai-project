@@ -54805,18 +54805,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.1",
+        "version": "v3.15.2",
         "commit_hash": live_commit,
-        "release_date": "6 Aralık 2026",
+        "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
+                "version": "v3.15.2",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Canlı Sürüm (Güncel)",
+                "badge_type": "current",
+                "title": "Sol Menü Akordeon Sadeleştirmesi & Katlanabilir Rapor Alt Grupları",
+                "summary": "Sol ana navigasyon menüsü tek-açık-grup akordeon yapısına geçirildi: bir kategori başlığına tıklandığında diğer tüm kategoriler otomatik minimize edilir, aktif ekranın bulunduğu kategori renk vurgusu ve nokta göstergesiyle belirginleşir; Raporlar & Analiz altındaki 3 rapor grubu da kendi içinde katlanabilir akordeona dönüştürüldü.",
+                "features": [
+                    "Tek Açık Grup Akordeon: 6 ana menü kategorisinden aynı anda yalnızca 1 grup açık kalır; başka bir başlığa tıklandığında diğerleri otomatik kapanır.",
+                    "Global Arama & Sayfa Senkronizasyonu: Global aramadan veya doğrudan linkten bir sayfaya geçildiğinde ilgili ana kategori ve (rapor ise) alt rapor grubu otomatik açılır.",
+                    "Raporlar Alt Akordeonu: Santral Raporları, Çağrı Merkezi Raporları ve Yapay Zeka & Analitik alt başlıkları madde sayısı rozetli katlanabilir akordeon olarak düzenlendi."
+                ],
+                "fixes": []
+            },
+            {
                 "version": "v3.15.1",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
-                "badge": "Canlı Sürüm (Güncel)",
-                "badge_type": "current",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Cisco 7841 / Masa Telefonu Çağrı Ekranı (CONNECTEDLINE / RPID) Düzeltmesi",
                 "summary": "Cisco 7841 (chan_sip UseCallManager) ve RPID destekli masa telefonlarında çağrı başlatıldığında Asterisk alt yordam (s) kaynaklı ekranda 's' yazması sorunu giderildi. Artık dış aramalarda Rehber kişi adı + aranan numara, dahili aramalarda ise aranan kullanıcının adı soyadı + dahili numarası LCD ekranda canlı olarak görünür.",
                 "features": [
