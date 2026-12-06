@@ -6778,12 +6778,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {/* Columns Toggle Checklist (Available across all report views) */}
               {!isPanoMode && (!isCdrMode || !showCharts) && Object.keys(visibleColumns).length > 0 && (
                 <div className="relative">
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => setIsColumnSelectOpen(!isColumnSelectOpen)}
-                    className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                    title="Görünür Sütunlar"
+                    className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 transition cursor-pointer ${
+                      isColumnSelectOpen
+                        ? "bg-slate-200/80 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-300 dark:border-slate-600"
+                        : "bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"
+                    }`}
                   >
-                    <Settings size={10} />
-                    <span>Sütunlar</span>
+                    <Settings size={14} />
                   </button>
                   {isColumnSelectOpen && (
                     <div className="absolute right-0 mt-2 w-56 max-h-80 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xl z-30 flex flex-col gap-2 animate-in fade-in slide-in-from-top-2 duration-150">
@@ -6819,12 +6824,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {/* Columns / Panels Toggle Checklist for Pano Mode */}
               {isPanoMode && (
                 <div className="relative">
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => setIsColumnSelectOpen(!isColumnSelectOpen)}
-                    className="flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                    title="Görünür Pencereler"
+                    className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 transition cursor-pointer ${
+                      isColumnSelectOpen
+                        ? "bg-slate-200/80 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-300 dark:border-slate-600"
+                        : "bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"
+                    }`}
                   >
-                    <Settings size={10} />
-                    <span>Pencereler</span>
+                    <Settings size={14} />
                   </button>
                   {isColumnSelectOpen && (
                     <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xl z-30 flex flex-col gap-2 animate-in fade-in slide-in-from-top-2 duration-150">

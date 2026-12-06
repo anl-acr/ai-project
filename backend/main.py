@@ -54805,18 +54805,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.11",
+        "version": "v3.15.12",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.11",
+                "version": "v3.15.12",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor Sütun Ayarı Butonları İkon Tabanlı Standart Hale Getirildi",
+                "summary": "Tüm rapor ekranlarındaki 'Sütunlar' ve pano modundaki 'Pencereler' ayar butonları, hover ipuçlu (title) standart kare (h-8 w-8) dişli ikonu butonlarına dönüştürüldü.",
+                "features": [],
+                "fixes": [
+                    "ReportsPanel (tüm rapor görünümleri + pano modu) ve QueueSurveyReportPanel sütun seçici butonları yalnızca ikon gösterecek şekilde sadeleştirildi."
+                ]
+            },
+            {
+                "version": "v3.15.11",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor Ekranlarındaki Excel İndirme Butonları İkon Tabanlı Standart Hale Getirildi",
                 "summary": "Tüm rapor ekranlarındaki yazılı Excel indirme butonları ('Excel', 'Excel'e Aktar', 'Excel İndir') hover ipuçlu standart kare (h-8 w-8) indirme ikonu butonlarına dönüştürülerek üst araç çubukları sadeleştirildi.",
                 "features": [],
