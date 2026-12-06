@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.23",
+        "version": "v3.15.24",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.23",
+                "version": "v3.15.24",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor Filtrelerindeki Gereksiz Aşağı/Yukarı Sıralama Butonları Kaldırıldı",
+                "summary": "Tüm rapor filtrelerindeki çift listeli seçim (DualListBox) bileşenlerinin sağ tarafında yer alan ve rapor filtrelemede işlevi olmayan aşağı/yukarı sıralama okları temizlendi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Rapor DualListBox Temizliği",
+                        "desc": "ReportsPanel içerisindeki tüm rapor filtrelerinden (Kuyruklar, Temsilciler, Geri Dönüş Durumu, Hatlar, DID, Duygu/Niyet vb.) sağ taraftaki yukarı/aşağı sıralama butonları kaldırıldı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.23",
+                "commit_hash": "992a14dc",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor KPI Kutucuk Veri Animasyonu Yavaşlatıldı ve Tüm Raporlara Uygulandı",
                 "summary": "Kuyruk SLA & Cevaplama Hızı Dilimleri kutucuklarındaki sayısal veri akış animasyonu daha akıcı ve görünür olacak şekilde yavaşlatıldı (1500ms, yumuşak kübik geçiş, bileşik metrik desteği) ve sistemdeki tüm rapor panellerine yaygınlaştırıldı.",
                 "features": [

@@ -117,30 +117,6 @@ const DualListBox = ({
     setCheckedSelected([]);
   };
 
-  const moveUp = (e) => {
-    e.preventDefault();
-    if (checkedSelected.length !== 1) return;
-    const id = checkedSelected[0];
-    const index = selectedIds.indexOf(id);
-    if (index > 0) {
-      const newIds = [...selectedIds];
-      [newIds[index - 1], newIds[index]] = [newIds[index], newIds[index - 1]];
-      onChangeSelectedIds(newIds);
-    }
-  };
-
-  const moveDown = (e) => {
-    e.preventDefault();
-    if (checkedSelected.length !== 1) return;
-    const id = checkedSelected[0];
-    const index = selectedIds.indexOf(id);
-    if (index > -1 && index < selectedIds.length - 1) {
-      const newIds = [...selectedIds];
-      [newIds[index + 1], newIds[index]] = [newIds[index], newIds[index + 1]];
-      onChangeSelectedIds(newIds);
-    }
-  };
-
   return (
     <div className="flex flex-col gap-3">
       <h4 className="text-sm font-bold text-slate-800 dark:text-white">{title}</h4>
@@ -283,16 +259,6 @@ const DualListBox = ({
               </tbody>
             </table>
           </div>
-        </div>
-
-        {/* Up/Down Ordering Buttons */}
-        <div className="hidden md:flex flex-col items-center justify-center gap-2 px-1">
-          <button onClick={moveUp} disabled={checkedSelected.length !== 1} className={`p-1.5 rounded-lg border ${checkedSelected.length === 1 ? "text-slate-800 dark:text-white cursor-pointer " + hover : "text-slate-300 dark:text-slate-600 cursor-not-allowed"} transition-colors bg-slate-50 dark:bg-slate-800 ` + borderLight}>
-            <ArrowUp size={16} />
-          </button>
-          <button onClick={moveDown} disabled={checkedSelected.length !== 1} className={`p-1.5 rounded-lg border ${checkedSelected.length === 1 ? "text-slate-800 dark:text-white cursor-pointer " + hover : "text-slate-300 dark:text-slate-600 cursor-not-allowed"} transition-colors bg-slate-50 dark:bg-slate-800 ` + borderLight}>
-            <ArrowDown size={16} />
-          </button>
         </div>
       </div>
     </div>
