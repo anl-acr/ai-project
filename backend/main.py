@@ -55221,18 +55221,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.27",
+        "version": "v3.15.28",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.27",
+                "version": "v3.15.28",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Müşteri Çile Noktaları (Friction) Raporuna Çoklu Kök Neden & Duygu Filtreleri Eklendi",
+                "summary": "Friction Analizi filtresi hem çoklu Çile Nedenleri (Kök Neden) hem de çoklu Duygu Durumu DualListBox seçicileriyle güncellendi; negatif duygu eşleştirme ve dışa aktarım tutarlılığı düzeltildi.",
+                "features": [
+                    {
+                        "title": "Çoklu Çile Nedenleri & Duygu Durumu Filtreleme",
+                        "desc": "Olumsuz Duygu, Cevapsız/Kuyruk Terki, Temsilciye Aktarım, Mükerrer Arama, Düşük QA ve 6 Duygu Durumu kategorisi birlikte çoklu seçilebilir."
+                    }
+                ],
+                "fixes": [
+                    {
+                        "title": "Negatif Duygu & CSV Eşleştirme Düzeltmesi",
+                        "desc": "Olumsuz/Öfkeli çağrıların çile skoruna yansımasını engelleyen anahtar uyuşmazlığı giderildi ve CSV dışa aktarımı ekran verileriyle birebir hizalandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.27",
+                "commit_hash": "2f3cf8cb",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Kelime Bulutu ve Konu Trendleri Filtresinden Kullanıcı Seçimi Kaldırıldı",
                 "summary": "Kelime Bulutu ve Konu Trendleri raporunun Detaylı Filtreleme penceresinde gereksiz olan Kullanıcılar seçimi kaldırılarak filtre sadeleştirildi.",
                 "features": [],

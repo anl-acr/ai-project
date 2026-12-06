@@ -493,6 +493,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [filterIvrDigitsSelected, setFilterIvrDigitsSelected] = useState([]);
   const [filterIvrCaller, setFilterIvrCaller] = useState("");
   const [filterFrictionSentimentsSelected, setFilterFrictionSentimentsSelected] = useState([]);
+  const [filterFrictionDriversSelected, setFilterFrictionDriversSelected] = useState([]);
   const [outboundRules, setOutboundRules] = useState([]);
   const [trunkPackageUsage, setTrunkPackageUsage] = useState(null);
 
@@ -821,12 +822,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return "notr";
   };
 
+  const FRICTION_DRIVER_FILTER_ITEMS = [
+    { id: "negative_sentiment", name: "Olumsuz Duygu / Memnuniyetsizlik", dot: "bg-rose-500" },
+    { id: "missed_abandoned", name: "Cevapsız / Kuyruk Terki", dot: "bg-orange-500" },
+    { id: "transfer", name: "Temsilciye Aktarım", dot: "bg-amber-500" },
+    { id: "repeat_caller", name: "Mükerrer Arama", dot: "bg-blue-500" },
+    { id: "low_qa", name: "Düşük Kalite Skoru (QA < 70)", dot: "bg-purple-500" },
+  ];
+
   const FRICTION_SENTIMENT_FILTER_ITEMS = [
-    { id: "memnun", name: "Memnun" },
-    { id: "pozitif", name: "Pozitif" },
-    { id: "notr", name: "Nötr" },
-    { id: "olumsuz", name: "Olumsuz / Negatif" },
-    { id: "ofkeli", name: "Öfkeli / Kızgın" },
+    { id: "memnun", name: "Memnun / Mutlu", dot: "bg-emerald-500" },
+    { id: "pozitif", name: "Pozitif", dot: "bg-teal-500" },
+    { id: "notr", name: "Nötr", dot: "bg-slate-400" },
+    { id: "supheli", name: "Şüpheli", dot: "bg-amber-500" },
+    { id: "olumsuz", name: "Olumsuz / Negatif", dot: "bg-orange-500" },
+    { id: "ofkeli", name: "Öfkeli / Kızgın", dot: "bg-rose-500" },
   ];
 
   const normalizeFrictionSentimentKey = (rawSentiment) => {
@@ -836,6 +846,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     }
     if (
       s === "memnun" ||
+      s === "mutlu" ||
       s === "çok pozitif" ||
       s === "cok pozitif" ||
       s === "very_positive"
@@ -845,10 +856,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     if (
       s === "pozitif" ||
       s === "positive" ||
-      s === "mutlu" ||
       s === "olumlu"
     ) {
       return "pozitif";
+    }
+    if (s === "şüpheli" || s === "supheli") {
+      return "supheli";
     }
     if (
       s === "öfkeli" ||
@@ -867,12 +880,141 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       s === "olumsuz" ||
       s === "negatif" ||
       s === "negative" ||
-      s === "şüpheli" ||
-      s === "supheli"
+      s.includes("negatif") ||
+      s.includes("olumsuz")
     ) {
       return "olumsuz";
     }
     return "notr";
+  };
+
+  const computeFilteredFrictionReport = (callsList) => {
+    const safeCalls = Array.isArray(callsList) ? callsList : [];
+    const totalFiltered = safeCalls.length;
+
+    const formatSentimentBadgeLabel = (raw) => {
+      const trimmed = String(raw || "").trim();
+      if (!trimmed) return "Nötr";
+      const low = trimmed.toLowerCase();
+      if (low === "positive") return "Pozitif";
+      if (low === "very_positive") return "Memnun";
+      if (low === "neutral") return "Nötr";
+      if (low === "negative") return "Negatif";
+      if (low === "very_negative") return "Öfkeli";
+      return trimmed;
+    };
+
+    const callerFreq = {};
+    safeCalls.forEach((c) => {
+      const num = String(c.caller_number || c.from || "").trim();
+      if (num) callerFreq[num] = (callerFreq[num] || 0) + 1;
+    });
+    const repeatCallsCnt = safeCalls.filter((c) => {
+      const num = String(c.caller_number || c.from || "").trim();
+      return num && callerFreq[num] > 1;
+    }).length;
+
+    const allFrictionCalls = safeCalls
+      .map((call) => {
+        const qa = call.qa_score != null ? Number(call.qa_score) : null;
+        const sentKey = normalizeFrictionSentimentKey(call.sentiment);
+        const isNeg = sentKey === "olumsuz" || sentKey === "ofkeli";
+        const isMissed = ["missed", "no_answer", "failed", "abandoned", "busy"].includes(
+          String(call.status || "").toLowerCase()
+        );
+        const isTransferred = Boolean(call.transferred_to || call.is_transferred);
+        const num = String(call.caller_number || call.from || "").trim();
+        const isRepeat = Boolean(num && callerFreq[num] > 1);
+        const isLowQa = qa != null && qa < 70;
+
+        const driverKeys = [];
+        if (isNeg) driverKeys.push("negative_sentiment");
+        if (isMissed) driverKeys.push("missed_abandoned");
+        if (isTransferred) driverKeys.push("transfer");
+        if (isRepeat) driverKeys.push("repeat_caller");
+        if (isLowQa) driverKeys.push("low_qa");
+
+        let driver = "Normal Görüşme";
+        let primaryDriverKey = "";
+        let fScore = qa != null ? Math.round(((100 - qa) / 10) * 10) / 10 : 0;
+        if (isNeg) {
+          driver = "Olumsuz Duygu / Memnuniyetsizlik";
+          primaryDriverKey = "negative_sentiment";
+          fScore = Math.max(fScore, sentKey === "ofkeli" ? 8.5 : 7.5);
+        } else if (isMissed) {
+          driver = "Cevapsız / Kuyruk Terki";
+          primaryDriverKey = "missed_abandoned";
+          fScore = Math.max(fScore, 6.5);
+        } else if (isLowQa) {
+          driver = "Düşük Kalite Skoru (QA < 70)";
+          primaryDriverKey = "low_qa";
+          fScore = Math.max(fScore, 6.0);
+        } else if (isRepeat) {
+          driver = "Mükerrer Arama";
+          primaryDriverKey = "repeat_caller";
+          fScore = Math.max(fScore, 5.0);
+        } else if (isTransferred) {
+          driver = "Temsilciye Aktarım";
+          primaryDriverKey = "transfer";
+          fScore = Math.max(fScore, 4.5);
+        }
+
+        return {
+          ...call,
+          isFriction: driverKeys.length > 0,
+          frictionScore: fScore,
+          primaryDriver: driver,
+          primaryDriverKey,
+          driverKeys,
+          sentimentKey: sentKey,
+          sentimentLabel: formatSentimentBadgeLabel(call.sentiment),
+        };
+      })
+      .filter((c) => {
+        if (!c.isFriction) return false;
+        if (
+          filterFrictionDriversSelected.length > 0 &&
+          !c.driverKeys.some((dk) => filterFrictionDriversSelected.includes(dk))
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.frictionScore - a.frictionScore);
+
+    const frictionCallsCount = allFrictionCalls.length;
+    const frictionRatePct = totalFiltered > 0 ? Math.round((frictionCallsCount / totalFiltered) * 100) : 0;
+    const avgFrictionScore =
+      frictionCallsCount > 0
+        ? Number((allFrictionCalls.reduce((s, c) => s + c.frictionScore, 0) / frictionCallsCount).toFixed(1))
+        : 0;
+    const repeatCallRate = totalFiltered > 0 ? Number(((repeatCallsCnt / totalFiltered) * 100).toFixed(1)) : 0;
+
+    const driverCounts = {};
+    allFrictionCalls.forEach((c) => {
+      driverCounts[c.primaryDriver] = (driverCounts[c.primaryDriver] || 0) + 1;
+    });
+    const frictionDrivers = Object.entries(driverCounts)
+      .map(([reason, count]) => ({
+        reason,
+        count,
+        severity: reason.includes("Olumsuz") || reason.includes("Cevapsız") ? "Kritik" : "Yüksek",
+        trend: `${frictionCallsCount > 0 ? Math.round((count / frictionCallsCount) * 100) : 0}%`,
+      }))
+      .sort((a, b) => b.count - a.count);
+    if (frictionDrivers.length === 0) {
+      frictionDrivers.push({ reason: "Bu dönemde zorlu çağrı tespit edilmedi", count: 0, severity: "Orta", trend: "0%" });
+    }
+
+    return {
+      totalFiltered,
+      highFrictionCalls: allFrictionCalls,
+      frictionCallsCount,
+      frictionRatePct,
+      avgFrictionScore,
+      repeatCallRate,
+      frictionDrivers,
+    };
   };
 
   const normalizeFcrSentimentKey = (rawSentiment) => {
@@ -2888,42 +3030,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       ];
       csvContent += headers.join(";") + "\n";
 
-      const driverPool = [
-        "Karmaşık IVR / Yanlış Yönlendirme",
-        "Sürekli Aktarım (Temsilciden Temsilciye)",
-        "Uzun Kuyruk Beklemesi",
-        "Sistemsel Hata / Ses Kesintisi",
-        "Temsilci Bilgi Eksikliği",
-      ];
-      const fmtSent = (raw) => {
-        const trimmed = String(raw || "").trim();
-        if (!trimmed) return "Nötr";
-        const low = trimmed.toLowerCase();
-        if (low === "positive") return "Pozitif";
-        if (low === "very_positive") return "Memnun";
-        if (low === "neutral") return "Nötr";
-        if (low === "negative") return "Negatif";
-        if (low === "very_negative") return "Öfkeli";
-        return trimmed;
-      };
-
-      const rows = filteredCalls
-        .slice(0, 15)
-        .map((call, idx) => {
-          const seed = (call.id ? call.id.charCodeAt(0) : 0) + idx;
-          const qa = call.qa_score || 80;
-          return {
-            caller: getCustomerNumber(call),
-            primaryDriver: call.sentiment === "Hüsran" ? "Sistemsel Hata" : driverPool[seed % driverPool.length],
-            frictionScore: Math.round(((100 - qa) / 10) * 10) / 10,
-            sentimentLabel: fmtSent(call.sentiment),
-          };
-        })
-        .sort((a, b) => b.frictionScore - a.frictionScore);
-
-      rows.forEach((r) => {
+      const { highFrictionCalls } = computeFilteredFrictionReport(filteredCalls);
+      highFrictionCalls.forEach((r) => {
         const row = [];
-        if (visibleColumns.caller) row.push(r.caller);
+        if (visibleColumns.caller) row.push(getCustomerNumber(r));
         if (visibleColumns.driver) row.push(r.primaryDriver);
         if (visibleColumns.score) row.push(r.frictionScore.toFixed(1));
         if (visibleColumns.sentiment) row.push(r.sentimentLabel);
@@ -3462,6 +3572,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setFilterIvrDigitsSelected([]);
     setFilterIvrCaller("");
     setFilterFrictionSentimentsSelected([]);
+    setFilterFrictionDriversSelected([]);
     setFilterDidNumbersSelected([]);
     setFilterDidTrafficStatus("all");
     setFilterDidMinInbound("");
@@ -7003,7 +7114,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     : viewMode === "ivr-drop"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterIvrWorkflowsSelected.length > 0 || filterIvrMenusSelected.length > 0 || filterIvrDigitsSelected.length > 0 || filterIvrCaller.trim())
                     : viewMode === "friction"
-                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterCallerNumber || filterFrictionSentimentsSelected.length > 0)
+                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterCallerNumber || filterFrictionDriversSelected.length > 0 || filterFrictionSentimentsSelected.length > 0)
                     : viewMode === "sentiment"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0 || filterSentimentReportSelected.length > 0 || filterShoutOnly)
                     : Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0))
@@ -8598,15 +8709,38 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 ) : viewMode === "friction" ? (
                   <>
                     <DualListBox 
+                      title="Çile Nedenleri (Kök Neden)"
+                      availableItems={FRICTION_DRIVER_FILTER_ITEMS}
+                      selectedIds={filterFrictionDriversSelected}
+                      onChangeSelectedIds={setFilterFrictionDriversSelected}
+                      columns={["Kök Neden"]}
+                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                      renderRow={(item) => (
+                        <>
+                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">
+                            <span className="inline-flex items-center gap-2">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                              {item.name}
+                            </span>
+                          </td>
+                        </>
+                      )}
+                    />
+                    <DualListBox 
                       title="Duygu Durumu"
                       availableItems={FRICTION_SENTIMENT_FILTER_ITEMS}
                       selectedIds={filterFrictionSentimentsSelected}
                       onChangeSelectedIds={setFilterFrictionSentimentsSelected}
-                      columns={["İsim"]}
+                      columns={["Duygu Durumu"]}
                       bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
                       renderRow={(item) => (
                         <>
-                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">
+                            <span className="inline-flex items-center gap-2">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                              {item.name}
+                            </span>
+                          </td>
                         </>
                       )}
                     />
@@ -13153,94 +13287,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               /* Friction Points Mode */
               <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
-                  const totalFiltered = filteredCalls.length;
-
-                  const formatSentimentBadgeLabel = (raw) => {
-                    const trimmed = String(raw || "").trim();
-                    if (!trimmed) return "Nötr";
-                    const low = trimmed.toLowerCase();
-                    if (low === "positive") return "Pozitif";
-                    if (low === "very_positive") return "Memnun";
-                    if (low === "neutral") return "Nötr";
-                    if (low === "negative") return "Negatif";
-                    if (low === "very_negative") return "Öfkeli";
-                    return trimmed;
-                  };
-
-                  // Compute real friction metrics from filteredCalls (no hardcoded ratios or seed hashes)
-                  const callerFreq = {};
-                  filteredCalls.forEach((c) => {
-                    const num = String(c.caller_number || c.from || "").trim();
-                    if (num) callerFreq[num] = (callerFreq[num] || 0) + 1;
-                  });
-                  const repeatCallsCnt = filteredCalls.filter((c) => {
-                    const num = String(c.caller_number || c.from || "").trim();
-                    return num && callerFreq[num] > 1;
-                  }).length;
-
-                  const highFrictionCalls = filteredCalls
-                    .map((call) => {
-                      const qa = call.qa_score != null ? Number(call.qa_score) : null;
-                      const sentKey = normalizeFrictionSentimentKey(call.sentiment);
-                      const isNeg = sentKey === "negative" || sentKey === "very_negative";
-                      const isMissed = ["missed", "no_answer", "failed", "abandoned", "busy"].includes(
-                        String(call.status || "").toLowerCase()
-                      );
-                      const isTransferred = Boolean(call.transferred_to || call.is_transferred);
-                      const num = String(call.caller_number || call.from || "").trim();
-                      const isRepeat = Boolean(num && callerFreq[num] > 1);
-                      let driver = "Normal Görüşme";
-                      let fScore = qa != null ? Math.round(((100 - qa) / 10) * 10) / 10 : 0;
-                      if (isNeg) {
-                        driver = "Olumsuz Duygu / Memnuniyetsizlik";
-                        fScore = Math.max(fScore, 7.5);
-                      } else if (isMissed) {
-                        driver = "Cevapsız / Kuyruk Terki";
-                        fScore = Math.max(fScore, 6.5);
-                      } else if (isTransferred) {
-                        driver = "Temsilciye Aktarım";
-                        fScore = Math.max(fScore, 4.5);
-                      } else if (isRepeat) {
-                        driver = "Mükerrer Arama";
-                        fScore = Math.max(fScore, 5.0);
-                      } else if (qa != null && qa < 70) {
-                        driver = "Düşük Kalite Skoru (QA < 70)";
-                      }
-                      return {
-                        ...call,
-                        isFriction: isNeg || isMissed || (qa != null && qa < 70),
-                        frictionScore: fScore,
-                        primaryDriver: driver,
-                        sentimentKey: sentKey,
-                        sentimentLabel: formatSentimentBadgeLabel(call.sentiment)
-                      };
-                    })
-                    .filter((c) => c.isFriction)
-                    .sort((a, b) => b.frictionScore - a.frictionScore);
-
-                  const frictionCallsCount = highFrictionCalls.length;
-                  const frictionRatePct = totalFiltered > 0 ? Math.round((frictionCallsCount / totalFiltered) * 100) : 0;
-                  const avgFrictionScore =
-                    frictionCallsCount > 0
-                      ? Number((highFrictionCalls.reduce((s, c) => s + c.frictionScore, 0) / frictionCallsCount).toFixed(1))
-                      : 0;
-                  const repeatCallRate = totalFiltered > 0 ? Number(((repeatCallsCnt / totalFiltered) * 100).toFixed(1)) : 0;
-
-                  const driverCounts = {};
-                  highFrictionCalls.forEach((c) => {
-                    driverCounts[c.primaryDriver] = (driverCounts[c.primaryDriver] || 0) + 1;
-                  });
-                  const frictionDrivers = Object.entries(driverCounts)
-                    .map(([reason, count]) => ({
-                      reason,
-                      count,
-                      severity: reason.includes("Olumsuz") || reason.includes("Cevapsız") ? "Kritik" : "Yüksek",
-                      trend: `${frictionCallsCount > 0 ? Math.round((count / frictionCallsCount) * 100) : 0}%`
-                    }))
-                    .sort((a, b) => b.count - a.count);
-                  if (frictionDrivers.length === 0) {
-                    frictionDrivers.push({ reason: "Bu dönemde zorlu çağrı tespit edilmedi", count: 0, severity: "Orta", trend: "0%" });
-                  }
+                  const {
+                    highFrictionCalls,
+                    frictionCallsCount,
+                    frictionRatePct,
+                    avgFrictionScore,
+                    repeatCallRate,
+                    frictionDrivers,
+                  } = computeFilteredFrictionReport(filteredCalls);
 
                   return (
                     <>
