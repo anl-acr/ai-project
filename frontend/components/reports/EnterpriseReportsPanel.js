@@ -1203,36 +1203,6 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         </div>
       )}
 
-      {/* Search Bar (Hidden on Disposition report — filtered via Detaylı Filtreleme) */}
-      {reportType !== "disposition" && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tabloda temsilci, dahili, numara veya kod ara..."
-              className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Dönem: <span className="font-bold text-slate-700 dark:text-slate-200">{startDate} {startTime}</span> —{" "}
-            <span className="font-bold text-slate-700 dark:text-slate-200">{endDate} {endTime}</span>
-          </div>
-        </div>
-      )}
-
       {/* Loading Skeleton */}
       {loading && !data ? (
         <PanelShimmerSkeleton variant="table" />

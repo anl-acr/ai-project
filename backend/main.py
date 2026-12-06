@@ -54989,18 +54989,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.14",
+        "version": "v3.15.15",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.14",
+                "version": "v3.15.15",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kurumsal Raporlardaki Gereksiz Arama Kutusu ve Dönem Satırı Kaldırıldı",
+                "summary": "Kuyruk SLA & Cevaplama Hızı Dilimleri ve diğer kurumsal rapor ekranlarında filtreleme modalı ile çakışan satır içi arama kutusu ile sabit 'Dönem:' bilgisi kaldırılarak ekran sadeleştirildi.",
+                "features": [],
+                "fixes": [
+                    "EnterpriseReportsPanel altındaki arama alanı ve Dönem tarih aralığı satırı kaldırıldı."
+                ]
+            },
+            {
+                "version": "v3.15.14",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Gelen Arama Kurallarında Dahili Eşleştirme, Otomatik Çıkış DID Senkronu & Zaman Koşulu",
                 "summary": "Gelen arama kurallarına DID bloğu / 1:1 dahili eşleştirme, kullanıcı dış arama çıkış numarası (outbound_caller_id) otomatik eşitleme ve mesai dışı / öğle arası / resmi tatil zaman koşulu (anons & alternatif yönlendirme) eklendi.",
                 "features": [
