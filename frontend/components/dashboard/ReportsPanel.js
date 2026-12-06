@@ -5853,7 +5853,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     }
 
     // 5. Conversant / Agent Filter across applicable report modes
-    if (viewMode !== "queue" && viewMode !== "roi" && viewMode !== "missed" && viewMode !== "traffic" && viewMode !== "trunk" && viewMode !== "trunk-minutes" && viewMode !== "did" && viewMode !== "invalid-calls" && viewMode !== "ivr-drop" && viewMode !== "efficiency" && viewMode !== "friction" && viewMode !== "ceo-summary" && (filterAgentsSelected.length > 0 || filterConversant !== "All")) {
+    if (viewMode !== "queue" && viewMode !== "wordcloud" && viewMode !== "roi" && viewMode !== "missed" && viewMode !== "traffic" && viewMode !== "trunk" && viewMode !== "trunk-minutes" && viewMode !== "did" && viewMode !== "invalid-calls" && viewMode !== "ivr-drop" && viewMode !== "efficiency" && viewMode !== "friction" && viewMode !== "ceo-summary" && (filterAgentsSelected.length > 0 || filterConversant !== "All")) {
       const conversant = getConversant(c);
       if (!matchesSelectedAgent(conversant)) return false;
     }
@@ -6983,7 +6983,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     : viewMode === "sentiment-heat"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All" || filterSentimentsSelected.length > 0)
                     : viewMode === "wordcloud"
-                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All" || filterWordcloudKeyword.trim())
+                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterWordcloudKeyword.trim())
                     : viewMode === "fcr"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All" || filterCallerNumber || filterFcrStatusesSelected.length > 0 || filterFcrSentimentsSelected.length > 0)
                     : viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary"
@@ -8109,7 +8109,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         {/* Modal Popup (Popup/Modal Filter Options) */}
         {isFilterOpen && (
           <div className="fixed inset-0 bg-slate-955/65 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200">
-            <div className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-850 rounded-3xl p-6 shadow-2xl w-full ${viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary" ? "max-w-lg" : "max-w-2xl"} max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200`}>
+            <div className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-850 rounded-3xl p-6 shadow-2xl w-full ${viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary" || viewMode === "wordcloud" ? "max-w-lg" : "max-w-2xl"} max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200`}>
               {/* Modal Header */}
               <div className="flex items-center justify-between pb-2 border-b border-slate-105 dark:border-slate-800">
                 <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -8328,19 +8328,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </>
                 ) : viewMode === "wordcloud" ? (
                   <>
-                    <DualListBox 
-                      title="Kullanıcılar"
-                      availableItems={uniqueConversants.map(c => ({ id: c, name: c }))}
-                      selectedIds={filterAgentsSelected}
-                      onChangeSelectedIds={setFilterAgentsSelected}
-                      columns={["İsim"]}
-                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
-                      renderRow={(item) => (
-                        <>
-                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
-                        </>
-                      )}
-                    />
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
                         Anahtar Kelime Filtresi

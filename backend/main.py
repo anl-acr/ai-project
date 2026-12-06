@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.26",
+        "version": "v3.15.27",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.26",
+                "version": "v3.15.27",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kelime Bulutu ve Konu Trendleri Filtresinden Kullanıcı Seçimi Kaldırıldı",
+                "summary": "Kelime Bulutu ve Konu Trendleri raporunun Detaylı Filtreleme penceresinde gereksiz olan Kullanıcılar seçimi kaldırılarak filtre sadeleştirildi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Kelime Bulutu Filtre Sadeleştirmesi",
+                        "desc": "Kelime Bulutu ve Konu Trendleri filtresinden kullanıcı seçimi kaldırıldı; yalnızca tarih/saat ve anahtar kelime filtresi ile çalışacak şekilde düzenlendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.26",
+                "commit_hash": "820961a6",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Duygu Analizleri Raporuna Çoklu Duygu Durumları Filtresi Eklendi",
                 "summary": "Duygu Analizleri raporu Detaylı Filtreleme penceresine kullanıcı seçimindeki gibi sağa/sola aktarımlı (DualListBox) çoklu Duygu Durumları filtresi eklendi.",
                 "features": [
