@@ -577,7 +577,7 @@ export default function TenantManagementPanel({ backendHost }) {
           {/* Unified Red Plus Add Button Rule */}
           <button
             onClick={handleOpenAddModal}
-            className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-md cursor-pointer"
+            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-md cursor-pointer"
             title="Yeni Müşteri Lisansı Ekle"
           >
             <Plus size={16} />

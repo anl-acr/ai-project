@@ -773,7 +773,7 @@ export default function AnnouncementsPanel({ backendHost = "localhost:8000", use
                 onClick={openCreateModal}
                 title={activeCategoryMeta.addTitle}
                 aria-label={activeCategoryMeta.addTitle}
-                className="rounded-xl h-8 w-8 flex items-center justify-center shrink-0 bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer"
+                className="rounded-xl h-8 w-8 flex items-center justify-center shrink-0 bg-primary hover:bg-primary/90 text-white transition-colors cursor-pointer"
               >
                 <Plus size={16} />
               </button>

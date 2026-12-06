@@ -130,7 +130,7 @@ export default function AgentSpeedDialTab({ backendHost, currentUser, callPanelP
           <button 
             title="Yeni Hızlı Arama Ekle"
             onClick={openNew}
-            className="bg-rose-600 hover:bg-rose-500 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white transition-colors shadow-sm"
+            className="bg-primary hover:bg-primary/90 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white transition-colors shadow-sm"
           >
             <Plus size={16} />
           </button>

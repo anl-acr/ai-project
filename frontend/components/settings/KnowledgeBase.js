@@ -649,7 +649,7 @@ export default function KnowledgeBase({
             <button
               type="button"
               onClick={() => setActiveKbTab("ingest")}
-              className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               title="Yeni Veri Kaynağı Ekle"
               aria-label="Yeni Veri Kaynağı Ekle"
             >
@@ -814,7 +814,7 @@ export default function KnowledgeBase({
                     <button
                       type="button"
                       onClick={() => setActiveKbTab("ingest")}
-                      className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                       title="Yeni Veri Kaynağı Ekle"
                       aria-label="Yeni Veri Kaynağı Ekle"
                     >
@@ -1311,7 +1311,7 @@ export default function KnowledgeBase({
                         disabled={loading.media}
                         title="Medya Kütüphanesine Ekle"
                         aria-label="Medya Kütüphanesine Ekle"
-                        className="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                        className="bg-primary hover:bg-primary/90 disabled:opacity-50 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                       >
                         {loading.media ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={16} />}
                       </button>

@@ -1470,7 +1470,7 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
             type="button"
             onClick={() => openComposeModal("email", "single")}
             title="Yeni E-Posta / WhatsApp İletisi Başlat"
-            className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition shadow-sm cursor-pointer"
+            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition shadow-sm cursor-pointer"
           >
             <Plus size={16} />
           </button>

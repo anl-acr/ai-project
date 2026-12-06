@@ -258,7 +258,7 @@ export default function AutoprovisionTemplatesPanel({ backendHost = "localhost:8
             type="button"
             onClick={openAddModal}
             title="Yeni Özel Şablon Ekle"
-            className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm cursor-pointer"
+            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm cursor-pointer"
           >
             <Plus size={16} />
           </button>

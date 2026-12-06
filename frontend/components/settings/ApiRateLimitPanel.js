@@ -405,7 +405,7 @@ export default function ApiRateLimitPanel({ backendHost = "localhost:8000", user
                 type="button"
                 onClick={openNewRuleModal}
                 title="Yeni Hız Limiti Kuralı Ekle"
-                className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-colors"
+                className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-colors"
               >
                 <Plus size={16} />
               </button>
@@ -771,7 +771,7 @@ export default function ApiRateLimitPanel({ backendHost = "localhost:8000", user
                 type="button"
                 onClick={openNewRuleModal}
                 title="Yeni Hız Limiti Kuralı Ekle"
-                className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-colors"
+                className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-colors"
               >
                 <Plus size={16} />
               </button>

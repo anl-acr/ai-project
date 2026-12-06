@@ -318,7 +318,7 @@ export default function NATSettings({ backendHost = "localhost:8000" }) {
               type="button"
               onClick={handleAddLocalNet}
               title="Yeni Ağ Bloğu Ekle"
-              className="bg-rose-600 hover:bg-rose-500 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white transition-colors"
+              className="bg-primary hover:bg-primary/90 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white transition-colors"
             >
               <Plus size={16} />
             </button>

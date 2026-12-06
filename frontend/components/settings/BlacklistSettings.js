@@ -475,7 +475,7 @@ export default function BlacklistSettings({ backendHost }) {
             {permissions.write && (
               <button
                 onClick={() => activeTab === "list" ? handleOpenAddModal() : handleOpenAddWordModal()}
-                className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center h-8 w-8 shrink-0"
+                className="bg-primary hover:bg-primary/90 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center h-8 w-8 shrink-0"
                 title={activeTab === "list" ? "Yeni Engelleme Ekle" : "Yasaklı Kelime Ekle"}
               >
                 <Plus size={16} />

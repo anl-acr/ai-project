@@ -310,7 +310,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
 
           <button
             onClick={handleOpenCreateModal}
-            className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-md shadow-rose-600/20 transition-colors"
+            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-md shadow-primary/20 transition-colors"
             title="Yeni Dış Arama Kampanyası Ekle"
           >
             <Plus size={16} />
@@ -333,7 +333,7 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
             <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Henüz kaydedilmiş bir dış arama kampanyası bulunmuyor.</p>
             <button
               onClick={handleOpenCreateModal}
-              className="mt-3 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition"
+              className="mt-3 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition"
             >
               <Plus size={14} /> Yeni Kampanya Oluştur
             </button>

@@ -1043,7 +1043,7 @@ export default function WorkHoursSettingsPanel({ backendHost = "localhost:8000" 
                   onClick={openAddHolidayModal}
                   title="Yeni Resmi Tatil / Özel Gün Ekle"
                   aria-label="Yeni Resmi Tatil / Özel Gün Ekle"
-                  className={`bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 ${ring}`}
+                  className={`bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 ${ring}`}
                 >
                   <Plus size={16} />
                 </button>

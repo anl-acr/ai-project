@@ -1141,7 +1141,7 @@ export default function AgentChatTab({
                   <button
                     type="button"
                     onClick={() => setIsNewChatModalOpen((prev) => !prev)}
-                    className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-colors shadow-sm"
+                    className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-colors shadow-sm"
                     title="Yeni İç Yazışma Başlat"
                   >
                     <Plus size={16} />

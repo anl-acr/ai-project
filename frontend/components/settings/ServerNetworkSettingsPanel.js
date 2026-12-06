@@ -698,7 +698,7 @@ export default function ServerNetworkSettingsPanel({
                     type="button"
                     onClick={handleAddSecondaryCidr}
                     title="İkincil IP Adresi Ekle"
-                    className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 cursor-pointer"
+                    className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Plus size={16} />
                   </button>
@@ -817,7 +817,7 @@ export default function ServerNetworkSettingsPanel({
                     });
                   }}
                   title="Yeni Statik Rota Ekle"
-                  className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 cursor-pointer"
+                  className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <Plus size={16} />
                 </button>
@@ -1055,7 +1055,7 @@ export default function ServerNetworkSettingsPanel({
                   setNewHostComment("");
                 }}
                 title="Yeni Host Kaydı Ekle"
-                className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 cursor-pointer"
+                className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <Plus size={16} />
               </button>

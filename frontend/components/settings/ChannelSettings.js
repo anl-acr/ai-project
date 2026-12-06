@@ -518,7 +518,7 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
                         type="button"
                         onClick={handleOpenAddAccount}
                         title="Yeni WhatsApp Hattı Ekle"
-                        className="bg-rose-600 hover:bg-rose-500 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white shadow-sm transition"
+                        className="bg-primary hover:bg-primary/90 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white shadow-sm transition"
                       >
                         <Plus size={16} />
                       </button>

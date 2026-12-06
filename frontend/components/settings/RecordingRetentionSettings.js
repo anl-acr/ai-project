@@ -1385,7 +1385,7 @@ export default function RecordingRetentionSettings({ backendHost = "localhost:80
                     disabled={!writePermission || !newKeywordInput.trim()}
                     onClick={() => handleAddKeyword()}
                     title="Tetikleyici Kelime / Cümle Ekle"
-                    className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-40"
+                    className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-40"
                   >
                     <Plus size={16} />
                   </button>

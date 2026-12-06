@@ -54805,18 +54805,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.5",
+        "version": "v3.15.6",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.5",
+                "version": "v3.15.6",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Tüm '+' Ekleme Butonlarının Dinamik Tema Rengine Uyarlanması",
+                "summary": "Sistem genelinde 38 bileşende sabit kırmızı (bg-rose-600) olarak kalmış 55 adet '+' ekleme butonu dinamik tema rengine (bg-primary / hover:bg-primary/90) geçirildi. Artık tema rengi yeşil, mavi, mor vb. değiştirildiğinde tüm ekranlardaki '+' butonları eksiksiz uyum sağlar.",
+                "features": [
+                    "Tam Tema Uyumu: 38 farklı panel ve sekmedeki 55 adet '+' / ekleme butonu sabit kırmızı yerine aktif sistem tema rengini (bg-primary) kullanır."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.5",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "AI Temsilcileri Üst Bar Hizalaması & Açılır Arama İkonu",
                 "summary": "Yapay Zeka Temsilcileri ekranında kırmızı '+' ekleme butonu sağ üst başlık hizasına taşındı, 'Temsilci ara...' kutusu ise '+' butonunun solunda tıklanınca açılan büyüteç ikonu haline getirildi.",
                 "features": [

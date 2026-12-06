@@ -906,7 +906,7 @@ export default function OutboundRulesPanel({ backendHost }) {
 
           <button
             onClick={() => handleOpenModal()}
-            className="bg-rose-600 hover:bg-rose-500 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white transition-all shadow-sm"
+            className="bg-primary hover:bg-primary/90 rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white transition-all shadow-sm"
             title="Yeni Kural Ekle"
           >
             <Plus size={16} />

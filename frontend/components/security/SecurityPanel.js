@@ -655,7 +655,7 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
                     setIsBanModalOpen(true);
                   }
                 }}
-                className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all"
+                className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all"
                 title={activeTab === "whitelist" ? "Güvenli IP / IP Bloğu Ekle" : "Manuel IP Engelle"}
               >
                 <Plus size={16} />

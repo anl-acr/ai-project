@@ -391,7 +391,7 @@ export default function AIConfigAssistantPanel({ userPermissions = null, onNavig
             type="button"
             onClick={handleReset}
             title="Yeni Konfigürasyon Komutu Başlat"
-            className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-colors"
+            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-colors"
           >
             <Plus size={16} />
           </button>

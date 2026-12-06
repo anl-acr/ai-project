@@ -8844,7 +8844,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               type="button"
                               onClick={handleOpenNewIntentRuleForm}
                               title="Yeni Niyet Kuralı ve Anahtar Kelime Ekle"
-                              className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition cursor-pointer shadow-sm"
+                              className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition cursor-pointer shadow-sm"
                             >
                               <Plus size={16} />
                             </button>
@@ -13924,7 +13924,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               type="button"
                               onClick={handleOpenNewIntentRuleForm}
                               title="Yeni Niyet Kuralı ve Anahtar Kelime Ekle"
-                              className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition cursor-pointer shadow-sm"
+                              className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition cursor-pointer shadow-sm"
                             >
                               <Plus size={16} />
                             </button>

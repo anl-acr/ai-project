@@ -17,9 +17,9 @@
 - Update the backend settings loader `load_settings()` in [main.py](file:///Users/anilacar/ai-project/backend/main.py) to provide seamless data migration for existing role profiles when adding new permission codes.
 
 ## Unified Add Button Design Rule
-- Always use a unified red plus button (`+`) instead of text-labeled buttons (such as "Yeni Ekle", "Kişi Engelle", etc.) in page/panel headers for item creation or additions.
+- Always use a unified dynamic theme-colored plus button (`+`) instead of text-labeled buttons (such as "Yeni Ekle", "Kişi Engelle", etc.) in page/panel headers for item creation or additions.
 - The button style must be:
-  - Background: `bg-rose-600 hover:bg-rose-500`
+  - Background: `bg-primary hover:bg-primary/90` (or `${bg} ${hover}` from `useTheme()` — never hardcoded `bg-rose-600`)
   - Shape & Size: `rounded-xl h-8 w-8 flex items-center justify-center shrink-0`
   - Text & Icon: No label text, just a `<Plus size={16} />` icon.
   - Tooltip: A standard `title="..."` attribute describing what is being added (e.g., `title="Yeni Kullanıcı Ekle"`, `title="Yeni Kriter Ekle"`, `title="Kişi Engelle"`, etc.) to show a hover tooltip.

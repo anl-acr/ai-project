@@ -801,12 +801,12 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
                         <RotateCcw size={14} />
                       </button>
 
-                      {/* Unified Add Button Rule: bg-rose-600 hover:bg-rose-500 rounded-xl h-8 w-8 */}
+                      {/* Unified Add Button Rule: bg-primary hover:bg-primary/90 rounded-xl h-8 w-8 */}
                       <button
                         type="button"
                         onClick={() => handleOpenAddModal(prov)}
                         title={`${prov.shortName} İçin Yeni Ücret / Paket Yüklemesi Gir`}
-                        className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all"
+                        className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 shadow-sm transition-all"
                       >
                         <Plus size={16} />
                       </button>
@@ -1101,7 +1101,7 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
           <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-rose-600 text-white">
+                <div className="p-2 rounded-xl bg-primary text-white">
                   <Plus size={18} />
                 </div>
                 <div>

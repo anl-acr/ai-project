@@ -4863,7 +4863,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                         <button
                                             type="button"
                                             onClick={openSipDeviceAddModal}
-                                            className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm"
+                                            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm"
                                             title="Yeni SIP Cihazı Ekle"
                                             aria-label="Yeni SIP Cihazı Ekle"
                                         >
@@ -6329,7 +6329,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                             setNewBossSecExt("");
                                                         }}
                                                         title="Sekreter Ekle"
-                                                        className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all"
+                                                        className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all"
                                                     >
                                                         <Plus size={16} />
                                                     </button>
@@ -6403,7 +6403,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                             setNewBossVipExt("");
                                                         }}
                                                         title="VIP Numara Ekle"
-                                                        className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all"
+                                                        className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all"
                                                     >
                                                         <Plus size={16} />
                                                     </button>
@@ -9632,7 +9632,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                     disabled={trustedDeviceBusy || !normalizeDeviceKey(newTrustedDeviceKey)}
                                                     onClick={() => handleAddTrustedDevice(newTrustedDeviceKey, newTrustedDeviceLabel || "Güvenilir PC")}
                                                     title="Güvenilir Cihaz Ekle"
-                                                    className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 self-end sm:self-center"
+                                                    className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 self-end sm:self-center"
                                                 >
                                                     <Plus size={16} />
                                                 </button>
@@ -9785,7 +9785,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                                     type="button"
                                                                     disabled={trustedDeviceBusy}
                                                                     onClick={() => handleAddTrustedDevice(liveDeviceKey, liveLabel)}
-                                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-rose-600 hover:bg-rose-500 text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-primary hover:bg-primary/90 text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
                                                                 >
                                                                     <Plus size={13} />
                                                                     <span>Güvenilir Listeye Ekle</span>
@@ -9894,7 +9894,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                                                             type="button"
                                                                                             disabled={trustedDeviceBusy}
                                                                                             onClick={() => handleAddTrustedDevice(rowDevKey, suggestedLabel)}
-                                                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-rose-600 hover:bg-rose-500 text-white shadow-sm transition-all cursor-pointer disabled:opacity-40"
+                                                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-primary hover:bg-primary/90 text-white shadow-sm transition-all cursor-pointer disabled:opacity-40"
                                                                                             title="Bu cihaz anahtarını tek tıkla kullanıcının güvenilir cihaz listesine ekle"
                                                                                         >
                                                                                             <Plus size={11} />
