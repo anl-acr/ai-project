@@ -54805,18 +54805,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.4",
+        "version": "v3.15.5",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.4",
+                "version": "v3.15.5",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "AI Temsilcileri Üst Bar Hizalaması & Açılır Arama İkonu",
+                "summary": "Yapay Zeka Temsilcileri ekranında kırmızı '+' ekleme butonu sağ üst başlık hizasına taşındı, 'Temsilci ara...' kutusu ise '+' butonunun solunda tıklanınca açılan büyüteç ikonu haline getirildi.",
+                "features": [
+                    "Üst Başlık Hizalaması: Kırmızı '+' butonu ve açılır büyüteç arama ikonu başlık satırının sağında tek hizada toplandı."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.4",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Birleşik Liste & Tablo Tasarım Standardı (Kuyruk, Kullanıcı, Çağrı Akışı & AI)",
                 "summary": "Ayrık yüzen kart satırları kullanan Kuyruklar, Kullanıcılar, Görsel Çağrı Akışları ve AI Temsilcileri ekranları, sistemin diğer 40+ ekranıyla birebir uyumlu tek çerçeveli birleşik tablo standardına (UnifiedListCard) geçirildi ve kuyruk satırlarının yanlışlıkla silik görünmesi hatası giderildi.",
                 "features": [

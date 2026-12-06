@@ -158,6 +158,7 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const API_BASE = getApiBaseUrl(backendHost);
 
@@ -881,7 +882,7 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800/80 pb-4">
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-purple-50 dark:bg-primary/20 text-primary dark:text-purple-400 border border-purple-100 dark:border-purple-900/40 rounded-2xl">
+              <div className={`p-3 ${lightBg} ${text} border ${borderLight} rounded-2xl`}>
                 <Bot size={24} />
               </div>
               <div>
@@ -892,23 +893,48 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
               </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex flex-col gap-4">
-          {/* Search Bar + Unified Red "+" Icon */}
-          <div className="flex items-center justify-between">
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Temsilci ara..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={`w-56 text-xs pl-8 pr-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring} transition-all`}
-              />
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            </div>
+          {/* Collapsible Search Icon + Unified Red "+" Icon */}
+          <div className="flex items-center gap-2.5 self-end md:self-auto">
+            {isSearchOpen || searchQuery ? (
+              <div className="relative animate-in fade-in zoom-in-95 duration-200">
+                <input
+                  autoFocus
+                  type="text"
+                  placeholder="Temsilci ara..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onBlur={() => {
+                    if (!searchQuery) setIsSearchOpen(false);
+                  }}
+                  className={`w-48 text-xs pl-8 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring} transition-all`}
+                />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setIsSearchOpen(false);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+                  title="Aramayı Temizle"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(true)}
+                className="p-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all h-8 w-8 flex items-center justify-center shrink-0 border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+                title="Temsilci Ara"
+              >
+                <Search size={16} />
+              </button>
+            )}
 
             <button
+              type="button"
               onClick={handleCreateNewAgent}
               className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm"
               title="Yeni Temsilci Ekle"
@@ -916,7 +942,9 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
               <Plus size={16} />
             </button>
           </div>
+        </div>
 
+        <div className="flex flex-col gap-4">
           {/* Agents Grid List */}
           {loading && agents.length === 0 ? (
             <div className="text-center py-20 text-slate-400 dark:text-slate-500 font-bold text-xs animate-pulse">
