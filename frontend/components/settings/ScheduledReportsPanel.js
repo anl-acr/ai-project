@@ -21,6 +21,7 @@ import {
   X
 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 
@@ -507,6 +508,8 @@ export default function ScheduledReportsPanel({
   const API_BASE = getApiBaseUrl(backendHost);
 
   const [loading, setLoading] = useState(true);
+  const [schedPage, setSchedPage] = useState(1);
+  const [schedPageSize, setSchedPageSize] = useState(25);
   const [schedules, setSchedules] = useState([]);
   const [history, setHistory] = useState([]);
   const [reportTypesMap, setReportTypesMap] = useState(DEFAULT_REPORT_MODULES);
@@ -901,7 +904,10 @@ export default function ScheduledReportsPanel({
                 </td>
               </tr>
             ) : (
-              schedules.map((s) => {
+              (() => {
+                const safeScPage = Math.min(schedPage, Math.max(1, Math.ceil(schedules.length / schedPageSize)));
+                const pagedSchedules = schedules.slice((safeScPage - 1) * schedPageSize, safeScPage * schedPageSize);
+                return pagedSchedules.map((s) => {
                 const normMods = normalizeReportTypes(s.report_types, reportTypesMap);
                 const visibleMods = normMods.slice(0, 3);
                 const hiddenModCount = Math.max(0, normMods.length - visibleMods.length);
@@ -1038,10 +1044,25 @@ export default function ScheduledReportsPanel({
                     </td>
                   </tr>
                 );
-              })
+              });
+              })()
             )}
           </tbody>
         </table>
+        {schedules.length > 0 && (
+          <TablePagination
+            currentPage={Math.min(schedPage, Math.max(1, Math.ceil(schedules.length / schedPageSize)))}
+            totalItems={schedules.length}
+            pageSize={schedPageSize}
+            onPageChange={setSchedPage}
+            onPageSizeChange={(sz) => {
+              setSchedPageSize(sz);
+              setSchedPage(1);
+            }}
+            pageSizeOptions={[10, 25, 50, 100]}
+            itemLabel="rapor"
+          />
+        )}
       </div>
 
       {/* Delivery History */}

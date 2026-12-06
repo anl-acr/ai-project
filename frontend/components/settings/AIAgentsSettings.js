@@ -5,6 +5,7 @@ import {
   UnifiedListBody,
   UnifiedListRow
 } from "../common/UnifiedListCard";
+import TablePagination from "../ui/TablePagination";
 import { 
   Bot, 
   Plus, 
@@ -159,6 +160,8 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(25);
 
   const API_BASE = getApiBaseUrl(backendHost);
 
@@ -974,7 +977,10 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
               </UnifiedListHeader>
 
               <UnifiedListBody>
-                {filteredAgents.map((agent) => (
+                {(() => {
+                  const safeAgPage = Math.min(listPage, Math.max(1, Math.ceil(filteredAgents.length / listPageSize)));
+                  const pagedAgents = filteredAgents.slice((safeAgPage - 1) * listPageSize, safeAgPage * listPageSize);
+                  return pagedAgents.map((agent) => (
                   <UnifiedListRow
                     key={agent.id}
                     interactive={true}
@@ -1069,8 +1075,21 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
                       </button>
                     </div>
                   </UnifiedListRow>
-                ))}
+                ));
+                })()}
               </UnifiedListBody>
+              <TablePagination
+                currentPage={Math.min(listPage, Math.max(1, Math.ceil(filteredAgents.length / listPageSize)))}
+                totalItems={filteredAgents.length}
+                pageSize={listPageSize}
+                onPageChange={setListPage}
+                onPageSizeChange={(sz) => {
+                  setListPageSize(sz);
+                  setListPage(1);
+                }}
+                pageSizeOptions={[10, 25, 50, 100]}
+                itemLabel="temsilci"
+              />
             </UnifiedListCard>
           )}
         </div>

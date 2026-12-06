@@ -24,6 +24,7 @@ import {
   Search
 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 import InfoTooltip from "../common/InfoTooltip";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
@@ -36,6 +37,8 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
   const [aiAgents, setAiAgents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(25);
   
   // Active selected campaign for monitoring / upload
   const [selectedCampaignId, setSelectedCampaignId] = useState(null);
@@ -352,7 +355,10 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
-                {filteredCampaigns.map((c) => {
+                {(() => {
+                  const safeCmpPage = Math.min(listPage, Math.max(1, Math.ceil(filteredCampaigns.length / listPageSize)));
+                  const pagedCampaigns = filteredCampaigns.slice((safeCmpPage - 1) * listPageSize, safeCmpPage * listPageSize);
+                  return pagedCampaigns.map((c) => {
                   const records = c.records || [];
                   const total = records.length;
                   const answered = records.filter(r => r.status === "Answered").length;
@@ -475,9 +481,22 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                       </td>
                     </tr>
                   );
-                })}
+                });
+                })()}
               </tbody>
             </table>
+            <TablePagination
+              currentPage={Math.min(listPage, Math.max(1, Math.ceil(filteredCampaigns.length / listPageSize)))}
+              totalItems={filteredCampaigns.length}
+              pageSize={listPageSize}
+              onPageChange={setListPage}
+              onPageSizeChange={(sz) => {
+                setListPageSize(sz);
+                setListPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="kampanya"
+            />
           </div>
         )}
       </div>

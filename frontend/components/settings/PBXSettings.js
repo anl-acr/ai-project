@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import TablePagination from "../ui/TablePagination";
 import { 
   PhoneCall, 
   Save, 
@@ -367,6 +368,8 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
   const [newTrunk, setNewTrunk] = useState(getDefaultNewTrunk);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [trunkPage, setTrunkPage] = useState(1);
+  const [trunkPageSize, setTrunkPageSize] = useState(25);
 
   const API_BASE = `${window.location.protocol}//${backendHost}`;
 
@@ -1117,7 +1120,10 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredTrunks.map((t) => {
+                      {(() => {
+                        const safeTrkPage = Math.min(trunkPage, Math.max(1, Math.ceil(filteredTrunks.length / trunkPageSize)));
+                        const pagedTrunks = filteredTrunks.slice((safeTrkPage - 1) * trunkPageSize, safeTrkPage * trunkPageSize);
+                        return pagedTrunks.map((t) => {
                         const isActive = t.is_active !== false;
                         const status = isActive ? (trunkStatuses[t.id] || "inactive") : "passive";
                         const tType = (t.trunk_type || "register").toLowerCase();
@@ -1276,10 +1282,26 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                             </td>
                           </tr>
                         );
-                      })}
+                      });
+                      })()}
                     </tbody>
                   </table>
                 </div>
+              )}
+              {filteredTrunks.length > 0 && (
+                <TablePagination
+                  currentPage={Math.min(trunkPage, Math.max(1, Math.ceil(filteredTrunks.length / trunkPageSize)))}
+                  totalItems={filteredTrunks.length}
+                  pageSize={trunkPageSize}
+                  onPageChange={setTrunkPage}
+                  onPageSizeChange={(sz) => {
+                    setTrunkPageSize(sz);
+                    setTrunkPage(1);
+                  }}
+                  pageSizeOptions={[10, 25, 50, 100]}
+                  itemLabel="dış hat"
+                  className="-mx-5 -mb-5 mt-3"
+                />
               )}
             </div>
           </div>

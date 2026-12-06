@@ -21,6 +21,7 @@ import {
   Globe
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
+import TablePagination from "../ui/TablePagination";
 import InfoTooltip from "../common/InfoTooltip";
 
 function buildApiBase(backendHost) {
@@ -69,6 +70,8 @@ export default function ApiRateLimitPanel({ backendHost = "localhost:8000", user
 
   const [activeTab, setActiveTab] = useState("general"); // general | rules | violations | simulator
   const [loading, setLoading] = useState(true);
+  const [rulePage, setRulePage] = useState(1);
+  const [rulePageSize, setRulePageSize] = useState(25);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -792,7 +795,11 @@ export default function ApiRateLimitPanel({ backendHost = "localhost:8000", user
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
-                {(config.custom_rules || []).map((rule) => (
+                {(() => {
+                  const allRlRules = config.custom_rules || [];
+                  const safeRlPage = Math.min(rulePage, Math.max(1, Math.ceil(allRlRules.length / rulePageSize)));
+                  const pagedRlRules = allRlRules.slice((safeRlPage - 1) * rulePageSize, safeRlPage * rulePageSize);
+                  return pagedRlRules.map((rule) => (
                   <tr key={rule.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-3">
                       <button
@@ -880,7 +887,8 @@ export default function ApiRateLimitPanel({ backendHost = "localhost:8000", user
                       </div>
                     </td>
                   </tr>
-                ))}
+                ));
+                })()}
                 {(config.custom_rules || []).length === 0 && (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-xs text-slate-400">
@@ -891,6 +899,21 @@ export default function ApiRateLimitPanel({ backendHost = "localhost:8000", user
               </tbody>
             </table>
           </div>
+          {(config.custom_rules || []).length > 0 && (
+            <TablePagination
+              currentPage={Math.min(rulePage, Math.max(1, Math.ceil((config.custom_rules || []).length / rulePageSize)))}
+              totalItems={(config.custom_rules || []).length}
+              pageSize={rulePageSize}
+              onPageChange={setRulePage}
+              onPageSizeChange={(sz) => {
+                setRulePageSize(sz);
+                setRulePage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="kural"
+              className="-mx-5 -mb-5 mt-3"
+            />
+          )}
         </div>
       )}
 

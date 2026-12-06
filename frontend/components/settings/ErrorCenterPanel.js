@@ -20,6 +20,7 @@ import {
   RotateCcw
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
+import TablePagination from "../ui/TablePagination";
 import InfoTooltip from "../common/InfoTooltip";
 
 function buildApiBase(backendHost) {
@@ -89,6 +90,8 @@ export default function ErrorCenterPanel({ backendHost = "localhost:8000", userP
   const [severityFilter, setSeverityFilter] = useState("all");
   const [sourceFilter, setSourceFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(25);
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Detail modal
@@ -556,7 +559,10 @@ export default function ErrorCenterPanel({ backendHost = "localhost:8000", userP
                   </td>
                 </tr>
               ) : (
-                items.map((row) => {
+                (() => {
+                  const safeErrPage = Math.min(listPage, Math.max(1, Math.ceil(items.length / listPageSize)));
+                  const pagedItems = items.slice((safeErrPage - 1) * listPageSize, safeErrPage * listPageSize);
+                  return pagedItems.map((row) => {
                   const stMeta = STATUS_META[row.status] || STATUS_META.open;
                   const sevMeta = SEVERITY_META[row.severity] || SEVERITY_META.error;
                   return (
@@ -671,16 +677,25 @@ export default function ErrorCenterPanel({ backendHost = "localhost:8000", userP
                       </td>
                     </tr>
                   );
-                })
+                });
+                })()
               )}
             </tbody>
           </table>
         </div>
-        {total > 0 && (
-          <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 flex items-center justify-between">
-            <span>Toplam {total} hata grubu listeleniyor</span>
-            <span>Detay ve stack trace görmek için satıra tıklayın</span>
-          </div>
+        {items.length > 0 && (
+          <TablePagination
+            currentPage={Math.min(listPage, Math.max(1, Math.ceil(items.length / listPageSize)))}
+            totalItems={items.length}
+            pageSize={listPageSize}
+            onPageChange={setListPage}
+            onPageSizeChange={(sz) => {
+              setListPageSize(sz);
+              setListPage(1);
+            }}
+            pageSizeOptions={[10, 25, 50, 100]}
+            itemLabel="hata"
+          />
         )}
       </div>
 

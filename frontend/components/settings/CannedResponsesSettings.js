@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { Plus, Edit2, Trash2, Save, X, Search, FileText, CheckCircle } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 import { useTheme } from "../../utils/theme";
 
 export default function CannedResponsesSettings({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const [responses, setResponses] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(25);
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -281,7 +284,10 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
                 <td colSpan={4} className="p-8 text-center text-xs text-slate-400 dark:text-slate-555 font-bold">Kayıt bulunamadı.</td>
               </tr>
             ) : (
-              filteredResponses.map((item) => (
+              (() => {
+                const safeCrPage = Math.min(listPage, Math.max(1, Math.ceil(filteredResponses.length / listPageSize)));
+                const pagedResponses = filteredResponses.slice((safeCrPage - 1) * listPageSize, safeCrPage * listPageSize);
+                return pagedResponses.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/40 dark:hover:bg-slate-850/20 transition">
                   <td data-no-translate="true" className="p-4 text-xs font-mono font-bold text-pink-600 dark:text-pink-400">
                     {item.shortcut}
@@ -313,10 +319,26 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
                     </td>
                   )}
                 </tr>
-              ))
+              ));
+              })()
             )}
           </tbody>
         </table>
+        {filteredResponses.length > 0 && (
+          <TablePagination
+            currentPage={Math.min(listPage, Math.max(1, Math.ceil(filteredResponses.length / listPageSize)))}
+            totalItems={filteredResponses.length}
+            pageSize={listPageSize}
+            onPageChange={setListPage}
+            onPageSizeChange={(sz) => {
+              setListPageSize(sz);
+              setListPage(1);
+            }}
+            pageSizeOptions={[10, 25, 50, 100]}
+            itemLabel="hazır yanıt"
+            className="-mx-5 -mb-5 mt-3"
+          />
+        )}
       </div>
 
       {/* Create / Edit Form Modal */}

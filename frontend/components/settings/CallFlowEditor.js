@@ -6,6 +6,7 @@ import {
   UnifiedListBody,
   UnifiedListRow
 } from "../common/UnifiedListCard";
+import TablePagination from "../ui/TablePagination";
 import { 
   GitBranch, 
   Save, 
@@ -51,6 +52,8 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
   const [viewMode, setViewMode] = useState("list"); // list, edit
   const [workflows, setWorkflows] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(25);
   
   // Current editing workflow states
   const [currentWfId, setCurrentWfId] = useState(null);
@@ -1201,7 +1204,10 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
             </UnifiedListHeader>
 
             <UnifiedListBody>
-              {filteredWorkflows.map((wf) => (
+              {(() => {
+                const safeWfPage = Math.min(listPage, Math.max(1, Math.ceil(filteredWorkflows.length / listPageSize)));
+                const pagedWorkflows = filteredWorkflows.slice((safeWfPage - 1) * listPageSize, safeWfPage * listPageSize);
+                return pagedWorkflows.map((wf) => (
                 <UnifiedListRow key={wf.id}>
                   {/* Left Side: Icon & Details */}
                   <div className="flex items-center gap-4 flex-1 min-w-0">
@@ -1291,8 +1297,21 @@ export default function CallFlowEditor({ backendHost = "localhost:8000", onEditS
                     </button>
                   </div>
                 </UnifiedListRow>
-              ))}
+              ));
+              })()}
             </UnifiedListBody>
+            <TablePagination
+              currentPage={Math.min(listPage, Math.max(1, Math.ceil(filteredWorkflows.length / listPageSize)))}
+              totalItems={filteredWorkflows.length}
+              pageSize={listPageSize}
+              onPageChange={setListPage}
+              onPageSizeChange={(sz) => {
+                setListPageSize(sz);
+                setListPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="akış"
+            />
           </UnifiedListCard>
         )}
 

@@ -14,6 +14,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 import { useTheme } from "../../utils/theme";
 
 const PLACEHOLDER_CHIPS = [
@@ -43,6 +44,8 @@ export default function AutoprovisionTemplatesPanel({ backendHost = "localhost:8
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [tplPage, setTplPage] = useState(1);
+  const [tplPageSize, setTplPageSize] = useState(25);
   const [activeFilter, setActiveFilter] = useState("all"); // all | custom | Yealink | Grandstream | Fanvil | Cisco
   const [banner, setBanner] = useState(null);
 
@@ -323,6 +326,7 @@ export default function AutoprovisionTemplatesPanel({ backendHost = "localhost:8
             Bu filtreyle eşleşen şablon bulunamadı.
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -335,7 +339,10 @@ export default function AutoprovisionTemplatesPanel({ backendHost = "localhost:8
                 </tr>
               </thead>
               <tbody>
-                {filteredTemplates.map((t) => {
+                {(() => {
+                  const safeTplPage = Math.min(tplPage, Math.max(1, Math.ceil(filteredTemplates.length / tplPageSize)));
+                  const pagedTemplates = filteredTemplates.slice((safeTplPage - 1) * tplPageSize, safeTplPage * tplPageSize);
+                  return pagedTemplates.map((t) => {
                   const isSys = Boolean(t.is_system);
                   const fmt = String(t.format || (String(t.xml_content || "").trim().startsWith("<") ? "xml" : "cfg")).toUpperCase();
                   return (
@@ -420,10 +427,24 @@ export default function AutoprovisionTemplatesPanel({ backendHost = "localhost:8
                       </td>
                     </tr>
                   );
-                })}
+                });
+                })()}
               </tbody>
             </table>
           </div>
+          <TablePagination
+            currentPage={Math.min(tplPage, Math.max(1, Math.ceil(filteredTemplates.length / tplPageSize)))}
+            totalItems={filteredTemplates.length}
+            pageSize={tplPageSize}
+            onPageChange={setTplPage}
+            onPageSizeChange={(sz) => {
+              setTplPageSize(sz);
+              setTplPage(1);
+            }}
+            pageSizeOptions={[10, 25, 50, 100]}
+            itemLabel="şablon"
+          />
+          </>
         )}
       </div>
 

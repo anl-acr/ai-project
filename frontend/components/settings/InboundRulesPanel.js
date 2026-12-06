@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Search, Edit2, Trash2, X, PhoneIncoming, Users, CheckCircle, ChevronRight, ChevronLeft, ArrowUp, ArrowDown, Inbox, Download, Upload } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 import { useTheme } from "../../utils/theme";
 
 const DualListBox = ({ 
@@ -236,6 +237,8 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
   
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(25);
   const [success, setSuccess] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -722,7 +725,10 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {filteredRules.map(rule => {
+                {(() => {
+                  const safeInPage = Math.min(listPage, Math.max(1, Math.ceil(filteredRules.length / listPageSize)));
+                  const pagedRules = filteredRules.slice((safeInPage - 1) * listPageSize, safeInPage * listPageSize);
+                  return pagedRules.map(rule => {
                   const trunkIds = rule.trunk_ids || [];
                   const assignedTrunks = trunkIds.map(id => trunks.find(t => t.id === id)).filter(Boolean);
                   
@@ -804,10 +810,23 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                       </td>
                     </tr>
                   );
-                })}
+                });
+                })()}
               </tbody>
             </table>
           </div>
+          <TablePagination
+            currentPage={Math.min(listPage, Math.max(1, Math.ceil(filteredRules.length / listPageSize)))}
+            totalItems={filteredRules.length}
+            pageSize={listPageSize}
+            onPageChange={setListPage}
+            onPageSizeChange={(sz) => {
+              setListPageSize(sz);
+              setListPage(1);
+            }}
+            pageSizeOptions={[10, 25, 50, 100]}
+            itemLabel="kural"
+          />
         </div>
       )}
 

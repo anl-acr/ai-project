@@ -3,6 +3,7 @@ import { Plus, Search, Trash2, Edit2, X, PhoneCall, Check, AlertCircle, AlertTri
 import * as XLSX from "../../utils/excelHelper";
 
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 import { useTheme } from "../../utils/theme";
 
 export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
@@ -12,6 +13,8 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(25);
   const fileInputRef = useRef(null);
 
   // Modals
@@ -357,7 +360,10 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
                   </td>
                 </tr>
               ) : (
-                filteredList.map((item) => (
+                (() => {
+                  const safeSdPage = Math.min(listPage, Math.max(1, Math.ceil(filteredList.length / listPageSize)));
+                  const pagedSd = filteredList.slice((safeSdPage - 1) * listPageSize, safeSdPage * listPageSize);
+                  return pagedSd.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/30 dark:hover:bg-slate-950/10">
                     <td className="px-4 py-3.5 font-bold text-slate-700 dark:text-slate-200">
                       {item.short_code}
@@ -393,10 +399,26 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
                       </td>
                     )}
                   </tr>
-                ))
+                ));
+                })()
               )}
             </tbody>
           </table>
+          {filteredList.length > 0 && (
+            <TablePagination
+              currentPage={Math.min(listPage, Math.max(1, Math.ceil(filteredList.length / listPageSize)))}
+              totalItems={filteredList.length}
+              pageSize={listPageSize}
+              onPageChange={setListPage}
+              onPageSizeChange={(sz) => {
+                setListPageSize(sz);
+                setListPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="hızlı arama"
+              className="-mx-5 -mb-5 mt-3"
+            />
+          )}
         </div>
       )}
 

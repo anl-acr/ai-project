@@ -54805,18 +54805,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.8",
+        "version": "v3.15.9",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.8",
+                "version": "v3.15.9",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "16 Ana Liste/Tablo Ekranına Bütünleşik Sayfalama & Kayıt Özeti Alt Bilgisi Eklendi",
+                "summary": "Giriş Arama Akışları, AI Temsilcileri, Gelen/Giden Kurallar, Dış Hatlar (SIP Trunk), Hızlı Arama, Otoprovizyon, Dialer Kampanyaları, Zamanlanmış Raporlar, Hazır Yanıtlar, Hata Merkezi, API Yönetimi, API Hız Limitleri, Otoprovizyon Şablonları, Ses Biyometrisi ve Çalma Grubu Raporu ekranlarına standart 'Toplam X ... 1 - Y arası gösteriliyor | Sayfa başı' bütünleşik alt bilgisi ve gerçek sayfalama eklendi.",
+                "features": [
+                    "16 Yeni Ekran Kapsamı: Tüm ana yönetim ve liste tabloları artık tutarlı bütünleşik alt bilgi çubuğu ve dinamik sayfa başı kayıt seçici (10/25/50/100) ile çalışır."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.8",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Gereksiz Yenileme Butonlarının Temizlenmesi & İkon-Only Standardı",
                 "summary": "Gerçek zamanlı WebSocket veya otomatik periyodik yenileme (2-15 sn) kullanan ekranlardaki gereksiz Yenile butonları kaldırıldı; manuel yenileme gereken rapor ve yönetim ekranlarındaki yazılı Yenile butonları ise kompakt sadece-ikon (h-8 w-8) tasarımına dönüştürüldü.",
                 "features": [

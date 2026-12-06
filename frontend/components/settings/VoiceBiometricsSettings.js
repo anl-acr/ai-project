@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Fingerprint, Save, CheckCircle, ShieldAlert, Trash2, User, BookOpen, AlertTriangle, ShieldCheck } from "lucide-react";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 
 export default function VoiceBiometricsSettings({ backendHost = "localhost:8000" }) {
   const [bioEnabled, setBioEnabled] = useState(true);
@@ -12,6 +13,8 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
   // List of contacts with voiceprints
   const [contacts, setContacts] = useState([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
+  const [vbPage, setVbPage] = useState(1);
+  const [vbPageSize, setVbPageSize] = useState(25);
 
   // Delete Confirmation Modal State
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, phone: null, name: "" });
@@ -293,7 +296,10 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
                     </tr>
                   </thead>
                   <tbody>
-                    {contacts.map((c) => (
+                    {(() => {
+                      const safeVbPage = Math.min(vbPage, Math.max(1, Math.ceil(contacts.length / vbPageSize)));
+                      const pagedContacts = contacts.slice((safeVbPage - 1) * vbPageSize, safeVbPage * vbPageSize);
+                      return pagedContacts.map((c) => (
                       <tr key={c.id} className="border-b border-slate-100 dark:border-slate-850/60 hover:bg-slate-50/40 dark:hover:bg-slate-950/20 transition-colors text-[10px]">
                         <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
                           <User size={12} className="text-slate-400" />
@@ -316,10 +322,23 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
                           </td>
                         )}
                       </tr>
-                    ))}
+                    ));
+                    })()}
                   </tbody>
                 </table>
               </div>
+              <TablePagination
+                currentPage={Math.min(vbPage, Math.max(1, Math.ceil(contacts.length / vbPageSize)))}
+                totalItems={contacts.length}
+                pageSize={vbPageSize}
+                onPageChange={setVbPage}
+                onPageSizeChange={(sz) => {
+                  setVbPageSize(sz);
+                  setVbPage(1);
+                }}
+                pageSizeOptions={[10, 25, 50, 100]}
+                itemLabel="profil"
+              />
             </div>
           )}
         </div>

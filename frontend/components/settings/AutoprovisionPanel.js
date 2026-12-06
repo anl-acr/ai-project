@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 import PhoneFirmwareTab from "./PhoneFirmwareTab";
 import TftpDirectoryTab from "./TftpDirectoryTab";
 import TftpLogTab from "./TftpLogTab";
@@ -85,6 +86,8 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
   const [scanning, setScanning] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [devPage, setDevPage] = useState(1);
+  const [devPageSize, setDevPageSize] = useState(25);
   const [banner, setBanner] = useState(null); // { ok: boolean, text: string }
   const fileInputRef = useRef(null);
 
@@ -1093,6 +1096,7 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
               Kayıtlı masa telefonu bulunamadı. Sağ üstteki <strong>&quot;+&quot;</strong> butonuna tıklayarak MAC adresini dahiliye eşleştirebilir veya <strong>&quot;Ağı Tara&quot;</strong> ile bulabilirsiniz.
             </div>
           ) : (
+            <>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
@@ -1107,7 +1111,10 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredDevices.map((dev) => {
+                  {(() => {
+                    const safeDevPage = Math.min(devPage, Math.max(1, Math.ceil(filteredDevices.length / devPageSize)));
+                    const pagedDevices = filteredDevices.slice((safeDevPage - 1) * devPageSize, safeDevPage * devPageSize);
+                    return pagedDevices.map((dev) => {
                     const assignedUser = users.find(
                       (u) =>
                         String(u.id) === String(dev.assigned_user) ||
@@ -1318,10 +1325,25 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
                         </td>
                       </tr>
                     );
-                  })}
+                  });
+                  })()}
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              currentPage={Math.min(devPage, Math.max(1, Math.ceil(filteredDevices.length / devPageSize)))}
+              totalItems={filteredDevices.length}
+              pageSize={devPageSize}
+              onPageChange={setDevPage}
+              onPageSizeChange={(sz) => {
+                setDevPageSize(sz);
+                setDevPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="cihaz"
+              className="-mx-5 -mb-5 mt-3"
+            />
+            </>
           )}
       </div>
       </div>

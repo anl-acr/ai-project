@@ -24,6 +24,7 @@ import {
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import TablePagination from "../ui/TablePagination";
 
 export default function ApiManagementPanel({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
@@ -35,6 +36,8 @@ export default function ApiManagementPanel({ backendHost = "localhost:8000" }) {
   const [permissionModules, setPermissionModules] = useState([]);
   const [endpointsCatalog, setEndpointsCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [logPage, setLogPage] = useState(1);
+  const [logPageSize, setLogPageSize] = useState(25);
   const [feedback, setFeedback] = useState(null);
 
   // Create / Edit Modal
@@ -982,7 +985,10 @@ export default function ApiManagementPanel({ backendHost = "localhost:8000" }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {logs.map((lg) => (
+                  {(() => {
+                    const safeLgPage = Math.min(logPage, Math.max(1, Math.ceil(logs.length / logPageSize)));
+                    const pagedLogs = logs.slice((safeLgPage - 1) * logPageSize, safeLgPage * logPageSize);
+                    return pagedLogs.map((lg) => (
                     <tr key={lg.id}>
                       <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">
                         {lg.timestamp}
@@ -1017,10 +1023,26 @@ export default function ApiManagementPanel({ backendHost = "localhost:8000" }) {
                         </span>
                       </td>
                     </tr>
-                  ))}
+                  ));
+                  })()}
                 </tbody>
               </table>
             </div>
+          )}
+          {logs.length > 0 && (
+            <TablePagination
+              currentPage={Math.min(logPage, Math.max(1, Math.ceil(logs.length / logPageSize)))}
+              totalItems={logs.length}
+              pageSize={logPageSize}
+              onPageChange={setLogPage}
+              onPageSizeChange={(sz) => {
+                setLogPageSize(sz);
+                setLogPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="kayıt"
+              className="-mx-5 -mb-5 mt-3"
+            />
           )}
         </div>
       )}

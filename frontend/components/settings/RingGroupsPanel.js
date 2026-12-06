@@ -278,7 +278,7 @@ export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense
             setPageSize(s);
             setPage(1);
           }}
-          itemLabel="çalma grubu"
+          itemLabel="grup"
         />
       </div>
 

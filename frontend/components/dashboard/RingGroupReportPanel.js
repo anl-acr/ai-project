@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { PhoneCall, CheckCircle, PhoneMissed, Clock, Users, Download, RefreshCw, Play, Filter, X } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
+import TablePagination from "../ui/TablePagination";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 
 function fmtDur(sec) {
@@ -31,6 +32,8 @@ export default function RingGroupReportPanel() {
   const [ringGroups, setRingGroups] = useState([]);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [callsPage, setCallsPage] = useState(1);
+  const [callsPageSize, setCallsPageSize] = useState(25);
   const [activeSubTab, setActiveSubTab] = useState("groups"); // 'groups' | 'members' | 'calls'
 
   const openFilterModal = () => {
@@ -389,7 +392,11 @@ export default function RingGroupReportPanel() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {(report?.calls || []).map((c) => (
+                {(() => {
+                  const allRgCalls = report?.calls || [];
+                  const safeRgPage = Math.min(callsPage, Math.max(1, Math.ceil(allRgCalls.length / callsPageSize)));
+                  const pagedRgCalls = allRgCalls.slice((safeRgPage - 1) * callsPageSize, safeRgPage * callsPageSize);
+                  return pagedRgCalls.map((c) => (
                   <tr key={c.call_id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
                     <td className="py-3 px-4 font-mono text-[11px]">{c.start_time}</td>
                     <td className="py-3 px-4 font-semibold">{c.caller_name || c.caller_number}</td>
@@ -417,7 +424,8 @@ export default function RingGroupReportPanel() {
                       )}
                     </td>
                   </tr>
-                ))}
+                ));
+                })()}
                 {(report?.calls || []).length === 0 && (
                   <tr>
                     <td colSpan={8} className="py-10 text-center text-slate-400">
@@ -429,6 +437,20 @@ export default function RingGroupReportPanel() {
             </table>
           )}
         </div>
+        {activeSubTab === "calls" && (report?.calls || []).length > 0 && (
+          <TablePagination
+            currentPage={Math.min(callsPage, Math.max(1, Math.ceil((report?.calls || []).length / callsPageSize)))}
+            totalItems={(report?.calls || []).length}
+            pageSize={callsPageSize}
+            onPageChange={setCallsPage}
+            onPageSizeChange={(sz) => {
+              setCallsPageSize(sz);
+              setCallsPage(1);
+            }}
+            pageSizeOptions={[10, 25, 50, 100]}
+            itemLabel="çağrı"
+          />
+        )}
       </div>
 
       {/* Detaylı Filtreleme Popup Modal */}
