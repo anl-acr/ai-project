@@ -1552,11 +1552,15 @@ async def report_queue_sla_buckets(
     end_time: Optional[str] = "23:59",
     sla_seconds: int = 20,
     short_abandon_seconds: int = 5,
+    queues: Optional[str] = None,
 ):
     tenant_id = _extract_tenant_id(request)
     start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
     sla_thr = min(600, max(5, int(sla_seconds or 20)))
     short_thr = max(1, int(short_abandon_seconds or 5))
+    raw_queue_filter_tokens = [
+        tok.strip() for tok in str(queues or "").split(",") if tok and tok.strip()
+    ]
 
     async with AsyncSessionLocal() as db:
         stmt_q = _apply_tenant_clause(select(PBXQueue), PBXQueue, tenant_id)
@@ -1595,6 +1599,23 @@ async def report_queue_sla_buckets(
             acw_by_ext[ex_k] = acw_by_ext.get(ex_k, 0) + d_s
 
     q_name_map = {str(q.extension or "").strip(): (q.name or f"Kuyruk {q.extension}") for q in queues if q.extension}
+    selected_queue_exts: set = set()
+    if raw_queue_filter_tokens:
+        for tok in raw_queue_filter_tokens:
+            matched_q = next(
+                (
+                    q for q in queues
+                    if str(q.extension or "").strip() == tok
+                    or str(q.id or "").strip() == tok
+                    or str(q.name or "").strip().lower() == tok.lower()
+                ),
+                None,
+            )
+            if matched_q and matched_q.extension:
+                selected_queue_exts.add(str(matched_q.extension).strip())
+            else:
+                selected_queue_exts.add(tok)
+
     q_members_map: Dict[str, set] = {}
     for q in queues:
         qext = str(q.extension or "").strip()
@@ -1609,6 +1630,12 @@ async def report_queue_sla_buckets(
             if mv:
                 mset.add(mv)
         q_members_map[qext] = mset
+
+    if selected_queue_exts:
+        sel_members: set = set()
+        for sqe in selected_queue_exts:
+            sel_members.update(q_members_map.get(sqe, set()))
+        total_acw_all = sum(acw_by_ext.get(m, 0) for m in sel_members) if sel_members else 0
 
     if sla_thr > 60:
         buckets_def = [
@@ -1630,6 +1657,8 @@ async def report_queue_sla_buckets(
     fallback_bucket_label = buckets_def[-1][0]
     per_queue: Dict[str, Dict[str, Any]] = {}
     for qext, qnm in q_name_map.items():
+        if selected_queue_exts and qext not in selected_queue_exts:
+            continue
         per_queue[qext] = {
             "queue_extension": qext,
             "queue_name": qnm,
@@ -1665,6 +1694,8 @@ async def report_queue_sla_buckets(
             continue
 
         q_ext = callee_s if callee_s in q_name_map else (hsrc.split(":")[1] if hsrc.startswith("queue:") and ":" in hsrc else callee_s)
+        if selected_queue_exts and q_ext not in selected_queue_exts:
+            continue
         q_nm = q_name_map.get(q_ext, f"Kuyruk {q_ext}")
         q_row = per_queue.setdefault(
             q_ext,

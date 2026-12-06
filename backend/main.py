@@ -54989,18 +54989,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.15",
+        "version": "v3.15.16",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.15",
+                "version": "v3.15.16",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk SLA & Cevaplama Hızı Dilimleri Raporuna Çoklu Kuyruk Filtresi Eklendi",
+                "summary": "Kuyruk SLA & Cevaplama Hızı Dilimleri raporunun Detaylı Filtreleme penceresine çift listeli (DualListBox) çoklu kuyruk seçici eklendi; backend raporu seçili kuyruklara göre SLA %, bekleme dilimleri, günlük/haftalık hacim ve AHT/ACW değerlerini dinamik hesaplayacak şekilde güncellendi.",
+                "features": [
+                    {
+                        "title": "Çoklu Kuyruk Filtreleme (DualListBox)",
+                        "desc": "Detaylı Filtreleme penceresinden bir veya birden fazla kuyruk seçilerek rapor yalnızca seçili kuyruklar bazında filtrelenebilir."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.15",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Kurumsal Raporlardaki Gereksiz Arama Kutusu ve Dönem Satırı Kaldırıldı",
                 "summary": "Kuyruk SLA & Cevaplama Hızı Dilimleri ve diğer kurumsal rapor ekranlarında filtreleme modalı ile çakışan satır içi arama kutusu ile sabit 'Dönem:' bilgisi kaldırılarak ekran sadeleştirildi.",
                 "features": [],

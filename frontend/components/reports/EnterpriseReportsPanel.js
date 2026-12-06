@@ -398,6 +398,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   // Unified Detailed Filter Modal states
   const [usersList, setUsersList] = useState([]);
   const [queuesList, setQueuesList] = useState([]);
+  const [selectedQueues, setSelectedQueues] = useState([]);
   const [selectedExtensions, setSelectedExtensions] = useState([]);
   const [selectedDispositionCodes, setSelectedDispositionCodes] = useState([]);
   const [vmCallbackStatus, setVmCallbackStatus] = useState("All");
@@ -408,6 +409,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   useEffect(() => {
     setActiveSubView("primary");
     setSearchQuery("");
+    setSelectedQueues([]);
     setSelectedExtensions([]);
     setSelectedDispositionCodes([]);
     setVmCallbackStatus("All");
@@ -432,6 +434,35 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       mounted = false;
     };
   }, [API_BASE]);
+
+  const queueFilterItems = useMemo(() => {
+    const map = new Map();
+    (queuesList || []).forEach((q) => {
+      const ext = String(q.extension || "").trim();
+      const id = ext || String(q.id || "").trim();
+      if (!id) return;
+      const nm = String(q.name || (ext ? `Kuyruk ${ext}` : id)).trim();
+      map.set(id, {
+        id,
+        extension: ext,
+        name: nm,
+        display: ext ? `${nm} (${ext})` : nm,
+      });
+    });
+    (data?.queues || []).forEach((q) => {
+      const ext = String(q.queue_extension || "").trim();
+      if (ext && !map.has(ext)) {
+        const nm = String(q.queue_name || `Kuyruk ${ext}`).trim();
+        map.set(ext, {
+          id: ext,
+          extension: ext,
+          name: nm,
+          display: `${nm} (${ext})`,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [queuesList, data?.queues]);
 
   const extensionFilterItems = useMemo(() => {
     const map = new Map();
@@ -573,6 +604,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setEndDate(defEnd);
     setStartTime("00:00");
     setEndTime("23:59");
+    setSelectedQueues([]);
     setSelectedExtensions([]);
     setSelectedDispositionCodes([]);
     setVmCallbackStatus("All");
@@ -595,6 +627,16 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         codes: [],
         number: "",
       });
+    } else if (reportType === "queue-sla") {
+      fetchReport({
+        startDate: defStart,
+        endDate: defEnd,
+        startTime: "00:00",
+        endTime: "23:59",
+        queues: [],
+        slaSeconds: 20,
+        shortAbandonSeconds: 5,
+      });
     }
   };
 
@@ -605,6 +647,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       const effEnd = overrides?.endDate !== undefined ? overrides.endDate : endDate;
       const effStartTime = overrides?.startTime !== undefined ? overrides.startTime : startTime;
       const effEndTime = overrides?.endTime !== undefined ? overrides.endTime : endTime;
+      const effQueues = overrides?.queues !== undefined ? overrides.queues : selectedQueues;
+      const effSlaSeconds = overrides?.slaSeconds !== undefined ? overrides.slaSeconds : slaSeconds;
+      const effShortAbandon = overrides?.shortAbandonSeconds !== undefined ? overrides.shortAbandonSeconds : shortAbandonSeconds;
       const effExtensions = overrides?.extensions !== undefined ? overrides.extensions : selectedExtensions;
       const effCodes = overrides?.codes !== undefined ? overrides.codes : selectedDispositionCodes;
       const effNumber = overrides?.number !== undefined ? overrides.number : callerFilter;
@@ -630,8 +675,11 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           params.set("number", String(effNumber).trim());
         }
       } else if (reportType === "queue-sla") {
-        params.set("sla_seconds", String(slaSeconds));
-        params.set("short_abandon_seconds", String(shortAbandonSeconds));
+        params.set("sla_seconds", String(effSlaSeconds));
+        params.set("short_abandon_seconds", String(effShortAbandon));
+        if (Array.isArray(effQueues) && effQueues.length > 0) {
+          params.set("queues", effQueues.join(","));
+        }
       } else if (reportType === "repeat-callers") {
         params.set("min_calls", String(minRepeatCalls));
       } else if (reportType === "forwarding-gsm") {
@@ -809,6 +857,11 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                     {selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0)}
                   </span>
                 )}
+              {reportType === "queue-sla" && selectedQueues.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[9px] font-extrabold flex items-center justify-center shadow-sm">
+                  {selectedQueues.length}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -1052,6 +1105,25 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
 
               {reportType === "queue-sla" && (
                 <div className="space-y-3">
+                  <DualListBox
+                    title="Kuyruklar"
+                    availableItems={queueFilterItems}
+                    selectedIds={selectedQueues}
+                    onChangeSelectedIds={setSelectedQueues}
+                    columns={["Kuyruk"]}
+                    bg={bg}
+                    hover={hover}
+                    text={text}
+                    border={border}
+                    lightBg={lightBg}
+                    ring={ring}
+                    borderLight={borderLight}
+                    renderRow={(item) => (
+                      <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">
+                        {item.display}
+                      </td>
+                    )}
+                  />
                   <div className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -1163,7 +1235,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                 </div>
               )}
 
-              {reportType !== "voicemail" && reportType !== "disposition" && (
+              {reportType !== "voicemail" && reportType !== "disposition" && reportType !== "queue-sla" && (
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
                     Tabloda Temsilci, Dahili veya Numara Ara
