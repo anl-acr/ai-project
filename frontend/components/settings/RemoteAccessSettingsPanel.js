@@ -315,10 +315,10 @@ export default function RemoteAccessSettingsPanel({
               type="button"
               onClick={handleReconnect}
               disabled={reconnecting}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              title="Bulut Tünelini Yeniden Bağla"
+              className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
-              <RefreshCw size={13} className={reconnecting ? "animate-spin" : ""} />
-              <span>Yenile</span>
+              <RefreshCw size={14} className={reconnecting ? "animate-spin" : ""} />
             </button>
           )}
 

@@ -480,16 +480,6 @@ export default function SipDebuggerPanel({ backendHost = "localhost:8000", embed
               <Trash2 size={13} aria-hidden="true" />
               <span>Temizle</span>
             </button>
-
-            <button
-              type="button"
-              onClick={fetchCalls}
-              aria-label="Çağrı listesini yenile"
-              className="p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs transition"
-              title="Yenile"
-            >
-              <RefreshCw size={14} aria-hidden="true" className={loading ? "animate-spin" : ""} />
-            </button>
           </div>
         </div>
 

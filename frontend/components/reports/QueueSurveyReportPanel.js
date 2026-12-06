@@ -456,11 +456,10 @@ export default function QueueSurveyReportPanel({ backendHost }) {
             <button
               type="button"
               onClick={fetchSurveyReport}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 transition-all cursor-pointer"
+              className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center shrink-0 transition-all cursor-pointer"
               title="Verileri Yenile"
             >
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-              <span>Yenile</span>
             </button>
 
             <button

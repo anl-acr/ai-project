@@ -54805,18 +54805,32 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.7",
+        "version": "v3.15.8",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.7",
+                "version": "v3.15.8",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Gereksiz Yenileme Butonlarının Temizlenmesi & İkon-Only Standardı",
+                "summary": "Gerçek zamanlı WebSocket veya otomatik periyodik yenileme (2-15 sn) kullanan ekranlardaki gereksiz Yenile butonları kaldırıldı; manuel yenileme gereken rapor ve yönetim ekranlarındaki yazılı Yenile butonları ise kompakt sadece-ikon (h-8 w-8) tasarımına dönüştürüldü.",
+                "features": [
+                    "Gerçek Zamanlı Ekran Sadeleştirmesi: Anlık Çağrılar (2sn), SIP Debugger (WS+2.5sn), Sorun İnceleme SIP Akışı (WS+3sn), Acil Durum Canlı İzleme (2-3sn), Sunucu Servis Yönetimi (15sn) ve Sunucu Ağ Yönetimi (10sn) ekranlarındaki gereksiz Yenile butonları kaldırıldı; TFTP Canlı Log ekranında ise yalnızca duraklatıldığında görünür.",
+                    "Kompakt İkon-Only Standart: Manuel yenileme gereken 16 rapor ve ayar ekranındaki metinli 'Yenile / Durumu Yenile / Kapasiteyi Yenile' butonları tooltip destekli h-8 w-8 ikon butonlara dönüştürüldü."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.7",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Birleşik Tablo Alt Bilgisi (Pagination) Standardı & Türkçe Ek Düzeltmesi",
                 "summary": "Tüm tablo ve liste ekranlarındaki 'Toplam X kayıttan ... | Sayfa başı' sayfalama çubuğu, ayrı yüzen kutu yerine tablo kartının altına bütünleşik alt bilgi (embedded footer) olarak standartlaştırıldı; Türkçe çekim eki ('kullanıcıtan' -> 'kullanıcıdan') düzeltildi.",
                 "features": [

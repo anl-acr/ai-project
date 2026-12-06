@@ -371,10 +371,10 @@ export default function FederationMultisitePanel({
               type="button"
               onClick={fetchAll}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+              title="Şube Durumunu Yenile"
+              className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
-              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-              <span>Yenile</span>
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             </button>
             {canWrite && (
               <button

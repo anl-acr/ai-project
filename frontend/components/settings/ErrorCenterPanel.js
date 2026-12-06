@@ -362,10 +362,10 @@ export default function ErrorCenterPanel({ backendHost = "localhost:8000", userP
             <button
               type="button"
               onClick={() => fetchErrors(true)}
-              className={"inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-sm " + bg + " " + hover}
+              title="Hataları Yenile"
+              className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
-              <RefreshCw size={14} />
-              <span>Yenile</span>
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             </button>
           </div>
         </div>

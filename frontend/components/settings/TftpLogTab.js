@@ -226,15 +226,17 @@ export default function TftpLogTab({
               <span>{isLive ? "Duraklat" : "Canlı İzle"}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => fetchLogs(false)}
-              disabled={loading}
-              title="Logları Şimdi Yenile"
-              className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            </button>
+            {!isLive && (
+              <button
+                type="button"
+                onClick={() => fetchLogs(false)}
+                disabled={loading}
+                title="Logları Şimdi Yenile"
+                className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              </button>
+            )}
 
             <button
               type="button"

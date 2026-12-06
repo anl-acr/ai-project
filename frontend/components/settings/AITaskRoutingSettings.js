@@ -632,10 +632,10 @@ export default function AITaskRoutingSettings() {
               type="button"
               onClick={fetchStatus}
               disabled={statusLoading}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold border ${borderLight} text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 transition`}
+              title="Durumu Yenile"
+              className={`h-8 w-8 rounded-xl border ${borderLight} text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 transition cursor-pointer`}
             >
               <RefreshCw size={14} className={statusLoading ? "animate-spin" : ""} />
-              Durumu Yenile
             </button>
             {canWrite && (
               <button

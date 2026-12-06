@@ -781,14 +781,6 @@ export default function EmergencyAlertsPanel({ backendHost = "localhost:8000", u
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => fetchLive()}
-                className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center shrink-0 transition cursor-pointer"
-                title="Canlı veriyi yenile"
-              >
-                <RefreshCw size={14} className={isRunActive ? "animate-spin" : ""} />
-              </button>
               {canWrite && (
                 <button
                   type="button"

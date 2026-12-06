@@ -1463,10 +1463,10 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
                   type="button"
                   onClick={fetchData}
                   disabled={loading}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl ${bg} ${hover} text-white text-xs font-bold shadow-sm shrink-0 cursor-pointer disabled:opacity-50`}
+                  title="Logları Yenile"
+                  className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-                  <span>Yenile</span>
+                  <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
                 </button>
               </div>
 

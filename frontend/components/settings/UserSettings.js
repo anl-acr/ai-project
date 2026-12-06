@@ -11373,10 +11373,10 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                             type="button"
                             onClick={() => fetchSipDeviceInspection(extension, inspectDraft.sip_username)}
                             disabled={inspectLoading}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+                            title="Cihaz Durumunu Yenile"
+                            className="h-7 w-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                           >
-                            <RefreshCw size={12} className={inspectLoading ? "animate-spin" : ""} />
-                            <span>Yenile</span>
+                            <RefreshCw size={13} className={inspectLoading ? "animate-spin" : ""} />
                           </button>
                           <button
                             type="button"

@@ -617,15 +617,6 @@ export default function RealtimeCallMonitorPanel({
               <span>Tablo</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => fetchRealtimeCalls(true)}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            title="Şimdi Yenile"
-          >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-          </button>
         </div>
       </div>
 

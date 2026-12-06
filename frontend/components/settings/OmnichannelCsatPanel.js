@@ -218,10 +218,10 @@ export default function OmnichannelCsatPanel({
             <button
               type="button"
               onClick={loadData}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1.5 hover:bg-slate-50"
+              title="CSAT Verilerini Yenile"
+              className="h-8 w-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
-              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-              <span>Yenile</span>
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             </button>
           </div>
 

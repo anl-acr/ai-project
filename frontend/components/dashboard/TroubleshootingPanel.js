@@ -1407,14 +1407,6 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Kronolojik SIP Paket Akışı ({capturePackets.length})
                 </h4>
-                <button
-                  type="button"
-                  onClick={fetchCapturePackets}
-                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-white"
-                >
-                  <RefreshCw size={13} aria-hidden="true" />
-                  <span>Yenile</span>
-                </button>
               </div>
 
               <div className="flex-1 overflow-auto custom-scrollbar">

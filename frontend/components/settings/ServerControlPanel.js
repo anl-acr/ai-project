@@ -383,14 +383,6 @@ export default function ServerControlPanel({ backendHost = "localhost:8000", use
               {host.hostname} • {runningCount}/{services.length} Aktif
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => fetchOverview(false)}
-            title="Durumu Yenile"
-            className="p-2 text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all h-8 w-8 flex items-center justify-center cursor-pointer"
-          >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-          </button>
         </div>
       </div>
 
@@ -839,10 +831,10 @@ export default function ServerControlPanel({ backendHost = "localhost:8000", use
                 <button
                   type="button"
                   onClick={() => openLogsModal({ id: logModal.service_id, name: logModal.service_name, unit: logModal.unit })}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer"
+                  title="Logları Yenile"
+                  className="h-7 w-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <RefreshCw size={11} className={logModal.loading ? "animate-spin" : ""} />
-                  <span>Yenile</span>
+                  <RefreshCw size={13} className={logModal.loading ? "animate-spin" : ""} />
                 </button>
                 <button
                   type="button"

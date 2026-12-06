@@ -202,10 +202,10 @@ export default function DirectMissedReportPanel() {
             <button
               type="button"
               onClick={fetchReport}
-              className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              title="Raporu Yenile"
+              className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
-              <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-              <span>Yenile</span>
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
             </button>
             <button
               type="button"
