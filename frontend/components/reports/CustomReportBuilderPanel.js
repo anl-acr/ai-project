@@ -32,6 +32,7 @@ import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import DictationButton from "../common/DictationButton";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
+import { AnimatedMetricText } from "../../utils/uiMotion";
 
 const EXAMPLE_PROMPTS = [
   {
@@ -1294,7 +1295,7 @@ export default function CustomReportBuilderPanel({ userPermissions = null, initi
                     {card.label}
                   </div>
                   <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">
-                    {card.value}
+                    <AnimatedMetricText value={card.value} />
                     {card.unit && <span className="text-xs font-semibold text-slate-400 ml-1">{card.unit}</span>}
                   </div>
                 </div>

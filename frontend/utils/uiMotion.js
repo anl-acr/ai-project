@@ -222,7 +222,7 @@ export function useStageRevealObserver(containerRef, triggerKey) {
       decorateStageSubtreeForMotion(el);
     });
 
-    // Lock the stage after initial entry animation finishes (850ms) so background polling re-renders never flicker
+    // Lock the stage after initial entry animation finishes (1800ms) so background polling re-renders never flicker
     const settleTimer = window.setTimeout(() => {
       try {
         el.setAttribute("data-aida-stage-settled", "true");
@@ -230,7 +230,7 @@ export function useStageRevealObserver(containerRef, triggerKey) {
           node.classList.remove("aida-stagger-sections", "aida-stagger-grid");
         });
       } catch (e) {}
-    }, 850);
+    }, 1800);
 
     return () => {
       window.cancelAnimationFrame(raf1);
@@ -253,7 +253,7 @@ export function AnimatedNumber({
   prefix = "",
   suffix = "",
   decimals = 0,
-  duration = 850,
+  duration = 1500,
   className = "",
 }) {
   const numericTarget = typeof value === "number" ? value : Number(value);
@@ -275,7 +275,7 @@ export function AnimatedNumber({
       return;
     }
 
-    const effectiveDuration = mode === "minimal" ? Math.min(280, duration) : duration;
+    const effectiveDuration = mode === "minimal" ? Math.min(420, duration) : duration;
     const fromVal = prevNumericRef.current !== null ? prevNumericRef.current : 0;
     prevNumericRef.current = numericTarget;
 
@@ -291,8 +291,8 @@ export function AnimatedNumber({
       if (startTs === null) startTs = ts;
       const elapsed = ts - startTs;
       const progress = Math.min(1, elapsed / effectiveDuration);
-      // Smooth quartic ease-out for calm count-up settle
-      const eased = 1 - Math.pow(1 - progress, 4);
+      // Smooth cubic ease-out for calm, clearly visible count-up settle
+      const eased = 1 - Math.pow(1 - progress, 3);
       const current = fromVal + (numericTarget - fromVal) * eased;
       setDisplayVal(current);
       if (progress < 1) {
@@ -326,39 +326,179 @@ export function AnimatedNumber({
   );
 }
 
+function parseMetricSegments(rawStr) {
+  const trimmed = rawStr.trim();
+  if (!trimmed) return null;
+  // Never animate dates or long phone/reference numbers
+  if (
+    /\b\d{4}-\d{2}-\d{2}\b/.test(trimmed) ||
+    /\b\d{2}\.\d{2}\.\d{4}\b/.test(trimmed) ||
+    /\b\d{2}\/\d{2}\/\d{4}\b/.test(trimmed) ||
+    /\d{7,}/.test(trimmed)
+  ) {
+    return null;
+  }
+
+  const regex = /(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+[.,]\d+|\d+)/g;
+  const parts = [];
+  const nums = [];
+  let lastIdx = 0;
+  let match;
+
+  while ((match = regex.exec(trimmed)) !== null) {
+    if (match.index > lastIdx) {
+      parts.push({ type: "text", text: trimmed.slice(lastIdx, match.index) });
+    }
+    const token = match[0];
+    let target = NaN;
+    let decimals = 0;
+    let decSep = ".";
+    let useDotThousands = false;
+    let padLen = 0;
+
+    if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(token)) {
+      useDotThousands = true;
+      decSep = ",";
+      const [intPart, fracPart] = token.split(",");
+      decimals = fracPart ? fracPart.length : 0;
+      target = Number(`${intPart.replace(/\./g, "")}${fracPart ? `.${fracPart}` : ""}`);
+    } else if (/^\d+[.,]\d+$/.test(token)) {
+      decSep = token.includes(",") ? "," : ".";
+      const [, fracPart] = token.split(decSep);
+      decimals = fracPart ? fracPart.length : 0;
+      target = Number(token.replace(",", "."));
+    } else {
+      target = Number(token);
+      if (token.length >= 2 && token.startsWith("0")) {
+        padLen = token.length;
+      }
+    }
+
+    if (!Number.isFinite(target)) {
+      parts.push({ type: "text", text: token });
+    } else {
+      const idx = nums.length;
+      const numMeta = { target, decimals, decSep, useDotThousands, padLen };
+      nums.push(numMeta);
+      parts.push({ type: "num", idx, meta: numMeta });
+    }
+    lastIdx = regex.lastIndex;
+  }
+
+  if (lastIdx < trimmed.length) {
+    parts.push({ type: "text", text: trimmed.slice(lastIdx) });
+  }
+
+  if (nums.length === 0 || nums.length > 4) return null;
+  const signature = parts.map((p) => (p.type === "text" ? p.text : "#")).join("");
+  return { parts, nums, signature };
+}
+
+function formatMetricToken(val, meta) {
+  const safeVal = Number.isFinite(val) ? val : 0;
+  if (meta.useDotThousands) {
+    const fixed = safeVal.toFixed(meta.decimals);
+    const [intPart, fracPart] = fixed.split(".");
+    const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return fracPart !== undefined ? `${grouped}${meta.decSep}${fracPart}` : grouped;
+  }
+  if (meta.decimals > 0) {
+    const fixed = safeVal.toFixed(meta.decimals);
+    return meta.decSep === "," ? fixed.replace(".", ",") : fixed;
+  }
+  const rounded = String(Math.round(safeVal));
+  if (meta.padLen > 0) {
+    return rounded.padStart(meta.padLen, "0");
+  }
+  return rounded;
+}
+
 /**
- * Smart wrapper for KPI strings that may contain "%85", "14 / 20", "142", or "₺1.250"
- * Animates leading numeric value while preserving prefixes/suffixes intact.
+ * Smart wrapper for KPI values & composite metric strings like "%85", "14 / 20",
+ * "1 dk 25 sn", "02:15", "4.40 / 4.50", "142", or "₺1.250,50".
+ * Smoothly animates all numeric segments synchronously while preserving labels/units intact.
  */
-export function AnimatedMetricText({ value, duration = 850, className = "" }) {
-  if (typeof value === "number" && Number.isFinite(value)) {
+export function AnimatedMetricText({ value, duration = 1500, className = "" }) {
+  const isPureNumber = typeof value === "number" && Number.isFinite(value);
+  const parsed = !isPureNumber && typeof value === "string" ? parseMetricSegments(value) : null;
+  const targetNumsKey = parsed ? `${parsed.signature}|${parsed.nums.map((n) => n.target).join(",")}` : "";
+
+  const [displayNums, setDisplayNums] = useState(() => (parsed ? parsed.nums.map(() => 0) : null));
+  const prevStateRef = useRef({ signature: null, nums: null });
+
+  useEffect(() => {
+    if (!parsed) {
+      prevStateRef.current = { signature: null, nums: null };
+      setDisplayNums(null);
+      return;
+    }
+
+    const targets = parsed.nums.map((n) => n.target);
+    const mode = getEffectiveMotionMode(readDocumentMotionMode());
+    if (mode === "off") {
+      prevStateRef.current = { signature: parsed.signature, nums: targets };
+      setDisplayNums(targets);
+      return;
+    }
+
+    const canContinue =
+      prevStateRef.current.signature === parsed.signature &&
+      Array.isArray(prevStateRef.current.nums) &&
+      prevStateRef.current.nums.length === targets.length;
+    const fromVals = canContinue ? prevStateRef.current.nums : targets.map(() => 0);
+    prevStateRef.current = { signature: parsed.signature, nums: targets };
+
+    const allEqual = targets.every((t, i) => t === fromVals[i]);
+    if (allEqual) {
+      setDisplayNums(targets);
+      return;
+    }
+
+    const effectiveDuration = mode === "minimal" ? Math.min(420, duration) : duration;
+    let rafId = null;
+    let startTs = null;
+
+    const step = (ts) => {
+      if (startTs === null) startTs = ts;
+      const elapsed = ts - startTs;
+      const progress = Math.min(1, elapsed / effectiveDuration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = targets.map((t, i) => fromVals[i] + (t - fromVals[i]) * eased);
+      setDisplayNums(next);
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        setDisplayNums(targets);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [targetNumsKey, duration]);
+
+  if (isPureNumber) {
     const decimals = Number.isInteger(value) ? 0 : 1;
     return <AnimatedNumber value={value} decimals={decimals} duration={duration} className={className} />;
   }
 
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    // Match optional prefix (% or ₺ or #), number (int or float), and optional short suffix (without time colons or multiple numbers like dates)
-    const match = trimmed.match(/^([%₺$#+-]?\s*)(\d+(?:\.\d+)?)(\s*(?:%|Adet|Kuyruk|Üye|dk|sn|sa|puan)?)$/i);
-    if (match) {
-      const prefix = match[1] || "";
-      const numStr = match[2];
-      const suffix = match[3] || "";
-      const num = Number(numStr);
-      const decimals = numStr.includes(".") ? (numStr.split(".")[1]?.length || 1) : 0;
-      if (Number.isFinite(num)) {
-        return (
-          <AnimatedNumber
-            value={num}
-            prefix={prefix}
-            suffix={suffix}
-            decimals={decimals}
-            duration={duration}
-            className={className}
-          />
-        );
-      }
-    }
+  if (parsed) {
+    const activeNums =
+      Array.isArray(displayNums) && displayNums.length === parsed.nums.length
+        ? displayNums
+        : parsed.nums.map((n) => n.target);
+    return (
+      <span className={`tabular-nums ${className}`.trim()}>
+        {parsed.parts.map((part, idx) =>
+          part.type === "text" ? (
+            <React.Fragment key={idx}>{part.text}</React.Fragment>
+          ) : (
+            <React.Fragment key={idx}>{formatMetricToken(activeNums[part.idx], part.meta)}</React.Fragment>
+          )
+        )}
+      </span>
+    );
   }
 
   return <span className={className}>{value}</span>;

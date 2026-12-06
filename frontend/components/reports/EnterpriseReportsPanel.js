@@ -815,7 +815,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   };
 
   const summary = data?.summary || {};
-  useStageRevealObserver(reportStageRef, `${reportType}-${activeSubView}`);
+  useStageRevealObserver(reportStageRef, `${reportType}-${activeSubView}-${Boolean(data)}`);
 
   return (
     <div ref={reportStageRef} key={reportType} className="w-full space-y-5 aida-panel-enter">
@@ -2033,14 +2033,14 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                     <div key={b.bucket} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                       <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
                         <span>{b.bucket}</span>
-                        <span className={text}>%{b.share_pct}</span>
+                        <span className={text}><AnimatedMetricText value={`%${b.share_pct ?? 0}`} /></span>
                       </div>
                       <div className="mt-2 h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                         <div className={`h-full ${bg}`} style={{ width: `${Math.min(100, b.share_pct || 0)}%` }} />
                       </div>
                       <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{b.answered} Cevap</span>
-                        <span className="text-rose-500 font-semibold">{b.abandoned} Terk</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold"><AnimatedMetricText value={`${b.answered || 0} Cevap`} /></span>
+                        <span className="text-rose-500 font-semibold"><AnimatedMetricText value={`${b.abandoned || 0} Terk`} /></span>
                       </div>
                     </div>
                   ))}

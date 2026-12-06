@@ -5,6 +5,7 @@ import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -149,8 +150,10 @@ export default function RingGroupReportPanel() {
   const hourly = report?.hourly || [];
   const maxHourVal = Math.max(1, ...hourly.map((h) => h.total || 0));
 
+  useStageRevealObserver(panelRef, `ring-group-${loading ? "loading" : "ready"}`);
+
   return (
-    <div ref={panelRef} className="w-full space-y-5">
+    <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
       {/* Header & Top-Right Filter Button */}
       <div className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -231,34 +234,34 @@ export default function RingGroupReportPanel() {
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <PhoneCall size={13} className={text} /> Toplam Çağrı
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5">{summary.total_calls}</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5"><AnimatedMetricText value={summary.total_calls || 0} /></div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800">
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <CheckCircle size={13} className="text-emerald-500" /> Cevaplanan
           </div>
           <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5">
-            {summary.answered_calls}
-            <span className="text-xs font-bold ml-1.5 text-slate-400">(%{summary.answer_rate_pct})</span>
+            <AnimatedMetricText value={summary.answered_calls || 0} />
+            <span className="text-xs font-bold ml-1.5 text-slate-400"><AnimatedMetricText value={`(%${summary.answer_rate_pct || 0})`} /></span>
           </div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800">
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <PhoneMissed size={13} className="text-rose-500" /> Cevapsız / Kaçan
           </div>
-          <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1.5">{summary.missed_calls}</div>
+          <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1.5"><AnimatedMetricText value={summary.missed_calls || 0} /></div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800">
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <Clock size={13} className={text} /> Ort. Çalma / Bekleme
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5">{summary.avg_wait_sec} sn</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5"><AnimatedMetricText value={`${summary.avg_wait_sec || 0} sn`} /></div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800">
           <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
             <Users size={13} className={text} /> Ort. Görüşme
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5">{fmtDur(summary.avg_talk_sec)}</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5"><AnimatedMetricText value={fmtDur(summary.avg_talk_sec)} /></div>
         </div>
       </div>
 

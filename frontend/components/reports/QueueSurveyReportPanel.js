@@ -26,6 +26,7 @@ import {
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
+import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 
 const SCORE_FILTER_OPTIONS = [
@@ -686,12 +687,15 @@ export default function QueueSurveyReportPanel({ backendHost }) {
     );
   };
 
+  const panelRef = useRef(null);
   const { summary } = reportData;
   const dist = summary?.distribution || { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 };
   const totalCompleted = summary?.completed_responses || 0;
 
+  useStageRevealObserver(panelRef, `queue-survey-${loading ? "loading" : "ready"}`);
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div ref={panelRef} className="space-y-6 aida-panel-enter">
       {/* Üst Başlık Barı */}
       <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -966,7 +970,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
             </p>
             <div className="flex items-baseline gap-2 mt-1.5">
               <span className="text-2xl font-black text-slate-800 dark:text-white">
-                {Number(summary?.avg_score || 0).toFixed(2)}
+                <AnimatedMetricText value={Number(summary?.avg_score || 0).toFixed(2)} />
               </span>
               <span className="text-xs font-bold text-slate-400">/ 5.0</span>
             </div>
@@ -983,7 +987,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
                 />
               ))}
               <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 ml-1">
-                %{summary?.csat_percent || 0} Skor
+                <AnimatedMetricText value={`%${summary?.csat_percent || 0} Skor`} />
               </span>
             </div>
           </div>
@@ -1000,12 +1004,12 @@ export default function QueueSurveyReportPanel({ backendHost }) {
             </p>
             <div className="flex items-baseline gap-2 mt-1.5">
               <span className="text-2xl font-black text-slate-800 dark:text-white">
-                %{summary?.participation_rate || 0}
+                <AnimatedMetricText value={`%${summary?.participation_rate || 0}`} />
               </span>
             </div>
             <p className="text-[11px] text-slate-500 mt-2 font-medium">
-              <strong className="text-slate-700 dark:text-slate-200">{summary?.completed_responses || 0}</strong> yanıt /{" "}
-              {summary?.total_offered || 0} sunulan anket
+              <strong className="text-slate-700 dark:text-slate-200"><AnimatedMetricText value={summary?.completed_responses || 0} /></strong> yanıt /{" "}
+              <AnimatedMetricText value={summary?.total_offered || 0} /> sunulan anket
             </p>
           </div>
           <div className={"p-3.5 rounded-2xl " + lightBg + " " + text}>
@@ -1021,10 +1025,10 @@ export default function QueueSurveyReportPanel({ backendHost }) {
             </p>
             <div className="flex items-baseline gap-2 mt-1.5">
               <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                {summary?.high_satisfaction_count || 0}
+                <AnimatedMetricText value={summary?.high_satisfaction_count || 0} />
               </span>
               <span className="text-xs font-bold text-emerald-600/80 dark:text-emerald-400/80">
-                (%{summary?.high_satisfaction_rate || 0})
+                <AnimatedMetricText value={`(%${summary?.high_satisfaction_rate || 0})`} />
               </span>
             </div>
             <p className="text-[11px] text-slate-500 mt-2 font-medium">
@@ -1044,10 +1048,10 @@ export default function QueueSurveyReportPanel({ backendHost }) {
             </p>
             <div className="flex items-baseline gap-2 mt-1.5">
               <span className="text-2xl font-black text-rose-600 dark:text-rose-400">
-                {summary?.low_score_count || 0}
+                <AnimatedMetricText value={summary?.low_score_count || 0} />
               </span>
               <span className="text-xs font-bold text-rose-600/80 dark:text-rose-400/80">
-                (%{summary?.low_score_rate || 0})
+                <AnimatedMetricText value={`(%${summary?.low_score_rate || 0})`} />
               </span>
             </div>
             <p className="text-[11px] text-slate-500 mt-2 font-medium">

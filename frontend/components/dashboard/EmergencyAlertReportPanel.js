@@ -20,6 +20,7 @@ import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
+import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 
 const STATUS_META = {
   queued: { label: "Sırada", cls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700" },
@@ -260,8 +261,10 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
     );
   };
 
+  useStageRevealObserver(panelRef, `emergency-alert-${reportLoading ? "loading" : "ready"}`);
+
   return (
-    <div ref={panelRef} className="w-full space-y-5">
+    <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
       {/* Header & Top-Right Filter Button (Matches RingGroupReportPanel / CDR Reports) */}
       <div className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -487,8 +490,8 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="text-xs font-black font-mono text-emerald-700 dark:text-emerald-300">{r.answered_calls} açtı</div>
-                        <div className="text-[10px] text-slate-400">%{r.answer_rate}</div>
+                        <div className="text-xs font-black font-mono text-emerald-700 dark:text-emerald-300"><AnimatedMetricText value={`${r.answered_calls || 0} açtı`} /></div>
+                        <div className="text-[10px] text-slate-400"><AnimatedMetricText value={`%${r.answer_rate || 0}`} /></div>
                       </div>
                     </div>
                   ))}
@@ -520,8 +523,8 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="text-xs font-black font-mono text-rose-700 dark:text-rose-300">{r.missed_calls} açmadı</div>
-                        <div className="text-[10px] text-slate-400">{r.answered_calls}/{r.total_calls} açtı</div>
+                        <div className="text-xs font-black font-mono text-rose-700 dark:text-rose-300"><AnimatedMetricText value={`${r.missed_calls || 0} açmadı`} /></div>
+                        <div className="text-[10px] text-slate-400"><AnimatedMetricText value={`${r.answered_calls || 0}/${r.total_calls || 0} açtı`} /></div>
                       </div>
                     </div>
                   ))}
@@ -552,7 +555,7 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                           <div className="text-[10px] font-mono text-slate-500">{r.target_number}</div>
                         </div>
                       </div>
-                      <span className={`text-xs font-black font-mono ${text}`}>{r.avg_ring_sec} sn</span>
+                      <span className={`text-xs font-black font-mono ${text}`}><AnimatedMetricText value={`${r.avg_ring_sec || 0} sn`} /></span>
                     </div>
                   ))}
                 </div>

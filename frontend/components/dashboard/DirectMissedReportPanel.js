@@ -16,6 +16,7 @@ import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
+import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -179,8 +180,10 @@ export default function DirectMissedReportPanel() {
   const safePage = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)));
   const pagedItems = items.slice((safePage - 1) * pageSize, safePage * pageSize);
 
+  useStageRevealObserver(panelRef, `direct-missed-${loading ? "loading" : "ready"}`);
+
   return (
-    <div ref={panelRef} className="w-full space-y-5">
+    <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
       {/* Header Bar with Standard Top-Right Filter Button */}
       <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -274,7 +277,7 @@ export default function DirectMissedReportPanel() {
             <PhoneMissed size={15} className="text-rose-500" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
-            {summary.total_missed}
+            <AnimatedMetricText value={summary.total_missed || 0} />
           </div>
           <div className="text-[11px] text-slate-400 mt-1">Kuyruk dışı doğrudan çağrılar</div>
         </div>
@@ -285,7 +288,7 @@ export default function DirectMissedReportPanel() {
             <AlertTriangle size={15} className="text-amber-500" />
           </div>
           <div className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1.5">
-            {summary.pending_count}
+            <AnimatedMetricText value={summary.pending_count || 0} />
           </div>
           <div className="text-[11px] text-slate-400 mt-1">Takip / arama bekliyor</div>
         </div>
@@ -296,10 +299,10 @@ export default function DirectMissedReportPanel() {
             <CheckCircle size={15} className="text-emerald-500" />
           </div>
           <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1.5">
-            {summary.returned_count}
+            <AnimatedMetricText value={summary.returned_count || 0} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Biz Aradık: <strong>{summary.outbound_callback_count}</strong> • Tekrar Ulaştı: <strong>{summary.inbound_reconnected_count}</strong>
+            Biz Aradık: <strong><AnimatedMetricText value={summary.outbound_callback_count || 0} /></strong> • Tekrar Ulaştı: <strong><AnimatedMetricText value={summary.inbound_reconnected_count || 0} /></strong>
           </div>
         </div>
 
@@ -309,7 +312,7 @@ export default function DirectMissedReportPanel() {
             <PhoneForwarded size={15} className={text} />
           </div>
           <div className={`text-2xl font-extrabold mt-1.5 ${text}`}>
-            %{summary.return_rate_pct}
+            <AnimatedMetricText value={`%${summary.return_rate_pct || 0}`} />
           </div>
           <div className="text-[11px] text-slate-400 mt-1">48 saat penceresi</div>
         </div>
@@ -320,7 +323,7 @@ export default function DirectMissedReportPanel() {
             <Clock size={15} className="text-indigo-500" />
           </div>
           <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1.5">
-            {summary.avg_callback_delay_sec > 0 ? fmtDur(summary.avg_callback_delay_sec) : "-"}
+            <AnimatedMetricText value={summary.avg_callback_delay_sec > 0 ? fmtDur(summary.avg_callback_delay_sec) : "-"} />
           </div>
           <div className="text-[11px] text-slate-400 mt-1">Cevapsızdan geri aramaya</div>
         </div>

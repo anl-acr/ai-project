@@ -68,6 +68,7 @@ import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
 import {
   AnimatedNumber,
+  AnimatedMetricText,
   PanelShimmerSkeleton,
   useStageRevealObserver
 } from "../../utils/uiMotion";
@@ -6787,7 +6788,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const isInvalidCallsMode = viewMode === "invalid-calls";
   const isFullWidthMode = isCdrMode || isNotesMode || isAudioMode || isTranscriptsMode || isSentimentMode || isQAMode || isPanoMode || isPerfMode || isQueueMode || isSentimentHeatMode || isWordcloudMode || isFcrMode || isRoiMode || isMissedMode || isTimelineMode || isTrafficMode || isTrunkMode || isIvrDropMode || isTransferHoldMode || isEfficiencyMode || isFrictionMode || isComplianceMode || isSilenceMode || isCeoSummaryMode || isIntentMode || isDidMode || isTrunkMinutesMode || isInvalidCallsMode;
 
-  useStageRevealObserver(reportsStageRef, viewMode);
+  useStageRevealObserver(reportsStageRef, `${viewMode}-${loading ? "loading" : "ready"}`);
 
   return (
     <div ref={reportsStageRef} key={viewMode} className="w-full h-[calc(100vh-12rem)] flex gap-6 text-slate-800 dark:text-slate-100 aida-panel-enter">
@@ -9223,14 +9224,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
                     <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Ort. Görüşme Süresi</span>
                     <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-xl font-black text-primary dark:text-purple-400">{chartData.avgTalkTime}</span>
+                      <span className="text-xl font-black text-primary dark:text-purple-400"><AnimatedMetricText value={chartData.avgTalkTime} /></span>
                     </div>
                   </div>
                   {/* Card 6: Toplam Konuşma */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
                     <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Toplam Konuşma</span>
                     <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-xl font-black text-primary dark:text-blue-400">{chartData.totalTalkTime}</span>
+                      <span className="text-xl font-black text-primary dark:text-blue-400"><AnimatedMetricText value={chartData.totalTalkTime} /></span>
                     </div>
                   </div>
                 </div>
@@ -10465,18 +10466,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Genel FCR Oranı</p>
                           <h4 className={"text-4xl font-black " + (fcrRate >= 80 ? "text-emerald-500" : fcrRate >= 50 ? "text-amber-500" : "text-rose-500")}>
-                            %{fcrRate}
+                            <AnimatedMetricText value={`%${fcrRate}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">İlk temasta çözülen vakalar</p>
                         </div>
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Tekil Arayan (Müşteri)</p>
-                          <h4 className="text-4xl font-black text-slate-800 dark:text-slate-100">{totalCallers}</h4>
+                          <h4 className="text-4xl font-black text-slate-800 dark:text-slate-100"><AnimatedMetricText value={totalCallers} /></h4>
                           <p className="text-sm font-medium text-slate-500">Benzersiz arayan numaralar</p>
                         </div>
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Mükerrer Arayan</p>
-                          <h4 className="text-4xl font-black text-rose-500">{repeatCallers}</h4>
+                          <h4 className="text-4xl font-black text-rose-500"><AnimatedMetricText value={repeatCallers} /></h4>
                           <p className="text-sm font-medium text-slate-500">1'den fazla kez arayanlar</p>
                         </div>
                       </div>
@@ -10593,20 +10594,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             <div className="grid grid-cols-2 gap-4">
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-600/70 dark:text-emerald-500/70 mb-1">Toplam Çağrı</p>
-                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100">{aiStats.calls}</p>
+                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100"><AnimatedMetricText value={aiStats.calls} /></p>
                               </div>
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-600/70 dark:text-emerald-500/70 mb-1">Toplam Maliyet</p>
-                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100">₺{aiTotalCost.toFixed(2)}</p>
+                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100"><AnimatedMetricText value={`₺${aiTotalCost.toFixed(2)}`} /></p>
                                 <p className="text-[10px] font-bold text-emerald-600 mt-1">₺0.85 / dk</p>
                               </div>
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-600/70 dark:text-emerald-500/70 mb-1">Ort. Konuşma</p>
-                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200">{aiAvgDur} sn</p>
+                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200"><AnimatedMetricText value={`${aiAvgDur} sn`} /></p>
                               </div>
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-600/70 dark:text-emerald-500/70 mb-1">Ort. Kalite (QA)</p>
-                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200">{aiAvgQa}/100</p>
+                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200"><AnimatedMetricText value={`${aiAvgQa}/100`} /></p>
                               </div>
                             </div>
                           </div>
@@ -10628,20 +10629,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             <div className="grid grid-cols-2 gap-4">
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-blue-600/70 dark:text-blue-500/70 mb-1">Toplam Çağrı</p>
-                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100">{humanStats.calls}</p>
+                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100"><AnimatedMetricText value={humanStats.calls} /></p>
                               </div>
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-blue-600/70 dark:text-blue-500/70 mb-1">Toplam Maliyet</p>
-                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100">₺{humanTotalCost.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                                <p className="text-3xl font-black text-slate-800 dark:text-slate-100"><AnimatedMetricText value={`₺${humanTotalCost.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} /></p>
                                 <p className="text-[10px] font-bold text-blue-600 mt-1">{roiHumanCount} Temsilci x ₺{roiHumanCost.toLocaleString('tr-TR')}</p>
                               </div>
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-blue-600/70 dark:text-blue-500/70 mb-1">Ort. Konuşma</p>
-                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200">{humanAvgDur} sn</p>
+                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200"><AnimatedMetricText value={`${humanAvgDur} sn`} /></p>
                               </div>
                               <div>
                                 <p className="text-xs font-bold uppercase tracking-wider text-blue-600/70 dark:text-blue-500/70 mb-1">Ort. Kalite (QA)</p>
-                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200">{humanAvgQa}/100</p>
+                                <p className="text-xl font-bold text-slate-700 dark:text-slate-200"><AnimatedMetricText value={`${humanAvgQa}/100`} /></p>
                               </div>
                             </div>
                           </div>
@@ -10658,7 +10659,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <div className="text-right flex flex-col items-end">
                             <p className="text-4xl font-black text-emerald-500 flex items-center gap-2 justify-end">
                               <TrendingUp size={28} />
-                              ₺{Math.max(0, savings).toFixed(2)}
+                              <AnimatedMetricText value={`₺${Math.max(0, savings).toFixed(2)}`} />
                             </p>
                           </div>
                         </div>
@@ -10680,20 +10681,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Toplam Kaçan Çağrı</p>
                           <h4 className="text-4xl font-black text-rose-500 flex items-center gap-3">
                             <PhoneMissed size={28} />
-                            {totalMissed}
+                            <AnimatedMetricText value={totalMissed} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Cevaplanmayan veya kuyrukta terk edilen</p>
                         </div>
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Geri Dönüş Oranı (Callback)</p>
                           <h4 className={"text-4xl font-black " + (callbackRate >= 80 ? "text-emerald-500" : callbackRate >= 50 ? "text-amber-500" : "text-rose-500")}>
-                            %{callbackRate}
+                            <AnimatedMetricText value={`%${callbackRate}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Kaçan çağrılara dönüş performansı</p>
                         </div>
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Ortalama Sabır Süresi</p>
-                          <h4 className="text-4xl font-black text-slate-800 dark:text-slate-100">{avgWaitTime} sn</h4>
+                          <h4 className="text-4xl font-black text-slate-800 dark:text-slate-100"><AnimatedMetricText value={`${avgWaitTime} sn`} /></h4>
                           <p className="text-sm font-medium text-slate-500">Kapanmadan önceki ortalama bekleme süresi</p>
                         </div>
                       </div>
@@ -11040,7 +11041,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-4 border flex flex-col justify-between gap-1 " + borderLight + " " + lightBg}>
                           <span className={"text-[10px] font-extrabold uppercase tracking-wider " + text}>Ortalama Verimlilik</span>
                           <div className="flex items-baseline gap-2">
-                            <h4 className="text-2xl font-black text-emerald-600 dark:text-emerald-400">%{avgEfficiency}</h4>
+                            <h4 className="text-2xl font-black text-emerald-600 dark:text-emerald-400"><AnimatedMetricText value={`%${avgEfficiency}`} /></h4>
                             <span className="text-[10px] font-bold text-slate-400">Aktif Temsilciler</span>
                           </div>
                         </div>
@@ -11048,7 +11049,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-1 shadow-xs">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Gelen Çağrı</span>
                           <div className="flex items-baseline gap-2">
-                            <h4 className="text-2xl font-black text-blue-600 dark:text-blue-400">{totalInboundAll}</h4>
+                            <h4 className="text-2xl font-black text-blue-600 dark:text-blue-400"><AnimatedMetricText value={totalInboundAll} /></h4>
                             <span className="text-[10px] font-bold text-slate-400">Toplam Gelen</span>
                           </div>
                         </div>
@@ -11056,7 +11057,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-1 shadow-xs">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Cevaplanan Çağrı</span>
                           <div className="flex items-baseline gap-2">
-                            <h4 className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{totalAnsweredAll}</h4>
+                            <h4 className="text-2xl font-black text-emerald-600 dark:text-emerald-400"><AnimatedMetricText value={totalAnsweredAll} /></h4>
                             <span className="text-[10px] font-bold text-slate-400">Başarılı Görüşme</span>
                           </div>
                         </div>
@@ -11064,7 +11065,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-1 shadow-xs">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Giden Çağrı</span>
                           <div className="flex items-baseline gap-2">
-                            <h4 className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{totalOutboundAll}</h4>
+                            <h4 className="text-2xl font-black text-indigo-600 dark:text-indigo-400"><AnimatedMetricText value={totalOutboundAll} /></h4>
                             <span className="text-[10px] font-bold text-slate-400">Dış / Dahili Arama</span>
                           </div>
                         </div>
@@ -11072,7 +11073,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-1 shadow-xs col-span-2 lg:col-span-1">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Cevapsız Çağrı</span>
                           <div className="flex items-baseline gap-2">
-                            <h4 className="text-2xl font-black text-rose-500">{totalMissedAll}</h4>
+                            <h4 className="text-2xl font-black text-rose-500"><AnimatedMetricText value={totalMissedAll} /></h4>
                             <span className="text-[10px] font-bold text-slate-400">Açılmayan / Kaçan</span>
                           </div>
                         </div>
@@ -11302,27 +11303,27 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
                               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Gelen Çağrı</span>
-                                <span className="text-lg font-black text-blue-600 dark:text-blue-400">{modalAgent.inbound_total_count}</span>
+                                <span className="text-lg font-black text-blue-600 dark:text-blue-400"><AnimatedMetricText value={modalAgent.inbound_total_count} /></span>
                               </div>
                               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Cevaplanan</span>
-                                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">{modalAgent.answered_count}</span>
+                                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400"><AnimatedMetricText value={modalAgent.answered_count} /></span>
                               </div>
                               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Giden Çağrı</span>
-                                <span className="text-lg font-black text-indigo-600 dark:text-indigo-400">{modalAgent.outbound_count}</span>
+                                <span className="text-lg font-black text-indigo-600 dark:text-indigo-400"><AnimatedMetricText value={modalAgent.outbound_count} /></span>
                               </div>
                               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Cevapsız</span>
-                                <span className="text-lg font-black text-rose-500">{modalAgent.missed_count}</span>
+                                <span className="text-lg font-black text-rose-500"><AnimatedMetricText value={modalAgent.missed_count} /></span>
                               </div>
                               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Transfer / Toplama</span>
-                                <span className="text-lg font-black text-purple-600 dark:text-purple-400">{modalAgent.action_count || 0}</span>
+                                <span className="text-lg font-black text-purple-600 dark:text-purple-400"><AnimatedMetricText value={modalAgent.action_count || 0} /></span>
                               </div>
                               <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 text-center">
                                 <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase block">Verimlilik</span>
-                                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">%{modalAgent.efficiency_pct}</span>
+                                <span className="text-lg font-black text-emerald-600 dark:text-emerald-400"><AnimatedMetricText value={`%${modalAgent.efficiency_pct}`} /></span>
                               </div>
                             </div>
 
@@ -11591,7 +11592,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>En Yoğun Saat (Peak Hour)</p>
                           <h4 className="text-4xl font-black text-rose-500 flex items-center gap-3">
                             <Activity size={28} />
-                            {totalTraffic > 0 ? `${String(peakHourIdx).padStart(2, "0")}:00` : "--:--"}
+                            <AnimatedMetricText value={totalTraffic > 0 ? `${String(peakHourIdx).padStart(2, "0")}:00` : "--:--"} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
                             {totalTraffic > 0
@@ -11602,7 +11603,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Kapasite Kullanım Oranı</p>
                           <h4 className="text-4xl font-black text-amber-500">
-                            %{avgCapacity}
+                            <AnimatedMetricText value={`%${avgCapacity}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
                             {hasHourFilter ? `${hourRangeLabel} ortalama hat / personel doluluğu` : "Günlük ortalama hat / personel doluluğu"}
@@ -11611,7 +11612,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Tahmini Personel İhtiyacı</p>
                           <h4 className="text-4xl font-black text-emerald-500">
-                            {estimatedStaff} Temsilci
+                            <AnimatedMetricText value={`${estimatedStaff} Temsilci`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Pik saatteki SLA hedefleri için önerilen</p>
                         </div>
@@ -12051,7 +12052,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           </div>
                           <h4 className="text-4xl font-black text-blue-500 flex items-center gap-3">
                             <Server size={28} />
-                            {peakConcurrent}
+                            <AnimatedMetricText value={peakConcurrent} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">
                             {peakTimestampLabel
@@ -12062,7 +12063,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Maksimum Hat Doluluk Oranı</p>
                           <h4 className={`text-4xl font-black ${maxSaturation >= 85 ? "text-rose-500" : maxSaturation >= 65 ? "text-amber-500" : "text-emerald-500"}`}>
-                            %{maxSaturation}
+                            <AnimatedMetricText value={`%${maxSaturation}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">
                             Toplam {trunkCapacity} kanal kapasitesi üzerinden ({realTrunks.length} Dış Hat)
@@ -12071,7 +12072,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Hat Yetmezliği (Reddedilen)</p>
                           <h4 className={`text-4xl font-black ${rejectedCalls > 0 ? "text-rose-500" : "text-emerald-500"}`}>
-                            {rejectedCalls} <span className="text-lg font-bold">({rejectionRate}%)</span>
+                            <AnimatedMetricText value={rejectedCalls} /> <span className="text-lg font-bold"><AnimatedMetricText value={`(${rejectionRate}%)`} /></span>
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Kapasite aşıldığı veya meşguliyet için düşen çağrılar</p>
                         </div>
@@ -12372,7 +12373,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>Toplam Menü Girişi (Hit)</p>
                           <h4 className={"text-3xl font-black flex items-center gap-2.5 " + text}>
                             <GitMerge size={24} />
-                            {ivrCalls}
+                            <AnimatedMetricText value={ivrCalls} />
                           </h4>
                           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                             {hasConfiguredIvr
@@ -12384,9 +12385,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-5 border flex flex-col gap-1.5 " + borderLight + " " + lightBg}>
                           <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>Tuşlama Yapılan (DTMF)</p>
                           <div className="flex items-baseline gap-2.5">
-                            <h4 className={"text-3xl font-black " + text}>%{pressedRate}</h4>
+                            <h4 className={"text-3xl font-black " + text}><AnimatedMetricText value={`%${pressedRate}`} /></h4>
                             <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
-                              ({pressedCount} Tuşlama)
+                              (<AnimatedMetricText value={pressedCount} /> Tuşlama)
                             </span>
                           </div>
                           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -12399,7 +12400,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-5 border flex flex-col gap-1.5 " + borderLight + " " + lightBg}>
                           <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>Menüde Terk & Zaman Aşımı</p>
                           <h4 className={`text-3xl font-black ${parseFloat(dropRate) > 15 ? "text-rose-500" : "text-slate-800 dark:text-slate-100"}`}>
-                            %{dropRate}
+                            <AnimatedMetricText value={`%${dropRate}`} />
                           </h4>
                           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                             {dropCalls} terk / z.aşımı {invalidCalls > 0 ? `• ${invalidCalls} hatalı tuşlama` : ""}
@@ -12409,7 +12410,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         <div className={"rounded-2xl p-5 border flex flex-col gap-1.5 " + borderLight + " " + lightBg}>
                           <p className={"text-[11px] font-bold uppercase tracking-wider " + text}>Hedefe Başarılı Yönlendirme</p>
                           <h4 className="text-3xl font-black text-primary">
-                            %{transferRate}
+                            <AnimatedMetricText value={`%${transferRate}`} />
                           </h4>
                           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                             Tuşlama ile sonraki adıma geçen ({transferToHuman})
@@ -12717,14 +12718,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Ortalama Bekletme (Hold) Süresi</p>
                           <h4 className={`text-4xl font-black ${avgHoldTime > 60 ? "text-rose-500" : "text-emerald-500"} flex items-center gap-3`}>
                             <PauseCircle size={28} />
-                            {avgHoldTime} sn
+                            <AnimatedMetricText value={`${avgHoldTime} sn`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Müşteriyi hatta bekletme (Hold) ortalaması</p>
                         </div>
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Bekletilen Çağrı Oranı</p>
                           <h4 className="text-4xl font-black text-amber-500">
-                            %{holdRate}
+                            <AnimatedMetricText value={`%${holdRate}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Toplam {callsWithHold} çağrı hatta bekletildi</p>
                         </div>
@@ -12732,7 +12733,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Çağrı Aktarım (Transfer) Oranı</p>
                           <h4 className="text-4xl font-black text-blue-500 flex items-center gap-3">
                             <PhoneForwarded size={28} />
-                            %{transferRate}
+                            <AnimatedMetricText value={`%${transferRate}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Toplam {transferredCalls} çağrı başka dahiliye/birime aktarıldı</p>
                         </div>
@@ -12939,7 +12940,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Test Edilen Çağrı Hacmi</p>
                           <h4 className="text-4xl font-black text-blue-500 flex items-center gap-3">
                             <GitCompare size={28} />
-                            {totalVolume}
+                            <AnimatedMetricText value={totalVolume} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">A/B grubuna atanan toplam çağrı</p>
                         </div>
@@ -12947,14 +12948,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>En Yüksek Çözüm Oranı (Kazanan)</p>
                           <h4 className="text-4xl font-black text-emerald-500 flex items-center gap-3">
                             <Target size={28} />
-                            %{winner.fcr}
+                            <AnimatedMetricText value={`%${winner.fcr}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Senaryo {winner.id} ({winner.name})</p>
                         </div>
                         <div className={"rounded-2xl p-6 border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Performans Farkı (Delta)</p>
                           <h4 className="text-4xl font-black text-rose-500">
-                            +{fcrDiff} Puan
+                            <AnimatedMetricText value={`+${fcrDiff} Puan`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Senaryolar arası FCR (İlk Arama Çözüm) farkı</p>
                         </div>
@@ -13206,7 +13207,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Çile Skoru (Friction Index)</p>
                           <h4 className="text-4xl font-black text-rose-500 flex items-center gap-3">
                             <Flame size={28} />
-                            {avgFrictionScore} <span className="text-lg text-slate-400">/ 10</span>
+                            <AnimatedMetricText value={avgFrictionScore} /> <span className="text-lg text-slate-400">/ 10</span>
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Müşteri zorlanma yoğunluğu (Ortalama)</p>
                         </div>
@@ -13214,7 +13215,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Zorlu (Friction) Çağrı Oranı</p>
                           <h4 className="text-4xl font-black text-amber-500 flex items-center gap-3">
                             <Frown size={28} />
-                            %{frictionRatePct}
+                            <AnimatedMetricText value={`%${frictionRatePct}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Toplam {frictionCallsCount} adet problemli deneyim</p>
                         </div>
@@ -13222,7 +13223,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Mükerrer Arama Oranı</p>
                           <h4 className="text-4xl font-black text-blue-500 flex items-center gap-3">
                             <AlertTriangle size={28} />
-                            %{repeatCallRate}
+                            <AnimatedMetricText value={`%${repeatCallRate}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Aynı sorun için 24 saat içinde tekrar arayanlar</p>
                         </div>
@@ -13366,7 +13367,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Ortalama Sadakat Skoru</p>
                           <h4 className="text-4xl font-black text-blue-500 flex items-center gap-3">
                             <ShieldCheck size={28} />
-                            %{avgComplianceScore}
+                            <AnimatedMetricText value={`%${avgComplianceScore}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Zorunlu senaryolara genel uyum oranı</p>
                         </div>
@@ -13374,7 +13375,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Kusursuz Çağrı Oranı</p>
                           <h4 className="text-4xl font-black text-emerald-500 flex items-center gap-3">
                             <ListChecks size={28} />
-                            %{perfectPct}
+                            <AnimatedMetricText value={`%${perfectPct}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">QA skoru 90+ olan çağrılar ({perfectCallsCount} adet)</p>
                         </div>
@@ -13530,7 +13531,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Ortalama Ölü Sessizlik (Dead Air)</p>
                           <h4 className="text-4xl font-black text-rose-500 flex items-center gap-3">
                             <MicOff size={28} />
-                            %{avgSilencePercent}
+                            <AnimatedMetricText value={`%${avgSilencePercent}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Görüşmelerin sessiz geçen toplam süresi</p>
                         </div>
@@ -13538,7 +13539,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Söz Kesme / Çakışma (Over-talk)</p>
                           <h4 className="text-4xl font-black text-amber-500 flex items-center gap-3">
                             <MessageSquareDashed size={28} />
-                            {avgInterruptionsPerCall} <span className="text-lg text-slate-400">/ çağrı</span>
+                            <AnimatedMetricText value={avgInterruptionsPerCall} /> <span className="text-lg text-slate-400">/ çağrı</span>
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Ortalama karşılıklı aynı anda konuşma sayısı</p>
                         </div>
@@ -13546,7 +13547,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           <p className={"text-xs font-bold uppercase tracking-wider " + text}>Temsilcinin Bölme Oranı</p>
                           <h4 className="text-4xl font-black text-blue-500 flex items-center gap-3">
                             <VolumeX size={28} />
-                            %{agentInterruptRate}
+                            <AnimatedMetricText value={`%${agentInterruptRate}`} />
                           </h4>
                           <p className="text-sm font-medium text-slate-500">Söz kesmelerin temsilci kaynaklı kısmı</p>
                         </div>
@@ -13709,7 +13710,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <Award size={20} className="text-amber-500" />
                             </div>
                             <h4 className="text-4xl font-black text-slate-800 dark:text-slate-100 mt-2">
-                              {globalCsat} <span className="text-lg text-slate-400">/ 5.0</span>
+                              <AnimatedMetricText value={globalCsat} /> <span className="text-lg text-slate-400">/ 5.0</span>
                             </h4>
                             <p className="text-sm font-bold text-emerald-500 mt-auto">+0.2 (Geçen Ay)</p>
                           </div>
@@ -13720,7 +13721,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <TrendingUp size={20} className="text-emerald-500" />
                             </div>
                             <h4 className="text-4xl font-black text-emerald-500 mt-2">
-                              %{globalFcr}
+                              <AnimatedMetricText value={`%${globalFcr}`} />
                             </h4>
                             <p className="text-sm font-bold text-emerald-500 mt-auto">+4.5% (Geçen Ay)</p>
                           </div>
@@ -13731,7 +13732,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <Briefcase size={20} className="text-blue-500" />
                             </div>
                             <h4 className="text-4xl font-black text-blue-600 dark:text-blue-400 mt-2">
-                              ₺{aiSavings}
+                              <AnimatedMetricText value={`₺${aiSavings}`} />
                             </h4>
                             <p className="text-sm font-bold text-emerald-500 mt-auto">Aylık Tahmini Katkı</p>
                           </div>
@@ -13742,7 +13743,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <PieChart size={20} className="text-purple-500" />
                             </div>
                             <h4 className="text-4xl font-black text-purple-600 dark:text-purple-400 mt-2">
-                              ₺{revenueSaved}
+                              <AnimatedMetricText value={`₺${revenueSaved}`} />
                             </h4>
                             <p className="text-sm font-bold text-emerald-500 mt-auto">Kaybedilmek üzereyken çevrilen ciro</p>
                           </div>
@@ -13919,7 +13920,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             Taranan Çağrı Sayısı
                           </span>
                           <div className="flex items-baseline gap-2 mt-1">
-                            <span className="text-2xl font-black text-slate-900 dark:text-slate-100">{totalScanned}</span>
+                            <span className="text-2xl font-black text-slate-900 dark:text-slate-100"><AnimatedMetricText value={totalScanned} /></span>
                             <span className="text-[11px] font-bold text-slate-400">Görüşme</span>
                           </div>
                           <span className="text-[10px] text-slate-400 font-medium">
@@ -13932,9 +13933,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             Niyet Tespit Edilen Çağrı
                           </span>
                           <div className="flex items-baseline gap-2 mt-1">
-                            <span className={"text-2xl font-black " + text}>{matchedCount}</span>
+                            <span className={"text-2xl font-black " + text}><AnimatedMetricText value={matchedCount} /></span>
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
-                              %{matchedRate} Eşleşme
+                              <AnimatedMetricText value={`%${matchedRate} Eşleşme`} />
                             </span>
                           </div>
                           <span className="text-[10px] text-slate-400 font-medium">
@@ -13952,7 +13953,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             </span>
                           </div>
                           <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
-                            {topRuleHits} çağrıda tespit edildi
+                            <AnimatedMetricText value={topRuleHits} /> çağrıda tespit edildi
                           </span>
                         </div>
 
@@ -13962,9 +13963,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           </span>
                           <div className="flex items-baseline gap-2 mt-1">
                             <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                              {positiveSalesCount}
+                              <AnimatedMetricText value={positiveSalesCount} />
                             </span>
-                            <span className="text-xs font-extrabold text-slate-500">(%{positiveRate})</span>
+                            <span className="text-xs font-extrabold text-slate-500"><AnimatedMetricText value={`(%${positiveRate})`} /></span>
                           </div>
                           <span className="text-[10px] text-slate-400 font-medium">
                             Satış / sipariş / çözüm odaklı görüşmeler
@@ -14453,7 +14454,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                        {didReportData.kpis.totalDefined}
+                        <AnimatedMetricText value={didReportData.kpis.totalDefined} />
                       </span>
                       <span className="text-[11px] text-slate-400 font-bold">Numara</span>
                     </div>
@@ -14482,10 +14483,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                        {didReportData.kpis.activeCount}
+                        <AnimatedMetricText value={didReportData.kpis.activeCount} />
                       </span>
                       <span className="text-[11px] text-slate-400 font-bold">
-                        / {didReportData.kpis.totalDefined}
+                        / <AnimatedMetricText value={didReportData.kpis.totalDefined} />
                       </span>
                     </div>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
@@ -14513,7 +14514,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
-                        {didReportData.kpis.zeroInboundCount}
+                        <AnimatedMetricText value={didReportData.kpis.zeroInboundCount} />
                       </span>
                       <span className="text-[11px] text-slate-400 font-bold">Numara</span>
                     </div>
@@ -14533,7 +14534,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-xl font-black text-slate-900 dark:text-slate-100">
-                        {formatMinutesVerbose(didReportData.kpis.totalInboundSec + didReportData.kpis.totalOutboundSec)}
+                        <AnimatedMetricText value={formatMinutesVerbose(didReportData.kpis.totalInboundSec + didReportData.kpis.totalOutboundSec)} />
                       </span>
                     </div>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
@@ -14751,7 +14752,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                        {trunkMinutesReportData.kpis.periodOutboundBilledMin.toFixed(1)}
+                        <AnimatedMetricText value={trunkMinutesReportData.kpis.periodOutboundBilledMin.toFixed(1)} />
                       </span>
                       <span className="text-xs font-extrabold text-slate-500">dk</span>
                     </div>
@@ -14772,7 +14773,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                        {trunkMinutesReportData.kpis.periodInboundNetMin.toFixed(1)}
+                        <AnimatedMetricText value={trunkMinutesReportData.kpis.periodInboundNetMin.toFixed(1)} />
                       </span>
                       <span className="text-xs font-extrabold text-slate-500">dk</span>
                     </div>
@@ -14795,7 +14796,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       <>
                         <div className="flex items-baseline gap-1.5 mt-0.5">
                           <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                            {Math.round(trunkMinutesReportData.kpis.totalCycleUsedMin).toLocaleString("tr-TR")}
+                            <AnimatedMetricText value={Math.round(trunkMinutesReportData.kpis.totalCycleUsedMin).toLocaleString("tr-TR")} />
                           </span>
                           <span className="text-xs font-bold text-slate-400">
                             / {trunkMinutesReportData.kpis.totalMonthlyPackageMin.toLocaleString("tr-TR")} dk
@@ -14845,7 +14846,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 : "text-slate-900 dark:text-slate-100"
                             }`}
                           >
-                            {Math.round(trunkMinutesReportData.kpis.totalCycleRemainingMin).toLocaleString("tr-TR")}
+                            <AnimatedMetricText value={Math.round(trunkMinutesReportData.kpis.totalCycleRemainingMin).toLocaleString("tr-TR")} />
                           </span>
                           <span className="text-xs font-extrabold text-slate-500">dk kaldı</span>
                         </div>
@@ -15194,7 +15195,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         </div>
                         <div className="flex items-baseline gap-2">
                           <span className="text-2xl font-black text-slate-800 dark:text-slate-100">
-                            {card.count}
+                            <AnimatedMetricText value={card.count} />
                           </span>
                           <span className="text-[10px] font-bold text-slate-400">çağrı</span>
                         </div>

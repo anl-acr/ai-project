@@ -55221,18 +55221,38 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.22",
+        "version": "v3.15.23",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.22",
+                "version": "v3.15.23",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor KPI Kutucuk Veri Animasyonu Yavaşlatıldı ve Tüm Raporlara Uygulandı",
+                "summary": "Kuyruk SLA & Cevaplama Hızı Dilimleri kutucuklarındaki sayısal veri akış animasyonu daha akıcı ve görünür olacak şekilde yavaşlatıldı (1500ms, yumuşak kübik geçiş, bileşik metrik desteği) ve sistemdeki tüm rapor panellerine yaygınlaştırıldı.",
+                "features": [
+                    {
+                        "title": "Yavaşlatılmış & Gelişmiş Veri Sayacı (AnimatedMetricText)",
+                        "desc": "Sayısal sayaç süresi 850ms'den 1500ms'ye çıkarıldı; yüzde, süre (dk/sn, mm:ss), oran (x / y), tutar (₺) gibi bileşik metrikler de akıcı biçimde canlandırılıyor."
+                    },
+                    {
+                        "title": "Tüm Rapor Panellerinde Standart Animasyon",
+                        "desc": "Kurumsal Raporlar (14 rapor), Analiz Panosu, FCR, ROI, Kaçan Çağrı, Temsilci Kronolojisi, Trafik, Trunk, IVR, Aktarma/Bekletme, Verimlilik, Çile Analizi, Senaryo Sadakati, Sessizlik, CEO Özeti, Niyet, DID, Operatör Dakika, Hatalı Çağrı, CSAT, Çalma Grubu, Abone Özeti, Direkt Cevapsız, Acil Durum ve Özel Rapor Builder kutucuklarına uygulandı."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.22",
+                "commit_hash": "83a431e4",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "ACD Kuyruk Memnuniyet Anketi (CSAT) Raporuna Çoklu DualListBox Filtreleri Eklendi",
                 "summary": "CSAT anket raporu Detaylı Filtreleme penceresi diğer raporlarla birebir aynı çift listeli (DualListBox) çoklu seçim yapısına geçirildi; birden fazla kuyruk, temsilci ve puan/durum aynı anda seçilerek filtrelenebiliyor.",
                 "features": [

@@ -336,36 +336,36 @@ label.flex.items-center {
   }
 }
 
-/* 2. Staggered Grid / KPI Card & Section Cascade (65ms–75ms rhythm, 560ms glide) */
+/* 2. Staggered Grid / KPI Card & Section Cascade (85ms–95ms rhythm, 720ms glide) */
 .aida-stagger-grid > *:not(.fixed) {
-  --stagger-time: 65ms;
-  animation: aidaCardCascade 560ms cubic-bezier(0.22, 0.95, 0.32, 1) backwards;
+  --stagger-time: 85ms;
+  animation: aidaCardCascade 720ms cubic-bezier(0.22, 0.95, 0.32, 1) backwards;
   animation-delay: calc((var(--sibling-index, 1) - 1) * var(--stagger-time));
   animation-delay: calc(min(sibling-index() - 1, 10) * var(--stagger-time));
 }
 
 .aida-stagger-sections > *:not(.fixed) {
-  --stagger-time: 75ms;
-  animation: aidaSectionCascade 560ms cubic-bezier(0.22, 0.95, 0.32, 1) backwards;
+  --stagger-time: 95ms;
+  animation: aidaSectionCascade 720ms cubic-bezier(0.22, 0.95, 0.32, 1) backwards;
   animation-delay: calc((var(--sibling-index, 1) - 1) * var(--stagger-time));
   animation-delay: calc(min(sibling-index() - 1, 8) * var(--stagger-time));
 }
 
-/* 3. Chart Bars (950ms + 120ms delay) & SVG Line Reveal (1200ms + 140ms delay) */
+/* 3. Chart Bars (1350ms + 140ms delay) & SVG Line Reveal (1450ms + 160ms delay) */
 .aida-chart-bar-x {
   transform-origin: left center;
-  animation: aidaBarGrowX 950ms cubic-bezier(0.22, 0.95, 0.32, 1) 120ms backwards;
+  animation: aidaBarGrowX 1350ms cubic-bezier(0.22, 0.95, 0.32, 1) 140ms backwards;
 }
 
 .aida-chart-bar-y {
   transform-origin: center bottom;
-  animation: aidaBarGrowY 950ms cubic-bezier(0.22, 0.95, 0.32, 1) 120ms backwards;
+  animation: aidaBarGrowY 1350ms cubic-bezier(0.22, 0.95, 0.32, 1) 140ms backwards;
 }
 
 .aida-chart-line {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
-  animation: aidaSvgLineDraw 1200ms cubic-bezier(0.22, 0.95, 0.32, 1) 140ms backwards;
+  animation: aidaSvgLineDraw 1450ms cubic-bezier(0.22, 0.95, 0.32, 1) 160ms backwards;
 }
 
 /* Prevent background polling re-renders from re-triggering entry/stagger animations once stage is settled */

@@ -22,6 +22,7 @@ import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
+import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -300,8 +301,10 @@ export default function SubscriberSummaryReportPanel() {
 
   const departments = report?.departments || [];
 
+  useStageRevealObserver(panelRef, `subscriber-summary-${loading ? "loading" : "ready"}`);
+
   return (
-    <div ref={panelRef} className="w-full space-y-5">
+    <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
       {/* Header Bar — Matching Standard Reports Top-Right Filter Pattern */}
       <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -397,12 +400,12 @@ export default function SubscriberSummaryReportPanel() {
             <Users size={15} className={text} />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
-            {summary.total_subscribers}
+            <AnimatedMetricText value={summary.total_subscribers || 0} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-2">
-            <span className="text-emerald-600 dark:text-emerald-400 font-bold">Aktif: {summary.active_subscribers}</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-bold">Aktif: <AnimatedMetricText value={summary.active_subscribers || 0} /></span>
             <span>•</span>
-            <span className="text-amber-600 dark:text-amber-400 font-bold">Pasif: {summary.passive_subscribers}</span>
+            <span className="text-amber-600 dark:text-amber-400 font-bold">Pasif: <AnimatedMetricText value={summary.passive_subscribers || 0} /></span>
           </div>
         </div>
 
@@ -412,10 +415,10 @@ export default function SubscriberSummaryReportPanel() {
             <PhoneIncoming size={15} className="text-emerald-500" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
-            {summary.inbound_total}
+            <AnimatedMetricText value={summary.inbound_total || 0} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Cevap: <strong className="text-emerald-600 dark:text-emerald-400">{summary.inbound_answered}</strong> • Cevapsız: <strong className="text-rose-500">{summary.inbound_missed}</strong>
+            Cevap: <strong className="text-emerald-600 dark:text-emerald-400"><AnimatedMetricText value={summary.inbound_answered || 0} /></strong> • Cevapsız: <strong className="text-rose-500"><AnimatedMetricText value={summary.inbound_missed || 0} /></strong>
           </div>
         </div>
 
@@ -425,10 +428,10 @@ export default function SubscriberSummaryReportPanel() {
             <PhoneOutgoing size={15} className="text-sky-500" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
-            {summary.outbound_total}
+            <AnimatedMetricText value={summary.outbound_total || 0} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Cevap: <strong className="text-sky-600 dark:text-sky-400">{summary.outbound_answered}</strong> • Cevapsız: <strong>{summary.outbound_missed}</strong>
+            Cevap: <strong className="text-sky-600 dark:text-sky-400"><AnimatedMetricText value={summary.outbound_answered || 0} /></strong> • Cevapsız: <strong><AnimatedMetricText value={summary.outbound_missed || 0} /></strong>
           </div>
         </div>
 
@@ -438,10 +441,10 @@ export default function SubscriberSummaryReportPanel() {
             <PhoneCall size={15} className="text-indigo-500" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
-            {summary.internal_total}
+            <AnimatedMetricText value={summary.internal_total || 0} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Cevaplama Oranı: <strong className={text}>%{summary.overall_answer_rate_pct}</strong>
+            Cevaplama Oranı: <strong className={text}><AnimatedMetricText value={`%${summary.overall_answer_rate_pct || 0}`} /></strong>
           </div>
         </div>
 
@@ -451,10 +454,10 @@ export default function SubscriberSummaryReportPanel() {
             <Clock size={15} className={text} />
           </div>
           <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1.5 font-mono">
-            {fmtShortClock(summary.total_talk_sec)}
+            <AnimatedMetricText value={fmtShortClock(summary.total_talk_sec)} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Ort. Süre: <strong>{fmtDur(summary.avg_talk_sec)}</strong>
+            Ort. Süre: <strong><AnimatedMetricText value={fmtDur(summary.avg_talk_sec)} /></strong>
           </div>
         </div>
       </div>
