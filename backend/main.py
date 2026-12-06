@@ -7251,7 +7251,9 @@ same => n,Hangup()
 
     def _build_feat_exten(pat_str: str, comment_str: str) -> str:
         return f"""; {comment_str} ({pat_str})
-exten => {pat_str},1,NoOp(Masa Telefonu Ozellik Kodu: Arayan=${{CALLERID(num)}}, Kod=${{EXTEN}})
+exten => {pat_str},1,Set(CONNECTEDLINE(num,i)=${{EXTEN}})
+same => n,Set(CONNECTEDLINE(name,i)=${{EXTEN}})
+same => n,NoOp(Masa Telefonu Ozellik Kodu: Arayan=${{CALLERID(num)}}, Kod=${{EXTEN}})
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=3)
 same => n,Set(FEAT_RES=${{CURL(http://{backend_host}/api/subscriber/resolve_feature_code?caller=${{URIENCODE(${{CALLERID(num)}})}}&exten=${{URIENCODE(${{EXTEN}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
@@ -7955,7 +7957,9 @@ same => n,Hangup()
 exten => _+X.,1,Goto(webrtc_agents,${{EXTEN:1}},1)
 
 ; Dış hat aramaları için (0 ile başlayan numaralar - Güvenlik & Toll-Fraud ACL Korumalı + Multi-Trunk Failover)
-exten => _0.,1,Gosub(hotdesk_cid_sub,s,1)
+exten => _0.,1,Set(CONNECTEDLINE(num,i)=${{EXTEN}})
+same => n,Set(CONNECTEDLINE(name,i)=${{EXTEN}})
+same => n,Gosub(hotdesk_cid_sub,s,1)
 same => n,NoOp(Dis arama guvenlik kontrolu: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}})
 same => n(outbound_start),Set(GROUP(sub_out)=${{CALLERID(num)}})
 same => n,Set(SUB_OUT_CNT=${{GROUP_COUNT(${{CALLERID(num)}}@sub_out)}})
@@ -7992,7 +7996,9 @@ same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${
 same => n(done_h),NoOp(Hangup tamamlandi)
 
 ; İç hat (Diğer temsilciler & Dahililer: 10-999999), Konferans Odaları, Kuyruklar, Hızlı Aramalar, Acil Durum (112 vb.) ve Prefix'li Dış Aramalar (>= 7 hane)
-exten => _[1-9]X!,1,Gosub(hotdesk_cid_sub,s,1)
+exten => _[1-9]X!,1,Set(CONNECTEDLINE(num,i)=${{EXTEN}})
+same => n,Set(CONNECTEDLINE(name,i)=${{EXTEN}})
+same => n,Gosub(hotdesk_cid_sub,s,1)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(EM_CHK=${{CURL(http://{backend_host}/api/trunks/check_emergency?callee=${{URIENCODE(${{EXTEN}})}})}})
@@ -8122,6 +8128,9 @@ same => n,Set(FWD_TARGET=${{CUT(FWD_PRE,:,2)}})
 same => n,Set(FWD_TIMEOUT=${{CUT(FWD_PRE,:,3)}})
 same => n,Set(FWD_CW=${{CUT(FWD_PRE,:,4)}})
 same => n,Set(FWD_CW=${{IF($["${{FWD_CW}}"="0"]?0:1)}})
+same => n,Set(FWD_CALLEE_NAME=${{CUT(FWD_PRE,:,5)}})
+same => n,Set(CONNECTEDLINE(num,i)=${{EXTEN}})
+same => n,Set(CONNECTEDLINE(name,i)=${{IF($["${{FWD_CALLEE_NAME}}" != ""]?${{FWD_CALLEE_NAME}}:${{EXTEN}})}})
 same => n,Set(DIAL_TIMEOUT=${{IF($[${{ISNULL(${{FWD_TIMEOUT}})}} | "${{FWD_TIMEOUT}}"=""]?30:${{FWD_TIMEOUT}})}})
 same => n,GotoIf($["${{FWD_STATUS}}"="LOOP"]?fwd_loop_blocked)
 same => n,GotoIf($["${{FWD_STATUS}}"="ALLOW"]?forward_call:dial_pjsip)
@@ -8131,18 +8140,20 @@ same => n(dial_pjsip),Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscribe
 same => n,GotoIf($["${{AG_EP_LIST}}" = "NONE" | "${{AG_EP_LIST}}" = ""]?after_dial_pjsip)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?after_dial_pjsip)
+same => n,Set(CONNECTEDLINE(num,i)=${{EXTEN}})
+same => n,Set(CONNECTEDLINE(name)=${{IF($["${{FWD_CALLEE_NAME}}" != ""]?${{FWD_CALLEE_NAME}}:${{EXTEN}})}})
 same => n,GotoIf($["${{SUB_ANY_BUSY}}" != "1"]?dial_pjsip_normal)
 same => n,GotoIf($["${{FWD_CW}}" = "0"]?dial_pjsip_cw_disabled)
 same => n,NoOp(2. CAGRI AKTIF [MESGUL ANONSU + ESZAMANLI CALDIRMA]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s)
 same => n,Progress()
 same => n,GotoIf($[${{STAT(e,/var/lib/asterisk/moh/nornia_busy_cw/01_busy_cw.wav)}}]?dial_pjsip_cw_moh:dial_pjsip_normal)
-same => n(dial_pjsip_cw_moh),Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgm(nornia_busy_cw))
+same => n(dial_pjsip_cw_moh),Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgIm(nornia_busy_cw))
 same => n,Goto(after_dial_pjsip)
 same => n(dial_pjsip_cw_disabled),NoOp(2. CAGRI KAPALI - ABONE MESGUL: ${{EXTEN}} -> Direkt Mesgul Anonsu / Yonlendirme)
 same => n,Set(DIALSTATUS=BUSY)
 same => n,Goto(after_dial_pjsip)
 same => n(dial_pjsip_normal),NoOp(PJSIP Dahiliye Arama Yapiliyor [WebPhone + SIP Cihazlari]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s)
-same => n,Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTg)
+same => n,Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgI)
 same => n(after_dial_pjsip),NoOp(PJSIP Arama Sonucu: ${{DIALSTATUS}})
 same => n,GotoIf($["${{DIALSTATUS}}"="ANSWER"]?end_call)
 
@@ -8428,7 +8439,10 @@ same => n,Set(OB_DIAL_NUM=${{ARG2}})
 same => n,Set(OB_TIMEOUT=${{IF($["${{ARG3}}" = ""]?60:${{ARG3}})}})
 same => n,Set(OB_IS_EM=${{IF($["${{ARG4}}" = "1"]?1:0)}})
 same => n,Set(OB_IS_TRANSIT=${{IF($["${{ARG5}}" = "1"]?1:0)}})
-same => n,Set(ORIG_SUB_EXT=${{CALLERID(num)}})
+same => n,GotoIf($["${{OB_IS_TRANSIT}}" = "1"]?ob_skip_init_cl)
+same => n,Set(CONNECTEDLINE(num,i)=${{OB_CALLEE}})
+same => n,Set(CONNECTEDLINE(name,i)=${{OB_CALLEE}})
+same => n(ob_skip_init_cl),Set(ORIG_SUB_EXT=${{CALLERID(num)}})
 same => n,Set(ORIG_SUB_NAME=${{CALLERID(name)}})
 same => n,Set(OB_TRY_IDX=0)
 same => n(ob_try_loop),GotoIf($[${{OB_TRY_IDX}} > 8]?ob_exhausted)
@@ -8440,7 +8454,9 @@ same => n,GotoIf($["${{CUT(OUT_CFG,|,1)}}" = "ALLOW"]?ob_apply_cfg)
 same => n,GotoIf($[${{OB_TRY_IDX}} > 0 | "${{OB_IS_TRANSIT}}" = "1"]?ob_exhausted)
 same => n,Set(CALLERID(num)=908503607390)
 same => n,Set(CALLERID(name)=908503607390)
-same => n,Dial(PJSIP/Operator_Trunk/sip:${{OB_DIAL_NUM}}@ikonsip.com:5060,${{OB_TIMEOUT}},r)
+same => n,Set(CONNECTEDLINE(num,i)=${{OB_CALLEE}})
+same => n,Set(CONNECTEDLINE(name)=${{OB_CALLEE}})
+same => n,Dial(PJSIP/Operator_Trunk/sip:${{OB_DIAL_NUM}}@ikonsip.com:5060,${{OB_TIMEOUT}},rI)
 same => n,Return()
 same => n(ob_apply_cfg),Set(__OUT_TRUNK_NAME=${{CUT(OUT_CFG,|,2)}})
 same => n,Set(OUT_LIMIT_EN=${{CUT(OUT_CFG,|,3)}})
@@ -8453,6 +8469,7 @@ same => n,Set(__OUT_HDR_RPID=${{CUT(OUT_CFG,|,9)}})
 same => n,Set(__OUT_HDR_PAI=${{CUT(OUT_CFG,|,10)}})
 same => n,Set(__OUT_HDR_PPI=${{CUT(OUT_CFG,|,11)}})
 same => n,Set(__OUT_MAXPTIME=${{CUT(OUT_CFG,|,12)}})
+same => n,Set(OUT_CALLEE_NAME=${{CUT(OUT_CFG,|,13)}})
 same => n,GotoIf($["${{OUT_LIMIT_EN}}" != "1"]?ob_set_cid)
 same => n,Set(GROUP(trunk_limit)=${{OUT_TRUNK_NAME}})
 same => n,GotoIf($[${{GROUP_COUNT(${{OUT_TRUNK_NAME}}@trunk_limit)}} > ${{OUT_MAX_CH}}]?ob_next_trunk)
@@ -8464,7 +8481,9 @@ same => n,GotoIf($["${{OUT_CID_NAME}}" = ""]?ob_do_dial)
 same => n,Set(CALLERID(name)=${{OUT_CID_NAME}})
 same => n(ob_do_dial),NoOp(Dis Hat Denemesi #${{OB_TRY_IDX}} [Transit=${{OB_IS_TRANSIT}}]: Trunk=${{OUT_TRUNK_NAME}} Dial=${{OUT_DIAL_STR}})
 same => n,GotoIf($["${{OB_IS_TRANSIT}}" = "1"]?ob_do_dial_transit)
-same => n,Dial(${{OUT_DIAL_STR}},${{OB_TIMEOUT}},rb(trunk-outbound-headers^s^1))
+same => n,Set(CONNECTEDLINE(num,i)=${{OB_CALLEE}})
+same => n,Set(CONNECTEDLINE(name)=${{IF($["${{OUT_CALLEE_NAME}}" != ""]?${{OUT_CALLEE_NAME}}:${{OB_CALLEE}})}})
+same => n,Dial(${{OUT_DIAL_STR}},${{OB_TIMEOUT}},rIb(trunk-outbound-headers^s^1))
 same => n,Goto(ob_after_dial)
 same => n(ob_do_dial_transit),Dial(${{OUT_DIAL_STR}},${{OB_TIMEOUT}},b(trunk-outbound-headers^s^1))
 same => n(ob_after_dial),GotoIf($["${{DIALSTATUS}}" = "CHANUNAVAIL" | "${{DIALSTATUS}}" = "CONGESTION"]?ob_next_trunk)
@@ -10109,7 +10128,7 @@ async def resolve_outbound_dial_endpoint(
         if not active_trunks:
             if int(try_idx or 0) > 0 or is_transit_call:
                 return "EXHAUSTED"
-            return f"ALLOW|Operator_Trunk|0|30|908503607390|908503607390|PJSIP/Operator_Trunk/sip:{resolved_target_num}@ikonsip.com:5060|||||"
+            return f"ALLOW|Operator_Trunk|0|30|908503607390|908503607390|PJSIP/Operator_Trunk/sip:{resolved_target_num}@ikonsip.com:5060||||||"
 
         em_pref_trunk = ""
         if is_em:
@@ -10290,6 +10309,33 @@ async def resolve_outbound_dial_endpoint(
         else:
             dial_str = f"PJSIP/{safe_t_name}/sip:{target_num}@{t_host}:{t_port}"
 
+        # Resolve called party display name from tenant phonebook (Contact) or internal user GSM for deskphone LCD (CONNECTEDLINE/RPID)
+        callee_display_name = ""
+        try:
+            lookup_phone = str(callee or dial_num or resolved_target_num or "").strip()
+            if lookup_phone and not is_transit_call:
+                res_ct = await db.execute(select(Contact))
+                tenant_contacts = [
+                    c for c in res_ct.scalars().all()
+                    if _tenant_owns_record(getattr(c, "tenant_id", None), caller_tenant_id)
+                ]
+                matched_cname = resolve_contact_name_by_phone(tenant_contacts, lookup_phone)
+                if not matched_cname:
+                    clean_lk = re.sub(r"\D", "", lookup_phone)
+                    if len(clean_lk) >= 10:
+                        for _u_gsm in users_list:
+                            for _gk in ("gsm_number", "mobile_number"):
+                                _gv = re.sub(r"\D", "", str(_u_gsm.get(_gk) or ""))
+                                if len(_gv) >= 10 and _gv[-10:] == clean_lk[-10:]:
+                                    matched_cname = str(_u_gsm.get("full_name") or _u_gsm.get("username") or "").strip()
+                                    break
+                            if matched_cname:
+                                break
+                if matched_cname:
+                    callee_display_name = re.sub(r'[|:;"<>\r\n]+', " ", str(matched_cname)).strip()[:64]
+        except Exception:
+            callee_display_name = ""
+
         # Clean pipe characters to prevent CUT misalignment
         parts = [
             "ALLOW",
@@ -10304,11 +10350,12 @@ async def resolve_outbound_dial_endpoint(
             pai_hdr.replace("|", ""),
             ppi_hdr.replace("|", ""),
             maxptime.replace("|", ""),
+            callee_display_name.replace("|", ""),
         ]
         return "|".join(parts)
     except Exception as e:
         print(f"[Resolve Outbound Dial Warning]: {e}")
-        return f"ALLOW|Operator_Trunk|0|30|908503607390|908503607390|PJSIP/Operator_Trunk/sip:{dial_num or callee}@ikonsip.com:5060|||||"
+        return f"ALLOW|Operator_Trunk|0|30|908503607390|908503607390|PJSIP/Operator_Trunk/sip:{dial_num or callee}@ikonsip.com:5060||||||"
 
 
 @app.get("/api/settings/trunks/status")
@@ -24711,10 +24758,12 @@ async def resolve_subscriber_forwarding(
                 log_fwd_action("Çevrimdışı Sesli Posta", "Sesli Posta")
                 return Response(content=f"ALLOW:VOICEMAIL:{no_ans_timeout}", media_type="text/plain")
 
-        # Return default timeout and Call Waiting (2. Çağrı) flag for Dial execution
+        # Return default timeout, Call Waiting (2. Çağrı) flag, and subscriber display name for deskphone LCD (CONNECTEDLINE/RPID)
         cw_val = user_dict.get("call_waiting")
         cw_flag = 0 if (cw_val is False or str(cw_val).strip().lower() in ("false", "0")) else 1
-        return Response(content=f"DENY:NONE:{no_ans_timeout}:{cw_flag}", media_type="text/plain")
+        raw_sub_name = str(user_dict.get("full_name") or user_dict.get("username") or "").strip()
+        safe_sub_name = re.sub(r'[:|;"<>\r\n]+', " ", raw_sub_name).strip()[:64]
+        return Response(content=f"DENY:NONE:{no_ans_timeout}:{cw_flag}:{safe_sub_name}", media_type="text/plain")
 
     except Exception as e:
         print(f"[Resolve Forwarding Error]: {e}")
@@ -54756,18 +54805,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.0",
+        "version": "v3.15.1",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.0",
+                "version": "v3.15.1",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Cisco 7841 / Masa Telefonu Çağrı Ekranı (CONNECTEDLINE / RPID) Düzeltmesi",
+                "summary": "Cisco 7841 (chan_sip UseCallManager) ve RPID destekli masa telefonlarında çağrı başlatıldığında Asterisk alt yordam (s) kaynaklı ekranda 's' yazması sorunu giderildi. Artık dış aramalarda Rehber kişi adı + aranan numara, dahili aramalarda ise aranan kullanıcının adı soyadı + dahili numarası LCD ekranda canlı olarak görünür.",
+                "features": [
+                    "Dış Arama Rehber Eşleştirme (CONNECTEDLINE): /api/trunks/resolve_outbound_dial uç noktası aranan numarayı ilgili kiracının Rehber (Contact) ve dahili GSM kayıtlarından eşleştirerek masa telefonu LCD ekranına kişi adını ve numarayı iletir.",
+                    "Dahili Arama İsim Gösterimi: /api/subscriber/resolve_forwarding 5. alanda hedef abonenin Ad Soyad bilgisini döner; Cisco/SIP masa telefonunda rastgele SIP kullanıcı adı veya 's' yerine hedef kişinin adı ve dahili numarası görünür."
+                ],
+                "fixes": [
+                    "Asterisk [webrtc_agents], [outbound_failover_dial_sub] ve özellik kodlarında Gosub(...,s,1) çağrılarından önce CONNECTEDLINE(num/name) ataması eklendi ve Dial(...,I) bayrağı ile dış trunk / rastgele PJSIP uç noktalarının Remote-Party-ID başlığını 's' olarak ezmesi engellendi."
+                ]
+            },
+            {
+                "version": "v3.15.0",
+                "commit_hash": live_commit,
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "İnteraktif Kabul Testi & QA Merkezi (Adım Adım Test Sihirbazı)",
                 "summary": "Sistem Ayarları → Bakım & Sistem altına 14 modül ve 78 adımdan oluşan, yüzdelik ilerleme çubuklu, kaldığınız adımı sunucuda saklayan, tek tıkla Başarılı/Hatalı/Atla & İleri geçişli, Hızlı Sağlık Kontrolü ve Hatalıları Kopyala destekli Kabul Testi & QA Merkezi eklendi.",
                 "features": [
