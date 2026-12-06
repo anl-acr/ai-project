@@ -2560,13 +2560,189 @@ def evaluate_explicit_route_override(dest_type: str, dest_target: str) -> dict:
     return {"action": "hangup"}
 
 
+def _resolve_inbound_destination_action(
+    dest_type: str,
+    dest_id: str,
+    settings: dict,
+    matched_rule: dict = None,
+    active_users: list = None,
+) -> dict:
+    """Resolves a target destination (user/group, queue, ring_group, emergency_alert, ai_agent, call_flow, hangup) into an AudioSocket action dict."""
+    dtype = str(dest_type or "").strip().lower()
+    did_target = str(dest_id or "").strip()
+    workflows = settings.get("workflows", [])
+
+    if dtype in ("extension", "user", "agent", "human", "subscriber_group"):
+        all_users = active_users if active_users is not None else settings.get("users", [])
+        all_groups = settings.get("subscriber_groups", [])
+        candidate_ids = []
+        if did_target:
+            candidate_ids.append(did_target)
+        if matched_rule:
+            for au in (matched_rule.get("allowed_users") or []):
+                if au not in candidate_ids:
+                    candidate_ids.append(au)
+
+        resolved_ext = None
+        for cid in candidate_ids:
+            s_cid = str(cid or "")
+            if s_cid.startswith("group_"):
+                gid = s_cid.replace("group_", "", 1)
+                grp = next((g for g in all_groups if str(g.get("id")) == gid), None)
+                if grp:
+                    for m in (grp.get("extensions") or grp.get("members") or []):
+                        u_match = next((u for u in all_users if str(u.get("id")) == str(m) or str(u.get("extension")) == str(m)), None)
+                        if u_match and u_match.get("extension"):
+                            resolved_ext = str(u_match.get("extension"))
+                            break
+            else:
+                u_match = next((u for u in all_users if str(u.get("id")) == s_cid or str(u.get("extension")) == s_cid), None)
+                if u_match and u_match.get("extension"):
+                    resolved_ext = str(u_match.get("extension"))
+                elif s_cid.isdigit():
+                    resolved_ext = s_cid
+            if resolved_ext:
+                break
+
+        return {"action": "transfer", "target": str(resolved_ext or did_target or "1000"), "context": "webrtc_agents", "is_queue": False}
+
+    if dtype == "queue":
+        all_queues = settings.get("queues", [])
+        q_match = next(
+            (q for q in all_queues if str(q.get("id")) == str(did_target) or str(q.get("extension")) == str(did_target) or str(q.get("name")) == str(did_target)),
+            None
+        )
+        q_ext = str(q_match.get("extension") or did_target or "2000") if q_match else str(did_target or "2000")
+        return {"action": "transfer", "target": q_ext, "context": "webrtc_agents", "is_queue": True}
+
+    if dtype == "ring_group":
+        all_rgs = settings.get("ring_groups", [])
+        rg_match = next(
+            (rg for rg in all_rgs if str(rg.get("id")) == str(did_target) or str(rg.get("extension")) == str(did_target) or str(rg.get("name")) == str(did_target)),
+            None
+        )
+        rg_ext = str(rg_match.get("extension") or did_target or "") if rg_match else str(did_target or "")
+        return {"action": "transfer", "target": rg_ext, "context": "webrtc_agents", "is_queue": False, "is_ring_group": True}
+
+    if dtype == "emergency_alert":
+        all_eas = settings.get("emergency_alerts", [])
+        ea_match = next(
+            (ea for ea in all_eas if str(ea.get("id")) == str(did_target) or str(ea.get("extension")) == str(did_target) or str(ea.get("name")) == str(did_target)),
+            None
+        )
+        ea_ext = str(ea_match.get("extension") or did_target or "") if ea_match else str(did_target or "")
+        return {"action": "transfer", "target": ea_ext, "context": "webrtc_agents", "is_queue": False, "is_ring_group": False}
+
+    if dtype == "hangup":
+        return {"action": "hangup"}
+
+    if dtype in ("ai", "ai_agent"):
+        ai_agents = settings.get("ai_agents", [])
+        agent = next((a for a in ai_agents if str(a.get("id")) == str(did_target)), None) if did_target else None
+        if not agent and ai_agents:
+            agent = next((a for a in ai_agents if a.get("status") != "disabled"), ai_agents[0])
+        return {"action": "ai", "agent": agent, "agent_id": agent.get("id") if agent else did_target}
+
+    if dtype in ("call_flow", "ivr", "workflow"):
+        workflow = next((w for w in workflows if str(w.get("id")) == str(did_target)), None)
+        if not workflow and workflows:
+            workflow = workflows[0]
+        if not workflow:
+            ai_agents = settings.get("ai_agents", [])
+            return {"action": "ai", "agent": ai_agents[0] if ai_agents else None}
+        wf_res = _evaluate_workflow_object(workflow, settings)
+        if wf_res:
+            return wf_res
+
+    return {"action": "hangup"}
+
+
+def _build_inbound_time_condition_action(
+    tc_eval: dict,
+    matched_rule: dict,
+    settings: dict,
+    active_users: list = None,
+) -> dict:
+    """Builds the AudioSocket action dict when an inbound rule's Time Condition triggers (lunch / after_hours / holiday)."""
+    tc_state = str(tc_eval.get("state") or "after_hours")
+    tc_reason = str(tc_eval.get("reason") or "Mesai Dışı")
+    route = tc_eval.get("selected_route") or {}
+    act = str(route.get("action") or "announcement_hangup").strip().lower()
+    ann_type = str(route.get("announcement_type") or "recorded").strip().lower()
+    ann_id = str(route.get("announcement_id") or "").strip()
+    tts_text = str(route.get("tts_text") or "").strip()
+
+    pre_announcements = []
+    if act in ("announcement_hangup", "announcement_then_route"):
+        if ann_type == "recorded" and ann_id:
+            pre_announcements.append({
+                "type": "announcement",
+                "value": ann_id,
+                "extra_fields": {"announcement_type": "recorded"},
+            })
+        elif tts_text:
+            pre_announcements.append({
+                "type": "tts",
+                "value": tts_text,
+                "extra_fields": {"announcement_type": "tts"},
+            })
+        elif ann_id:
+            pre_announcements.append({
+                "type": "announcement",
+                "value": ann_id,
+                "extra_fields": {"announcement_type": "recorded"},
+            })
+
+    state_label_map = {
+        "lunch": "Öğle Arası",
+        "holiday": "Resmi Tatil",
+        "after_hours": "Mesai Dışı",
+    }
+    state_label = state_label_map.get(tc_state, "Mesai Dışı")
+    trace_entry = {
+        "node_id": f"inbound_tc_{matched_rule.get('id') or 'rule'}",
+        "node_type": "timerule",
+        "title": f"Gelen Kural Zaman Koşulu ({matched_rule.get('name') or 'Kural'})",
+        "detail": f"{state_label}: {tc_reason} -> {act}",
+        "port": tc_state,
+    }
+
+    if act in ("announcement_hangup", "hangup"):
+        return {
+            "action": "hangup",
+            "pre_announcements": pre_announcements,
+            "time_condition_applied": True,
+            "time_condition_state": tc_state,
+            "reason": tc_reason,
+            "trace_steps": [trace_entry],
+        }
+
+    alt_type = str(route.get("destination_type") or "").strip().lower()
+    alt_id = str(route.get("destination_id") or "").strip()
+    if alt_type and (alt_type == "hangup" or alt_id):
+        alt_res = _resolve_inbound_destination_action(
+            alt_type, alt_id, settings, matched_rule=None, active_users=active_users
+        )
+    else:
+        alt_res = {"action": "hangup"}
+
+    existing_pre = list(alt_res.get("pre_announcements") or [])
+    alt_res["pre_announcements"] = pre_announcements + existing_pre
+    alt_res["time_condition_applied"] = True
+    alt_res["time_condition_state"] = tc_state
+    alt_res["reason"] = tc_reason
+    alt_res["trace_steps"] = [trace_entry] + list(alt_res.get("trace_steps") or [])
+    return alt_res
+
+
 def evaluate_call_flow_action(did: str) -> dict:
     """
-    Evaluates Inbound Rules and Visual CallFlow workflows for the given DID.
+    Evaluates Inbound Rules (specific > extension > all), Time Conditions (work hours / lunch / holiday),
+    and Visual CallFlow workflows for the given DID.
     Returns a dictionary describing the route action:
       - {"action": "interactive_workflow", "workflow": wf, "menu_node": node, "pre_announcements": [...]}
       - {"action": "transfer", "target": "1000", "context": "webrtc_agents"}
-      - {"action": "hangup"}
+      - {"action": "hangup", "pre_announcements": [...], "time_condition_applied": True/False}
       - {"action": "ai", "agent": ai_agent_dict, "agent_id": "..."}
     """
     if not did:
@@ -2574,15 +2750,23 @@ def evaluate_call_flow_action(did: str) -> dict:
     
     settings = load_settings()
     inbound_rules = settings.get("inbound_rules", [])
-    workflows = settings.get("workflows", [])
     trunks = settings.get("trunks", [])
+
+    from backend.services.inbound_routing import (
+        load_active_users_merged,
+        match_inbound_rule_extension,
+        evaluate_inbound_time_condition,
+    )
+    active_users = load_active_users_merged(settings)
     
-    # 1. Match Inbound Rule (specific rules take precedence over catch-all 'all' rules)
+    # 1. Match Inbound Rule (Priority: specific > extension > all)
     active_inbound_rules = [r for r in inbound_rules if r.get("active") is not False and r.get("enabled") is not False]
     matched_specific = None
+    matched_extension = None
+    matched_extension_res = None
     matched_catchall = None
     for rule in active_inbound_rules:
-        match_mode = rule.get("did_match_mode", "all")
+        match_mode = str(rule.get("did_match_mode") or "all").strip().lower()
         if match_mode == "all":
             if not matched_catchall:
                 matched_catchall = rule
@@ -2594,8 +2778,22 @@ def evaluate_call_flow_action(did: str) -> dict:
                     break
             if matched_specific:
                 break
+        elif match_mode == "extension":
+            if not matched_extension:
+                ext_r = match_inbound_rule_extension(rule, did, settings, users=active_users)
+                if ext_r.get("matched"):
+                    matched_extension = rule
+                    matched_extension_res = ext_r
 
-    matched_rule = matched_specific or matched_catchall
+    if matched_specific:
+        matched_rule = matched_specific
+        matched_mode = "specific"
+    elif matched_extension:
+        matched_rule = matched_extension
+        matched_mode = "extension"
+    else:
+        matched_rule = matched_catchall
+        matched_mode = "all"
 
     # Check if DID matches any configured trunk DID when no inbound rules exist
     trunk_dids = []
@@ -2621,6 +2819,44 @@ def evaluate_call_flow_action(did: str) -> dict:
         active_agent = next((a for a in ai_agents if a.get("status") != "disabled"), ai_agents[0] if ai_agents else None)
         return {"action": "ai", "agent": active_agent, "agent_id": active_agent.get("id") if active_agent else None}
 
+    # 1.5 Evaluate Inbound Rule Time Condition (Mesai / Öğle Arası / Resmi Tatil)
+    tc_cfg = matched_rule.get("time_condition")
+    if isinstance(tc_cfg, dict) and tc_cfg.get("enabled"):
+        rule_tid = str(matched_rule.get("tenant_id") or "tenant-default")
+        tc_eval = evaluate_inbound_time_condition(tc_cfg, settings, tenant_id=rule_tid)
+        if not tc_eval.get("is_open"):
+            print(
+                f"[Inbound TimeCondition] Rule '{matched_rule.get('name')}' DID={did} -> "
+                f"state={tc_eval.get('state')} ({tc_eval.get('reason')})"
+            )
+            return _build_inbound_time_condition_action(
+                tc_eval, matched_rule, settings, active_users=active_users
+            )
+
+    # 2. Extension-matched DID routing
+    if matched_mode == "extension" and matched_extension_res:
+        if matched_extension_res.get("extension"):
+            return {
+                "action": "transfer",
+                "target": str(matched_extension_res["extension"]),
+                "context": "webrtc_agents",
+                "is_queue": False,
+                "extension_matched": True,
+            }
+        if matched_extension_res.get("use_fallback"):
+            return _resolve_inbound_destination_action(
+                matched_extension_res.get("fallback_destination_type") or "hangup",
+                matched_extension_res.get("fallback_destination_id") or "",
+                settings,
+                matched_rule=None,
+                active_users=active_users,
+            )
+        return {
+            "action": "hangup",
+            "unmapped_did": True,
+            "reason": f"Gelen DID ({did}) için eşleşen aktif dahili bulunamadı",
+        }
+
     dest_type = str(matched_rule.get("destination_type") or "").strip().lower()
     dest_id = str(matched_rule.get("destination_id") or "").strip()
 
@@ -2636,86 +2872,9 @@ def evaluate_call_flow_action(did: str) -> dict:
             "reason": f"Gelen arama kuralı ({matched_rule.get('name') or did}) için hedef seçilmemiş",
         }
 
-    # 2. Direct destination types
-    if dest_type in ["extension", "user", "agent", "human", "subscriber_group"]:
-        all_users = settings.get("users", [])
-        all_groups = settings.get("subscriber_groups", [])
-        candidate_ids = []
-        if dest_id:
-            candidate_ids.append(dest_id)
-        for au in (matched_rule.get("allowed_users") or []):
-            if au not in candidate_ids:
-                candidate_ids.append(au)
-
-        resolved_ext = None
-        for cid in candidate_ids:
-            s_cid = str(cid or "")
-            if s_cid.startswith("group_"):
-                gid = s_cid.replace("group_", "", 1)
-                grp = next((g for g in all_groups if str(g.get("id")) == gid), None)
-                if grp:
-                    for m in (grp.get("extensions") or grp.get("members") or []):
-                        u_match = next((u for u in all_users if str(u.get("id")) == str(m) or str(u.get("extension")) == str(m)), None)
-                        if u_match and u_match.get("extension"):
-                            resolved_ext = str(u_match.get("extension"))
-                            break
-            else:
-                u_match = next((u for u in all_users if str(u.get("id")) == s_cid or str(u.get("extension")) == s_cid), None)
-                if u_match and u_match.get("extension"):
-                    resolved_ext = str(u_match.get("extension"))
-                elif s_cid.isdigit():
-                    resolved_ext = s_cid
-            if resolved_ext:
-                break
-
-        return {"action": "transfer", "target": str(resolved_ext or dest_id or "1000"), "context": "webrtc_agents", "is_queue": False}
-    elif dest_type == "queue":
-        all_queues = settings.get("queues", [])
-        q_match = next(
-            (q for q in all_queues if str(q.get("id")) == str(dest_id) or str(q.get("extension")) == str(dest_id) or str(q.get("name")) == str(dest_id)),
-            None
-        )
-        q_ext = str(q_match.get("extension") or dest_id or "2000") if q_match else str(dest_id or "2000")
-        return {"action": "transfer", "target": q_ext, "context": "webrtc_agents", "is_queue": True}
-    elif dest_type == "ring_group":
-        all_rgs = settings.get("ring_groups", [])
-        rg_match = next(
-            (rg for rg in all_rgs if str(rg.get("id")) == str(dest_id) or str(rg.get("extension")) == str(dest_id) or str(rg.get("name")) == str(dest_id)),
-            None
-        )
-        rg_ext = str(rg_match.get("extension") or dest_id or "") if rg_match else str(dest_id or "")
-        return {"action": "transfer", "target": rg_ext, "context": "webrtc_agents", "is_queue": False, "is_ring_group": True}
-    elif dest_type == "emergency_alert":
-        all_eas = settings.get("emergency_alerts", [])
-        ea_match = next(
-            (ea for ea in all_eas if str(ea.get("id")) == str(dest_id) or str(ea.get("extension")) == str(dest_id) or str(ea.get("name")) == str(dest_id)),
-            None
-        )
-        ea_ext = str(ea_match.get("extension") or dest_id or "") if ea_match else str(dest_id or "")
-        return {"action": "transfer", "target": ea_ext, "context": "webrtc_agents", "is_queue": False, "is_ring_group": False}
-    elif dest_type == "hangup":
-        return {"action": "hangup"}
-    elif dest_type in ["ai", "ai_agent"]:
-        ai_agents = settings.get("ai_agents", [])
-        agent = next((a for a in ai_agents if a.get("id") == dest_id), None)
-        return {"action": "ai", "agent": agent, "agent_id": dest_id}
-
-    # 3. Visual CallFlow (Workflow)
-    if dest_type in ("call_flow", "ivr"):
-        workflow = next((w for w in workflows if str(w.get("id")) == str(dest_id)), None)
-        if not workflow and workflows:
-            workflow = workflows[0]
-            
-        if not workflow:
-            ai_agents = settings.get("ai_agents", [])
-            return {"action": "ai", "agent": ai_agents[0] if ai_agents else None}
-
-        wf_res = _evaluate_workflow_object(workflow, settings)
-        if wf_res:
-            return wf_res
-
-    ai_agents = settings.get("ai_agents", [])
-    return {"action": "ai", "agent": ai_agents[0] if ai_agents else None}
+    return _resolve_inbound_destination_action(
+        dest_type, dest_id, settings, matched_rule=matched_rule, active_users=active_users
+    )
 
 def get_ai_agent_for_did(did: str) -> dict:
     """Finds the AI Agent configured for the dialed DID via Inbound Rules -> Call Flow."""
@@ -3434,35 +3593,38 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                 call_eval = evaluate_explicit_route_override(override_cfg.get("type"), override_cfg.get("target"))
             else:
                 call_eval = evaluate_call_flow_action(did)
+                # Respect inbound rule Time Condition strictly (even VIP / Sticky callers must hear off-hours / lunch announcements!)
+                is_tc_enforced = bool(call_eval.get("time_condition_applied"))
                 # VIP Contact Priority & Dedicated Agent Routing (Sistem Rehberi VIP)
                 vip_direct_routed = False
-                try:
-                    from backend.main import resolve_vip_contact_by_phone, add_system_log
-                    vip_contact = await resolve_vip_contact_by_phone(caller_num, tenant_id=call_tenant_id)
-                    if vip_contact and vip_contact.get("is_vip"):
-                        v_name = str(vip_contact.get("name") or caller_num).strip()
-                        v_ext = str(vip_contact.get("vip_assigned_extension") or "").strip()
-                        v_prio = int(vip_contact.get("vip_priority") or 10)
-                        print(f"[VIP Priority Routing] Call {call_id}: VIP caller '{v_name}' ({caller_num}) detected (prio={v_prio}, assigned_ext={v_ext or '-'})")
-                        add_system_log(
-                            "VIP_CALL",
-                            "INFO",
-                            f"VIP Müşteri Araması: {v_name} ({caller_num}) — Kuyruk Önceliği: {v_prio}" + (f" -> Özel Temsilci: {v_ext}" if v_ext else ""),
-                        )
-                        if v_ext and v_ext.isdigit():
-                            call_eval = {
-                                "action": "transfer",
-                                "target": v_ext,
-                                "is_queue": False,
-                                "is_external": False,
-                                "vip_matched": True,
-                            }
-                            vip_direct_routed = True
-                except Exception as vip_err:
-                    print(f"[VIP Contact Eval Warning] Call {call_id}: {vip_err}")
+                if not is_tc_enforced:
+                    try:
+                        from backend.main import resolve_vip_contact_by_phone, add_system_log
+                        vip_contact = await resolve_vip_contact_by_phone(caller_num, tenant_id=call_tenant_id)
+                        if vip_contact and vip_contact.get("is_vip"):
+                            v_name = str(vip_contact.get("name") or caller_num).strip()
+                            v_ext = str(vip_contact.get("vip_assigned_extension") or "").strip()
+                            v_prio = int(vip_contact.get("vip_priority") or 10)
+                            print(f"[VIP Priority Routing] Call {call_id}: VIP caller '{v_name}' ({caller_num}) detected (prio={v_prio}, assigned_ext={v_ext or '-'})")
+                            add_system_log(
+                                "VIP_CALL",
+                                "INFO",
+                                f"VIP Müşteri Araması: {v_name} ({caller_num}) — Kuyruk Önceliği: {v_prio}" + (f" -> Özel Temsilci: {v_ext}" if v_ext else ""),
+                            )
+                            if v_ext and v_ext.isdigit():
+                                call_eval = {
+                                    "action": "transfer",
+                                    "target": v_ext,
+                                    "is_queue": False,
+                                    "is_external": False,
+                                    "vip_matched": True,
+                                }
+                                vip_direct_routed = True
+                    except Exception as vip_err:
+                        print(f"[VIP Contact Eval Warning] Call {call_id}: {vip_err}")
 
                 # Sticky Agent Routing (Son Görüştüğü Temsilciye Otomatik Bağlama)
-                if not vip_direct_routed:
+                if not is_tc_enforced and not vip_direct_routed:
                     try:
                         from backend.main import resolve_sticky_agent_for_caller, add_system_log
                         sticky_match = await resolve_sticky_agent_for_caller(
@@ -3618,8 +3780,26 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
             return
 
         elif route_action == "hangup":
-            print(f"[Call Flow Route] DID: {did} -> Call Hangup Requested (unmapped_did={bool(call_eval.get('unmapped_did'))})")
-            if call_eval.get("unmapped_did"):
+            print(f"[Call Flow Route] DID: {did} -> Call Hangup Requested (unmapped_did={bool(call_eval.get('unmapped_did'))}, tc={bool(call_eval.get('time_condition_applied'))})")
+            if call_eval.get("time_condition_applied"):
+                tc_st = str(call_eval.get("time_condition_state") or "after_hours")
+                tc_rsn = str(call_eval.get("reason") or "Mesai Dışı")
+                try:
+                    from backend.main import add_system_log
+                    add_system_log("TIME_CONDITION", "INFO", f"Gelen Kural Zaman Koşulu ({tc_st}): DID={did} — {tc_rsn}")
+                except Exception:
+                    pass
+                try:
+                    async with AsyncSessionLocal() as session:
+                        db_call = await session.get(Call, call_id)
+                        if db_call:
+                            db_call.ended_by = "system"
+                            db_call.hangup_source = f"time_condition:{tc_st}"
+                            await session.commit()
+                except Exception as tc_db_err:
+                    print(f"[TimeCondition DB Update Warning]: {tc_db_err}")
+                await asyncio.sleep(0.35)
+            elif call_eval.get("unmapped_did"):
                 try:
                     async with AsyncSessionLocal() as session:
                         db_call = await session.get(Call, call_id)

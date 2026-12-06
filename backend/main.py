@@ -4857,6 +4857,15 @@ def is_defined_inbound_did(did_val: str, trunks_list: list = None) -> tuple:
         mode = str(rule.get("did_match_mode") or "all").lower()
         if mode == "all":
             return True, "OK"
+        if mode == "extension":
+            try:
+                from backend.services.inbound_routing import match_inbound_rule_extension
+                ext_res = match_inbound_rule_extension(rule, did_s, settings_db)
+                if ext_res.get("matched"):
+                    return True, "OK"
+            except Exception as _ext_m_err:
+                print(f"[is_defined_inbound_did extension match warning]: {_ext_m_err}")
+            continue
         patterns = rule.get("did_patterns") or []
         for p in patterns:
             if _did_pattern_matches_main(did_s, p):
@@ -22375,21 +22384,115 @@ async def get_inbound_rules(user_info: dict = Depends(get_user_info)):
         return all_rules
     return [r for r in all_rules if r.get("tenant_id") == target_tenant or (not r.get("tenant_id") and target_tenant == "tenant-default")]
 
+async def _sync_inbound_rule_outbound_caller_ids(rule_payload: dict, tenant_id: str) -> list:
+    """
+    Synchronizes matched users' `outbound_caller_id` (Dış Aramada Görünecek Numara)
+    in both PostgreSQL (SystemUser) and settings_db['users'] when
+    `sync_outbound_caller_id` is enabled on an inbound rule.
+    """
+    from backend.services.inbound_routing import (
+        load_active_users_merged,
+        compute_outbound_caller_id_map,
+    )
+
+    if not rule_payload.get("sync_outbound_caller_id"):
+        return []
+
+    active_users = load_active_users_merged(settings_db, tenant_id=tenant_id)
+    groups = settings_db.get("subscriber_groups", []) or []
+    updates = compute_outbound_caller_id_map(rule_payload, active_users, groups)
+    if not updates:
+        return []
+
+    did_by_ext = {str(u["extension"]): str(u["did"]) for u in updates}
+    did_by_id = {str(u["user_id"]): str(u["did"]) for u in updates if u.get("user_id")}
+    synced_summary = []
+
+    try:
+        async with AsyncSessionLocal() as session:
+            res = await session.execute(select(SystemUser))
+            db_users = res.scalars().all()
+            changed_db = False
+            for row in db_users:
+                row_tid = str(getattr(row, "tenant_id", None) or "tenant-default").strip().lower()
+                tgt_tid = str(tenant_id or "tenant-default").strip().lower()
+                if tgt_tid not in ("all", "global"):
+                    if tgt_tid in ("tenant-default", "default"):
+                        if row_tid not in ("", "tenant-default", "default"):
+                            continue
+                    elif row_tid != tgt_tid:
+                        continue
+                r_ext = str(getattr(row, "extension", "") or "").strip()
+                r_id = str(getattr(row, "id", "") or "").strip()
+                new_did = did_by_ext.get(r_ext) or did_by_id.get(r_id)
+                if new_did:
+                    if str(getattr(row, "outbound_caller_id", "") or "").strip() != new_did:
+                        row.outbound_caller_id = new_did
+                        changed_db = True
+                    synced_summary.append({
+                        "id": r_id,
+                        "extension": r_ext,
+                        "full_name": str(getattr(row, "full_name", "") or f"Dahili {r_ext}"),
+                        "outbound_caller_id": new_did,
+                    })
+            if changed_db:
+                await session.commit()
+    except Exception as e_db_sync:
+        print(f"[Inbound Rule Outbound CID DB Sync Warning]: {e_db_sync}")
+
+    # Also keep settings_db['users'] synchronized
+    seen_exts = {s["extension"] for s in synced_summary}
+    for u in (settings_db.get("users") or []):
+        if not isinstance(u, dict):
+            continue
+        u_ext = str(u.get("extension") or "").strip()
+        u_id = str(u.get("id") or "").strip()
+        new_did = did_by_ext.get(u_ext) or did_by_id.get(u_id)
+        if new_did:
+            u["outbound_caller_id"] = new_did
+            if u_ext not in seen_exts:
+                synced_summary.append({
+                    "id": u_id,
+                    "extension": u_ext,
+                    "full_name": str(u.get("full_name") or f"Dahili {u_ext}"),
+                    "outbound_caller_id": new_did,
+                })
+                seen_exts.add(u_ext)
+
+    if synced_summary:
+        try:
+            regenerate_pjsip_custom_conf()
+        except Exception as e_pjsip_sync:
+            print(f"[Inbound Rule Outbound CID PJSIP Sync Warning]: {e_pjsip_sync}")
+
+    return synced_summary
+
+
 @app.post("/api/settings/inbound_rules")
 async def save_inbound_rule(request: Request, user_info: dict = Depends(get_user_info)):
+    from backend.services.inbound_routing import normalize_inbound_rule_payload
+
     target_tenant = user_info.get("tenant_id") or "tenant-default"
-    payload = await request.json()
+    raw_payload = await request.json()
+    payload = normalize_inbound_rule_payload(raw_payload)
     payload["tenant_id"] = target_tenant
     if "allowed_users" in payload:
         payload["allowed_users"] = _expand_subscriber_groups_in_allowed_users(payload.get("allowed_users", []))
-    raw_dest_type = str(payload.get("destination_type") or "").strip()
-    raw_dest_id = str(payload.get("destination_id") or "").strip()
-    if not raw_dest_type or (raw_dest_type != "hangup" and not raw_dest_id and not payload.get("allowed_users")):
+
+    if payload.get("did_match_mode") == "extension":
+        # In extension matching mode, target is dynamically resolved per extension (or fallback)
         payload["destination_type"] = ""
         payload["destination_id"] = ""
     else:
-        payload["destination_type"] = raw_dest_type
-        payload["destination_id"] = raw_dest_id
+        raw_dest_type = str(payload.get("destination_type") or "").strip()
+        raw_dest_id = str(payload.get("destination_id") or "").strip()
+        if not raw_dest_type or (raw_dest_type != "hangup" and not raw_dest_id and not payload.get("allowed_users")):
+            payload["destination_type"] = ""
+            payload["destination_id"] = ""
+        else:
+            payload["destination_type"] = raw_dest_type
+            payload["destination_id"] = raw_dest_id
+
     if "inbound_rules" not in settings_db:
         settings_db["inbound_rules"] = []
     
@@ -22406,9 +22509,90 @@ async def save_inbound_rule(request: Request, user_info: dict = Depends(get_user
                 break
         if not updated:
             settings_db["inbound_rules"].append(payload)
-            
+
+    synced_users = await _sync_inbound_rule_outbound_caller_ids(payload, target_tenant)
     save_settings(settings_db)
-    return {"status": "success", "inbound_rules": settings_db["inbound_rules"]}
+
+    all_rules = settings_db["inbound_rules"]
+    if target_tenant in ["all", "global"]:
+        tenant_rules = all_rules
+    else:
+        tenant_rules = [
+            r for r in all_rules
+            if r.get("tenant_id") == target_tenant or (not r.get("tenant_id") and target_tenant == "tenant-default")
+        ]
+    return {
+        "status": "success",
+        "inbound_rules": tenant_rules,
+        "synced_users_count": len(synced_users),
+        "synced_users": synced_users,
+    }
+
+
+@app.post("/api/settings/inbound_rules/simulate")
+async def simulate_inbound_rule(request: Request, user_info: dict = Depends(get_user_info)):
+    """Simulates extension matching & time condition for a draft inbound rule before saving."""
+    from backend.services.inbound_routing import (
+        normalize_inbound_rule_payload,
+        load_active_users_merged,
+        match_inbound_rule_extension,
+        evaluate_inbound_time_condition,
+        compute_outbound_caller_id_map,
+        did_pattern_matches,
+    )
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    body = await request.json()
+    rule = normalize_inbound_rule_payload(body.get("rule") or {})
+    rule["tenant_id"] = target_tenant
+    test_did = str(body.get("did") or "").strip()
+    raw_dt = str(body.get("test_datetime") or "").strip()
+
+    now_dt = None
+    if raw_dt:
+        try:
+            wh_cfg = get_tenant_work_hours_config(settings_db, target_tenant)
+            tz_name = str(wh_cfg.get("timezone") or "Europe/Istanbul").strip()
+            try:
+                from zoneinfo import ZoneInfo
+                tz_obj = ZoneInfo(tz_name)
+            except Exception:
+                tz_obj = datetime.timezone(datetime.timedelta(hours=3))
+            parsed_naive = datetime.datetime.fromisoformat(raw_dt.replace("Z", ""))
+            now_dt = parsed_naive.replace(tzinfo=tz_obj) if parsed_naive.tzinfo is None else parsed_naive
+        except Exception:
+            now_dt = None
+
+    active_users = load_active_users_merged(settings_db, tenant_id=target_tenant)
+    groups = settings_db.get("subscriber_groups", []) or []
+
+    mode = rule.get("did_match_mode")
+    matched = False
+    ext_res = None
+    if mode == "all":
+        matched = True
+    elif mode == "specific":
+        matched = any(did_pattern_matches(test_did, p) for p in (rule.get("did_patterns") or []))
+    elif mode == "extension":
+        ext_res = match_inbound_rule_extension(rule, test_did, settings_db, users=active_users)
+        matched = bool(ext_res.get("matched"))
+
+    tc_res = evaluate_inbound_time_condition(
+        rule.get("time_condition"),
+        settings_db,
+        tenant_id=target_tenant,
+        now_dt=now_dt,
+    )
+    outbound_preview = compute_outbound_caller_id_map(rule, active_users, groups)
+
+    return {
+        "status": "success",
+        "matched": matched,
+        "did_match_mode": mode,
+        "extension_result": ext_res,
+        "time_condition_result": tc_res,
+        "outbound_sync_preview": outbound_preview,
+    }
 
 @app.delete("/api/settings/inbound_rules/{rule_id}")
 async def delete_inbound_rule(rule_id: str):
@@ -54805,18 +54989,42 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.13",
+        "version": "v3.15.14",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.13",
+                "version": "v3.15.14",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Gelen Arama Kurallarında Dahili Eşleştirme, Otomatik Çıkış DID Senkronu & Zaman Koşulu",
+                "summary": "Gelen arama kurallarına DID bloğu / 1:1 dahili eşleştirme, kullanıcı dış arama çıkış numarası (outbound_caller_id) otomatik eşitleme ve mesai dışı / öğle arası / resmi tatil zaman koşulu (anons & alternatif yönlendirme) eklendi.",
+                "features": [
+                    {
+                        "title": "Dahili Numaraya Göre Eşleştirme (DID → Dahili)",
+                        "desc": "Otomatik Sonek / DID Bloğu (önek, son N hane, ofset, kapsam filtresi ve yedek hedef) ile 1:1 Özel DID ↔ Dahili eşleştirme listesi eklendi."
+                    },
+                    {
+                        "title": "Otomatik Çıkış Numarası (DID) Senkronizasyonu",
+                        "desc": "Kural içindeki tek anahtarla eşleşen kullanıcıların 'Dış Aramada Görünecek Numara' alanı otomatik olarak aynı DID numarasıyla güncellenir."
+                    },
+                    {
+                        "title": "Zaman Koşulu (Mesai Dışı, Öğle Arası & Resmi Tatil)",
+                        "desc": "Merkezi mesai saatleri veya kurala özel saat + öğle arası planı; kayıtlı anons veya TTS okutarak kapatma/yönlendirme (VIP dahil tüm aramalarda geçerli) ve canlı kural simülatörü eklendi."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.13",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor Ekranlarındaki Filtrele Butonları İkon Tabanlı Standart Hale Getirildi",
                 "summary": "Tüm rapor ekranlarındaki yazılı 'Filtrele' butonları, hover ipuçlu (title) ve aktif filtre sayaç rozetli standart kare (h-8 w-8) filtre ikonu butonlarına dönüştürüldü.",
                 "features": [],
