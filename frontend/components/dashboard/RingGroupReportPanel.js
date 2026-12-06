@@ -185,14 +185,14 @@ export default function RingGroupReportPanel() {
             <button
               type="button"
               onClick={openFilterModal}
-              className={`flex items-center gap-1.5 text-[11px] px-3.5 py-1.5 rounded-xl border font-bold cursor-pointer transition-all duration-200 ${
+              title="Filtrele"
+              className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 ${
                 hasActiveFilter
                   ? `${bg} ${hover} text-white ${border} shadow-sm`
                   : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
               }`}
             >
-              <Filter size={12} />
-              <span>Filtrele</span>
+              <Filter size={14} />
             </button>
           </div>
         </div>

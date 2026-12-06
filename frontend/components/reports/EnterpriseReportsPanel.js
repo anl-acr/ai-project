@@ -799,13 +799,13 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
             <button
               type="button"
               onClick={() => setIsFilterOpen(true)}
-              className={`flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold cursor-pointer transition-all duration-200 ${bg} ${hover} text-white ${border} shadow-sm`}
+              title="Filtrele"
+              className={`relative h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 ${bg} ${hover} text-white ${border} shadow-sm`}
             >
-              <Filter size={10} />
-              <span>Filtrele</span>
+              <Filter size={14} />
               {reportType === "disposition" &&
                 selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0) > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-white/25 text-white text-[9px] font-extrabold">
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[9px] font-extrabold flex items-center justify-center shadow-sm">
                     {selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0)}
                   </span>
                 )}

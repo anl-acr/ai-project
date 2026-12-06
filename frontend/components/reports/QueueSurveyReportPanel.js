@@ -479,7 +479,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
               type="button"
               onClick={() => setIsFilterOpen(true)}
               className={
-                "px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer " +
+                "relative h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 transition-all cursor-pointer " +
                 (activeFilterCount > 0
                   ? `${bg} ${hover} text-white ${border} shadow-sm`
                   : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`)
@@ -487,9 +487,8 @@ export default function QueueSurveyReportPanel({ backendHost }) {
               title="Detaylı Filtreleme Seçenekleri"
             >
               <Filter size={14} />
-              <span>Filtrele</span>
               {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-white text-[10px] font-extrabold leading-none">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[9px] font-extrabold flex items-center justify-center shadow-sm leading-none">
                   {activeFilterCount}
                 </span>
               )}

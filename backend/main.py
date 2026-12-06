@@ -54805,18 +54805,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.12",
+        "version": "v3.15.13",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.12",
+                "version": "v3.15.13",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor Ekranlarındaki Filtrele Butonları İkon Tabanlı Standart Hale Getirildi",
+                "summary": "Tüm rapor ekranlarındaki yazılı 'Filtrele' butonları, hover ipuçlu (title) ve aktif filtre sayaç rozetli standart kare (h-8 w-8) filtre ikonu butonlarına dönüştürüldü.",
+                "features": [],
+                "fixes": [
+                    "ReportsPanel, DirectMissedReportPanel, RingGroupReportPanel, SubscriberSummaryReportPanel, EnterpriseReportsPanel ve QueueSurveyReportPanel filtre butonları yalnızca ikon gösterecek şekilde sadeleştirildi."
+                ]
+            },
+            {
+                "version": "v3.15.12",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor Sütun Ayarı Butonları İkon Tabanlı Standart Hale Getirildi",
                 "summary": "Tüm rapor ekranlarındaki 'Sütunlar' ve pano modundaki 'Pencereler' ayar butonları, hover ipuçlu (title) standart kare (h-8 w-8) dişli ikonu butonlarına dönüştürüldü.",
                 "features": [],

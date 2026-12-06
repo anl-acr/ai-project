@@ -6870,9 +6870,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               )}
 
               {/* Filter Button */}
-              <button 
+              <button
+                type="button"
                 onClick={() => setIsFilterOpen(true)}
-                className={`flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold cursor-pointer transition-all duration-200 ${
+                title="Filtrele"
+                className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 ${
                   (viewMode === "perf" || viewMode === "timeline"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All")
                     : viewMode === "queue"
@@ -6906,8 +6908,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
                 }`}
               >
-                <Filter size={10} />
-                <span>Filtrele</span>
+                <Filter size={14} />
               </button>
             </div>
           </div>
