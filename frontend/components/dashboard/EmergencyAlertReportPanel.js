@@ -440,22 +440,18 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                 </tbody>
               </table>
             </div>
-            {filteredRuns.length > runsPageSize && (
-              <div className="p-3 border-t border-slate-100 dark:border-slate-800">
-                <TablePagination
-                  currentPage={runsPage}
-                  totalItems={filteredRuns.length}
-                  pageSize={runsPageSize}
-                  onPageChange={setRunsPage}
-                  onPageSizeChange={(nextSize) => {
-                    setRunsPageSize(nextSize);
-                    setRunsPage(1);
-                  }}
-                  pageSizeOptions={[10, 25, 50, 100]}
-                  itemLabel="oturum"
-                />
-              </div>
-            )}
+            <TablePagination
+              currentPage={runsPage}
+              totalItems={filteredRuns.length}
+              pageSize={runsPageSize}
+              onPageChange={setRunsPage}
+              onPageSizeChange={(nextSize) => {
+                setRunsPageSize(nextSize);
+                setRunsPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="oturum"
+            />
           </div>
 
           {/* "EN'LER" TOP RANKING CARDS */}

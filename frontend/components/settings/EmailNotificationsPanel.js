@@ -1143,19 +1143,19 @@ export default function EmailNotificationsPanel({ backendHost = "localhost:8000"
                     ))}
                   </tbody>
                 </table>
+                <TablePagination
+                  currentPage={safePage}
+                  totalItems={totalHistory}
+                  pageSize={historyPageSize}
+                  onPageChange={(p) => setHistoryPage(p)}
+                  onPageSizeChange={(sz) => {
+                    setHistoryPageSize(sz);
+                    setHistoryPage(1);
+                  }}
+                  pageSizeOptions={[10, 25, 50]}
+                  itemLabel="bildirim"
+                />
               </div>
-              <TablePagination
-                currentPage={safePage}
-                totalItems={totalHistory}
-                pageSize={historyPageSize}
-                onPageChange={(p) => setHistoryPage(p)}
-                onPageSizeChange={(sz) => {
-                  setHistoryPageSize(sz);
-                  setHistoryPage(1);
-                }}
-                pageSizeOptions={[10, 25, 50]}
-                itemLabel="bildirim"
-              />
             </div>
           );
         })()}

@@ -269,20 +269,17 @@ export default function RingGroupsPanel({ userPermissions = [], hasQueuesLicense
           </table>
         </div>
 
-        {filtered.length > pageSize && (
-          <div className="p-3 border-t border-slate-100 dark:border-slate-800">
-            <TablePagination
-              currentPage={page}
-              totalItems={filtered.length}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={(s) => {
-                setPageSize(s);
-                setPage(1);
-              }}
-            />
-          </div>
-        )}
+        <TablePagination
+          currentPage={page}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(s) => {
+            setPageSize(s);
+            setPage(1);
+          }}
+          itemLabel="çalma grubu"
+        />
       </div>
 
       <RingGroupEditModal

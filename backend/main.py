@@ -54805,18 +54805,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.6",
+        "version": "v3.15.7",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.6",
+                "version": "v3.15.7",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Birleşik Tablo Alt Bilgisi (Pagination) Standardı & Türkçe Ek Düzeltmesi",
+                "summary": "Tüm tablo ve liste ekranlarındaki 'Toplam X kayıttan ... | Sayfa başı' sayfalama çubuğu, ayrı yüzen kutu yerine tablo kartının altına bütünleşik alt bilgi (embedded footer) olarak standartlaştırıldı; Türkçe çekim eki ('kullanıcıtan' -> 'kullanıcıdan') düzeltildi.",
+                "features": [
+                    "Bütünleşik Alt Bilgi Standardı (TablePagination): Kullanıcılar, Kuyruklar, Çalma Grupları, Kara Liste, Rehber, Güvenlik, E-Posta Bildirimleri ve Rapor tablolarındaki sayfalama barı tablo çerçevesine tek parça halinde entegre edildi."
+                ],
+                "fixes": [
+                    "Sayfalama özet metninde sesli harf/ünsüz uyumu eklendi: 'kullanıcıtan' -> 'kullanıcıdan', 'rehber kaydıntan' -> 'rehber kaydından', 'abone' -> 'aboneden' şeklinde doğru Türkçe ekler kullanılır."
+                ]
+            },
+            {
+                "version": "v3.15.6",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Tüm '+' Ekleme Butonlarının Dinamik Tema Rengine Uyarlanması",
                 "summary": "Sistem genelinde 38 bileşende sabit kırmızı (bg-rose-600) olarak kalmış 55 adet '+' ekleme butonu dinamik tema rengine (bg-primary / hover:bg-primary/90) geçirildi. Artık tema rengi yeşil, mavi, mor vb. değiştirildiğinde tüm ekranlardaki '+' butonları eksiksiz uyum sağlar.",
                 "features": [

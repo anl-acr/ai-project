@@ -573,20 +573,19 @@ export default function BlacklistSettings({ backendHost }) {
             </tbody>
           </table>
           {filteredList.length > 0 && (
-            <div className="mt-4">
-              <TablePagination
-                currentPage={listPage}
-                totalItems={filteredList.length}
-                pageSize={listPageSize}
-                onPageChange={setListPage}
-                onPageSizeChange={(sz) => {
-                  setListPageSize(sz);
-                  setListPage(1);
-                }}
-                pageSizeOptions={[10, 25, 50, 100]}
-                itemLabel="kara liste kaydın"
-              />
-            </div>
+            <TablePagination
+              currentPage={listPage}
+              totalItems={filteredList.length}
+              pageSize={listPageSize}
+              onPageChange={setListPage}
+              onPageSizeChange={(sz) => {
+                setListPageSize(sz);
+                setListPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="kara liste kaydın"
+              className="-mx-5 -mb-5 mt-3"
+            />
           )}
         </div>
       ) : (
@@ -646,20 +645,19 @@ export default function BlacklistSettings({ backendHost }) {
             </tbody>
           </table>
           {filteredWords.length > 0 && (
-            <div className="mt-4">
-              <TablePagination
-                currentPage={wordsPage}
-                totalItems={filteredWords.length}
-                pageSize={wordsPageSize}
-                onPageChange={setWordsPage}
-                onPageSizeChange={(sz) => {
-                  setWordsPageSize(sz);
-                  setWordsPage(1);
-                }}
-                pageSizeOptions={[10, 25, 50, 100]}
-                itemLabel="yasaklı kelime kaydın"
-              />
-            </div>
+            <TablePagination
+              currentPage={wordsPage}
+              totalItems={filteredWords.length}
+              pageSize={wordsPageSize}
+              onPageChange={setWordsPage}
+              onPageSizeChange={(sz) => {
+                setWordsPageSize(sz);
+                setWordsPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="yasaklı kelime kaydın"
+              className="-mx-5 -mb-5 mt-3"
+            />
           )}
         </div>
       )}

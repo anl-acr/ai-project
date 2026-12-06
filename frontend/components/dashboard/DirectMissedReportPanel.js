@@ -444,20 +444,18 @@ export default function DirectMissedReportPanel() {
                 </tbody>
               </table>
             </div>
-            <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-              <TablePagination
-                currentPage={safePage}
-                totalItems={items.length}
-                pageSize={pageSize}
-                onPageChange={(p) => setPage(p)}
-                onPageSizeChange={(sz) => {
-                  setPageSize(sz);
-                  setPage(1);
-                }}
-                pageSizeOptions={[10, 25, 50, 100]}
-                itemLabel="cevapsız çağrı"
-              />
-            </div>
+            <TablePagination
+              currentPage={safePage}
+              totalItems={items.length}
+              pageSize={pageSize}
+              onPageChange={(p) => setPage(p)}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz);
+                setPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="cevapsız çağrı"
+            />
           </>
         )}
       </div>

@@ -3,6 +3,29 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-r
 import { useTheme } from "../../utils/theme";
 import { useUiLanguage, translateStringToEn } from "../../utils/i18n";
 
+const formatTurkishAblative = (rawLabel) => {
+  const label = String(rawLabel || "kayıt").trim();
+  if (!label) return "kayıttan";
+  // Handle already-possessive stems like "rehber kaydın" -> "rehber kaydından"
+  const lower = label.toLocaleLowerCase("tr-TR");
+  if (lower.endsWith("kaydın")) return `${label}dan`;
+  if (lower.endsWith("kayıt")) return `${label}tan`;
+  const lastChar = lower.slice(-1);
+  const hardConsonants = new Set(["f", "s", "t", "k", "ç", "ş", "h", "p"]);
+  const backVowels = new Set(["a", "ı", "o", "u"]);
+  const frontVowels = new Set(["e", "i", "ö", "ü"]);
+  let lastVowel = "a";
+  for (let i = lower.length - 1; i >= 0; i--) {
+    if (backVowels.has(lower[i]) || frontVowels.has(lower[i])) {
+      lastVowel = lower[i];
+      break;
+    }
+  }
+  const consonant = hardConsonants.has(lastChar) ? "t" : "d";
+  const vowel = frontVowels.has(lastVowel) ? "e" : "a";
+  return `${label}${consonant}${vowel}n`;
+};
+
 export default function TablePagination({
   currentPage = 1,
   totalItems = 0,
@@ -10,7 +33,9 @@ export default function TablePagination({
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [10, 25, 50, 100, 250],
-  itemLabel = "kayıt"
+  itemLabel = "kayıt",
+  variant = "embedded",
+  className = ""
 }) {
   const { bg, hover, text, border, lightBg } = useTheme();
   const { lang } = useUiLanguage();
@@ -45,8 +70,13 @@ export default function TablePagination({
 
   const pageNumbers = getPageNumbers();
 
+  const containerClass =
+    variant === "standalone"
+      ? `flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm ${className}`
+      : `flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/40 rounded-b-2xl ${className}`;
+
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm">
+    <div className={containerClass}>
       {/* Left: Summary & Page Size Selector */}
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
         {isEn ? (
@@ -60,7 +90,7 @@ export default function TablePagination({
           </span>
         ) : (
           <span>
-            Toplam <strong className="font-extrabold text-slate-800 dark:text-slate-100">{safeTotal.toLocaleString("tr-TR")}</strong> {itemLabel}tan{" "}
+            Toplam <strong className="font-extrabold text-slate-800 dark:text-slate-100">{safeTotal.toLocaleString("tr-TR")}</strong> {formatTurkishAblative(itemLabel)}{" "}
             <strong className="font-bold text-slate-700 dark:text-slate-200">
               {startIdx.toLocaleString("tr-TR")} - {endIdx.toLocaleString("tr-TR")}
             </strong>{" "}

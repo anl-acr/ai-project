@@ -605,20 +605,18 @@ export default function SubscriberSummaryReportPanel() {
                 </tbody>
               </table>
             </div>
-            <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-              <TablePagination
-                currentPage={safePage}
-                totalItems={sortedSubscribers.length}
-                pageSize={tablePageSize}
-                onPageChange={(p) => setTablePage(p)}
-                onPageSizeChange={(sz) => {
-                  setTablePageSize(sz);
-                  setTablePage(1);
-                }}
-                pageSizeOptions={[10, 25, 50, 100]}
-                itemLabel="abone"
-              />
-            </div>
+            <TablePagination
+              currentPage={safePage}
+              totalItems={sortedSubscribers.length}
+              pageSize={tablePageSize}
+              onPageChange={(p) => setTablePage(p)}
+              onPageSizeChange={(sz) => {
+                setTablePageSize(sz);
+                setTablePage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="abone"
+            />
           </>
         ) : (
           <>
@@ -672,20 +670,18 @@ export default function SubscriberSummaryReportPanel() {
                 </tbody>
               </table>
             </div>
-            <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-              <TablePagination
-                currentPage={safePage}
-                totalItems={passiveList.length}
-                pageSize={tablePageSize}
-                onPageChange={(p) => setTablePage(p)}
-                onPageSizeChange={(sz) => {
-                  setTablePageSize(sz);
-                  setTablePage(1);
-                }}
-                pageSizeOptions={[10, 25, 50, 100]}
-                itemLabel="pasif dahili"
-              />
-            </div>
+            <TablePagination
+              currentPage={safePage}
+              totalItems={passiveList.length}
+              pageSize={tablePageSize}
+              onPageChange={(p) => setTablePage(p)}
+              onPageSizeChange={(sz) => {
+                setTablePageSize(sz);
+                setTablePage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="pasif dahili"
+            />
           </>
         )}
       </div>
@@ -1043,16 +1039,15 @@ export default function SubscriberSummaryReportPanel() {
             </div>
 
             {/* Popup Footer Pagination */}
-            <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
-              <TablePagination
-                currentPage={detailSafePage}
-                totalItems={filteredDetailCalls.length}
-                pageSize={detailPageSize}
-                onPageChange={(p) => setDetailPage(p)}
-                pageSizeOptions={[10]}
-                itemLabel="çağrı"
-              />
-            </div>
+            <TablePagination
+              currentPage={detailSafePage}
+              totalItems={filteredDetailCalls.length}
+              pageSize={detailPageSize}
+              onPageChange={(p) => setDetailPage(p)}
+              pageSizeOptions={[10]}
+              itemLabel="çağrı"
+              className="px-6"
+            />
           </div>
         </div>
       )}

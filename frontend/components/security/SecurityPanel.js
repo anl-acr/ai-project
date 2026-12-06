@@ -795,6 +795,7 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
                 </div>
                 {detectedThreats.length > threatsPageSize && (
                   <TablePagination
+                    variant="standalone"
                     currentPage={threatsPage}
                     totalItems={detectedThreats.length}
                     pageSize={threatsPageSize}
@@ -898,24 +899,23 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
                       ))}
                     </tbody>
                   </table>
+                  <TablePagination
+                    currentPage={blockedPage}
+                    totalItems={effectiveFilteredBlockedCount}
+                    pageSize={blockedPageSize}
+                    onPageChange={(nextPage) => {
+                      setBlockedPage(nextPage);
+                      fetchBlockedIps(nextPage, blockedPageSize, searchIp);
+                    }}
+                    onPageSizeChange={(nextSize) => {
+                      setBlockedPageSize(nextSize);
+                      setBlockedPage(1);
+                      fetchBlockedIps(1, nextSize, searchIp);
+                    }}
+                    pageSizeOptions={[25, 50, 100, 250]}
+                    itemLabel="engellenen IP kaydın"
+                  />
                 </div>
-
-                <TablePagination
-                  currentPage={blockedPage}
-                  totalItems={effectiveFilteredBlockedCount}
-                  pageSize={blockedPageSize}
-                  onPageChange={(nextPage) => {
-                    setBlockedPage(nextPage);
-                    fetchBlockedIps(nextPage, blockedPageSize, searchIp);
-                  }}
-                  onPageSizeChange={(nextSize) => {
-                    setBlockedPageSize(nextSize);
-                    setBlockedPage(1);
-                    fetchBlockedIps(1, nextSize, searchIp);
-                  }}
-                  pageSizeOptions={[25, 50, 100, 250]}
-                  itemLabel="engellenen IP kaydın"
-                />
               </div>
             )}
           </div>
@@ -1017,20 +1017,19 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
                       ))}
                     </tbody>
                   </table>
+                  <TablePagination
+                    currentPage={whitelistPage}
+                    totalItems={filteredWhitelist.length}
+                    pageSize={whitelistPageSize}
+                    onPageChange={setWhitelistPage}
+                    onPageSizeChange={(sz) => {
+                      setWhitelistPageSize(sz);
+                      setWhitelistPage(1);
+                    }}
+                    pageSizeOptions={[10, 25, 50, 100]}
+                    itemLabel="güvenli IP kaydın"
+                  />
                 </div>
-
-                <TablePagination
-                  currentPage={whitelistPage}
-                  totalItems={filteredWhitelist.length}
-                  pageSize={whitelistPageSize}
-                  onPageChange={setWhitelistPage}
-                  onPageSizeChange={(sz) => {
-                    setWhitelistPageSize(sz);
-                    setWhitelistPage(1);
-                  }}
-                  pageSizeOptions={[10, 25, 50, 100]}
-                  itemLabel="güvenli IP kaydın"
-                />
               </div>
             )}
           </div>

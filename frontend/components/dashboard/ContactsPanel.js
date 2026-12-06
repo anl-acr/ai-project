@@ -1231,20 +1231,18 @@ export default function ContactsPanel({ backendHost }) {
           </table>
 
           {displayedContacts.length > 0 && (
-            <div className="mt-4">
-              <TablePagination
-                currentPage={contactsPage}
-                totalItems={displayedContacts.length}
-                pageSize={contactsPageSize}
-                onPageChange={setContactsPage}
-                onPageSizeChange={(sz) => {
-                  setContactsPageSize(sz);
-                  setContactsPage(1);
-                }}
-                pageSizeOptions={[10, 25, 50, 100]}
-                itemLabel="rehber kaydın"
-              />
-            </div>
+            <TablePagination
+              currentPage={contactsPage}
+              totalItems={displayedContacts.length}
+              pageSize={contactsPageSize}
+              onPageChange={setContactsPage}
+              onPageSizeChange={(sz) => {
+                setContactsPageSize(sz);
+                setContactsPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="rehber kaydın"
+            />
           )}
         </div>
       ) : (
@@ -1422,20 +1420,18 @@ export default function ContactsPanel({ backendHost }) {
                   })}
                 </tbody>
               </table>
-              <div className="p-4 border-t border-slate-100 dark:border-slate-800/60">
-                <TablePagination
-                  currentPage={pbPage}
-                  totalItems={filteredPhonebooks.length}
-                  pageSize={pbPageSize}
-                  onPageChange={setPbPage}
-                  onPageSizeChange={(sz) => {
-                    setPbPageSize(sz);
-                    setPbPage(1);
-                  }}
-                  pageSizeOptions={[10, 25, 50]}
-                  itemLabel="telefon rehberin"
-                />
-              </div>
+              <TablePagination
+                currentPage={pbPage}
+                totalItems={filteredPhonebooks.length}
+                pageSize={pbPageSize}
+                onPageChange={setPbPage}
+                onPageSizeChange={(sz) => {
+                  setPbPageSize(sz);
+                  setPbPage(1);
+                }}
+                pageSizeOptions={[10, 25, 50]}
+                itemLabel="telefon rehberin"
+              />
             </div>
           )}
         </div>

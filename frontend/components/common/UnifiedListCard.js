@@ -44,7 +44,7 @@ export function UnifiedListRow({
   return (
     <div
       onClick={onClick}
-      className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors last:rounded-b-2xl relative w-full ${
+      className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors relative w-full ${
         selected
           ? selectedClassName
           : "hover:bg-slate-50/70 dark:hover:bg-slate-800/30"

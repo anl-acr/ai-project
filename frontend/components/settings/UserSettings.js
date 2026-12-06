@@ -4267,20 +4267,20 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                 </UnifiedListRow>
               ))}
             </UnifiedListBody>
-          </UnifiedListCard>
 
-          <TablePagination
-            currentPage={currentPage}
-            totalItems={filteredUsers.length}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz);
-              setCurrentPage(1);
-            }}
-            pageSizeOptions={[10, 25, 50, 100]}
-            itemLabel="kullanıcı"
-          />
+            <TablePagination
+              currentPage={currentPage}
+              totalItems={filteredUsers.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz);
+                setCurrentPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="kullanıcı"
+            />
+          </UnifiedListCard>
         </div>
       )}
 

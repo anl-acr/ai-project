@@ -633,20 +633,20 @@ export default function AcdQueuesPanel({ backendHost }) {
                 </UnifiedListRow>
               ))}
             </UnifiedListBody>
-          </UnifiedListCard>
 
-          <TablePagination
-            currentPage={currentPage}
-            totalItems={filteredQueues.length}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz);
-              setCurrentPage(1);
-            }}
-            pageSizeOptions={[10, 25, 50, 100]}
-            itemLabel="kuyruk"
-          />
+            <TablePagination
+              currentPage={currentPage}
+              totalItems={filteredQueues.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz);
+                setCurrentPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              itemLabel="kuyruk"
+            />
+          </UnifiedListCard>
         </div>
       )}
 
