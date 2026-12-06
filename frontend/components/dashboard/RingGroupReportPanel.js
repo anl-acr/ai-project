@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { PhoneCall, CheckCircle, PhoneMissed, Clock, Users, Download, RefreshCw, Play, Filter, X } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
+import TableColumnGearButton from "../common/TableColumnGearButton";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 
 function fmtDur(sec) {
@@ -15,6 +16,7 @@ function fmtDur(sec) {
 export default function RingGroupReportPanel() {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl();
+  const panelRef = useRef(null);
 
   const toIso = (d) => d.toISOString().slice(0, 10);
   const defaultEnd = useMemo(() => toIso(new Date()), []);
@@ -148,7 +150,7 @@ export default function RingGroupReportPanel() {
   const maxHourVal = Math.max(1, ...hourly.map((h) => h.total || 0));
 
   return (
-    <div className="w-full space-y-5">
+    <div ref={panelRef} className="w-full space-y-5">
       {/* Header & Top-Right Filter Button */}
       <div className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -165,6 +167,11 @@ export default function RingGroupReportPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <TableColumnGearButton
+              containerRef={panelRef}
+              storageKey="ring_group_report"
+              refreshKey={`${Boolean(report)}_${loading}`}
+            />
             <button
               type="button"
               onClick={fetchReport}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   BellRing,
   Download,
@@ -19,6 +19,7 @@ import {
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
+import TableColumnGearButton from "../common/TableColumnGearButton";
 
 const STATUS_META = {
   queued: { label: "Sırada", cls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700" },
@@ -54,6 +55,7 @@ function getDefaultDates() {
 export default function EmergencyAlertReportPanel({ backendHost = "localhost:8000" }) {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl(backendHost);
+  const panelRef = useRef(null);
 
   const [profiles, setProfiles] = useState([]);
   const [reportData, setReportData] = useState(null);
@@ -259,7 +261,7 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
   };
 
   return (
-    <div className="w-full space-y-5">
+    <div ref={panelRef} className="w-full space-y-5">
       {/* Header & Top-Right Filter Button (Matches RingGroupReportPanel / CDR Reports) */}
       <div className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -278,6 +280,11 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
           </div>
 
           <div className="flex items-center gap-2">
+            <TableColumnGearButton
+              containerRef={panelRef}
+              storageKey="emergency_alert_report"
+              refreshKey={`${Boolean(reportData)}_${reportLoading}`}
+            />
             <button
               type="button"
               onClick={fetchReports}

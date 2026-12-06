@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Users,
   PhoneIncoming,
@@ -21,6 +21,7 @@ import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import TablePagination from "../ui/TablePagination";
+import TableColumnGearButton from "../common/TableColumnGearButton";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -44,6 +45,7 @@ function fmtShortClock(sec) {
 export default function SubscriberSummaryReportPanel() {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl();
+  const panelRef = useRef(null);
 
   const toIso = (d) => d.toISOString().slice(0, 10);
   const defaultEnd = useMemo(() => toIso(new Date()), []);
@@ -299,7 +301,7 @@ export default function SubscriberSummaryReportPanel() {
   const departments = report?.departments || [];
 
   return (
-    <div className="w-full space-y-5">
+    <div ref={panelRef} className="w-full space-y-5">
       {/* Header Bar — Matching Standard Reports Top-Right Filter Pattern */}
       <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -318,6 +320,11 @@ export default function SubscriberSummaryReportPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <TableColumnGearButton
+              containerRef={panelRef}
+              storageKey={`subscriber_summary_${activeSubTab}`}
+              refreshKey={`${activeSubTab}_${Boolean(report)}_${loading}`}
+            />
             <button
               type="button"
               onClick={fetchReport}

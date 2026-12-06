@@ -55196,18 +55196,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.17",
+        "version": "v3.15.18",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.17",
+                "version": "v3.15.18",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Tüm Yeni ve Kurumsal Raporlara Görünür Sütunlar (Çark İkonu) Eklendi",
+                "summary": "Ortak TableColumnGearButton bileşeni oluşturularak EnterpriseReportsPanel (14 kurumsal raporun tamamı), Çalma Grubu, Abone Çağrı Özeti, Doğrudan Cevapsız ve Acil Durum Bildirim raporlarına kalıcı sütun seçici çark ikonu eklendi.",
+                "features": [
+                    {
+                        "title": "Standart Sütun Seçici (Görünür Sütunlar)",
+                        "desc": "Tüm yeni rapor ekranlarının üst araç çubuğunda yer alan dişli ikonu ile tablo sütunları anlık açılıp kapatılabilir ve tarayıcıda kaydedilir."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.17",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Pickup & Raporlarda SIP Kullanıcı Adı Yerine Gerçek Kullanıcı/Dahili Çözümlemesi",
                 "summary": "Temsilci Performans & KPI, CDR, Departman/Pickup, Mola/Puantaj ve Sonuç Kodları raporlarında çağrı çekme (Pickup) sonrası rastgele PJSIP kullanıcı adının ('Pickup: Dahili PcjJz4GN (PcjJz4GN)') görünmesi sorunu giderildi; tüm yeni ve geçmiş kayıtlar otomatik olarak gerçek kullanıcı adı ve dahili numarasına çözümleniyor.",
                 "features": [],

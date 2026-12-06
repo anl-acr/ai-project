@@ -52,6 +52,7 @@ import {
 } from "../../utils/uiMotion";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
+import TableColumnGearButton from "../common/TableColumnGearButton";
 import TablePagination from "../ui/TablePagination";
 
 const DualListBox = ({
@@ -832,6 +833,13 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Column Visibility Gear Button */}
+            <TableColumnGearButton
+              containerRef={reportStageRef}
+              storageKey={`enterprise_${reportType}_${activeSubView}`}
+              refreshKey={`${reportType}_${activeSubView}_${Boolean(data)}_${loading}`}
+            />
+
             {/* Excel Export Button */}
             <button
               type="button"
