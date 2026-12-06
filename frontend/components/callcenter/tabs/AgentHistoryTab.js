@@ -695,7 +695,7 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
                                 Aranan Dahili: <strong className="text-slate-700 dark:text-slate-200">{call.callee_number} {call.original_callee_name ? `(${call.original_callee_name})` : ""}</strong>
                               </span>
                               <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-700 dark:text-amber-300">
-                                Pickup ile Çeken: {call.picked_up_by_name ? `${call.picked_up_by_name} (${pickedUpByExt})` : `Dahili ${pickedUpByExt}`}
+                                Pickup ile Çeken: {call.picked_up_by_name && !/^dahili\s+/i.test(String(call.picked_up_by_name).trim()) ? `${call.picked_up_by_name} (${pickedUpByExt})` : `Dahili ${pickedUpByExt}`}
                               </span>
                             </div>
                           ) : matchedContact ? (

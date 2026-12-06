@@ -4414,28 +4414,80 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(cleanName || "Anil")}`;
   };
 
+  const isPlaceholderAgentName = (val) => {
+    const s = String(val || "").trim().toLowerCase();
+    return (
+      !s ||
+      s.startsWith("dahili ") ||
+      s.startsWith("dahili:") ||
+      s.startsWith("pickup:") ||
+      s === "voicemail" ||
+      s === "sesli posta" ||
+      s === "sesli mesaj" ||
+      s === "temsilci" ||
+      s === "bilinmiyor"
+    );
+  };
+
+  const findUserByExtOrSip = (rawToken) => {
+    const cleanRaw = String(rawToken || "")
+      .replace(/^Pickup:\s*/i, "")
+      .replace(/^Dahili:?\s+/i, "")
+      .trim();
+    if (!cleanRaw || !Array.isArray(users) || users.length === 0) return null;
+    const parenMatch = cleanRaw.match(/\(([^()]+)\)\s*$/);
+    const cands = [cleanRaw];
+    if (parenMatch && parenMatch[1]) {
+      const inner = parenMatch[1].trim();
+      if (inner && !cands.includes(inner)) cands.push(inner);
+      const beforeParen = cleanRaw.replace(/\s*\([^()]+\)\s*$/, "").replace(/^Dahili:?\s+/i, "").trim();
+      if (beforeParen && !cands.includes(beforeParen)) cands.push(beforeParen);
+    }
+    const candLows = cands.map((c) => c.toLowerCase());
+    return (
+      users.find((u) => {
+        const keys = [
+          u.extension,
+          u.id,
+          u.username,
+          u.email,
+          u.sip_username,
+          u.webphone_sip_username,
+          u.full_name,
+          u.name,
+          ...(Array.isArray(u.sip_devices) ? u.sip_devices.map((d) => d?.sip_username) : [])
+        ]
+          .map((k) => String(k || "").trim().toLowerCase())
+          .filter(Boolean);
+        return candLows.some((c) => keys.includes(c));
+      }) || null
+    );
+  };
+
   const getPickupMetadata = (call) => {
     if (!call) return null;
-    const hs = String(call.hangup_source || "");
+    const hs = String(call.hangup_source || "").trim();
     const pkInfo = call.pickup_info || call.transfer_details?.pickup_info || null;
     const isPickedUp = Boolean(call.is_picked_up || hs.startsWith("pickup:") || pkInfo?.is_picked_up);
     if (!isPickedUp) return null;
 
-    const pickerExt = String(
+    const rawPickerExt = String(
       pkInfo?.picker_ext || call.picked_up_by_ext || (hs.startsWith("pickup:") ? hs.split(":", 2)[1] : "") || ""
     ).trim();
-    const pickerUser = Array.isArray(users)
-      ? users.find((u) => String(u.extension || "").trim() === pickerExt)
-      : null;
-    const pickerName =
-      pkInfo?.picker_name || call.picked_up_by_name || pickerUser?.full_name || pickerUser?.name || "";
+    const pickerUser = findUserByExtOrSip(rawPickerExt) || findUserByExtOrSip(pkInfo?.picker_name || call.picked_up_by_name);
+    const pickerExt = String(pickerUser?.extension || rawPickerExt).trim();
+    const rawPickerName = String(
+      pickerUser?.full_name || pickerUser?.name || pkInfo?.picker_name || call.picked_up_by_name || ""
+    ).trim();
+    const pickerName = isPlaceholderAgentName(rawPickerName) ? "" : rawPickerName;
 
-    const origCallee = String(pkInfo?.original_callee_ext || call.original_callee || call.callee_number || "").trim();
-    const origCalleeUser = Array.isArray(users)
-      ? users.find((u) => String(u.extension || "").trim() === origCallee)
-      : null;
-    const origCalleeName =
-      pkInfo?.original_callee_name || call.original_callee_name || origCalleeUser?.full_name || origCalleeUser?.name || "";
+    const rawOrigCallee = String(pkInfo?.original_callee_ext || call.original_callee || call.callee_number || "").trim();
+    const origCalleeUser = findUserByExtOrSip(rawOrigCallee);
+    const origCallee = String(origCalleeUser?.extension || rawOrigCallee).trim();
+    const rawOrigName = String(
+      origCalleeUser?.full_name || origCalleeUser?.name || pkInfo?.original_callee_name || call.original_callee_name || ""
+    ).trim();
+    const origCalleeName = isPlaceholderAgentName(rawOrigName) ? "" : rawOrigName;
 
     const deviceSource = String(pkInfo?.device_source || call.pickup_device_source || "Masa Telefonu / Web Phone").trim();
     const pickupMethod = String(pkInfo?.pickup_method || "Çağrı Çekme (Pickup)").trim();
@@ -4444,7 +4496,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       isPickedUp: true,
       pickerExt,
       pickerName,
-      pickerDisplay: pickerName ? `${pickerName} (${pickerExt})` : `Dahili ${pickerExt}`,
+      pickerDisplay: pickerName
+        ? (pickerExt ? `${pickerName} (${pickerExt})` : pickerName)
+        : (pickerExt ? `Dahili ${pickerExt}` : "Temsilci"),
       origCallee,
       origCalleeName,
       origCalleeDisplay: origCalleeName ? `${origCallee} (${origCalleeName})` : origCallee,
@@ -4613,7 +4667,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
     const pickupMeta = getPickupMetadata(call);
     if (pickupMeta) {
-      return `Pickup: ${pickupMeta.pickerDisplay}`;
+      return pickupMeta.pickerName || (pickupMeta.pickerExt ? `Dahili ${pickupMeta.pickerExt}` : "Temsilci");
     }
 
     const isBadVmLabel = (val) => {
@@ -4621,11 +4675,27 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       return !s || s === "voicemail" || s === "sesli posta" || s === "sesli mesaj" || s === "temsilci";
     };
 
-    if (call.conversant && !isBadVmLabel(call.conversant)) {
-      return String(call.conversant).trim();
+    const resolveCleanAgentText = (rawVal) => {
+      const s = String(rawVal || "").trim();
+      if (!s || isBadVmLabel(s)) return "";
+      const matchedU = findUserByExtOrSip(s);
+      if (matchedU) {
+        return matchedU.full_name || matchedU.name || matchedU.username || (matchedU.extension ? `Dahili ${matchedU.extension}` : "");
+      }
+      if (/^Pickup:\s*/i.test(s) || /^Dahili\s+\S+\s*\(\S+\)$/i.test(s)) {
+        const cleaned = s.replace(/^Pickup:\s*/i, "").replace(/\s*\([^()]+\)\s*$/, "").trim();
+        return cleaned || s;
+      }
+      return s;
+    };
+
+    const cleanConv = resolveCleanAgentText(call.conversant);
+    if (cleanConv) {
+      return cleanConv;
     }
-    if (call.agent_name && !isBadVmLabel(call.agent_name)) {
-      return String(call.agent_name).trim();
+    const cleanAg = resolveCleanAgentText(call.agent_name);
+    if (cleanAg) {
+      return cleanAg;
     }
 
     const caller = String(call.caller_number || "").trim();

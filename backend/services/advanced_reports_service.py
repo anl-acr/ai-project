@@ -208,6 +208,86 @@ def _call_hold_info(c: Call, event_hold_map: Optional[Dict[str, Tuple[int, int]]
     return hold_sec, hold_cnt
 
 
+def _build_sip_to_ext_map(users_rows: list, settings_dict: Optional[dict] = None) -> Dict[str, str]:
+    """
+    Maps every PJSIP auth/endpoint username (`sip_username`, `sip_devices[].sip_username`,
+    deterministic webphone/desk SIP usernames, and `autoprovision[].sip_username`)
+    to the user's real numeric extension.
+    """
+    sip_map: Dict[str, str] = {}
+    try:
+        from backend.services.autoprovision_service import (
+            resolve_user_sip_username,
+            resolve_user_webphone_sip_username,
+        )
+    except Exception:
+        resolve_user_sip_username = None
+        resolve_user_webphone_sip_username = None
+
+    def _reg(key_val: Any, ext_val: str):
+        k = str(key_val or "").strip().lower()
+        e = str(ext_val or "").strip()
+        if k and e:
+            sip_map[k] = e
+
+    for u in (users_rows or []):
+        u_ext = str((u.get("extension") if isinstance(u, dict) else getattr(u, "extension", "")) or "").strip()
+        if not u_ext:
+            continue
+        u_sip = str((u.get("sip_username") if isinstance(u, dict) else getattr(u, "sip_username", "")) or "").strip()
+        u_web = str((u.get("webphone_sip_username") if isinstance(u, dict) else getattr(u, "webphone_sip_username", "")) or "").strip()
+        u_tid = str((u.get("tenant_id") if isinstance(u, dict) else getattr(u, "tenant_id", "tenant-default")) or "tenant-default").strip()
+        _reg(u_ext, u_ext)
+        _reg(f"{u_ext}_web", u_ext)
+        _reg(f"{u_ext}_desk", u_ext)
+        _reg(u_sip, u_ext)
+        _reg(u_web, u_ext)
+        if resolve_user_sip_username:
+            try:
+                _reg(resolve_user_sip_username(u_ext, u_sip, tenant_id=u_tid), u_ext)
+            except Exception:
+                pass
+        if resolve_user_webphone_sip_username:
+            try:
+                _reg(resolve_user_webphone_sip_username(u_ext, u_web, tenant_id=u_tid), u_ext)
+            except Exception:
+                pass
+        sdevs = (u.get("sip_devices") if isinstance(u, dict) else getattr(u, "sip_devices", None)) or []
+        if isinstance(sdevs, str):
+            try:
+                sdevs = json.loads(sdevs)
+            except Exception:
+                sdevs = []
+        if isinstance(sdevs, list):
+            for sd in sdevs:
+                if isinstance(sd, dict):
+                    _reg(sd.get("sip_username"), u_ext)
+
+    if isinstance(settings_dict, dict):
+        for ap in (settings_dict.get("autoprovision") or []):
+            if isinstance(ap, dict) and ap.get("extension"):
+                _reg(ap.get("sip_username"), str(ap.get("extension")).strip())
+    return sip_map
+
+
+def _resolve_ext_token(raw_val: Any, sip_map: Dict[str, str]) -> str:
+    s = str(raw_val or "").strip()
+    if not s:
+        return ""
+    s_clean = re.sub(r"^Pickup:\s*", "", s, flags=re.IGNORECASE).strip()
+    if "/" in s_clean:
+        s_clean = s_clean.split("/", 1)[1].split("-", 1)[0].strip()
+    s_clean = re.sub(r"^Dahili:?\s+", "", s_clean, flags=re.IGNORECASE).strip()
+    if s_clean.lower() in sip_map:
+        return sip_map[s_clean.lower()]
+    m_p = re.search(r"\(([^()]+)\)\s*$", s_clean)
+    if m_p:
+        inner = m_p.group(1).strip().lower()
+        if inner in sip_map:
+            return sip_map[inner]
+    return s_clean
+
+
 async def _load_hold_event_map(db, start_utc: datetime.datetime, end_utc: datetime.datetime) -> Dict[str, Tuple[int, int]]:
     """Aggregates CALL_HOLD / CALL_UNHOLD durations per call_id from EventLog."""
     result: Dict[str, Tuple[int, int]] = {}
@@ -565,17 +645,18 @@ async def report_breaks_attendance(
             )
 
     # 3. Process Calls (Talk, Hold, ASA, Agent SL)
+    sip_to_ext_breaks = _build_sip_to_ext_map(users, _load_settings_json())
     for c in calls:
-        caller_s = str(c.caller_number or "").strip()
-        callee_s = str(c.callee_number or "").strip()
+        caller_s = _resolve_ext_token(c.caller_number, sip_to_ext_breaks)
+        callee_s = _resolve_ext_token(c.callee_number, sip_to_ext_breaks)
         hsrc_s = str(c.hangup_source or "").strip()
         ans_ext = ""
         if hsrc_s.startswith("pickup:"):
-            ans_ext = hsrc_s.split(":", 1)[1].strip()
+            ans_ext = _resolve_ext_token(hsrc_s.split(":", 1)[1].strip(), sip_to_ext_breaks)
         elif ":answered:" in hsrc_s:
-            ans_ext = hsrc_s.rsplit(":answered:", 1)[1].split(":", 1)[0].strip()
+            ans_ext = _resolve_ext_token(hsrc_s.rsplit(":answered:", 1)[1].split(":", 1)[0].strip(), sip_to_ext_breaks)
         elif hsrc_s.startswith("transfer:"):
-            ans_ext = hsrc_s.split(":", 1)[1].split(":", 1)[0].strip()
+            ans_ext = _resolve_ext_token(hsrc_s.split(":", 1)[1].split(":", 1)[0].strip(), sip_to_ext_breaks)
         elif callee_s in user_by_ext:
             ans_ext = callee_s
 
@@ -1155,19 +1236,25 @@ async def report_disposition_codes(
 
     number_filter_clean = re.sub(r"\s+", "", str(number or "").strip().lower())
 
+    sip_to_ext_disp = _build_sip_to_ext_map(users, _load_settings_json())
+
     def _resolve_call_agent_identity(call_obj) -> tuple:
         hs = str(getattr(call_obj, "hangup_source", "") or "").strip()
         raw_ag = str(getattr(call_obj, "agent_name", "") or "").strip()
-        callee_s = str(getattr(call_obj, "callee_number", "") or "").strip()
-        caller_s = str(getattr(call_obj, "caller_number", "") or "").strip()
+        callee_s = _resolve_ext_token(getattr(call_obj, "callee_number", ""), sip_to_ext_disp)
+        caller_s = _resolve_ext_token(getattr(call_obj, "caller_number", ""), sip_to_ext_disp)
 
         ext_found = ""
         if ":answered:" in hs:
-            ext_found = hs.split(":answered:", 1)[1].split(":", 1)[0].strip()
+            ext_found = _resolve_ext_token(hs.split(":answered:", 1)[1].split(":", 1)[0].strip(), sip_to_ext_disp)
         elif hs.startswith(("direct:", "transfer:", "pickup:")):
-            cand = hs.split(":", 1)[1].split(":", 1)[0].strip()
-            if cand.isdigit() and len(cand) <= 5:
+            cand = _resolve_ext_token(hs.split(":", 1)[1].split(":", 1)[0].strip(), sip_to_ext_disp)
+            if cand in user_by_ext or (cand.isdigit() and len(cand) <= 5):
                 ext_found = cand
+        if not ext_found and raw_ag:
+            ag_tok = _resolve_ext_token(raw_ag, sip_to_ext_disp)
+            if ag_tok in user_by_ext:
+                ext_found = ag_tok
         if not ext_found:
             m_paren = re.search(r"\((\d{3,5})\)", raw_ag)
             if m_paren:
@@ -1184,10 +1271,11 @@ async def report_disposition_codes(
 
         if ext_found and ext_found in user_by_ext:
             clean_name = user_by_ext[ext_found]
-        elif raw_ag:
-            clean_name = re.sub(r"\s*\(\d{3,5}\)\s*$", "", raw_ag).strip() or raw_ag
         elif ext_found:
             clean_name = f"Dahili {ext_found}"
+        elif raw_ag:
+            clean_name = re.sub(r"^Pickup:\s*", "", raw_ag, flags=re.IGNORECASE)
+            clean_name = re.sub(r"\s*\([^)]*\)\s*$", "", clean_name).strip() or raw_ag
         else:
             clean_name = f"Dahili {callee_s or caller_s}"
         return ext_found, clean_name
@@ -2077,9 +2165,10 @@ async def report_department_location_pickup(
         else:
             row["missed"] += 1
 
+    sip_to_ext_dp = _build_sip_to_ext_map(users, settings_cfg)
     for c in calls:
-        caller_s = str(c.caller_number or "").strip()
-        callee_s = str(c.callee_number or "").strip()
+        caller_s = _resolve_ext_token(c.caller_number, sip_to_ext_dp)
+        callee_s = _resolve_ext_token(c.callee_number, sip_to_ext_dp)
         hsrc = str(c.hangup_source or "").strip()
         ans = _is_answered_call(c)
         talk_s = _call_talk_sec(c)
@@ -2090,9 +2179,9 @@ async def report_department_location_pickup(
 
         active_ext = ""
         if hsrc.startswith("pickup:"):
-            active_ext = hsrc.split(":", 1)[1].strip()
+            active_ext = _resolve_ext_token(hsrc.split(":", 1)[1].strip(), sip_to_ext_dp)
         elif ":answered:" in hsrc:
-            active_ext = hsrc.rsplit(":answered:", 1)[1].strip()
+            active_ext = _resolve_ext_token(hsrc.rsplit(":answered:", 1)[1].strip(), sip_to_ext_dp)
         elif callee_s in ext_info:
             active_ext = callee_s
         elif caller_s in ext_info:
@@ -2104,7 +2193,7 @@ async def report_department_location_pickup(
             _bump_group(loc_stats, inf["location"], "location", direction, ans, talk_s)
 
         if hsrc.startswith("pickup:"):
-            picker_ext = hsrc.split(":", 1)[1].strip()
+            picker_ext = _resolve_ext_token(hsrc.split(":", 1)[1].strip(), sip_to_ext_dp)
             p_inf = ext_info.get(picker_ext, {"name": f"Dahili {picker_ext}", "department": "Genel", "pickup_group": "-"})
             orig_inf = ext_info.get(callee_s, {"name": f"Dahili {callee_s}"})
 

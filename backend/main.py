@@ -30503,18 +30503,148 @@ async def get_indexed_sources(user_info: dict = Depends(get_user_info), db: Asyn
     sources = result.scalars().all()
     return [{"name": name} for name in sources]
 
+def _is_placeholder_agent_label(val: str) -> bool:
+    s = str(val or "").strip()
+    if not s:
+        return True
+    s_low = s.lower()
+    return (
+        s_low.startswith("dahili ")
+        or s_low.startswith("dahili:")
+        or s_low.startswith("pickup:")
+        or s_low in ("temsilci", "voicemail", "sesli posta", "sesli mesaj", "bilinmiyor", "unknown")
+    )
+
+
+def resolve_sip_or_ext_to_user(ext_or_sip: str, users_override=None, include_db: bool = True) -> tuple:
+    """
+    Resolves a numeric extension, user ID, email, PJSIP/SIP channel name, or random
+    PJSIP auth username (e.g. `PcjJz4GN` from sip_username / webphone / sip_devices / autoprovision)
+    to `(real_extension, real_full_name)`.
+    """
+    raw = str(ext_or_sip or "").strip()
+    if not raw:
+        return "", ""
+
+    # Strip channel prefixes/suffixes or stale wrapper text (e.g. "PJSIP/PcjJz4GN-000001", "Pickup: Dahili PcjJz4GN (PcjJz4GN)")
+    cleaned = re.sub(r"^Pickup:\s*", "", raw, flags=re.IGNORECASE).strip()
+    if "/" in cleaned:
+        cleaned = cleaned.split("/", 1)[1].split("-", 1)[0].strip()
+    m_paren = re.search(r"\(([^()]+)\)\s*$", cleaned)
+    candidates = []
+    for cand in (
+        cleaned,
+        re.sub(r"^Dahili:?\s+", "", cleaned, flags=re.IGNORECASE).strip(),
+        m_paren.group(1).strip() if m_paren else "",
+    ):
+        c_s = str(cand or "").strip()
+        if c_s and c_s not in candidates:
+            candidates.append(c_s)
+    cand_lows = {c.lower() for c in candidates}
+
+    users_pool = []
+    if users_override is not None:
+        users_pool.extend(users_override)
+    else:
+        if include_db:
+            try:
+                from backend.database.config import SyncSessionLocal
+                with SyncSessionLocal() as _sync_sess:
+                    users_pool.extend(_sync_sess.query(SystemUser).all())
+            except Exception:
+                pass
+        users_pool.extend(settings_db.get("users", []) or [])
+
+    try:
+        from backend.services.autoprovision_service import (
+            resolve_user_sip_username,
+            resolve_user_webphone_sip_username,
+        )
+    except Exception:
+        resolve_user_sip_username = None
+        resolve_user_webphone_sip_username = None
+
+    # Check autoprovision sip_username -> extension mapping first to expand candidates
+    for ap_dev in (settings_db.get("autoprovision", []) or []):
+        if not isinstance(ap_dev, dict):
+            continue
+        ap_su = str(ap_dev.get("sip_username") or "").strip().lower()
+        ap_ext = str(ap_dev.get("extension") or "").strip()
+        if ap_su and ap_su in cand_lows and ap_ext:
+            if ap_ext not in candidates:
+                candidates.append(ap_ext)
+                cand_lows.add(ap_ext.lower())
+
+    def _u_get(u_obj, key, default=""):
+        if isinstance(u_obj, dict):
+            return u_obj.get(key, default)
+        return getattr(u_obj, key, default)
+
+    for u in users_pool:
+        u_ext = str(_u_get(u, "extension", "") or "").strip()
+        u_id = str(_u_get(u, "id", "") or "").strip()
+        u_email = str(_u_get(u, "email", "") or "").strip()
+        u_uname = str(_u_get(u, "username", "") or "").strip()
+        u_full = str(_u_get(u, "full_name", "") or _u_get(u, "name", "") or "").strip()
+        u_sip = str(_u_get(u, "sip_username", "") or "").strip()
+        u_web_sip = str(_u_get(u, "webphone_sip_username", "") or "").strip()
+        u_tid = str(_u_get(u, "tenant_id", "tenant-default") or "tenant-default").strip()
+
+        keys = {
+            k.lower()
+            for k in (u_ext, u_id, u_email, u_uname, u_sip, u_web_sip)
+            if k
+        }
+        if u_ext:
+            keys.add(f"{u_ext}_web".lower())
+            keys.add(f"{u_ext}_desk".lower())
+            if resolve_user_sip_username:
+                try:
+                    keys.add(str(resolve_user_sip_username(u_ext, u_sip, tenant_id=u_tid) or "").strip().lower())
+                except Exception:
+                    pass
+            if resolve_user_webphone_sip_username:
+                try:
+                    keys.add(str(resolve_user_webphone_sip_username(u_ext, u_web_sip, tenant_id=u_tid) or "").strip().lower())
+                except Exception:
+                    pass
+
+        sdevs = _u_get(u, "sip_devices", None) or []
+        if isinstance(sdevs, str):
+            try:
+                sdevs = json.loads(sdevs)
+            except Exception:
+                sdevs = []
+        if isinstance(sdevs, list):
+            for sd in sdevs:
+                if isinstance(sd, dict):
+                    sd_su = str(sd.get("sip_username") or "").strip().lower()
+                    if sd_su:
+                        keys.add(sd_su)
+
+        keys.discard("")
+        if keys & cand_lows:
+            return u_ext or raw, u_full
+
+    # Fallback: strip _web / _desk suffix if numeric
+    for c in candidates:
+        cl = c.lower()
+        if cl.endswith("_web") and c[:-4].isdigit():
+            return c[:-4], ""
+        if cl.endswith("_desk") and c[:-5].isdigit():
+            return c[:-5], ""
+    return "", ""
+
+
 def resolve_user_name_by_ext_or_id(ext_or_id: str, users_override=None) -> str:
     val = str(ext_or_id or "").strip()
     if not val:
         return ""
-    users_list = users_override if users_override is not None else settings_db.get("users", [])
-    for u in users_list:
-        u_ext = str((u.get("extension") if isinstance(u, dict) else getattr(u, "extension", "")) or "").strip()
-        u_id = str((u.get("id") if isinstance(u, dict) else getattr(u, "id", "")) or "").strip()
-        u_email = str((u.get("email") if isinstance(u, dict) else getattr(u, "email", "")) or "").strip()
-        u_full = str((u.get("full_name") if isinstance(u, dict) else getattr(u, "full_name", "")) or (u.get("name") if isinstance(u, dict) else getattr(u, "name", "")) or "").strip()
-        if val in (u_ext, u_id, u_email) and val != "":
-            return u_full or f"Dahili {u_ext}"
+    res_ext, res_name = resolve_sip_or_ext_to_user(val, users_override=users_override, include_db=(users_override is None))
+    if res_name:
+        return res_name
+    if res_ext and res_ext.isdigit():
+        return f"Dahili {res_ext}"
     return ""
 
 
@@ -33374,6 +33504,18 @@ async def _record_call_pickup_in_db(
     caller_s = str(caller_num or "").strip()
     cid_s = str(call_id or "").strip()
 
+    # Resolve PJSIP auth username (e.g. PcjJz4GN) or channel name back to real numeric extension & user name
+    resolved_pk_ext, resolved_pk_name = resolve_sip_or_ext_to_user(picker_s)
+    if not resolved_pk_ext and channel:
+        resolved_pk_ext, resolved_pk_name = resolve_sip_or_ext_to_user(channel)
+    if resolved_pk_ext:
+        picker_s = resolved_pk_ext
+
+    if ringing_s and ringing_s.upper() != "GROUP":
+        resolved_rg_ext, _ = resolve_sip_or_ext_to_user(ringing_s)
+        if resolved_rg_ext:
+            ringing_s = resolved_rg_ext
+
     if not picker_s:
         return None
 
@@ -33417,8 +33559,11 @@ async def _record_call_pickup_in_db(
         )
     )
 
-    picker_name = resolve_user_name_by_ext_or_id(picker_s) or f"Dahili {picker_s}"
-    ringing_name = resolve_user_name_by_ext_or_id(ringing_s) or f"Dahili {ringing_s}"
+    picker_name = resolved_pk_name or resolve_user_name_by_ext_or_id(picker_s) or ""
+    ringing_name = resolve_user_name_by_ext_or_id(ringing_s) or ""
+    picker_agent_label = f"{picker_name} ({picker_s})" if (picker_name and not _is_placeholder_agent_label(picker_name)) else f"Dahili {picker_s}"
+    picker_disp_clean = picker_name if (picker_name and not _is_placeholder_agent_label(picker_name)) else f"Dahili {picker_s}"
+    ringing_disp_clean = ringing_name if (ringing_name and not _is_placeholder_agent_label(ringing_name)) else f"Dahili {ringing_s}"
 
     async with AsyncSessionLocal() as session:
         db_call = None
@@ -33453,9 +33598,9 @@ async def _record_call_pickup_in_db(
         pickup_info = {
             "is_picked_up": True,
             "picker_ext": picker_s,
-            "picker_name": picker_name,
+            "picker_name": picker_name if not _is_placeholder_agent_label(picker_name) else "",
             "original_callee_ext": ringing_s,
-            "original_callee_name": ringing_name,
+            "original_callee_name": ringing_name if not _is_placeholder_agent_label(ringing_name) else "",
             "caller_number": caller_s,
             "pickup_method": method_label,
             "device_source": resolved_device,
@@ -33472,8 +33617,8 @@ async def _record_call_pickup_in_db(
                 tenant_id="tenant-default",
                 start_time=now_utc,
                 hangup_source=f"pickup:{picker_s}",
-                agent_name=f"{picker_name} ({picker_s})",
-                summary=f"Çağrı Çekme (Pickup - {resolved_device}): Arayan {caller_s or 'Bilinmeyen'} -> Çalan Dahili {ringing_s} ({ringing_name}) | Çeken: {picker_s} ({picker_name})",
+                agent_name=picker_agent_label,
+                summary=f"Çağrı Çekme (Pickup - {resolved_device}): Arayan {caller_s or 'Bilinmeyen'} -> Çalan Dahili {ringing_s} ({ringing_disp_clean}) | Çeken: {picker_s} ({picker_disp_clean})",
                 transfer_details={"pickup_info": pickup_info, "transfer_chain": [], "audio_segments": []}
             )
             session.add(db_call)
@@ -33487,8 +33632,8 @@ async def _record_call_pickup_in_db(
                 db_call.callee_number = ringing_s
             db_call.hangup_source = f"pickup:{picker_s}"
             db_call.status = "completed"
-            db_call.agent_name = f"{picker_name} ({picker_s})"
-            db_call.summary = f"Çağrı Çekme (Pickup - {resolved_device}): Arayan {caller_s or 'Bilinmeyen'} -> Çalan Dahili {ringing_s} ({ringing_name}) | Çeken: {picker_s} ({picker_name})"
+            db_call.agent_name = picker_agent_label
+            db_call.summary = f"Çağrı Çekme (Pickup - {resolved_device}): Arayan {caller_s or 'Bilinmeyen'} -> Çalan Dahili {ringing_s} ({ringing_disp_clean}) | Çeken: {picker_s} ({picker_disp_clean})"
             td = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
             td["pickup_info"] = pickup_info
             db_call.transfer_details = td
@@ -33504,8 +33649,8 @@ async def _record_call_pickup_in_db(
             session.add(AgentBreakLog(
                 user_id=picker_s,
                 extension=picker_s,
-                agent_name=picker_name,
-                break_name=f"__ACTION__:call_pickup:{caller_s or 'Bilinmeyen'}->{ringing_s}->{picker_s}:{picker_name} [{resolved_device}]",
+                agent_name=picker_disp_clean,
+                break_name=f"__ACTION__:call_pickup:{caller_s or 'Bilinmeyen'}->{ringing_s}->{picker_s}:{picker_disp_clean} [{resolved_device}]",
                 start_time=now_utc,
                 end_time=now_utc,
                 duration_seconds=0
@@ -33996,6 +34141,12 @@ async def mark_transfer_leg_endpoint(
 async def webrtc_resolve_pickup_channel(target_ext: str = "", picker_ext: str = "", channel: str = ""):
     target_s = str(target_ext or "").strip()
     picker_s = str(picker_ext or "").strip()
+    if picker_s or channel:
+        _r_pk_ext, _ = resolve_sip_or_ext_to_user(picker_s)
+        if not _r_pk_ext and channel:
+            _r_pk_ext, _ = resolve_sip_or_ext_to_user(channel)
+        if _r_pk_ext:
+            picker_s = _r_pk_ext
     if not target_s:
         return Response(content="NONE", media_type="text/plain")
 
@@ -34292,6 +34443,15 @@ async def list_calls(
             bogus_action_log_ids = set()
             any_false_transfer_healed = False
 
+            # Preload SystemUser rows once for fast SIP-username -> extension/name healing across all calls
+            all_users_for_call_healing = []
+            try:
+                _res_u_heal = await db.execute(select(SystemUser))
+                all_users_for_call_healing.extend(_res_u_heal.scalars().all())
+            except Exception:
+                pass
+            all_users_for_call_healing.extend(settings_db.get("users", []) or [])
+
             for c in calls_list:
                 c_start = c.start_time or now_utc
                 c_end = c.end_time or now_utc
@@ -34364,8 +34524,8 @@ async def list_calls(
 
                 is_picked_up = hangup_src.startswith("pickup:")
                 picked_up_by_ext = hangup_src.split(":", 1)[1].strip() if is_picked_up else ""
-                picked_up_by_name = resolve_user_name_by_ext_or_id(picked_up_by_ext) if picked_up_by_ext else ""
-                original_callee_name = resolve_user_name_by_ext_or_id(callee_str) if callee_str else ""
+                picked_up_by_name = ""
+                original_callee_name = resolve_user_name_by_ext_or_id(callee_str, users_override=all_users_for_call_healing) if callee_str else ""
 
                 if td_chain:
                     is_transferred = True
@@ -34379,7 +34539,54 @@ async def list_calls(
                 if td_pickup and td_pickup.get("is_picked_up"):
                     is_picked_up = True
                     picked_up_by_ext = str(td_pickup.get("picker_ext") or picked_up_by_ext or "").strip()
-                    picked_up_by_name = str(td_pickup.get("picker_name") or picked_up_by_name or "").strip()
+                    raw_td_pk_name = str(td_pickup.get("picker_name") or "").strip()
+                    if raw_td_pk_name and not _is_placeholder_agent_label(raw_td_pk_name):
+                        picked_up_by_name = raw_td_pk_name
+
+                if is_picked_up and picked_up_by_ext:
+                    healed_pk_ext, healed_pk_name = resolve_sip_or_ext_to_user(
+                        picked_up_by_ext, users_override=all_users_for_call_healing, include_db=False
+                    )
+                    if healed_pk_ext:
+                        if healed_pk_ext != picked_up_by_ext:
+                            picked_up_by_ext = healed_pk_ext
+                            if hangup_src.startswith("pickup:"):
+                                hangup_src = f"pickup:{healed_pk_ext}"
+                                c.hangup_source = hangup_src
+                            if td_pickup:
+                                td_pickup = dict(td_pickup)
+                                td_pickup["picker_ext"] = healed_pk_ext
+                                td_dict["pickup_info"] = td_pickup
+                                c.transfer_details = td_dict
+                            any_false_transfer_healed = True
+                        if healed_pk_name:
+                            picked_up_by_name = healed_pk_name
+                            if td_pickup and td_pickup.get("picker_name") != healed_pk_name:
+                                td_pickup = dict(td_pickup)
+                                td_pickup["picker_name"] = healed_pk_name
+                                td_dict["pickup_info"] = td_pickup
+                                c.transfer_details = td_dict
+                                any_false_transfer_healed = True
+                            if getattr(c, "agent_name", None) != healed_pk_name:
+                                c.agent_name = healed_pk_name
+                                any_false_transfer_healed = True
+                    elif not picked_up_by_name:
+                        cand_nm = resolve_user_name_by_ext_or_id(picked_up_by_ext, users_override=all_users_for_call_healing)
+                        if cand_nm and not _is_placeholder_agent_label(cand_nm):
+                            picked_up_by_name = cand_nm
+
+                # Also heal any stale SIP username stored directly in agent_name (non-pickup calls too)
+                cur_ag_raw = str(getattr(c, "agent_name", "") or "").strip()
+                if cur_ag_raw and (_is_placeholder_agent_label(cur_ag_raw) or re.search(r"\([A-Za-z0-9]{6,}\)\s*$", cur_ag_raw)):
+                    _h_ext, _h_nm = resolve_sip_or_ext_to_user(
+                        cur_ag_raw, users_override=all_users_for_call_healing, include_db=False
+                    )
+                    if _h_nm:
+                        c.agent_name = _h_nm
+                        any_false_transfer_healed = True
+                    elif _h_ext:
+                        c.agent_name = f"Dahili {_h_ext}"
+                        any_false_transfer_healed = True
 
                 hold_duration = 0
                 hold_count = 0
@@ -54989,18 +55196,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.16",
+        "version": "v3.15.17",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.16",
+                "version": "v3.15.17",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Pickup & Raporlarda SIP Kullanıcı Adı Yerine Gerçek Kullanıcı/Dahili Çözümlemesi",
+                "summary": "Temsilci Performans & KPI, CDR, Departman/Pickup, Mola/Puantaj ve Sonuç Kodları raporlarında çağrı çekme (Pickup) sonrası rastgele PJSIP kullanıcı adının ('Pickup: Dahili PcjJz4GN (PcjJz4GN)') görünmesi sorunu giderildi; tüm yeni ve geçmiş kayıtlar otomatik olarak gerçek kullanıcı adı ve dahili numarasına çözümleniyor.",
+                "features": [],
+                "fixes": [
+                    "resolve_sip_or_ext_to_user() yardımcı motoru eklenerek PJSIP sip_username, sip_devices ve autoprovision eşleşmeleri gerçek dahili ve kullanıcı adına dönüştürüldü.",
+                    "AMI Pickup, webrtc_resolve_pickup_channel, _record_call_pickup_in_db ve /api/calls geçmiş kayıt onarım katmanı güncellendi.",
+                    "ReportsPanel (Temsilci Performans & KPI), advanced_reports_service (Puantaj, Sonuç Kodları, Departman/Pickup) ve AgentHistoryTab üzerinde Pickup etiketleri temizlendi."
+                ]
+            },
+            {
+                "version": "v3.15.16",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Kuyruk SLA & Cevaplama Hızı Dilimleri Raporuna Çoklu Kuyruk Filtresi Eklendi",
                 "summary": "Kuyruk SLA & Cevaplama Hızı Dilimleri raporunun Detaylı Filtreleme penceresine çift listeli (DualListBox) çoklu kuyruk seçici eklendi; backend raporu seçili kuyruklara göre SLA %, bekleme dilimleri, günlük/haftalık hacim ve AHT/ACW değerlerini dinamik hesaplayacak şekilde güncellendi.",
                 "features": [

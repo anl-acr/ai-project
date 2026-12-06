@@ -161,6 +161,36 @@ def _resolve_sip_peer_to_ext(peer_name: str, channel_tech: str = "") -> str:
                 d_ext = str(d.get("extension") or "").strip()
                 if d_ext:
                     return d_ext
+        # Fallback to PostgreSQL SystemUser (catches SIP usernames / sip_devices not synced to settings.json)
+        try:
+            from backend.database.config import SyncSessionLocal
+            from backend.database.models import SystemUser
+            import json as _json_ami
+            with SyncSessionLocal() as _s_ami:
+                for row_u in _s_ami.query(SystemUser).all():
+                    r_ext = str(getattr(row_u, "extension", "") or "").strip()
+                    if not r_ext:
+                        continue
+                    r_su = str(getattr(row_u, "sip_username", "") or "").strip()
+                    r_tid = str(getattr(row_u, "tenant_id", "tenant-default") or "tenant-default").strip()
+                    if (
+                        r_su.lower() == p_low
+                        or resolve_user_sip_username(r_ext, r_su, tenant_id=r_tid).lower() == p_low
+                        or resolve_user_webphone_sip_username(r_ext, "", tenant_id=r_tid).lower() == p_low
+                    ):
+                        return r_ext
+                    r_devs = getattr(row_u, "sip_devices", None) or []
+                    if isinstance(r_devs, str):
+                        try:
+                            r_devs = _json_ami.loads(r_devs)
+                        except Exception:
+                            r_devs = []
+                    if isinstance(r_devs, list):
+                        for sd in r_devs:
+                            if isinstance(sd, dict) and str(sd.get("sip_username") or "").strip().lower() == p_low:
+                                return r_ext
+        except Exception:
+            pass
     except Exception:
         pass
     return ""
