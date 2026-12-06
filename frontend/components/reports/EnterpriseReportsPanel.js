@@ -624,6 +624,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         endDate: defEnd,
         startTime: "00:00",
         endTime: "23:59",
+        queues: [],
         extensions: [],
         codes: [],
         number: "",
@@ -666,6 +667,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       } else if (reportType === "omnichannel" && selectedChannel !== "all") {
         params.set("channel", selectedChannel);
       } else if (reportType === "disposition") {
+        if (Array.isArray(effQueues) && effQueues.length > 0) {
+          params.set("queues", effQueues.join(","));
+        }
         if (Array.isArray(effCodes) && effCodes.length > 0) {
           params.set("codes", JSON.stringify(effCodes));
         }
@@ -860,9 +864,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
             >
               <Filter size={14} />
               {reportType === "disposition" &&
-                selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0) > 0 && (
+                selectedQueues.length + selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0) > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[9px] font-extrabold flex items-center justify-center shadow-sm">
-                    {selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0)}
+                    {selectedQueues.length + selectedExtensions.length + selectedDispositionCodes.length + (callerFilter.trim() ? 1 : 0)}
                   </span>
                 )}
               {reportType === "queue-sla" && selectedQueues.length > 0 && (
@@ -934,6 +938,26 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
 
               {reportType === "disposition" && (
                 <>
+                  <DualListBox
+                    title="Kuyruklar"
+                    availableItems={queueFilterItems}
+                    selectedIds={selectedQueues}
+                    onChangeSelectedIds={setSelectedQueues}
+                    columns={["Kuyruk"]}
+                    bg={bg}
+                    hover={hover}
+                    text={text}
+                    border={border}
+                    lightBg={lightBg}
+                    ring={ring}
+                    borderLight={borderLight}
+                    renderRow={(item) => (
+                      <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">
+                        {item.display}
+                      </td>
+                    )}
+                  />
+
                   <DualListBox
                     title="Kullanıcılar / Temsilciler"
                     availableItems={extensionFilterItems}

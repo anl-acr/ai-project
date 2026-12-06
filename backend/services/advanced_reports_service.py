@@ -1135,10 +1135,12 @@ async def report_disposition_codes(
     end_time: Optional[str] = "23:59",
     codes: Optional[str] = None,
     extensions: Optional[str] = None,
+    queues: Optional[str] = None,
     number: Optional[str] = None,
 ):
     tenant_id = _extract_tenant_id(request)
     start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
+    raw_queue_tokens = [tok.strip() for tok in str(queues or "").split(",") if tok and tok.strip()]
 
     async with AsyncSessionLocal() as db:
         stmt_calls = _apply_tenant_clause(
@@ -1149,7 +1151,7 @@ async def report_disposition_codes(
         calls = (await db.execute(stmt_calls)).scalars().all()
 
         stmt_q = _apply_tenant_clause(select(PBXQueue), PBXQueue, tenant_id)
-        queues = (await db.execute(stmt_q)).scalars().all()
+        db_queues = (await db.execute(stmt_q)).scalars().all()
 
         stmt_u = _apply_tenant_clause(select(SystemUser), SystemUser, tenant_id)
         db_users = (await db.execute(stmt_u)).scalars().all()
@@ -1169,7 +1171,7 @@ async def report_disposition_codes(
     code_to_queues: Dict[str, List[str]] = {}
     queue_label_by_ext: Dict[str, str] = {}
     all_queue_objs = []
-    for q in queues:
+    for q in db_queues:
         q_ext_s = str(getattr(q, "extension", "") or "").strip()
         q_nm_s = str(getattr(q, "name", "") or f"Kuyruk {q_ext_s}").strip()
         q_lbl = f"{q_nm_s} ({q_ext_s})" if q_ext_s else q_nm_s
@@ -1234,9 +1236,26 @@ async def report_disposition_codes(
     if extensions and str(extensions).strip():
         selected_ext_set = {x.strip().lower() for x in str(extensions).split(",") if x.strip()}
 
+    selected_queue_exts: set = set()
+    if raw_queue_tokens:
+        for tok in raw_queue_tokens:
+            mq = next(
+                (
+                    q for q in db_queues
+                    if str(getattr(q, "extension", "") or "").strip() == tok
+                    or str(getattr(q, "id", "") or "").strip() == tok
+                    or str(getattr(q, "name", "") or "").strip().lower() == tok.lower()
+                ),
+                None,
+            )
+            if mq and getattr(mq, "extension", None):
+                selected_queue_exts.add(str(mq.extension).strip())
+            else:
+                selected_queue_exts.add(tok)
+
     number_filter_clean = re.sub(r"\s+", "", str(number or "").strip().lower())
 
-    sip_to_ext_disp = _build_sip_to_ext_map(users, _load_settings_json())
+    sip_to_ext_disp = _build_sip_to_ext_map(db_users, _load_settings_json())
 
     def _resolve_call_agent_identity(call_obj) -> tuple:
         hs = str(getattr(call_obj, "hangup_source", "") or "").strip()
@@ -1294,12 +1313,23 @@ async def report_disposition_codes(
     ]
     available_codes.append({"code": UNTAGGED_LABEL, "queues": ["Sistem"]})
 
-    # Apply filters (codes, extensions/users, number)
+    # Apply filters (queues, codes, extensions/users, number)
     filtered_answered = []
     for c in answered_calls_all:
         topic = str(c.agent_topic or "").strip()
         code_label = topic if topic else UNTAGGED_LABEL
         ag_ext, ag_name = _resolve_call_agent_identity(c)
+
+        if selected_queue_exts:
+            hsrc_q = str(c.hangup_source or "").strip()
+            callee_q = str(c.callee_number or "").strip()
+            call_q_ext = ""
+            if hsrc_q.startswith("queue:"):
+                call_q_ext = hsrc_q.split(":", 2)[1].strip()
+            elif callee_q in queue_label_by_ext:
+                call_q_ext = callee_q
+            if not call_q_ext or call_q_ext not in selected_queue_exts:
+                continue
 
         if selected_codes_set and code_label.lower() not in selected_codes_set:
             continue

@@ -55196,18 +55196,36 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.20",
+        "version": "v3.15.21",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.20",
+                "version": "v3.15.21",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Çağrı Sonuç Kodları (Disposition) Raporuna Çoklu Kuyruk Filtresi Eklendi",
+                "summary": "Çağrı Sonuç Kodları (Disposition) raporunun Detaylı Filtreleme penceresine standart çift listeli (DualListBox) çoklu Kuyruklar seçici eklendi ve backend endpoint'i çoklu kuyruk parametresini destekleyecek şekilde güncellendi.",
+                "features": [
+                    {
+                        "title": "Disposition Çoklu Kuyruk Filtresi",
+                        "desc": "Detaylı Filtreleme içinden bir veya birden fazla kuyruk seçilerek sonuç kodları ve temsilci dönüşümleri kuyruk bazında filtrelenebilir."
+                    }
+                ],
+                "fixes": [
+                    "report_disposition_codes içindeki db_users SIP eşleme değişken referansı düzeltildi."
+                ]
+            },
+            {
+                "version": "v3.15.20",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Hatalı Çağrılar Raporundaki Mükerrer Arama Kutusu Kaldırıldı",
                 "summary": "Tüm rapor ekranları tarandı; Mola & Vardiya Puantaj dahil 14 kurumsal raporda kaldırılmış olan satır içi arama ve Dönem satırına ek olarak Hatalı / Eşleşmeyen Çağrılar raporundaki mükerrer satır içi arama kutusu da kaldırılarak tüm aramalar Filtrele penceresinde toplandı.",
                 "features": [],
