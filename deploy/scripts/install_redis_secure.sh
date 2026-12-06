@@ -63,11 +63,13 @@ else
   pip3 install -q "redis>=5.0.0"
 fi
 
-echo "[5/5] ${ENV_FILE} içine REDIS_URL yazılıyor..."
-touch "${ENV_FILE}"
-chmod 600 "${ENV_FILE}"
-sed -i '/^REDIS_URL=/d' "${ENV_FILE}"
-echo "REDIS_URL=redis://:${REDIS_PASS}@127.0.0.1:6379/0" >> "${ENV_FILE}"
+echo "[5/5] ${ENV_FILE} ve ${APP_DIR}/backend/.env içine REDIS_URL yazılıyor..."
+for target_env in "${ENV_FILE}" "${APP_DIR}/backend/.env"; do
+  touch "${target_env}"
+  chmod 600 "${target_env}"
+  sed -i '/^REDIS_URL=/d' "${target_env}"
+  echo "REDIS_URL=redis://:${REDIS_PASS}@127.0.0.1:6379/0" >> "${target_env}"
+done
 
 echo ""
 echo "======================================================================"

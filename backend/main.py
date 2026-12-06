@@ -13,6 +13,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from dotenv import load_dotenv
+load_dotenv(os.path.join(PROJECT_ROOT, '.env'))
 load_dotenv(os.path.join(BASE_DIR, '.env'))
 import shutil
 import socket
@@ -54748,18 +54749,32 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.14.2",
+        "version": "v3.14.3",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.14.2",
+                "version": "v3.14.3",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kök .env REDIS_URL Otomatik Yükleme Düzeltmesi",
+                "summary": "Backend başlangıcında yalnızca backend/.env yerine proje kökündeki /opt/ai-project/.env dosyasının da yüklenmesi sağlandı; böylece install_redis_secure.sh ile kurulan Redis bağlantısı (nornia_redis_connected=1) tüm sunucularda anında aktif olur.",
+                "features": [],
+                "fixes": [
+                    "backend/main.py hem PROJECT_ROOT/.env hem backend/.env dosyalarını yükler.",
+                    "install_redis_secure.sh REDIS_URL değişkenini her iki .env dosyasına da yazar."
+                ]
+            },
+            {
+                "version": "v3.14.2",
+                "commit_hash": "4e741690",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Bare-Metal /api/system/health 500 Düzeltmesi, Loopback /api/metrics & Preflight QA İyileştirmeleri",
                 "summary": "Docker kurulu olmayan bare-metal sunucularda /api/system/health uç noktasının docker exec yüzünden HTTP 500 vermesi düzeltildi; /api/metrics yerel loopback Prometheus erişimine açıldı; preflight_qa.py PostgreSQL 5432/5444 otomatik port algılama ve resolve_forwarding parametre uyumu eklendi.",
                 "features": [],
