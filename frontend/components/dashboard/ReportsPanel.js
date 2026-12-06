@@ -494,6 +494,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [filterIvrCaller, setFilterIvrCaller] = useState("");
   const [filterFrictionSentimentsSelected, setFilterFrictionSentimentsSelected] = useState([]);
   const [filterFrictionDriversSelected, setFilterFrictionDriversSelected] = useState([]);
+  const [filterComplianceLevelsSelected, setFilterComplianceLevelsSelected] = useState([]);
   const [outboundRules, setOutboundRules] = useState([]);
   const [trunkPackageUsage, setTrunkPackageUsage] = useState(null);
 
@@ -1014,6 +1015,93 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       avgFrictionScore,
       repeatCallRate,
       frictionDrivers,
+    };
+  };
+
+  const COMPLIANCE_LEVEL_FILTER_ITEMS = [
+    { id: "critical", name: "Kritik İhlal (QA < 60)", dot: "bg-rose-500" },
+    { id: "warning", name: "Eşik Altı / Normal İhlal (60 – 79)", dot: "bg-amber-500" },
+    { id: "compliant", name: "Uyumlu (80 – 89)", dot: "bg-blue-500" },
+    { id: "perfect", name: "Kusursuz (90+)", dot: "bg-emerald-500" },
+  ];
+
+  const getComplianceLevelKey = (qaScore) => {
+    const sc = Number(qaScore);
+    if (!Number.isFinite(sc) || sc <= 0) return "";
+    if (sc < 60) return "critical";
+    if (sc < 80) return "warning";
+    if (sc < 90) return "compliant";
+    return "perfect";
+  };
+
+  const computeFilteredComplianceReport = (callsList) => {
+    const safeCalls = Array.isArray(callsList) ? callsList : [];
+    const totalFiltered = safeCalls.length;
+    const scoredCalls = safeCalls.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
+    const avgComplianceScore =
+      scoredCalls.length > 0
+        ? Number((scoredCalls.reduce((s, c) => s + Number(c.qa_score), 0) / scoredCalls.length).toFixed(1))
+        : 0;
+    const perfectCallsCount = scoredCalls.filter((c) => Number(c.qa_score) >= 90).length;
+    const perfectPct = scoredCalls.length > 0 ? Math.round((perfectCallsCount / scoredCalls.length) * 100) : 0;
+
+    const complianceSteps = [
+      {
+        name: "Genel Kalite Uyumu (QA >= 80)",
+        score: scoredCalls.length > 0 ? Math.round((scoredCalls.filter((c) => Number(c.qa_score) >= 80).length / scoredCalls.length) * 100) : 0,
+      },
+      {
+        name: "Yüksek Memnuniyet / Pozitif Ton",
+        score: totalFiltered > 0 ? Math.round((safeCalls.filter((c) => !["olumsuz", "ofkeli"].includes(normalizeFrictionSentimentKey(c.sentiment))).length / totalFiltered) * 100) : 0,
+      },
+      {
+        name: "Aktarımsız Çözüm Uyumu",
+        score: totalFiltered > 0 ? Math.round((safeCalls.filter((c) => !c.transferred_to && !c.is_transferred).length / totalFiltered) * 100) : 0,
+      },
+      {
+        name: "Başarılı Çağrı Tamamlama",
+        score: totalFiltered > 0 ? Math.round((safeCalls.filter((c) => (c.duration_seconds || c.duration || 0) > 0).length / totalFiltered) * 100) : 0,
+      },
+    ];
+    const weakestStep = complianceSteps.reduce((min, cur) => (cur.score < min.score ? cur : min), complianceSteps[0]);
+
+    const hasExplicitLevelFilter = filterComplianceLevelsSelected.length > 0;
+    const complianceViolations = scoredCalls
+      .filter((call) => {
+        const sc = Number(call.qa_score);
+        if (hasExplicitLevelFilter) {
+          return filterComplianceLevelsSelected.includes(getComplianceLevelKey(sc));
+        }
+        return sc < 80;
+      })
+      .map((call) => {
+        const sc = Math.round(Number(call.qa_score));
+        return {
+          ...call,
+          complianceScore: sc,
+          missedStep:
+            call.qa_summary ||
+            (sc >= 90
+              ? "Kusursuz Senaryo Uyumu (QA 90+)"
+              : sc >= 80
+              ? "Senaryo Standartlarına Uyumlu (QA 80–89)"
+              : sc < 60
+              ? "Düşük Kalite Değerlendirmesi (QA < 60)"
+              : "Senaryo Kalite Eşiği Altında (QA < 80)"),
+          severity: sc < 60 ? "Kritik" : sc < 80 ? "Normal" : "Uyumlu",
+        };
+      })
+      .sort((a, b) => a.complianceScore - b.complianceScore);
+
+    return {
+      totalFiltered,
+      scoredCalls,
+      avgComplianceScore,
+      perfectCallsCount,
+      perfectPct,
+      complianceSteps,
+      weakestStep,
+      complianceViolations,
     };
   };
 
@@ -3051,6 +3139,36 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       return;
     }
 
+    if (viewMode === "compliance") {
+      const headers = [
+        ...(visibleColumns.caller ? ["Numara"] : []),
+        ...(visibleColumns.agent ? ["Temsilci"] : []),
+        ...(visibleColumns.score ? ["Sadakat Skoru"] : []),
+        ...(visibleColumns.missedStep ? ["Atlanan / İhlal Edilen Adım"] : []),
+      ];
+      csvContent += headers.join(";") + "\n";
+
+      const { complianceViolations } = computeFilteredComplianceReport(filteredCalls);
+      complianceViolations.forEach((c) => {
+        const row = [];
+        if (visibleColumns.caller) row.push(getCustomerNumber(c));
+        if (visibleColumns.agent) row.push(getConversant(c) || "Bilinmiyor");
+        if (visibleColumns.score) row.push(`%${c.complianceScore}`);
+        if (visibleColumns.missedStep) row.push(c.missedStep);
+        csvContent += row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";") + "\n";
+      });
+
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `senaryo_sadakati_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
     if (viewMode === "did") {
       const headers = [];
       if (visibleColumns.didNumber) {
@@ -3401,7 +3519,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       if (filterEndTime && filterEndTime !== "23:59") params.append("end_time", filterEndTime);
       if (viewMode !== "perf" && viewMode !== "queue" && viewMode !== "sentiment-heat" && viewMode !== "wordcloud" && viewMode !== "roi" && viewMode !== "timeline" && viewMode !== "traffic" && viewMode !== "trunk" && viewMode !== "ivr-drop" && viewMode !== "efficiency" && viewMode !== "ceo-summary" && viewMode !== "did" && viewMode !== "trunk-minutes" && viewMode !== "invalid-calls") {
         if (filterCallerNumber) params.append("caller_number", filterCallerNumber);
-        if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && filterCallId) params.append("call_id", filterCallId);
+        if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && viewMode !== "compliance" && filterCallId) params.append("call_id", filterCallId);
       }
 
       fetch(`${protocol}//${backendHost}/api/calls?${params.toString()}`, {
@@ -3516,7 +3634,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     if (filterEndTime && filterEndTime !== "23:59") params.append("end_time", filterEndTime);
     if (viewMode !== "perf" && viewMode !== "queue" && viewMode !== "sentiment-heat" && viewMode !== "wordcloud" && viewMode !== "roi" && viewMode !== "timeline" && viewMode !== "traffic" && viewMode !== "trunk" && viewMode !== "ivr-drop" && viewMode !== "efficiency" && viewMode !== "ceo-summary" && viewMode !== "did" && viewMode !== "trunk-minutes" && viewMode !== "invalid-calls") {
       if (filterCallerNumber) params.append("caller_number", filterCallerNumber);
-      if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && filterCallId) params.append("call_id", filterCallId);
+      if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && viewMode !== "compliance" && filterCallId) params.append("call_id", filterCallId);
     }
 
     fetch(`${protocol}//${backendHost}/api/calls?${params.toString()}`, {
@@ -3573,6 +3691,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setFilterIvrCaller("");
     setFilterFrictionSentimentsSelected([]);
     setFilterFrictionDriversSelected([]);
+    setFilterComplianceLevelsSelected([]);
     setFilterDidNumbersSelected([]);
     setFilterDidTrafficStatus("all");
     setFilterDidMinInbound("");
@@ -5930,6 +6049,13 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         ) {
           return false;
         }
+      } else if (viewMode === "compliance") {
+        if (filterComplianceLevelsSelected.length > 0) {
+          const lvl = getComplianceLevelKey(c.qa_score);
+          if (!lvl || !filterComplianceLevelsSelected.includes(lvl)) {
+            return false;
+          }
+        }
       } else if (viewMode !== "fcr" && viewMode !== "missed") {
         // 2. Call ID Filter
         if (filterCallId && !c.id?.toLowerCase().includes(filterCallId.toLowerCase())) {
@@ -7115,6 +7241,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterIvrWorkflowsSelected.length > 0 || filterIvrMenusSelected.length > 0 || filterIvrDigitsSelected.length > 0 || filterIvrCaller.trim())
                     : viewMode === "friction"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterCallerNumber || filterFrictionDriversSelected.length > 0 || filterFrictionSentimentsSelected.length > 0)
+                    : viewMode === "compliance"
+                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All" || filterCallerNumber || filterComplianceLevelsSelected.length > 0)
                     : viewMode === "sentiment"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0 || filterSentimentReportSelected.length > 0 || filterShoutOnly)
                     : Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0))
@@ -8236,7 +8364,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
 
               {/* Modal Body */}
-              <div className={viewMode === "queue" || viewMode === "perf" || viewMode === "sentiment-heat" || viewMode === "wordcloud" || viewMode === "fcr" || viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary" || viewMode === "missed" || viewMode === "timeline" || viewMode === "traffic" || viewMode === "trunk" || viewMode === "did" || viewMode === "trunk-minutes" || viewMode === "invalid-calls" || viewMode === "ivr-drop" || viewMode === "friction" ? "flex flex-col gap-4" : "grid grid-cols-2 gap-4"}>
+              <div className={viewMode === "queue" || viewMode === "perf" || viewMode === "sentiment-heat" || viewMode === "wordcloud" || viewMode === "fcr" || viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary" || viewMode === "missed" || viewMode === "timeline" || viewMode === "traffic" || viewMode === "trunk" || viewMode === "did" || viewMode === "trunk-minutes" || viewMode === "invalid-calls" || viewMode === "ivr-drop" || viewMode === "friction" || viewMode === "compliance" ? "flex flex-col gap-4" : "grid grid-cols-2 gap-4"}>
                 {/* Unified Date & Time Range across all reports */}
                 <div
                   className={
@@ -8256,7 +8384,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     viewMode === "trunk-minutes" ||
                     viewMode === "invalid-calls" ||
                     viewMode === "ivr-drop" ||
-                    viewMode === "friction"
+                    viewMode === "friction" ||
+                    viewMode === "compliance"
                       ? "grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/50 dark:bg-slate-955/20 p-3 rounded-2xl border border-slate-100 dark:border-slate-800/50"
                       : "col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/50 dark:bg-slate-955/20 p-3 rounded-2xl border border-slate-100 dark:border-slate-800/50"
                   }
@@ -8732,6 +8861,56 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       selectedIds={filterFrictionSentimentsSelected}
                       onChangeSelectedIds={setFilterFrictionSentimentsSelected}
                       columns={["Duygu Durumu"]}
+                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                      renderRow={(item) => (
+                        <>
+                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">
+                            <span className="inline-flex items-center gap-2">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                              {item.name}
+                            </span>
+                          </td>
+                        </>
+                      )}
+                    />
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">Numara Ara</label>
+                      <input
+                        type="text"
+                        placeholder="örn. 0532..."
+                        value={filterCallerNumber}
+                        onChange={(e) => setFilterCallerNumber(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            fetchCalls(true);
+                            setIsFilterOpen(false);
+                          }
+                        }}
+                        className="w-full bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary font-semibold"
+                      />
+                    </div>
+                  </>
+                ) : viewMode === "compliance" ? (
+                  <>
+                    <DualListBox
+                      title="Kullanıcılar / Temsilciler"
+                      availableItems={uniqueConversants.map((c) => ({ id: c, name: c }))}
+                      selectedIds={filterAgentsSelected}
+                      onChangeSelectedIds={setFilterAgentsSelected}
+                      columns={["İsim"]}
+                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                      renderRow={(item) => (
+                        <>
+                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                        </>
+                      )}
+                    />
+                    <DualListBox
+                      title="Uyum / İhlal Seviyesi"
+                      availableItems={COMPLIANCE_LEVEL_FILTER_ITEMS}
+                      selectedIds={filterComplianceLevelsSelected}
+                      onChangeSelectedIds={setFilterComplianceLevelsSelected}
+                      columns={["Seviye"]}
                       bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
                       renderRow={(item) => (
                         <>
@@ -13423,38 +13602,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isComplianceMode ? (
               /* Script Compliance Mode */
-              <div className="p-4 flex flex-col gap-6 h-full overflow-y-auto">
+              <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
-                  const totalFiltered = filteredCalls.length;
-                  const scoredCalls = filteredCalls.filter((c) => c.qa_score != null && Number(c.qa_score) > 0);
-                  const avgComplianceScore =
-                    scoredCalls.length > 0
-                      ? Number((scoredCalls.reduce((s, c) => s + Number(c.qa_score), 0) / scoredCalls.length).toFixed(1))
-                      : 0;
-                  const perfectCallsCount = scoredCalls.filter((c) => Number(c.qa_score) >= 90).length;
-                  const perfectPct = scoredCalls.length > 0 ? Math.round((perfectCallsCount / scoredCalls.length) * 100) : 0;
-
-                  const complianceSteps = [
-                    { name: "Genel Kalite Uyumu (QA >= 80)", score: scoredCalls.length > 0 ? Math.round((scoredCalls.filter((c) => Number(c.qa_score) >= 80).length / scoredCalls.length) * 100) : 0 },
-                    { name: "Yüksek Memnuniyet / Pozitif Ton", score: totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => !["negative", "very_negative"].includes(normalizeFrictionSentimentKey(c.sentiment))).length / totalFiltered) * 100) : 0 },
-                    { name: "Aktarımsız Çözüm Uyumu", score: totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => !c.transferred_to && !c.is_transferred).length / totalFiltered) * 100) : 0 },
-                    { name: "Başarılı Çağrı Tamamlama", score: totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => (c.duration_seconds || c.duration || 0) > 0).length / totalFiltered) * 100) : 0 }
-                  ];
-                  const weakestStep = complianceSteps.reduce((min, cur) => (cur.score < min.score ? cur : min), complianceSteps[0]);
-
-                  // Only list calls that actually have a real QA score below 80 (no synthetic seed violations)
-                  const complianceViolations = scoredCalls
-                    .filter((call) => Number(call.qa_score) < 80)
-                    .map((call) => {
-                      const sc = Math.round(Number(call.qa_score));
-                      return {
-                        ...call,
-                        complianceScore: sc,
-                        missedStep: call.qa_summary || (sc < 60 ? "Düşük Kalite Değerlendirmesi (QA < 60)" : "Senaryo Kalite Eşiği Altında (QA < 80)"),
-                        severity: sc < 60 ? "Kritik" : "Normal"
-                      };
-                    })
-                    .sort((a, b) => a.complianceScore - b.complianceScore);
+                  const {
+                    scoredCalls,
+                    avgComplianceScore,
+                    perfectCallsCount,
+                    perfectPct,
+                    complianceSteps,
+                    weakestStep,
+                    complianceViolations,
+                  } = computeFilteredComplianceReport(filteredCalls);
 
                   return (
                     <>
@@ -13553,7 +13711,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                         {visibleColumns.agent && <td className="p-4 font-medium text-slate-600 dark:text-slate-400">{getConversant(c) || "Bilinmiyor"}</td>}
                                         {visibleColumns.score && (
                                           <td className="p-4 text-center">
-                                            <span className={`inline-flex items-center justify-center w-9 h-6 rounded font-black text-xs ${c.complianceScore < 70 ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'}`}>
+                                            <span className={`inline-flex items-center justify-center w-10 h-6 rounded font-black text-xs ${c.complianceScore < 60 ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400' : c.complianceScore < 80 ? 'bg-amber-100 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400' : c.complianceScore < 90 ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400' : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'}`}>
                                               %{c.complianceScore}
                                             </span>
                                           </td>

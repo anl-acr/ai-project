@@ -55221,18 +55221,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.28",
+        "version": "v3.15.29",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.28",
+                "version": "v3.15.29",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Senaryo Sadakati (Script Compliance) Raporuna Özel Çoklu Filtreler Eklendi",
+                "summary": "Senaryo Sadakati raporu filtresinden ilgisiz CDR alanları (Yön, Çağrı Durumu, Çağrı ID) kaldırıldı; raporun yapısına uygun çoklu Temsilci, çoklu Uyum/İhlal Seviyesi (DualListBox) ve Numara Ara filtreleri eklendi.",
+                "features": [
+                    {
+                        "title": "Çoklu Temsilci ve Uyum / İhlal Seviyesi Filtresi",
+                        "desc": "Kritik İhlal (QA < 60), Eşik Altı (60–79), Uyumlu (80–89) ve Kusursuz (90+) seviyeleri ile temsilciler çoklu seçilerek rapor ve CSV çıktısı filtrelenebilir."
+                    }
+                ],
+                "fixes": [
+                    {
+                        "title": "Pozitif Ton Hesaplama & Kaydırma Düzeltmesi",
+                        "desc": "Pozitif ton uyum adımındaki negatif duygu anahtar eşleşmesi ve tablo dikey kaydırma kapsayıcısı düzeltildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.28",
+                "commit_hash": "4270c0c3",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Müşteri Çile Noktaları (Friction) Raporuna Çoklu Kök Neden & Duygu Filtreleri Eklendi",
                 "summary": "Friction Analizi filtresi hem çoklu Çile Nedenleri (Kök Neden) hem de çoklu Duygu Durumu DualListBox seçicileriyle güncellendi; negatif duygu eşleştirme ve dışa aktarım tutarlılığı düzeltildi.",
                 "features": [
