@@ -458,6 +458,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [agentKpiMetrics, setAgentKpiMetrics] = useState({ by_extension: {}, by_name: {} });
   const [filterAgentsSelected, setFilterAgentsSelected] = useState([]);
   const [filterSentimentsSelected, setFilterSentimentsSelected] = useState([]);
+  const [filterSentimentReportSelected, setFilterSentimentReportSelected] = useState([]);
   const [filterShoutOnly, setFilterShoutOnly] = useState(false);
   const [filterWordcloudKeyword, setFilterWordcloudKeyword] = useState("");
   const [filterFcrStatusesSelected, setFilterFcrStatusesSelected] = useState([]);
@@ -765,6 +766,60 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     { id: "neutral", name: "Nötr" },
     { id: "negative", name: "Negatif" },
   ];
+
+  const SENTIMENT_REPORT_FILTER_ITEMS = [
+    { id: "memnun", name: "Memnun / Mutlu", dot: "bg-emerald-500" },
+    { id: "pozitif", name: "Pozitif", dot: "bg-teal-500" },
+    { id: "notr", name: "Nötr", dot: "bg-slate-400" },
+    { id: "supheli", name: "Şüpheli", dot: "bg-amber-500" },
+    { id: "olumsuz", name: "Olumsuz / Negatif", dot: "bg-orange-500" },
+    { id: "ofkeli", name: "Öfkeli / Kızgın", dot: "bg-rose-500" },
+  ];
+
+  const normalizeSentimentReportKey = (rawSentiment) => {
+    const s = String(rawSentiment || "").trim().toLowerCase();
+    if (!s || s === "neutral" || s === "nötr" || s === "notr") {
+      return "notr";
+    }
+    if (
+      s === "memnun" ||
+      s === "mutlu" ||
+      s === "çok pozitif" ||
+      s === "cok pozitif" ||
+      s === "very_positive"
+    ) {
+      return "memnun";
+    }
+    if (s === "pozitif" || s === "positive" || s === "olumlu") {
+      return "pozitif";
+    }
+    if (s === "şüpheli" || s === "supheli") {
+      return "supheli";
+    }
+    if (
+      s === "öfkeli" ||
+      s === "ofkeli" ||
+      s === "kızgın" ||
+      s === "kizgin" ||
+      s === "hüsran" ||
+      s === "husran" ||
+      s === "çok negatif" ||
+      s === "cok negatif" ||
+      s === "very_negative"
+    ) {
+      return "ofkeli";
+    }
+    if (
+      s === "olumsuz" ||
+      s === "negatif" ||
+      s === "negative" ||
+      s.includes("negatif") ||
+      s.includes("olumsuz")
+    ) {
+      return "olumsuz";
+    }
+    return "notr";
+  };
 
   const FRICTION_SENTIMENT_FILTER_ITEMS = [
     { id: "memnun", name: "Memnun" },
@@ -3390,6 +3445,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setFilterQueuesSelected([]);
     setFilterQueueSlaSeconds(20);
     setFilterSentimentsSelected([]);
+    setFilterSentimentReportSelected([]);
     setFilterShoutOnly(false);
     setFilterWordcloudKeyword("");
     setFilterFcrStatusesSelected([]);
@@ -5781,9 +5837,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           if (statusLabel !== filterStatus) return false;
         }
 
-        // 4b. Customer Acoustic Shout Filter (Sentiment Report)
-        if (viewMode === "sentiment" && filterShoutOnly) {
-          if (!c.acoustic_metrics?.shout_detected) return false;
+        // 4b. Sentiment Multi-Select & Customer Acoustic Shout Filter (Sentiment Report)
+        if (viewMode === "sentiment") {
+          if (
+            filterSentimentReportSelected.length > 0 &&
+            !filterSentimentReportSelected.includes(normalizeSentimentReportKey(c.sentiment))
+          ) {
+            return false;
+          }
+          if (filterShoutOnly && !c.acoustic_metrics?.shout_detected) {
+            return false;
+          }
         }
       }
     }
@@ -6940,6 +7004,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterIvrWorkflowsSelected.length > 0 || filterIvrMenusSelected.length > 0 || filterIvrDigitsSelected.length > 0 || filterIvrCaller.trim())
                     : viewMode === "friction"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterCallerNumber || filterFrictionSentimentsSelected.length > 0)
+                    : viewMode === "sentiment"
+                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0 || filterSentimentReportSelected.length > 0 || filterShoutOnly)
                     : Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0))
                     ? `${bg} ${hover} text-white ${border} shadow-sm`
                     : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
@@ -8842,6 +8908,30 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         )}
                       />
                     </div>
+
+                    {/* Multi-Select Sentiment Filter (Only for Duygu Analizleri Report) */}
+                    {viewMode === "sentiment" && (
+                      <div className="col-span-2">
+                        <DualListBox
+                          title="Duygu Durumları"
+                          availableItems={SENTIMENT_REPORT_FILTER_ITEMS}
+                          selectedIds={filterSentimentReportSelected}
+                          onChangeSelectedIds={setFilterSentimentReportSelected}
+                          columns={["Duygu Durumu"]}
+                          bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                          renderRow={(item) => (
+                            <>
+                              <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">
+                                <span className="inline-flex items-center gap-2">
+                                  <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                                  {item.name}
+                                </span>
+                              </td>
+                            </>
+                          )}
+                        />
+                      </div>
+                    )}
 
                     {/* Caller Number and Call ID side by side */}
                     <div className="col-span-2 grid grid-cols-2 gap-4">

@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.25",
+        "version": "v3.15.26",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.25",
+                "version": "v3.15.26",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Duygu Analizleri Raporuna Çoklu Duygu Durumları Filtresi Eklendi",
+                "summary": "Duygu Analizleri raporu Detaylı Filtreleme penceresine kullanıcı seçimindeki gibi sağa/sola aktarımlı (DualListBox) çoklu Duygu Durumları filtresi eklendi.",
+                "features": [
+                    {
+                        "title": "Çoklu Duygu Durumu Seçimi",
+                        "desc": "Memnun / Mutlu, Pozitif, Nötr, Şüpheli, Olumsuz / Negatif ve Öfkeli / Kızgın kategorilerinden aynı anda birden fazla seçim yapılarak filtreleme yapılabiliyor."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.25",
+                "commit_hash": "30623ce2",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor Kullanıcı Filtrelerindeki Tekrarlayan Parantez İçi Dahili Numara Kaldırıldı",
                 "summary": "Sol kolonda Dahili numarası zaten gösterilen rapor kullanıcı/temsilci filtrelerinde isim kolonunun yanında tekrar yazan '(dahili)' ifadesi temizlendi.",
                 "features": [],
