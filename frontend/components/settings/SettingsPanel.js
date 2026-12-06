@@ -35,7 +35,8 @@ import {
   Power,
   UserCheck,
   Gauge,
-  Bug
+  Bug,
+  ClipboardCheck
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { getTurkishSlugForSubtab, getSubtabFromTurkishSlug } from "../../utils/slugHelper";
@@ -93,6 +94,7 @@ const OmnichannelCsatPanel = lazySub(() => import("./OmnichannelCsatPanel"));
 const HotelPmsPanel = lazySub(() => import("./HotelPmsPanel"));
 const ApiRateLimitPanel = lazySub(() => import("./ApiRateLimitPanel"));
 const ErrorCenterPanel = lazySub(() => import("./ErrorCenterPanel"));
+const UatQaCenterPanel = lazySub(() => import("./UatQaCenterPanel"));
 import InfoTooltip from "../common/InfoTooltip";
 
 const normalizeSubTab = (subTab) => {
@@ -173,6 +175,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
   const [hasDateTimePermission, setHasDateTimePermission] = useState(true);
   const [hasApiRateLimitPermission, setHasApiRateLimitPermission] = useState(true);
   const [hasErrorCenterPermission, setHasErrorCenterPermission] = useState(true);
+  const [hasUatQaPermission, setHasUatQaPermission] = useState(true);
   const [resolvedUserPerms, setResolvedUserPerms] = useState(["*"]);
   const [licensedFeatures, setLicensedFeatures] = useState(["*"]);
   const [hideProviderInfra, setHideProviderInfra] = useState(false);
@@ -315,6 +318,11 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
           currentRole.permissions.includes("*") ||
             currentRole.permissions.includes("error_center:read") ||
             currentRole.permissions.includes("error_center:write")
+        );
+        setHasUatQaPermission(
+          currentRole.permissions.includes("*") ||
+            currentRole.permissions.includes("uat_qa_center:read") ||
+            currentRole.permissions.includes("uat_qa_center:write")
         );
         setResolvedUserPerms(currentRole.permissions || []);
       } catch (err) {
@@ -653,6 +661,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             visible: hasRecordingRetentionPermission
           },
           {
+            id: "uat-qa-center",
+            label: "Kabul Testi & QA Merkezi",
+            subtitle: "Adım adım 14 modül canlı sistem testi, % ilerleme ve raporlama",
+            icon: ClipboardCheck,
+            visible: hasUatQaPermission
+          },
+          {
             id: "error-center",
             label: "Merkezi Hata Yönetimi",
             subtitle: "Backend & Frontend hataları, fingerprint gruplama ve stack trace inceleyici",
@@ -711,6 +726,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "restore-points": "restore_points",
       "recording-retention": "recording_retention",
       "datetime-settings": "datetime_settings",
+      "uat-qa-center": "uat_qa_center",
       "error-center": "error_center",
       version: "system_version"
     };
@@ -748,7 +764,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
       const mappedFeat = subTabToFeatureMap[subId] || subId;
       if (licensedFeatures.includes(`-${mappedFeat}`)) return false;
-      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control", "api_rate_limit", "error_center"].includes(mappedFeat)) {
+      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control", "api_rate_limit", "error_center", "uat_qa_center"].includes(mappedFeat)) {
         return (
           licensedFeatures.includes(mappedFeat) ||
           licensedFeatures.includes("users") ||
@@ -795,6 +811,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
     hasDateTimePermission,
     hasApiRateLimitPermission,
     hasErrorCenterPermission,
+    hasUatQaPermission,
     resolvedUserPerms,
     licensedFeatures,
     hideProviderInfra
@@ -1152,6 +1169,9 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
                 backendHost={backendHost}
                 canWrite={resolvedUserPerms.includes("*") || resolvedUserPerms.includes("datetime_settings:write")}
               />
+            )}
+            {activeSubTab === "uat-qa-center" && (
+              <UatQaCenterPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />
             )}
             {activeSubTab === "error-center" && (
               <ErrorCenterPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />

@@ -119,6 +119,7 @@ export const SUBTAB_TURKISH_SLUGS = {
   "api-management": "dis-api-ve-anahtar-yonetimi",
   "api-rate-limit": "api-hiz-limiti",
   "error-center": "merkezi-hata-yonetimi",
+  "uat-qa-center": "kabul-testi-qa",
   "users": "kullanici-yonetimi",
   "roles": "rol-ve-yetkiler",
   "kvkk-consent": "kvkk-gizlilik-onayi",

@@ -620,3 +620,129 @@ async def get_custom_api_live_logs_endpoint(request: Request, limit: int = Query
             break
     return {"logs": out}
 
+
+# =============================================================================
+# 4. INTERACTIVE UAT / ACCEPTANCE TEST CENTER PERSISTENCE
+# =============================================================================
+
+
+class UatProgressSaveSchema(BaseModel):
+    results: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+    current_test_id: str = "UAT-01.1"
+    tester_name: str = ""
+    updated_at: Optional[str] = None
+
+
+@router.get("/api/system/uat-progress")
+async def get_uat_progress_endpoint(request: Request):
+    _require_permission(request, "uat_qa_center:read")
+    from backend.main import settings_db
+    tid = _extract_tenant(request)
+    store = settings_db.get("uat_qa_progress") or {}
+    if not isinstance(store, dict):
+        store = {}
+    data = store.get(tid) or {"results": {}, "current_test_id": "UAT-01.1", "tester_name": "", "updated_at": None}
+    return {"status": "ok", "progress": data}
+
+
+@router.post("/api/system/uat-progress")
+async def save_uat_progress_endpoint(request: Request, payload: UatProgressSaveSchema):
+    _require_permission(request, "uat_qa_center:write")
+    import datetime as _dt
+    from backend.main import settings_db, save_settings
+    tid = _extract_tenant(request)
+    actor = _extract_actor(request)
+    store = settings_db.setdefault("uat_qa_progress", {})
+    if not isinstance(store, dict):
+        store = {}
+        settings_db["uat_qa_progress"] = store
+    entry = {
+        "results": payload.results or {},
+        "current_test_id": payload.current_test_id or "UAT-01.1",
+        "tester_name": payload.tester_name or actor,
+        "updated_at": _dt.datetime.utcnow().isoformat() + "Z",
+    }
+    store[tid] = entry
+    save_settings(settings_db)
+    return {"status": "ok", "progress": entry}
+
+
+@router.delete("/api/system/uat-progress")
+async def reset_uat_progress_endpoint(request: Request):
+    _require_permission(request, "uat_qa_center:delete")
+    from backend.main import settings_db, save_settings
+    tid = _extract_tenant(request)
+    store = settings_db.get("uat_qa_progress")
+    if isinstance(store, dict):
+        store.pop(tid, None)
+        save_settings(settings_db)
+    return {"status": "ok", "reset": True}
+
+
+@router.post("/api/system/uat-quick-check")
+async def run_uat_quick_check_endpoint(request: Request):
+    """Runs fast live infrastructure checks directly from the UAT panel UI."""
+    _require_permission(request, "uat_qa_center:read")
+    import shutil
+    import subprocess
+    from backend.services.redis_state import is_redis_active
+
+    checks = []
+    # 1. Redis
+    redis_ok = is_redis_active()
+    checks.append({
+        "name": "Redis Paylaşımlı Güvenlik Katmanı",
+        "status": "pass" if redis_ok else "warn",
+        "detail": "Bağlı (nornia_redis_connected=1)" if redis_ok else "Pasif (RAM fallback)",
+    })
+    # 2. Disk
+    try:
+        du = shutil.disk_usage("/")
+        free_gb = round(du.free / (1024 ** 3), 1)
+        free_pct = round((du.free / du.total) * 100, 1)
+        checks.append({
+            "name": "Sunucu Disk Alanı (/)",
+            "status": "pass" if free_pct >= 15 else ("warn" if free_pct >= 8 else "fail"),
+            "detail": f"Boş: {free_gb} GB (%{free_pct})",
+        })
+    except Exception:
+        pass
+    # 3. Asterisk
+    if shutil.which("asterisk"):
+        try:
+            r_up = subprocess.run(["asterisk", "-rx", "core show uptime"], capture_output=True, text=True, timeout=3)
+            ok_ast = r_up.returncode == 0 and "System uptime" in r_up.stdout
+            checks.append({
+                "name": "Asterisk Santral Çekirdeği",
+                "status": "pass" if ok_ast else "fail",
+                "detail": r_up.stdout.strip().splitlines()[0] if ok_ast else "Erişilemedi",
+            })
+            r_tr = subprocess.run(["asterisk", "-rx", "pjsip show registrations"], capture_output=True, text=True, timeout=3)
+            tr_ok = r_tr.returncode == 0 and "Registered" in r_tr.stdout
+            checks.append({
+                "name": "PJSIP Dış Hat (Trunk) Kaydı",
+                "status": "pass" if tr_ok else "warn",
+                "detail": "Registered (Aktif)" if tr_ok else "Kayıtlı trunk görünmüyor",
+            })
+        except Exception as e:
+            checks.append({"name": "Asterisk Kontrolü", "status": "warn", "detail": str(e)[:120]})
+    # 4. Rate Limit
+    rl_cfg = get_rate_limit_config()
+    checks.append({
+        "name": "Global API Rate Limit",
+        "status": "pass" if rl_cfg.get("enabled") else "warn",
+        "detail": f"Aktif ({rl_cfg.get('default_requests_per_minute')}/dk)" if rl_cfg.get("enabled") else "Devre Dışı",
+    })
+    # 5. Open Critical Errors
+    tid = _extract_tenant(request)
+    err_data = await list_error_events(tenant_id=tid, status="open", limit=1, offset=0)
+    err_sum = err_data.get("summary") or {}
+    open_c = int(err_sum.get("open_count") or 0)
+    crit_c = int(err_sum.get("critical_open_count") or 0)
+    checks.append({
+        "name": "Merkezi Hata Yönetimi (Açık Hatalar)",
+        "status": "pass" if open_c == 0 else ("fail" if crit_c > 0 else "warn"),
+        "detail": f"Açık: {open_c}, Kritik: {crit_c}",
+    })
+    return {"status": "ok", "checks": checks}
+

@@ -2154,6 +2154,7 @@ DEFAULT_SETTINGS = {
                 "profile_settings:topbar", "profile_settings:wallboard",
                 "api_rate_limit:read", "api_rate_limit:write", "api_rate_limit:delete",
                 "error_center:read", "error_center:write", "error_center:delete",
+                "uat_qa_center:read", "uat_qa_center:write", "uat_qa_center:delete",
                 "system_version:access", "system_version:read", "system_version:write"
             ],
             "allowed_breaks": [1, 2, 3, 4]
@@ -3467,6 +3468,8 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     new_perms.append("api_rate_limit:read")
                 if "error_center:read" not in new_perms:
                     new_perms.append("error_center:read")
+                if "uat_qa_center:read" not in new_perms:
+                    new_perms.append("uat_qa_center:read")
                 if r.get("role_code") == "admin":
                     if "api_management:write" not in new_perms:
                         new_perms.append("api_management:write")
@@ -3480,6 +3483,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                         new_perms.append("error_center:write")
                     if "error_center:delete" not in new_perms:
                         new_perms.append("error_center:delete")
+                    if "uat_qa_center:write" not in new_perms:
+                        new_perms.append("uat_qa_center:write")
+                    if "uat_qa_center:delete" not in new_perms:
+                        new_perms.append("uat_qa_center:delete")
             elif r.get("role_code") == "agent":
                 if "contacts:read" not in new_perms:
                     new_perms.append("contacts:read")
@@ -54749,18 +54756,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.14.3",
+        "version": "v3.15.0",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.14.3",
+                "version": "v3.15.0",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "İnteraktif Kabul Testi & QA Merkezi (Adım Adım Test Sihirbazı)",
+                "summary": "Sistem Ayarları → Bakım & Sistem altına 14 modül ve 78 adımdan oluşan, yüzdelik ilerleme çubuklu, kaldığınız adımı sunucuda saklayan, tek tıkla Başarılı/Hatalı/Atla & İleri geçişli, Hızlı Sağlık Kontrolü ve Hatalıları Kopyala destekli Kabul Testi & QA Merkezi eklendi.",
+                "features": [
+                    "Adım Adım Test Sihirbazı (UatQaCenterPanel): Genel ve modül bazlı % ilerleme, 'Kaldığım Yere Git', not alma, tek tıkla 'Başarılı & İleri', 'Hatalı & İleri', 'Atla & İleri' butonları.",
+                    "Sunucu Taraflı İlerleme Kaydı (/api/system/uat-progress): Test ilerlemesi ve hata notları sunucuda kalıcı saklanır; tek tıkla Markdown rapor indirilebilir veya sadece hatalı maddeler kopyalanabilir.",
+                    "Canlı Hızlı Sağlık Kontrolü (/api/system/uat-quick-check): Redis, Disk, Asterisk, SIP Trunk, Rate Limit ve Error Center durumlarını panel içinden tek tıkla doğrular."
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.14.3",
+                "commit_hash": "cbb53f6f",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Kök .env REDIS_URL Otomatik Yükleme Düzeltmesi",
                 "summary": "Backend başlangıcında yalnızca backend/.env yerine proje kökündeki /opt/ai-project/.env dosyasının da yüklenmesi sağlandı; böylece install_redis_secure.sh ile kurulan Redis bağlantısı (nornia_redis_connected=1) tüm sunucularda anında aktif olur.",
                 "features": [],

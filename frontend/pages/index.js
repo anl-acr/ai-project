@@ -2350,7 +2350,7 @@ export default function Home() {
             "pbx", "nat", "roles", "breaks", "channels", "qa", "locations",
             "numbering_plan", "sticky_routing", "lang_detect", "emotion_management",
             "ai_whisper", "voice_biometrics", "canned_responses", "universal_api",
-            "api_management", "api_rate_limit", "error_center", "autoprovision_templates",
+            "api_management", "api_rate_limit", "error_center", "uat_qa_center", "autoprovision_templates",
             "roi_settings", "ssl", "backup_restore", "recording_retention",
             "ai_providers", "ai_task_routing", "tenants", "tenant_license",
             "email_notifications", "restore_points", "datetime_settings",

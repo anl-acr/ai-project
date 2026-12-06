@@ -288,6 +288,7 @@ const SYSTEM_FEATURES = [
   { id: "api_management", name: "Kurumsal Dış API & Anahtar (Token) Yönetimi", icon: Lock, type: "crud", color: "indigo" },
   { id: "api_rate_limit", name: "Global API Hız Limiti (Rate Limit) & Karantina", icon: Activity, type: "crud", color: "rose" },
   { id: "error_center", name: "Merkezi Hata Yönetim Merkezi (Error Center)", icon: AlertTriangle, type: "crud", color: "amber" },
+  { id: "uat_qa_center", name: "Kabul Testi & QA Merkezi (Adım Adım Test Takip)", icon: CheckCircle, type: "crud", color: "emerald" },
   { id: "autoprovision_templates", name: "Otoprovizyon Şablonları", icon: FileText, type: "crud", color: "amber" },
   { id: "roi_settings", name: "ROI Rapor Ayarları", icon: FileText, type: "crud", color: "amber" },
   { id: "ssl", name: "SSL Sertifikaları", icon: Lock, type: "crud_partial", color: "emerald" },
