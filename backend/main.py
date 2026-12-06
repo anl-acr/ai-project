@@ -54805,18 +54805,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.9",
+        "version": "v3.15.10",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.9",
+                "version": "v3.15.10",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor Üst Barındaki Gereksiz Tarih Aralığı Etiketinin Kaldırılması",
+                "summary": "Çalma Grubu Raporu, Abone Çağrı Özeti ve Doğrudan Cevapsız rapor ekranlarının üst barındaki sabit tarih aralığı etiketi ('YYYY-AA-GG — YYYY-AA-GG') kaldırılarak başlık hizası sadeleştirildi.",
+                "features": [],
+                "fixes": [
+                    "RingGroupReportPanel, SubscriberSummaryReportPanel ve DirectMissedReportPanel üst barındaki tarih aralığı etiketi kaldırıldı."
+                ]
+            },
+            {
+                "version": "v3.15.9",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "16 Ana Liste/Tablo Ekranına Bütünleşik Sayfalama & Kayıt Özeti Alt Bilgisi Eklendi",
                 "summary": "Giriş Arama Akışları, AI Temsilcileri, Gelen/Giden Kurallar, Dış Hatlar (SIP Trunk), Hızlı Arama, Otoprovizyon, Dialer Kampanyaları, Zamanlanmış Raporlar, Hazır Yanıtlar, Hata Merkezi, API Yönetimi, API Hız Limitleri, Otoprovizyon Şablonları, Ses Biyometrisi ve Çalma Grubu Raporu ekranlarına standart 'Toplam X ... 1 - Y arası gösteriliyor | Sayfa başı' bütünleşik alt bilgisi ve gerçek sayfalama eklendi.",
                 "features": [

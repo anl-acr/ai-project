@@ -318,9 +318,6 @@ export default function SubscriberSummaryReportPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300">
-              {startDate} — {endDate}
-            </span>
             <button
               type="button"
               onClick={fetchReport}
