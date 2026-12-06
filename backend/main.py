@@ -54748,18 +54748,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.14.1",
+        "version": "v3.14.2",
         "commit_hash": live_commit,
         "release_date": "6 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.14.1",
+                "version": "v3.14.2",
                 "commit_hash": live_commit,
                 "release_date": "6 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Bare-Metal /api/system/health 500 Düzeltmesi, Loopback /api/metrics & Preflight QA İyileştirmeleri",
+                "summary": "Docker kurulu olmayan bare-metal sunucularda /api/system/health uç noktasının docker exec yüzünden HTTP 500 vermesi düzeltildi; /api/metrics yerel loopback Prometheus erişimine açıldı; preflight_qa.py PostgreSQL 5432/5444 otomatik port algılama ve resolve_forwarding parametre uyumu eklendi.",
+                "features": [],
+                "fixes": [
+                    "/api/system/health artık önce yerel asterisk ikilisini sorgular, Docker yoksa hata vermez.",
+                    "/api/metrics yalnızca doğrudan 127.0.0.1 loopback (veya oturumlu admin) isteklerine açıldı.",
+                    "preflight_qa.py native PostgreSQL (5432) ve Docker PostgreSQL (5444) portlarını otomatik algılar."
+                ]
+            },
+            {
+                "version": "v3.14.1",
+                "commit_hash": "3bd028f5",
+                "release_date": "6 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Kurulum Öncesi Otomatik Preflight QA Motoru & 14 Modüllük Master UAT Test Kılavuzu",
                 "summary": "Her müşteri kurulumu öncesi 65+ altyapı, güvenlik, Redis, Asterisk, dialplan, Rate Limit, Error Center ve tüm modül API'lerini 30 saniyede doğrulayan sıfır-bağımlılıklı preflight_qa.py aracı ve 14 modüllük manuel UAT kabul testi rehberi eklendi.",
                 "features": [
@@ -58479,19 +58494,31 @@ async def websocket_asterisk_proxy(websocket: WebSocket):
 @app.get("/api/system/health")
 async def get_system_health():
     import psutil
+    import shutil
     import subprocess
-    import time
-    
+
     try:
-        cpu = psutil.cpu_percent(interval=0.5)
+        cpu = psutil.cpu_percent(interval=0.1)
         ram = psutil.virtual_memory().percent
         disk = psutil.disk_usage('/').percent
-        
-        # Asterisk uptime
-        uptime_res = subprocess.run(["docker", "exec", "ai_pbx_asterisk", "asterisk", "-rx", "core show uptime"], capture_output=True, text=True)
+
+        # Asterisk uptime: prefer native asterisk binary on bare-metal hosts, fallback to docker if present
         uptime = "Bilinmiyor"
-        if uptime_res.returncode == 0:
-            for line in uptime_res.stdout.splitlines():
+        uptime_out = ""
+        try:
+            if shutil.which("asterisk"):
+                r_ast = subprocess.run(["asterisk", "-rx", "core show uptime"], capture_output=True, text=True, timeout=2.0)
+                if r_ast.returncode == 0:
+                    uptime_out = r_ast.stdout
+            elif shutil.which("docker"):
+                r_doc = subprocess.run(["docker", "exec", "ai_pbx_asterisk", "asterisk", "-rx", "core show uptime"], capture_output=True, text=True, timeout=2.0)
+                if r_doc.returncode == 0:
+                    uptime_out = r_doc.stdout
+        except Exception:
+            uptime_out = ""
+
+        if uptime_out:
+            for line in uptime_out.splitlines():
                 if "System uptime:" in line:
                     uptime = line.split("System uptime:")[1].strip()
                     break
@@ -58507,10 +58534,15 @@ async def get_system_health():
             ]
             for en, tr in translations:
                 uptime = uptime.replace(en, tr)
-                    
-        from backend.services.ami_manager import manager_instance, active_channels
-        ami_connected = True if (manager_instance and manager_instance._connected) else False
-        active_call_count = len(active_channels) if active_channels else 0
+
+        ami_connected = False
+        active_call_count = 0
+        try:
+            from backend.services.ami_manager import manager_instance, active_channels
+            ami_connected = bool(manager_instance and getattr(manager_instance, "_connected", False))
+            active_call_count = len(active_channels) if active_channels else 0
+        except Exception:
+            pass
 
         return {
             "status": "success",

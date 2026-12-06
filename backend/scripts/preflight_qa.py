@@ -157,7 +157,19 @@ class PreflightQA:
             self.check_tcp_port(cat, "FastAPI Backend Portu (8000)", "127.0.0.1", 8000)
             self.check_tcp_port(cat, "AudioSocket AI Ses Portu (9092)", "127.0.0.1", 9092)
             self.check_tcp_port(cat, "Asterisk AMI Portu (5038)", "127.0.0.1", 5038)
-            self.check_tcp_port(cat, "PostgreSQL Portu (5444)", "127.0.0.1", 5444)
+            # Detect PostgreSQL port dynamically (5432 native or 5444 Docker)
+            pg_port = None
+            for cand_pg in (5432, 5444):
+                try:
+                    with socket.create_connection(("127.0.0.1", cand_pg), timeout=1.0):
+                        pg_port = cand_pg
+                        break
+                except Exception:
+                    pass
+            if pg_port:
+                self.add(cat, f"PostgreSQL Portu ({pg_port})", "PASS", f"127.0.0.1:{pg_port} açık")
+            else:
+                self.add(cat, "PostgreSQL Portu (5432/5444)", "FAIL", "127.0.0.1:5432 ve 5444 erişilemiyor")
             self.check_tcp_port(cat, "Redis Portu (6379)", "127.0.0.1", 6379)
 
             # Disk headroom check
@@ -236,7 +248,7 @@ class PreflightQA:
 
         # Dialplan loopback endpoints (must not 500 or be shadowed!)
         if self.local_checks:
-            code, raw, _, ms = self.http_req("GET", "/api/subscriber/resolve_forwarding?ext=1000")
+            code, raw, _, ms = self.http_req("GET", "/api/subscriber/resolve_forwarding?extension=1000")
             ok_fwd = code == 200 and (raw.startswith("ALLOW") or raw.startswith("DENY") or ":" in raw)
             self.add(cat, "Dialplan Yönlendirme Çözücü (resolve_forwarding)", "PASS" if ok_fwd else "FAIL", f"HTTP {code} -> {raw.strip()[:60]}", ms)
 
