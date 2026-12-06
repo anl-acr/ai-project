@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.24",
+        "version": "v3.15.25",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.24",
+                "version": "v3.15.25",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor Kullanıcı Filtrelerindeki Tekrarlayan Parantez İçi Dahili Numara Kaldırıldı",
+                "summary": "Sol kolonda Dahili numarası zaten gösterilen rapor kullanıcı/temsilci filtrelerinde isim kolonunun yanında tekrar yazan '(dahili)' ifadesi temizlendi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Kullanıcı / Temsilci Filtre Görünümü",
+                        "desc": "EnterpriseReportsPanel ve QueueSurveyReportPanel kullanıcı/abone filtrelerinde isim kolonu yalnızca temiz ad-soyad gösterecek şekilde sadeleştirildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.24",
+                "commit_hash": "447296ff",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor Filtrelerindeki Gereksiz Aşağı/Yukarı Sıralama Butonları Kaldırıldı",
                 "summary": "Tüm rapor filtrelerindeki çift listeli seçim (DualListBox) bileşenlerinin sağ tarafında yer alan ve rapor filtrelemede işlevi olmayan aşağı/yukarı sıralama okları temizlendi.",
                 "features": [],

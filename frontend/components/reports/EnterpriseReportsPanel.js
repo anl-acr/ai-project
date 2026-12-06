@@ -466,25 +466,32 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   }, [queuesList, data?.queues]);
 
   const extensionFilterItems = useMemo(() => {
+    const stripTrailingExt = (rawName, ext) => {
+      const cleaned = String(rawName || "").trim();
+      if (!cleaned || !ext) return cleaned;
+      const escapedExt = ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return cleaned.replace(new RegExp(`\\s*\\(\\s*${escapedExt}\\s*\\)\\s*$`), "").trim();
+    };
     const map = new Map();
     (data?.by_extension || []).forEach((b) => {
       const ext = String(b.extension || "").trim();
       if (ext) {
+        const cleanName = stripTrailingExt(b.full_name, ext);
         map.set(ext, {
           id: ext,
           extension: ext,
-          name: b.full_name ? `${b.full_name} (${ext})` : `Dahili ${ext}`,
+          name: cleanName || `Dahili ${ext}`,
         });
       }
     });
     (usersList || []).forEach((u) => {
       const ext = String(u.extension || "").trim();
       if (ext && !map.has(ext)) {
-        const nm = u.full_name || u.name || `Dahili ${ext}`;
+        const cleanName = stripTrailingExt(u.full_name || u.name, ext);
         map.set(ext, {
           id: ext,
           extension: ext,
-          name: `${nm} (${ext})`,
+          name: cleanName || `Dahili ${ext}`,
         });
       }
     });
