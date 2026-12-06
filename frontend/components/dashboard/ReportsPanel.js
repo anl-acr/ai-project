@@ -9174,7 +9174,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
         {/* Scroll area */}
         {isFullWidthMode ? (
-          <div className="flex-1 overflow-auto scrollbar-thin flex flex-col">
+          <div className="flex-1 min-h-0 overflow-auto scrollbar-thin flex flex-col">
             {isLoading ? (
               <div className="p-6">
                 <PanelShimmerSkeleton variant={isPanoMode ? "default" : "table"} />
@@ -10669,7 +10669,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isMissedMode ? (
               /* Missed Calls Mode */
-              <div className="p-4 flex flex-col gap-6 h-full overflow-y-auto">
+              <div className="p-4 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const { mappedMissed, totalMissed, callbackRate, avgWaitTime } = computeFilteredMissedReport(filteredCalls);
                   
@@ -10746,7 +10746,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isTimelineMode ? (
               /* Agent Status Timeline (Temsilci Kronolojisi) Mode - Single Row Table + Magnifier Detail Modal */
-              <div className="p-5 flex flex-col gap-5 h-full overflow-y-auto scrollbar-thin">
+              <div className="p-5 space-y-5 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const fallbackUsers = (users || []).map(u => ({
                     agent_id: String(u.id),
@@ -11079,7 +11079,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       </div>
 
                       {/* Main Single-Row Per Agent Summary Table (Just like other reports) */}
-                      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm shrink-0">
                         <div className="overflow-x-auto">
                           <table className="w-full text-left border-collapse min-w-[980px]">
                             <thead>
@@ -11569,7 +11569,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isTrafficMode ? (
               /* Traffic Load Mode */
-              <div className="p-5 flex flex-col gap-6 flex-1 overflow-y-auto scrollbar-thin">
+              <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const {
                     hourlySlots,
@@ -11759,7 +11759,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isTrunkMode ? (
               /* Trunk Utilization Mode */
-              <div className="p-5 flex flex-col gap-6 flex-1 overflow-y-auto scrollbar-thin">
+              <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   // Format YYYY-MM-DD to DD.MM.YYYY
                   const fmtDateLabel = (isoDate) => {
@@ -12291,7 +12291,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isIvrDropMode ? (
               /* IVR Drop & Menu Digit Usage Mode (Strictly Arama Akış Yönetimi Menus) */
-              <div className="p-5 flex flex-col gap-6 flex-1 overflow-y-auto scrollbar-thin">
+              <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const {
                     hasConfiguredIvr,
@@ -12694,7 +12694,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isTransferHoldMode ? (
               /* Transfer & Hold Mode */
-              <div className="p-4 flex flex-col gap-6 h-full overflow-y-auto">
+              <div className="p-4 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const {
                     callsWithHold,
@@ -12881,7 +12881,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isEfficiencyMode ? (
               /* Verimlilik Karşılaştırması Mode */
-              <div className="p-5 flex flex-col gap-6 flex-1 overflow-y-auto scrollbar-thin">
+              <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
                   const isAiCall = (c) =>
@@ -13107,7 +13107,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isFrictionMode ? (
               /* Friction Points Mode */
-              <div className="p-5 flex flex-col gap-6 flex-1 overflow-y-auto scrollbar-thin">
+              <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const totalFiltered = filteredCalls.length;
 
@@ -13837,7 +13837,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isIntentMode ? (
               /* Customer Intent Analysis Report Mode (Müşteri Niyet Raporu) */
-              <div className="p-4 flex flex-col gap-5 h-full overflow-y-auto scrollbar-thin">
+              <div className="p-4 space-y-5 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
                   const evaluatedCalls = filteredCalls.map((call) => ({
                     call,

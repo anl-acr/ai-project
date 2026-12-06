@@ -55196,18 +55196,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.18",
+        "version": "v3.15.19",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.18",
+                "version": "v3.15.19",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Temsilci Kronolojisi ve Rapor Tablolarında Dikey Kaydırma (Scroll) Düzeltmesi",
+                "summary": "Temsilci Kronolojisi ve benzer rapor görünümlerinde flex-shrink + overflow-hidden çakışması nedeniyle son satırların ve sayfalama alt bilgisinin kesilip aşağı kaydırılamaması sorunu giderildi.",
+                "features": [],
+                "fixes": [
+                    "ReportsPanel kaydırma kapsayıcısına min-h-0 eklendi; Temsilci Kronolojisi ve kardeş rapor konteynerleri space-y + shrink-0 blok akışına alınarak tam dikey kaydırma sağlandı."
+                ]
+            },
+            {
+                "version": "v3.15.18",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Tüm Yeni ve Kurumsal Raporlara Görünür Sütunlar (Çark İkonu) Eklendi",
                 "summary": "Ortak TableColumnGearButton bileşeni oluşturularak EnterpriseReportsPanel (14 kurumsal raporun tamamı), Çalma Grubu, Abone Çağrı Özeti, Doğrudan Cevapsız ve Acil Durum Bildirim raporlarına kalıcı sütun seçici çark ikonu eklendi.",
                 "features": [
