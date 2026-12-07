@@ -592,7 +592,7 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
                   type="button"
                   onClick={handleAddEmergencyNumber}
                   title="Acil Numara Ekle"
-                  className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm"
+                  className={`${bg} ${hover} text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-sm cursor-pointer`}
                 >
                   <Plus size={16} />
                 </button>

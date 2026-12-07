@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.37",
+        "version": "v3.15.38",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.37",
+                "version": "v3.15.38",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Apple Bento Koyu Temada Tema Rengi Butonlarının Ezilmesi Düzeltildi",
+                "summary": "Apple Bento (ve diğer UI şablonları) koyu mod CSS kurallarının Numara Planı Kaydet butonu ve Otoprovizyon Şablonları '+' butonu gibi tema rengi (bg-primary) taşıyan butonların arka plan rengini koyu renkle ezmesi giderildi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "UI Şablonu Buton Arka Plan Çakışması Düzeltildi",
+                        "desc": "globals.css içindeki Apple Bento, Aurora, Linear ve OLED yüzey kuralları yalnızca kart kapsayıcılarına sınırlandırılarak tüm Kaydet, + ve ana aksiyon butonlarının seçili dinamik tema rengini koruması sağlandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.37",
+                "commit_hash": "e39d69e5",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Otoprovizyon Şablonları '+' Ekleme Butonu Dinamik Tema Rengine Uyarlandı",
                 "summary": "Otoprovizyon Şablonları başlığındaki '+' ekleme butonunda dinamik tema rengini uygulamayan sınıf düzeltilerek useTheme() tema değişkenleriyle uyumlu hale getirildi.",
                 "features": [],
