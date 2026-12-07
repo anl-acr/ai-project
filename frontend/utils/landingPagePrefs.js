@@ -1,26 +1,10 @@
 // Shared catalog & permission-aware resolvers for per-user startup / landing screen preferences
 
 export const LANDING_SCREEN_CATALOG = [
-  // 1. Operasyon & İzleme
-  {
-    id: "dashboard",
-    group: "Operasyon & İzleme",
-    label: "Gerçek Zamanlı AI Pano",
-    shortLabel: "AI Pano",
-    perms: ["dashboard"],
-    disallowAgentOnly: true,
-    disallowWallboardOnly: true
-  },
-  {
-    id: "wallboard",
-    group: "Operasyon & İzleme",
-    label: "Canlı İzleme Paneli (Wallboard)",
-    shortLabel: "Wallboard",
-    perms: ["wallboard"]
-  },
+  // 1. İletişim
   {
     id: "call-center",
-    group: "Operasyon & İzleme",
+    group: "İletişim",
     label: "Temsilci Çağrı Paneli",
     shortLabel: "Çağrı Paneli",
     perms: ["call_panel"],
@@ -29,21 +13,55 @@ export const LANDING_SCREEN_CATALOG = [
   },
   {
     id: "omnichannel",
-    group: "Operasyon & İzleme",
+    group: "İletişim",
     label: "Ortak Gelen Kutusu (Omnichannel)",
     shortLabel: "Omnichannel",
     perms: ["omnichannel"],
     desktopAllowed: true
   },
+
+  // 2. Panolar (Gerçek Zamanlı İzleme Ekranları)
   {
-    id: "api-budgets",
-    group: "Operasyon & İzleme",
-    label: "API Bütçe ve Tüketim",
-    shortLabel: "API Bütçe",
-    perms: ["api_budgets", "budget_"]
+    id: "pbx-board",
+    group: "Panolar",
+    label: "Santral Panosu",
+    shortLabel: "Santral",
+    perms: ["pbx_board", "system_status", "pbx", "users"],
+    disallowAgentOnly: true,
+    disallowWallboardOnly: true
+  },
+  {
+    id: "wallboard",
+    group: "Panolar",
+    label: "Temsilci İzleme Paneli",
+    shortLabel: "Temsilci İzleme",
+    perms: ["wallboard"]
+  },
+  {
+    id: "realtime-calls",
+    group: "Panolar",
+    label: "Canlı Çağrı İzleme",
+    shortLabel: "Canlı Çağrılar",
+    perms: ["realtime_calls", "wallboard", "supervisor"]
+  },
+  {
+    id: "dashboard",
+    group: "Panolar",
+    label: "Gerçek Zamanlı AI Pano",
+    shortLabel: "AI Pano",
+    perms: ["dashboard"],
+    disallowAgentOnly: true,
+    disallowWallboardOnly: true
+  },
+  {
+    id: "system-status",
+    group: "Panolar",
+    label: "Sistem Panosu & Sağlık",
+    shortLabel: "Sistem Sağlığı",
+    perms: ["system_status", "system_settings"]
   },
 
-  // 2. Yapay Zeka & Bilgi
+  // 3. Yapay Zeka & Bilgi
   {
     id: "ai-config-assistant",
     group: "Yapay Zeka & Bilgi",
@@ -71,6 +89,13 @@ export const LANDING_SCREEN_CATALOG = [
     label: "Kural & Senaryo Editörü",
     shortLabel: "Senaryolar",
     perms: ["rules", "rule_editor"]
+  },
+  {
+    id: "api-budgets",
+    group: "Yapay Zeka & Bilgi",
+    label: "API Bütçe ve Tüketim",
+    shortLabel: "API Bütçe",
+    perms: ["api_budgets", "budget_"]
   },
 
   // 3. Santral
@@ -532,13 +557,6 @@ export const LANDING_SCREEN_CATALOG = [
     perms: ["system_settings", "roles"]
   },
   {
-    id: "system-status",
-    group: "Yönetim & Ayarlar",
-    label: "Sistem Panosu & Sağlık",
-    shortLabel: "Sistem Sağlığı",
-    adminOnly: true
-  },
-  {
     id: "event-logs",
     group: "Yönetim & Ayarlar",
     label: "Olay Günlükleri",
@@ -619,6 +637,9 @@ export function classifyRoleScope(roleCode, rolePermissions) {
     checkHasPerm(perms, "knowledge_base") ||
     checkHasPerm(perms, "rules");
   const canPbxOrSysModules = [
+    "pbx_board",
+    "realtime_calls",
+    "system_status",
     "users",
     "pbx",
     "api_budgets",
@@ -666,6 +687,8 @@ export function classifyRoleScope(roleCode, rolePermissions) {
 }
 
 const LANDING_SCREEN_LICENSE_MAP = {
+  "pbx-board": "pbx_board",
+  "realtime-calls": "realtime_calls",
   dashboard: "dashboard",
   wallboard: "wallboard",
   "call-center": "call_panel",
@@ -731,6 +754,10 @@ export function isLandingScreenLicensed(item, licenseStatus = null, isNorniaRoot
   if (featId === "rag_kb") return af.includes("rag_kb") || af.includes("rag");
   if (featId === "rule_editor") return af.includes("rule_editor") || af.includes("rules");
   if (featId === "logs") return af.includes("logs") || af.includes("event_logs");
+  if (["pbx_board", "realtime_calls", "ring_groups"].includes(featId)) {
+    if (af.includes(`-${featId}`)) return false;
+    return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
+  }
   if (featId.startsWith("reports_") && (af.includes("reports_all") || af.includes("reports"))) return true;
   return af.includes(featId);
 }
@@ -970,8 +997,8 @@ export function resolveUserLandingTab({
   }
   const fallbackPriority =
     roleLower === "admin"
-      ? ["wallboard", "reports-pano", "users", "call-center", "omnichannel", "contacts"]
-      : ["wallboard", "call-center", "omnichannel", "reports-pano", "users", "contacts"];
+      ? ["pbx-board", "wallboard", "reports-pano", "users", "call-center", "omnichannel", "contacts"]
+      : ["wallboard", "pbx-board", "call-center", "omnichannel", "reports-pano", "users", "contacts"];
   for (const candidate of fallbackPriority) {
     if (isLandingTabAllowedForRole(candidate, roleCode, rolePermissions, opts)) {
       return candidate;

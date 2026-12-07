@@ -55223,18 +55223,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.50",
+        "version": "v3.15.51",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.50",
+                "version": "v3.15.51",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Başlangıç Ekranı Seçimine 'Panolar' Grubu ve 'Santral Panosu' Eklendi",
+                "summary": "Profil Ayarları ve Kullanıcı Düzenle ekranlarındaki Başlangıç Ekranı seçicisine yeni 'Panolar' kategorisi (Santral Panosu, Temsilci İzleme Paneli, Canlı Çağrı İzleme, Gerçek Zamanlı AI Pano, Sistem Panosu & Sağlık) eklendi.",
+                "features": [
+                    {
+                        "title": "Başlangıç Ekranı 'Panolar' Entegrasyonu",
+                        "desc": "landingPagePrefs kataloğu sol menüyle birebir hizalandı; kullanıcılar girişte doğrudan Santral Panosu veya Canlı Çağrı İzleme ekranıyla başlayabiliyor."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.50",
+                "commit_hash": "c38222d5",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Santral Panosu Başlığı Sadeleştirildi",
                 "summary": "Gerçek zamanlı çalışan Santral Panosu başlığındaki metin 'Santral Panosu' olarak sadeleştirildi; gereksiz 'Canlı • 4 sn', 'Son:' saati, 'Canlı' ve yenileme butonları kaldırıldı.",
                 "features": [],
