@@ -55221,18 +55221,38 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.40",
+        "version": "v3.15.41",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.40",
+                "version": "v3.15.41",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rol Düzenleme İkon Butonu ve Sistem Geneli Tema Rengi Denetimi",
+                "summary": "Rol ve Yetki Tanımları satırındaki 'Düzenle' butonu yalnızca kalem ikonuna dönüştürüldü; sistem genelindeki tüm '+' ve 'Kaydet' butonları taranarak sabit renkli kalan butonlar dinamik tema rengine geçirildi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Rol Düzenle Butonu İkon Sadece Görünümü",
+                        "desc": "RoleSettings içindeki her rol satırında bulunan 'Düzenle' metni kaldırılarak sadece kalem ikonu (Edit2) bırakıldı; başlık ikonu da dinamik tema rengine uyarlandı."
+                    },
+                    {
+                        "title": "Sistem Geneli Tema Rengi Denetimi",
+                        "desc": "TenantManagementPanel ve AgentWebphoneTab kaydetme modalındaki sabit bg-rose-600 butonları dinamik useTheme() rengine geçirildi; tüm '+' butonlarının Apple Bento dahil her temada tema rengiyle çalıştığı doğrulandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.40",
+                "commit_hash": "d9179d4a",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Çok-Şubeli Dağıtık Santral '+' Butonu Tema Değişkenleriyle Hizalandı",
                 "summary": "Çok-Şubeli Dağıtık Santral (Multi-Site Edge & Failover) ekranındaki 'Yeni Şube Ekle' (+) butonu useTheme() dinamik tema değişkenleriyle hizalandı.",
                 "features": [],

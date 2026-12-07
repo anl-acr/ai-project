@@ -1040,7 +1040,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm">
         <div>
           <h3 className="text-base font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
-            <Shield size={18} className="text-purple-500" />
+            <Shield size={18} className={text} />
             Rol ve Yetki Tanımları
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -1194,12 +1194,12 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                 {/* 4. Edit & Delete Buttons */}
                 <div className="flex items-center justify-end gap-2 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100 dark:border-slate-800/40 shrink-0">
                   <button
+                    type="button"
                     onClick={() => openEditModal(r)}
                     title="Rolü Düzenle"
-                    className="px-3 py-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-950 flex items-center gap-1.5 text-xs font-bold transition-all"
+                    className="p-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-950 flex items-center justify-center transition-all cursor-pointer"
                   >
-                    <Edit2 size={13} />
-                    <span>Düzenle</span>
+                    <Edit2 size={14} />
                   </button>
                   <button
                     onClick={() => handleDeleteRole(r.id)}
