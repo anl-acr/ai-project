@@ -5961,20 +5961,10 @@ trust_id_inbound={trust_id_in}
     dp_all = settings_db.get("user_deskphone_configs", {})
     pickup_groups_all = settings_db.get("call_pickup_groups", [])
 
+    from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _resolve_pg_policy
+
     def _resolve_user_pickup_group_names(u_obj: dict, ext_val: str) -> str:
-        uid_val = u_obj.get("id")
-        matched_names = []
-        for idx_pg, pg in enumerate(pickup_groups_all):
-            if not isinstance(pg, dict):
-                continue
-            exts = pg.get("extensions") or []
-            if (uid_val is not None and (uid_val in exts or str(uid_val) in [str(x) for x in exts])) or (
-                ext_val and ext_val in [str(x) for x in exts]
-            ):
-                pg_token = re.sub(r"[^a-zA-Z0-9_-]", "", str(pg.get("id") or f"pg{idx_pg + 1}"))[:24] or f"pg{idx_pg + 1}"
-                if pg_token not in matched_names:
-                    matched_names.append(pg_token)
-        return ",".join(matched_names)
+        return _resolve_pg_policy(u_obj, ext_val, pickup_groups_all).get("pg_names", "")
 
     def _esc_pjsip_val(raw_val: Any) -> str:
         return str(raw_val or "").replace("\r", "").replace("\n", "").replace(";", "\\;")
@@ -6015,7 +6005,15 @@ trust_id_inbound={trust_id_in}
             seen_exts.add(ext_t_key)
         pwd = resolve_secure_sip_password(ext or "1000", u.get("sip_password") or "")
         name = _safe_cid_label(u.get("full_name") or u.get("username") or ext, ext or "1000")
-        pg_names = _resolve_user_pickup_group_names(u, ext) if ext else ""
+        pg_policy = _resolve_pg_policy(u, ext, pickup_groups_all) if ext else {
+            "has_groups": False,
+            "pg_names": "",
+            "visual_alert": True,
+            "audio_alert": False,
+            "alert_delay_sec": 5,
+            "cisco_alert_value": "from,to",
+        }
+        pg_names = pg_policy.get("pg_names", "")
         pg_lines = f"named_call_group={pg_names}\nnamed_pickup_group={pg_names}\n" if pg_names else ""
         tenant_var_line = f"set_var=__TENANT_ID={u_tenant}\n"
 
@@ -6269,11 +6267,13 @@ remove_existing=yes
                 csip_tr_raw = str(dev.get("transport") or "TCP").strip().upper()
                 csip_tr = "udp,tcp" if csip_tr_raw == "UDP" else "tcp,udp"
                 csip_allow_lines = "\n".join([f"allow={c}" for c in (safe_c_list or ["g722", "alaw", "ulaw", "g729"])])
+                csip_alert_val = pg_policy.get("cisco_alert_value") or "from,to"
+                csip_alert_timer = max(0, min(60, int(pg_policy.get("alert_delay_sec", 5))))
                 csip_pg_lines = (
                     f"namedcallgroup={pg_names}\n"
                     f"namedpickupgroup={pg_names}\n"
-                    f"cisco_pickupnotify_alert=from,to\n"
-                    f"cisco_pickupnotify_timer=20\n"
+                    f"cisco_pickupnotify_alert={csip_alert_val}\n"
+                    f"cisco_pickupnotify_timer={csip_alert_timer}\n"
                 ) if pg_names else ""
                 csip_peer_id = cid_ext_val if (cid_ext_val and cid_ext_val not in seen_csip_peers) else dev_su
                 seen_csip_peers.add(csip_peer_id)
@@ -6865,6 +6865,8 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                     csip_pid = ext_s if (ext_s and not used_csip_ext) else d_su
                     used_csip_ext = True
                 try:
+                    from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_tftp_pg
+                    _tftp_pg_pol = _res_tftp_pg(u, ext_s, settings_db.get("call_pickup_groups", []))
                     cfg_txt, _, sug_fname = generate_provisioning_config(
                         brand=d_brand or "Cisco",
                         model=d_model or "7960",
@@ -6888,6 +6890,9 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                         ext_name_map=ext_name_map,
                         sip_driver=d_drv,
                         chan_sip_peer_id=csip_pid,
+                        pickup_visual_alert=_tftp_pg_pol["visual_alert"],
+                        pickup_audio_alert=_tftp_pg_pol["audio_alert"],
+                        pickup_alert_delay=_tftp_pg_pol["alert_delay_sec"],
                     )
                     if sug_fname and cfg_txt:
                         safe_fn = os.path.basename(sug_fname)
@@ -19247,6 +19252,8 @@ def _generate_deskphone_cfg_content(
     sip_u = str(cfg.get("sip_username") or "").strip() or resolve_user_sip_username(ext_s, user_obj.get("sip_username") or "")
     sip_secret = str(cfg.get("sip_password") or "").strip() or resolve_secure_sip_password(ext_s, str(user_obj.get("sip_password") or ""))
     ext_name_map = _build_tenant_ext_name_map(u_tid)
+    from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_prev_pg
+    _prev_pg_pol = _res_prev_pg(user_obj, ext_s, settings_db.get("call_pickup_groups", []))
 
     return generate_provisioning_config(
         ext=ext_s,
@@ -19277,6 +19284,9 @@ def _generate_deskphone_cfg_content(
         phone_prefs=cfg.get("phone_prefs") or {},
         ext_name_map=ext_name_map,
         sip_driver=str(cfg.get("sip_driver") or "pjsip"),
+        pickup_visual_alert=_prev_pg_pol["visual_alert"],
+        pickup_audio_alert=_prev_pg_pol["audio_alert"],
+        pickup_alert_delay=_prev_pg_pol["alert_delay_sec"],
     )
 
 
@@ -20169,6 +20179,8 @@ async def download_user_sip_device_cfg(
     ]
 
     ext_name_map = _build_tenant_ext_name_map(u_tid)
+    from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_dl_pg
+    _dl_pg_pol = _res_dl_pg(matched_u, ext_s, settings_db.get("call_pickup_groups", []))
     content_text, media_type, fname = generate_provisioning_config(
         ext=ext_s,
         sip_username=su_s,
@@ -20198,6 +20210,9 @@ async def download_user_sip_device_cfg(
         phone_prefs=matched_dev.get("phone_prefs") or {},
         ext_name_map=ext_name_map,
         sip_driver=str(matched_dev.get("sip_driver") or "pjsip"),
+        pickup_visual_alert=_dl_pg_pol["visual_alert"],
+        pickup_audio_alert=_dl_pg_pol["audio_alert"],
+        pickup_alert_delay=_dl_pg_pol["alert_delay_sec"],
     )
     return Response(
         content=content_text,
@@ -20519,6 +20534,8 @@ async def _render_autoprovision_file_for_phone(
                         else f"http://{_eff_pbx_host}:{_sccp_http_port}/api/phonebook"
                     )
 
+                from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_live_pg
+                _live_pg_pol = _res_live_pg(u, ext_s, settings_db.get("call_pickup_groups", []))
                 content_text, media_type, _ = generate_provisioning_config(
                     ext=ext_s,
                     sip_username=dev_su,
@@ -20553,6 +20570,9 @@ async def _render_autoprovision_file_for_phone(
                     phone_sync_base_url=_phone_sync_base_url,
                     fwd_codes=_fwd_codes_cfg,
                     firmware_directive=_fw_directive,
+                    pickup_visual_alert=_live_pg_pol["visual_alert"],
+                    pickup_audio_alert=_live_pg_pol["audio_alert"],
+                    pickup_alert_delay=_live_pg_pol["alert_delay_sec"],
                     sip_driver=str(dev.get("sip_driver") or ap_rec.get("sip_driver") or "pjsip"),
                     chan_sip_peer_id=(
                         _resolve_chan_sip_peer_id_for_device(dev, ext_s, all_user_devs=u_norm_devs)
@@ -22869,6 +22889,13 @@ async def save_call_pickup_group(request: Request, user_info: dict = Depends(get
     data["tenant_id"] = target_tenant
     if "extensions" in data:
         data["extensions"] = _expand_subscriber_groups_in_allowed_users(data.get("extensions", []))
+    data["visual_alert"] = data.get("visual_alert", True) is not False
+    data["audio_alert"] = bool(data.get("audio_alert", False))
+    try:
+        _raw_delay = data.get("alert_delay_sec")
+        data["alert_delay_sec"] = max(0, min(30, 5 if _raw_delay is None or _raw_delay == "" else int(_raw_delay)))
+    except Exception:
+        data["alert_delay_sec"] = 5
     group_name = data.get("name")
     group_id = data.get("id")
 
@@ -31413,11 +31440,14 @@ def set_live_extension_call_state(ext_val: str, state: Optional[str], caller_num
         live_extension_call_state.pop(ext_s, None)
     else:
         prev = live_extension_call_state.get(ext_s) or {}
+        now_dt = datetime.datetime.utcnow()
+        ring_started = prev.get("ring_started_at") if (state == "ringing" and prev.get("state") == "ringing" and prev.get("ring_started_at")) else (now_dt if state == "ringing" else None)
         live_extension_call_state[ext_s] = {
             "state": state,
             "caller_number": str(caller_number or prev.get("caller_number") or "").strip(),
             "call_id": str(call_id or prev.get("call_id") or "").strip(),
-            "updated_at": datetime.datetime.utcnow()
+            "ring_started_at": ring_started,
+            "updated_at": now_dt
         }
 
 
@@ -33141,23 +33171,48 @@ def _get_user_group_peers_map(user_ext: str, user_id: str, all_users: list) -> d
                 exts.append(m_val)
         return exts
 
-    # 1. Subscriber Groups (Abone Grupları)
+    # 1. Call Pickup Groups (Çağrı Toplama Grupları) — highest priority with explicit visual/audio/delay policy
+    for pg in settings_db.get("call_pickup_groups", []):
+        m_exts = resolve_member_exts(pg.get("extensions") or pg.get("members") or [])
+        if ext_s in m_exts:
+            g_name = str(pg.get("name") or "Çağrı Toplama Grubu").strip()
+            g_vis = pg.get("visual_alert", True) is not False
+            g_aud = bool(pg.get("audio_alert", False))
+            try:
+                _d_raw = pg.get("alert_delay_sec")
+                g_delay = max(0, min(30, 5 if _d_raw is None or _d_raw == "" else int(_d_raw)))
+            except Exception:
+                g_delay = 5
+            for pe in m_exts:
+                if pe == ext_s:
+                    continue
+                if pe not in peer_map:
+                    peer_map[pe] = {
+                        "group_name": g_name,
+                        "visual_alert": g_vis,
+                        "audio_alert": g_aud,
+                        "alert_delay_sec": g_delay,
+                    }
+                else:
+                    # Merge multiple pickup groups permissively
+                    prev_p = peer_map[pe]
+                    prev_p["visual_alert"] = bool(prev_p.get("visual_alert")) or g_vis
+                    prev_p["audio_alert"] = bool(prev_p.get("audio_alert")) or g_aud
+                    prev_p["alert_delay_sec"] = min(int(prev_p.get("alert_delay_sec", 5)), g_delay)
+
+    # 2. Subscriber Groups (Abone Grupları)
     for sg in settings_db.get("subscriber_groups", []):
         m_exts = resolve_member_exts(sg.get("extensions") or sg.get("members") or [])
         if ext_s in m_exts:
             g_name = str(sg.get("name") or "Abone Grubu").strip()
             for pe in m_exts:
-                if pe != ext_s:
-                    peer_map[pe] = g_name
-
-    # 2. Call Pickup Groups (Çağrı Toplama Grupları)
-    for pg in settings_db.get("call_pickup_groups", []):
-        m_exts = resolve_member_exts(pg.get("extensions") or pg.get("members") or [])
-        if ext_s in m_exts:
-            g_name = str(pg.get("name") or "Çağrı Toplama Grubu").strip()
-            for pe in m_exts:
                 if pe != ext_s and pe not in peer_map:
-                    peer_map[pe] = g_name
+                    peer_map[pe] = {
+                        "group_name": g_name,
+                        "visual_alert": True,
+                        "audio_alert": False,
+                        "alert_delay_sec": 0,
+                    }
 
     # 3. Queues (Çağrı Kuyrukları)
     for q in settings_db.get("queues", []):
@@ -33166,7 +33221,12 @@ def _get_user_group_peers_map(user_ext: str, user_id: str, all_users: list) -> d
             g_name = str(q.get("name") or "Kuyruk Grubu").strip()
             for pe in m_exts:
                 if pe != ext_s and pe not in peer_map:
-                    peer_map[pe] = g_name
+                    peer_map[pe] = {
+                        "group_name": g_name,
+                        "visual_alert": True,
+                        "audio_alert": False,
+                        "alert_delay_sec": 0,
+                    }
 
     # 4. Fallback: if user has no explicit group memberships, include same-tenant extensions
     if not peer_map:
@@ -33174,7 +33234,12 @@ def _get_user_group_peers_map(user_ext: str, user_id: str, all_users: list) -> d
             u_e = str(u.get("extension") or "").strip()
             u_t = u.get("tenant_id") or "tenant-default"
             if u_e and u_e != ext_s and u_t == user_tenant:
-                peer_map[u_e] = "Abone Grubu"
+                peer_map[u_e] = {
+                    "group_name": "Abone Grubu",
+                    "visual_alert": True,
+                    "audio_alert": False,
+                    "alert_delay_sec": 0,
+                }
 
     return peer_map
 
@@ -33261,11 +33326,25 @@ async def get_agent_group_ringing(
             if cn_v:
                 my_dialing_targets.add(cn_v)
 
-    for peer_ext, group_name in peer_map.items():
+    for peer_ext, peer_cfg in peer_map.items():
         if peer_ext == ext_s:
             continue
         # If the requesting agent is currently dialing this exact peer_ext, skip immediately!
         if peer_ext in my_dialing_targets:
+            continue
+
+        if isinstance(peer_cfg, dict):
+            group_name = str(peer_cfg.get("group_name") or "Grubunda Çağrı Var")
+            grp_visual_alert = peer_cfg.get("visual_alert", True) is not False
+            grp_audio_alert = bool(peer_cfg.get("audio_alert", False))
+            grp_alert_delay = max(0, min(30, int(peer_cfg.get("alert_delay_sec", 0) or 0)))
+        else:
+            group_name = str(peer_cfg or "Grubunda Çağrı Var")
+            grp_visual_alert = True
+            grp_audio_alert = False
+            grp_alert_delay = 0
+
+        if not grp_visual_alert and not grp_audio_alert:
             continue
 
         is_ringing = False
@@ -33273,6 +33352,7 @@ async def get_agent_group_ringing(
         call_id_val = ""
         peer_linkedid = ""
         peer_connected_num = ""
+        ring_started_dt = None
 
         info = live_extension_call_state.get(peer_ext)
         if info and info.get("state") == "ringing":
@@ -33281,6 +33361,7 @@ async def get_agent_group_ringing(
                 is_ringing = True
                 caller_num = str(info.get("caller_number") or "").strip()
                 call_id_val = str(info.get("call_id") or "").strip()
+                ring_started_dt = info.get("ring_started_at") or upd
 
         ami_ring = get_extension_ringing_info(peer_ext)
         if ami_ring:
@@ -33325,8 +33406,15 @@ async def get_agent_group_ringing(
                     caller_num = db_caller_mapped
                 if not call_id_val:
                     call_id_val = str(act_c.id or "").strip()
+                if act_c.start_time and (ring_started_dt is None or act_c.start_time < ring_started_dt):
+                    ring_started_dt = act_c.start_time
         except Exception:
             pass
+
+        # Enforce group alert_delay_sec so the primary callee gets a few rings before peers are alerted
+        ringing_elapsed_sec = max(0.0, (now_utc - ring_started_dt).total_seconds()) if ring_started_dt else float(grp_alert_delay)
+        if grp_alert_delay > 0 and ringing_elapsed_sec < grp_alert_delay:
+            continue
 
         # Do not alert the agent if the agent themselves is the caller who dialed peer_ext
         if caller_num and caller_num == ext_s:
@@ -33350,7 +33438,11 @@ async def get_agent_group_ringing(
             "ringing_name": ringing_name,
             "caller_number": caller_num or "Bilinmeyen",
             "caller_name": caller_name,
-            "group_name": group_name or "Grubunda Çağrı Var"
+            "group_name": group_name or "Grubunda Çağrı Var",
+            "visual_alert": grp_visual_alert,
+            "audio_alert": grp_audio_alert,
+            "alert_delay_sec": grp_alert_delay,
+            "ringing_seconds": int(ringing_elapsed_sec),
         })
 
     return {"ringing_calls": ringing_calls}
@@ -55527,18 +55619,45 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.53",
+        "version": "v3.15.54",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.53",
+                "version": "v3.15.54",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Grup Çağrı Toplama (Pickup) Görsel/Sesli Bip Bildirimi — Cisco, Yealink, Fanvil, Grandstream & Runa",
+                "summary": "Çağrı Toplama Gruplarına grup bazlı Görsel Ekran Uyarısı, Sesli Bildirim (Kısa Bip) ve Uyarı Gecikme Süresi (0–30 sn) eklendi; Cisco SIP, Yealink/Fanvil/Grandstream oto-provizyonu ile WebPhone ve Runa Masaüstü/Mobil tüm sekmelerde anlık senkronize edildi.",
+                "features": [
+                    {
+                        "title": "Grup Bazlı Görsel + Sesli Bip & Gecikme Politikası",
+                        "desc": "Çağrı Toplama Grubu ekranından her grup için Görsel Ekran Uyarısı, Sesli Bildirim (Kısa Bip) ve asıl kullanıcının açması için bekleme süresi (varsayılan 5 sn) yönetilebilir."
+                    },
+                    {
+                        "title": "Çok Markalı IP Telefon Oto-Provizyon Entegrasyonu",
+                        "desc": "Cisco Enterprise SIP için cisco_pickupnotify_alert (from,to,beep) ve cisco_pickupnotify_timer; Yealink için blf_visual_enable/blf_audio_enable; Fanvil için Display_BLF_PickUp_Popup/Play_BLF_PickUp_Tone otomatik üretilir."
+                    },
+                    {
+                        "title": "Runa Masaüstü & Mobil Global Çağrı Çekme Bildirimi",
+                        "desc": "Runa kullanıcıları hangi sekmede (Rehber, Sohbet, Geçmiş, Pano) olursa olsun üstte tek tık 'Çağrıyı Çek' şeridi, Runa Masaüstü yerel OS bildirimi ve opsiyonel yumuşak 2 tonlu bip sesi alır."
+                    }
+                ],
+                "fixes": [
+                    "Grup çağrı çekme bildiriminin yalnızca Web Telefon sekmesinde görünmesi nedeniyle diğer sekmelerde ve Runa Masaüstü/Mobil'de kaçırılması giderildi.",
+                    "Çağrı Toplama Grubu gecikme süresi (/api/agent/group-ringing) ile ilk çalışlarda diğer masa arkadaşlarının gereksiz uyarılması engellendi."
+                ]
+            },
+            {
+                "version": "v3.15.53",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Omnichannel Chatbot Stüdyosu, Canlı Test Simülatörü & Gömülü Web Sohbet Widget'ı",
                 "summary": "WhatsApp, Web Sitesi, Instagram, Telegram, Facebook ve E-posta kanalları için kural tabanlı + AI (RAG) hibrit Chatbot Stüdyosu, 4 hazır kurumsal şablon, doğal dilden AI bot üreticisi, canlı test simülatörü ve web sitelerine 1 satır kodla eklenen canlı sohbet widget SDK'sı eklendi.",
                 "features": [

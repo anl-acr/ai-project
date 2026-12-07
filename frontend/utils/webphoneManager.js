@@ -1541,15 +1541,17 @@ class WebphoneManager {
           return true;
         });
 
-        // Keep track of active keys to fire visual popup event only when a new group call starts ringing
+        // Keep track of active keys to fire visual/audio popup events only when a new group call starts ringing
         const activeKeys = new Set();
         let hasNewRinging = false;
+        const newlyAddedCalls = [];
         for (const rc of ringingList) {
           const key = `${rc.ringing_extension}_${rc.caller_number || rc.call_id || ""}`;
           activeKeys.add(key);
           if (!this.notifiedGroupCallIds.has(key)) {
             this.notifiedGroupCallIds.add(key);
             hasNewRinging = true;
+            newlyAddedCalls.push(rc);
           }
         }
         // Clean up finished ringing calls from notified set
@@ -1565,14 +1567,106 @@ class WebphoneManager {
           this.setState({ groupRingingCalls: ringingList });
         }
 
-        // Visual-only alert (DO NOT play ringtone sound!)
-        if (hasNewRinging && ringingList.length > 0 && typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("GROUP_CALL_RINGING", { detail: ringingList }));
+        const visualList = ringingList.filter((rc) => rc && rc.visual_alert !== false);
+
+        // Close Runa Desktop native notification when no group calls are ringing anymore
+        if (
+          visualList.length === 0 &&
+          typeof window !== "undefined" &&
+          window.aidaDesktop &&
+          typeof window.aidaDesktop.closeNotification === "function"
+        ) {
+          try {
+            window.aidaDesktop.closeNotification("runa-group-pickup");
+          } catch (e) {}
+        }
+
+        // Play soft non-intrusive pickup beep ONLY when enabled by the pickup group and agent is Idle
+        const shouldPlayAudioBeep =
+          hasNewRinging &&
+          this.state.callStatus === "Idle" &&
+          newlyAddedCalls.some((rc) => Boolean(rc?.audio_alert));
+        if (shouldPlayAudioBeep) {
+          this.playGroupPickupBeep();
+        }
+
+        if (hasNewRinging && visualList.length > 0 && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("GROUP_CALL_RINGING", { detail: visualList }));
+
+          // Runa Desktop (Electron) native OS notification (works even when minimized or on another tab)
+          if (window.aidaDesktop && typeof window.aidaDesktop.notify === "function") {
+            try {
+              const first = visualList[0];
+              const callerStr = first.caller_name
+                ? `${first.caller_name} (${first.caller_number || ""})`
+                : first.caller_number || "Bilinmeyen Numara";
+              window.aidaDesktop.notify({
+                id: "runa-group-pickup",
+                title: `Grubunuzda Çağrı Var (Dahili ${first.ringing_extension})`,
+                body: `Arayan: ${callerStr}${first.group_name ? ` • ${first.group_name}` : ""} — Çekmek için tıklayın.`,
+                urgent: false,
+                popWindow: false,
+                focusOnClick: true,
+                actionEvent: "RUNA_FOCUS_GROUP_PICKUP",
+                actionDetail: first
+              });
+            } catch (e) {}
+          }
         }
       } catch (e) {}
     };
     pollGroupRinging();
     this.groupRingingInterval = setInterval(pollGroupRinging, 3000);
+  }
+
+  playGroupPickupBeep() {
+    if (typeof window === "undefined") return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + startOffset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+      // Soft, pleasant 2-tone pickup chime (distinct from full incoming ringtone)
+      playTone(784, 0.0, 0.11);
+      playTone(1046.5, 0.14, 0.14);
+      setTimeout(() => {
+        try {
+          ctx.close();
+        } catch (e) {}
+      }, 450);
+    } catch (e) {}
+  }
+
+  dismissGroupRingingCall(ringingCall) {
+    if (!ringingCall) return;
+    const targetExt = String(ringingCall.ringing_extension || "").trim();
+    const remaining = (this.state.groupRingingCalls || []).filter(
+      (rc) => String(rc.ringing_extension || "").trim() !== targetExt
+    );
+    this.setState({ groupRingingCalls: remaining });
+    if (
+      remaining.length === 0 &&
+      typeof window !== "undefined" &&
+      window.aidaDesktop &&
+      typeof window.aidaDesktop.closeNotification === "function"
+    ) {
+      try {
+        window.aidaDesktop.closeNotification("runa-group-pickup");
+      } catch (e) {}
+    }
   }
 
   async pickupGroupCall(ringingCall) {

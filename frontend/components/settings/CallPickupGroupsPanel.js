@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Plus, Search, Edit2, Trash2, X, Users, CheckCircle, ChevronRight, ChevronLeft, AlertTriangle, Download, Upload } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, X, Users, CheckCircle, ChevronRight, ChevronLeft, AlertTriangle, Download, Upload, Bell, Volume2, Monitor, Clock, Info } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
@@ -212,7 +212,10 @@ export default function CallPickupGroupsPanel({ backendHost }) {
   
   const [formData, setFormData] = useState({
     name: "",
-    extensions: []
+    extensions: [],
+    visual_alert: true,
+    audio_alert: false,
+    alert_delay_sec: 5
   });
 
   useEffect(() => {
@@ -363,13 +366,22 @@ export default function CallPickupGroupsPanel({ backendHost }) {
       });
       setFormData({
         name: group.name || "",
-        extensions: initialExts
+        extensions: initialExts,
+        visual_alert: group.visual_alert !== false,
+        audio_alert: Boolean(group.audio_alert),
+        alert_delay_sec:
+          group.alert_delay_sec === undefined || group.alert_delay_sec === null || group.alert_delay_sec === ""
+            ? 5
+            : Math.max(0, Math.min(30, Number(group.alert_delay_sec) || 0))
       });
     } else {
       setSelectedGroup(null);
       setFormData({
         name: "",
-        extensions: []
+        extensions: [],
+        visual_alert: true,
+        audio_alert: false,
+        alert_delay_sec: 5
       });
     }
     setShowModal(true);
@@ -407,7 +419,10 @@ export default function CallPickupGroupsPanel({ backendHost }) {
     const payload = {
       id: selectedGroup ? selectedGroup.id : null,
       name: groupName,
-      extensions: formData.extensions
+      extensions: formData.extensions,
+      visual_alert: formData.visual_alert !== false,
+      audio_alert: Boolean(formData.audio_alert),
+      alert_delay_sec: Math.max(0, Math.min(30, Number(formData.alert_delay_sec ?? 5) || 0))
     };
 
     try {
@@ -461,7 +476,10 @@ export default function CallPickupGroupsPanel({ backendHost }) {
       }).join(", ");
       return {
         "Grup Adı": group.name || "",
-        "Aboneler": memberNames
+        "Aboneler": memberNames,
+        "Görsel Bildirim": group.visual_alert !== false ? "Evet" : "Hayır",
+        "Sesli Bildirim (Bip)": group.audio_alert ? "Evet" : "Hayır",
+        "Uyarı Gecikmesi (sn)": group.alert_delay_sec ?? 5
       };
     });
 
@@ -510,13 +528,24 @@ export default function CallPickupGroupsPanel({ backendHost }) {
 
           const existing = groups.find(g => g.name && g.name.toLowerCase() === name.toLowerCase());
 
+          const rawVis = String(row["Görsel Bildirim"] ?? "").trim().toLowerCase();
+          const rawAud = String(row["Sesli Bildirim (Bip)"] ?? "").trim().toLowerCase();
+          const parsedVis = rawVis ? !["hayır", "hayir", "false", "0", "no", "kapalı", "kapali"].includes(rawVis) : (existing ? existing.visual_alert !== false : true);
+          const parsedAud = rawAud ? ["evet", "true", "1", "yes", "açık", "acik"].includes(rawAud) : Boolean(existing?.audio_alert);
+          const parsedDelay = row["Uyarı Gecikmesi (sn)"] !== undefined && row["Uyarı Gecikmesi (sn)"] !== ""
+            ? Math.max(0, Math.min(30, Number(row["Uyarı Gecikmesi (sn)"]) || 0))
+            : (existing?.alert_delay_sec ?? 5);
+
           await fetch(`${API_BASE}/api/settings/call_pickup_groups`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               id: existing ? existing.id : null,
               name,
-              extensions
+              extensions,
+              visual_alert: parsedVis,
+              audio_alert: parsedAud,
+              alert_delay_sec: parsedDelay
             })
           });
         }
@@ -630,6 +659,7 @@ export default function CallPickupGroupsPanel({ backendHost }) {
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50">
                   <th className="py-3 px-4 text-xs font-bold text-slate-500 dark:text-slate-400">Grup Adı</th>
                   <th className="py-3 px-4 text-xs font-bold text-slate-500 dark:text-slate-400">Aboneler</th>
+                  <th className="py-3 px-4 text-xs font-bold text-slate-500 dark:text-slate-400">Grup Bildirimi</th>
                   <th className="py-3 px-4 text-right text-xs font-bold text-slate-500 dark:text-slate-400">İşlemler</th>
                 </tr>
               </thead>
@@ -701,6 +731,33 @@ export default function CallPickupGroupsPanel({ backendHost }) {
                             );
                           })() : (
                             <span className="text-xs text-slate-400 italic">Abone Yok</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {group.visual_alert !== false && (
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold ${lightBg} ${text} border ${borderLight}`}>
+                              <Monitor size={11} />
+                              Görsel
+                            </span>
+                          )}
+                          {group.audio_alert && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                              <Volume2 size={11} />
+                              Sesli Bip
+                            </span>
+                          )}
+                          {group.visual_alert === false && !group.audio_alert && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                              Kapalı
+                            </span>
+                          )}
+                          {(group.visual_alert !== false || group.audio_alert) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                              <Clock size={10} />
+                              {group.alert_delay_sec ?? 5} sn
+                            </span>
                           )}
                         </div>
                       </td>
@@ -787,6 +844,115 @@ export default function CallPickupGroupsPanel({ backendHost }) {
                       placeholder="Örn: Muhasebe Grubu"
                       className={`w-full text-sm px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white transition-all`}
                     />
+                  </div>
+                </div>
+              </div>
+
+              {/* Grup Çağrı Bildirim Ayarları */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                  <h4 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                    <Bell size={15} className={text} />
+                    Grup Çağrı Bildirim Ayarları
+                  </h4>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Cisco • Yealink • Fanvil • WebPhone / Runa
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Görsel Bildirim */}
+                  <label className={`flex items-start justify-between gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${formData.visual_alert ? `${lightBg} ${borderLight}` : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"}`}>
+                    <div className="flex items-start gap-2.5">
+                      <div className={`mt-0.5 p-1.5 rounded-lg ${formData.visual_alert ? `${bg} text-white` : "bg-slate-100 dark:bg-slate-800 text-slate-400"}`}>
+                        <Monitor size={14} />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-slate-800 dark:text-white">Görsel Ekran Uyarısı</div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                          Grupta başka bir telefon çaldığında arayan/aranan bilgisini ekranda gösterir.
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={formData.visual_alert !== false}
+                      onChange={(e) => setFormData(prev => ({ ...prev, visual_alert: e.target.checked }))}
+                      className="mt-1 h-4 w-4 rounded border-slate-300 cursor-pointer shrink-0"
+                    />
+                  </label>
+
+                  {/* Sesli Bildirim (Bip) */}
+                  <label className={`flex items-start justify-between gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${formData.audio_alert ? `${lightBg} ${borderLight}` : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"}`}>
+                    <div className="flex items-start gap-2.5">
+                      <div className={`mt-0.5 p-1.5 rounded-lg ${formData.audio_alert ? `${bg} text-white` : "bg-slate-100 dark:bg-slate-800 text-slate-400"}`}>
+                        <Volume2 size={14} />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-slate-800 dark:text-white">Sesli Bildirim (Kısa Bip)</div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                          Ekran uyarısına ek olarak cihaz hoparlöründen kısa ve yumuşak uyarı sesi çalar.
+                        </p>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.audio_alert)}
+                      onChange={(e) => setFormData(prev => ({ ...prev, audio_alert: e.target.checked }))}
+                      className="mt-1 h-4 w-4 rounded border-slate-300 cursor-pointer shrink-0"
+                    />
+                  </label>
+                </div>
+
+                {/* Uyarı Gecikme Süresi */}
+                {(formData.visual_alert !== false || formData.audio_alert) && (
+                  <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                        <Clock size={13} className={text} />
+                        Uyarı Gecikme Süresi (Saniye)
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Asıl kullanıcı ilk çalışlarda açamazsa bu süre sonunda diğer grup üyelerine bildirim gider.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                      {[0, 3, 5, 10, 15].map((sec) => {
+                        const isSel = Number(formData.alert_delay_sec ?? 5) === sec;
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => setFormData(prev => ({ ...prev, alert_delay_sec: sec }))}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                              isSel
+                                ? `${bg} text-white border-transparent shadow-xs`
+                                : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+                            }`}
+                          >
+                            {sec === 0 ? "Anında" : `${sec} sn`}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        value={formData.alert_delay_sec ?? 5}
+                        onChange={(e) => {
+                          const v = Math.max(0, Math.min(30, parseInt(e.target.value || "0", 10) || 0));
+                          setFormData(prev => ({ ...prev, alert_delay_sec: v }));
+                        }}
+                        className={`w-16 px-2.5 py-1 text-xs font-bold text-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  <Info size={14} className={`${text} shrink-0 mt-0.5`} />
+                  <div className="leading-relaxed">
+                    <strong>Cihaz Davranışı:</strong> Cisco Enterprise (SIP) telefonlar BLF tuşu gerektirmeden grup bazlı görsel/sesli uyarı alır. Yealink ve Fanvil telefonlarda oto-provizyon ile BLF ekran pop-up ve sesli bip otomatik açılır (ilgili dahililerin BLF olarak izlenmesi gerekir). Grandstream cihazlarda BLF LED + tek tuş çekme (`**`) aktiftir. WebPhone ve Runa Masaüstü/Mobil kullanıcıları tüm sekmelerde anlık görsel/sesli bildirim alır.
                   </div>
                 </div>
               </div>

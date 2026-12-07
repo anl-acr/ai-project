@@ -3010,6 +3010,77 @@ def generate_cisco_xml_default(pbx_host: str, sip_port: int = 5060) -> str:
     )
 
 
+def resolve_user_pickup_alert_policy(
+    user_obj: Optional[Dict[str, Any]],
+    ext_val: str,
+    pickup_groups_list: Optional[List[Dict[str, Any]]],
+) -> Dict[str, Any]:
+    """
+    Resolves merged Call Pickup Group notification policy for a user/extension:
+      - has_groups: bool
+      - pg_names: comma-separated Asterisk named_call_group/named_pickup_group tokens
+      - visual_alert: True if ANY matched pickup group enables visual alert (default True for legacy groups)
+      - audio_alert: True if ANY matched pickup group enables audio beep alert (default False)
+      - alert_delay_sec: minimum delay in seconds across matched groups (0..30, default 5)
+      - cisco_alert_value: 'from,to,beep' | 'from,to' | 'beep' | 'none'
+    """
+    uid_val = user_obj.get("id") if isinstance(user_obj, dict) else None
+    ext_s = str(ext_val or (user_obj.get("extension") if isinstance(user_obj, dict) else "") or "").strip()
+    matched_names: List[str] = []
+    matched_groups: List[Dict[str, Any]] = []
+
+    for idx_pg, pg in enumerate(pickup_groups_list or []):
+        if not isinstance(pg, dict):
+            continue
+        exts = pg.get("extensions") or pg.get("members") or []
+        str_exts = [str(x).strip() for x in exts]
+        uid_match = uid_val is not None and (uid_val in exts or str(uid_val).strip() in str_exts)
+        ext_match = bool(ext_s) and ext_s in str_exts
+        if uid_match or ext_match:
+            pg_token = re.sub(r"[^a-zA-Z0-9_-]", "", str(pg.get("id") or f"pg{idx_pg + 1}"))[:24] or f"pg{idx_pg + 1}"
+            if pg_token not in matched_names:
+                matched_names.append(pg_token)
+            matched_groups.append(pg)
+
+    if not matched_groups:
+        return {
+            "has_groups": False,
+            "pg_names": "",
+            "visual_alert": True,
+            "audio_alert": False,
+            "alert_delay_sec": 5,
+            "cisco_alert_value": "from,to",
+        }
+
+    visual_on = any(pg.get("visual_alert", True) is not False for pg in matched_groups)
+    audio_on = any(bool(pg.get("audio_alert", False)) for pg in matched_groups)
+    delays = []
+    for pg in matched_groups:
+        try:
+            d_raw = pg.get("alert_delay_sec")
+            d_val = 5 if d_raw is None or d_raw == "" else int(d_raw)
+        except Exception:
+            d_val = 5
+        delays.append(max(0, min(30, d_val)))
+    min_delay = min(delays) if delays else 5
+
+    alert_parts: List[str] = []
+    if visual_on:
+        alert_parts.extend(["from", "to"])
+    if audio_on:
+        alert_parts.append("beep")
+    cisco_alert_value = ",".join(alert_parts) if alert_parts else "none"
+
+    return {
+        "has_groups": True,
+        "pg_names": ",".join(matched_names),
+        "visual_alert": visual_on,
+        "audio_alert": audio_on,
+        "alert_delay_sec": min_delay,
+        "cisco_alert_value": cisco_alert_value,
+    }
+
+
 def generate_provisioning_config(
     ext: str,
     sip_username: str,
@@ -3047,6 +3118,9 @@ def generate_provisioning_config(
     firmware_directive: Optional[Dict[str, Any]] = None,
     sip_driver: str = "pjsip",
     chan_sip_peer_id: str = "",
+    pickup_visual_alert: bool = True,
+    pickup_audio_alert: bool = False,
+    pickup_alert_delay: int = 5,
 ) -> Tuple[str, str, str]:
     """
     Generates multi-vendor provisioning content using `sip_username` (Kullanıcı > SIP > Kullanıcı Adı)
@@ -3570,7 +3644,7 @@ def generate_provisioning_config(
             else "    <P194>1</P194>\n    <P240>0</P240>\n    <P4428>1</P4428>\n    <P95030>0</P95030>\n    <P22421>0</P22421>\n    <P6752>1</P6752>\n"
         )
         xml_out = f"""<?xml version="1.0" encoding="UTF-8" ?>
-<!-- AIDA PBX Grandstream Auto-Provisioning ({html.escape(model)}) | Ext: {html.escape(ext_s)} | SIP Endpoint: {html.escape(sip_u)} -->
+<!-- AIDA PBX Grandstream Auto-Provisioning ({html.escape(model)}) | Ext: {html.escape(ext_s)} | SIP Endpoint: {html.escape(sip_u)} | BLF Pickup Visual: {1 if pickup_visual_alert else 0} -->
 <gs_provision version="1">
   <mac>{html.escape(mac_hex)}</mac>
   <config version="1">
@@ -3727,6 +3801,9 @@ def generate_provisioning_config(
             f"ScrnSaver Wait Time:{prefs['screensaver_wait']}",
             f"Miss Call Power Led:{1 if prefs['missed_call_led'] else 0}",
             f"SMS MWI Power Led  :{1 if prefs['mwi_led'] else 0}",
+            f"Display_BLF_PickUp_Popup :{1 if pickup_visual_alert else 0}",
+            f"Play_BLF_PickUp_Tone     :{1 if pickup_audio_alert else 0}",
+            f"Ring_Type_For_BLF_PickUp :{1 if pickup_audio_alert else 0}",
             *fv_pb_xml_lines,
             *fv_fkey_lines,
             "",
@@ -4944,6 +5021,9 @@ def generate_provisioning_config(
         "account.1.direct_pickup_code = " + pickup_directed,
         "account.1.group_pickup_code = " + pickup_group,
         "account.1.dialoginfo_callpickup = 1",
+        f"features.pickup.blf_visual_enable = {1 if pickup_visual_alert else 0}",
+        f"features.pickup.blf_audio_enable = {1 if pickup_audio_alert else 0}",
+        *(["features.pickup.blf_audio.ring_type = Ring1.wav"] if pickup_audio_alert else []),
         "",
         "# --- Ses Kodek Onceligi ---",
         *codec_cfg_lines,

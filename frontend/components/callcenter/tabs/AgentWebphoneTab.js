@@ -1238,9 +1238,9 @@ export default function AgentWebphoneTab({
           )}
 
           {/* Group Ringing Visual Alert Banner */}
-          {Array.isArray(wpState.groupRingingCalls) && wpState.groupRingingCalls.length > 0 && (
+          {Array.isArray(wpState.groupRingingCalls) && wpState.groupRingingCalls.some((rc) => rc && rc.visual_alert !== false) && (
             <div className="shrink-0 space-y-2">
-              {wpState.groupRingingCalls.map((rc) => {
+              {wpState.groupRingingCalls.filter((rc) => rc && rc.visual_alert !== false).map((rc) => {
                 const rcCallerMasked = maskPhoneLast4(rc.caller_number || "Bilinmeyen", maskPhoneNumbers);
                 const rcCallerDisplay = rc.caller_name
                   ? `${rc.caller_name} (${rcCallerMasked})`

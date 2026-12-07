@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { LayoutDashboard, PhoneCall, List, PhoneMissed, Users, History, Voicemail, MessageSquare, Headphones, Smartphone } from "lucide-react";
+import { LayoutDashboard, PhoneCall, List, PhoneMissed, Users, History, Voicemail, MessageSquare, Headphones, Smartphone, PhoneIncoming, Phone, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import {
   normalizeUiMotionMode,
@@ -814,8 +814,14 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         setActiveTab("webphone");
       }
     };
+    const handleFocusGroupPickup = () => {
+      if (isVisible && tabs.some(t => t.id === "webphone")) {
+        setActiveTab("webphone");
+      }
+    };
     window.addEventListener('TRIGGER_CALL', handleTriggerCall);
     window.addEventListener('INCOMING_WEBPHONE_CALL', handleIncomingCall);
+    window.addEventListener('RUNA_FOCUS_GROUP_PICKUP', handleFocusGroupPickup);
     window.addEventListener('focus', handleTabReturn);
     document.addEventListener('visibilitychange', handleTabReturn);
 
@@ -835,12 +841,16 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
     return () => {
       window.removeEventListener('TRIGGER_CALL', handleTriggerCall);
       window.removeEventListener('INCOMING_WEBPHONE_CALL', handleIncomingCall);
+      window.removeEventListener('RUNA_FOCUS_GROUP_PICKUP', handleFocusGroupPickup);
       window.removeEventListener('focus', handleTabReturn);
       document.removeEventListener('visibilitychange', handleTabReturn);
     };
   }, [isVisible, tabs]);
 
   const isWebphoneScreenActive = Boolean(isVisible && activeTab === "webphone");
+  const [groupRingingCalls, setGroupRingingCalls] = useState(() =>
+    (webphoneManager.getState()?.groupRingingCalls || []).filter((rc) => rc && rc.visual_alert !== false)
+  );
   const [missedQueueCount, setMissedQueueCount] = useState(0);
   const [unseenDirectMissedCount, setUnseenDirectMissedCount] = useState(0);
   const [unseenChatCount, setUnseenChatCount] = useState(0);
@@ -850,6 +860,16 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
   const myBadgeKey = myExt || myUid || "anon";
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    const unsub = webphoneManager.subscribe((st) => {
+      const vis = (Array.isArray(st?.groupRingingCalls) ? st.groupRingingCalls : []).filter(
+        (rc) => rc && rc.visual_alert !== false
+      );
+      setGroupRingingCalls(vis);
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     webphoneManager.setWebphoneScreenActive(isWebphoneScreenActive);
@@ -1295,6 +1315,73 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
         ref={agentStageRef}
         className={`flex-1 h-full overflow-hidden relative rounded-3xl bg-white dark:bg-slate-900 shadow-sm border ${borderLight}`}
       >
+        {/* Global Runa Desktop / Mobile / Agent Panel Group Pickup Alert Banner (visible across all non-webphone tabs) */}
+        {activeTab !== "webphone" && groupRingingCalls.length > 0 && (
+          <div className="absolute top-3 left-3 right-3 z-40 space-y-2 pointer-events-none">
+            {groupRingingCalls.slice(0, 2).map((rc) => {
+              const callerTxt = rc.caller_name
+                ? `${rc.caller_name} (${rc.caller_number || ""})`
+                : rc.caller_number || "Bilinmeyen Numara";
+              return (
+                <div
+                  key={`${rc.ringing_extension}_${rc.caller_number || rc.call_id || ""}`}
+                  className="pointer-events-auto p-3 sm:p-3.5 rounded-2xl border-2 border-amber-400 dark:border-amber-500/80 bg-amber-50/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xl flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <PhoneIncoming size={16} className="animate-bounce" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500 text-white">
+                          Grubunda Çağrı Var
+                        </span>
+                        {rc.group_name && (
+                          <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 truncate">
+                            • {rc.group_name}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-700 dark:text-slate-200">
+                        <span>
+                          <strong>Dahili:</strong> {rc.ringing_extension}
+                          {rc.ringing_name ? ` (${rc.ringing_name})` : ""}
+                        </span>
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-300 truncate">
+                          {callerTxt}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (tabs.some(t => t.id === "webphone")) {
+                          setActiveTab("webphone");
+                        }
+                        webphoneManager.pickupGroupCall(rc);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    >
+                      <Phone size={13} />
+                      <span>Çağrıyı Çek ({rc.ringing_extension})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => webphoneManager.dismissGroupRingingCall(rc)}
+                      title="Bildirimi Gizle"
+                      className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className={activeTab === "webphone" ? "w-full h-full aida-panel-enter" : "hidden"}>
           <AgentWebphoneTab
             backendHost={host}

@@ -301,10 +301,15 @@ export default function CallChatWidget({
   // Open popup visually & show OS Desktop Notification when a phone in the subscriber group starts ringing
   useEffect(() => {
     const handleGroupRinging = (e) => {
-      const list = e?.detail;
-      if (Array.isArray(list) && list.length > 0) {
+      const rawList = Array.isArray(e?.detail) ? e.detail : [];
+      const list = rawList.filter((rc) => rc && rc.visual_alert !== false);
+      if (list.length > 0) {
         if (!webphoneManager.getState().isWebphoneScreenActive) {
           setIsOpen(true);
+        }
+        // In Runa Desktop (Electron), native OS notifications are already dispatched directly by webphoneManager
+        if (typeof window !== "undefined" && window.aidaDesktop && typeof window.aidaDesktop.notify === "function") {
+          return;
         }
         const first = list[0];
         if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {

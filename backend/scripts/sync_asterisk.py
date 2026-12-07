@@ -1114,19 +1114,42 @@ qualify_frequency=30
 """
         pickup_groups_sync = sdata.get("call_pickup_groups", []) if isinstance(sdata, dict) else []
 
-        def _sync_pickup_group_names(u_obj, ext_val):
+        def _sync_pickup_group_policy(u_obj, ext_val):
             uid_val = u_obj.get("id")
-            matched = []
+            matched_toks = []
+            matched_grps = []
             for idx_pg, pg in enumerate(pickup_groups_sync):
                 if not isinstance(pg, dict):
                     continue
                 exts = pg.get("extensions") or []
-                str_exts = [str(x) for x in exts]
-                if (uid_val is not None and (uid_val in exts or str(uid_val) in str_exts)) or (ext_val and ext_val in str_exts):
+                str_exts = [str(x).strip() for x in exts]
+                if (uid_val is not None and (uid_val in exts or str(uid_val).strip() in str_exts)) or (ext_val and ext_val in str_exts):
                     pg_tok = re.sub(r"[^a-zA-Z0-9_-]", "", str(pg.get("id") or f"pg{idx_pg + 1}"))[:24] or f"pg{idx_pg + 1}"
-                    if pg_tok not in matched:
-                        matched.append(pg_tok)
-            return ",".join(matched)
+                    if pg_tok not in matched_toks:
+                        matched_toks.append(pg_tok)
+                    matched_grps.append(pg)
+            if not matched_grps:
+                return {"pg_names": "", "cisco_alert_value": "from,to", "alert_delay_sec": 5}
+            vis_on = any(g.get("visual_alert", True) is not False for g in matched_grps)
+            aud_on = any(bool(g.get("audio_alert", False)) for g in matched_grps)
+            delays = []
+            for g in matched_grps:
+                try:
+                    dr = g.get("alert_delay_sec")
+                    dv = 5 if dr is None or dr == "" else int(dr)
+                except Exception:
+                    dv = 5
+                delays.append(max(0, min(30, dv)))
+            parts = []
+            if vis_on:
+                parts.extend(["from", "to"])
+            if aud_on:
+                parts.append("beep")
+            return {
+                "pg_names": ",".join(matched_toks),
+                "cisco_alert_value": ",".join(parts) if parts else "none",
+                "alert_delay_sec": min(delays) if delays else 5,
+            }
 
         seen_exts = set()
         seen_sip_eps = set()
@@ -1156,7 +1179,8 @@ qualify_frequency=30
                 max_act = max(1, min(5, int(u.get("max_activations") or 1)))
             except Exception:
                 max_act = 1
-            pg_names = _sync_pickup_group_names(u, ext)
+            pg_pol_s = _sync_pickup_group_policy(u, ext)
+            pg_names = pg_pol_s["pg_names"]
             pg_lines = f"named_call_group={pg_names}\nnamed_pickup_group={pg_names}\n" if pg_names else ""
             safe_nm = str(name or ext).replace('"', "").replace("<", "").replace(">", "").replace(";", "").strip() or ext
 
@@ -1464,8 +1488,8 @@ remove_existing=yes
                     csip_pg_s = (
                         f"namedcallgroup={pg_names}\n"
                         f"namedpickupgroup={pg_names}\n"
-                        f"cisco_pickupnotify_alert=from,to\n"
-                        f"cisco_pickupnotify_timer=20\n"
+                        f"cisco_pickupnotify_alert={pg_pol_s['cisco_alert_value']}\n"
+                        f"cisco_pickupnotify_timer={pg_pol_s['alert_delay_sec']}\n"
                     ) if pg_names else ""
                     csip_pid_s = ext if (ext and ext not in seen_csip_peers_s) else d_su
                     seen_csip_peers_s.add(csip_pid_s)
