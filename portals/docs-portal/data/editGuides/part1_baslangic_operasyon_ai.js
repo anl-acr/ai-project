@@ -649,6 +649,87 @@ export const EDIT_GUIDES_PART1 = {
       }
     ]
   },
+  "omnichannel-chatbot": {
+    editFormSections: [
+      {
+        tabTitle: "Sekme 1: Görsel Akış Tasarımcısı & 11 Adım Tipi Editörü",
+        badge: "Chatbot Stüdyosu 1/5",
+        screenshot: {
+          src: "/screenshots/chatbot/01-studio-flow-simulator.jpg",
+          caption: "Omnichannel Chatbot Stüdyosu → Sekme 1: 9 adımlı sohbet akışı listesi, seçili adım ayar paneli ve sağda canlı test simülatörü",
+          routeHint: "Omnichannel Chatbot → Görsel Akış Tasarımcısı"
+        },
+        description: "Müşteriyle kurulacak diyaloğun her adımını sürükle-sırala mantığıyla (yukarı/aşağı oklar, '+ Adım Ekle', sonraki adım yönlendirmesi) düzenlediğiniz ve sağdaki Canlı Test Simülatöründe anında test ettiğiniz ana çalışma alanıdır.",
+        fields: [
+          { name: "Sohbet Akışı Adımları & '+ Adım Ekle' Menüsü", type: "11 Düğüm Tipi", defaultVal: "Sıralı & Dallı Akış", required: true, effect: "Karşılama, Buton/Liste Menüsü, AI & RAG, KVKK Onayı, Form/Veri Toplama (CRM), Koşullu Dallanma, API/ERP Webhook, Bilgi Mesajı, Canlı Temsilci Aktarımı, CSAT Anketi ve Sohbet Sonu ekler." },
+          { name: "Mesaj Metni & Dinamik Değişkenler", type: "Şablon Metin", defaultVal: "{{full_name}}, {{phone}}", required: true, effect: "Önceki form adımlarında veya API sorgularında toplanan verileri `{{full_name}}`, `{{phone}}`, `{{order_no}}` gibi yer tutucularla cevaba otomatik yerleştirir." },
+          { name: "Form / Veri Toplama Doğrulaması & CRM Kaydı", type: "Metin / Telefon / E-Posta / Sayı", defaultVal: "CRM'e Otomatik Kaydet", required: false, effect: "Geçersiz telefon veya e-posta girildiğinde müşteriyi nazikçe uyarır; geçerli veri alındığında santral Rehberine (Contact) otomatik kaydeder." },
+          { name: "Canlı Test Simülatörü (Sağ Panel)", type: "Kanal Seçici + Akış İzi (Trace)", defaultVal: "Her Sekmede Sabit", required: false, effect: "Web Sohbet, WhatsApp, Instagram, Telegram, Facebook veya E-Posta seçerek botu canlı çalıştırır; geçilen düğümleri ve toplanan CRM değişkenlerini alt bantta şeffaf gösterir." }
+        ]
+      },
+      {
+        tabTitle: "Sekme 2: Kanallar & Web Sitesi Gömülü Widget SDK",
+        badge: "Chatbot Stüdyosu 2/5",
+        screenshot: {
+          src: "/screenshots/chatbot/02-channels-web-widget.jpg",
+          caption: "Omnichannel Chatbot Stüdyosu → Sekme 2: 6 kanal aktivasyonu, WhatsApp hat eşleşmesi, Web Widget görünüm ayarları ve tek satır <script> kodu",
+          routeHint: "Omnichannel Chatbot → Kanallar & Web Widget"
+        },
+        description: "Oluşturduğunuz chatbot'un hangi Omnichannel kanallarında ve hangi WhatsApp hatlarında devreye gireceğini belirler; web sitenize tek satırda eklenebilen gömülü canlı sohbet widget'ını özelleştirir.",
+        fields: [
+          { name: "Bağlı Omnichannel Kanalları (6 Kanal Kartı)", type: "Çoklu Toggle", defaultVal: "WhatsApp + Web Widget", required: true, effect: "WhatsApp, Web Sitesi Widget, Instagram DM, Telegram Bot, Facebook Messenger ve E-Posta kanallarında aynı botu eşzamanlı aktifleştirir." },
+          { name: "Belirli WhatsApp Hatları Filtresi", type: "Çoklu Hat Seçimi", defaultVal: "Boş = Tüm Hatlar", required: false, effect: "Çoklu 0850/WhatsApp hattı kullanan firmalarda örneğin Satış Botunu yalnızca Satış Hattına, Destek Botunu Teknik Destek Hattına bağlar." },
+          { name: "Widget Marka Başlığı, Alt Başlık, Açılış Balonu, Konum & Renk", type: "Görsel Özelleştirme", defaultVal: "Sağ Alt Köşe / Tema Rengi", required: false, effect: "Web sitesi ziyaretçisinin göreceği sohbet balonunun rengini, açılış mesajını ve sağ/sol köşe konumunu canlı günceller." },
+          { name: "Web Sitesi Yerleştirme Kodu (<script>)", type: "Tek Tık Kopyala", defaultVal: "/sdk/nornia-chatbot.js", required: false, effect: "HTML </body> etiketinden önce yapıştırıldığında Shadow-DOM izole canlı sohbet penceresini açar ve canlı temsilci aktarımlarını Ortak Gelen Kutusu → Web Sohbet kanalına iletir." }
+        ]
+      },
+      {
+        tabTitle: "Sekme 3: AI, Mesai Saatleri & Genel Ayarlar",
+        badge: "Chatbot Stüdyosu 3/5",
+        screenshot: {
+          src: "/screenshots/chatbot/03-ai-workhours-general.jpg",
+          caption: "Omnichannel Chatbot Stüdyosu → Sekme 3: Bot adı, AI Persona üslubu, bağlı AI Temsilcisi, RAG serbest yanıt, CSAT ve mesai dışı karşılama ayarları",
+          routeHint: "Omnichannel Chatbot → AI, Mesai & Genel Ayarlar"
+        },
+        description: "Botun yapay zeka kişiliğini (Persona), mevcut AI Temsilcisi/RAG bağlantısını, anlaşılamayan mesaj aktarım eşiğini, çalışma saatlerini ve canlı temsilciye devir kurallarını yönetir.",
+        fields: [
+          { name: "Chatbot Adı, Açıklama & AI Persona Üslubu", type: "Samimi / Satış / Teknik Destek / Kurumsal", defaultVal: "Samimi & Yardımsever", required: true, effect: "Yapay zekanın müşteriye yanıt verirken kullanacağı hitap tonunu ve ikna/destek yaklaşımını belirler." },
+          { name: "Bağlı AI Temsilcisi & RAG Serbest Yanıt", type: "Opsiyonel AI Agent + Checkbox", defaultVal: "RAG Aktif", required: false, effect: "Müşteri buton seçmek yerine serbest metin soru yazdığında bağlı AI Temsilcisi ve Bilgi Bankası (RAG) dokümanlarıyla anında doğru cevap üretir." },
+          { name: "Anlaşılamayan Mesaj Aktarım Limiti & Aktarım Kelimeleri", type: "Sayı + Anahtar Kelimeler", defaultVal: "2 Tekrar / temsilci, şikayet", required: false, effect: "Bot üst üste belirtilen sayıda yanıtlayamazsa veya müşteri 'temsilci/şikayet' yazarsa sohbeti otomatik canlı temsilci kuyruğuna aktarır." },
+          { name: "Mesai Saatleri & Mesai Dışı Karşılama", type: "Toggle + Başlangıç/Bitiş Saat + Mesaj", defaultVal: "09:00–18:30 (UTC+3)", required: false, effect: "Koşullu Dallanma (`work_hours`) adımıyla birlikte mesai dışında müşteriye özel bilgilendirme verir ve form/talep toplayarak ilk iş gününe hazırlar." }
+        ]
+      },
+      {
+        level: 3,
+        tabTitle: "Alt Pencere 1: AI ile Doğal Dilden Chatbot Oluştur Sihirbazı",
+        badge: "Üst Çubuk → AI ile Bot Tasarla",
+        screenshot: {
+          src: "/screenshots/chatbot/04-ai-generator-modal.jpg",
+          caption: "AI ile Doğal Dilden Chatbot Oluştur — Serbest Türkçe senaryo kutusu ve tek tıkla doldurulan 4 sektörel hızlı örnek istek",
+          routeHint: "Omnichannel Chatbot → AI ile Bot Tasarla"
+        },
+        description: "Hiç teknik akış tasarımı bilmeden, istediğiniz chatbot'u günlük Türkçe cümlelerle tarif ederek tek tıkla eksiksiz bir bot oluşturan yapay zeka sihirbazıdır.",
+        fields: [
+          { name: "Türkçe Bot Tarifi Metin Kutusu", type: "Serbest Çok Satırlı Metin", defaultVal: "Zorunlu", required: true, effect: "POST /api/omnichannel/chatbots/generate üzerinden Gemini (veya yerel Türkçe NLP yedeği) ile karşılama, menü, KVKK, CRM form, AI/RAG, transfer ve CSAT düğümlerini otomatik üretir." },
+          { name: "Hızlı Örnek İstekler (4 Sektör Kalıbı)", type: "Klinik / E-Ticaret / B2B Yazılım / 7/24 Teknik Destek", defaultVal: "Tek Tıkla Doldur", required: false, effect: "İlgili kart tıklandığında örnek prompt kutuya yerleşir; üzerinde küçük değişiklik yapıp 'Botu Otomatik Oluştur'a bastığınızda bot anında simülatöre yüklenir." }
+        ]
+      },
+      {
+        level: 3,
+        tabTitle: "Alt Pencere 2: Hazır Kurumsal Chatbot Şablonları Galerisi",
+        badge: "Üst Çubuk → Hazır Şablonlar",
+        screenshot: {
+          src: "/screenshots/chatbot/05-templates-gallery-modal.jpg",
+          caption: "Hazır Kurumsal Chatbot Şablonları — Adım sayılarıyla birlikte 4 hazır kurumsal bot şablonu ve tek tıkla oluşturma butonları",
+          routeHint: "Omnichannel Chatbot → Hazır Şablonlar"
+        },
+        description: "En sık talep edilen 4 kurumsal müşteri deneyimi senaryosunu önceden test edilmiş düğüm bağlantılarıyla birlikte tek tıkla kopyalayıp yayına almanızı sağlar.",
+        fields: [
+          { name: "4 Hazır Sektör Şablonu", type: "8–9 Adımlı Hazır Akışlar", defaultVal: "Anında Canlı Test", required: false, effect: "'Bu Şablonla Oluştur' tıklandığında bot hemen oluşturulur, editöre açılır ve sağdaki Canlı Test Simülatörü otomatik ilk karşılama mesajıyla başlatılır." }
+        ]
+      }
+    ]
+  },
   "bilgi-bankasi-rag": {
     editFormSections: [
       {

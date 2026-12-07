@@ -27,9 +27,9 @@ const ALL_EDIT_GUIDES = {
 
 export const MANUAL_META = {
   product: "Nornia IP PBX & AI Suite",
-  version: "v3.17.1",
-  updatedAt: "4 Aralık 2026",
-  totalPages: 114,
+  version: "v3.17.2",
+  updatedAt: "7 Aralık 2026",
+  totalPages: 115,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"
 };
 
@@ -55,7 +55,7 @@ export const MANUAL_GROUPS = [
   {
     id: "yapay-zeka",
     title: "Yapay Zeka & Bilgi",
-    subtitle: "AI Konfigürasyon Asistanı, Sesli AI Temsilciler, RAG Bilgi Bankası ve Kurallar",
+    subtitle: "AI Konfigürasyon Asistanı, Sesli AI Temsilciler, Omnichannel Chatbot Stüdyosu (Web Widget & 6 Kanal), RAG Bilgi Bankası ve Kurallar",
     color: "purple"
   },
   {

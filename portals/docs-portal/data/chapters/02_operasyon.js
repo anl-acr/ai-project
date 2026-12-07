@@ -163,10 +163,10 @@ export const CHAPTERS_OPERASYON = [
     menuPath: "Operasyon & İzleme → Ortak Gelen Kutusu",
     pbxRoute: "/?tab=coklu-kanal",
     permissions: ["omnichannel:access"],
-    badge: "WhatsApp • Telegram • Meta • E-Posta",
+    badge: "WhatsApp • Web Sohbet • Chatbot • Meta • E-Posta",
     readMinutes: 10,
     summary:
-      "WhatsApp Business Cloud API (çoklu hat desteğiyle), Telegram Bot, Instagram Direct, Facebook Messenger, Kurumsal E-Posta (SMTP/IMAP) ve Webchat mesajlarını tek bir birleşik gelen kutusunda toplayan, Yapay Zeka ↔ İnsan Temsilci devir teslimini ve toplu WhatsApp kampanyalarını yöneten modüldür.",
+      "WhatsApp Business Cloud API (çoklu hat desteğiyle), Web Sitesi Canlı Sohbet Widget'ı (Web Sohbet / webchat), Telegram Bot, Instagram Direct, Facebook Messenger ve Kurumsal E-Posta (SMTP/IMAP) mesajlarını tek bir birleşik gelen kutusunda toplayan, Omnichannel Chatbot ↔ İnsan Temsilci devir teslimini ve toplu WhatsApp kampanyalarını yöneten modüldür.",
     screenshots: [
       {
         src: "/screenshots/05-omnichannel.jpg",
@@ -190,12 +190,16 @@ export const CHAPTERS_OPERASYON = [
       {
         heading: "2. Cevapsız Çağrı Sonrası Otomatik WhatsApp Karşılama",
         body: "Santrale gelen bir telefon çağrısı cevapsız (NOANSWER/BUSY) sonuçlandığında, arayan cep telefonu numarasına tanımlı WhatsApp hattından otomatik nazik bir karşılama ve geri dönüş mesajı iletilir; müşteri yanıt verirse sohbet doğrudan Ortak Gelen Kutusu'na düşer."
+      },
+      {
+        heading: "3. Omnichannel Chatbot & Web Sitesi Canlı Sohbet (Web Sohbet) Devir Teslimi",
+        body: "Yapay Zeka (AI) → Omnichannel Chatbot Stüdyosunda oluşturulan hibrit botlar WhatsApp, Web Sitesi Widget, Instagram, Telegram, Facebook ve E-Posta kanallarından gelen ilk mesajları otonom karşılar. Web sitesine tek satır `<script>` koduyla eklenen widget üzerinden gelen görüşmeler Gelen Kutusunda 'Web Sohbet' rozetiyle listelenir; bot müşteriyi canlı temsilciye aktardığında sohbet tüm geçmişi ve toplanan CRM bilgileriyle ilgili kuyruktaki temsilciye otomatik atanır."
       }
     ],
     troubleshooting: [
       { problem: "WhatsApp'ta 24 saatten eski sohbete serbest metin gönderilemiyor", cause: "Meta WhatsApp Business Cloud API 24 saatlik müşteri hizmet penceresi kuralı.", solution: "Mesaj penceresindeki 'Onaylı Şablon Gönder (HSM Template)' butonunu kullanarak Meta onaylı bir şablon ile sohbeti yeniden açın." }
     ],
-    relatedPages: ["kanallar-crm-ve-dis-api", "rapor-voip-kalite-mos", "rehber"],
+    relatedPages: ["omnichannel-chatbot", "kanallar-crm-ve-dis-api", "rapor-voip-kalite-mos", "rehber"],
     relatedApis: ["GET /api/omnichannel/chats", "POST /api/omnichannel/chats/{session_id}/send", "POST /api/omnichannel/whatsapp/broadcast", "POST /api/v1/omnichannel/whatsapp/send"]
   },
   {

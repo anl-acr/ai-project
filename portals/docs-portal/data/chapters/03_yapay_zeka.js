@@ -103,8 +103,108 @@ export const CHAPTERS_YAPAY_ZEKA = [
       { problem: "AI konuşurken kendi yankısı yüzünden cümle ortasında susuyor", cause: "Karşı tarafın hoparlöründen gelen yankı Barge-In VAD'ı tetikliyor.", solution: "Sekme 4 (Söz Kesme & VAD) içinde Yankı Bastırma / Minimum Ses Genliği eşiğini yükseltin (önerilen: 150-220)." },
       { problem: "AI isimle transfer yaparken yanlış dahiliye aktarıyor", cause: "Kullanıcı kartında Ad Soyad alanı eksik veya senaryoda directory_lookup düğümü ekli değil.", solution: "Kullanıcı kartlarının tam ad içerdiğini doğrulayın ve Görsel Senaryo'ya 'İsimle Dahili Transferi' düğümünü ekleyip kaydedin." }
     ],
-    relatedPages: ["bilgi-bankasi-rag", "yapay-zeka-ayar-ve-yonlendirme", "arama-akis-yonetimi"],
+    relatedPages: ["omnichannel-chatbot", "bilgi-bankasi-rag", "yapay-zeka-ayar-ve-yonlendirme", "arama-akis-yonetimi"],
     relatedApis: ["GET /api/v1/ai-agents", "POST /api/v1/ai-calls/originate"]
+  },
+  {
+    id: "omnichannel-chatbot",
+    number: "11",
+    groupId: "yapay-zeka",
+    category: "Yapay Zeka & Bilgi",
+    title: "Omnichannel Chatbot Stüdyosu (Hibrit AI + Akış & Web Widget)",
+    shortTitle: "Omnichannel Chatbot",
+    menuPath: "Yapay Zeka & Bilgi → Omnichannel Chatbot",
+    pbxRoute: "/?tab=omnichannel-chatbot",
+    permissions: ["omnichannel_chatbot:read", "omnichannel_chatbot:write", "omnichannel_chatbot:delete"],
+    badge: "Hibrit AI + Akış • 6 Kanal • Web Widget • Canlı Simülatör",
+    readMinutes: 12,
+    summary:
+      "WhatsApp, Web Sitesi Canlı Sohbet Widget'ı, Instagram DM, Telegram, Facebook Messenger ve E-Posta kanallarının tamamında 7/24 çalışan hibrit (Butonlu Akış + Gemini/RAG Yapay Zeka) chatbot'lar tasarlamanızı sağlayan görsel stüdyodur. Hiç chatbot deneyimi olmayan yöneticiler dahi 4 hazır kurumsal şablonla tek tıkla veya Türkçe doğal dille saniyeler içinde bot üretip sağ paneldeki Canlı Test Simülatöründe anında deneyebilir.",
+    screenshots: [
+      {
+        src: "/screenshots/chatbot/01-studio-flow-simulator.jpg",
+        caption: "Omnichannel Chatbot Stüdyosu — Üst canlı KPI bandı, 9 adımlı Görsel Akış Tasarımcısı ve sağda aktif Canlı Test Simülatörü (butonlar, akış izi ve toplanan CRM verisi)",
+        routeHint: "Yapay Zeka & Bilgi → Omnichannel Chatbot"
+      },
+      {
+        src: "/screenshots/chatbot/02-channels-web-widget.jpg",
+        caption: "Kanallar & Web Widget — 6 Omnichannel kanal seçimi, belirli WhatsApp hatlarına bağlama, marka rengi/konum özelleştirme ve tek satır <script> yerleştirme kodu",
+        routeHint: "Omnichannel Chatbot → Kanallar & Web Widget"
+      },
+      {
+        src: "/screenshots/chatbot/05-templates-gallery-modal.jpg",
+        caption: "Hazır Kurumsal Chatbot Şablonları — Tek tıkla kurulabilen 4 sektörel şablon (Müşteri Hizmetleri, E-Ticaret, Satış/Lead Gen, 7/24 Teknik Destek)",
+        routeHint: "Omnichannel Chatbot → Hazır Şablonlar"
+      }
+    ],
+    fieldTable: [
+      { field: "Üst Canlı KPI Bandı", type: "5 Canlı Metrik Kartı", defaultVal: "Gerçek Zamanlı", required: false, description: "Aktif Chatbot sayısı, toplam Bot Sohbeti, Bot Çözüm Oranı (Containment %), Toplanan Lead/Form adedi ve Ortalama CSAT (1–5) puanını anlık takip eder." },
+      { field: "Hazır Kurumsal Şablonlar (4 Şablon)", type: "Tek Tık Kurulum", defaultVal: "4 Sektörel Bot", required: false, description: "Kurumsal Müşteri Hizmetleri & Randevu, E-Ticaret & Sipariş Takip, Satış & Teklif Toplama (Lead Gen) ve 7/24 Teknik Destek & Arıza Kayıt şablonlarını eksiksiz akışıyla anında oluşturur." },
+      { field: "AI ile Bot Tasarla (Doğal Dil Sihirbazı)", type: "Türkçe NLP / Gemini", defaultVal: "Otomatik Akış", required: false, description: "İstediğiniz senaryoyu düz Türkçe anlatın; sistem karşılama, butonlu menü, KVKK, CRM form, AI/RAG, temsilci aktarımı ve CSAT adımlarını otomatik çizer." },
+      { field: "Görsel Akış Tasarımcısı (11 Adım Tipi)", type: "Düğüm Bazlı Editör", defaultVal: "Sıralı & Dallı", required: true, description: "Karşılama, Buton/Liste Menüsü, AI & Bilgi Bankası (RAG), KVKK Onayı, Form/Veri Toplama (CRM), Koşullu Dallanma, API/ERP Webhook, Bilgi Mesajı, Canlı Temsilci Aktarımı, CSAT Anketi ve Sohbet Sonu." },
+      { field: "Bağlı Omnichannel Kanalları (6 Kanal)", type: "Çoklu Kanal Seçimi", defaultVal: "WhatsApp + Webchat", required: true, description: "Tek bir botu aynı anda WhatsApp, Web Sitesi Widget, Instagram DM, Telegram, Facebook Messenger ve E-Posta kanallarında çalıştırır; istenirse belirli WhatsApp hatlarına sabitlenir." },
+      { field: "Web Sitesi Gömülü Widget SDK", type: "Shadow-DOM <script>", defaultVal: "Tek Satır Kod", required: false, description: "Herhangi bir web sitesinin </body> etiketinden önce yapıştırılan tek satır kod ile sıfır CSS çakışmalı canlı sohbet balonu açar; canlı temsilciye aktarılan görüşmeler Ortak Gelen Kutusu → Web Sohbet kanalına düşer." },
+      { field: "Canlı Test Simülatörü (Sağ Panel)", type: "Anlık Kanal Testi", defaultVal: "Her Sekmede Sabit", required: false, description: "Gerçek WhatsApp veya web sitesi bağlamadan botu kanal seçerek (Web Sohbet, WhatsApp, Instagram vb.) butonlu olarak test eder; altta Canlı Akış İzi (Trace) ve Toplanan CRM Verisini gösterir." }
+    ],
+    sections: [
+      {
+        heading: "1. Hiç Tecrübesi Olmayanlar İçin 30 Saniyede İlk Chatbot Kurulumu",
+        body: "Omnichannel Chatbot Stüdyosu sıfırdan teknik kurgu gerektirmeden kullanıma hazır olacak şekilde tasarlanmıştır.",
+        steps: [
+          "Sol menüden Yapay Zeka (AI) → Omnichannel Chatbot ekranına girin.",
+          "Üst araç çubuğundan 'Hazır Şablonlar' ile 4 sektör şablonundan birini seçin veya 'AI ile Bot Tasarla' butonuna basıp Türkçe bir cümleyle ihtiyacınızı yazın.",
+          "Sağ taraftaki 'Canlı Test Simülatörü' içinde 'Başlat' butonuna tıklayın; butonlara basarak, form doldurarak ve serbest soru sorarak botun tüm akışını canlı doğrulayın.",
+          "Kanallar & Web Widget sekmesinden aktif kanalları seçin, üstten durumu 'Aktif' yapıp 'Kaydet'e basın."
+        ]
+      },
+      {
+        heading: "2. Hibrit Çalışma Mimarisi: 11 Akış Adımı + RAG Yapay Zeka",
+        body: "Nornia chatbot motoru (`chatbot_service.py`) yalnızca katı buton ağaçlarına sıkışmaz. Müşteri menü dışına çıkıp serbest bir soru sorduğunda (ör. 'Cumartesi kaça kadar açıksınız?' veya 'Kurulum ücreti ne kadar?'), 'Müşteri menü dışı serbest metin yazdığında Yapay Zeka (RAG) otomatik devreye girsin' seçeneği açıksa Gemini + Bilgi Bankası (RAG) anında doğru yanıtı verir ve sohbet akışını bozmaz. Form/Veri Toplama (`collect_input`) adımlarında toplanan ad-soyad, telefon ve e-posta bilgileri otomatik doğrulamadan geçirilerek santral CRM Rehberine (`Contact`) kaydedilir.",
+        codeBlock: {
+          title: "Desteklenen 11 Chatbot Akış Adımı",
+          lang: "text",
+          code: `1. greeting       -> Karşılama Mesajı (Değişken destekli açılış)
+2. menu           -> Buton / Liste Menüsü (WhatsApp Quick Reply & Webchat butonları + anahtar kelime eşleşmesi)
+3. ai_rag         -> AI & Bilgi Bankası (RAG) (Bağlı AI Temsilcisi + doküman/web verisiyle serbest soru yanıtı)
+4. kvkk           -> KVKK / Açık Rıza Onayı (Onayla / Vazgeç dallanması)
+5. collect_input  -> Form / Veri Toplama (Metin, Telefon, E-posta, Sayı doğrulaması + Otomatik CRM Rehber kaydı)
+6. condition      -> Koşullu Dallanma (Mesai saati açık/kapalı, kanal, anahtar kelime veya değişken kontrolü)
+7. webhook        -> API / ERP Sorgusu (Harici REST GET/POST ile sipariş/fatura sorgulama, {{order_no}} şablonlu)
+8. message        -> Bilgi / Medya Mesajı (Duyuru, adres, IBAN veya bilgilendirme kartı)
+9. transfer       -> Canlı Temsilci Aktarımı (Belirtilen Omnichannel kuyruğuna AI sohbet özetiyle devir)
+10. csat          -> Memnuniyet Anketi (CSAT) (1–5 yıldız/puan toplama ve otomatik raporlama)
+11. end           -> Sohbeti Kapat (Nazik kapanış ve oturum tamamlama)`
+        }
+      },
+      {
+        heading: "3. Web Sitesine Tek Satır Kodla Canlı Sohbet Widget'ı Ekleme",
+        body: "Kanallar & Web Widget sekmesinde marka başlığı, alt başlık, açılış balonu, sağ/sol konum ve kurumsal renk seçildiğinde Nornia otomatik olarak harici bağımlılığı olmayan (Zero-Dependency) Shadow-DOM tabanlı bir JavaScript SDK üretir. Kod herhangi bir kurumsal web sitesine, WordPress'e veya e-ticaret temasına eklendiğinde sitenin CSS stillerini asla bozmaz.",
+        codeBlock: {
+          title: "Web Sitesi HTML </body> Öncesine Yapıştırılacak Kod",
+          lang: "html",
+          code: `<script src="https://firma.nornia.com.tr/sdk/nornia-chatbot.js" data-bot="bot_corporate_01" data-tenant="tenant-default" async></script>`
+        }
+      },
+      {
+        heading: "4. Ortak Gelen Kutusu (Omnichannel) & Canlı Temsilci Devir Teslimi",
+        body: "Bot akışı 'Canlı Temsilci Aktarımı' adımına ulaştığında veya müşteri belirlenen aktarım anahtar kelimelerinden birini ('temsilci', 'canlı destek', 'şikayet') yazdığında, Nornia oturumu otomatik olarak `assigned_agent = human` moduna geçirir, seçilen hedef kuyruktaki müsait temsilciye atar (`auto_assign_chat_session_from_queue`) ve temsilcinin Ortak Gelen Kutusu ekranında tüm önceki bot yazışmalarını ve toplanan CRM verilerini tek bakışta görmesini sağlar."
+      }
+    ],
+    troubleshooting: [
+      { problem: "Web sitesine eklediğim chatbot balonu görünmüyor", cause: "Botun durumu 'Pasif' bırakılmış, kanallar listesinde 'Web Sitesi Widget' seçilmemiş veya script URL'i HTTP/HTTPS karma içerik nedeniyle engellenmiş olabilir.", solution: "Chatbot Stüdyosunda botu 'Aktif' duruma getirin, Kanallar sekmesinde 'Web Sitesi Widget' kartının yeşil noktalı olduğunu doğrulayın ve siteniz HTTPS ise script adresinin `https://` kullandığından emin olun." },
+      { problem: "Müşteri serbest soru sorduğunda bot şirket bilgilerini bilmiyor", cause: "Bilgi Bankası (RAG) altında doküman/web içeriği henüz eklenmemiş veya 'AI, Mesai & Genel Ayarlar' sekmesinde RAG serbest yanıt seçeneği kapalı.", solution: "Bilgi Bankası (RAG) modülünden fiyat/SSS dokümanlarınızı yükleyin ve bot ayarlarında 'Müşteri menü dışı serbest metin yazdığında Yapay Zeka (RAG) otomatik devreye girsin' kutusunu işaretleyin." },
+      { problem: "WhatsApp'ta yeni bot yerine eski genel AI yanıtı geliyor", cause: "İlgili chatbot pasif olabilir veya 'Belirli WhatsApp Hatları' filtresi farklı bir hatta sınırlandırılmış olabilir.", solution: "Botun 'Aktif' ve 'WhatsApp' kanalının seçili olduğunu doğrulayın; tüm hatlarda çalışmasını istiyorsanız belirli WhatsApp hattı seçimini boş bırakın." }
+    ],
+    relatedPages: ["ortak-gelen-kutusu", "ai-temsilcileri", "bilgi-bankasi-rag", "kanallar-crm-ve-dis-api", "omnichannel-memnuniyet-anketi-csat"],
+    relatedApis: [
+      "GET /api/omnichannel/chatbots",
+      "POST /api/omnichannel/chatbots",
+      "POST /api/omnichannel/chatbots/generate",
+      "POST /api/omnichannel/chatbots/{bot_id}/simulate",
+      "GET /api/omnichannel/chatbots/analytics",
+      "GET /sdk/nornia-chatbot.js",
+      "POST /api/public/webchat/message"
+    ]
   },
   {
     id: "bilgi-bankasi-rag",
@@ -152,7 +252,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     troubleshooting: [
       { problem: "Web sitesi taraması boş içerik döndürüyor", cause: "Hedef site tamamen istemci taraflı (SPA/JavaScript) render ediliyor veya bot koruması (Cloudflare) arkasında.", solution: "İlgili sayfaların metnini PDF olarak kaydedip yükleyin veya Manuel SSS kartı olarak ekleyin." }
     ],
-    relatedPages: ["ai-temsilcileri", "ortak-gelen-kutusu", "rapor-duygu-analizi"],
+    relatedPages: ["ai-temsilcileri", "omnichannel-chatbot", "ortak-gelen-kutusu", "rapor-duygu-analizi"],
     relatedApis: ["GET /api/rag/sources", "POST /api/rag/crawl", "POST /api/rag/manual", "GET /api/rag/search"]
   },
   {
@@ -191,7 +291,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     troubleshooting: [
       { problem: "Eklediğim yeni kural aktif görüşmede tetiklenmiyor", cause: "Kural durumu 'Pasif' bırakılmış veya kaydedildikten sonra yeni çağrı beklenmemiş olabilir.", solution: "Kuralın sağındaki aktiflik anahtarının açık olduğunu doğrulayın; kurallar yeni başlayan çağrılarda anında devreye girer." }
     ],
-    relatedPages: ["ai-temsilcileri", "rapor-duygu-analizi", "canli-cagri-izleme"],
+    relatedPages: ["ai-temsilcileri", "omnichannel-chatbot", "rapor-duygu-analizi", "canli-cagri-izleme"],
     relatedApis: ["GET /api/v1/ai-agents", "GET /api/workspace/crisis-alerts"]
   }
 ];
