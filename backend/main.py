@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.36",
+        "version": "v3.15.37",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.36",
+                "version": "v3.15.37",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Otoprovizyon Şablonları '+' Ekleme Butonu Dinamik Tema Rengine Uyarlandı",
+                "summary": "Otoprovizyon Şablonları başlığındaki '+' ekleme butonunda dinamik tema rengini uygulamayan sınıf düzeltilerek useTheme() tema değişkenleriyle uyumlu hale getirildi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Dinamik Tema Rengi Düzeltmesi",
+                        "desc": "AutoprovisionTemplatesPanel içindeki 'Yeni Özel Şablon Ekle' (+) butonu artık seçili dinamik tema rengi ile görüntüleniyor."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.36",
+                "commit_hash": "b62fd97b",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Hatalı & Eşleşmeyen Çağrı Raporuna Çoklu Kullanıcı / Dahili Filtresi Eklendi",
                 "summary": "Hatalı & Eşleşmeyen Çağrı Raporu Detaylı Filtreleme penceresine sağa/sola aktarımlı çoklu Kullanıcılar / Dahililer (DualListBox) filtresi eklendi.",
                 "features": [
