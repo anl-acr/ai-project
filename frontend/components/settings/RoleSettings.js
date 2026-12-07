@@ -173,6 +173,7 @@ const SYSTEM_FEATURES = [
 
   // 2. Yapay Zeka & Bilgi
   { id: "ai_agents", name: "AI Temsilcileri", icon: Bot, type: "crud", color: "purple" },
+  { id: "omnichannel_chatbot", name: "Omnichannel Chatbot Stüdyosu (WhatsApp, Web Widget & Sosyal Medya Botları)", icon: MessageSquare, type: "crud", color: "indigo" },
   { id: "ai_config_assistant", name: "AI Konfigürasyon Asistanı (Doğal Dil & Sesli Dikte ile Santral Yönetimi)", icon: Sparkles, type: "crud_partial", color: "indigo" },
   { id: "rag_kb", name: "Bilgi Bankası (RAG)", icon: Database, type: "crud", color: "blue" },
   { id: "rule_editor", name: "Kural & Senaryo Editörü", icon: Sliders, type: "crud", color: "indigo" },
@@ -694,6 +695,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       items: [
         "ai_config_assistant",
         "ai_agents",
+        "omnichannel_chatbot",
         "rag_kb",
         "rule_editor",
         "api_budgets",

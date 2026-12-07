@@ -18,6 +18,7 @@
 		A10000110000000000000001 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000110000000000000001 /* AppIcon60x60@2x.png */; };
 		A10000120000000000000001 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000120000000000000001 /* AppIcon60x60@3x.png */; };
 		A10000130000000000000001 /* AppIcon76x76@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000130000000000000001 /* AppIcon76x76@2x.png */; };
+		A10000140000000000000001 /* RunaLogo.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000140000000000000001 /* RunaLogo.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -34,6 +35,7 @@
 		A20000110000000000000001 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/AppIcon60x60@2x.png"; sourceTree = "<group>"; };
 		A20000120000000000000001 /* AppIcon60x60@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/AppIcon60x60@3x.png"; sourceTree = "<group>"; };
 		A20000130000000000000001 /* AppIcon76x76@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/AppIcon76x76@2x.png"; sourceTree = "<group>"; };
+		A20000140000000000000001 /* RunaLogo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/RunaLogo.png"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +71,7 @@
 				A20000110000000000000001 /* AppIcon60x60@2x.png */,
 				A20000120000000000000001 /* AppIcon60x60@3x.png */,
 				A20000130000000000000001 /* AppIcon76x76@2x.png */,
+				A20000140000000000000001 /* RunaLogo.png */,
 				A20000100000000000000001 /* Info.plist */,
 			);
 			path = AIDAMobile;
@@ -144,6 +147,7 @@
 				A10000110000000000000001 /* AppIcon60x60@2x.png in Resources */,
 				A10000120000000000000001 /* AppIcon60x60@3x.png in Resources */,
 				A10000130000000000000001 /* AppIcon76x76@2x.png in Resources */,
+				A10000140000000000000001 /* RunaLogo.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

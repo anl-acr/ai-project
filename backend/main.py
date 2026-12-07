@@ -2060,6 +2060,7 @@ DEFAULT_SETTINGS = {
                 # Yapay Zeka & Bilgi
                 "ai_agents:read", "ai_agents:write", "ai_agents:delete", "ai_agents:access",
                 "ai_agent_scenarios:read", "ai_agent_scenarios:write", "ai_agent_scenarios:delete",
+                "omnichannel_chatbot:read", "omnichannel_chatbot:write", "omnichannel_chatbot:delete",
                 "rag_kb:read", "rag_kb:write", "rag_kb:delete",
                 "rule_editor:read", "rule_editor:write", "rule_editor:delete",
                 "ai_whisper:read", "ai_whisper:write", "ai_whisper:access",
@@ -2175,6 +2176,7 @@ DEFAULT_SETTINGS = {
                 "call_panel:cti_screen_pop", "call_panel:ai_note_assistant", "cti_integration:read", "cti_integration:write", "user_tenant_assign:access",
                 "call_panel:agents_status", "call_panel:agents_duration", "call_panel:agents_call_counts", "call_panel:agents_login_logout",
                 "ai_agents:read", "ai_agents:write", "ai_agent_scenarios:read", "ai_agent_scenarios:write",
+                "omnichannel_chatbot:read", "omnichannel_chatbot:write",
                 "rag_kb:read", "rag_kb:write", "rule_editor:read", "rule_editor:write",
                 "ai_whisper:read", "ai_whisper:write", "ai_whisper:access",
                 "voice_biometrics:read", "voice_biometrics:write",
@@ -3371,6 +3373,11 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     new_perms.append("call_flow:access")
                 if "ai_agents:access" not in new_perms:
                     new_perms.append("ai_agents:access")
+                for cb_p in ["omnichannel_chatbot:read", "omnichannel_chatbot:write", "omnichannel_chatbot:delete"]:
+                    if r.get("role_code") == "supervisor" and cb_p.endswith(":delete"):
+                        continue
+                    if cb_p not in new_perms:
+                        new_perms.append(cb_p)
                 if "ai_whisper:access" not in new_perms:
                     new_perms.append("ai_whisper:access")
                 if "call_monitor:listen" not in new_perms:
@@ -41604,6 +41611,303 @@ async def update_call_qa(call_id: str, payload: dict, db: AsyncSession = Depends
     db_call.qa_report = payload.get("qa_report")
     await db.commit()
     return {"status": "success", "qa_score": db_call.qa_score}
+
+
+# --- Omnichannel Chatbot Studio & Embeddable Web Chat Widget Endpoints ---
+@app.get("/api/omnichannel/chatbots")
+async def list_omnichannel_chatbots(user_info: dict = Depends(get_user_info)):
+    from backend.services.chatbot_service import (
+        get_tenant_chatbots,
+        get_chatbot_templates,
+        compute_chatbot_analytics,
+    )
+    tenant_id = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    bots = get_tenant_chatbots(settings_db, tenant_id=tenant_id)
+    analytics = compute_chatbot_analytics(bots)
+    return {
+        "chatbots": bots,
+        "templates": get_chatbot_templates(),
+        "analytics": analytics,
+    }
+
+
+@app.post("/api/omnichannel/chatbots")
+async def create_omnichannel_chatbot(
+    payload: Dict[str, Any] = Body(...),
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.chatbot_service import (
+        create_chatbot_from_template,
+        normalize_chatbot_payload,
+        get_tenant_chatbots,
+    )
+    tenant_id = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    template_id = str(payload.get("template_id") or "").strip()
+    custom_name = str(payload.get("name") or "").strip() or None
+
+    if template_id and template_id != "custom" and not payload.get("nodes"):
+        new_bot = create_chatbot_from_template(template_id, tenant_id=tenant_id, custom_name=custom_name)
+        if "channels" in payload and isinstance(payload["channels"], list):
+            new_bot["channels"] = [str(c).lower() for c in payload["channels"]]
+    else:
+        new_bot = normalize_chatbot_payload(payload, tenant_id=tenant_id)
+
+    all_bots = settings_db.setdefault("omnichannel_chatbots", [])
+    existing_tenant_bots = get_tenant_chatbots(settings_db, tenant_id=tenant_id)
+    if not existing_tenant_bots:
+        new_bot["is_default"] = True
+    elif new_bot.get("is_default"):
+        for b in existing_tenant_bots:
+            b["is_default"] = False
+
+    all_bots.insert(0, new_bot)
+    settings_db["omnichannel_chatbots"] = all_bots
+    save_settings(settings_db)
+    add_system_log("CHATBOT", "INFO", f"Yeni Omnichannel Chatbot oluşturuldu: {new_bot.get('name')} ({new_bot.get('id')})")
+    return {"status": "success", "chatbot": new_bot}
+
+
+@app.put("/api/omnichannel/chatbots/{bot_id}")
+async def update_omnichannel_chatbot(
+    bot_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.chatbot_service import normalize_chatbot_payload, get_tenant_chatbots
+    tenant_id = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    all_bots = settings_db.setdefault("omnichannel_chatbots", [])
+    target_idx = None
+    for i, b in enumerate(all_bots):
+        if isinstance(b, dict) and str(b.get("id")) == str(bot_id):
+            if is_global_tenant(tenant_id) or _tenant_owns_record(b.get("tenant_id"), tenant_id):
+                target_idx = i
+                break
+    if target_idx is None:
+        raise HTTPException(status_code=404, detail="Chatbot bulunamadı.")
+
+    updated = normalize_chatbot_payload(payload, tenant_id=tenant_id, existing=all_bots[target_idx])
+    updated["id"] = bot_id
+    if updated.get("is_default"):
+        for b in get_tenant_chatbots(settings_db, tenant_id=tenant_id):
+            if str(b.get("id")) != str(bot_id):
+                b["is_default"] = False
+
+    all_bots[target_idx] = updated
+    settings_db["omnichannel_chatbots"] = all_bots
+    save_settings(settings_db)
+    return {"status": "success", "chatbot": updated}
+
+
+@app.delete("/api/omnichannel/chatbots/{bot_id}")
+async def delete_omnichannel_chatbot(
+    bot_id: str,
+    user_info: dict = Depends(get_user_info),
+):
+    tenant_id = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    all_bots = settings_db.get("omnichannel_chatbots") or []
+    kept = []
+    deleted_name = None
+    for b in all_bots:
+        if isinstance(b, dict) and str(b.get("id")) == str(bot_id):
+            if is_global_tenant(tenant_id) or _tenant_owns_record(b.get("tenant_id"), tenant_id):
+                deleted_name = b.get("name") or bot_id
+                continue
+        kept.append(b)
+    if deleted_name is None:
+        raise HTTPException(status_code=404, detail="Chatbot bulunamadı.")
+    settings_db["omnichannel_chatbots"] = kept
+    save_settings(settings_db)
+    add_system_log("CHATBOT", "INFO", f"Omnichannel Chatbot silindi: {deleted_name}")
+    return {"status": "success"}
+
+
+@app.post("/api/omnichannel/chatbots/generate")
+async def generate_omnichannel_chatbot(
+    payload: Dict[str, Any] = Body(...),
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.chatbot_service import generate_chatbot_from_prompt
+    tenant_id = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    prompt_text = str(payload.get("prompt") or "").strip()
+    if not prompt_text:
+        raise HTTPException(status_code=400, detail="Lütfen oluşturmak istediğiniz chatbot için kısa bir açıklama yazın.")
+    bot = await generate_chatbot_from_prompt(prompt_text, tenant_id=tenant_id)
+    if payload.get("auto_save", True):
+        all_bots = settings_db.setdefault("omnichannel_chatbots", [])
+        all_bots.insert(0, bot)
+        settings_db["omnichannel_chatbots"] = all_bots
+        save_settings(settings_db)
+    return {"status": "success", "chatbot": bot}
+
+
+@app.post("/api/omnichannel/chatbots/{bot_id}/simulate")
+async def simulate_omnichannel_chatbot(
+    bot_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.chatbot_service import (
+        get_tenant_chatbots,
+        process_chatbot_turn,
+        reset_session_flow_state,
+    )
+    tenant_id = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    bots = get_tenant_chatbots(settings_db, tenant_id=tenant_id)
+    bot = next((b for b in bots if str(b.get("id")) == str(bot_id)), None)
+    if not bot:
+        raise HTTPException(status_code=404, detail="Chatbot bulunamadı.")
+
+    sim_session_id = str(payload.get("session_id") or f"sim-{bot_id}").strip()
+    if payload.get("reset"):
+        reset_session_flow_state(sim_session_id)
+
+    user_msg = str(payload.get("message") or "").strip()
+    button_val = payload.get("button_value")
+    channel = str(payload.get("channel") or "webchat").strip().lower()
+    history_lines = payload.get("history") if isinstance(payload.get("history"), list) else []
+
+    result = await process_chatbot_turn(
+        bot=bot,
+        session_id=sim_session_id,
+        user_text=user_msg,
+        channel=channel,
+        button_value=button_val,
+        history_lines=[str(x) for x in history_lines],
+        settings_db=settings_db,
+        tenant_id=tenant_id,
+        is_new_session=bool(payload.get("reset")),
+        dry_run=True,
+    )
+    return {"status": "success", "session_id": sim_session_id, **result}
+
+
+@app.get("/api/omnichannel/chatbots/analytics")
+async def get_omnichannel_chatbots_analytics(user_info: dict = Depends(get_user_info)):
+    from backend.services.chatbot_service import get_tenant_chatbots, compute_chatbot_analytics
+    tenant_id = str(user_info.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    bots = get_tenant_chatbots(settings_db, tenant_id=tenant_id)
+    return compute_chatbot_analytics(bots)
+
+
+@app.get("/api/public/webchat/config/{bot_id}")
+async def public_webchat_config(bot_id: str, tenant_id: str = "tenant-default"):
+    from backend.services.chatbot_service import match_active_chatbot
+    bot = match_active_chatbot(
+        settings_db,
+        channel="webchat",
+        tenant_id=tenant_id or "tenant-default",
+        bot_id_override=None if bot_id in ("default", "auto", "") else bot_id,
+    )
+    if not bot:
+        return Response(
+            content=json.dumps({
+                "enabled": False,
+                "bot_id": None,
+                "web_widget": {
+                    "brand_name": "Nornia Asistan",
+                    "subtitle": "Çevrimiçi Destek",
+                    "primary_color": "#4f46e5",
+                    "position": "right",
+                    "welcome_bubble": "Merhaba! Size nasıl yardımcı olabilirim?",
+                    "placeholder": "Mesajınızı yazın...",
+                },
+            }),
+            media_type="application/json",
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+    return Response(
+        content=json.dumps({
+            "enabled": bool(bot.get("enabled", True)),
+            "bot_id": bot.get("id"),
+            "name": bot.get("name"),
+            "web_widget": bot.get("web_widget") or {},
+        }),
+        media_type="application/json",
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
+
+
+@app.post("/api/public/webchat/message")
+async def public_webchat_message(payload: Dict[str, Any] = Body(...)):
+    from backend.services.chat_service import handle_inbound_chat_message
+    from backend.database.models import ChatSession
+    from sqlalchemy import select
+
+    visitor_id = str(payload.get("visitor_id") or f"wc-{uuid.uuid4().hex[:10]}").strip()
+    text = str(payload.get("text") or "Merhaba").strip()
+    bot_id = str(payload.get("bot_id") or "").strip() or None
+    tenant_id = str(payload.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    button_value = payload.get("button_value")
+    visitor_name = str(payload.get("visitor_name") or "").strip() or f"Web Ziyaretçisi ({visitor_id[-4:]})"
+
+    reply = await handle_inbound_chat_message(
+        channel="webchat",
+        sender_info=visitor_id,
+        text=text,
+        recipient_phone_id=bot_id,
+        recipient_phone_num="Web Sohbet Widget",
+        sender_display_name=visitor_name,
+        tenant_id=tenant_id,
+        button_value=button_value,
+    )
+
+    # Fetch resolved session_id + structured buttons if returned
+    reply_text = reply if isinstance(reply, str) else (reply.get("reply_text", "") if isinstance(reply, dict) else "")
+    buttons = reply.get("buttons", []) if isinstance(reply, dict) else []
+    resolved_session_id = reply.get("session_id") if isinstance(reply, dict) else None
+    if not resolved_session_id:
+        async with AsyncSessionLocal() as s_db:
+            st = select(ChatSession).where(ChatSession.channel == "webchat", ChatSession.sender_info == visitor_id).order_by(ChatSession.last_message_time.desc())
+            sr = await s_db.execute(st)
+            cs = sr.scalars().first()
+            if cs:
+                resolved_session_id = cs.id
+
+    return Response(
+        content=json.dumps({
+            "status": "ok",
+            "session_id": resolved_session_id or visitor_id,
+            "reply_text": reply_text or "",
+            "buttons": buttons,
+        }),
+        media_type="application/json",
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
+
+
+@app.get("/api/public/webchat/messages/{session_id}")
+async def public_webchat_messages(session_id: str):
+    from backend.database.models import ChatSession, ChatMessage
+    from sqlalchemy import select
+    async with AsyncSessionLocal() as s_db:
+        stmt = select(ChatSession).where(ChatSession.id == session_id, ChatSession.channel == "webchat")
+        res = await s_db.execute(stmt)
+        cs = res.scalars().first()
+        if not cs:
+            return Response(
+                content=json.dumps({"messages": []}),
+                media_type="application/json",
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
+        m_stmt = select(ChatMessage).where(ChatMessage.session_id == cs.id).order_by(ChatMessage.timestamp.asc())
+        m_res = await s_db.execute(m_stmt)
+        msgs = [
+            {
+                "id": m.id,
+                "sender": m.sender,
+                "direction": m.direction,
+                "text": m.text,
+                "timestamp": m.timestamp.isoformat() if m.timestamp else "",
+            }
+            for m in m_res.scalars().all()
+        ]
+    return Response(
+        content=json.dumps({"session_id": cs.id, "assigned_agent": cs.assigned_agent, "messages": msgs}),
+        media_type="application/json",
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
+
+
 # --- Agent Dashboard Endpoints ---
 @app.get("/api/agent/stats")
 async def get_agent_stats(
@@ -55223,18 +55527,45 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.52",
+        "version": "v3.15.53",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.52",
+                "version": "v3.15.53",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Omnichannel Chatbot Stüdyosu, Canlı Test Simülatörü & Gömülü Web Sohbet Widget'ı",
+                "summary": "WhatsApp, Web Sitesi, Instagram, Telegram, Facebook ve E-posta kanalları için kural tabanlı + AI (RAG) hibrit Chatbot Stüdyosu, 4 hazır kurumsal şablon, doğal dilden AI bot üreticisi, canlı test simülatörü ve web sitelerine 1 satır kodla eklenen canlı sohbet widget SDK'sı eklendi.",
+                "features": [
+                    {
+                        "title": "Hibrit Omnichannel Chatbot Stüdyosu",
+                        "desc": "Karşılama, Etkileşimli Buton Menüsü, AI & Bilgi Bankası (RAG), KVKK Onayı, CRM'e otomatik kaydeden Form Toplama, Mesai Koşulu, Harici API/Webhook Sorgu, Canlı Kuyruk Aktarımı ve CSAT Memnuniyet Anketi adımlarıyla kodsuz bot tasarımı."
+                    },
+                    {
+                        "title": "Gömülü Web Sitesi Canlı Sohbet Widget'ı (/sdk/nornia-chatbot.js)",
+                        "desc": "Müşteri web sitelerine tek satır <script> koduyla yerleştirilen marka renkli canlı chatbot penceresi; gelen sohbetler anlık olarak Ortak Gelen Kutusu'na (Web Sohbet) akar ve temsilci devralabilir."
+                    },
+                    {
+                        "title": "Canlı Test Simülatörü & 1-Tıkla Kurumsal Şablonlar",
+                        "desc": "4 hazır sektör şablonu ve doğal dilden AI bot üreticisi; yayına almadan önce WhatsApp/Web/Telegram/Instagram modlarında canlı buton tıklama, akış izi (trace) ve CRM değişken testi."
+                    }
+                ],
+                "fixes": [
+                    "Web giriş ekranındaki AI Sesli Asistan ve Omnichannel rozetlerindeki ham emojiler iOS/WebKit uyumlu vektörel Lucide ikonlarıyla değiştirildi.",
+                    "Runa iOS uygulaması yeni sunucu kimlik doğrulaması (/api/auth/login + Bearer token), otomatik sunucu adresi boşluk temizleme ve RunaLogo paketlemesi ile güncellendi."
+                ]
+            },
+            {
+                "version": "v3.15.52",
+                "commit_hash": "44a6890e",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Santral Panosu Çift Açılış Animasyonu Düzeltildi & Tüm Panolara Sayı Yüklenme Animasyonu Eklendi",
                 "summary": "Santral Panosu açılırken iç içe tekrar açılma hissi veren çift sahne animasyonu kaldırıldı; tüm Panolar ekranlarındaki (Santral, Temsilci İzleme, Canlı Çağrı, AI Pano, Sistem Sağlığı) sayısal göstergelere Raporlar'daki akıcı sayaç animasyonu uygulandı.",
                 "features": [
@@ -65419,9 +65750,22 @@ async def ext_api_v1_sdk_session(
 
 @app.get("/api/v1/sdk/{filename}")
 @app.get("/sdk/{filename}")
-async def download_nornia_sdk_file(filename: str):
-    """Nornia Web, Desktop (Electron) ve Mobil (Flutter / React Native) SDK dosyalarını doğrudan sunar."""
+async def download_nornia_sdk_file(filename: str, request: Request):
+    """Nornia Web, Desktop (Electron), Mobil ve Web Chatbot SDK dosyalarını doğrudan sunar."""
     safe_name = os.path.basename(filename)
+    if safe_name == "nornia-chatbot.js":
+        from backend.services.chatbot_service import render_webchat_widget_js
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "https"
+        host_hdr = request.headers.get("x-forwarded-host") or request.headers.get("host") or "localhost:8000"
+        js_body = render_webchat_widget_js(f"{proto}://{host_hdr}")
+        return Response(
+            content=js_body,
+            media_type="application/javascript; charset=utf-8",
+            headers={
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "public, max-age=120",
+            },
+        )
     ctype = _SDK_ALLOWED_FILES.get(safe_name)
     if not ctype:
         raise HTTPException(

@@ -145,7 +145,7 @@ struct PBXWebView: UIViewRepresentable {
         let userScript = WKUserScript(
             source: preloadScriptSource,
             injectionTime: .atDocumentStart,
-            forMainFrameOnly: false
+            forMainFrameOnly: true
         )
         contentController.addUserScript(userScript)
 
@@ -206,6 +206,55 @@ struct PBXWebView: UIViewRepresentable {
               if (bootState.session.tenantId) {
                 localStorage.setItem("active_tenant_id", String(bootState.session.tenantId));
               }
+              if (bootState.session.accessToken) {
+                sessionStorage.setItem("nornia_auth_token", String(bootState.session.accessToken));
+                localStorage.setItem("nornia_auth_token", String(bootState.session.accessToken));
+              }
+              if (typeof bootState.session.isProviderRoot === "boolean") {
+                sessionStorage.setItem("nornia_is_provider_root", bootState.session.isProviderRoot ? "true" : "false");
+                localStorage.setItem("nornia_is_provider_root", bootState.session.isProviderRoot ? "true" : "false");
+              }
+              try {
+                const cachedSnap = {
+                  id: bootState.session.userId,
+                  username: bootState.session.username || "",
+                  full_name: bootState.session.fullName || bootState.session.username || "",
+                  email: bootState.session.email || "",
+                  extension: bootState.session.extension || "",
+                  role: bootState.session.role || "agent",
+                  tenant_id: bootState.session.tenantId || "tenant-default",
+                  is_provider_root: Boolean(bootState.session.isProviderRoot)
+                };
+                localStorage.setItem("aida_cached_user_profile", JSON.stringify(cachedSnap));
+              } catch (snapErr) {}
+              // Pre-boot fetch auth wrapper so index.js initial useEffect calls carry Bearer token even before _app.js mounts
+              if (!window.__RUNA_PREBOOT_FETCH_PATCHED__ && typeof window.fetch === "function" && bootState.session.accessToken) {
+                window.__RUNA_PREBOOT_FETCH_PATCHED__ = true;
+                const nativeRawFetch = window.fetch.bind(window);
+                window.fetch = function(resource, config) {
+                  try {
+                    const urlStr = typeof resource === "string" ? resource : (resource && resource.url ? resource.url : "");
+                    if (urlStr && (urlStr.indexOf("/api/") !== -1 || urlStr.indexOf("/settings/") !== -1)) {
+                      const nextCfg = config ? Object.assign({}, config) : {};
+                      const hdrs = new Headers(nextCfg.headers || {});
+                      const tok = sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token") || String(bootState.session.accessToken);
+                      if (tok && !hdrs.has("Authorization")) {
+                        hdrs.set("Authorization", "Bearer " + tok);
+                      }
+                      if (!hdrs.has("X-User-ID") && bootState.session.userId) {
+                        hdrs.set("X-User-ID", String(bootState.session.userId));
+                      }
+                      if (!hdrs.has("X-Tenant-ID") && bootState.session.tenantId) {
+                        hdrs.set("X-Tenant-ID", String(bootState.session.tenantId));
+                      }
+                      nextCfg.headers = hdrs;
+                      if (!nextCfg.credentials) nextCfg.credentials = "include";
+                      return nativeRawFetch(resource, nextCfg);
+                    }
+                  } catch (fErr) {}
+                  return nativeRawFetch(resource, config);
+                };
+              }
               if (bootState.audioPrefs) {
                 if (bootState.audioPrefs.micLabel && !localStorage.getItem("selected_mic_label")) {
                   localStorage.setItem("selected_mic_label", bootState.audioPrefs.micLabel);
@@ -229,11 +278,11 @@ struct PBXWebView: UIViewRepresentable {
                 } catch (err) {}
               };
               forceLeftNavInKey("agent_call_panel_prefs");
-              if (bootState.session.userId) {
-                forceLeftNavInKey("agent_call_panel_prefs_" + String(bootState.session.userId));
+              if (bootState.session.prefKeyUid) {
+                forceLeftNavInKey(bootState.session.prefKeyUid);
               }
-              if (bootState.session.extension) {
-                forceLeftNavInKey("agent_call_panel_prefs_" + String(bootState.session.extension));
+              if (bootState.session.prefKeyExt) {
+                forceLeftNavInKey(bootState.session.prefKeyExt);
               }
               if (bootState.pendingNav && bootState.pendingNav.subTab) {
                 const targetSub = String(bootState.pendingNav.subTab);
@@ -245,11 +294,11 @@ struct PBXWebView: UIViewRepresentable {
                 sessionStorage.removeItem("aida_just_logged_in");
                 try {
                   localStorage.setItem("aida_last_visited_agent_subtab", targetSub);
-                  if (bootState.session.userId) {
-                    localStorage.setItem("aida_last_visited_agent_subtab_" + String(bootState.session.userId), targetSub);
+                  if (bootState.session.subtabKeyUid) {
+                    localStorage.setItem(bootState.session.subtabKeyUid, targetSub);
                   }
-                  if (bootState.session.extension) {
-                    localStorage.setItem("aida_last_visited_agent_subtab_" + String(bootState.session.extension), targetSub);
+                  if (bootState.session.subtabKeyExt) {
+                    localStorage.setItem(bootState.session.subtabKeyExt, targetSub);
                   }
                 } catch (e) {}
               }
@@ -7311,6 +7360,16 @@ struct PBXWebView: UIViewRepresentable {
             if nsErr.code == NSURLErrorCancelled { return }
             Task { @MainActor in
                 store.isOfflineError = true
+            }
+        }
+
+        private var webContentCrashRetries = 0
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard webContentCrashRetries < 2 else { return }
+            webContentCrashRetries += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                webView.reload()
             }
         }
 

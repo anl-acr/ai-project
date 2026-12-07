@@ -321,6 +321,12 @@ struct LoginView: View {
                         .autocorrectionDisabled(true)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(primaryText)
+                        .onChange(of: hostInput) { newVal in
+                            let cleaned = newVal.replacingOccurrences(of: "\\s+", with: "", options: .regularExpression)
+                            if cleaned != newVal {
+                                hostInput = cleaned
+                            }
+                        }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 13)
@@ -635,12 +641,16 @@ struct LoginView: View {
     private func submitCredentialsLogin() async {
         errorMessage = ""
         infoMessage = ""
+        let sanitizedHost = hostInput.replacingOccurrences(of: "\\s+", with: "", options: .regularExpression)
+        if sanitizedHost != hostInput {
+            hostInput = sanitizedHost
+        }
         isLoading = true
         defer { isLoading = false }
 
         do {
             let outcome = try await PBXNetworkService.shared.loginWithCredentials(
-                host: hostInput,
+                host: sanitizedHost,
                 username: usernameInput,
                 password: passwordInput,
                 rememberMe: rememberMe
@@ -663,7 +673,8 @@ struct LoginView: View {
                     if let msg = try? await PBXNetworkService.shared.send2FACode(
                         apiOrigin: ctx.apiOrigin,
                         userId: ctx.userId,
-                        method: ctx.method
+                        method: ctx.method,
+                        twoFactorToken: ctx.twoFactorToken
                     ) {
                         infoMessage = msg
                     }
@@ -740,7 +751,8 @@ struct LoginView: View {
             let msg = try await PBXNetworkService.shared.send2FACode(
                 apiOrigin: context.apiOrigin,
                 userId: context.userId,
-                method: context.method
+                method: context.method,
+                twoFactorToken: context.twoFactorToken
             )
             infoMessage = msg
         } catch {

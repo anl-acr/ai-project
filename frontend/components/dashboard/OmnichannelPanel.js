@@ -1314,6 +1314,12 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
             WhatsApp
           </span>
         );
+      case "webchat":
+        return (
+          <span className="px-2 py-0.5 text-[9px] bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 rounded-md font-bold uppercase tracking-wider shrink-0">
+            Web Sohbet
+          </span>
+        );
       case "instagram":
         return (
           <span className="px-2 py-0.5 text-[9px] bg-pink-500/10 text-pink-500 border border-pink-500/20 rounded-md font-bold uppercase tracking-wider shrink-0">
@@ -1421,12 +1427,16 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
     if (chId === "facebook") {
       return Boolean(channelSettings?.facebook_token && String(channelSettings.facebook_token).trim());
     }
+    if (chId === "webchat") {
+      return sessions.some((s) => matchesChannelFilter(s, "webchat"));
+    }
     return false;
   };
 
   const CHANNEL_PILLS = [
     { id: "all", label: "Tümü" },
     { id: "whatsapp", label: "WhatsApp" },
+    { id: "webchat", label: "Web Sohbet" },
     { id: "email", label: "E-Posta" },
     { id: "instagram", label: "Instagram" },
     { id: "telegram", label: "Telegram" },

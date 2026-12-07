@@ -245,6 +245,7 @@ const WallboardStudioSettings = dynamic(
 const DialerSettings = dynamicPanel(() => import("../components/settings/DialerSettings"));
 const CallFlowEditor = dynamicPanel(() => import("../components/settings/CallFlowEditor"));
 const AIAgentsSettings = dynamicPanel(() => import("../components/settings/AIAgentsSettings"));
+const OmnichannelChatbotStudio = dynamicPanel(() => import("../components/settings/OmnichannelChatbotStudio"));
 const ChangelogPanel = dynamicPanel(() => import("../components/settings/ChangelogPanel"));
 const OmnichannelPanel = dynamicPanel(() => import("../components/dashboard/OmnichannelPanel"));
 const ContactsPanel = dynamicPanel(() => import("../components/dashboard/ContactsPanel"));
@@ -502,7 +503,7 @@ export default function Home() {
     if (["call-center", "omnichannel"].includes(tabId)) return "operations";
     if (["pbx-board", "wallboard", "realtime-calls", "dashboard", "system-status"].includes(tabId)) return "panolar";
     if (["acd-queues", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
-    if (["ai-config-assistant", "ai-agents", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
+    if (["ai-config-assistant", "ai-agents", "omnichannel-chatbot", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
     if (tabId === "scheduled-reports" || tabId === "reports" || String(tabId).startsWith("reports-")) return "reportsGroup";
     if (["settings", "event-logs", "troubleshooting", "sip-debugger", "security"].includes(tabId)) return "system";
     return "pbxGroup";
@@ -3308,7 +3309,7 @@ export default function Home() {
         const canDashboard = hasPerm('dashboard');
         const canWallboard = hasPerm('wallboard');
         const canCallPanel = hasPerm('call_panel');
-        const canAiModules = hasPerm('ai_agents') || hasPerm('rag') || hasPerm('rag_kb') || hasPerm('knowledge_base') || hasPerm('rules') || hasPerm('rule_editor');
+        const canAiModules = hasPerm('ai_agents') || hasPerm('omnichannel_chatbot') || hasPerm('rag') || hasPerm('rag_kb') || hasPerm('knowledge_base') || hasPerm('rules') || hasPerm('rule_editor');
         const canPbxOrSysModules =
           canUsers ||
           hasPerm('pbx') ||
@@ -3752,6 +3753,7 @@ export default function Home() {
       "api-budgets": "API Bütçe ve Tüketim",
       "ai-config-assistant": "AI Konfigürasyon Asistanı",
       "ai-agents": "AI Temsilcileri",
+      "omnichannel-chatbot": "Omnichannel Chatbot Stüdyosu",
       "rag-kb": "Bilgi Bankası (RAG)",
       "knowledge": "Bilgi Bankası (RAG)",
       "rule-editor": "Kural & Senaryo Editörü",
@@ -4212,6 +4214,10 @@ export default function Home() {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }
+    if (featId === "omnichannel_chatbot") {
+      if (af.includes("-omnichannel_chatbot")) return false;
+      return af.includes("omnichannel_chatbot") || af.includes("omnichannel") || af.includes("ai_agents") || af.includes("channels");
+    }
     if (["reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
@@ -4259,6 +4265,7 @@ export default function Home() {
     "api-budgets": "api_budgets",
     "ai-config-assistant": "ai_config_assistant",
     "ai-agents": "ai_agents",
+    "omnichannel-chatbot": "omnichannel_chatbot",
     "rag-kb": "rag_kb",
     "rule-editor": "rule_editor",
     users: "users",
@@ -4384,6 +4391,7 @@ export default function Home() {
     { id: "blacklist", group: "Santral & Yönlendirme", label: "Numara Engelleme", shortLabel: "Kara Liste", icon: ShieldAlert, allowed: hasBlacklistPermission },
 
     { id: "ai-agents", group: "Yapay Zeka & Bilgi", label: "AI Temsilcileri", shortLabel: "AI Temsilci", icon: Bot, allowed: hasPermPrefix("ai_agents") },
+    { id: "omnichannel-chatbot", group: "Yapay Zeka & Bilgi", label: "Omnichannel Chatbot Stüdyosu", shortLabel: "Chatbot", icon: MessageSquare, allowed: hasPermPrefix("omnichannel_chatbot", "omnichannel", "ai_agents") },
     { id: "rag-kb", group: "Yapay Zeka & Bilgi", label: "Bilgi Bankası (RAG)", shortLabel: "Bilgi Bankası", icon: Database, allowed: hasPermPrefix("rag", "rag_kb", "knowledge_base") },
     { id: "rule-editor", group: "Yapay Zeka & Bilgi", label: "Kural & Senaryo Editörü", shortLabel: "Senaryolar", icon: Sliders, allowed: hasPermPrefix("rules", "rule_editor") },
     { id: "ai-config-assistant", group: "Yapay Zeka & Bilgi", label: "AI Konfigürasyon Asistanı", shortLabel: "AI Asistan", icon: Sparkles, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("ai_config_assistant") },
@@ -4977,7 +4985,7 @@ export default function Home() {
           })()}
 
           {/* Group 4: Yapay Zeka (Enterprise / AI Suite) */}
-          {["ai_config_assistant", "ai_agents", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
+          {["ai_config_assistant", "ai_agents", "omnichannel_chatbot", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("omnichannel_chatbot:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
           <div className="aida-sidebar-group flex flex-col gap-1">
             {!isSidebarCollapsed ? (
               <button
@@ -5043,6 +5051,23 @@ export default function Home() {
                   <Bot size={16} className={`shrink-0 ${activeTab === "ai-agents" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>AI Temsilcileri</span>
                   {renderTierLockBadge("ai_agents")}
+                </button>
+              )}
+
+              {isFeatureVisibleInMenu("omnichannel_chatbot") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("omnichannel_chatbot:") || p === "omnichannel:access" || p.startsWith("ai_agents:")))) && (
+                <button
+                  onClick={() => setActiveTab("omnichannel-chatbot")}
+                  aria-current={activeTab === "omnichannel-chatbot" ? "page" : undefined}
+                  title="Omnichannel Chatbot Stüdyosu"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "omnichannel-chatbot" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <MessageSquare size={16} className={`shrink-0 ${activeTab === "omnichannel-chatbot" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Omnichannel Chatbot</span>
+                  {renderTierLockBadge("omnichannel_chatbot")}
                 </button>
               )}
 
@@ -6467,7 +6492,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["pbx-board", "wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["pbx-board", "wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "omnichannel-chatbot", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -6652,6 +6677,14 @@ export default function Home() {
 
           {activeTab === "rule-editor" && (
             <RuleEditor backendHost={backendHost} />
+          )}
+
+          {activeTab === "omnichannel-chatbot" && (
+            <OmnichannelChatbotStudio
+              backendHost={backendHost}
+              userPermissions={currentUser?.role === "admin" ? ["*"] : currentRolePermissions}
+              onNavigate={setActiveTab}
+            />
           )}
 
           {activeTab === "reports-pano" && (

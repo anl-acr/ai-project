@@ -306,10 +306,20 @@ export default function GlobalSearchBar({
         category: "menu",
         groupLabel: "Menü & Ekranlar",
         title: "Omnichannel Mesajlaşma Merkezi",
-        subtitle: "WhatsApp, Telegram, Instagram, Messenger ve E-Posta sohbetleri",
-        keywords: "omnichannel whatsapp telegram instagram facebook e-posta canlı destek toplu mesaj",
+        subtitle: "WhatsApp, Web Sohbet, Telegram, Instagram, Messenger ve E-Posta sohbetleri",
+        keywords: "omnichannel whatsapp webchat telegram instagram facebook e-posta canlı destek toplu mesaj",
         icon: MessageSquare,
         run: () => navigateTo("omnichannel")
+      },
+      {
+        id: "menu-omnichannel-chatbot",
+        category: "menu",
+        groupLabel: "Yapay Zeka (AI)",
+        title: "Omnichannel Chatbot Stüdyosu",
+        subtitle: "WhatsApp, Web Sitesi Widget, Instagram ve Telegram için hibrit akış & AI bot tasarımcısı",
+        keywords: "chatbot bot omnichannel web widget whatsapp bot akış simülatör otomatik yanıt",
+        icon: Bot,
+        run: () => navigateTo("omnichannel-chatbot")
       },
       {
         id: "menu-contacts",

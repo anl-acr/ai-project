@@ -603,6 +603,8 @@ _PUBLIC_PREFIXES = (
     "/api/webhooks/whatsapp",
     "/api/webhook/whatsapp",
     "/api/omnichannel/csat/rate/",
+    "/api/public/webchat/",
+    "/api/v1/sdk/",
     "/api/pms/",
     "/api/downloads/desktop/",
     "/api/downloads/mobile/",

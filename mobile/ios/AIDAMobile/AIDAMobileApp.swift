@@ -7,6 +7,10 @@ final class AIDAAppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        #if targetEnvironment(simulator)
+        setenv("JSC_useDFGJIT", "0", 1)
+        setenv("JSC_useFTLJIT", "0", 1)
+        #endif
         UNUserNotificationCenter.current().delegate = AudioSessionManager.shared
         return true
     }

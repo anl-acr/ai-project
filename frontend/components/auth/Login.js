@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Lock, Mail, ArrowRight, BrainCircuit, User, Smartphone, KeyRound, RefreshCw, Copy, Check, PhoneCall, Eye, EyeOff, CheckCircle2, AlertCircle, ShieldCheck, Pause, Play } from "lucide-react";
+import { Lock, Mail, ArrowRight, BrainCircuit, User, Smartphone, KeyRound, RefreshCw, Copy, Check, PhoneCall, Eye, EyeOff, CheckCircle2, AlertCircle, ShieldCheck, Pause, Play, Bot, MessageSquare } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import {
@@ -1350,11 +1350,11 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
         {/* Bottom 3 Capability Pills */}
         <div className="mt-5 flex items-center justify-center gap-2.5 flex-wrap">
           <span className="px-3.5 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 backdrop-blur-md">
-            <span aria-hidden="true">🤖</span>
+            <Bot size={14} className="text-indigo-500 shrink-0" aria-hidden="true" />
             <span>AI Sesli Asistan</span>
           </span>
           <span className="px-3.5 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 backdrop-blur-md">
-            <span aria-hidden="true">💬</span>
+            <MessageSquare size={14} className="text-emerald-500 shrink-0" aria-hidden="true" />
             <span>Omnichannel</span>
           </span>
           <span className="px-3.5 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 backdrop-blur-md">

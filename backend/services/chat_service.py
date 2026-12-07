@@ -73,6 +73,7 @@ async def handle_inbound_chat_message(
     recipient_phone_num: str = None,
     sender_display_name: str = None,
     tenant_id: str = "tenant-default",
+    button_value: str = None,
 ):
     """
     Handles an incoming customer chat message from social channels (whatsapp, instagram, telegram, facebook, mail).
@@ -330,7 +331,9 @@ async def handle_inbound_chat_message(
                     str(sender_display_name).strip() if sender_display_name else None
                 )
             else:
-                sender_name = resolve_contact_name_by_phone(contacts, sender_info)
+                sender_name = resolve_contact_name_by_phone(contacts, sender_info) or (
+                    str(sender_display_name).strip() if sender_display_name else None
+                )
 
             # 1. Fetch active session or create new one
             if is_email_ch:
@@ -564,6 +567,168 @@ async def handle_inbound_chat_message(
                     chat_history_str.append(f"{speaker}: {h.text}")
                     
                 history_context = "\n".join(chat_history_str)
+
+                # 4A. Check if an active Omnichannel Chatbot Studio flow is bound to this channel/line
+                try:
+                    from backend.services.chatbot_service import match_active_chatbot, process_chatbot_turn
+                    from backend.main import save_settings as _save_chatbot_settings
+                    sess_tid = getattr(chat_session, "tenant_id", None) or tenant_id or "tenant-default"
+                    matched_chatbot = match_active_chatbot(
+                        settings_db,
+                        channel=channel,
+                        tenant_id=sess_tid,
+                        recipient_phone_id=recipient_phone_id,
+                        bot_id_override=recipient_phone_id if str(channel or "").lower() == "webchat" else None,
+                    )
+                    if matched_chatbot:
+                        bot_res = await process_chatbot_turn(
+                            bot=matched_chatbot,
+                            session_id=session_id,
+                            user_text=text,
+                            channel=channel,
+                            button_value=button_value,
+                            history_lines=chat_history_str,
+                            settings_db=settings_db,
+                            tenant_id=sess_tid,
+                            is_new_session=is_new,
+                            dry_run=False,
+                        )
+                        try:
+                            _save_chatbot_settings(settings_db)
+                        except Exception:
+                            pass
+
+                        # Auto-save CRM Contact if form node collected lead data
+                        crm_lead = bot_res.get("save_crm_contact")
+                        if isinstance(crm_lead, dict) and (crm_lead.get("phone") or crm_lead.get("email")):
+                            try:
+                                full_n = str(crm_lead.get("full_name") or sender_name or "Chatbot Müşterisi").strip()
+                                parts_n = full_n.split(" ", 1)
+                                fn = parts_n[0]
+                                ln = parts_n[1] if len(parts_n) > 1 else ""
+                                lead_phone = str(crm_lead.get("phone") or (sender_info if channel.lower() == "whatsapp" else f"wc-{session_id[:8]}")).strip()
+                                lead_email = str(crm_lead.get("email") or "").strip() or None
+                                existing_c = await session.execute(
+                                    select(Contact).where(Contact.tenant_id == sess_tid, Contact.phone_number == lead_phone)
+                                )
+                                c_obj = existing_c.scalar_one_or_none()
+                                if not c_obj:
+                                    c_obj = Contact(
+                                        tenant_id=sess_tid,
+                                        first_name=fn,
+                                        last_name=ln,
+                                        phone_number=lead_phone,
+                                        email=lead_email,
+                                    )
+                                    session.add(c_obj)
+                                else:
+                                    if fn:
+                                        c_obj.first_name = fn
+                                    if ln:
+                                        c_obj.last_name = ln
+                                    if lead_email:
+                                        c_obj.email = lead_email
+                            except Exception as e_crm:
+                                print(f"[Chatbot CRM Lead Save Warning]: {e_crm}")
+
+                        bot_reply_text = str(bot_res.get("reply_text") or "").strip()
+                        bot_buttons = bot_res.get("buttons") or []
+
+                        if bot_res.get("action") == "transfer":
+                            chat_session.assigned_agent = "human"
+                            try:
+                                from backend.services.agent_presence import auto_assign_chat_session_from_queue
+                                await auto_assign_chat_session_from_queue(
+                                    session_id=session_id,
+                                    channel=channel,
+                                    sender_info=sender_info,
+                                    matched_account=matched_account,
+                                )
+                            except Exception as e_tr:
+                                print(f"[Chatbot Transfer ACD Warning]: {e_tr}")
+                        elif bot_res.get("action") == "close":
+                            chat_session.status = "closed"
+
+                        if bot_reply_text:
+                            db_bot_reply = ChatMessage(
+                                session_id=session_id,
+                                direction="outbound",
+                                sender="ai",
+                                text=bot_reply_text,
+                            )
+                            session.add(db_bot_reply)
+                            chat_session.last_message_time = datetime.datetime.utcnow()
+                            await session.commit()
+                            await session.refresh(db_bot_reply)
+                            await session.refresh(chat_session)
+
+                            await ws_manager.broadcast_omnichannel_event({
+                                "type": "message",
+                                "message": {
+                                    "id": db_bot_reply.id,
+                                    "session_id": session_id,
+                                    "direction": db_bot_reply.direction,
+                                    "sender": db_bot_reply.sender,
+                                    "text": db_bot_reply.text,
+                                    "timestamp": db_bot_reply.timestamp.isoformat(),
+                                },
+                            })
+                            await ws_manager.broadcast_omnichannel_event({
+                                "type": "session_update",
+                                "session": {
+                                    "id": session_id,
+                                    "channel": channel,
+                                    "sender_info": sender_info,
+                                    "sender_name": sender_name,
+                                    "recipient_info": chat_session.recipient_info,
+                                    "status": chat_session.status,
+                                    "assigned_agent": chat_session.assigned_agent,
+                                    "assigned_user": chat_session.assigned_user,
+                                    "last_message_time": chat_session.last_message_time.isoformat(),
+                                    "last_message_text": bot_reply_text,
+                                },
+                            })
+
+                            # Dispatch outbound over channel transport
+                            import asyncio
+                            ch_l = str(channel or "").lower()
+                            if ch_l == "whatsapp":
+                                from backend.services.whatsapp_service import send_whatsapp_message, send_whatsapp_buttons
+                                wa_tok = matched_account.get("access_token") if matched_account else None
+                                wa_pid = matched_account.get("phone_number_id") if matched_account else recipient_phone_id
+                                if bot_buttons and len(bot_buttons) <= 3:
+                                    wa_btns = [{"id": str(b.get("value") or b.get("id"))[:20], "title": str(b.get("label") or "")[:20]} for b in bot_buttons]
+                                    asyncio.create_task(send_whatsapp_buttons(sender_info, bot_reply_text, wa_btns, access_token=wa_tok, phone_number_id=wa_pid))
+                                else:
+                                    full_wa_txt = bot_reply_text
+                                    if bot_buttons:
+                                        opts_txt = "\n".join([f"{i + 1}. {b.get('label')}" for i, b in enumerate(bot_buttons)])
+                                        full_wa_txt = f"{bot_reply_text}\n\n{opts_txt}"
+                                    asyncio.create_task(send_whatsapp_message(sender_info, full_wa_txt, access_token=wa_tok, phone_number_id=wa_pid))
+                            elif ch_l == "telegram":
+                                from backend.services.telegram_service import send_telegram_message
+                                tg_txt = bot_reply_text
+                                if bot_buttons:
+                                    tg_txt += "\n\n" + "\n".join([f"{i + 1}. {b.get('label')}" for i, b in enumerate(bot_buttons)])
+                                asyncio.create_task(send_telegram_message(sender_info, tg_txt))
+                            elif ch_l in ("instagram", "facebook"):
+                                from backend.services.meta_service import send_meta_message
+                                meta_txt = bot_reply_text
+                                if bot_buttons:
+                                    meta_txt += "\n\n" + "\n".join([f"{i + 1}. {b.get('label')}" for i, b in enumerate(bot_buttons)])
+                                asyncio.create_task(send_meta_message(ch_l, sender_info, meta_txt))
+                            elif ch_l in ("mail", "email"):
+                                from backend.services.email_service import send_email_message
+                                asyncio.create_task(send_email_message(sender_info, "Nornia Asistan Yanıtı", bot_reply_text))
+                            elif ch_l == "webchat":
+                                return {
+                                    "reply_text": bot_reply_text,
+                                    "buttons": bot_buttons,
+                                    "session_id": session_id,
+                                }
+                        return bot_reply_text
+                except Exception as e_cb:
+                    print(f"[Chatbot Runtime Fallback to Default Gemini]: {e_cb}")
 
                 # Settings & Persona Configuration
                 settings_data = load_settings()

@@ -77,6 +77,13 @@ export const LANDING_SCREEN_CATALOG = [
     perms: ["ai_agents"]
   },
   {
+    id: "omnichannel-chatbot",
+    group: "Yapay Zeka & Bilgi",
+    label: "Omnichannel Chatbot Stüdyosu",
+    shortLabel: "Chatbot Stüdyosu",
+    perms: ["omnichannel_chatbot", "omnichannel", "ai_agents"]
+  },
+  {
     id: "rag-kb",
     group: "Yapay Zeka & Bilgi",
     label: "Bilgi Bankası (RAG)",
@@ -696,6 +703,7 @@ const LANDING_SCREEN_LICENSE_MAP = {
   "api-budgets": "api_budgets",
   "ai-config-assistant": "ai_config_assistant",
   "ai-agents": "ai_agents",
+  "omnichannel-chatbot": "omnichannel_chatbot",
   "rag-kb": "rag_kb",
   "rule-editor": "rule_editor",
   users: "users",

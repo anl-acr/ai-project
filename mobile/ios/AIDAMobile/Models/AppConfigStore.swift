@@ -7,6 +7,10 @@ struct AgentSessionModel: Codable, Equatable {
     var fullName: String
     var extensionNumber: String
     var tenantId: String
+    var accessToken: String? = nil
+    var isProviderRoot: Bool? = nil
+    var role: String? = nil
+    var email: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case userId
@@ -14,6 +18,10 @@ struct AgentSessionModel: Codable, Equatable {
         case fullName
         case extensionNumber = "extension"
         case tenantId
+        case accessToken
+        case isProviderRoot
+        case role
+        case email
     }
 }
 
@@ -60,6 +68,7 @@ struct Pending2FAContext: Equatable {
     var tenantId: String
     var username: String
     var rememberMe: Bool
+    var twoFactorToken: String = ""
 }
 
 @MainActor
@@ -290,13 +299,34 @@ final class AppConfigStore: ObservableObject {
         }
         var sessionDict: Any = NSNull()
         if let s = session {
-            sessionDict = [
+            var sDict: [String: Any] = [
                 "userId": s.userId,
                 "username": s.username,
                 "fullName": s.fullName,
                 "extension": s.extensionNumber,
                 "tenantId": s.tenantId
             ]
+            if let tok = s.accessToken, !tok.isEmpty {
+                sDict["accessToken"] = tok
+            }
+            if let isRoot = s.isProviderRoot {
+                sDict["isProviderRoot"] = isRoot
+            }
+            if let r = s.role, !r.isEmpty {
+                sDict["role"] = r
+            }
+            if let em = s.email, !em.isEmpty {
+                sDict["email"] = em
+            }
+            if !s.userId.isEmpty {
+                sDict["prefKeyUid"] = "agent_call_panel_prefs_\(s.userId)"
+                sDict["subtabKeyUid"] = "aida_last_visited_agent_subtab_\(s.userId)"
+            }
+            if !s.extensionNumber.isEmpty {
+                sDict["prefKeyExt"] = "agent_call_panel_prefs_\(s.extensionNumber)"
+                sDict["subtabKeyExt"] = "aida_last_visited_agent_subtab_\(s.extensionNumber)"
+            }
+            sessionDict = sDict
         }
         return [
             "appName": appName,
