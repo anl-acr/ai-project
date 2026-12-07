@@ -44,13 +44,32 @@ export const EDIT_GUIDES_PART5 = {
           { name: "Tanımlı Acil Durum Kısa Numaraları", type: "Virgüllü Liste", defaultVal: "112, 110, 155, 156, 177", required: true, effect: "Bu numaralar Giden Arama Kuralları ve abone arama kısıtlamalarının tamamını atlayarak (sadece dahili yetkili telefonlar dahil) anında dışarı çıkar." },
           { name: "Öncelikli Acil Çıkış Trunk Hattı", type: "SIP Trunk Seçici", defaultVal: "Birincil Dış Hat", required: true, effect: "Acil durum aramalarının kesinlikle hangi dış hat üzerinden (doğru lokasyon CallerID ile) çıkacağını belirler." },
           { name: "5 Numara Aralığı (Başlangıç – Bitiş)", type: "Dahili / Kuyruk / Konferans / Hızlı Arama / IVR", defaultVal: "1000–1999 / 2000–2999 / 3000–3999 / 4000–4999 / 5000–5999", required: true, effect: "Yeni kullanıcı, kuyruk, konferans odası veya IVR oluşturulurken numara çakışmasını önler ve otomatik sıradaki boş numarayı önerir." },
-          { name: "7 Gelişmiş Özellik Kodu (Sesli Posta, KVKK, Profil, Sekreter, Hot-Desk, Flip)", type: "*97 • *9 • *70 • *74 • *75 • *76 • *11", defaultVal: "Özelleştirilebilir", required: true, effect: "*97 Sesli Posta dinleme, *9 KVKK ses kaydı duraklatma, *70*X profil değiştirme, *74 Yönetici–Sekreter filtresi, *75/*76 Hot-Desking giriş/çıkış, *11 Call Flip cihaz değiştirme kodlarıdır." },
+          { name: "7 Gelişmiş Özellik Kodu (Sesli Posta, KVKK, Profil, Sekreter, Hot-Desk, Flip)", type: "*97 • *9 • *70 • *74 • *75 • *76 • *11", defaultVal: "Özelleştirilebilir", required: true, effect: "*97 Sesli Posta dinleme, *9 KVKK ses kaydı duraklatma, *70*X profil değiştirme, *74 (ve masa telefonu BLF kısayol *74<dahili> / Custom:BS_<dahili>) Yönetici–Sekreter kalkanı, *75/*76 Hot-Desking giriş/çıkış, *11 Call Flip cihaz değiştirme kodlarıdır." },
           { name: "4 Çağrı Yönlendirme (Call Forwarding) Prefix'i", type: "Her Zaman / Meşgulde / Zaman Aşımında / İptal", defaultVal: "*21 / *67 / *61 / #21", required: false, effect: "Fiziksel masa telefonundan tuşlanarak kullanıcının 3 seviyeli yönlendirme kuralını anında açıp kapatmasını sağlar." },
           { name: "3 Çağrı Dinleme / Sufle / Araya Girme (ChanSpy) Prefix'i", type: "Spy / Whisper / Barge-In", defaultVal: "*551 / *552 / *553", required: false, effect: "Yetkili süpervizörlerin telefon tuş takımından doğrudan hedef dahiliyi sessiz dinlemesini, sufle vermesini veya görüşmeye dahil olmasını sağlar." },
           { name: "2 Çağrı Toplama (Call Pickup) Prefix'i", type: "Grup İçinden (*8) & Grup Dışından (**)", defaultVal: "*8 / **<Dahili>", required: false, effect: "*8 aynı Çağrı Toplama Grubunda çalan telefonu çeker; **1005 ise gruptan bağımsız olarak 1005 dahilide çalan telefonu kendi telefonunuza çeker." }
         ],
         tips: [
           "Eski santralinizden (Yeastar, 3CX, Karel vb.) alışık olduğunuz *XX kodlarını buraya birebir tanımlayarak çalışanların yeni kod ezberleme ihtiyacını ortadan kaldırabilirsiniz."
+        ]
+      }
+    ]
+  },
+  "zil-sesi-profilleri": {
+    editFormSections: [
+      {
+        tabTitle: "Zil Sesi Profilleri — Genel Anahtarlar, 5 Kurumsal Profil & Canlı Önizleme",
+        badge: "Santral & Ağ → Zil Profilleri",
+        screenshot: { src: "/screenshots/distinctive-ring/01-zil-profilleri.jpg", caption: "Sistem Ayarları → Santral & Ağ → Zil Sesi Profilleri — Dahili/Dış/VIP/Kuyruk/Acil profilleri ve üretici uyumluluğu", routeHint: "Sistem Ayarları → Santral & Ağ → Zil Sesi Profilleri" },
+        description: "Gelen çağrının kaynağına göre SIP Alert-Info ve X-Nornia-Ring-Profile başlıklarını yöneten, Yealink/Fanvil/Grandstream/Cisco/WebPhone/Runa cihazlarda farklı zil sesi çaldıran yapılandırma ekranıdır.",
+        fields: [
+          { name: "Ana Anahtar, Dahili/Dış Otomatik Ayrım & VIP Rehber Eşleştirmesi", type: "3 Genel Toggle", defaultVal: "Tümü Açık", required: true, effect: "Kuralda özel profil seçilmemiş olsa bile ofis içi dahili aramalar, dış hat aramaları ve VIP rehber kişileri otomatik olarak farklı zil sesleriyle ayrılır." },
+          { name: "Profil Adı, Alert-Info Etiketi, IP Telefon Zil No (1–8) & Cisco Bellcore (dr1–dr5)", type: "5 Kurumsal Profil Kartı", defaultVal: "internal / external / vip / queue / urgent", required: true, effect: "Kaydedildiğinde Asterisk dialplan'ına ve tüm IP telefon oto-provizyon şablonlarına otomatik yansır." },
+          { name: "Dinle (Canlı Önizleme) & Varsayılanlara Sıfırla", type: "Web Audio Test + Sıfırlama", defaultVal: "Anlık", required: false, effect: "Her profilin WebPhone/Runa melodisini kaydetmeden tarayıcıda dinlemenizi veya tüm profilleri fabrika ayarlarına döndürmenizi sağlar." }
+        ],
+        tips: [
+          "Değişiklik yaptıktan sonra mevcut Yealink, Fanvil ve Grandstream masa telefonlarının yeni zil eşleştirmelerini alması için Oto Provizyon ekranından 'Yeniden Yükle' uygulayın.",
+          "Gelen Arama Kuralı, ACD Kuyruk ve Çalma Grubu ekranlarındaki 'Zil Sesi Profili' açılır listesinden her hatta özel zil atayabilirsiniz."
         ]
       }
     ]

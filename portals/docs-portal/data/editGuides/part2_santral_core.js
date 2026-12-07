@@ -384,7 +384,7 @@ export const EDIT_GUIDES_PART2 = {
         screenshot: { src: "/screenshots/tabs/modals/autoprovision-edit.jpg", caption: "Oto Provizyon → IP Telefon Ekle / Düzenle — MAC, Marka/Model canlı donanım fotoğraf önizlemesi, Dahili ve Ağ Modu (LAN/WAN)", routeHint: "Oto Provizyon → Ekle / Düzenle" },
         description: "Fiziksel masa telefonlarını MAC adresi üzerinden dahili aboneye bağlama, 56 model için canlı cihaz görseli & DSS kapasitesi önizleme ve LAN/WAN şablon seçimi.",
         fields: [
-          { name: "Marka, Model (56 Model Gerçek Fotoğraflı), MAC Adresi & Bağlanacak SIP Cihazı", type: "Yealink / Grandstream / Fanvil / Cisco", defaultVal: "Zorunlu", required: true, effect: "Model seçildiğinde gerçek cihaz fotoğrafı, DSS tuş/sayfa sayısı ve Sidecar desteği önizlenir; telefon açılışta /api/prov/<mac>.cfg dosyasını çekerek tüm SIP ve BLF tuşlarını otomatik yükler." },
+          { name: "Marka, Model (56 Model Gerçek Fotoğraflı), MAC Adresi & Bağlanacak SIP Cihazı", type: "Yealink / Grandstream / Fanvil / Cisco", defaultVal: "Zorunlu", required: true, effect: "Model seçildiğinde gerçek cihaz fotoğrafı, DSS tuş/sayfa sayısı ve Sidecar desteği önizlenir; telefon açılışta /api/prov/<mac>.cfg dosyasını çekerek tüm SIP, BLF, Patron-Sekreter Işıklı BLF (*74<ext>), Distinctive Ringtone (Alert-Info) ve Grup Pickup uyarı parametrelerini otomatik yükler." },
           { name: "Bağlantı Lokasyonu (Ağ Modu)", type: "Aynı Ofis (LAN) / Uzak Şube (WAN) / Otomatik", defaultVal: "Otomatik", required: true, effect: "WAN seçildiğinde Nornia Connect FQDN ve SIP Edge adresini cihaza basar." }
         ]
       },
@@ -434,7 +434,8 @@ export const EDIT_GUIDES_PART2 = {
         description: "Operatörden gelen dış hat numaralarının hangi Arama Akışına, Kuyruğa, AI Asistana veya Dahiliye gideceğini tanımlar.",
         fields: [
           { name: "DID Modeli & Arayan Numara (CID) Filtresi", type: "Tam DID / Wildcard", defaultVal: "908503607390", required: true, effect: "Asterisk REAL_DID çıkarıcı ile operatörün gönderdiği gerçek DID'yi yakalar." },
-          { name: "Varsayılan Hedef Türü & Hedef Seçimi", type: "Seçiniz (Boş) / CallFlow / ACD Kuyruk / Çalma Grubu / Acil Durum / Dahili / SIP Trunk", defaultVal: "Seçiniz (Opsiyonel)", required: false, effect: "Hedef seçmeden ('Seçiniz') sadece DID numara tanımıyla kural kaydedilebilir; hedef atanırsa gelen çağrı anında ilgili hedefe yönlendirilir." }
+          { name: "Varsayılan Hedef Türü & Hedef Seçimi", type: "Seçiniz (Boş) / CallFlow / ACD Kuyruk / Çalma Grubu / Acil Durum / Dahili / SIP Trunk", defaultVal: "Seçiniz (Opsiyonel)", required: false, effect: "Hedef seçmeden ('Seçiniz') sadece DID numara tanımıyla kural kaydedilebilir; hedef atanırsa gelen çağrı anında ilgili hedefe yönlendirilir." },
+          { name: "Zil Sesi Profili (Distinctive Ring / Alert-Info)", type: "Varsayılan / İç / Dış / VIP / Kuyruk / Acil", defaultVal: "Varsayılan (Otomatik)", required: false, effect: "Bu DID hattına gelen çağrıların fiziksel IP telefonlarda ve WebPhone/Runa'da özel bir zil sesiyle çalmasını sağlar." }
         ]
       }
     ]
@@ -442,12 +443,14 @@ export const EDIT_GUIDES_PART2 = {
   "cagri-toplama-grubu": {
     editFormSections: [
       {
-        tabTitle: "Çağrı Toplama Grubu Ekle / Düzenle (*8 / **)",
+        tabTitle: "Çağrı Toplama Grubu Ekle / Düzenle (*8 / ** & Görsel/Sesli Uyarılar)",
         badge: "Grup Düzenle",
-        screenshot: { src: "/screenshots/tabs/modals/pickup-group-edit.jpg", caption: "Çağrı Toplama Grubu → Ekle / Düzenle — Departman pickup grubu ve üye dahili ataması", routeHint: "Çağrı Toplama Grubu → Düzenle" },
-        description: "Aynı gruptaki dahililerin birbirlerinin çalan telefonlarını *8 veya BLF tuşu ile çekebilmesi için grup tanımlama penceresi.",
+        screenshot: { src: "/screenshots/pickup-alerts/01-pickup-alert-modal.jpg", caption: "Çağrı Toplama Grubu → Ekle / Düzenle — Görsel Ekran Uyarısı, Sesli Bildirim (Kısa Bip), Gecikme Süresi (sn) ve üye dahili ataması", routeHint: "Çağrı Toplama Grubu → Düzenle" },
+        description: "Aynı gruptaki dahililerin birbirlerinin çalan telefonlarını *8, tek tık WebPhone/Runa butonu veya BLF tuşu ile çekebilmesi; ayrıca grup içi çalan çağrılar için görsel pop-up, kısa bip sesi ve gecikme süresi (0–30 sn) tanımlama penceresi.",
         fields: [
-          { name: "Grup Adı & Üye Dahililer", type: "Metin + Çoklu Kullanıcı", defaultVal: "PJSIP named_pickup_group", required: true, effect: "Kaydedildiğinde pjsip_custom.conf anında güncellenir." }
+          { name: "Grup Adı & Üye Dahililer", type: "Metin + DualListBox", defaultVal: "PJSIP named_pickup_group", required: true, effect: "Kaydedildiğinde pjsip_custom.conf anında güncellenir." },
+          { name: "Görsel Ekran Uyarısı & Sesli Bildirim (Kısa Bip)", type: "2 Bağımsız Anahtar", defaultVal: "Görsel: Açık | Sesli: Kapalı", required: false, effect: "Cisco SIP (cisco_pickupnotify_alert), Yealink/Fanvil/Grandstream BLF provizyonu ve WebPhone/Runa global bildirim şeridi + 2-ton kısa bip uyarısını kontrol eder." },
+          { name: "Uyarı Gecikme Süresi (Saniye)", type: "0 – 30 sn", defaultVal: "5 sn", required: false, effect: "İlk çalan aboneye açması için tanınan bekleme süresidir; süre sonunda açılmazsa diğer grup üyelerine görsel/sesli bildirim düşer." }
         ]
       }
     ]

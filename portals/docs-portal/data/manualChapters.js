@@ -27,9 +27,9 @@ const ALL_EDIT_GUIDES = {
 
 export const MANUAL_META = {
   product: "Nornia IP PBX & AI Suite",
-  version: "v3.17.2",
+  version: "v3.17.3",
   updatedAt: "7 Aralık 2026",
-  totalPages: 115,
+  totalPages: 116,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"
 };
 
@@ -79,7 +79,7 @@ export const MANUAL_GROUPS = [
   {
     id: "yonetim",
     title: "Yönetim & Sistem Ayarları",
-    subtitle: "Starter/Pro/Enterprise Lisans Paketleri, Santral/NAT & 112 Alarmı, Ağ/Nornia Connect, Multi-Site, Roller/KVKK/LDAP, AI/Kanal/CSAT, Otel & PMS, sngrep ve Güvenlik",
+    subtitle: "Starter/Pro/Enterprise Lisans Paketleri, Santral/NAT & 112 Alarmı, Zil Sesi Profilleri (Alert-Info), Ağ/Nornia Connect, Multi-Site, Roller/KVKK/LDAP, AI/Kanal/CSAT, Otel & PMS, sngrep ve Güvenlik",
     color: "slate"
   },
   {

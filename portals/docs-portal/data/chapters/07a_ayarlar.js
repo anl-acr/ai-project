@@ -27,7 +27,7 @@ export const CHAPTERS_YONETIM_A = [
       { field: "Numara Planı Aralıkları", type: "Başlangıç–Bitiş", defaultVal: "Dahili: 1000-1999 | Kuyruk: 2000-2999 | Konferans: 3000-3999", required: true, description: "Yeni kayıt açılırken numara çakışmasını engeller ve dialplan desenlerini üretir." },
       { field: "112 Acil Arama Anlık Alarmı", type: "Numara Listesi + Yetkili Kullanıcı Seçici + Kanallar", defaultVal: "112, 155, 110", required: false, description: "Herhangi bir dahili 112 gibi acil bir numarayı aradığında seçilen yetkili kullanıcılara arayan dahili ve konum bilgisiyle anlık ekran uyarısı, E-Posta (ve lisanslıysa WhatsApp) alarmı gönderilir." },
       { field: "Son Görüştüğü Temsilciye Otomatik Bağlama (Sticky Agent)", type: "Aç/Kapat + Süre Penceresi (Saat/Gün) + Kapsam", defaultVal: "Sistem Ayarları → Santral & Ağ", required: false, description: "Belirlenen süre içinde tekrar arayan müşteriyi, son görüştüğü temsilci müsaitse doğrudan aynı temsilciye bağlar. Gelen Arama Kuralı içinden çıkarılıp 'sticky_routing:read/write' yetkisiyle Sistem Ayarları → Santral & Ağ altında merkezi ekran olarak konumlandırılmıştır." },
-      { field: "Özellik Kodları (Feature Codes)", type: "*97, *9, *70, *74, *75, *76, *11", defaultVal: "Standart Set", required: true, description: "Sesli Posta (*97), Kayıt Duraklat (*9), Profil (*70), Patron-Sekreter (*74), Hot-Desk (*75/*76) ve Call Flip (*11) kodlarını kurumsal alışkanlıklarınıza göre özelleştirebilirsiniz." }
+      { field: "Özellik Kodları (Feature Codes)", type: "*97, *9, *70, *74, *75, *76, *11", defaultVal: "Standart Set", required: true, description: "Sesli Posta (*97), Kayıt Duraklat (*9), Profil (*70), Patron-Sekreter (*74 ve BLF kısayol *74<dahili> / Custom:BS_<dahili>), Hot-Desk (*75/*76) ve Call Flip (*11) kodlarını kurumsal alışkanlıklarınıza göre özelleştirebilirsiniz." }
     ],
     sections: [
       {
@@ -38,8 +38,68 @@ export const CHAPTERS_YONETIM_A = [
     troubleshooting: [
       { problem: "Dışarıdan gelen çağrılarda 32. saniyede çağrı düşüyor", cause: "NAT ayarında eski veya yanlış Dış IP kalmış.", solution: "Sistem Ayarları → NAT ve Dış IP ekranında 'Dış IP'yi Otomatik Algıla' butonuna basıp kaydedin." }
     ],
-    relatedPages: ["sunucu-ag-ve-nornia-connect", "dis-hat-tanimi", "kullanicilar"],
+    relatedPages: ["zil-sesi-profilleri", "sunucu-ag-ve-nornia-connect", "dis-hat-tanimi", "kullanicilar"],
     relatedApis: ["GET /api/system/overview"]
+  },
+  {
+    id: "zil-sesi-profilleri",
+    number: "40",
+    groupId: "yonetim",
+    category: "Yönetim & Sistem Ayarları",
+    title: "Zil Sesi Profilleri (Kaynağa Göre Farklı Zil Sesi / Distinctive Ringtone)",
+    shortTitle: "Zil Sesi Profilleri",
+    menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Santral & Ağ → Zil Sesi Profilleri",
+    pbxRoute: "/?tab=ayarlar&subtab=zil-profilleri",
+    permissions: ["distinctive_ring:read", "distinctive_ring:write"],
+    badge: "Alert-Info • Bellcore • Yealink / Fanvil / Grandstream / Cisco • WebPhone & Runa",
+    readMinutes: 9,
+    summary:
+      "Çalışanların ekrana bile bakmadan gelen çağrının ofis içi dahili, dış hat, VIP müşteri, ACD kuyruk/çalma grubu veya acil hat olup olmadığını yalnızca zil sesinden ayırt etmesini sağlayan merkezi Distinctive Ringtone (SIP Alert-Info) yönetim ekranıdır. Fiziksel IP masa telefonları (Yealink, Fanvil, Grandstream, Cisco SIP), WebPhone ve Runa Masaüstü/Mobil uygulamalarıyla uçtan uca senkron çalışır.",
+    screenshots: [
+      {
+        src: "/screenshots/distinctive-ring/01-zil-profilleri.jpg",
+        caption: "Sistem Ayarları → Santral & Ağ → Zil Sesi Profilleri — Genel otomasyon anahtarları, 5 kurumsal profil ve canlı önizleme",
+        routeHint: "Sistem Ayarları → Santral & Ağ → Zil Sesi Profilleri"
+      }
+    ],
+    fieldTable: [
+      { field: "Kaynağa Göre Farklı Zil Sesini Etkinleştir", type: "Ana Anahtar (enabled)", defaultVal: "Aktif", required: true, description: "Kapalıysa Asterisk hiçbir çağrıya SIP Alert-Info veya X-Nornia-Ring-Profile başlığı eklemez; tüm cihazlar standart zil sesiyle çalar." },
+      { field: "Dahili / Dış Hat Otomatik Ayrımı", type: "Toggle (auto_internal_external)", defaultVal: "Aktif", required: false, description: "Açıkken ofis içi dahili aramalara otomatik 'İç Arama (Dahili)' profili, dış trunk aramalarına ise 'Dış Hat (Genel)' profili atanır." },
+      { field: "VIP Rehber Kişilerine Otomatik VIP Zili", type: "Toggle (auto_vip_contacts)", defaultVal: "Aktif", required: false, description: "Rehberde VIP olarak işaretli veya özel kural eşleşen numaralar aradığında otomatik olarak 'VIP / Öncelikli Müşteri' zil profilini tetikler." },
+      { field: "5 Kurumsal Zil Profili", type: "internal / external / vip / queue / urgent", defaultVal: "Hazır Kurumsal Set", required: true, description: "Her profil için görünen ad, açıklama, SIP Alert-Info etiketi (nornia-internal, nornia-external, nornia-vip, nornia-queue, nornia-urgent), IP Telefon Zil No (Ring 1–8), Cisco Bellcore kadansı (Bellcore-dr1..dr5) ve WebPhone/Runa ses deseni tanımlanır." },
+      { field: "IP Telefon Zil Numarası (Ring 1–8)", type: "1 – 8", defaultVal: "İç: 2 | Dış: 1 | VIP: 3 | Kuyruk: 4 | Acil: 5", required: true, description: "Yealink (Ring1.wav..Ring8.wav), Fanvil (ring1.wav..ring8.wav) ve Grandstream (system ring tone 1..8) cihazlarının oto provizyon şablonlarına otomatik yazılır." },
+      { field: "Cisco Bellcore Kadansı", type: "Bellcore-dr1 .. Bellcore-dr5", defaultVal: "dr2 / dr1 / dr3 / dr4 / dr5", required: false, description: "Cisco 78xx/79xx/88xx/89xx/99xx SIP telefonlarda farklı çalma ritmi üreten standart Bellcore-drX tanımlayıcısıdır." },
+      { field: "Canlı Zil Sesi Önizleme (Dinle)", type: "Web Audio Sentezleyici", defaultVal: "Anlık Çalma", required: false, description: "Her profil kartındaki Dinle butonuyla WebPhone ve Runa uygulamasının ilgili profilde çalacağı melodiyi (dr_internal, dr_vip, dr_queue, dr_urgent) kaydetmeden test etmenizi sağlar." }
+    ],
+    sections: [
+      {
+        heading: "1. Çağrı Öncelik Hiyerarşisi & Asterisk Pre-Dial Enjeksiyonu",
+        body: "Gelen her çağrıda Asterisk dialplan'ı [apply-distinctive-ring] pre-dial alt yordamı üzerinden /api/calls/resolve_ring_profile servisini sorgular ve eşleşen profile göre standart PJSIP Alert-Info ve X-Nornia-Ring-Profile başlıklarını ekler. Öncelik sırası şöyledir: 1) Gelen Arama Kuralı, ACD Kuyruk veya Çalma Grubu üzerinde elle seçilmiş Zil Sesi Profili → 2) VIP Rehber / Arayan eşleşmesi → 3) Otomatik Dahili / Dış Hat ayrımı."
+      },
+      {
+        heading: "2. Çoklu Marka IP Telefon, WebPhone & Runa Davranışı",
+        body: "Oto Provizyon yeniden derlendiğinde tüm cihazlara profil eşleştirmeleri otomatik basılır — telefon üzerinde elle ayar gerekmez:",
+        codeBlock: {
+          title: "Üretici Bazlı Distinctive Ringtone (Alert-Info) Eşleştirme Tablosu",
+          lang: "text",
+          code: `• Yealink (T3x/T4x/T5x) : distinctive_ring_tones.alert_info.1..5.text = nornia-<profil> → Ring<1..8>.wav
+• Fanvil (X/V serisi)   : Alert Info 1..5 Text = nornia-<profil> → ring<1..8>.wav
+• Grandstream (GXP/GRP) : P1488..P1497 Match Incoming Caller ID / Alert-Info → Ring Tone 1..8
+• Cisco SIP (78xx-99xx) : SIP Alert-Info: <http://127.0.0.1>;info=Bellcore-dr1..dr5
+• WebPhone & Runa App   : SIP INVITE X-Nornia-Ring-Profile / Alert-Info → dr_internal / dr_vip / dr_queue / dr_urgent`
+        }
+      },
+      {
+        heading: "3. Kural, Kuyruk ve Çalma Grubuna Özel Zil Sesi Atama",
+        body: "Örneğin 'VIP Destek Hattı' Gelen Arama Kuralında Zil Sesi Profilini 'VIP / Öncelikli Müşteri', 'Çağrı Merkezi Satış' ACD Kuyruğunda 'Kuyruk / Çağrı Merkezi' ve 'Acil Teknik Nöbet' Çalma Grubunda 'Acil / Kritik Hat' seçtiğinizde; aynı masa telefonunu kullanan çalışan hangi hattan arama geldiğini telefona bakmadan ilk çalışta anlar."
+      }
+    ],
+    troubleshooting: [
+      { problem: "Yealink / Fanvil / Grandstream telefon farklı zil sesiyle çalmıyor", cause: "Zil Sesi Profilleri kaydedildikten sonra masa telefonu yeni provizyon dosyasını henüz çekmemiş olabilir.", solution: "Oto Provizyon ekranından ilgili cihazlar için 'Yeniden Yükle (Reprovision / Check-Sync)' butonuna basın veya telefonu yeniden başlatın." },
+      { problem: "WebPhone / Runa her çağrıda standart zil çalıyor", cause: "Ana 'Kaynağa Göre Farklı Zil Sesini Etkinleştir' anahtarı kapalı veya kullanıcının kendi kişisel zil sesi geçersiz.", solution: "Sistem Ayarları → Zil Sesi Profilleri ekranında ana anahtarın aktif olduğunu doğrulayın ve tarayıcıyı/Runa uygulamasını yenileyin." }
+    ],
+    relatedPages: ["santral-entegrasyonu-ve-nat", "oto-provizyon", "gelen-arama-kurali", "acd-kuyruk", "calma-gruplari"],
+    relatedApis: ["GET /api/settings/distinctive-ring", "POST /api/settings/distinctive-ring", "GET /api/calls/resolve_ring_profile"]
   },
   {
     id: "sunucu-ag-ve-nornia-connect",

@@ -30,11 +30,11 @@ export const CHAPTERS_SANTRAL_A = [
       { field: "Cevapsız Çağrı Bildirimi ('Sizi Kim Aradı?')", type: "E-Posta (+ Pro/Ent: WhatsApp)", defaultVal: "Opsiyonel", required: false, description: "Kullanıcıya ulaşamayan (cevapsız/meşgul) dış ve/veya dahili çağrılar için anlık bildirim gönderilir. Kullanıcı bu ayarı kendi Profil Ayarlarından da yönetebilir; Starter pakette yalnızca E-Posta kanalı görünür." },
       { field: "3 Seviyeli Çağrı Yönlendirme", type: "Her Zaman / Meşgul / Cevapsız", defaultVal: "Zaman aşımı: 30 sn", required: false, description: "Her biri bağımsız aç/kapat (active), hedef tipi (Dahili / Çalma Grubu / Kuyruk / Dış GSM / Sesli Posta / Anons) ve çalma süresi (15–60 sn) destekler. Dahili çevrimdışı veya cevapsızsa otomatik GSM'e Operator_Trunk üzerinden yönlenir." },
       { field: "Abone Profilleri (*70)", type: "Ofis / Uzaktan / Dışarıda", defaultVal: "Ofis", required: false, description: "Her profil için ayrı yönlendirme ve DND kuralı tanımlanır; kullanıcı webden veya *70 ile tek tuşla profil değiştirebilir." },
-      { field: "Patron-Sekreter (*74)", type: "Yönetici-Asistan Eşleşmesi", defaultVal: "Kapalı", required: false, description: "Aktifken patrona gelen aramalar önce sekretere düşer; yalnızca izinli VIP numaralar doğrudan patronu çaldırır." },
+      { field: "Patron-Sekreter (*74 & Işıklı BLF Kısayol Tuşu)", type: "Yönetici-Asistan Kalkanı + Custom:BS_<ext>", defaultVal: "Kapalı", required: false, description: "Aktifken patrona gelen aramalar önce sekretere düşer; yalnızca izinli VIP numaralar doğrudan patronu çaldırır. Hem patronun hem de asistanın IP telefonuna 'Patron-Sekreter (BLF)' tuşu atandığında tek tuşla *74<patron_dahili> açılıp kapanır ve tüm cihazlarda Kırmızı (Aktif/Kalkan Açık) / Yeşil (Pasif) LED anlık senkronize olur." },
       { field: "Hot-Desking (*75 / *76)", type: "Boolean + PIN + Gece Sıfırlama", defaultVal: "auto_logout_midnight: true", required: false, description: "Ortak masadaki Yealink, Fanvil, Grandstream, Cisco SCCP veya chan_sip IP telefona PIN ile oturum açma (Cisco LCD durum mesajı destekli) ve gece yarısı otomatik çıkış seçeneği." },
       { field: "Sesli Posta (Voicemail *97)", type: "Aktif + PIN + E-Posta", defaultVal: "Kapalı", required: false, description: "Cevapsız aramaları sesli mesaja alır ve ses kaydını kullanıcının e-posta adresine WAV ekiyle yollar." },
       { field: "Kodek Önceliği", type: "alaw, ulaw, g722, opus, g729", defaultVal: "g722, alaw, ulaw", required: false, description: "HD ses (G.722/Opus) veya düşük bant genişliği (G.729) tercihi." },
-      { field: "Masa Telefonu BLF & Softkey Tuşları", type: "Gerçek Cihaz Fotoğraflı Canlı Görsel Tasarımcı (56 Model)", defaultVal: "Oto Provizyon & Masa Telefonum Senkron", required: false, description: "Kullanıcının IP telefonunun gerçek ön cephe fotoğrafı ve canlı LCD ekranı üzerinde fiziksel DSS/BLF yan tuşlarını ve F1–F4 alt tuşlarını görsel olarak programlar; Masa Telefonum sekmesiyle çift yönlü senkron çalışır." },
+      { field: "Masa Telefonu BLF & Softkey Tuşları", type: "Gerçek Cihaz Fotoğraflı Canlı Görsel Tasarımcı (56 Model)", defaultVal: "Oto Provizyon & Masa Telefonum Senkron", required: false, description: "Kullanıcının IP telefonunun gerçek ön cephe fotoğrafı ve canlı LCD ekranı üzerinde fiziksel DSS/BLF yan tuşlarını (Dahili BLF, Hızlı Arama, Çağrı Park, Patron-Sekreter Işıklı BLF *74<dahili>, DTMF vb.) ve F1–F4 alt tuşlarını görsel olarak programlar; Masa Telefonum sekmesiyle çift yönlü senkron çalışır." },
       { field: "2FA & Oturum Zaman Aşımı", type: "E-Posta / Google Auth / Microsoft Auth (+ Pro/Ent: WhatsApp)", defaultVal: "Nornia Markalı TOTP", required: false, description: "Tek yöntem veya 2 aşamalı zorunlu/esnek (VE/VEYA) 2FA doğrulaması. İlk girişte QR kurulumu tamamlandığında oturum çerezi ve WebPhone kaydı otomatik başlar. Starter pakette WhatsApp 2FA seçeneği gizlenir." }
     ],
     sections: [
@@ -47,7 +47,11 @@ export const CHAPTERS_SANTRAL_A = [
         body: "Kullanıcı kartındaki Cihaz & Uzak Erişim bölümünde standart UDP/TCP 5060 yanı sıra Cisco Enterprise telefonlar için TCP 5160 (UseCallManager/BLF uyumlu) ve şube dışı uzak çalışanlar için Nornia SIP Edge (<alt-alan>.nornia.com.tr:5060/5160) bağlantı bilgileri otomatik üretilir."
       },
       {
-        heading: "3. CSV ile Toplu Kullanıcı İçe Aktarma ve PJSIP Senkronizasyonu",
+        heading: "3. Boss–Admin (Patron–Sekreter) Tek Tuş Işıklı BLF Kısayol Senkronizasyonu",
+        body: "Yönetici veya asistanın fiziksel masa telefonunda 'Patron-Sekreter (BLF)' tipi bir DSS/Line tuşu tanımlandığında, Nornia ilgili telefonun provizyon şablonuna *74<patron_dahili> BLF aboneliğini yazar ve Asterisk çekirdeğinde exten => *74<ext>,hint,Custom:BS_<ext> durum ipucunu oluşturur. Yönetici veya asistan tuşa bastığında (ya da web panelden/Runa'dan durumu değiştirdiğinde) backend anında Asterisk DEVICE_STATE(Custom:BS_<ext>) durumunu INUSE (Kırmızı LED — Kalkan Aktif) veya NOT_INUSE (Yeşil LED — Normal Mod) olarak günceller; hem yöneticinin hem asistanın telefon ışıkları milisaniyeler içinde birlikte renk değiştirir."
+      },
+      {
+        heading: "4. CSV ile Toplu Kullanıcı İçe Aktarma ve PJSIP Senkronizasyonu",
         body: "Yeni kullanıcı kaydedildiğinde veya güncellendiğinde Nornia /etc/asterisk/pjsip_custom.conf dosyasını otomatik yeniler ve 'pjsip reload' uygular. Mevcut aktif görüşmeler kesilmez."
       }
     ],
@@ -55,7 +59,7 @@ export const CHAPTERS_SANTRAL_A = [
       { problem: "Dahiliye gelen çağrılar GSM yönlendirmesine düşmüyor", cause: "Yönlendirme kuralı 'Pasif' kalmış veya kullanıcıya bağlı giden arama kuralı/CallerID tanımlı değil.", solution: "Kullanıcı kartında 'Cevapsız' veya 'Meşgul' anahtarını aktif edin, hedef numaranın başına 0 ekleyip kaydedin." },
       { problem: "IP telefon '401 Unauthorized' hatası alıyor", cause: "SIP kullanıcı adı/şifresi hatalı girilmiş veya Fail2Ban yanlış şifre yüzünden IP'yi engellemiş.", solution: "Kullanıcı kartından SIP bilgilerini teyit edin; Güvenlik Kalkanı menüsünden telefonun IP adresinin engelli olmadığını kontrol edin." }
     ],
-    relatedPages: ["oto-provizyon", "abone-grubu", "toplu-konfigurasyon", "roller-kvkk-ve-ldap"],
+    relatedPages: ["oto-provizyon", "zil-sesi-profilleri", "abone-grubu", "toplu-konfigurasyon", "roller-kvkk-ve-ldap"],
     relatedApis: ["GET /api/v1/extensions", "POST /api/v1/extensions", "PUT /api/v1/extensions/{extension}", "DELETE /api/v1/extensions/{extension}"]
   },
   {
@@ -152,6 +156,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
       { field: "Otomatik Çıkış (Auto-Logout)", type: "Gece Yarısı / Özel Saat", defaultVal: "18:00 / 00:00", required: false, description: "Mesai bitiminde (örn. 18:00) kuyrukta açık unutulan temsilcileri otomatik logout eder." },
       { field: "Çağrı Sonrası Memnuniyet Anketi (CSAT)", type: "1-5 DTMF + Çoklu Soru", defaultVal: "Kapalı", required: false, description: "Temsilci telefonu kapattığında müşteriyi otomatik sesli ankete aktarır; 1–5 arası tuşlamalar Anket Raporu'na işlenir." },
       { field: "Yapışkan Temsilci (Sticky Agent Routing)", type: "Toggle + Dakika Penceresi", defaultVal: "Opsiyonel (örn. 60 dk)", required: false, description: "Belirlenen dakika penceresi içinde tekrar arayan müşteriyi, daha önce görüştüğü temsilci müsaitse doğrudan aynı temsilciye yönlendirir." },
+      { field: "Zil Sesi Profili (Distinctive Ring / Alert-Info)", type: "Varsayılan / İç / Dış / VIP / Kuyruk / Acil", defaultVal: "Varsayılan (Otomatik)", required: false, description: "Bu kuyruktan temsilciye düşen çağrılarda masa telefonlarının (Yealink, Fanvil, Grandstream, Cisco) ve WebPhone/Runa'nın farklı bir zil sesiyle çalmasını sağlar." },
       { field: "Kuyruk Üyeleri & Öncelik (Penalty)", type: "Dahili Listesi + 0..10", defaultVal: "Penalty 0", required: true, description: "Penalty 0 birinci hat ekibidir; herkes meşgulse Penalty 1 (yedek ekip) çalmaya başlar. Sistem yöneticisi (admin) gibi abonelik dışı hesaplar listeden otomatik filtrelenir." }
     ],
     sections: [
@@ -167,7 +172,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     troubleshooting: [
       { problem: "Kuyrukta bekleyen çağrı var ama müsait temsilcinin telefonu çalmıyor", cause: "Temsilci molada (Paused), Wrap-Up süresinde veya SIP cihazı kayıtlı değil.", solution: "Canlı Çağrı İzleme veya Temsilci Panelinden temsilcinin 'Müsait' olduğunu ve SIP kaydının yeşil olduğunu doğrulayın." }
     ],
-    relatedPages: ["calma-gruplari", "canli-izleme-paneli", "rapor-kuyruk-sla", "arama-akis-yonetimi"],
+    relatedPages: ["calma-gruplari", "zil-sesi-profilleri", "canli-izleme-paneli", "rapor-kuyruk-sla", "arama-akis-yonetimi"],
     relatedApis: ["GET /api/v1/queues", "POST /api/v1/queues", "PUT /api/v1/queues/{queue_id}", "DELETE /api/v1/queues/{queue_id}"]
   },
   {
@@ -190,6 +195,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
       { field: "Çalma Stratejisi", type: "Eş Zamanlı (ringall) / Sıralı (hunt) / Dairesel (roundrobin) / En Az Çalan", defaultVal: "ringall", required: true, description: "Eş Zamanlı: Gruptaki tüm dahililer aynı anda çalar. Sıralı: Her çağrıda 1. sıradan başlayarak sırayla çaldırır. Dairesel (Round-Robin): Bir önceki çağrıda kaldığı aboneden devam ederek çağrıları adil dağıtır." },
       { field: "Üye Dahililer", type: "Çoklu Abone Seçimi + Sıralama", defaultVal: "Sayısal Dahililer", required: true, description: "Gruba dahil edilecek aktif aboneler. Sistem yöneticisi (admin) hesabı çağrı alamayacağı için seçim listesinden otomatik çıkarılır." },
       { field: "Üye / Toplam Çalma Süresi (Timeout)", type: "Saniye", defaultVal: "20 sn", required: true, description: "Sıralı/Dairesel stratejide her üyenin çalma süresi; Eş Zamanlı stratejide grubun toplam çalma süresi." },
+      { field: "Zil Sesi Profili (Distinctive Ring / Alert-Info)", type: "Varsayılan / İç / Dış / VIP / Kuyruk / Acil", defaultVal: "Varsayılan (Otomatik)", required: false, description: "Çalma grubu üzerinden gelen çağrılarda grup üyelerinin IP telefonlarında ve WebPhone/Runa'da özel bir zil sesi (Alert-Info) çalmasını sağlar." },
       { field: "Cevapsız Kalırsa Hedef (Failover)", type: "Dahili / Başka Çalma Grubu / Sesli Posta / Harici GSM / Anons", defaultVal: "Opsiyonel", required: false, description: "Gruptan kimse yanıt vermediğinde veya tüm üyeler meşgul/çevrimdışı olduğunda çağrının otomatik aktarılacağı yedek hedef." }
     ],
     sections: [
@@ -205,7 +211,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     troubleshooting: [
       { problem: "Çalma grubundaki bir üyenin telefonu çalmıyor", cause: "Üyenin SIP/WebPhone cihazı çevrimdışı, DND aktif veya 2. çağrı bekletme kapalıyken başka görüşmede olabilir.", solution: "Kullanıcılar ekranından ilgili dahilinin yeşil (Çevrimiçi) olduğunu ve DND modunun kapalı olduğunu doğrulayın." }
     ],
-    relatedPages: ["rapor-calma-grubu", "acd-kuyruk", "arama-akis-yonetimi", "gelen-arama-kurali"],
+    relatedPages: ["rapor-calma-grubu", "zil-sesi-profilleri", "acd-kuyruk", "arama-akis-yonetimi", "gelen-arama-kurali"],
     relatedApis: ["GET /api/settings/ring-groups", "POST /api/settings/ring-groups", "GET /api/reports/ring-groups"]
   },
   {
@@ -235,7 +241,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
       { field: "Atanan Dahili Abone", type: "Kullanıcı Seçimi", defaultVal: "Zorunlu", required: true, description: "Kullanıcının SIP kimliği, 24 haneli şifresi, Ad Soyad ekran yazısı ve görsel BLF tuşları otomatik şablona basılır." },
       { field: "Ağ Modu (LAN / WAN / Otomatik)", type: "lan / wan / auto", defaultVal: "auto", required: true, description: "LAN: Santral yerel IP adresini yazar. WAN: Santralin https://<alt-alan>.nornia.com.tr FQDN ve SIP Edge adresini yazar." },
       { field: "Provizyon URL'si", type: "HTTPS/HTTP Link", defaultVal: "https://<fqdn>/api/prov/", required: false, description: "Telefonun web arayüzündeki Auto Provision Server URL alanına veya DHCP Option 66'ya yazılacak adres." },
-      { field: "Uzaktan Yeniden Yükle (Reprovision) & Çift Yönlü DND/Yönlendirme", type: "SIP NOTIFY check-sync + Action URL", defaultVal: "Yeniden Başlatmasız", required: false, description: "Telefona dokunmadan BLF, rehber, DND veya yönlendirme değişikliklerinin Yealink, Grandstream ve Fanvil cihazlara anında (reboot gerektirmeden) inmesini sağlar." }
+      { field: "Uzaktan Yeniden Yükle (Reprovision) & Çift Yönlü DND/Yönlendirme", type: "SIP NOTIFY check-sync + Action URL", defaultVal: "Yeniden Başlatmasız", required: false, description: "Telefona dokunmadan BLF, Patron-Sekreter ışıklı kısayol tuşu, Distinctive Ringtone (Alert-Info), Grup Pickup uyarıları, rehber, DND veya yönlendirme değişikliklerinin Yealink, Grandstream, Fanvil ve Cisco cihazlara anında inmesini sağlar." }
     ],
     sections: [
       {
@@ -243,7 +249,11 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
         body: "Yealink (T3x/T4x/T5x), Fanvil (X/V serisi), Grandstream (GXP/GRP), Snom, Poly ve Cisco Enterprise (78xx/79xx/88xx/89xx/99xx — TCP 5160 UseCallManager) cihazlar tam desteklenir. Cisco CP-8961/89xx/99xx SIP telefonlar için özel XML provizyon şablonu (SEP<MAC>.cnf.xml, cihaz bazlı DefaultFP_<MAC>.xml ve softkeys_<MAC>.xml), otomatik Türkçe dil algılama, HTTP XML kurumsal rehber (arama ve sayfalama), kırmızı BLF LED takibi, 20 saniyelik görsel Çağrı Toplama (Pickup Notify) uyarısı, katılımlı çağrı aktarma (Attended Transfer) ve konferans desteği eksiksiz sunulur. Ayrıca yerel Asterisk chan_sccp + tftpd-hpa senkronizasyonuyla Cisco CP-79xx, CP-7915 (24 tuşlu genişleme modülü) ve CP-7925G Wi-Fi SCCP telefonlar LCD durum mesajlı Hot-Desking (*75/*76) ve 750–2000+ telefon kurumsal ölçekleme ayarlarıyla yönetilir."
       },
       {
-        heading: "2. DHCP Option 66 ile Sıfır-Dokunuş (Zero-Touch) Kurulum",
+        heading: "2. Boss–Admin Işıklı BLF Kısayol Tuşu, Grup Pickup Uyarısı & Farklı Zil Sesi Provizyonu",
+        body: "Oto Provizyon motoru, standart dahili ayarlarına ek olarak üç gelişmiş kurumsal masa telefonu özelliğini tüm üreticiler için sıfır elle yapılandırmayla üretir: (1) Boss–Admin (Patron–Sekreter) BLF Tuşu: DSS tuş tipi 'Patron-Sekreter (BLF)' seçildiğinde Yealink (type=16 BLF), Fanvil (Type=1 BLF), Grandstream (P-code BLF) ve Cisco SIP/SCCP (SpeedDial+BLF / hint *74<ext>) için canlı Kırmızı/Yeşil LED senkronizasyonu basılır. (2) Kaynağa Göre Farklı Zil Sesi (Distinctive Ringtone): Sistem Ayarları → Zil Sesi Profilleri altındaki 5 profil Yealink (distinctive_ring_tones), Fanvil (Alert Info 1..5), Grandstream (P1488–P1497) ve Cisco (Bellcore-dr1..dr5) şablonlarına otomatik işlenir. (3) Grup Çağrı Toplama Görsel/Sesli Uyarısı: Kullanıcının dahil olduğu Çağrı Toplama Grubunun görsel pop-up, kısa bip ve gecikme süresi (sn) ayarları Cisco SIP (cisco_pickupnotify_alert/timer), Yealink (blf_visual/audio), Fanvil (Display/Play_BLF_PickUp) ve Grandstream (<P1347>) parametrelerine otomatik aktarılır."
+      },
+      {
+        heading: "3. DHCP Option 66 ile Sıfır-Dokunuş (Zero-Touch) Kurulum",
         body: "Ofis router/DHCP sunucusunda Option 66 (TFTP/HTTP Boot Server) değerini santralinizin provizyon URL'sine ayarlayarak kutudan yeni çıkan yüzlerce telefonu yalnızca ethernet kablosunu takarak kurabilirsiniz.",
         codeBlock: {
           title: "DHCP Option 66 / Telefon Provision URL Örneği",
@@ -259,7 +269,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     troubleshooting: [
       { problem: "Telefon provizyon URL'sini yazdım ama ayar çekmiyor", cause: "MAC adresi yanlış girilmiş veya HTTPS sertifikası eski firmware'li telefonda güvenilir görünmüyor.", solution: "MAC adresini harf/rakam bazında doğrulayın; eski IP telefonlarda 'Only Accept Trusted Certificates' ayarını kapatın veya LAN içinde HTTP URL kullanın." }
     ],
-    relatedPages: ["kullanicilar", "cok-subeli-santral-federation", "sunucu-ag-ve-nornia-connect"],
+    relatedPages: ["kullanicilar", "zil-sesi-profilleri", "cagri-toplama-grubu", "cok-subeli-santral-federation", "sunucu-ag-ve-nornia-connect"],
     relatedApis: ["GET /api/v1/extensions"]
   },
   {
@@ -342,6 +352,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
       { field: "Arayan Numara Filtresi (CID Pattern)", type: "Opsiyonel Desen", defaultVal: "Tümü (*)", required: false, description: "Örn. belirli bir VIP müşterinin numarasını doğrudan müşteri temsilcisinin dahili numarasına yönlendirebilirsiniz." },
       { field: "Hedef Tipi", type: "Seçiniz (Hedefsiz) / CallFlow / ACD Kuyruk / Çalma Grubu / Acil Durum Bildirim Merkezi / AI Asistan / Dahili / SIP Trunk", defaultVal: "Seçiniz (Opsiyonel)", required: false, description: "Numara/DID tanımı sonrasında hedefi boş ('Seçiniz') bırakarak kuralı kaydedebilirsiniz (tabloda 'Hedef Seçilmedi' olarak görünür; hedef atanana kadar gelen çağrı yanlışlıkla AI veya dahiliye düşmeden sonlandırılır). Mesai saati, tatil ve IVR tuşlama mantığı gerekiyorsa Arama Akışı (CallFlow); dışarıdan arandığında acil toplu bildirim başlatmak için 'Acil Durum Bildirim Merkezi' seçilebilir." },
       { field: "Arayan Adı Öneki (CID Prefix)", type: "Metin", defaultVal: "Opsiyonel (örn. SATIS:)", required: false, description: "Birden fazla markası/hattı olan şirketlerde temsilcinin ekranında müşterinin hangi numarayı aradığını gösterir." },
+      { field: "Zil Sesi Profili (Distinctive Ring / Alert-Info)", type: "Varsayılan / İç / Dış / VIP / Kuyruk / Acil", defaultVal: "Varsayılan (Otomatik)", required: false, description: "Bu dış hat numarasına (DID) veya belirli VIP arayan kuralına gelen çağrıların özel bir zil sesiyle çalmasını sağlar." },
       { field: "Kara Liste & Spam Kontrolü", type: "Otomatik", defaultVal: "Her zaman aktif", required: false, description: "Gelen her çağrı kurala girmeden önce Numara Engelleme (Blacklist) kontrolünden geçer." }
     ],
     sections: [
@@ -353,7 +364,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     troubleshooting: [
       { problem: "Dışarıdan arayınca 'Hatalı & Eşleşmeyen Çağrı'ya düşüyor", cause: "Operatörün gönderdiği DID formatı (örn. +90850... veya 0850...) kuraldaki biçimle uyuşmuyor.", solution: "Raporlar → Hatalı & Eşleşmeyen Çağrı veya Sorun İnceleme ekranından operatörün gönderdiği tam To/DID değerini görüp kuralı o biçimle kaydedin." }
     ],
-    relatedPages: ["dis-hat-tanimi", "arama-akis-yonetimi", "numara-engelleme"],
+    relatedPages: ["dis-hat-tanimi", "zil-sesi-profilleri", "arama-akis-yonetimi", "numara-engelleme"],
     relatedApis: ["GET /api/v1/inbound-rules", "POST /api/v1/inbound-rules", "DELETE /api/v1/inbound-rules/{rule_id}"]
   },
   {
@@ -366,32 +377,54 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     menuPath: "Santral → Çağrı Toplama Grubu",
     pbxRoute: "/?tab=cagri-toplama-gruplari",
     permissions: ["call_pickup_groups:read", "call_pickup_groups:write", "call_pickup_groups:delete"],
-    badge: "*8 Grup Toplama • ** Direkt Çekme",
-    readMinutes: 6,
+    badge: "*8 Grup Toplama • ** Direkt Çekme • Görsel & Sesli Bip Uyarısı • Runa Bildirimi",
+    readMinutes: 9,
     summary:
-      "Aynı departmanda veya fiziksel odada çalışan kullanıcıların, masa başında olmayan çalışma arkadaşlarının çalan telefonunu kendi ahizelerinden tek tuşla (*8 veya BLF tuşu ile) çekip cevaplamalarını sağlayan Asterisk named_call_group / named_pickup_group yönetim ekranıdır.",
+      "Aynı departmanda veya fiziksel odada çalışan kullanıcıların, masa başında olmayan çalışma arkadaşlarının çalan telefonunu kendi ahizelerinden tek tuşla (*8 veya BLF tuşu ile) çekip cevaplamalarını sağlayan Asterisk named_call_group / named_pickup_group yönetim ekranıdır. Cisco SIP, Yealink, Fanvil, Grandstream masa telefonları ile WebPhone ve Runa Masaüstü/Mobil uygulamaları için grup bazlı görsel ekran uyarısı, kısa bip sesi ve gecikme süresi (0–30 sn) kurallarını merkezi olarak yönetir.",
     screenshots: [
       {
         src: "/screenshots/17-call-pickup-groups.jpg",
         caption: "Çağrı Toplama Grubu — Departman bazlı pickup grupları ve üye dahili atamaları",
         routeHint: "Santral → Çağrı Toplama Grubu"
+      },
+      {
+        src: "/screenshots/pickup-alerts/01-pickup-alert-modal.jpg",
+        caption: "Çağrı Toplama Grubu Düzenleme — Görsel Ekran Uyarısı, Sesli Bildirim (Kısa Bip), Gecikme Süresi (sn) ve üye seçimi",
+        routeHint: "Santral → Çağrı Toplama Grubu → Düzenle"
       }
     ],
     fieldTable: [
       { field: "Grup Adı", type: "Metin", defaultVal: "Örn. Muhasebe Toplama", required: true, description: "PJSIP named_call_group ve named_pickup_group kimliği olarak Asterisk'e otomatik yazılır." },
-      { field: "Üye Dahililer", type: "Çoklu Seçim", defaultVal: "En az 2 dahili", required: true, description: "Gruptaki her üye, gruptaki diğer üyelerin çalan çağrılarını *8 tuşlayarak kendi telefonuna çekebilir." },
+      { field: "Görsel Ekran Uyarısı (visual_alert)", type: "Toggle (Açık/Kapalı)", defaultVal: "Açık", required: false, description: "Gruptaki başka bir dahili çaldığında diğer üyelerin IP telefon ekranında (Cisco Pickup Notify, Yealink/Fanvil BLF pop-up) ve WebPhone/Runa ekranında arayan + çalan dahili kartını gösterir." },
+      { field: "Sesli Bildirim — Kısa Bip (audio_alert)", type: "Toggle (Açık/Kapalı)", defaultVal: "Kapalı", required: false, description: "Görsel uyarıya ek olarak rahatsız etmeyen kısa bir uyarı bip sesi çalar. Açık ofislerde ekrana bakmadan arkadaşının telefonunun çaldığını fark etmeyi sağlar." },
+      { field: "Uyarı Gecikme Süresi (alert_delay_sec)", type: "0 – 30 Saniye", defaultVal: "5 sn", required: false, description: "Çalan telefonun sahibine önce kendi açabilmesi için tanınan süre (örn. 5 veya 10 sn). Süre dolduğunda hâlâ açılmadıysa gruptaki diğer arkadaşlara görsel/sesli bildirim düşer." },
+      { field: "Üye Dahililer", type: "Çoklu Seçim (DualListBox)", defaultVal: "En az 2 dahili", required: true, description: "Gruptaki her üye, gruptaki diğer üyelerin çalan çağrılarını *8 tuşlayarak veya tek tık 'Çağrıyı Çek' butonuyla kendi telefonuna çekebilir." },
       { field: "Direkt Çağrı Çekme (** + Dahili)", type: "Özellik Kodu", defaultVal: "**1005", required: false, description: "Belirli bir dahili numarayı (örn. 1005) hedef alarak doğrudan çağrıyı çekmek için **1005 tuşlanır veya IP telefonda yanıp sönen BLF tuşuna basılır." }
     ],
     sections: [
       {
-        heading: "1. Çağrı Toplama Raporlaması ve CDR Takibi",
-        body: "Bir çağrı *8 veya BLF ile başka bir temsilci tarafından çekildiğinde, Nornia CDR kayıtlarında hem ilk çalan dahiliyi hem de çağrıyı toplayan (pickup) dahiliyi ayrı bacaklar halinde kaydeder ve 'Departman & Çağrı Toplama Raporu'nda raporlar."
+        heading: "1. Çoklu Marka IP Telefon, WebPhone ve Runa Masaüstü/Mobil Bildirim Davranışı",
+        body: "Çağrı Toplama Grubunda Görsel/Sesli Uyarı ve Gecikme Süresi ayarlandığında Nornia her istemci türü için donanımının desteklediği en iyi bildirimi otomatik uygular:",
+        codeBlock: {
+          title: "Cihaz & Uygulama Bazlı Grup Pickup Bildirim Matrisi",
+          lang: "text",
+          code: `• Cisco Enterprise SIP (78xx/88xx/89xx/99xx): Asterisk PJSIP cisco_pickupnotify_alert=from,to,beep + cisco_pickupnotify_timer=<sn> (BLF tuşu gerekmeden yerel grup ekran pop-up + bip)
+• Yealink (T3x/T4x/T5x)                     : features.pickup.blf_visual_enable + features.pickup.blf_audio_enable (BLF izlenen ekip üyelerinde ekran uyarısı + kısa bip)
+• Fanvil (X/V serisi)                       : Display_BLF_PickUp_Popup + Play_BLF_PickUp_Tone (BLF tuşu izlenen arkadaşlarda görsel pop-up + bip)
+• Grandstream (GXP/GRP)                     : <P1347> Visual BLF Pickup Alert (ekran uyarısı)
+• WebPhone & Runa (Masaüstü + Mobil)        : Uygulamanın her ekranında çalışan global Pickup bildirim şeridi + 2-ton kısa bip + işletim sistemi (macOS/Windows/Mobil) masaüstü bildirimi + tek tık 'Çağrıyı Çek (*8)' butonu`
+        }
+      },
+      {
+        heading: "2. Çağrı Toplama Raporlaması ve CDR Takibi",
+        body: "Bir çağrı *8, tek tık WebPhone/Runa butonu veya BLF ile başka bir temsilci tarafından çekildiğinde, Nornia CDR kayıtlarında hem ilk çalan dahiliyi hem de çağrıyı toplayan (pickup) dahiliyi ayrı bacaklar halinde kaydeder ve 'Departman & Çağrı Toplama Raporu'nda raporlar."
       }
     ],
     troubleshooting: [
-      { problem: "*8 tuşlayınca 'Çağrı çekilemedi' diyor", cause: "Çalan telefon ile *8 tuşlayan telefon aynı Çağrı Toplama Grubunda değil.", solution: "Her iki dahiliyi de aynı Çağrı Toplama Grubuna ekleyip kaydedin." }
+      { problem: "*8 tuşlayınca 'Çağrı çekilemedi' diyor", cause: "Çalan telefon ile *8 tuşlayan telefon aynı Çağrı Toplama Grubunda değil.", solution: "Her iki dahiliyi de aynı Çağrı Toplama Grubuna ekleyip kaydedin." },
+      { problem: "Yealink/Fanvil masa telefonunda görsel veya sesli pickup uyarısı çıkmıyor", cause: "Yealink, Fanvil ve Grandstream telefonlar grup pickup uyarısını BLF aboneliği üzerinden tetikler; ilgili arkadaşın dahili numarası BLF tuşunda tanımlı olmayabilir.", solution: "Kullanıcının Masa Telefonu BLF ekranından aynı ekipteki arkadaşlarını BLF tuşuna ekleyin ve Oto Provizyon'dan 'Yeniden Yükle' uygulayın. Cisco SIP ve WebPhone/Runa ise BLF tuşu gerektirmeden doğrudan grup üyeliğiyle bildirim alır." }
     ],
-    relatedPages: ["kullanicilar", "abone-grubu", "rapor-kuyruk-sla"],
+    relatedPages: ["kullanicilar", "oto-provizyon", "abone-grubu", "rapor-kuyruk-sla"],
     relatedApis: ["GET /api/v1/extensions"]
   },
   {
