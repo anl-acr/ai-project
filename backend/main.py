@@ -2047,7 +2047,7 @@ DEFAULT_SETTINGS = {
             "name": "Yönetici",
             "permissions": [
                 # Operasyon & İzleme
-                "dashboard:access", "wallboard:access", "supervisor:access",
+                "pbx_board:access", "dashboard:access", "wallboard:access", "supervisor:access",
                 "supervisor:agent_status", "supervisor:agent_logout", "supervisor:scope_filter",
                 "live_translator:access", "call_panel:live_translation", "call_panel:voice_interpreter",
                 "call_panel:access", "call_panel:listen_records", "call_panel:view_transcripts", "omnichannel:access",
@@ -2164,7 +2164,7 @@ DEFAULT_SETTINGS = {
             "role_code": "supervisor",
             "name": "Şef (Supervisor)",
             "permissions": [
-                "dashboard:access", "wallboard:access", "supervisor:access",
+                "pbx_board:access", "dashboard:access", "wallboard:access", "supervisor:access",
                 "supervisor:agent_status", "supervisor:agent_logout", "supervisor:scope_filter",
                 "live_translator:access", "call_panel:live_translation", "call_panel:voice_interpreter",
                 "call_panel:access", "call_panel:listen_records", "call_panel:view_transcripts", "omnichannel:access",
@@ -3354,8 +3354,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
             if "sip_debugger:access" in new_perms and "troubleshooting:access" not in new_perms:
                 new_perms.append("troubleshooting:access")
 
-            # Auto assign wallboard, dialer, call_flow, and call_monitor to admin and supervisor if missing
+            # Auto assign wallboard, pbx_board, dialer, call_flow, and call_monitor to admin and supervisor if missing
             if r.get("role_code") in ["admin", "supervisor"]:
+                if "pbx_board:access" not in new_perms:
+                    new_perms.append("pbx_board:access")
                 if "wallboard:access" not in new_perms:
                     new_perms.append("wallboard:access")
                 if "supervisor:access" not in new_perms:
@@ -55221,18 +55223,42 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.44",
+        "version": "v3.15.45",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.44",
+                "version": "v3.15.45",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Yeni 'Panolar' Sol Menü Grubu ve Canlı 'Santral' Panosu Eklendi",
+                "summary": "İletişim sekmesinin hemen altına tüm gerçek zamanlı izleme ekranlarını tek çatı altında toplayan 'Panolar' kategorisi eklendi, mevcut Canlı İzleme Paneli adı 'Temsilci İzleme Paneli' olarak güncellendi ve yepyeni 'Santral' canlı telemetri panosu eklendi.",
+                "features": [
+                    {
+                        "title": "Yeni 'Panolar' Sol Menü Kategorisi",
+                        "desc": "Santral, Temsilci İzleme Paneli, Canlı Çağrı İzleme, Gerçek Zamanlı AI Pano ve Sistem Panosu & Sağlık ekranları İletişim grubunun hemen altındaki 'Panolar' başlığı altında birleştirildi."
+                    },
+                    {
+                        "title": "Yeni 'Santral' Canlı Telemetri Panosu",
+                        "desc": "Eş zamanlı çağrı kapasitesi (lisans/tolerans vs. anlık kullanım), aktif/pasif/görüşmede abone dağılımı ve aktif/pasif dış hat (SIP Trunk) halka grafikleri, canlı eş zamanlı trafik zaman çizelgesi, sunucu & VoIP ağ sağlığı, filtrelenebilir abone/trunk durum listeleri ve anlık aktif çağrı akışı eklendi."
+                    },
+                    {
+                        "title": "Temsilci İzleme Paneli Yeniden Adlandırma & Yetki Kaydı",
+                        "desc": "Eski 'Canlı İzleme Paneli' adı 'Temsilci İzleme Paneli' olarak güncellendi; yeni 'Santral Panosu' (pbx_board:access) Rol & Yetki sistemine kaydedildi."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.44",
+                "commit_hash": "6d7bdf26",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Sistem Genelindeki Tüm Pencere Kapatma (X) Butonları Tek Tasarımda Birleştirildi",
                 "summary": "Nornia Akıllı Merkez sağ üstündeki yuvarlak kenarlıklı, hover'da kırmızı/gül vurgulu kapatma (X) butonu tasarımı sistem genelindeki tüm modal, pencere ve çekmecelere (71 dosya / 135 kapatma butonu) uygulandı.",
                 "features": [

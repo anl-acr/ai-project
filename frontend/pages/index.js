@@ -236,6 +236,7 @@ const CallPanelAgentsAppearanceSettings = dynamic(
   { ssr: false, loading: PanelLoadingFallback }
 );
 const WallboardPanel = dynamicPanel(() => import("../components/dashboard/WallboardPanel"));
+const PbxDashboardPanel = dynamicPanel(() => import("../components/dashboard/PbxDashboardPanel"));
 const RealtimeCallMonitorPanel = dynamicPanel(() => import("../components/dashboard/RealtimeCallMonitorPanel"));
 const WallboardStudioSettings = dynamic(
   () => import("../components/dashboard/WallboardPanel").then((m) => m.WallboardStudioSettings),
@@ -498,11 +499,12 @@ export default function Home() {
   const [draggedPanelTabIdx, setDraggedPanelTabIdx] = useState(null);
   const getCategoryForTab = (tabId) => {
     if (!tabId) return "operations";
-    if (["call-center", "realtime-calls", "omnichannel"].includes(tabId)) return "operations";
-    if (["wallboard", "acd-queues", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
-    if (["dashboard", "ai-config-assistant", "ai-agents", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
+    if (["call-center", "omnichannel"].includes(tabId)) return "operations";
+    if (["pbx-board", "wallboard", "realtime-calls", "dashboard", "system-status"].includes(tabId)) return "panolar";
+    if (["acd-queues", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
+    if (["ai-config-assistant", "ai-agents", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
     if (tabId === "scheduled-reports" || tabId === "reports" || String(tabId).startsWith("reports-")) return "reportsGroup";
-    if (["settings", "system-status", "event-logs", "troubleshooting", "sip-debugger", "security"].includes(tabId)) return "system";
+    if (["settings", "event-logs", "troubleshooting", "sip-debugger", "security"].includes(tabId)) return "system";
     return "pbxGroup";
   };
   const getReportBucketForTab = (tabId) => {
@@ -525,6 +527,7 @@ export default function Home() {
   };
   const buildAccordionState = (activeCatKey) => ({
     operations: activeCatKey === "operations",
+    panolar: activeCatKey === "panolar",
     callCenterGroup: activeCatKey === "callCenterGroup",
     ai: activeCatKey === "ai",
     pbxGroup: activeCatKey === "pbxGroup",
@@ -3740,8 +3743,9 @@ export default function Home() {
     prevLoggedTabRef.current = activeTab;
 
     const TAB_LABELS = {
+      "pbx-board": "Santral Panosu",
       "dashboard": "Gerçek Zamanlı AI Pano",
-      "wallboard": "Canlı İzleme Paneli (Wallboard)",
+      "wallboard": "Temsilci İzleme Paneli",
       "realtime-calls": "Gerçek Zamanlı Çağrı İzleme",
       "call-center": getCallPanelDisplayName(licenseStatus),
       "omnichannel": "Ortak Gelen Kutusu (Omnichannel)",
@@ -4204,7 +4208,7 @@ export default function Home() {
     if (featId === "event_logs") return af.includes("logs") || af.includes("event_logs");
     if (featId === "budget") return af.includes("api_budgets");
     if (featId === "system_settings") return true;
-    if (["locations", "ring_groups", "emergency_alerts", "realtime_calls", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
+    if (["locations", "ring_groups", "emergency_alerts", "realtime_calls", "pbx_board", "server_control", "federation_multisite", "kvkk_consent", "datetime_settings"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("users") || af.includes("pbx") || af.includes("inbound_rules") || af.includes("trunks");
     }
@@ -4246,6 +4250,7 @@ export default function Home() {
   };
 
   const TAB_TO_LICENSE_FEATURE_MAP = {
+    "pbx-board": "pbx_board",
     dashboard: "dashboard",
     wallboard: "wallboard",
     "realtime-calls": "realtime_calls",
@@ -4312,9 +4317,10 @@ export default function Home() {
   };
 
   const allTopbarFeatureCatalog = [
-    { id: "dashboard", group: "Operasyon & Canlı Ekranlar", label: "Gerçek Zamanlı AI Pano", shortLabel: "AI Pano", icon: Activity, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("dashboard") },
-    { id: "wallboard", group: "Operasyon & Canlı Ekranlar", label: "Canlı İzleme Paneli (Wallboard)", shortLabel: "Wallboard", icon: Monitor, allowed: hasPermPrefix("wallboard") },
-    { id: "realtime-calls", group: "Operasyon & Canlı Ekranlar", label: "Gerçek Zamanlı Çağrı İzleme", shortLabel: "Canlı Çağrılar", icon: PhoneCall, allowed: hasPermPrefix("realtime_calls", "wallboard", "supervisor") },
+    { id: "pbx-board", group: "Panolar & Canlı İzleme", label: "Santral Panosu", shortLabel: "Santral", icon: Server, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("pbx_board", "system_status", "pbx", "users") },
+    { id: "dashboard", group: "Panolar & Canlı İzleme", label: "Gerçek Zamanlı AI Pano", shortLabel: "AI Pano", icon: Activity, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("dashboard") },
+    { id: "wallboard", group: "Panolar & Canlı İzleme", label: "Temsilci İzleme Paneli", shortLabel: "Temsilci İzleme", icon: Monitor, allowed: hasPermPrefix("wallboard") },
+    { id: "realtime-calls", group: "Panolar & Canlı İzleme", label: "Gerçek Zamanlı Çağrı İzleme", shortLabel: "Canlı Çağrılar", icon: PhoneCall, allowed: hasPermPrefix("realtime_calls", "wallboard", "supervisor") },
     { id: "call-center", group: "Operasyon & Canlı Ekranlar", label: callPanelMenuLabel, shortLabel: callPanelMenuLabel === "Web Telefon" ? "Web Telefon" : "Çağrı Paneli", icon: Phone, allowed: isAgentOnlyUser || hasPermPrefix("call_panel") },
     { id: "omnichannel", group: "Operasyon & Canlı Ekranlar", label: "Ortak Gelen Kutusu (Omnichannel)", shortLabel: "Omnichannel", icon: MessageSquare, allowed: hasOmnichannelPermission },
     { id: "contacts", group: "Operasyon & Canlı Ekranlar", label: "Rehber Yönetimi", shortLabel: "Rehber", icon: BookOpen, allowed: hasContactsPermission },
@@ -4628,12 +4634,11 @@ export default function Home() {
         </div>
 
         <nav ref={sidebarNavRef} className={`flex-1 ${isSidebarCollapsed ? "space-y-2" : "space-y-1.5"} select-none transition-all duration-300`}>
-          {/* Group 1: İletişim (Web Telefon / Temsilci Paneli, Canlı Çağrı İzleme & Ortak Gelen Kutusu) */}
+          {/* Group 1: İletişim (Web Telefon / Temsilci Paneli & Ortak Gelen Kutusu) */}
           {(() => {
             const showCallPanelBtn = isFeatureVisibleInMenu("call_panel") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "call_panel" || p.startsWith("call_panel:"))));
-            const showRealtimeCallsBtn = isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "realtime_calls" || p.startsWith("realtime_calls:") || p === "wallboard" || p.startsWith("wallboard:") || p.startsWith("supervisor:"))));
             const showOmniBtn = Boolean(hasOmnichannelPermission);
-            if (!showCallPanelBtn && !showRealtimeCallsBtn && !showOmniBtn) return null;
+            if (!showCallPanelBtn && !showOmniBtn) return null;
             return (
               <div className="aida-sidebar-group flex flex-col gap-1">
                 {!isSidebarCollapsed ? (
@@ -4685,22 +4690,6 @@ export default function Home() {
                     </button>
                   )}
 
-                  {showRealtimeCallsBtn && (
-                    <button
-                      onClick={() => setActiveTab("realtime-calls")}
-                      aria-current={activeTab === "realtime-calls" ? "page" : undefined}
-                      title="Gerçek Zamanlı Çağrı İzleme"
-                      className={`w-full flex items-center ${
-                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                        activeTab === "realtime-calls" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                      }`}
-                    >
-                      <PhoneCall size={16} className={`shrink-0 ${activeTab === "realtime-calls" ? text : ""}`} />
-                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı Çağrı İzleme</span>
-                    </button>
-                  )}
-
                   {showOmniBtn && (
                     <button
                       onClick={() => setActiveTab("omnichannel")}
@@ -4722,13 +4711,141 @@ export default function Home() {
             );
           })()}
 
-          {/* Group 2: Çağrı Merkezi (Professional & Üzeri) */}
+          {/* Group 2: Panolar (Tüm Gerçek Zamanlı İzleme Ekranları) */}
           {(() => {
+            const showPbxBoard = isFeatureVisibleInMenu("pbx_board") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "pbx_board" || p.startsWith("pbx_board:") || p === "system_status" || p.startsWith("system_status:") || p === "pbx" || p.startsWith("pbx:") || p.startsWith("users:"))));
             const showWallboard = isFeatureVisibleInMenu("wallboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "wallboard" || p.startsWith("wallboard:"))));
+            const showRealtimeCallsBtn = isFeatureVisibleInMenu("realtime_calls") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "realtime_calls" || p.startsWith("realtime_calls:") || p === "wallboard" || p.startsWith("wallboard:") || p.startsWith("supervisor:"))));
+            const showAiDashboard = isFeatureVisibleInMenu("dashboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dashboard" || p.startsWith("dashboard:"))));
+            const showSystemStatus = currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings");
+            if (!showPbxBoard && !showWallboard && !showRealtimeCallsBtn && !showAiDashboard && !showSystemStatus) return null;
+            return (
+              <div className="aida-sidebar-group flex flex-col gap-1">
+                {!isSidebarCollapsed ? (
+                  <button
+                    type="button"
+                    aria-expanded={Boolean(openCategories.panolar)}
+                    onClick={() => toggleCategory("panolar")}
+                    className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
+                      activeCategoryForTab === "panolar"
+                        ? text
+                        : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span>Panolar</span>
+                      {activeCategoryForTab === "panolar" && !openCategories.panolar && (
+                        <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
+                      )}
+                    </span>
+                    <ChevronDown
+                      size={12}
+                      className={`transform shrink-0 ${
+                        openCategories.panolar ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                      }`}
+                    />
+                  </button>
+                ) : (
+                  <div className="w-8 mx-auto border-t border-slate-100 dark:border-slate-800/80 my-1" />
+                )}
+
+                <div
+                  data-open={isSidebarCollapsed || openCategories.panolar ? "true" : "false"}
+                  {...(!isSidebarCollapsed && !openCategories.panolar ? { inert: "" } : {})}
+                  className="aida-sidebar-group-body space-y-1"
+                >
+                  {showPbxBoard && (
+                    <button
+                      onClick={() => setActiveTab("pbx-board")}
+                      aria-current={activeTab === "pbx-board" ? "page" : undefined}
+                      title="Santral Canlı Panosu"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "pbx-board" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <LayoutGrid size={16} className={`shrink-0 ${activeTab === "pbx-board" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Santral</span>
+                    </button>
+                  )}
+
+                  {showWallboard && (
+                    <button
+                      onClick={() => setActiveTab("wallboard")}
+                      aria-current={activeTab === "wallboard" ? "page" : undefined}
+                      title="Temsilci İzleme Paneli"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "wallboard" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <Monitor size={16} className={`shrink-0 ${activeTab === "wallboard" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Temsilci İzleme Paneli</span>
+                      {renderTierLockBadge("wallboard")}
+                    </button>
+                  )}
+
+                  {showRealtimeCallsBtn && (
+                    <button
+                      onClick={() => setActiveTab("realtime-calls")}
+                      aria-current={activeTab === "realtime-calls" ? "page" : undefined}
+                      title="Gerçek Zamanlı Çağrı İzleme"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "realtime-calls" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <PhoneCall size={16} className={`shrink-0 ${activeTab === "realtime-calls" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı Çağrı İzleme</span>
+                    </button>
+                  )}
+
+                  {showAiDashboard && (
+                    <button
+                      onClick={() => setActiveTab("dashboard")}
+                      aria-current={activeTab === "dashboard" ? "page" : undefined}
+                      title="Gerçek Zamanlı AI Pano"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "dashboard" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <Activity size={16} className={`shrink-0 ${activeTab === "dashboard" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Gerçek Zamanlı AI Pano</span>
+                      {renderTierLockBadge("dashboard")}
+                    </button>
+                  )}
+
+                  {showSystemStatus && (
+                    <button
+                      onClick={() => setActiveTab("system-status")}
+                      aria-current={activeTab === "system-status" ? "page" : undefined}
+                      title="Sistem Panosu & Sağlık"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "system-status" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <Server size={16} className={`shrink-0 ${activeTab === "system-status" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Sistem Panosu & Sağlık</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Group 3: Çağrı Merkezi (Professional & Üzeri) */}
+          {(() => {
             const showQueues = Boolean(hasQueuesPermission);
             const showDialer = isFeatureVisibleInMenu("dialer") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dialer" || p.startsWith("dialer:"))));
             const showCalendar = isFeatureVisibleInMenu("calendar") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "calendar" || p.startsWith("calendar:"))));
-            if (!showWallboard && !showQueues && !showDialer && !showCalendar) return null;
+            if (!showQueues && !showDialer && !showCalendar) return null;
             return (
               <div className="aida-sidebar-group flex flex-col gap-1">
                 {!isSidebarCollapsed ? (
@@ -4764,23 +4881,6 @@ export default function Home() {
                   {...(!isSidebarCollapsed && !openCategories.callCenterGroup ? { inert: "" } : {})}
                   className="aida-sidebar-group-body space-y-1"
                 >
-                  {showWallboard && (
-                    <button
-                      onClick={() => setActiveTab("wallboard")}
-                      aria-current={activeTab === "wallboard" ? "page" : undefined}
-                      title="Canlı İzleme Paneli"
-                      className={`w-full flex items-center ${
-                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                        activeTab === "wallboard" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                      }`}
-                    >
-                      <Monitor size={16} className={`shrink-0 ${activeTab === "wallboard" ? text : ""}`} />
-                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Canlı İzleme Paneli</span>
-                      {renderTierLockBadge("wallboard")}
-                    </button>
-                  )}
-
                   {showQueues && (
                     <button
                       onClick={() => setActiveTab("acd-queues")}
@@ -4836,8 +4936,8 @@ export default function Home() {
             );
           })()}
 
-          {/* Group 3: Yapay Zeka (Enterprise / AI Suite) */}
-          {["dashboard", "ai_config_assistant", "ai_agents", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dashboard" || p.startsWith("dashboard:") || p.startsWith("ai_agents:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
+          {/* Group 4: Yapay Zeka (Enterprise / AI Suite) */}
+          {["ai_config_assistant", "ai_agents", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
           <div className="aida-sidebar-group flex flex-col gap-1">
             {!isSidebarCollapsed ? (
               <button
@@ -4872,23 +4972,6 @@ export default function Home() {
               {...(!isSidebarCollapsed && !openCategories.ai ? { inert: "" } : {})}
               className="aida-sidebar-group-body space-y-1"
             >
-              {isFeatureVisibleInMenu("dashboard") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dashboard" || p.startsWith("dashboard:")))) && (
-                <button
-                  onClick={() => setActiveTab("dashboard")}
-                  aria-current={activeTab === "dashboard" ? "page" : undefined}
-                  title="Gerçek Zamanlı AI Pano"
-                  className={`w-full flex items-center ${
-                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                    activeTab === "dashboard" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                  }`}
-                >
-                  <Activity size={16} className={`shrink-0 ${activeTab === "dashboard" ? text : ""}`} />
-                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Gerçek Zamanlı AI Pano</span>
-                  {renderTierLockBadge("dashboard")}
-                </button>
-              )}
-
               {isFeatureVisibleInMenu("ai_config_assistant") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_config_assistant:")))) && (
                 <button
                   onClick={() => setActiveTab("ai-config-assistant")}
@@ -5493,8 +5576,8 @@ export default function Home() {
             );
           })()}
 
-          {/* Group 5: Yönetim & Ayarlar */}
-          {(currentUser?.role === 'admin' || hasPermPrefix("system_settings", "roles", "pbx", "breaks", "channels", "storage", "qa", "smart_callback", "logs", "event_logs", "troubleshooting", "sip_debugger", "security", "system_status")) && (
+          {/* Group 6: Yönetim & Ayarlar */}
+          {(currentUser?.role === 'admin' || hasPermPrefix("system_settings", "roles", "pbx", "breaks", "channels", "storage", "qa", "smart_callback", "logs", "event_logs", "troubleshooting", "sip_debugger", "security")) && (
           <div className="aida-sidebar-group flex flex-col gap-1">
             {!isSidebarCollapsed ? (
               <button
@@ -5542,22 +5625,6 @@ export default function Home() {
               >
                 <Settings size={16} className={`shrink-0 ${activeTab === "settings" ? text : ""}`} />
                 <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Sistem Ayarları</span>
-              </button>
-              )}
-
-              {(currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings")) && (
-              <button
-                onClick={() => setActiveTab("system-status")}
-                aria-current={activeTab === "system-status" ? "page" : undefined}
-                title="Sistem Panosu & Sağlık"
-                className={`w-full flex items-center ${
-                  isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                  activeTab === "system-status" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                }`}
-              >
-                <Server size={16} className={`shrink-0 ${activeTab === "system-status" ? text : ""}`} />
-                <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>Sistem Panosu & Sağlık</span>
               </button>
               )}
 
@@ -6360,7 +6427,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["pbx-board", "wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -6793,6 +6860,10 @@ export default function Home() {
             <LiveDashboardPanel backendHost={backendHost} />
           )}
 
+          {activeTab === "pbx-board" && (
+            <PbxDashboardPanel backendHost={backendHost} onNavigate={setActiveTab} />
+          )}
+
           {activeTab === "wallboard" && (
             <WallboardPanel backendHost={backendHost} currentUser={currentUser} />
           )}
@@ -6981,7 +7052,7 @@ export default function Home() {
                         className={"w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeModalTab === "wallboard" ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
                       >
                         <Monitor size={16} />
-                        Canlı İzleme Paneli
+                        Temsilci İzleme Paneli
                       </button>
                     )}
                   </nav>

@@ -872,7 +872,7 @@ export function WallboardStudioSettings({
             <div className="flex items-center gap-2">
               <Sparkles size={15} className={text} />
               <h5 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
-                Canlı İzleme Paneli (Wallboard) Görünüm Şablonları
+                Temsilci İzleme Paneli (Wallboard) Görünüm Şablonları
               </h5>
             </div>
             <p className="text-[10px] text-slate-500 dark:text-slate-400">
@@ -2643,7 +2643,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
           </div>
           <h3 className="font-extrabold text-slate-800 dark:text-white uppercase tracking-wider text-sm">YETKİSİZ ERİŞİM</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
-            Bu kullanıcı rolü için **Canlı İzleme Paneli (Wallboard)** modülüne erişim yetkisi bulunmamaktadır. Lütfen yetkilendirme ayarlarınızı kontrol edin.
+            Bu kullanıcı rolü için **Temsilci İzleme Paneli (Wallboard)** modülüne erişim yetkisi bulunmamaktadır. Lütfen yetkilendirme ayarlarınızı kontrol edin.
           </p>
         </div>
       </div>

@@ -35,7 +35,7 @@ export const PROFILE_SETTINGS_SUB_PERMS = [
   { id: "profile_settings:applications", tabId: "applications", name: "Uygulamalar & İndir" },
   { id: "profile_settings:call_panel", tabId: "call_panel", name: "Çağrı Paneli" },
   { id: "profile_settings:topbar", tabId: "topbar", name: "Üst Bar Özelleştirme" },
-  { id: "profile_settings:wallboard", tabId: "wallboard", name: "Canlı İzleme Paneli" }
+  { id: "profile_settings:wallboard", tabId: "wallboard", name: "Temsilci İzleme Paneli" }
 ];
 
 export const DEFAULT_PROFILE_SETTINGS_SUB_PERMS = PROFILE_SETTINGS_SUB_PERMS.map((p) => p.id);
@@ -154,9 +154,10 @@ export const REPORT_FEATURE_IDS = [
 ];
 
 const SYSTEM_FEATURES = [
-  // 1. Operasyon ve İzleme
+  // 1. Panolar & Canlı İzleme
+  { id: "pbx_board", name: "Santral Panosu (Canlı Kapasite, Abone & Dış Hat İzleme)", icon: Server, type: "access", color: "emerald" },
   { id: "dashboard", name: "Gerçek Zamanlı AI Pano", icon: Activity, type: "access", color: "purple" },
-  { id: "wallboard", name: "Canlı İzleme Paneli", icon: Monitor, type: "access", color: "indigo" },
+  { id: "wallboard", name: "Temsilci İzleme Paneli", icon: Monitor, type: "access", color: "indigo" },
   { id: "realtime_calls", name: "Gerçek Zamanlı Çağrı İzleme (Anlık Akış & Canlı Müdahale)", icon: PhoneCall, type: "crud_partial", color: "emerald" },
   { id: "supervisor", name: "Supervizor İşlemleri (Canlı Durum Müdahale & Ekip/Kuyruk Yönetimi)", icon: Shield, type: "access", color: "indigo" },
   { id: "call_monitor", name: "Araya Girme, Sufle ve Fısıldama (Canlı Çağrı Müdahale)", icon: Headphones, type: "call_monitor", color: "amber" },
@@ -661,14 +662,19 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       id: "operations",
       name: isFeatureAllowedByLicense("acd_queues") ? "İletişim & Temsilci Paneli" : "İletişim & Web Telefon",
       icon: Activity,
-      items: ["call_panel", "profile_settings", "realtime_calls", "omnichannel", "cti_integration", "customer_360", "live_translator"]
+      items: ["call_panel", "profile_settings", "omnichannel", "cti_integration", "customer_360", "live_translator"]
+    },
+    {
+      id: "panolar",
+      name: "Panolar (Canlı İzleme)",
+      icon: Monitor,
+      items: ["pbx_board", "wallboard", "realtime_calls", "dashboard", "system_status"]
     },
     {
       id: "call_center",
       name: "Çağrı Merkezi & Süpervizör",
       icon: Shield,
       items: [
-        "wallboard",
         "acd_queues",
         "supervisor",
         "call_monitor",
@@ -686,7 +692,6 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       name: "Yapay Zeka (AI)",
       icon: Bot,
       items: [
-        "dashboard",
         "ai_config_assistant",
         "ai_agents",
         "rag_kb",
@@ -757,7 +762,6 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "kvkk_consent",
         "datetime_settings",
         "email_notifications",
-        "system_status",
         "logs",
         "troubleshooting",
         "security",

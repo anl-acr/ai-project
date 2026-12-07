@@ -342,12 +342,22 @@ export default function GlobalSearchBar({
         run: () => navigateTo("dialer")
       },
       {
+        id: "menu-pbx-board",
+        category: "menu",
+        groupLabel: "Panolar",
+        title: "Santral Panosu (Canlı Kapasite, Abone & Dış Hat)",
+        subtitle: "Eş zamanlı çağrı kapasitesi, aktif/pasif abone ve dış hat canlı grafikleri",
+        keywords: "santral pano dashboard kapasite abone dış hat trunk canlı",
+        icon: Server,
+        run: () => navigateTo("pbx-board")
+      },
+      {
         id: "menu-wallboard",
         category: "menu",
-        groupLabel: "Menü & Ekranlar",
-        title: "Wallboard (TV / Dev Ekran Canlı Pano)",
-        subtitle: "Çağrı merkezi büyük ekran canlı kuyruk ve SLA göstergesi",
-        keywords: "wallboard tv ekran canlı pano sla",
+        groupLabel: "Panolar",
+        title: "Temsilci İzleme Paneli (Wallboard)",
+        subtitle: "Çağrı merkezi büyük ekran canlı temsilci, kuyruk ve SLA göstergesi",
+        keywords: "temsilci izleme paneli wallboard tv ekran canlı pano sla",
         icon: TrendingUp,
         run: () => navigateTo("wallboard")
       },
