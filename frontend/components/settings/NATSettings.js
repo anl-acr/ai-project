@@ -366,7 +366,7 @@ export default function NATSettings({ backendHost = "localhost:8000" }) {
             ) : (
               <Save size={15} />
             )}
-            <span>{saving ? "Kaydediliyor..." : "Ayarları Kaydet ve Asterisk'e Uygula"}</span>
+            <span>{saving ? "Kaydediliyor..." : "Kaydet"}</span>
           </button>
         </div>
 

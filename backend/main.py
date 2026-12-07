@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.38",
+        "version": "v3.15.39",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.38",
+                "version": "v3.15.39",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "NAT ve Dış IP Yapılandırması Kaydet Butonu Sadeleştirildi",
+                "summary": "NAT ve Dış IP (Extern IP) Yapılandırması ekranının altındaki 'Ayarları Kaydet ve Asterisk'e Uygula' buton etiketi 'Kaydet' olarak sadeleştirildi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Buton Metni Sadeleştirme",
+                        "desc": "NATSettings ekranındaki kaydet butonunun metni yalnızca 'Kaydet' olacak şekilde güncellendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.38",
+                "commit_hash": "68692183",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Apple Bento Koyu Temada Tema Rengi Butonlarının Ezilmesi Düzeltildi",
                 "summary": "Apple Bento (ve diğer UI şablonları) koyu mod CSS kurallarının Numara Planı Kaydet butonu ve Otoprovizyon Şablonları '+' butonu gibi tema rengi (bg-primary) taşıyan butonların arka plan rengini koyu renkle ezmesi giderildi.",
                 "features": [],
