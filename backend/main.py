@@ -55223,18 +55223,38 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.45",
+        "version": "v3.15.46",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.45",
+                "version": "v3.15.46",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Rapor Panosu Kullanıcının Rapor Yetkilerine ve Lisans Paketine Göre Dinamikleştirildi",
+                "summary": "Rapor Panosu (reports-pano) artık yalnızca kullanıcının lisans paketinde ve rol yetkisinde açık olan rapor modüllerinin (Santral / Çağrı Merkezi / Yapay Zeka) KPI kartlarını, grafiklerini ve pencere görünürlük seçeneklerini gösteriyor.",
+                "features": [
+                    {
+                        "title": "Yetki ve Paket Bazlı Dinamik Pano Filtreleme",
+                        "desc": "Sadece Santral rapor yetkisi/lisansı olan sistemlerde AI (FCR, CEO Özeti, Duygu, Kalite, Kelime Bulutu, Friction) ve Çağrı Merkezi (SLA, Kuyruk Terk) kartları gizlenir; yetkisiz veriler gösterilmez."
+                    },
+                    {
+                        "title": "Gerçek Verili Santral Pano Grafikleri",
+                        "desc": "Rapor Panosu içine Santral kullanıcıları için Cevaplanan Çağrı KPI kartı, Çağrı Yönü & Sonuç Dağılımı ve En Yoğun Dahililer / Aboneler grafikleri ile aktif Pano Kapsamı göstergesi eklendi."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.45",
+                "commit_hash": "5dc0cd43",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Yeni 'Panolar' Sol Menü Grubu ve Canlı 'Santral' Panosu Eklendi",
                 "summary": "İletişim sekmesinin hemen altına tüm gerçek zamanlı izleme ekranlarını tek çatı altında toplayan 'Panolar' kategorisi eklendi, mevcut Canlı İzleme Paneli adı 'Temsilci İzleme Paneli' olarak güncellendi ve yepyeni 'Santral' canlı telemetri panosu eklendi.",
                 "features": [

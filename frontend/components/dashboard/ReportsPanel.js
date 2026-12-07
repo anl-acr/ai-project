@@ -266,7 +266,7 @@ const DualListBox = ({
   );
 };
 
-export default function ReportsPanel({ backendHost = "localhost:8000", viewMode = "cdr" }) {
+export default function ReportsPanel({ backendHost = "localhost:8000", viewMode = "cdr", allowedReportFeatures = null }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const reportsStageRef = React.useRef(null);
   const getTodayDateString = () => {
@@ -2198,6 +2198,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [visiblePanels, setVisiblePanels] = useState({
     ceoSummary: true,
     hourlyVolume: true,
+    pbxDirectionStatus: true,
+    pbxTopExtensions: true,
     slaTrend: true,
     performanceComparison: true,
     queueWaitDistribution: true,
@@ -2207,6 +2209,58 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     topicTrends: true,
     frictionFunnel: true
   });
+
+  // Rapor Panosu: Kullanıcının lisans + rol yetkisine göre izin verilen pano kapsamları ve panelleri
+  const panoAccess = React.useMemo(() => {
+    const hasAll = !Array.isArray(allowedReportFeatures);
+    const allowedSet = new Set(Array.isArray(allowedReportFeatures) ? allowedReportFeatures : []);
+    const hasAny = (...feats) => hasAll || feats.some((f) => allowedSet.has(f));
+
+    const canPbx = hasAny(
+      "reports_pano", "reports_cdr", "reports_subscriber_summary", "reports_direct_missed",
+      "reports_trunk", "reports_did", "reports_ring_group", "reports_trunk_minutes",
+      "reports_invalid_calls", "reports_ivr_drop", "reports_transfer_hold", "reports_dept_pickup",
+      "reports_forwarding_gsm", "reports_voip_quality", "reports_voicemail", "reports_conferences",
+      "reports_emergency_alerts", "reports_blacklist_security", "reports_audio"
+    );
+    const canCc = hasAny(
+      "reports_queue", "reports_queue_sla", "reports_missed", "reports_traffic_load",
+      "reports_perf", "agent_timeline", "reports_breaks_attendance", "reports_notes",
+      "reports_disposition", "reports_survey", "reports_fcr", "reports_repeat_callers",
+      "reports_supervisor_audit", "reports_omnichannel", "reports_dialer_callback"
+    );
+    const canAi = hasAny(
+      "reports_transcripts", "reports_sentiment", "reports_sentiment_heat", "reports_intent",
+      "reports_qa", "reports_wordcloud", "reports_friction", "reports_compliance",
+      "reports_silence", "reports_roi", "reports_ceo_summary", "reports_ai_appointments_rag",
+      "reports_ab_testing"
+    );
+
+    return {
+      canPbx,
+      canCc,
+      canAi,
+      kpiAiFcr: hasAny("reports_fcr", "reports_roi", "reports_ab_testing"),
+      kpiSla: hasAny("reports_queue", "reports_queue_sla", "reports_perf"),
+      panels: {
+        ceoSummary: hasAny("reports_ceo_summary"),
+        hourlyVolume: hasAny("reports_pano", "reports_cdr", "reports_traffic_load", "reports_queue"),
+        pbxDirectionStatus: canPbx,
+        pbxTopExtensions: hasAny(
+          "reports_pano", "reports_cdr", "reports_subscriber_summary",
+          "reports_trunk", "reports_did", "reports_ring_group"
+        ),
+        slaTrend: hasAny("reports_queue", "reports_queue_sla", "reports_perf"),
+        performanceComparison: hasAny("reports_roi", "reports_ab_testing"),
+        queueWaitDistribution: hasAny("reports_queue", "reports_queue_sla", "reports_missed"),
+        sentimentDistribution: hasAny("reports_sentiment", "reports_sentiment_heat"),
+        rootCauseDistribution: hasAny("reports_intent", "reports_friction", "reports_wordcloud"),
+        qualityCriteria: hasAny("reports_qa", "reports_compliance", "reports_silence"),
+        topicTrends: hasAny("reports_wordcloud"),
+        frictionFunnel: hasAny("reports_friction"),
+      },
+    };
+  }, [allowedReportFeatures]);
 
   const handleToggleColumn = (key) => {
     setReportColumnsByView((prev) => {
@@ -7374,10 +7428,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   {isColumnSelectOpen && (
                     <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xl z-30 flex flex-col gap-2 animate-in fade-in slide-in-from-top-2 duration-150">
                       <h4 className="font-bold text-[9px] text-slate-400 dark:text-slate-555 uppercase tracking-wider mb-1">Görünür Pencereler</h4>
-                      {Object.keys(visiblePanels).map((key) => {
+                      {Object.keys(visiblePanels)
+                        .filter((key) => panoAccess.panels[key])
+                        .map((key) => {
                         const panelLabels = {
                           ceoSummary: "CEO Yönetici Özeti",
                           hourlyVolume: "Saatlik Çağrı Yoğunluğu",
+                          pbxDirectionStatus: "Çağrı Yönü & Sonuç Dağılımı",
+                          pbxTopExtensions: "En Yoğun Dahililer / Aboneler",
                           slaTrend: "SLA Uyum Trendi",
                           performanceComparison: "AI vs. İnsan Performansı",
                           queueWaitDistribution: "Kuyruk Terk Süresi",
@@ -10271,11 +10329,81 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 })()}
               </div>
             ) : isPanoMode ? (
-              /* High-Fidelity Interactive Analytics Dashboard View */
+              /* High-Fidelity Permission-Aware Interactive Analytics Dashboard View */
+              (() => {
+                const showCeo = panoAccess.panels.ceoSummary && visiblePanels.ceoSummary;
+                const showHourly = panoAccess.panels.hourlyVolume && visiblePanels.hourlyVolume;
+                const showSlaTrend = panoAccess.panels.slaTrend && visiblePanels.slaTrend;
+                const showPbxDirStatus = panoAccess.panels.pbxDirectionStatus && visiblePanels.pbxDirectionStatus;
+                const showPbxTopExt = panoAccess.panels.pbxTopExtensions && visiblePanels.pbxTopExtensions;
+                const showPerfComp = panoAccess.panels.performanceComparison && visiblePanels.performanceComparison;
+                const showQueueWait = panoAccess.panels.queueWaitDistribution && visiblePanels.queueWaitDistribution;
+                const showSentiment = panoAccess.panels.sentimentDistribution && visiblePanels.sentimentDistribution;
+                const showRootCause = panoAccess.panels.rootCauseDistribution && visiblePanels.rootCauseDistribution;
+                const showQuality = panoAccess.panels.qualityCriteria && visiblePanels.qualityCriteria;
+                const showTopics = panoAccess.panels.topicTrends && visiblePanels.topicTrends;
+                const showFriction = panoAccess.panels.frictionFunnel && visiblePanels.frictionFunnel;
+
+                const visibleKpiCount = 5 + (panoAccess.kpiAiFcr ? 1 : 0) + (panoAccess.kpiSla ? 1 : 0);
+                const kpiGridCls =
+                  visibleKpiCount >= 7
+                    ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7"
+                    : visibleKpiCount === 6
+                    ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+                    : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
+
+                const pbxDirTotal = Object.values(chartData.directionCounts || {}).reduce((s, v) => s + (Number(v) || 0), 0) || 1;
+                const pbxInboundCnt = Number(chartData.directionCounts?.["Gelen"] || 0);
+                const pbxOutboundCnt =
+                  Number(chartData.directionCounts?.["Giden (Temsilci)"] || 0) +
+                  Number(chartData.directionCounts?.["Giden (AI)"] || 0) +
+                  Number(chartData.directionCounts?.["Giden"] || 0);
+                const pbxInternalCnt = Math.max(0, (chartData.total || 0) - pbxInboundCnt - pbxOutboundCnt);
+
+                const pbxTopExtEntries = Object.entries(chartData.agentCounts || {})
+                  .filter(([name]) => name && name !== "Bilinmiyor" && name !== "Sistem / Bilinmeyen")
+                  .sort((a, b) => b[1] - a[1])
+                  .slice(0, 6);
+                const pbxTopExtMax = Math.max(1, ...pbxTopExtEntries.map(([, cnt]) => cnt));
+
+                const aiBottomCount = (showSentiment ? 1 : 0) + (showRootCause ? 1 : 0) + (showQuality ? 1 : 0);
+                const aiBottomGridCls =
+                  aiBottomCount === 3
+                    ? "grid-cols-1 md:grid-cols-3"
+                    : aiBottomCount === 2
+                    ? "grid-cols-1 md:grid-cols-2"
+                    : "grid-cols-1";
+
+                const activeScopeLabels = [
+                  panoAccess.canPbx ? "Santral" : null,
+                  panoAccess.canCc ? "Çağrı Merkezi" : null,
+                  panoAccess.canAi ? "Yapay Zeka (AI)" : null,
+                ].filter(Boolean);
+
+                return (
               <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-6 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10 aida-panel-enter">
                 
-                {/* Upper Section: Stats Widget / Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 aida-stagger-grid">
+                {/* Active Permission Scope Indicator */}
+                {activeScopeLabels.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 -mb-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span className="font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1">
+                        Pano Kapsamı:
+                      </span>
+                      {activeScopeLabels.map((lbl) => (
+                        <span
+                          key={lbl}
+                          className={`px-2.5 py-0.5 rounded-full font-extrabold border ${lightBg} ${text} ${borderLight}`}
+                        >
+                          {lbl}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Upper Section: Permission-Aware KPI Cards */}
+                <div className={`grid ${kpiGridCls} gap-4 aida-stagger-grid`}>
                   {/* Card 1: Toplam Çağrı */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
                     <span className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Toplam Çağrı</span>
@@ -10284,46 +10412,58 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       <span className="text-[10px] text-slate-400 font-bold">Adet</span>
                     </div>
                   </div>
-                  {/* Card 2: AI FCR Çözüm Oranı */}
+                  {/* Card 2: Cevaplanan Çağrı (Santral Core) */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
-                    <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">AI Çözüm Oranı (FCR)</span>
+                    <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Cevaplanan Çağrı</span>
                     <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-2xl font-black text-primary dark:text-emerald-400"><AnimatedNumber value={chartData.aiStats.fcr || 0} prefix="%" /></span>
+                      <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400"><AnimatedNumber value={chartData.successful || 0} /></span>
+                      <span className="text-[10px] text-slate-400 font-bold">(%{chartData.successRate || 0})</span>
                     </div>
                   </div>
-                  {/* Card 3: SLA Uyum Oranı */}
-                  <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
-                    <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">SLA Uyum Oranı</span>
-                    <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-2xl font-black text-primary dark:text-indigo-400"><AnimatedNumber value={chartData.slaRate || 0} prefix="%" /></span>
+                  {/* Card: AI FCR Çözüm Oranı (Sadece AI/FCR yetkisi varsa) */}
+                  {panoAccess.kpiAiFcr && (
+                    <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
+                      <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">AI Çözüm Oranı (FCR)</span>
+                      <div className="flex items-baseline gap-2 mt-1">
+                        <span className="text-2xl font-black text-primary dark:text-emerald-400"><AnimatedNumber value={chartData.aiStats.fcr || 0} prefix="%" /></span>
+                      </div>
                     </div>
-                  </div>
-                  {/* Card 4: Kaçan Çağrılar */}
+                  )}
+                  {/* Card: SLA Uyum Oranı (Sadece Çağrı Merkezi SLA yetkisi varsa) */}
+                  {panoAccess.kpiSla && (
+                    <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
+                      <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">SLA Uyum Oranı</span>
+                      <div className="flex items-baseline gap-2 mt-1">
+                        <span className="text-2xl font-black text-primary dark:text-indigo-400"><AnimatedNumber value={chartData.slaRate || 0} prefix="%" /></span>
+                      </div>
+                    </div>
+                  )}
+                  {/* Card: Kaçan Çağrılar */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
                     <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Kaçan Çağrılar</span>
                     <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-2xl font-black text-primary dark:text-rose-500"><AnimatedNumber value={chartData.missedCount || 0} /></span>
+                      <span className="text-2xl font-black text-rose-600 dark:text-rose-400"><AnimatedNumber value={chartData.missedCount || 0} /></span>
                       <span className="text-[10px] text-slate-400 font-bold">Adet</span>
                     </div>
                   </div>
-                  {/* Card 5: Ort. Konuşma Süresi */}
+                  {/* Card: Ort. Konuşma Süresi */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
                     <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Ort. Görüşme Süresi</span>
                     <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-xl font-black text-primary dark:text-purple-400"><AnimatedMetricText value={chartData.avgTalkTime} /></span>
+                      <span className={`text-xl font-black ${text}`}><AnimatedMetricText value={chartData.avgTalkTime} /></span>
                     </div>
                   </div>
-                  {/* Card 6: Toplam Konuşma */}
+                  {/* Card: Toplam Konuşma */}
                   <div className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-1 hover:scale-102 transition duration-200">
                     <span className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-wider">Toplam Konuşma</span>
                     <div className="flex items-baseline gap-2 mt-1">
-                      <span className="text-xl font-black text-primary dark:text-blue-400"><AnimatedMetricText value={chartData.totalTalkTime} /></span>
+                      <span className={`text-xl font-black ${text}`}><AnimatedMetricText value={chartData.totalTalkTime} /></span>
                     </div>
                   </div>
                 </div>
 
-                {/* CEO Özet (Executive Summary) Quote Block */}
-                {visiblePanels.ceoSummary && (
+                {/* CEO Özet (Executive Summary) Quote Block — Sadece AI CEO Özet yetkisi varsa */}
+                {showCeo && (
                   <div className="bg-gradient-to-r from-purple-500/10 via-purple-600/5 to-transparent dark:from-purple-950/20 p-5 rounded-3xl border border-purple-100/80 dark:border-purple-900/35 shadow-sm flex flex-col gap-2 relative overflow-hidden backdrop-blur-md">
                     <div className="absolute right-4 top-4 text-purple-200 dark:text-purple-800/25 pointer-events-none">
                       <Crown size={64} />
@@ -10339,21 +10479,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 )}
 
                 {/* Middle Section: Main Operations and Live Traffic Charts */}
-                {(visiblePanels.hourlyVolume || visiblePanels.slaTrend) && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {(showHourly || showSlaTrend) && (
+                  <div className={`grid grid-cols-1 ${showHourly && showSlaTrend ? "lg:grid-cols-2" : ""} gap-6`}>
                     
                     {/* Chart A: Saatlik Çağrı Yoğunluğu (Incoming vs Answered Line Chart) */}
-                    {visiblePanels.hourlyVolume && (
+                    {showHourly && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <div className="flex justify-between items-center">
                           <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-200 uppercase tracking-wider">Saatlik Çağrı Yoğunluğu</h4>
                           <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-1.5 text-[9px] font-bold text-primary">
-                              <span className="h-2 w-2 rounded-full bg-primary" />
-                              <span>Gelen</span>
+                            <div className="flex items-center gap-1.5 text-[9px] font-bold text-violet-500">
+                              <span className="h-2 w-2 rounded-full bg-violet-500" />
+                              <span>Toplam</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-[9px] font-bold text-primary">
-                              <span className="h-2 w-2 rounded-full bg-primary" />
+                            <div className="flex items-center gap-1.5 text-[9px] font-bold text-emerald-500">
+                              <span className="h-2 w-2 rounded-full bg-emerald-500" />
                               <span>Cevaplanan</span>
                             </div>
                           </div>
@@ -10403,7 +10543,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   {pointsIncoming.map((pt, i) => pt.val > 0 && (
                                     <g key={`in-${i}`} className="group cursor-pointer">
                                       <circle cx={pt.x} cy={pt.y} r="3" className="fill-purple-600 stroke-white dark:stroke-slate-900 stroke-2" />
-                                      <title>{i}:00 | Gelen: {pt.val} Çağrı</title>
+                                      <title>{i}:00 | Toplam: {pt.val} Çağrı</title>
                                     </g>
                                   ))}
                                 </>
@@ -10414,8 +10554,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       </div>
                     )}
 
-                    {/* Chart B: SLA Compliance Trend (Line Chart) */}
-                    {visiblePanels.slaTrend && (
+                    {/* Chart B: SLA Compliance Trend (Sadece Çağrı Merkezi SLA yetkisi varsa) */}
+                    {showSlaTrend && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <div className="flex justify-between items-center">
                           <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-200 uppercase tracking-wider">SLA Uyum Trendi</h4>
@@ -10437,7 +10577,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               const points = chartData.hourlySlaCompliant.map((val, hour) => {
                                 const x = 35 + (hour * 17.5);
                                 const totalHr = chartData.hourlyTotal[hour];
-                                const rate = totalHr > 0 ? (val / totalHr) * 100 : 0; // Default to 0% if no calls are present
+                                const rate = totalHr > 0 ? (val / totalHr) * 100 : 0;
                                 const y = 130 - (rate / 100) * 100;
                                 return { x, y, rate, hour };
                               });
@@ -10468,12 +10608,124 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </div>
                 )}
 
-                {/* Performans & Bekleme Süresi Dağılımları */}
-                {(visiblePanels.performanceComparison || visiblePanels.queueWaitDistribution) && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Santral (PBX) Analytics Section: Direction & Result Breakdown + Top Extensions */}
+                {(showPbxDirStatus || showPbxTopExt) && (
+                  <div className={`grid grid-cols-1 ${showPbxDirStatus && showPbxTopExt ? "lg:grid-cols-2" : ""} gap-6`}>
+                    {showPbxDirStatus && (
+                      <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
+                        <div className="flex items-center justify-between">
+                          <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                            Çağrı Yönü &amp; Sonuç Dağılımı
+                          </h4>
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {chartData.total || 0} Çağrı
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-2.5">
+                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                              Çağrı Yönü
+                            </div>
+                            {[
+                              { label: "Gelen Çağrı", val: pbxInboundCnt, color: "bg-emerald-500" },
+                              { label: "Giden Çağrı", val: pbxOutboundCnt, color: "bg-sky-500" },
+                              { label: "Dahili / Diğer", val: pbxInternalCnt, color: "bg-slate-400" },
+                            ].map((item) => {
+                              const pct = chartData.total > 0 ? Math.round((item.val / pbxDirTotal) * 100) : 0;
+                              return (
+                                <div key={item.label} className="space-y-1">
+                                  <div className="flex justify-between text-[11px] font-bold">
+                                    <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+                                    <span className="text-slate-800 dark:text-white font-mono">
+                                      {item.val} <span className="text-slate-400">(%{pct})</span>
+                                    </span>
+                                  </div>
+                                  <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                    <div
+                                      style={{ width: `${Math.min(100, pct)}%` }}
+                                      className={`h-full rounded-full transition-all duration-700 ${item.color}`}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="space-y-2.5">
+                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                              Çağrı Sonucu
+                            </div>
+                            {[
+                              { label: "Cevaplanan / Başarılı", val: chartData.successful || 0, color: "bg-emerald-500" },
+                              { label: "Cevapsız / Kaçan", val: chartData.missedCount || 0, color: "bg-rose-500" },
+                              { label: "Başarısız / Diğer", val: Math.max(0, (chartData.failed || 0) - (chartData.missedCount || 0)), color: "bg-amber-500" },
+                            ].map((item) => {
+                              const pct = chartData.total > 0 ? Math.round((item.val / (chartData.total || 1)) * 100) : 0;
+                              return (
+                                <div key={item.label} className="space-y-1">
+                                  <div className="flex justify-between text-[11px] font-bold">
+                                    <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+                                    <span className="text-slate-800 dark:text-white font-mono">
+                                      {item.val} <span className="text-slate-400">(%{pct})</span>
+                                    </span>
+                                  </div>
+                                  <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                    <div
+                                      style={{ width: `${Math.min(100, pct)}%` }}
+                                      className={`h-full rounded-full transition-all duration-700 ${item.color}`}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {showPbxTopExt && (
+                      <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
+                        <div className="flex items-center justify-between">
+                          <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                            En Yoğun Dahililer / Aboneler
+                          </h4>
+                          <span className="text-[10px] font-bold text-slate-400">İlk {pbxTopExtEntries.length}</span>
+                        </div>
+                        {pbxTopExtEntries.length === 0 ? (
+                          <div className="flex-1 flex items-center justify-center py-8 text-xs text-slate-400">
+                            Seçili tarih aralığında dahili çağrı yoğunluğu verisi bulunamadı.
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-2.5">
+                            {pbxTopExtEntries.map(([name, cnt]) => {
+                              const pct = Math.round((cnt / pbxTopExtMax) * 100);
+                              return (
+                                <div key={name} className="space-y-1">
+                                  <div className="flex justify-between text-[11px] font-bold">
+                                    <span className="text-slate-700 dark:text-slate-200 truncate pr-2">{name}</span>
+                                    <span className="text-slate-800 dark:text-white font-mono shrink-0">{cnt} çağrı</span>
+                                  </div>
+                                  <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                    <div
+                                      style={{ width: `${Math.max(4, pct)}%` }}
+                                      className={`h-full rounded-full transition-all duration-700 ${bg}`}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Performans & Bekleme Süresi Dağılımları (AI / Çağrı Merkezi) */}
+                {(showPerfComp || showQueueWait) && (
+                  <div className={`grid grid-cols-1 ${showPerfComp && showQueueWait ? "lg:grid-cols-2" : ""} gap-6`}>
                     
                     {/* AI vs. İnsan Performansı (Side-by-side Bar Chart) */}
-                    {visiblePanels.performanceComparison && (
+                    {showPerfComp && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">AI vs. İnsan Performansı</h4>
                         <div className="flex flex-col gap-5 justify-center py-2">
@@ -10531,7 +10783,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     )}
 
                     {/* Kuyruk Terk Süreleri (Yatay Bar) */}
-                    {visiblePanels.queueWaitDistribution && (
+                    {showQueueWait && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Kuyruk Terk Süresi Dağılımı</h4>
                         <div className="flex flex-col gap-3.5">
@@ -10593,12 +10845,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </div>
                 )}
 
-                {/* Bottom Section: AI & Quality Analytics */}
-                {(visiblePanels.sentimentDistribution || visiblePanels.rootCauseDistribution || visiblePanels.qualityCriteria) && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Bottom Section: AI & Quality Analytics (Sadece ilgili AI rapor yetkisi varsa) */}
+                {aiBottomCount > 0 && (
+                  <div className={`grid ${aiBottomGridCls} gap-6`}>
                     
                     {/* Sentiment Donut Chart */}
-                    {visiblePanels.sentimentDistribution && (
+                    {showSentiment && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-200 uppercase tracking-wider">Müşteri Duygu Durum Dağılımı</h4>
                         <div className="flex flex-col items-center justify-center gap-4">
@@ -10644,7 +10896,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     )}
 
                     {/* Call Topic / Root Causes */}
-                    {visiblePanels.rootCauseDistribution && (
+                    {showRootCause && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-200 uppercase tracking-wider">Çağrı Kök Neden Dağılımı</h4>
                         <div className="flex flex-col gap-3 py-1">
@@ -10669,11 +10921,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     )}
 
                     {/* Radar Quality Score Criteria Split (Multi-Bar Visual Representation) */}
-                    {visiblePanels.qualityCriteria && (
+                    {showQuality && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-200 uppercase tracking-wider">AI & Temsilci Kalite Kriterleri</h4>
                         <div className="flex flex-col gap-3.5">
-                          {/* KVKK */}
                           <div className="space-y-1">
                             <div className="flex justify-between text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">
                               <span>KVKK Aydınlatma Uyumu</span>
@@ -10683,7 +10934,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <div className="h-full w-[94%] bg-primary rounded-full" />
                             </div>
                           </div>
-                          {/* Interruption */}
                           <div className="space-y-1">
                             <div className="flex justify-between text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">
                               <span>Söz Kesmeme Uyumu</span>
@@ -10693,7 +10943,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <div className="h-full w-[88%] bg-primary rounded-full" />
                             </div>
                           </div>
-                          {/* Üslup */}
                           <div className="space-y-1">
                             <div className="flex justify-between text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">
                               <span>Nezaket ve Profesyonel Üslup</span>
@@ -10703,7 +10952,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <div className="h-full w-[96%] bg-primary rounded-full" />
                             </div>
                           </div>
-                          {/* Ürün Bilgisi */}
                           <div className="space-y-1">
                             <div className="flex justify-between text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">
                               <span>Ürün & Süreç Bilgisi</span>
@@ -10719,12 +10967,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </div>
                 )}
 
-                {/* Innovative Visuals: Word Cloud & Customer Friction Funnel */}
-                {(visiblePanels.topicTrends || visiblePanels.frictionFunnel) && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Innovative Visuals: Word Cloud & Customer Friction Funnel (Sadece ilgili AI rapor yetkisi varsa) */}
+                {(showTopics || showFriction) && (
+                  <div className={`grid grid-cols-1 ${showTopics && showFriction ? "lg:grid-cols-2" : ""} gap-6`}>
                     
                     {/* Konu Trendleri Word Cloud (Kelime Bulutu) */}
-                    {visiblePanels.topicTrends && (
+                    {showTopics && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Konu Trendleri (Kelime Bulutu)</h4>
                         <div className="h-44 bg-slate-50/45 dark:bg-slate-955/20 border border-slate-100 dark:border-slate-850 rounded-2xl p-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-4 relative overflow-hidden">
@@ -10743,11 +10991,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     )}
 
                     {/* Customer Friction Funnel (Huni Grafiği) */}
-                    {visiblePanels.frictionFunnel && (
+                    {showFriction && (
                       <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex flex-col gap-4">
                         <h4 className="font-extrabold text-xs text-slate-700 dark:text-slate-400 uppercase tracking-wider">Müşteri Çile Noktaları (Friction Funnel)</h4>
                         <div className="flex flex-col gap-3 py-1">
-                          {/* Step 1 */}
                           <div className="flex items-center gap-3">
                             <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">IVR Giriş</span>
                             <div className="flex-1 h-7 bg-primary/90 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm">
@@ -10755,7 +11002,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <span>%100</span>
                             </div>
                           </div>
-                          {/* Step 2 */}
                           <div className="flex items-center gap-3">
                             <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">Menü Tuşlama</span>
                             <div className="flex-1 h-7 bg-primary/80 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm" style={{ marginRight: "10%" }}>
@@ -10763,7 +11009,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <span>%60</span>
                             </div>
                           </div>
-                          {/* Step 3 */}
                           <div className="flex items-center gap-3">
                             <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">AI Bağlantısı</span>
                             <div className="flex-1 h-7 bg-purple-400/70 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm" style={{ marginRight: "20%" }}>
@@ -10771,7 +11016,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               <span>%30</span>
                             </div>
                           </div>
-                          {/* Step 4 */}
                           <div className="flex items-center gap-3">
                             <span className="w-20 text-[10px] font-extrabold text-slate-500 uppercase text-right">Terk (Drop)</span>
                             <div className="flex-1 h-7 bg-primary/80 text-white rounded-lg flex items-center justify-between px-3 text-[10px] font-black tracking-wide shadow-sm" style={{ marginRight: "35%" }}>
@@ -10786,6 +11030,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 )}
 
               </div>
+                );
+              })()
             ) : isPerfMode ? (
               /* Agent Performance Table Mode */
               (() => {

@@ -4316,6 +4316,46 @@ export default function Home() {
     );
   };
 
+  const ALL_REPORT_FEATURE_CODES = [
+    "reports_pano", "reports_cdr", "reports_subscriber_summary", "reports_direct_missed",
+    "reports_audio", "reports_ring_group", "reports_trunk", "reports_did",
+    "reports_trunk_minutes", "reports_invalid_calls", "reports_ivr_drop",
+    "reports_transfer_hold", "reports_dept_pickup", "reports_forwarding_gsm",
+    "reports_voip_quality", "reports_voicemail", "reports_conferences",
+    "reports_emergency_alerts", "reports_blacklist_security",
+    "reports_queue", "reports_queue_sla", "reports_missed", "reports_traffic_load",
+    "reports_perf", "agent_timeline", "reports_breaks_attendance", "reports_notes",
+    "reports_disposition", "reports_survey", "reports_fcr", "reports_repeat_callers",
+    "reports_supervisor_audit", "reports_omnichannel", "reports_dialer_callback",
+    "reports_custom_builder", "reports_transcripts", "reports_sentiment",
+    "reports_sentiment_heat", "reports_intent", "reports_qa", "reports_wordcloud",
+    "reports_friction", "reports_compliance", "reports_silence", "reports_roi",
+    "reports_ceo_summary", "reports_ai_appointments_rag", "reports_ab_testing"
+  ];
+  const allowedReportFeatures = (() => {
+    const hasGranularRep =
+      Array.isArray(currentRolePermissions) &&
+      currentRolePermissions.some(
+        (p) => p.startsWith("reports_") || p === "agent_timeline" || p.startsWith("agent_timeline:")
+      );
+    return ALL_REPORT_FEATURE_CODES.filter((feat) => {
+      if (!isFeatureLicensed(feat)) return false;
+      if (
+        currentUser?.role === "admin" ||
+        !Array.isArray(currentRolePermissions) ||
+        currentRolePermissions.includes("*")
+      ) {
+        return true;
+      }
+      if (hasGranularRep) {
+        return currentRolePermissions.some((p) => p === feat || p.startsWith(`${feat}:`));
+      }
+      return currentRolePermissions.some(
+        (p) => p === feat || p.startsWith(`${feat}:`) || p === "reports:access" || p === "reports"
+      );
+    });
+  })();
+
   const allTopbarFeatureCatalog = [
     { id: "pbx-board", group: "Panolar & Canlı İzleme", label: "Santral Panosu", shortLabel: "Santral", icon: Server, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("pbx_board", "system_status", "pbx", "users") },
     { id: "dashboard", group: "Panolar & Canlı İzleme", label: "Gerçek Zamanlı AI Pano", shortLabel: "AI Pano", icon: Activity, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && hasPermPrefix("dashboard") },
@@ -6615,7 +6655,11 @@ export default function Home() {
           )}
 
           {activeTab === "reports-pano" && (
-            <ReportsPanel backendHost={backendHost} viewMode="pano" />
+            <ReportsPanel
+              backendHost={backendHost}
+              viewMode="pano"
+              allowedReportFeatures={allowedReportFeatures}
+            />
           )}
 
           {activeTab === "reports-cdr" && (
