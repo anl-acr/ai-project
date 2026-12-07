@@ -907,7 +907,7 @@ export default function FederationMultisitePanel({
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 {editingSiteCode ? `Şube Düzenle (${editingSiteCode})` : "Yeni Taşra / Şube Santrali Ekle"}
               </h4>
-              <button type="button" onClick={() => setSiteModalOpen(false)} className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer">
+              <button type="button" onClick={() => setSiteModalOpen(false)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -1154,7 +1154,7 @@ export default function FederationMultisitePanel({
                 <KeyRound size={16} className={text} />
                 <span>Edge Şube Eşleştirme Bilgileri — {pairingModalSite.site_name}</span>
               </h4>
-              <button type="button" onClick={() => setPairingModalSite(null)} className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+              <button type="button" onClick={() => setPairingModalSite(null)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -1201,7 +1201,7 @@ export default function FederationMultisitePanel({
                 <Terminal size={16} className={text} />
                 <span>Asterisk Şube-Arası Trunk &amp; Yedek Dış Hat Dialplanı — {asteriskPreview.site?.site_name}</span>
               </h4>
-              <button type="button" onClick={() => setAsteriskPreview(null)} className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+              <button type="button" onClick={() => setAsteriskPreview(null)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>

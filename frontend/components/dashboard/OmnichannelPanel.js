@@ -1842,9 +1842,9 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
                           <button
                             type="button"
                             onClick={() => setShowAssignPopover(false)}
-                            className="text-slate-400 hover:text-slate-600"
+                            className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                           >
-                            <X size={12} />
+                            <X size={16} />
                           </button>
                         </div>
                         <div className="max-h-56 overflow-y-auto p-1 divide-y divide-slate-100 dark:divide-slate-800">
@@ -2074,9 +2074,9 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
                   <button
                     type="button"
                     onClick={() => setAttachedFile(null)}
-                    className="p-1 text-slate-400 hover:text-rose-500 transition"
+                    className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                   >
-                    <X size={14} />
+                    <X size={16} />
                   </button>
                 </div>
               )}
@@ -2291,8 +2291,8 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
                           <span className="text-[10px] font-bold text-slate-800 dark:text-white uppercase tracking-wider">
                             Hızlı Cevap Seçin
                           </span>
-                          <button type="button" onClick={() => setShowCannedPopover(false)} className="text-slate-400 hover:text-slate-600">
-                            <X size={12} />
+                          <button type="button" onClick={() => setShowCannedPopover(false)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
+                            <X size={16} />
                           </button>
                         </div>
                         <div className="overflow-y-auto p-1.5 divide-y divide-slate-100 dark:divide-slate-800">
@@ -2393,7 +2393,7 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
             <button
               type="button"
               onClick={() => setComposeModal((prev) => ({ ...prev, isOpen: false }))}
-              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               aria-label="Kapat"
             >
               <X size={16} />
@@ -2842,7 +2842,7 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
             <button
               type="button"
               onClick={() => setForwardModal((prev) => ({ ...prev, isOpen: false }))}
-              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               aria-label="Kapat"
             >
               <X size={16} />
@@ -2960,7 +2960,7 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
             <button
               type="button"
               onClick={() => setShowQAReport(false)}
-              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               aria-label="Kapat"
             >
               <X size={16} />
@@ -3021,7 +3021,7 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
             <button
               type="button"
               onClick={() => setBlacklistModal((prev) => ({ ...prev, isOpen: false }))}
-              className="p-1 text-slate-400 hover:text-slate-600"
+              className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               aria-label="Kapat"
             >
               <X size={16} />
@@ -3095,10 +3095,10 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
               <button
                 type="button"
                 onClick={() => setShowTemplateModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 aria-label="Kapat"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 

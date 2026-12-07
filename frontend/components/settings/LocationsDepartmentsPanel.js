@@ -210,7 +210,7 @@ export default function LocationsDepartmentsPanel({ backendHost = "localhost:800
                         className="flex-1 text-xs px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none"
                       />
                       <button onClick={saveEditLocation} className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100"><Check size={14} /></button>
-                      <button onClick={() => setEditingLocId(null)} className="p-1.5 bg-slate-50 text-slate-500 rounded-lg hover:bg-slate-100"><X size={14} /></button>
+                      <button onClick={() => setEditingLocId(null)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"><X size={16} /></button>
                     </div>
                   ) : (
                     <>
@@ -288,7 +288,7 @@ export default function LocationsDepartmentsPanel({ backendHost = "localhost:800
                           className="flex-1 text-xs px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none"
                         />
                         <button onClick={saveEditDepartment} className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100"><Check size={14} /></button>
-                        <button onClick={() => setEditingDeptId(null)} className="p-1.5 bg-slate-50 text-slate-500 rounded-lg hover:bg-slate-100"><X size={14} /></button>
+                        <button onClick={() => setEditingDeptId(null)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"><X size={16} /></button>
                       </div>
                     ) : (
                       <>

@@ -249,7 +249,7 @@ export default function ChangelogPanel({ onBack, backendHost = "localhost:8000" 
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const currentVer = versionData?.version || "v3.15.43";
+  const currentVer = versionData?.version || "v3.15.44";
   const commitHash = versionData?.commit_hash || "auto";
   const releaseDate = versionData?.release_date || "6 Aralık 2026";
   const changelogList = versionData?.changelog || [];
@@ -367,9 +367,9 @@ export default function ChangelogPanel({ onBack, backendHost = "localhost:8000" 
           <button
             type="button"
             onClick={() => setFeedbackBanner(null)}
-            className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
+            className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
           >
-            <X size={13} />
+            <X size={16} />
           </button>
         </div>
       )}

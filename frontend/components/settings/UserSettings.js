@@ -3845,10 +3845,10 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                 setNewlyCreatedUser(null);
                 setWelcomeEmailFeedback(null);
               }}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               title="Kapat"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         </div>
@@ -4354,7 +4354,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                     setWelcomeEmailFeedback(null);
                     setShowModal(false);
                   }}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition-colors"
+                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -9578,8 +9578,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 : "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
                                         }`}>
                                             <span>{typeof trustedDeviceMsg === "object" ? (trustedDeviceMsg.text || "") : String(trustedDeviceMsg)}</span>
-                                            <button type="button" onClick={() => setTrustedDeviceMsg(null)} className="hover:opacity-75">
-                                                <X size={13} />
+                                            <button type="button" onClick={() => setTrustedDeviceMsg(null)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
+                                                <X size={16} />
                                             </button>
                                         </div>
                                     )}
@@ -10028,7 +10028,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
               <button
                 type="button"
                 onClick={() => setIsSipDeviceEditOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition-colors"
+                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 aria-label="Pencereyi Kapat"
               >
                 <X size={16} />
@@ -10715,7 +10715,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                   <button
                     type="button"
                     onClick={() => setIsSipDeviceInspectOpen(false)}
-                    className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition-colors"
+                    className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                     aria-label="İnceleme Penceresini Kapat"
                   >
                     <X size={16} />

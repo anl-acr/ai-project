@@ -1201,10 +1201,10 @@ export default function LiveTranslatorPanel({
               type="button"
               aria-label="Canlı çeviri panelini kapat"
               onClick={onClose}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+              className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               title="Kapat"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={16} />
             </button>
           )}
         </div>
@@ -1228,9 +1228,9 @@ export default function LiveTranslatorPanel({
             type="button"
             aria-label="Uyarıyı kapat"
             onClick={() => setTranslatorNotice(null)}
-            className="p-0.5 rounded-lg opacity-70 hover:opacity-100 transition-opacity shrink-0"
+            className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
           >
-            <X size={12} aria-hidden="true" />
+            <X size={16} />
           </button>
         </div>
       )}

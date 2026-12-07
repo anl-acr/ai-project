@@ -1073,7 +1073,7 @@ export default function HotelPmsPanel({
           <form onSubmit={handleSaveRoom} className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">Yeni Otel Odası Tanımla</h4>
-              <button type="button" onClick={() => setShowRoomModal(false)} className="text-slate-400 hover:text-slate-700">
+              <button type="button" onClick={() => setShowRoomModal(false)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -1137,7 +1137,7 @@ export default function HotelPmsPanel({
           <form onSubmit={handleCheckinSubmit} className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">Oda {checkinTarget.room_number} — Misafir Check-In</h4>
-              <button type="button" onClick={() => setCheckinTarget(null)} className="text-slate-400 hover:text-slate-700">
+              <button type="button" onClick={() => setCheckinTarget(null)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -1224,7 +1224,7 @@ export default function HotelPmsPanel({
           <form onSubmit={handleScheduleWakeup} className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">AI Çok Dilli Uyandırma Kur</h4>
-              <button type="button" onClick={() => setShowWakeupModal(false)} className="text-slate-400 hover:text-slate-700">
+              <button type="button" onClick={() => setShowWakeupModal(false)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -1304,7 +1304,7 @@ export default function HotelPmsPanel({
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 Oda {folioModal.room_number} — Telefon & Harcama Foliosu
               </h4>
-              <button type="button" onClick={() => setFolioModal(null)} className="text-slate-400 hover:text-slate-700">
+              <button type="button" onClick={() => setFolioModal(null)} className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>

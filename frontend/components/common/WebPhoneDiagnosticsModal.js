@@ -194,7 +194,7 @@ export default function WebPhoneDiagnosticsModal() {
               <button
                 type="button"
                 onClick={() => webphoneManager.closeDiagnosticsModal(report.issueSignature)}
-                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-xl transition cursor-pointer"
+                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 title="Kapat"
               >
                 <X size={16} />

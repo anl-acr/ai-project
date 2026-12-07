@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.43",
+        "version": "v3.15.44",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.43",
+                "version": "v3.15.44",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sistem Genelindeki Tüm Pencere Kapatma (X) Butonları Tek Tasarımda Birleştirildi",
+                "summary": "Nornia Akıllı Merkez sağ üstündeki yuvarlak kenarlıklı, hover'da kırmızı/gül vurgulu kapatma (X) butonu tasarımı sistem genelindeki tüm modal, pencere ve çekmecelere (71 dosya / 135 kapatma butonu) uygulandı.",
+                "features": [
+                    {
+                        "title": "Birleşik Pencere Kapatma (X) Tasarımı",
+                        "desc": "Tüm sistem pencereleri, ayar modalları, rapor filtreleri ve yan panellerde tutarlı 32×32 dairesel kenarlıklı, yumuşak gül-kırmızı hover efektli kapatma (X) butonu standartlaştırıldı."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.43",
+                "commit_hash": "3e67b87f",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CRM Entegrasyon Marketi Kartlarındaki 'Yapılandır & Test Et' Taşma Sorunu Giderildi",
                 "summary": "Hazır Kurumsal CRM Entegrasyon Marketi (Native Connectors) kartlarının alt bölümündeki 'Yapılandır & Test Et' butonunun kart dışına taşma sorunu giderildi.",
                 "features": [],
