@@ -2679,6 +2679,21 @@ class WebphoneManager {
     const sipCallId = invite?.request?.callId || `sip-${Date.now()}`;
     const myExt = String(this.state.webrtcConfig?.agentExtension || this.state.currentUser?.extension || "1000");
 
+    // Extract Distinctive Ringtone profile from SIP INVITE headers (X-Nornia-Ring-Profile / Alert-Info)
+    let incomingRingProfile = "";
+    try {
+      const explicitHdr = String(invite?.request?.getHeader?.("X-Nornia-Ring-Profile") || "").trim().toLowerCase();
+      if (explicitHdr && ["internal", "external", "vip", "queue", "urgent"].includes(explicitHdr)) {
+        incomingRingProfile = explicitHdr;
+      } else {
+        const alertInfoHdr = String(invite?.request?.getHeader?.("Alert-Info") || "").trim().toLowerCase();
+        const mInfo = alertInfoHdr.match(/info=([a-z0-9_-]+)/i);
+        if (mInfo && ["internal", "external", "vip", "queue", "urgent"].includes(mInfo[1])) {
+          incomingRingProfile = mInfo[1];
+        }
+      }
+    } catch (e) {}
+
     let parsedQueueName = "";
     let cleanedDisplayName = rawDisplayName;
     const qMatch = rawDisplayName.match(/^\[(?:(?:QUEUE|Q):)?([^\]]+)\]\s*(.*)$/i);
@@ -2713,6 +2728,7 @@ class WebphoneManager {
       siblingInvites: [],
       createdAt: Date.now(),
       isCallFlipRing,
+      ringProfile: incomingRingProfile,
       remoteNumber: callerNum,
       remoteDisplayName: cleanedDisplayName && cleanedDisplayName !== callerNum ? cleanedDisplayName : "",
       queueName: parsedQueueName,
@@ -2801,7 +2817,14 @@ class WebphoneManager {
           const activeSpkLabel = localStorage.getItem("selected_speaker_label") || null;
           playCallWaitingBeep(activeSpk, activeSpkLabel);
         } else {
-          const selectedRingtone = localStorage.getItem("ringtone") || "classic";
+          const savedRingtone = localStorage.getItem("ringtone") || "classic";
+          const drToneMap = {
+            internal: "dr_internal",
+            vip: "dr_vip",
+            queue: "dr_queue",
+            urgent: "dr_urgent",
+          };
+          const selectedRingtone = drToneMap[incomingRingProfile] || savedRingtone;
           const ringtoneSpeaker = localStorage.getItem("selected_ringtone_speaker") || null;
           const ringtoneSpeakerLabel = localStorage.getItem("selected_ringtone_speaker_label") || null;
           playRingtoneSound(selectedRingtone, ringtoneSpeaker, ringtoneSpeakerLabel);

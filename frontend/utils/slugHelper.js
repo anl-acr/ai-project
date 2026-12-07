@@ -142,6 +142,7 @@ export const SUBTAB_TURKISH_SLUGS = {
   "license": "lisans-ve-anahtar",
   "locations": "lokasyon-ve-departmanlar",
   "numbering-plan": "numara-plani",
+  "distinctive-ring": "zil-profilleri",
   "qa": "cagri-kalite-kontrol",
   "recording-retention": "kayit-ve-saklama-sistemi",
   "roi-settings": "roi-rapor-ayarlari",

@@ -1278,6 +1278,13 @@ def collect_cisco_blf_subscribe_targets(
                 _bv = re.sub(r"[^0-9A-Za-z_*#-]", "", str(_raw_v).strip())
                 if _bv and _bv not in targets:
                     targets.append(_bv)
+            elif _bt == "boss_secretary":
+                _raw_v = _bk.get("value") or ext_s or ""
+                _clean_d = re.sub(r"[^0-9]", "", str(_raw_v).strip())
+                if _clean_d:
+                    _bs_bv = f"*74{_clean_d}"
+                    if _bs_bv not in targets:
+                        targets.append(_bs_bv)
 
     def _scan_record(rec: Any):
         if not isinstance(rec, dict):
@@ -3121,6 +3128,8 @@ def generate_provisioning_config(
     pickup_visual_alert: bool = True,
     pickup_audio_alert: bool = False,
     pickup_alert_delay: int = 5,
+    boss_secretary_toggle: str = "*74",
+    distinctive_ring_cfg: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, str, str]:
     """
     Generates multi-vendor provisioning content using `sip_username` (Kullanıcı > SIP > Kullanıcı Adı)
@@ -3542,6 +3551,29 @@ def generate_provisioning_config(
     elif fn_low.startswith("spa") and fn_low.endswith(".xml"):
         b_low = "cisco"
 
+    bs_pfx = str(boss_secretary_toggle or "*74").strip().rstrip("*") or "*74"
+
+    def _resolve_bs_blf_target(raw_val: Any) -> str:
+        raw_s = str(raw_val or ext_s or "").strip()
+        if raw_s.startswith(bs_pfx):
+            return raw_s
+        digits = re.sub(r"[^0-9]", "", raw_s) or re.sub(r"[^0-9]", "", str(ext_s or ""))
+        return f"{bs_pfx}{digits}" if digits else bs_pfx
+
+    # Normalize Distinctive Ringtone rules for Yealink / Fanvil / Grandstream provisioning
+    dr_active_rules: List[Dict[str, Any]] = []
+    if isinstance(distinctive_ring_cfg, dict) and distinctive_ring_cfg.get("enabled"):
+        dr_profs = distinctive_ring_cfg.get("profiles") if isinstance(distinctive_ring_cfg.get("profiles"), dict) else {}
+        for _pid in ("internal", "external", "vip", "queue", "urgent"):
+            _po = dr_profs.get(_pid)
+            if isinstance(_po, dict) and _po.get("enabled", True) is not False:
+                _tok = re.sub(r"[^a-z0-9_-]", "", str(_po.get("alert_token") or _pid).strip().lower()) or _pid
+                try:
+                    _ridx = max(1, min(10, int(_po.get("ringer_index") or 1)))
+                except Exception:
+                    _ridx = 1
+                dr_active_rules.append({"id": _pid, "token": _tok, "ringer_index": _ridx})
+
     # --- GRANDSTREAM XML (GRP26xx / GXP16xx / GXP21xx + GBX20 / GXP2200EXT 1..4) ---
     if "grandstream" in b_low:
         gs_tr = "2" if tr_up == "TLS" else ("1" if tr_up == "TCP" else "0")
@@ -3554,6 +3586,7 @@ def generate_provisioning_config(
             "line": "31",
             "speed_dial": "0",
             "blf": "1",
+            "boss_secretary": "1",
             "dtmf": "5",
             "voicemail": "6",
             "transfer": "8",
@@ -3572,13 +3605,18 @@ def generate_provisioning_config(
             raw_klbl = str(k.get("label") or "").strip()
             if k_idx0 == 0 and ktype == "line" and gs_live_label and (not raw_klbl or raw_klbl == line_label or raw_klbl == ext_s):
                 raw_klbl = gs_live_label
+            if ktype == "boss_secretary" and not raw_klbl:
+                raw_klbl = f"Kalkan {str(k.get('value') or ext_s).strip()}"
             klbl = html.escape(raw_klbl)
-            kval = html.escape(
-                str(
+            raw_kval = (
+                _resolve_bs_blf_target(k.get("value"))
+                if ktype == "boss_secretary"
+                else str(
                     k.get("value")
                     or ("*97" if ktype == "voicemail" else (pickup_group if ktype == "pickup" else ("*78" if ktype == "dnd" else "")))
                 )
             )
+            kval = html.escape(raw_kval)
             if k_idx0 < 6:
                 # Fixed VPK 1..6
                 p_mode = 1363 + (k_idx0 * 2)
@@ -3629,7 +3667,13 @@ def generate_provisioning_config(
                 gs_ext_lines.append(f"    <P{p_b + 3}>{ek_val}</P{p_b + 3}>")
 
         gs_soft_lines = _build_grandstream_softkeys_xml_lines(soft_list, model_name=model, pickup_group=pickup_group)
-        mpk_block = "\n".join(gs_mpk_lines + gs_ext_lines + gs_soft_lines + fw_grandstream_lines)
+        gs_dr_lines: List[str] = []
+        for _dr_i, _dr_r in enumerate(dr_active_rules[:5]):
+            _p_str = 1488 + (_dr_i * 2)
+            _p_rng = 1489 + (_dr_i * 2)
+            gs_dr_lines.append(f"    <P{_p_str}>{html.escape(_dr_r['token'])}</P{_p_str}>")
+            gs_dr_lines.append(f"    <P{_p_rng}>{_dr_r['ringer_index']}</P{_p_rng}>")
+        mpk_block = "\n".join(gs_mpk_lines + gs_ext_lines + gs_soft_lines + gs_dr_lines + fw_grandstream_lines)
         gs_prov_url = html.escape(provision_server_url.replace("http://", "").replace("https://", "")) if provision_server_url else ""
         gs_prov_proto = "2" if provision_server_url.startswith("https://") else "1"
         gs_time_fmt = "1" if prefs["time_format"] == "24" else "0"
@@ -3732,6 +3776,13 @@ def generate_provisioning_config(
                     f"Fkey{idx} Value        :{kval}@1/ba{pickup}{kval}",
                     f"Fkey{idx} Title        :{klbl}",
                 ])
+            elif ktype == "boss_secretary":
+                bs_t = _resolve_bs_blf_target(kval)
+                fv_fkey_lines.extend([
+                    f"Fkey{idx} Type         :1",
+                    f"Fkey{idx} Value        :{bs_t}@1/b",
+                    f"Fkey{idx} Title        :{klbl or f'Kalkan {kval or ext_s}'}",
+                ])
             elif ktype in ("speed_dial", "voicemail", "park", "forward", "dtmf") and (kval or ktype == "voicemail"):
                 eff_v = kval or "*97"
                 fv_fkey_lines.extend([
@@ -3804,6 +3855,14 @@ def generate_provisioning_config(
             f"Display_BLF_PickUp_Popup :{1 if pickup_visual_alert else 0}",
             f"Play_BLF_PickUp_Tone     :{1 if pickup_audio_alert else 0}",
             f"Ring_Type_For_BLF_PickUp :{1 if pickup_audio_alert else 0}",
+            *[
+                line
+                for _dr_i, _dr_r in enumerate(dr_active_rules[:5], start=1)
+                for line in (
+                    f"Alert Info {_dr_i} Text  :{_dr_r['token']}",
+                    f"Alert Info {_dr_i} Ring  :{_dr_r['ringer_index']}",
+                )
+            ],
             *fv_pb_xml_lines,
             *fv_fkey_lines,
             "",
@@ -3834,6 +3893,12 @@ def generate_provisioning_config(
                 fv_lines.append(f"Dsskey{idx} Line         :1")
                 fv_lines.append(f"Dsskey{idx} Value        :{kval}@1/ba{pickup}{kval}")
                 fv_lines.append(f"Dsskey{idx} Title        :{klbl}")
+            elif ktype == "boss_secretary":
+                bs_t = _resolve_bs_blf_target(kval)
+                fv_lines.append(f"Dsskey{idx} Type         :1")
+                fv_lines.append(f"Dsskey{idx} Line         :1")
+                fv_lines.append(f"Dsskey{idx} Value        :{bs_t}@1/b")
+                fv_lines.append(f"Dsskey{idx} Title        :{klbl or f'Kalkan {kval or ext_s}'}")
             elif ktype in ("speed_dial", "voicemail", "park", "forward", "dtmf") and (kval or ktype == "voicemail"):
                 eff_v = kval or "*97"
                 fv_lines.append(f"Dsskey{idx} Type         :1")
@@ -4231,6 +4296,18 @@ def generate_provisioning_config(
                             f'        <featureLabel>{klbl or kval}</featureLabel>\n'
                             f'        <speedDialNumber>{kval}</speedDialNumber>\n'
                             f'        <contact>{kval}</contact>\n'
+                            f'        <featureOptionMask>1</featureOptionMask>\n'
+                            f'      </line>'
+                        )
+                    elif ktype == "boss_secretary":
+                        bs_t = html.escape(_resolve_bs_blf_target(k_obj.get("value")))
+                        bs_lbl = klbl or html.escape(f"Kalkan {str(k_obj.get('value') or ext_s).strip()}")
+                        sep_lines.append(
+                            f'      <line button="{btn_num}">\n'
+                            f'        <featureID>21</featureID>\n'
+                            f'        <featureLabel>{bs_lbl}</featureLabel>\n'
+                            f'        <speedDialNumber>{bs_t}</speedDialNumber>\n'
+                            f'        <contact>{bs_t}</contact>\n'
                             f'        <featureOptionMask>1</featureOptionMask>\n'
                             f'      </line>'
                         )
@@ -5024,6 +5101,23 @@ def generate_provisioning_config(
         f"features.pickup.blf_visual_enable = {1 if pickup_visual_alert else 0}",
         f"features.pickup.blf_audio_enable = {1 if pickup_audio_alert else 0}",
         *(["features.pickup.blf_audio.ring_type = Ring1.wav"] if pickup_audio_alert else []),
+        *(
+            [
+                "",
+                "# --- Kaynaga Gore Farkli Zil Sesi (Distinctive Ringtone / Alert-Info) ---",
+                "account.1.alert_info_url_enable = 1",
+                *[
+                    line
+                    for _dr_i, _dr_r in enumerate(dr_active_rules[:5], start=1)
+                    for line in (
+                        f"distinctive_ring_tones.alert_info.{_dr_i}.text = {_dr_r['token']}",
+                        f"distinctive_ring_tones.alert_info.{_dr_i}.ringer = Ring{_dr_r['ringer_index']}.wav",
+                    )
+                ],
+            ]
+            if dr_active_rules
+            else []
+        ),
         "",
         "# --- Ses Kodek Onceligi ---",
         *codec_cfg_lines,
@@ -5076,6 +5170,7 @@ def generate_provisioning_config(
         "intercom": 14,
         "line": 15,
         "blf": 16,
+        "boss_secretary": 16,
         "voicemail": 13,
     }
     if not dss_list:
@@ -5087,7 +5182,12 @@ def generate_provisioning_config(
             idx = int(k.get("key_index") or 1)
             ktype = str(k.get("type") or "none")
             label = str(k.get("label") or "")
-            val = str(k.get("value") or ("*97" if ktype == "voicemail" else (pickup_group if ktype == "pickup" else "")))
+            if ktype == "boss_secretary":
+                val = _resolve_bs_blf_target(k.get("value"))
+                if not label:
+                    label = f"Kalkan {str(k.get('value') or ext_s).strip()}"
+            else:
+                val = str(k.get("value") or ("*97" if ktype == "voicemail" else (pickup_group if ktype == "pickup" else "")))
             pickup = str(k.get("pickup_code") or pickup_directed)
             yl_code = yealink_type_map.get(ktype, 0)
 

@@ -36,7 +36,8 @@ import {
   UserCheck,
   Gauge,
   Bug,
-  ClipboardCheck
+  ClipboardCheck,
+  BellRing
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { getTurkishSlugForSubtab, getSubtabFromTurkishSlug } from "../../utils/slugHelper";
@@ -60,6 +61,7 @@ const FederationMultisitePanel = lazySub(() => import("./FederationMultisitePane
 const ServerSshTerminalPanel = lazySub(() => import("./ServerSshTerminalPanel"));
 const NATSettings = lazySub(() => import("./NATSettings"));
 const NumberingPlanPanel = lazySub(() => import("./NumberingPlanPanel"));
+const DistinctiveRingSettingsPanel = lazySub(() => import("./DistinctiveRingSettingsPanel"));
 const StickyRoutingSettings = lazySub(() => import("./StickyRoutingSettings"));
 const ChannelSettings = lazySub(() => import("./ChannelSettings"));
 const BreakDefinitions = lazySub(() => import("./BreakDefinitions"));
@@ -409,6 +411,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             visible: true
           },
           {
+            id: "distinctive-ring",
+            label: "Zil Sesi Profilleri (Alert-Info)",
+            subtitle: "İç hat, dış hat, VIP ve kuyruk bazlı farklı zil sesi",
+            icon: BellRing,
+            visible: true
+          },
+          {
             id: "sticky-routing",
             label: "Son Görüştüğü Temsilci (Sticky)",
             subtitle: "Geri arayan müşteriyi son görüştüğü temsilciye otomatik bağla",
@@ -695,6 +704,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "server-ssh": "server_ssh",
       nat: "nat",
       "numbering-plan": "numbering_plan",
+      "distinctive-ring": "distinctive_ring",
       "sticky-routing": "sticky_routing",
       "autoprovision-templates": "autoprovision_templates",
       ssl: "ssl",
@@ -1070,6 +1080,9 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             {activeSubTab === "nat" && <NATSettings backendHost={backendHost} />}
             {activeSubTab === "numbering-plan" && (
               <NumberingPlanPanel backendHost={backendHost} />
+            )}
+            {activeSubTab === "distinctive-ring" && (
+              <DistinctiveRingSettingsPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />
             )}
             {activeSubTab === "sticky-routing" && (
               <StickyRoutingSettings backendHost={backendHost} userPermissions={resolvedUserPerms} />

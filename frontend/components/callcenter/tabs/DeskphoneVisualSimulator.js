@@ -104,6 +104,16 @@ export const DSS_KEY_TYPES = [
     desc: "Gelen çağrıları belirlenen dahili veya cep numarasına tek tuşla yönlendirir.",
   },
   {
+    id: "boss_secretary",
+    name: "Yönetici–Asistan Kalkanı (BLF)",
+    short: "Kalkan",
+    led: "bg-fuchsia-400 shadow-[0_0_8px_rgba(232,121,249,0.85)]",
+    badge: "bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/30",
+    needsTarget: true,
+    supportsAutoName: true,
+    desc: "Yönetici–Sekreter çağrı filtresini (*74) tek tuşla açıp kapatır; aktifken kırmızı, kapalıyken yeşil LED yanar.",
+  },
+  {
     id: "dnd",
     name: "Rahatsız Etmeyin (DND)",
     short: "DND",

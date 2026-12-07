@@ -276,6 +276,26 @@ function getOrCreateRingtoneWavUrl(type = "classic") {
     addTone(0.25, 0.55, 987.77, "sine", 0.13, true);
     addTone(0.5, 0.55, 987.77, "sine", 0.07, true);
     addTone(0.75, 0.55, 987.77, "sine", 0.035, true);
+  } else if (type === "dr_internal") {
+    // Distinctive Ringtone: Internal Call (short, soft double-pulse)
+    addTone(0.0, 0.16, 660, "sine", 0.22, true);
+    addTone(0.24, 0.16, 660, "sine", 0.22, true);
+  } else if (type === "dr_vip") {
+    // Distinctive Ringtone: VIP Call (bright ascending 3-note melodic chime)
+    addTone(0.0, 0.18, 587.33, "triangle", 0.24, true);
+    addTone(0.2, 0.18, 783.99, "triangle", 0.24, true);
+    addTone(0.4, 0.34, 1046.5, "triangle", 0.26, true);
+  } else if (type === "dr_queue") {
+    // Distinctive Ringtone: Queue / Ring Group (crisp triple pulse)
+    addTone(0.0, 0.14, 523.25, "sine", 0.22, true);
+    addTone(0.18, 0.14, 659.25, "sine", 0.22, true);
+    addTone(0.36, 0.22, 523.25, "sine", 0.22, true);
+  } else if (type === "dr_urgent") {
+    // Distinctive Ringtone: Urgent / Intercom (fast alternating alert cadence)
+    addTone(0.0, 0.12, 920, "triangle", 0.26, true);
+    addTone(0.15, 0.12, 740, "triangle", 0.26, true);
+    addTone(0.3, 0.12, 920, "triangle", 0.26, true);
+    addTone(0.45, 0.16, 740, "triangle", 0.26, true);
   } else if (type === "organ") {
     const chordC = [261.63, 329.63, 392.0, 523.25];
     const chordG = [293.66, 392.0, 493.88, 587.33];

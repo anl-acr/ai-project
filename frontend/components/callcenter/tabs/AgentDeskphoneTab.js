@@ -527,6 +527,11 @@ export default function AgentDeskphoneTab({ backendHost, currentUser }) {
         updated.label = "Park 700";
         updated.label_mode = "custom";
         updated.value = updated.value || "700";
+      } else if (val === "boss_secretary") {
+        const cleanTarget = String(updated.value || extension || "").trim();
+        updated.value = cleanTarget;
+        updated.label = cleanTarget ? `Kalkan ${cleanTarget}` : "Yönetici Kalkanı";
+        updated.label_mode = "custom";
       } else if (val === "none") {
         updated.label = "";
         updated.label_mode = "auto";

@@ -846,3 +846,161 @@ async def inspect_live_trunks_pjsip_status(trunks_list: List[dict]) -> Dict[Any,
 
     return status_dict
 
+
+# ==============================================================================
+# DISTINCTIVE RINGTONE (ALERT-INFO) CONFIGURATION & RESOLVER
+# ==============================================================================
+
+DEFAULT_DISTINCTIVE_RING_CONFIG: Dict[str, Any] = {
+    "enabled": False,
+    "auto_internal_external": True,
+    "vip_contacts_enabled": True,
+    "profiles": {
+        "internal": {
+            "id": "internal",
+            "label": "İç Hat Araması",
+            "description": "Şirket içi dahili abonelerden gelen aramalar için kısa, yumuşak çalma.",
+            "enabled": True,
+            "ringer_index": 2,
+            "bellcore": "dr2",
+            "alert_token": "internal",
+        },
+        "external": {
+            "id": "external",
+            "label": "Dış Hat / Müşteri",
+            "description": "Standart dış hat ve müşteri aramaları için kurumsal zil sesi.",
+            "enabled": True,
+            "ringer_index": 1,
+            "bellcore": "dr1",
+            "alert_token": "external",
+        },
+        "vip": {
+            "id": "vip",
+            "label": "VIP / Öncelikli Çağrı",
+            "description": "VIP rehber kişileri, yönetim veya özel DID hatları için ayırt edici melodi.",
+            "enabled": True,
+            "ringer_index": 5,
+            "bellcore": "dr3",
+            "alert_token": "vip",
+        },
+        "queue": {
+            "id": "queue",
+            "label": "Kuyruk / Çağrı Merkezi",
+            "description": "ACD kuyruklarından veya çalma gruplarından yönlendirilen çağrılar.",
+            "enabled": True,
+            "ringer_index": 3,
+            "bellcore": "dr4",
+            "alert_token": "queue",
+        },
+        "urgent": {
+            "id": "urgent",
+            "label": "Acil / Kapı İnterkomu",
+            "description": "Acil hat, güvenlik veya kapı telefonları için hızlı uyarı zili.",
+            "enabled": True,
+            "ringer_index": 8,
+            "bellcore": "dr5",
+            "alert_token": "urgent",
+        },
+    },
+}
+
+VALID_RING_PROFILE_IDS = ("internal", "external", "vip", "queue", "urgent")
+VALID_BELLCORE_CODES = ("dr1", "dr2", "dr3", "dr4", "dr5")
+
+
+def normalize_distinctive_ring_config(raw: Any) -> Dict[str, Any]:
+    if isinstance(raw, str) and raw.strip().startswith("{"):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    raw_profiles = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
+    norm_profiles: Dict[str, Dict[str, Any]] = {}
+    for pid, defaults in DEFAULT_DISTINCTIVE_RING_CONFIG["profiles"].items():
+        src = raw_profiles.get(pid) if isinstance(raw_profiles.get(pid), dict) else {}
+        try:
+            r_idx = max(1, min(10, int(src.get("ringer_index", defaults["ringer_index"]))))
+        except Exception:
+            r_idx = defaults["ringer_index"]
+        bc = str(src.get("bellcore") or defaults["bellcore"]).strip().lower()
+        if bc not in VALID_BELLCORE_CODES:
+            bc = defaults["bellcore"]
+        tok = re.sub(r"[^a-z0-9_-]", "", str(src.get("alert_token") or defaults["alert_token"]).strip().lower()) or defaults["alert_token"]
+        norm_profiles[pid] = {
+            "id": pid,
+            "label": str(src.get("label") or defaults["label"]).strip() or defaults["label"],
+            "description": str(src.get("description") or defaults["description"]).strip() or defaults["description"],
+            "enabled": src.get("enabled", True) is not False,
+            "ringer_index": r_idx,
+            "bellcore": bc,
+            "alert_token": tok,
+        }
+    return {
+        "enabled": bool(raw.get("enabled", False)),
+        "auto_internal_external": raw.get("auto_internal_external", True) is not False,
+        "vip_contacts_enabled": raw.get("vip_contacts_enabled", True) is not False,
+        "profiles": norm_profiles,
+    }
+
+
+def resolve_distinctive_ring_profile(
+    cfg_raw: Any,
+    explicit_profile: str = "",
+    is_vip_caller: bool = False,
+    source_type: str = "",
+    caller_number: str = "",
+) -> Dict[str, Any]:
+    """
+    Resolves the active distinctive ringtone profile for an incoming/internal call.
+    Priority:
+      1. Explicit override (e.g. from Inbound Rule, Queue, Ring Group: 'vip', 'urgent', 'queue', 'external', 'internal')
+      2. VIP Contact caller (if vip_contacts_enabled)
+      3. Queue / Ring Group source_type ('queue')
+      4. Auto internal vs external detection (if auto_internal_external)
+    Returns {"active": bool, "profile": str, "alert_token": str, "bellcore": str, "ringer_index": int}.
+    """
+    cfg = normalize_distinctive_ring_config(cfg_raw)
+    if not cfg.get("enabled"):
+        return {"active": False, "profile": "", "alert_token": "", "bellcore": "", "ringer_index": 1}
+
+    profiles = cfg["profiles"]
+    exp = str(explicit_profile or "").strip().lower()
+    chosen = ""
+
+    if exp in VALID_RING_PROFILE_IDS:
+        chosen = exp
+    elif is_vip_caller and cfg.get("vip_contacts_enabled", True):
+        chosen = "vip"
+    elif str(source_type or "").strip().lower() in ("queue", "ring_group"):
+        chosen = "queue"
+    elif cfg.get("auto_internal_external", True):
+        src_low = str(source_type or "").strip().lower()
+        if src_low == "internal":
+            chosen = "internal"
+        elif src_low in ("inbound", "external", "did"):
+            chosen = "external"
+        else:
+            c_digits = re.sub(r"\D+", "", str(caller_number or "").strip())
+            if c_digits and 2 <= len(c_digits) <= 5:
+                chosen = "internal"
+            elif c_digits and len(c_digits) >= 7:
+                chosen = "external"
+
+    if not chosen or chosen not in profiles:
+        return {"active": False, "profile": "", "alert_token": "", "bellcore": "", "ringer_index": 1}
+
+    p_obj = profiles[chosen]
+    if not p_obj.get("enabled", True):
+        return {"active": False, "profile": "", "alert_token": "", "bellcore": "", "ringer_index": 1}
+
+    return {
+        "active": True,
+        "profile": chosen,
+        "alert_token": p_obj["alert_token"],
+        "bellcore": p_obj["bellcore"],
+        "ringer_index": p_obj["ringer_index"],
+    }
+
+

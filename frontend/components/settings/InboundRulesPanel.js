@@ -809,6 +809,7 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
           explicit_mappings: Array.isArray(extRaw.explicit_mappings) ? extRaw.explicit_mappings : []
         },
         sync_outbound_caller_id: Boolean(rule.sync_outbound_caller_id),
+        ring_profile: String(rule.ring_profile || ""),
         time_condition: {
           ...DEFAULT_TIME_CONDITION,
           ...tcRaw,
@@ -2063,6 +2064,31 @@ export default function InboundRulesPanel({ backendHost, hasQueuesLicense = true
                   )}
                 </div>
               )}
+
+              {/* 4.5 Zil Sesi Profili (Distinctive Ringtone / Alert-Info) */}
+              <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-bold text-slate-800 dark:text-white">
+                    Zil Sesi Profili (Distinctive Ring / Alert-Info)
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Bu gelen arama kuralıyla eşleşen çağrılar için telefonların çalacağı özel zil profilini seçin (Örn. VIP Müşteri Hattı).
+                  </p>
+                </div>
+                <select
+                  name="ring_profile"
+                  value={formData.ring_profile || ""}
+                  onChange={handleChange}
+                  className={`sm:w-56 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} shrink-0`}
+                >
+                  <option value="">Otomatik (Dış Hat / VIP)</option>
+                  <option value="external">Dış Hat / Standart</option>
+                  <option value="vip">VIP / Öncelikli Çağrı</option>
+                  <option value="urgent">Acil / Kapı İnterkomu</option>
+                  <option value="queue">Kuyruk / Çağrı Merkezi</option>
+                  <option value="internal">İç Hat / Kısa Çalma</option>
+                </select>
+              </div>
 
               {/* 5. Zaman Koşulu Section */}
               <div className="space-y-4">

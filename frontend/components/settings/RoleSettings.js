@@ -274,6 +274,7 @@ const SYSTEM_FEATURES = [
   { id: "qa", name: "Çağrı Kalite Kontrol", icon: Shield, type: "crud", color: "indigo" },
   { id: "locations", name: "Lokasyon ve Departmanlar", icon: MapPin, type: "crud", color: "rose" },
   { id: "numbering_plan", name: "Numara Planı", icon: Hash, type: "crud_partial", color: "blue" },
+  { id: "distinctive_ring", name: "Zil Sesi Profilleri (Alert-Info)", icon: Bell, type: "crud_partial", color: "violet" },
   { id: "sticky_routing", name: "Son Görüştüğü Temsilci (Sticky Agent)", icon: UserCheck, type: "crud_partial", color: "indigo" },
   { id: "lang_detect", name: "Otomatik Dil Algılama", icon: Languages, type: "crud_partial", color: "rose" },
   { id: "emotion_management", name: "Dinamik Duygu Yönetimi", icon: Heart, type: "crud_partial", color: "rose" },
@@ -737,6 +738,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "blacklist",
         "locations",
         "numbering_plan",
+        "distinctive_ring",
         "sticky_routing",
         "hotel_pms"
       ]

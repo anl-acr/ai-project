@@ -2096,6 +2096,7 @@ DEFAULT_SETTINGS = {
                 "follow_me:read", "follow_me:write",
                 "mobile_transfer:read", "mobile_transfer:write",
                 "numbering_plan:read", "numbering_plan:write",
+                "distinctive_ring:read", "distinctive_ring:write",
                 "sticky_routing:read", "sticky_routing:write",
                 "emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete",
                 # Raporlar & Analiz
@@ -3295,6 +3296,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     new_perms.append("work_hours:read")
                 if "active_directory:read" not in new_perms:
                     new_perms.append("active_directory:read")
+                if "numbering_plan:read" in new_perms and "distinctive_ring:read" not in new_perms:
+                    new_perms.append("distinctive_ring:read")
+                if "numbering_plan:write" in new_perms and "distinctive_ring:write" not in new_perms:
+                    new_perms.append("distinctive_ring:write")
                 if "crm_integrations:read" not in new_perms:
                     new_perms.append("crm_integrations:read")
                     
@@ -6164,6 +6169,10 @@ remove_existing=yes
                             dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(k_obj.get("value") or "")).strip()
                             if dk_type == "blf" and dk_val:
                                 return f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents"
+                            if dk_type == "boss_secretary":
+                                _bs_d = re.sub(r"[^0-9]", "", dk_val) or sccp_ext
+                                _bs_c = f"*74{_bs_d}"
+                                return f"button = speeddial,{dk_lbl or f'Kalkan {_bs_d}'},{_bs_c},{_bs_c}@webrtc_agents"
                             if dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
                                 eff_dv = dk_val or "*97"
                                 return f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}"
@@ -6867,6 +6876,9 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                 try:
                     from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_tftp_pg
                     _tftp_pg_pol = _res_tftp_pg(u, ext_s, settings_db.get("call_pickup_groups", []))
+                    _pbx_feat_tftp = ((settings_db.get("pbx") or {}).get("numbering_plan") or {}).get("pbx_features") or {}
+                    _bs_tog_tftp = str(_pbx_feat_tftp.get("boss_secretary_toggle") or "*74").strip() or "*74"
+                    _dr_cfg_tftp = (settings_db.get("pbx") or {}).get("distinctive_ring") or {}
                     cfg_txt, _, sug_fname = generate_provisioning_config(
                         brand=d_brand or "Cisco",
                         model=d_model or "7960",
@@ -6893,6 +6905,8 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
                         pickup_visual_alert=_tftp_pg_pol["visual_alert"],
                         pickup_audio_alert=_tftp_pg_pol["audio_alert"],
                         pickup_alert_delay=_tftp_pg_pol["alert_delay_sec"],
+                        boss_secretary_toggle=_bs_tog_tftp,
+                        distinctive_ring_cfg=_dr_cfg_tftp,
                     )
                     if sug_fname and cfg_txt:
                         safe_fn = os.path.basename(sug_fname)
@@ -7415,12 +7429,16 @@ same => n,Hangup()
                     hint_targets.append(f"SIP/{csip_h_id}")
             elif hd_su and hd_su != h_ext and not hd_su.isdigit() and f"PJSIP/{hd_su}" not in hint_targets:
                 hint_targets.append(f"PJSIP/{hd_su}")
+        _bs_hint_pfx = str(((num_plan.get("pbx_features") or {}).get("boss_secretary_toggle") or "*74")).strip().rstrip("*") or "*74"
         if hint_targets:
             hint_lines.append(f"exten => {h_ext},hint,{'&'.join(hint_targets)}")
+        hint_lines.append(f"exten => {_bs_hint_pfx}{h_ext},hint,Custom:BS_{h_ext}")
     if "1000" not in seen_hint_exts:
+        _bs_hint_pfx_1000 = str(((num_plan.get("pbx_features") or {}).get("boss_secretary_toggle") or "*74")).strip().rstrip("*") or "*74"
         h_web_1000 = _res_web_u_ext("1000", "")
         h_sip_1000 = _res_sip_u_ext("1000", "")
         hint_lines.append(f"exten => 1000,hint,PJSIP/{h_web_1000}&PJSIP/{h_sip_1000}")
+        hint_lines.append(f"exten => {_bs_hint_pfx_1000}1000,hint,Custom:BS_1000")
     agent_hints_dialplan = "\n".join(hint_lines)
 
     conf_content = f"""; ==========================================
@@ -7451,6 +7469,22 @@ same => n,Set(PJSIP_HEADER(add,P-Preferred-Identity)=${{OUT_HDR_PPI}})
 same => n(chk_ptime),GotoIf($["${{OUT_MAXPTIME}}" = ""]?done_hdrs)
 same => n,Set(PJSIP_HEADER(add,X-Maxptime)=${{OUT_MAXPTIME}})
 same => n(done_hdrs),Return()
+
+[apply-distinctive-ring]
+; Pre-dial subroutine: injects Alert-Info & X-Nornia-Ring-Profile headers on outgoing PJSIP / chan_sip channels
+; ARG1 = Alert-Info token (internal|external|vip|queue|urgent), ARG2 = Bellcore cadence (dr1..dr5)
+exten => s,1,NoOp(Distinctive Ringtone Pre-Dial: Token=${{ARG1}}, Bellcore=${{ARG2}}, Chan=${{CHANNEL(name)}})
+same => n,GotoIf($["${{ARG1}}" = "" | "${{ARG1}}" = "NONE" | "${{ARG1}}" = "none" | "${{ARG1}}" = "default"]?dr_done)
+same => n,Set(DR_TECH=${{CUT(CHANNEL(name),/,1)}})
+same => n,GotoIf($["${{DR_TECH}}" = "PJSIP"]?dr_pjsip)
+same => n,GotoIf($["${{DR_TECH}}" = "SIP"]?dr_sip:dr_done)
+same => n(dr_pjsip),Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=${{ARG1}})
+same => n,Set(PJSIP_HEADER(add,X-Nornia-Ring-Profile)=${{ARG1}})
+same => n,Return()
+same => n(dr_sip),Set(DR_BC=${{IF($["${{ARG2}}" != ""]?${{ARG2}}:dr1)}})
+same => n,SIPAddHeader(Alert-Info: <Bellcore-${{DR_BC}}>)
+same => n,Return()
+same => n(dr_done),Return()
 
 [outbound_pin_auth_sub]
 exten => s,1,NoOp(Giden Arama Parola Dogrulamasi Basladi: Kural=${{ARG1}}, Arayan=${{CALLERID(num)}}, Aranan=${{ARG2}})
@@ -7661,6 +7695,10 @@ same => n,GotoIf($["${{RG_ALL_EPS}}" = "" | "${{RG_ALL_EPS}}" = "NONE"]?rg_exec_
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{RG_ALL_EPS}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?rg_exec_failover)
 same => n,Set(RG_ALL_DIAL=${{MULTI_DIAL_STR}})
+same => n,Set(DR_RG_RES=${{CURL(http://{backend_host}/api/calls/resolve_ring_profile?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&rg_ext=${{URIENCODE(${{RG_EXT}})}}&source=ring_group)}})
+same => n,Set(DR_RG_TOK=${{CUT(DR_RG_RES,|,1)}})
+same => n,Set(DR_RG_BC=${{CUT(DR_RG_RES,|,2)}})
+same => n,Set(RG_DIAL_OPTS_EFF=${{IF($["${{DR_RG_TOK}}" != "" & "${{DR_RG_TOK}}" != "NONE"]?${{RG_DIAL_OPTS}}b(apply-distinctive-ring^s^1(${{DR_RG_TOK}},${{DR_RG_BC}})):${{RG_DIAL_OPTS}})}})
 same => n,Set(RG_RA_CYCLE=0)
 same => n(rg_ra_loop),Set(RG_RA_CYCLE=$[${{RG_RA_CYCLE}} + 1])
 same => n,GotoIf($[${{RG_RA_CYCLE}} > 12]?rg_exec_failover)
@@ -7669,7 +7707,7 @@ same => n,Set(RG_REM=${{IF($[${{RG_MAX_W}} > 0]?$[${{RG_MAX_W}} - ${{RG_ELAPSED}
 same => n,GotoIf($[${{RG_REM}} <= 0]?rg_exec_failover)
 same => n,Set(RG_STEP_T=${{IF($["${{RG_PER_ANN}}" != "" & ${{RG_PER_INT}} < ${{RG_REM}}]?${{RG_PER_INT}}:${{RG_REM}})}})
 same => n,Set(RG_STEP_T=${{IF($[${{RG_MAX_W}} = 0 & ${{RG_RING_T}} < ${{RG_STEP_T}}]?${{RG_RING_T}}:${{RG_STEP_T}})}})
-same => n,Dial(${{RG_ALL_DIAL}},${{RG_STEP_T}},${{RG_DIAL_OPTS}})
+same => n,Dial(${{RG_ALL_DIAL}},${{RG_STEP_T}},${{RG_DIAL_OPTS_EFF}})
 same => n,GotoIf($["${{DIALSTATUS}}" = "ANSWER"]?rg_mark_ans_all)
 same => n,GotoIf($["${{RG_MAX_W}}" = "0"]?rg_exec_failover)
 same => n,Set(RG_ELAPSED=$[${{EPOCH}} - ${{RG_START_EP}}])
@@ -7705,7 +7743,11 @@ same => n,Set(RG_REM=${{IF($[${{RG_MAX_W}} > 0]?$[${{RG_MAX_W}} - ${{RG_ELAPSED}
 same => n,GotoIf($[${{RG_REM}} <= 0]?rg_exec_failover)
 same => n,Set(RG_STEP_T=${{IF($[${{RG_RING_T}} < ${{RG_REM}}]?${{RG_RING_T}}:${{RG_REM}})}})
 same => n,NoOp(Calma Grubu [${{RG_EXT}}/${{RG_STRAT}}] Adim #${{RG_M_IDX}}: Dahili=${{RG_CUR_MEM}}, Cihaz=${{MULTI_DIAL_STR}}, Sure=${{RG_STEP_T}}s)
-same => n,Dial(${{MULTI_DIAL_STR}},${{RG_STEP_T}},${{RG_DIAL_OPTS}})
+same => n,Set(DR_RGS_RES=${{CURL(http://{backend_host}/api/calls/resolve_ring_profile?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&callee=${{URIENCODE(${{RG_CUR_MEM}})}}&rg_ext=${{URIENCODE(${{RG_EXT}})}}&source=ring_group)}})
+same => n,Set(DR_RGS_TOK=${{CUT(DR_RGS_RES,|,1)}})
+same => n,Set(DR_RGS_BC=${{CUT(DR_RGS_RES,|,2)}})
+same => n,Set(RG_SEQ_OPTS=${{IF($["${{DR_RGS_TOK}}" != "" & "${{DR_RGS_TOK}}" != "NONE"]?${{RG_DIAL_OPTS}}b(apply-distinctive-ring^s^1(${{DR_RGS_TOK}},${{DR_RGS_BC}})):${{RG_DIAL_OPTS}})}})
+same => n,Dial(${{MULTI_DIAL_STR}},${{RG_STEP_T}},${{RG_SEQ_OPTS}})
 same => n,GotoIf($["${{DIALSTATUS}}" = "ANSWER"]?rg_mark_ans_seq)
 same => n(rg_seq_next),Set(RG_M_IDX=$[${{RG_M_IDX}} + 1])
 same => n,Goto(rg_seq_loop)
@@ -8165,18 +8207,22 @@ same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?after_dial_pjsip)
 same => n,Set(CONNECTEDLINE(num,i)=${{EXTEN}})
 same => n,Set(CONNECTEDLINE(name)=${{IF($["${{FWD_CALLEE_NAME}}" != ""]?${{FWD_CALLEE_NAME}}:${{EXTEN}})}})
+same => n,Set(DR_EXT_RES=${{CURL(http://{backend_host}/api/calls/resolve_ring_profile?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&callee=${{URIENCODE(${{EXTEN}})}})}})
+same => n,Set(DR_EXT_TOK=${{CUT(DR_EXT_RES,|,1)}})
+same => n,Set(DR_EXT_BC=${{CUT(DR_EXT_RES,|,2)}})
+same => n,Set(DR_EXT_OPT=${{IF($["${{DR_EXT_TOK}}" != "" & "${{DR_EXT_TOK}}" != "NONE"]?b(apply-distinctive-ring^s^1(${{DR_EXT_TOK}},${{DR_EXT_BC}})):)}})
 same => n,GotoIf($["${{SUB_ANY_BUSY}}" != "1"]?dial_pjsip_normal)
 same => n,GotoIf($["${{FWD_CW}}" = "0"]?dial_pjsip_cw_disabled)
 same => n,NoOp(2. CAGRI AKTIF [MESGUL ANONSU + ESZAMANLI CALDIRMA]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s)
 same => n,Progress()
 same => n,GotoIf($[${{STAT(e,/var/lib/asterisk/moh/nornia_busy_cw/01_busy_cw.wav)}}]?dial_pjsip_cw_moh:dial_pjsip_normal)
-same => n(dial_pjsip_cw_moh),Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgIm(nornia_busy_cw))
+same => n(dial_pjsip_cw_moh),Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgIm(nornia_busy_cw)${{DR_EXT_OPT}})
 same => n,Goto(after_dial_pjsip)
 same => n(dial_pjsip_cw_disabled),NoOp(2. CAGRI KAPALI - ABONE MESGUL: ${{EXTEN}} -> Direkt Mesgul Anonsu / Yonlendirme)
 same => n,Set(DIALSTATUS=BUSY)
 same => n,Goto(after_dial_pjsip)
-same => n(dial_pjsip_normal),NoOp(PJSIP Dahiliye Arama Yapiliyor [WebPhone + SIP Cihazlari]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s)
-same => n,Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgI)
+same => n(dial_pjsip_normal),NoOp(PJSIP Dahiliye Arama Yapiliyor [WebPhone + SIP Cihazlari]: ${{MULTI_DIAL_STR}} Timeout=${{DIAL_TIMEOUT}}s Ring=${{DR_EXT_TOK}})
+same => n,Dial(${{MULTI_DIAL_STR}},${{DIAL_TIMEOUT}},tTgI${{DR_EXT_OPT}})
 same => n(after_dial_pjsip),NoOp(PJSIP Arama Sonucu: ${{DIALSTATUS}})
 same => n,GotoIf($["${{DIALSTATUS}}"="ANSWER"]?end_call)
 
@@ -8391,7 +8437,11 @@ same => n,GotoIf($["${{AG_EP_LIST}}" = "NONE" | "${{AG_EP_LIST}}" = ""]?ag_unava
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = "" | "${{MULTI_DIAL_STR}}" = "PJSIP/"]?ag_unavailable)
 same => n,NoOp(Kuyruk Temsilcisi Eszamanli Caldiriliyor [WebPhone + SIP Cihazlari]: ${{MULTI_DIAL_STR}} | CallerID=${{CALLERID(all)}})
-same => n,Dial(${{MULTI_DIAL_STR}},,tTg)
+same => n,Set(DR_Q_RES=${{CURL(http://{backend_host}/api/calls/resolve_ring_profile?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&callee=${{URIENCODE(${{EXTEN}})}}&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&source=queue)}})
+same => n,Set(DR_Q_TOK=${{CUT(DR_Q_RES,|,1)}})
+same => n,Set(DR_Q_BC=${{CUT(DR_Q_RES,|,2)}})
+same => n,Set(DR_Q_OPT=${{IF($["${{DR_Q_TOK}}" != "" & "${{DR_Q_TOK}}" != "NONE"]?b(apply-distinctive-ring^s^1(${{DR_Q_TOK}},${{DR_Q_BC}})):)}})
+same => n,Dial(${{MULTI_DIAL_STR}},,tTg${{DR_Q_OPT}})
 same => n,Hangup()
 same => n(ag_unavailable),Hangup(20)
 
@@ -15008,6 +15058,139 @@ def check_name_uniqueness(name: str, list_key: str, entity_id: Any = None, label
 
 
 
+def _sync_asterisk_boss_secretary_blf(boss_ext: str, enabled: bool) -> bool:
+    """Updates Asterisk Custom:BS_<ext> device state so Boss/Secretary BLF LEDs illuminate Red (INUSE) or Green (NOT_INUSE)."""
+    ext_clean = re.sub(r"[^0-9]", "", str(boss_ext or "").strip())
+    if not ext_clean:
+        return False
+    ast_state = "INUSE" if enabled else "NOT_INUSE"
+    try:
+        subprocess.run(
+            ["asterisk", "-rx", f"devstate change Custom:BS_{ext_clean} {ast_state}"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+        )
+        return True
+    except Exception:
+        return False
+
+
+@app.get("/api/settings/distinctive-ring")
+async def get_distinctive_ring_settings(user_info: dict = Depends(get_user_info)):
+    from backend.services.pbx_enterprise_features import normalize_distinctive_ring_config
+    pbx_settings = settings_db.get("pbx", {}) if isinstance(settings_db.get("pbx"), dict) else {}
+    return normalize_distinctive_ring_config(pbx_settings.get("distinctive_ring"))
+
+
+@app.post("/api/settings/distinctive-ring")
+async def save_distinctive_ring_settings(request: Request, user_info: dict = Depends(get_user_info)):
+    from backend.services.pbx_enterprise_features import normalize_distinctive_ring_config
+    payload = await request.json()
+    norm_cfg = normalize_distinctive_ring_config(payload)
+    if "pbx" not in settings_db or not isinstance(settings_db["pbx"], dict):
+        settings_db["pbx"] = {}
+    settings_db["pbx"]["distinctive_ring"] = norm_cfg
+    save_settings(settings_db)
+    try:
+        regenerate_extensions_conf()
+    except Exception:
+        pass
+    return {"status": "success", "distinctive_ring": norm_cfg}
+
+
+@app.get("/api/calls/resolve_ring_profile", response_class=PlainTextResponse)
+async def resolve_call_ring_profile_endpoint(
+    call_id: Optional[str] = None,
+    caller: Optional[str] = None,
+    callee: Optional[str] = None,
+    queue_ext: Optional[str] = None,
+    rg_ext: Optional[str] = None,
+    source: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    from backend.services.pbx_enterprise_features import resolve_distinctive_ring_profile
+    pbx_settings = settings_db.get("pbx", {}) if isinstance(settings_db.get("pbx"), dict) else {}
+    dr_cfg = pbx_settings.get("distinctive_ring")
+    if not isinstance(dr_cfg, dict) or not dr_cfg.get("enabled"):
+        return PlainTextResponse("NONE|")
+
+    explicit_profile = ""
+    src_type = str(source or "").strip().lower()
+    caller_s = str(caller or "").strip()
+
+    # 1. Queue explicit ring_profile
+    if queue_ext:
+        q_s = str(queue_ext).strip()
+        for q_obj in (settings_db.get("queues") or []):
+            if isinstance(q_obj, dict) and str(q_obj.get("extension") or q_obj.get("id") or "").strip() == q_s:
+                qp = str(q_obj.get("ring_profile") or "").strip().lower()
+                if qp and qp not in ("default", "none"):
+                    explicit_profile = qp
+                break
+
+    # 2. Ring Group explicit ring_profile
+    if not explicit_profile and rg_ext:
+        rg_s = str(rg_ext).strip()
+        for rg_obj in (settings_db.get("ring_groups") or []):
+            if isinstance(rg_obj, dict) and str(rg_obj.get("extension") or rg_obj.get("id") or "").strip() == rg_s:
+                rgp = str(rg_obj.get("ring_profile") or "").strip().lower()
+                if rgp and rgp not in ("default", "none"):
+                    explicit_profile = rgp
+                break
+
+    # 3. Inbound Rule explicit ring_profile (matched by Call.did)
+    if not explicit_profile and call_id:
+        try:
+            stmt_c = select(Call).where(Call.id == str(call_id).strip())
+            res_c = await db.execute(stmt_c)
+            c_obj = res_c.scalars().first()
+            if c_obj and getattr(c_obj, "did", None):
+                did_clean = re.sub(r"\D+", "", str(c_obj.did or "").strip())
+                if did_clean:
+                    for ir in (settings_db.get("inbound_rules") or []):
+                        if not isinstance(ir, dict):
+                            continue
+                        ir_did = re.sub(r"\D+", "", str(ir.get("did") or ir.get("did_number") or ir.get("pattern") or "").strip())
+                        if ir_did and (did_clean == ir_did or did_clean.endswith(ir_did) or ir_did.endswith(did_clean)):
+                            irp = str(ir.get("ring_profile") or "").strip().lower()
+                            if irp and irp not in ("default", "none"):
+                                explicit_profile = irp
+                            if not src_type:
+                                src_type = "inbound"
+                            break
+        except Exception:
+            pass
+
+    # 4. VIP Contact lookup
+    is_vip = False
+    if caller_s:
+        c_digs = re.sub(r"\D+", "", caller_s)
+        c_last10 = c_digs[-10:] if len(c_digs) >= 10 else c_digs
+        if c_last10:
+            for ct in (settings_db.get("contacts") or []):
+                if not isinstance(ct, dict):
+                    continue
+                ct_vip = bool(ct.get("is_vip")) or ("vip" in str(ct.get("tags") or ct.get("category") or ct.get("notes") or "").lower())
+                if not ct_vip:
+                    continue
+                ct_digs = re.sub(r"\D+", "", str(ct.get("phone_number") or ct.get("phone") or "").strip())
+                if ct_digs and (ct_digs == c_digs or (len(ct_digs) >= 10 and ct_digs[-10:] == c_last10)):
+                    is_vip = True
+                    break
+
+    res = resolve_distinctive_ring_profile(
+        dr_cfg,
+        explicit_profile=explicit_profile,
+        is_vip_caller=is_vip,
+        source_type=src_type,
+        caller_number=caller_s,
+    )
+    if not res.get("active"):
+        return PlainTextResponse("NONE|")
+    return PlainTextResponse(f"{res['alert_token']}|{res['bellcore']}")
+
+
 @app.get("/api/settings/numbering-plan")
 async def get_numbering_plan():
     pbx_settings = settings_db.get("pbx", {})
@@ -15287,6 +15470,8 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
         from backend.services.pbx_enterprise_features import normalize_boss_secretary_config
         existing_bs = user.get("boss_secretary") if isinstance(user.get("boss_secretary"), dict) else {}
         user["boss_secretary"] = normalize_boss_secretary_config({**existing_bs, **payload.boss_secretary})
+        if user.get("extension"):
+            _sync_asterisk_boss_secretary_blf(str(user.get("extension")), bool(user["boss_secretary"].get("enabled")))
 
     if payload.hotdesk_config is not None and isinstance(payload.hotdesk_config, dict):
         from backend.services.pbx_enterprise_features import normalize_hotdesk_config
@@ -19254,6 +19439,8 @@ def _generate_deskphone_cfg_content(
     ext_name_map = _build_tenant_ext_name_map(u_tid)
     from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_prev_pg
     _prev_pg_pol = _res_prev_pg(user_obj, ext_s, settings_db.get("call_pickup_groups", []))
+    _prev_bs_tog = str((((pbx_cfg.get("numbering_plan") or {}).get("pbx_features") or {}).get("boss_secretary_toggle")) or "*74").strip() or "*74"
+    _prev_dr_cfg = pbx_cfg.get("distinctive_ring") if isinstance(pbx_cfg.get("distinctive_ring"), dict) else {}
 
     return generate_provisioning_config(
         ext=ext_s,
@@ -19287,6 +19474,8 @@ def _generate_deskphone_cfg_content(
         pickup_visual_alert=_prev_pg_pol["visual_alert"],
         pickup_audio_alert=_prev_pg_pol["audio_alert"],
         pickup_alert_delay=_prev_pg_pol["alert_delay_sec"],
+        boss_secretary_toggle=_prev_bs_tog,
+        distinctive_ring_cfg=_prev_dr_cfg,
     )
 
 
@@ -20181,6 +20370,8 @@ async def download_user_sip_device_cfg(
     ext_name_map = _build_tenant_ext_name_map(u_tid)
     from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_dl_pg
     _dl_pg_pol = _res_dl_pg(matched_u, ext_s, settings_db.get("call_pickup_groups", []))
+    _dl_bs_tog = str((((pbx_cfg.get("numbering_plan") or {}).get("pbx_features") or {}).get("boss_secretary_toggle")) or "*74").strip() or "*74"
+    _dl_dr_cfg = pbx_cfg.get("distinctive_ring") if isinstance(pbx_cfg.get("distinctive_ring"), dict) else {}
     content_text, media_type, fname = generate_provisioning_config(
         ext=ext_s,
         sip_username=su_s,
@@ -20213,6 +20404,8 @@ async def download_user_sip_device_cfg(
         pickup_visual_alert=_dl_pg_pol["visual_alert"],
         pickup_audio_alert=_dl_pg_pol["audio_alert"],
         pickup_alert_delay=_dl_pg_pol["alert_delay_sec"],
+        boss_secretary_toggle=_dl_bs_tog,
+        distinctive_ring_cfg=_dl_dr_cfg,
     )
     return Response(
         content=content_text,
@@ -20536,6 +20729,8 @@ async def _render_autoprovision_file_for_phone(
 
                 from backend.services.autoprovision_service import resolve_user_pickup_alert_policy as _res_live_pg
                 _live_pg_pol = _res_live_pg(u, ext_s, settings_db.get("call_pickup_groups", []))
+                _live_bs_tog = str((((pbx_cfg.get("numbering_plan") or {}).get("pbx_features") or {}).get("boss_secretary_toggle")) or "*74").strip() or "*74"
+                _live_dr_cfg = pbx_cfg.get("distinctive_ring") if isinstance(pbx_cfg.get("distinctive_ring"), dict) else {}
                 content_text, media_type, _ = generate_provisioning_config(
                     ext=ext_s,
                     sip_username=dev_su,
@@ -20573,6 +20768,8 @@ async def _render_autoprovision_file_for_phone(
                     pickup_visual_alert=_live_pg_pol["visual_alert"],
                     pickup_audio_alert=_live_pg_pol["audio_alert"],
                     pickup_alert_delay=_live_pg_pol["alert_delay_sec"],
+                    boss_secretary_toggle=_live_bs_tog,
+                    distinctive_ring_cfg=_live_dr_cfg,
                     sip_driver=str(dev.get("sip_driver") or ap_rec.get("sip_driver") or "pjsip"),
                     chan_sip_peer_id=(
                         _resolve_chan_sip_peer_id_for_device(dev, ext_s, all_user_devs=u_norm_devs)
@@ -25093,6 +25290,8 @@ async def _sync_user_forwarding_state(
             found_any = True
     if found_any:
         save_settings(settings_db)
+        if "boss_secretary" in updates and isinstance(updates.get("boss_secretary"), dict):
+            _sync_asterisk_boss_secretary_blf(ext_clean, bool(updates["boss_secretary"].get("enabled")))
 
     return found_any
 
@@ -25705,6 +25904,7 @@ async def _toggle_boss_secretary_by_code(
         return "INVALID"
     bs_cfg["enabled"] = new_enabled
     await _sync_user_forwarding_state(boss_ext, {"boss_secretary": bs_cfg}, db, source_label="Masa Telefonu (*74)")
+    _sync_asterisk_boss_secretary_blf(boss_ext, new_enabled)
     state_lbl = "AKTİF" if new_enabled else "DEVRE DIŞI"
     add_system_log(
         "BOSS_SECRETARY",
@@ -55619,18 +55819,45 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.54",
+        "version": "v3.15.55",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.54",
+                "version": "v3.15.55",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Boss–Admin Işıklı BLF Kısayol Tuşu & Kaynağa Göre Farklı Zil Sesi (Distinctive Ringtone / Alert-Info)",
+                "summary": "Yönetici–Asistan Kalkanı (*74) için tüm IP telefon markalarında canlı Kırmızı/Yeşil LED senkronizasyonlu tek tuş BLF kısayolu ile İç Hat, Dış Hat, VIP, Kuyruk ve Acil çağrılara özel 5 profilli Distinctive Ringtone (Alert-Info) yönetim merkezi eklendi.",
+                "features": [
+                    {
+                        "title": "Yönetici–Asistan Kalkanı (Boss–Admin) Işıklı BLF Kısayol Tuşu",
+                        "desc": "Asterisk Custom:BS_<dahili> hint mimarisi ile hem yönetici hem asistan masa telefonunda tek tuşla filtre aç/kapa ve canlı Kırmızı/Yeşil LED senkronizasyonu (Cisco SIP/SCCP, Yealink, Fanvil, Grandstream)."
+                    },
+                    {
+                        "title": "Zil Sesi Profilleri Yönetim Merkezi (Distinctive Ringtone / Alert-Info)",
+                        "desc": "Yönetim & Ayarlar → Zil Sesi Profilleri altında İç Hat, Dış Hat, VIP, Kuyruk ve Acil profilleri; canlı 'Dinle' önizlemesi ve Yealink, Fanvil, Grandstream, Cisco oto-provizyon + WebPhone/Runa zil desteği."
+                    },
+                    {
+                        "title": "Gelen Arama Kuralı, Kuyruk ve Çalma Grubu Zil Profili Seçimi",
+                        "desc": "DID kuralları, ACD kuyrukları ve çalma gruplarından çağrı bazlı özel zil profili atanabilir; rehberde VIP işaretli kişiler aradığında otomatik VIP zili çalar."
+                    }
+                ],
+                "fixes": [
+                    "Yönetici–Sekreter filtresi Web/Runa veya *74 ile değiştirildiğinde fiziksel masa telefonundaki BLF LED durumunun anlık güncellenmesi sağlandı.",
+                    "Asterisk dialplan pre-dial enjeksiyonu ([apply-distinctive-ring]) ile PJSIP cihazlara Alert-Info + X-Nornia-Ring-Profile, Cisco chan_sip cihazlara Bellcore-dr1..dr5 başlıkları eklendi."
+                ]
+            },
+            {
+                "version": "v3.15.54",
+                "commit_hash": live_commit,
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Grup Çağrı Toplama (Pickup) Görsel/Sesli Bip Bildirimi — Cisco, Yealink, Fanvil, Grandstream & Runa",
                 "summary": "Çağrı Toplama Gruplarına grup bazlı Görsel Ekran Uyarısı, Sesli Bildirim (Kısa Bip) ve Uyarı Gecikme Süresi (0–30 sn) eklendi; Cisco SIP, Yealink/Fanvil/Grandstream oto-provizyonu ile WebPhone ve Runa Masaüstü/Mobil tüm sekmelerde anlık senkronize edildi.",
                 "features": [

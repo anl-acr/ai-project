@@ -1368,6 +1368,10 @@ remove_existing=yes
                                 dk_val = re.sub(r"[^0-9A-Za-z*#+_-]", "", str(k_obj.get("value") or "")).strip()
                                 if dk_type == "blf" and dk_val:
                                     return f"button = speeddial,{dk_lbl or dk_val},{dk_val},{dk_val}@webrtc_agents"
+                                if dk_type == "boss_secretary":
+                                    _bs_ext_d = re.sub(r"[^0-9]", "", dk_val) or ext
+                                    _bs_code = f"*74{_bs_ext_d}"
+                                    return f"button = speeddial,{dk_lbl or f'Kalkan {_bs_ext_d}'},{_bs_code},{_bs_code}@webrtc_agents"
                                 if dk_type in ("speed_dial", "park", "intercom", "voicemail", "forward") and (dk_val or dk_type == "voicemail"):
                                     eff_dv = dk_val or "*97"
                                     return f"button = speeddial,{dk_lbl or eff_dv},{eff_dv}"
@@ -2098,10 +2102,12 @@ same => n,Hangup()
                     hint_eps_s.append(f"PJSIP/{h_sip}")
         if hint_eps_s:
             hint_lines_sync.append(f"exten => {h_ext},hint,{'&'.join(hint_eps_s)}")
+        hint_lines_sync.append(f"exten => *74{h_ext},hint,Custom:BS_{h_ext}")
     if "1000" not in seen_hint_exts_sync:
         hint_lines_sync.append(
             f"exten => 1000,hint,PJSIP/{resolve_user_webphone_sip_username('1000', '')}&PJSIP/{resolve_user_sip_username('1000', '')}"
         )
+        hint_lines_sync.append("exten => *741000,hint,Custom:BS_1000")
     agent_hints_str = "\n".join(hint_lines_sync)
 
     webrtc_header_and_features = f"""; Kuyruk Cihaz Durumu (State Interface) ve Masa Telefonu BLF İpuçları (WebPhone + Masa Telefonu Birleşik)

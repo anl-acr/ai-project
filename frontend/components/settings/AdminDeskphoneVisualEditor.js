@@ -412,6 +412,11 @@ export default function AdminDeskphoneVisualEditor({
             next.value = "*8";
             next.label = next.label || "Çağrı Çek";
             next.label_mode = "custom";
+          } else if (val === "boss_secretary") {
+            const cleanTarget = String(next.value || extension || "").trim();
+            next.value = cleanTarget;
+            next.label = next.label || (cleanTarget ? `Kalkan ${cleanTarget}` : "Yönetici Kalkanı");
+            next.label_mode = "custom";
           } else if (val === "hold") {
             next.label = next.label || "Beklet";
             next.label_mode = "custom";

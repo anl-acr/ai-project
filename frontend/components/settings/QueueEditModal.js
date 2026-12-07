@@ -108,6 +108,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     ring_time: 15,
     acw_time: 5,
     max_concurrent_breaks: 0,
+    ring_profile: "",
     disposition_codes: DEFAULT_DISPOSITION_CODES,
     
     // State: Announcements
@@ -382,6 +383,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         setFormData(prev => ({
           ...prev,
           max_concurrent_breaks: 0,
+          ring_profile: "",
           disposition_codes: DEFAULT_DISPOSITION_CODES,
           periodic_announcement_interval: 30,
           show_queue_name: false,
@@ -476,7 +478,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         // Reset form
         setFormData({
           extension: "", name: "", strategy: "ringall", max_calls: 0, ring_time: 15, acw_time: 5,
-          max_concurrent_breaks: 0, disposition_codes: DEFAULT_DISPOSITION_CODES,
+          max_concurrent_breaks: 0, ring_profile: "", disposition_codes: DEFAULT_DISPOSITION_CODES,
           join_announcement_enabled: false, join_announcement: "",
           periodic_announcement_enabled: false, periodic_announcement: "", periodic_announcement_interval: 30,
           hold_music_class: "default",
@@ -852,6 +854,30 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             />
             <div className={`w-10 h-5 bg-slate-200 dark:bg-slate-700 peer-focus-visible:ring-2 ${ring} rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:${bg}`}></div>
           </label>
+        </div>
+
+        <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-800 dark:text-white">
+              Zil Sesi Profili (Distinctive Ring / Alert-Info)
+            </label>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Bu kuyruktan çağrı geldiğinde IP telefonların ve WebPhone/Runa&apos;nın çalacağı özel zil profilini seçin.
+            </p>
+          </div>
+          <select
+            name="ring_profile"
+            value={formData.ring_profile || ""}
+            onChange={handleChange}
+            className={`sm:w-56 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} shrink-0`}
+          >
+            <option value="">Otomatik (Kuyruk Profili)</option>
+            <option value="queue">Kuyruk / Çağrı Merkezi</option>
+            <option value="vip">VIP / Öncelikli Çağrı</option>
+            <option value="urgent">Acil / Hızlı Uyarı</option>
+            <option value="external">Dış Hat / Standart</option>
+            <option value="internal">İç Hat / Kısa Çalma</option>
+          </select>
         </div>
       </div>
 

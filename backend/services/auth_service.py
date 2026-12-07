@@ -645,6 +645,7 @@ _LOOPBACK_INTERNAL_PATHS = {
     "/api/calls/register",
     "/api/calls/resolve_chanspy",
     "/api/calls/resolve_recording_pause",
+    "/api/calls/resolve_ring_profile",
     "/api/calls/active",
     "/api/conferences/participant_joined",
     "/api/conferences/resolve_dial",

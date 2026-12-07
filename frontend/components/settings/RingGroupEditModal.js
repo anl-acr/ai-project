@@ -168,6 +168,7 @@ export default function RingGroupEditModal({
         ring_time: Number(groupData.ring_time) || 15,
         skip_busy: groupData.skip_busy !== false,
         show_group_name: Boolean(groupData.show_group_name),
+        ring_profile: String(groupData.ring_profile || ""),
         notify_missed_calls: Boolean(groupData.notify_missed_calls),
         join_announcement_enabled: Boolean(groupData.join_announcement_enabled),
         join_announcement: String(groupData.join_announcement || ""),
@@ -194,6 +195,7 @@ export default function RingGroupEditModal({
         ring_time: 15,
         skip_busy: true,
         show_group_name: false,
+        ring_profile: "",
         notify_missed_calls: false,
         join_announcement_enabled: false,
         join_announcement: "",
@@ -576,6 +578,30 @@ export default function RingGroupEditModal({
                         </div>
                       </div>
                     </label>
+
+                    <div className="md:col-span-2 p-3.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="text-xs font-bold text-slate-800 dark:text-white">
+                          Zil Sesi Profili (Distinctive Ring / Alert-Info)
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          Bu çalma grubundan gelen çağrılar için telefonların çalacağı özel zil profilini seçin.
+                        </div>
+                      </div>
+                      <select
+                        name="ring_profile"
+                        value={formData.ring_profile || ""}
+                        onChange={handleChange}
+                        className={`sm:w-56 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} shrink-0`}
+                      >
+                        <option value="">Otomatik (Grup / Kuyruk)</option>
+                        <option value="queue">Kuyruk / Çalma Grubu</option>
+                        <option value="vip">VIP / Öncelikli Çağrı</option>
+                        <option value="urgent">Acil / Hızlı Uyarı</option>
+                        <option value="external">Dış Hat / Standart</option>
+                        <option value="internal">İç Hat / Kısa Çalma</option>
+                      </select>
+                    </div>
 
                     <label className="flex items-start gap-3 p-3.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
                       <input
