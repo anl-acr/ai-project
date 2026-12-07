@@ -520,6 +520,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [trunkMinutesSortConfig, setTrunkMinutesSortConfig] = useState({ key: "periodOutboundBilledSec", dir: "desc" });
 
   // Hatalı & Eşleşmeyen Çağrı Raporu Filter & Sort States
+  const [filterInvalidUsersSelected, setFilterInvalidUsersSelected] = useState([]);
   const [filterInvalidCategory, setFilterInvalidCategory] = useState("all");
   const [filterInvalidDirection, setFilterInvalidDirection] = useState("all");
   const [filterInvalidSearch, setFilterInvalidSearch] = useState("");
@@ -543,6 +544,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     filterCallerNumber,
     filterCallId,
     filterDidTrafficStatus,
+    filterInvalidUsersSelected,
     filterInvalidCategory,
     filterInvalidDirection,
     filterInvalidSearch,
@@ -3817,6 +3819,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setFilterDidMinOutDur("");
     setFilterDidMaxOutDur("");
     setFilterTrunkPackageStatus("all");
+    setFilterInvalidUsersSelected([]);
     setFilterInvalidCategory("all");
     setFilterInvalidDirection("all");
     setFilterInvalidSearch("");
@@ -7017,6 +7020,35 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     trunkMinutesSortConfig,
   ]);
 
+  // Hatalı & Eşleşmeyen Çağrı Raporu Kullanıcı / Dahili Filtre Seçenekleri
+  const invalidUserFilterItems = React.useMemo(() => {
+    const map = new Map();
+    (Array.isArray(users) ? users : []).forEach((u) => {
+      const ext = String(u?.extension || "").trim();
+      const uid = String(u?.id || "").trim();
+      const rawName = String(u?.full_name || u?.name || u?.username || (ext ? `Dahili ${ext}` : "")).trim();
+      if (!ext && !rawName) return;
+      const escapedExt = ext ? ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
+      const cleanName = escapedExt
+        ? rawName.replace(new RegExp(`\\s*\\(${escapedExt}\\)\\s*$`), "").trim() || rawName
+        : rawName;
+      const itemId = ext || uid || cleanName;
+      if (!map.has(itemId)) {
+        map.set(itemId, {
+          id: itemId,
+          extension: ext || "-",
+          name: cleanName,
+          rawExt: ext,
+          rawId: uid,
+          normName: normalizeAgentName(cleanName),
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.extension).localeCompare(String(b.extension), "tr", { numeric: true })
+    );
+  }, [users]);
+
   // Hatalı & Eşleşmeyen Çağrı Raporu computation
   const invalidCallsReportData = React.useMemo(() => {
     const categoryMeta = {
@@ -7127,8 +7159,39 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       });
     });
 
-    // Apply direction and search filters first so KPI badges stay contextual
+    // Apply user, direction and search filters first so KPI badges stay contextual
+    const selectedInvalidUserObjs =
+      filterInvalidUsersSelected.length > 0
+        ? invalidUserFilterItems.filter((item) => filterInvalidUsersSelected.includes(item.id))
+        : [];
+    const selectedInvalidExts = new Set(
+      selectedInvalidUserObjs.map((item) => item.rawExt).filter(Boolean)
+    );
+    const selectedInvalidIds = new Set(
+      selectedInvalidUserObjs.map((item) => item.rawId).filter(Boolean)
+    );
+    const selectedInvalidNormNames = new Set(
+      selectedInvalidUserObjs.map((item) => item.normName).filter(Boolean)
+    );
+
     const baseFiltered = allErrorRows.filter((row) => {
+      if (filterInvalidUsersSelected.length > 0) {
+        const callObj = row.call || {};
+        const agentExt = String(callObj.agent_extension || "").trim();
+        const agentId = String(callObj.agent_id || "").trim();
+        const agentNameNorm = normalizeAgentName(callObj.agent_name || "");
+        const callerNameNorm = normalizeAgentName(row.callerUserName || "");
+        const matchedUser =
+          selectedInvalidExts.has(row.rawCaller) ||
+          selectedInvalidExts.has(row.rawCallee) ||
+          (agentExt && selectedInvalidExts.has(agentExt)) ||
+          (agentId && selectedInvalidIds.has(agentId)) ||
+          (callerNameNorm && selectedInvalidNormNames.has(callerNameNorm)) ||
+          (agentNameNorm && selectedInvalidNormNames.has(agentNameNorm)) ||
+          filterInvalidUsersSelected.includes(row.rawCaller) ||
+          filterInvalidUsersSelected.includes(row.rawCallee);
+        if (!matchedUser) return false;
+      }
       if (filterInvalidDirection !== "all" && row.directionKey !== filterInvalidDirection) {
         return false;
       }
@@ -7173,6 +7236,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     filteredCalls,
     users,
     trunks,
+    invalidUserFilterItems,
+    filterInvalidUsersSelected,
     filterInvalidCategory,
     filterInvalidDirection,
     filterInvalidSearch,
@@ -7366,7 +7431,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     : viewMode === "trunk-minutes"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterTrunksSelected.length > 0 || filterTrunkPackageStatus !== "all")
                     : viewMode === "invalid-calls"
-                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterInvalidCategory !== "all" || filterInvalidDirection !== "all" || filterInvalidSearch.trim())
+                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterInvalidUsersSelected.length > 0 || filterInvalidCategory !== "all" || filterInvalidDirection !== "all" || filterInvalidSearch.trim())
                     : viewMode === "did"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterDidNumbersSelected.length > 0 || filterDidTrafficStatus !== "all" || filterDidMinInbound !== "" || filterDidMaxInbound !== "" || filterDidMinOutbound !== "" || filterDidMaxOutbound !== "" || filterDidMinInDur !== "" || filterDidMaxInDur !== "" || filterDidMinOutDur !== "" || filterDidMaxOutDur !== "")
                     : viewMode === "ivr-drop"
@@ -9305,6 +9370,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </>
                 ) : viewMode === "invalid-calls" ? (
                   <div className="flex flex-col gap-3">
+                    <DualListBox
+                      title="Kullanıcılar / Dahililer"
+                      availableItems={invalidUserFilterItems}
+                      selectedIds={filterInvalidUsersSelected}
+                      onChangeSelectedIds={setFilterInvalidUsersSelected}
+                      columns={["Dahili", "Kullanıcı"]}
+                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                      renderRow={(item) => (
+                        <>
+                          <td className="p-2 font-mono text-slate-600 dark:text-slate-400">{item.extension}</td>
+                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                        </>
+                      )}
+                    />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="flex flex-col gap-1">
                         <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
@@ -16112,12 +16191,30 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       );
                     })}
 
-                    {(filterInvalidCategory !== "all" ||
+                    {filterInvalidUsersSelected.length > 0 && (
+                      <span
+                        title={filterInvalidUsersSelected
+                          .map((id) => {
+                            const m = invalidUserFilterItems.find((u) => u.id === id);
+                            return m ? `${m.extension} - ${m.name}` : id;
+                          })
+                          .join(", ")}
+                        className={`ml-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border ${lightBg} ${text} ${borderLight}`}
+                      >
+                        {filterInvalidUsersSelected.length === 1
+                          ? `Kullanıcı: ${invalidUserFilterItems.find((u) => u.id === filterInvalidUsersSelected[0])?.name || filterInvalidUsersSelected[0]}`
+                          : `Kullanıcılar: ${filterInvalidUsersSelected.length} seçili`}
+                      </span>
+                    )}
+
+                    {(filterInvalidUsersSelected.length > 0 ||
+                      filterInvalidCategory !== "all" ||
                       filterInvalidDirection !== "all" ||
                       filterInvalidSearch.trim()) && (
                       <button
                         type="button"
                         onClick={() => {
+                          setFilterInvalidUsersSelected([]);
                           setFilterInvalidCategory("all");
                           setFilterInvalidDirection("all");
                           setFilterInvalidSearch("");

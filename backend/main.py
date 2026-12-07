@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.35",
+        "version": "v3.15.36",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.35",
+                "version": "v3.15.36",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Hatalı & Eşleşmeyen Çağrı Raporuna Çoklu Kullanıcı / Dahili Filtresi Eklendi",
+                "summary": "Hatalı & Eşleşmeyen Çağrı Raporu Detaylı Filtreleme penceresine sağa/sola aktarımlı çoklu Kullanıcılar / Dahililer (DualListBox) filtresi eklendi.",
+                "features": [
+                    {
+                        "title": "Çoklu Kullanıcı / Dahili Filtresi",
+                        "desc": "Seçilen kullanıcıların dahili veya adlarına ait hatalı/eşleşmeyen çağrılar KPI kartları, tablo ve CSV dışa aktarımında anlık olarak filtreleniyor."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.35",
+                "commit_hash": "9bb02940",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Çalma Grubu Raporu Filtresi Çoklu Seçim (DualListBox) Yapısına Yükseltildi",
                 "summary": "Çalma Grubu Raporu Detaylı Filtreleme penceresindeki tekli çalma grubu açılır listesi kaldırılarak, diğer raporlarla uyumlu sağa/sola aktarımlı çoklu Çalma Grupları (DualListBox) seçicisine geçirildi.",
                 "features": [
