@@ -12,6 +12,7 @@ import {
   ArrowDownLeft,
   Server
 } from "lucide-react";
+import { AnimatedNumber, AnimatedMetricText } from "../../utils/uiMotion";
 
 export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
   const [stats, setStats] = useState(null);
@@ -187,15 +188,21 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm flex items-center justify-between hover:scale-[1.01] transition-transform duration-200">
           <div>
             <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">İşlemci (CPU)</p>
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{stats.cpu_usage}%</p>
+            <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+              <AnimatedNumber
+                value={Number(stats.cpu_usage) || 0}
+                decimals={Number.isInteger(Number(stats.cpu_usage)) ? 0 : 1}
+                suffix="%"
+              />
+            </p>
             <p className="text-[10px] text-slate-500 dark:text-slate-450 mt-1.5">Sistem yük derecesi</p>
           </div>
           <div className="relative h-14 w-14 flex items-center justify-center">
             <svg className="absolute transform -rotate-90 w-full h-full">
               <circle cx="28" cy="28" r="22" stroke="currentColor" strokeWidth="4.5" className="text-slate-100 dark:text-slate-800" fill="transparent" />
-              <circle cx="28" cy="28" r="22" stroke="currentColor" strokeWidth="4.5" className="text-primary" fill="transparent"
+              <circle cx="28" cy="28" r="22" stroke="currentColor" strokeWidth="4.5" className="text-primary transition-all duration-700 ease-out" fill="transparent"
                 strokeDasharray={2 * Math.PI * 22}
-                strokeDashoffset={2 * Math.PI * 22 * (1 - stats.cpu_usage / 100)}
+                strokeDashoffset={2 * Math.PI * 22 * (1 - (Number(stats.cpu_usage) || 0) / 100)}
               />
             </svg>
             <Cpu size={18} className="text-primary" />
@@ -206,15 +213,23 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm flex items-center justify-between hover:scale-[1.01] transition-transform duration-200">
           <div>
             <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">Bellek (RAM)</p>
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{stats.ram_usage}%</p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-450 mt-1.5">{stats.ram_used_gb} GB / {stats.ram_total_gb} GB</p>
+            <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+              <AnimatedNumber
+                value={Number(stats.ram_usage) || 0}
+                decimals={Number.isInteger(Number(stats.ram_usage)) ? 0 : 1}
+                suffix="%"
+              />
+            </p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-450 mt-1.5">
+              <AnimatedMetricText value={`${stats.ram_used_gb} GB / ${stats.ram_total_gb} GB`} />
+            </p>
           </div>
           <div className="relative h-14 w-14 flex items-center justify-center">
             <svg className="absolute transform -rotate-90 w-full h-full">
               <circle cx="28" cy="28" r="22" stroke="currentColor" strokeWidth="4.5" className="text-slate-100 dark:text-slate-800" fill="transparent" />
-              <circle cx="28" cy="28" r="22" stroke="currentColor" strokeWidth="4.5" className="text-primary" fill="transparent"
+              <circle cx="28" cy="28" r="22" stroke="currentColor" strokeWidth="4.5" className="text-primary transition-all duration-700 ease-out" fill="transparent"
                 strokeDasharray={2 * Math.PI * 22}
-                strokeDashoffset={2 * Math.PI * 22 * (1 - stats.ram_usage / 100)}
+                strokeDashoffset={2 * Math.PI * 22 * (1 - (Number(stats.ram_usage) || 0) / 100)}
               />
             </svg>
             <Database size={18} className="text-primary" />
@@ -226,7 +241,13 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">Disk Depolama</p>
-              <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{stats.disk_usage}%</p>
+              <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+                <AnimatedNumber
+                  value={Number(stats.disk_usage) || 0}
+                  decimals={Number.isInteger(Number(stats.disk_usage)) ? 0 : 1}
+                  suffix="%"
+                />
+              </p>
             </div>
             <div className="p-2 bg-amber-50 dark:bg-amber-950/20 text-primary rounded-xl">
               <HardDrive size={18} />
@@ -234,11 +255,11 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
           </div>
           <div className="mt-4 space-y-1.5">
             <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-              <div className="h-full bg-primary rounded-full" style={{ width: `${stats.disk_usage}%` }}></div>
+              <div className="h-full bg-primary rounded-full transition-all duration-700 ease-out" style={{ width: `${stats.disk_usage}%` }}></div>
             </div>
             <div className="flex justify-between text-[9px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>{stats.disk_used_gb} GB Kullanılan</span>
-              <span>{stats.disk_total_gb} GB Toplam</span>
+              <span><AnimatedMetricText value={`${stats.disk_used_gb} GB Kullanılan`} /></span>
+              <span><AnimatedMetricText value={`${stats.disk_total_gb} GB Toplam`} /></span>
             </div>
           </div>
         </div>
@@ -249,7 +270,9 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
             <div>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">Anlık Ağ Hızı</p>
               <div className="flex items-baseline gap-1 mt-1">
-                <span className="text-xl font-extrabold text-slate-900 dark:text-white">{currentNetSpeed.down}</span>
+                <span className="text-xl font-extrabold text-slate-900 dark:text-white">
+                  <AnimatedNumber value={Number(currentNetSpeed.down) || 0} decimals={2} />
+                </span>
                 <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">MB/s</span>
               </div>
             </div>
@@ -260,11 +283,11 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
           <div className="mt-3 grid grid-cols-2 gap-2 text-[9px] font-bold text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800 pt-2.5">
             <div className="flex items-center gap-1">
               <ArrowDownLeft size={10} className="text-primary" />
-              <span>Giriş: {stats.net_recv_mb > 1024 ? `${(stats.net_recv_mb/1024).toFixed(1)} GB` : `${stats.net_recv_mb} MB`}</span>
+              <span>Giriş: <AnimatedMetricText value={stats.net_recv_mb > 1024 ? `${(stats.net_recv_mb/1024).toFixed(1)} GB` : `${stats.net_recv_mb} MB`} /></span>
             </div>
             <div className="flex items-center gap-1">
               <ArrowUpRight size={10} className="text-primary" />
-              <span>Çıkış: {stats.net_sent_mb > 1024 ? `${(stats.net_sent_mb/1024).toFixed(1)} GB` : `${stats.net_sent_mb} MB`}</span>
+              <span>Çıkış: <AnimatedMetricText value={stats.net_sent_mb > 1024 ? `${(stats.net_sent_mb/1024).toFixed(1)} GB` : `${stats.net_sent_mb} MB`} /></span>
             </div>
           </div>
         </div>
@@ -289,11 +312,15 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
               <span className="text-slate-500 dark:text-slate-400">Dosya Adedi:</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{stats.rec_file_count} .wav</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">
+                <AnimatedNumber value={Number(stats.rec_file_count) || 0} /> .wav
+              </span>
             </div>
             <div className="flex justify-between text-xs">
               <span className="text-slate-500 dark:text-slate-400">Toplam Boyut:</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{stats.rec_total_size_mb} MB</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">
+                <AnimatedMetricText value={`${stats.rec_total_size_mb} MB`} />
+              </span>
             </div>
             <div className="text-[10px] text-slate-400 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/60 p-2 rounded-xl border border-slate-100 dark:border-slate-800 font-mono truncate" title={stats.nas_mount_path}>
               Yol: {stats.nas_mount_path}
@@ -312,11 +339,15 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
               <span className="text-slate-500 dark:text-slate-400">Kaynak Dökümanlar:</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{stats.total_sources} döküman</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">
+                <AnimatedNumber value={Number(stats.total_sources) || 0} /> döküman
+              </span>
             </div>
             <div className="flex justify-between text-xs">
               <span className="text-slate-500 dark:text-slate-400">Toplam Vektör (Chunk):</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{stats.total_chunks} adet</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">
+                <AnimatedNumber value={Number(stats.total_chunks) || 0} /> adet
+              </span>
             </div>
             <div className="text-[10px] text-slate-400 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/60 p-2 rounded-xl border border-slate-100 dark:border-slate-800 font-semibold">
               Gemini Text Embedding-004 aktif
@@ -337,16 +368,20 @@ export default function SystemStatusPanel({ backendHost = "localhost:8000" }) {
               <span className="text-slate-500 dark:text-slate-400">Anlık Eşzamanlı Çağrı:</span>
               <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <span className={`h-1.5 w-1.5 rounded-full ${stats.active_calls_count > 0 ? "bg-primary animate-ping" : "bg-slate-400"}`}></span>
-                {stats.active_calls_count} / 10 kanal
+                <AnimatedNumber value={Number(stats.active_calls_count) || 0} /> / 10 kanal
               </span>
             </div>
             <div className="flex justify-between text-xs">
               <span className="text-slate-500 dark:text-slate-400">Bugün Toplam Çağrı:</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{stats.today_calls_count} çağrı</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">
+                <AnimatedNumber value={Number(stats.today_calls_count) || 0} /> çağrı
+              </span>
             </div>
             <div className="flex justify-between text-xs">
               <span className="text-slate-500 dark:text-slate-400">Yapay Zeka API Gecikmesi:</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{stats.gemini_latency_ms} ms</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">
+                <AnimatedNumber value={Number(stats.gemini_latency_ms) || 0} /> ms
+              </span>
             </div>
           </div>
         </div>

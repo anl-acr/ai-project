@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { tenantFetch } from "../../utils/apiHost";
+import { AnimatedNumber } from "../../utils/uiMotion";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
 
 const STAGE_META = {
@@ -658,11 +659,12 @@ export default function RealtimeCallMonitorPanel({
             <Activity size={15} className={text} />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 tabular-nums">
-            {effectiveSummary.total_active}
+            <AnimatedNumber value={effectiveSummary.total_active} />
           </div>
           <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
-            {effectiveSummary.inbound} Gelen • {effectiveSummary.outbound} Giden •{" "}
-            {effectiveSummary.internal} Dahili
+            <AnimatedNumber value={effectiveSummary.inbound} /> Gelen •{" "}
+            <AnimatedNumber value={effectiveSummary.outbound} /> Giden •{" "}
+            <AnimatedNumber value={effectiveSummary.internal} /> Dahili
           </div>
         </button>
 
@@ -682,7 +684,7 @@ export default function RealtimeCallMonitorPanel({
             <GitBranch size={15} className="text-purple-500" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 tabular-nums">
-            {effectiveSummary.in_ivr}
+            <AnimatedNumber value={effectiveSummary.in_ivr} />
           </div>
           <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
             Anons / Menü Tuşlamasında
@@ -707,7 +709,7 @@ export default function RealtimeCallMonitorPanel({
             <Users size={15} className="text-amber-500" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 tabular-nums">
-            {effectiveSummary.in_queue}
+            <AnimatedNumber value={effectiveSummary.in_queue} />
           </div>
           <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
             En Uzun Bekleme: {formatDuration(effectiveSummary.longest_wait_sec)}
@@ -730,7 +732,7 @@ export default function RealtimeCallMonitorPanel({
             <PhoneCall size={15} className="text-sky-500" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 tabular-nums">
-            {effectiveSummary.ringing}
+            <AnimatedNumber value={effectiveSummary.ringing} />
           </div>
           <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
             Temsilci / Hedef Çalıyor
@@ -755,7 +757,7 @@ export default function RealtimeCallMonitorPanel({
             <Bot size={15} className="text-indigo-500" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 tabular-nums">
-            {effectiveSummary.ai_talking}
+            <AnimatedNumber value={effectiveSummary.ai_talking} />
           </div>
           <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1">
             Otonom Sesli AI Diyaloğu
@@ -780,7 +782,7 @@ export default function RealtimeCallMonitorPanel({
             <Headphones size={15} className="text-emerald-500" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 tabular-nums">
-            {effectiveSummary.agent_talking}
+            <AnimatedNumber value={effectiveSummary.agent_talking} />
           </div>
           <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
             En Uzun Süre: {formatDuration(effectiveSummary.longest_talk_sec)}

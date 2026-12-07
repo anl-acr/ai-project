@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { tenantFetch, getApiBaseUrl } from "../../utils/apiHost";
-import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
+import { AnimatedNumber, AnimatedMetricText } from "../../utils/uiMotion";
 
 function fmtDuration(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -225,7 +225,6 @@ function ConcurrentTrafficChart({ samples, capacity }) {
 
 export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNavigate }) {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
-  const panelRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -252,34 +251,38 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         tenantFetch(`${apiBase}/api/calls/realtime-monitor`).catch(() => null),
       ]);
 
-      let usedFromInfo = 0;
-      let rtCallsArr = [];
+      const [infoData, statsData, usersData, trunksData, trunkStatusData, rtData] = await Promise.all([
+        infoRes && infoRes.ok ? infoRes.json().catch(() => null) : null,
+        statsRes && statsRes.ok ? statsRes.json().catch(() => null) : null,
+        usersRes && usersRes.ok ? usersRes.json().catch(() => null) : null,
+        trunksRes && trunksRes.ok ? trunksRes.json().catch(() => null) : null,
+        trunkStatusRes && trunkStatusRes.ok ? trunkStatusRes.json().catch(() => null) : null,
+        rtRes && rtRes.ok ? rtRes.json().catch(() => null) : null,
+      ]);
 
-      if (infoRes && infoRes.ok) {
-        const d = await infoRes.json();
-        setSystemInfo(d);
-        usedFromInfo = Number(d?.device?.used_concurrent_calls ?? d?.license?.used_channels ?? 0) || 0;
+      const usedFromInfo = infoData
+        ? Number(infoData?.device?.used_concurrent_calls ?? infoData?.license?.used_channels ?? 0) || 0
+        : 0;
+      const rtCallsArr = rtData
+        ? Array.isArray(rtData?.calls)
+          ? rtData.calls
+          : Array.isArray(rtData)
+          ? rtData
+          : []
+        : [];
+
+      if (infoData) setSystemInfo(infoData);
+      if (statsData) setSystemStats(statsData);
+      if (usersData) {
+        setUsers(Array.isArray(usersData) ? usersData : Array.isArray(usersData?.users) ? usersData.users : []);
       }
-      if (statsRes && statsRes.ok) {
-        setSystemStats(await statsRes.json());
+      if (trunksData) {
+        setTrunks(Array.isArray(trunksData) ? trunksData : Array.isArray(trunksData?.trunks) ? trunksData.trunks : []);
       }
-      if (usersRes && usersRes.ok) {
-        const d = await usersRes.json();
-        setUsers(Array.isArray(d) ? d : Array.isArray(d?.users) ? d.users : []);
+      if (trunkStatusData && typeof trunkStatusData === "object") {
+        setTrunkStatuses(trunkStatusData);
       }
-      if (trunksRes && trunksRes.ok) {
-        const d = await trunksRes.json();
-        setTrunks(Array.isArray(d) ? d : Array.isArray(d?.trunks) ? d.trunks : []);
-      }
-      if (trunkStatusRes && trunkStatusRes.ok) {
-        const d = await trunkStatusRes.json();
-        if (d && typeof d === "object") setTrunkStatuses(d);
-      }
-      if (rtRes && rtRes.ok) {
-        const d = await rtRes.json();
-        rtCallsArr = Array.isArray(d?.calls) ? d.calls : Array.isArray(d) ? d : [];
-        setRealtimeCalls(rtCallsArr);
-      }
+      if (rtData) setRealtimeCalls(rtCallsArr);
 
       const effectiveUsed = Math.max(usedFromInfo, rtCallsArr.length);
       const nowLabel = new Date().toLocaleTimeString("tr-TR", {
@@ -308,9 +311,9 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
 
   // 1. Concurrent Call Capacity Metrics
   const capacityMetrics = useMemo(() => {
-    const baseMax = Number(
-      systemInfo?.device?.max_concurrent_calls ?? systemInfo?.license?.max_concurrent_calls ?? 4
-    ) || 0;
+    const rawMax =
+      systemInfo?.device?.max_concurrent_calls ?? systemInfo?.license?.max_concurrent_calls;
+    const baseMax = loading ? 0 : Number(rawMax ?? 4) || 0;
     const tolerance = Number(
       systemInfo?.device?.tolerance_concurrent_calls ?? systemInfo?.license?.tolerance_concurrent_calls ?? 0
     ) || 0;
@@ -358,7 +361,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
       peakInSession,
       ringColor,
     };
-  }, [systemInfo, realtimeCalls, trafficHistory]);
+  }, [systemInfo, realtimeCalls, trafficHistory, loading]);
 
   // Set of extensions currently busy in an active call
   const busyExtensionsSet = useMemo(() => {
@@ -520,10 +523,8 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
   const diskPct = Math.min(100, Math.max(0, Math.round(Number(systemStats?.disk_usage ?? 0))));
   const netQuality = systemInfo?.network_quality || null;
 
-  useStageRevealObserver(panelRef, `pbx-board-${loading ? "loading" : "ready"}`);
-
   return (
-    <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
+    <div className="w-full space-y-5">
       {/* Header Bar */}
       <div className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border ${borderLight} shadow-sm flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-3.5 min-w-0">
@@ -577,29 +578,31 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                 { key: "free", value: Math.max(0, capacityMetrics.available), color: "rgba(148,163,184,0.18)" },
               ]}
               centerTop={<AnimatedMetricText value={`%${capacityMetrics.utilPct}`} />}
-              centerBottom={`${capacityMetrics.used} / ${capacityMetrics.effectiveMax} Kanal`}
+              centerBottom={<AnimatedMetricText value={`${capacityMetrics.used} / ${capacityMetrics.effectiveMax} Kanal`} />}
             />
 
             <div className="flex-1 w-full space-y-2.5 text-xs">
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Şu An Kullanılan</span>
                 <span className={`text-sm font-black ${text}`}>
-                  <AnimatedMetricText value={capacityMetrics.used} />
+                  <AnimatedNumber value={capacityMetrics.used} />
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Toplam Kapasite</span>
                 <span className="text-sm font-black text-slate-800 dark:text-white">
-                  <AnimatedMetricText value={capacityMetrics.baseMax} />
+                  <AnimatedNumber value={capacityMetrics.baseMax} />
                   {capacityMetrics.tolerance > 0 && (
-                    <span className="text-[10px] font-bold text-amber-500 ml-1">+{capacityMetrics.tolerance} Tol.</span>
+                    <span className="text-[10px] font-bold text-amber-500 ml-1">
+                      +<AnimatedNumber value={capacityMetrics.tolerance} /> Tol.
+                    </span>
                   )}
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Boş Kanal</span>
                 <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
-                  <AnimatedMetricText value={capacityMetrics.available} />
+                  <AnimatedNumber value={capacityMetrics.available} />
                 </span>
               </div>
             </div>
@@ -608,19 +611,27 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
           <div className="grid grid-cols-4 gap-1.5 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
             <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/50">
               <div className="text-[10px] font-bold text-slate-400">Gelen</div>
-              <div className="text-xs font-black text-emerald-600 dark:text-emerald-400">{capacityMetrics.inbound}</div>
+              <div className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                <AnimatedNumber value={capacityMetrics.inbound} />
+              </div>
             </div>
             <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/50">
               <div className="text-[10px] font-bold text-slate-400">Giden</div>
-              <div className="text-xs font-black text-sky-600 dark:text-sky-400">{capacityMetrics.outbound}</div>
+              <div className="text-xs font-black text-sky-600 dark:text-sky-400">
+                <AnimatedNumber value={capacityMetrics.outbound} />
+              </div>
             </div>
             <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/50">
               <div className="text-[10px] font-bold text-slate-400">AI</div>
-              <div className="text-xs font-black text-indigo-600 dark:text-indigo-400">{capacityMetrics.aiCount}</div>
+              <div className="text-xs font-black text-indigo-600 dark:text-indigo-400">
+                <AnimatedNumber value={capacityMetrics.aiCount} />
+              </div>
             </div>
             <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/50">
               <div className="text-[10px] font-bold text-slate-400">Kuyruk</div>
-              <div className="text-xs font-black text-amber-600 dark:text-amber-400">{capacityMetrics.waitingCount}</div>
+              <div className="text-xs font-black text-amber-600 dark:text-amber-400">
+                <AnimatedNumber value={capacityMetrics.waitingCount} />
+              </div>
             </div>
           </div>
         </div>
@@ -669,8 +680,10 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                   <span className="w-2 h-2 rounded-full bg-emerald-500" /> Aktif (Çevrimiçi)
                 </span>
                 <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">
-                  <AnimatedMetricText value={subscriberMetrics.active} />
-                  <span className="text-[10px] font-bold ml-1 opacity-75">(%{subscriberMetrics.activePct})</span>
+                  <AnimatedNumber value={subscriberMetrics.active} />
+                  <span className="text-[10px] font-bold ml-1 opacity-75">
+                    (<AnimatedNumber value={subscriberMetrics.activePct} prefix="%" />)
+                  </span>
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
@@ -678,7 +691,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                   <span className="w-2 h-2 rounded-full bg-slate-400" /> Pasif (Çevrimdışı)
                 </span>
                 <span className="text-sm font-black text-slate-700 dark:text-slate-200">
-                  <AnimatedMetricText value={subscriberMetrics.passive} />
+                  <AnimatedNumber value={subscriberMetrics.passive} />
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40">
@@ -686,7 +699,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                   <span className="w-2 h-2 rounded-full bg-amber-500" /> Görüşmede
                 </span>
                 <span className="text-sm font-black text-amber-700 dark:text-amber-300">
-                  <AnimatedMetricText value={subscriberMetrics.busy} />
+                  <AnimatedNumber value={subscriberMetrics.busy} />
                 </span>
               </div>
             </div>
@@ -696,11 +709,15 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
             <span className="font-semibold text-slate-500">
               Lisans Kotası:{" "}
               <strong className="text-slate-800 dark:text-slate-200">
-                {subscriberMetrics.total} / {subscriberMetrics.maxLicensed > 0 ? subscriberMetrics.maxLicensed : "∞"}
+                <AnimatedNumber value={subscriberMetrics.total} /> /{" "}
+                {subscriberMetrics.maxLicensed > 0 ? <AnimatedNumber value={subscriberMetrics.maxLicensed} /> : "∞"}
               </strong>
             </span>
             <span className="font-semibold text-slate-500">
-              Molada: <strong className="text-slate-800 dark:text-slate-200">{subscriberMetrics.onBreak}</strong>
+              Molada:{" "}
+              <strong className="text-slate-800 dark:text-slate-200">
+                <AnimatedNumber value={subscriberMetrics.onBreak} />
+              </strong>
             </span>
           </div>
         </div>
@@ -749,8 +766,10 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                   <span className="w-2 h-2 rounded-full bg-emerald-500" /> Aktif / Kayıtlı
                 </span>
                 <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">
-                  <AnimatedMetricText value={trunkMetrics.active} />
-                  <span className="text-[10px] font-bold ml-1 opacity-75">(%{trunkMetrics.activePct})</span>
+                  <AnimatedNumber value={trunkMetrics.active} />
+                  <span className="text-[10px] font-bold ml-1 opacity-75">
+                    (<AnimatedNumber value={trunkMetrics.activePct} prefix="%" />)
+                  </span>
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/60 dark:border-rose-900/40">
@@ -758,7 +777,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                   <span className="w-2 h-2 rounded-full bg-rose-500" /> Pasif / Erişilemez
                 </span>
                 <span className="text-sm font-black text-rose-700 dark:text-rose-300">
-                  <AnimatedMetricText value={trunkMetrics.passive} />
+                  <AnimatedNumber value={trunkMetrics.passive} />
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40">
@@ -766,7 +785,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                   <span className="w-2 h-2 rounded-full bg-amber-500" /> Bağlanıyor
                 </span>
                 <span className="text-sm font-black text-amber-700 dark:text-amber-300">
-                  <AnimatedMetricText value={trunkMetrics.trying} />
+                  <AnimatedNumber value={trunkMetrics.trying} />
                 </span>
               </div>
             </div>
@@ -775,7 +794,9 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
           <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px]">
             <span className="font-semibold text-slate-500">
               Dış Hat Aktif Çağrı:{" "}
-              <strong className="text-slate-800 dark:text-slate-200">{trunkMetrics.trunkActiveCalls}</strong>
+              <strong className="text-slate-800 dark:text-slate-200">
+                <AnimatedNumber value={trunkMetrics.trunkActiveCalls} />
+              </strong>
             </span>
             <span className="font-semibold text-slate-500">
               NAT:{" "}
@@ -803,7 +824,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
             </div>
             <div className="flex items-center gap-2 text-[11px]">
               <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
-                Zirve: <strong className={text}>{capacityMetrics.peakInSession}</strong>
+                Zirve: <strong className={text}><AnimatedNumber value={capacityMetrics.peakInSession} /></strong>
               </span>
             </div>
           </div>
@@ -854,7 +875,9 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                     <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                       <ResIcon size={13} className="text-slate-400" /> {res.label}
                     </span>
-                    <span className="font-mono text-slate-800 dark:text-white">%{res.val}</span>
+                    <span className="font-mono text-slate-800 dark:text-white">
+                      <AnimatedNumber value={res.val} prefix="%" />
+                    </span>
                   </div>
                   <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
@@ -874,7 +897,11 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                 <Wifi size={11} /> Gecikme
               </div>
               <div className="text-xs font-black text-slate-800 dark:text-white mt-0.5 font-mono">
-                {netQuality?.rtt_ms != null ? `${Math.round(netQuality.rtt_ms)} ms` : "Normal"}
+                {netQuality?.rtt_ms != null ? (
+                  <AnimatedNumber value={Math.round(netQuality.rtt_ms)} suffix=" ms" />
+                ) : (
+                  "Normal"
+                )}
               </div>
             </div>
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
@@ -892,11 +919,13 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                 <ShieldCheck size={11} /> Lisans
               </div>
               <div className="text-xs font-black text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
-                {systemInfo?.license?.is_unlimited
-                  ? "Limitsiz"
-                  : systemInfo?.license?.days_left != null
-                  ? `${systemInfo.license.days_left} gün`
-                  : "Aktif"}
+                {systemInfo?.license?.is_unlimited ? (
+                  "Limitsiz"
+                ) : systemInfo?.license?.days_left != null ? (
+                  <AnimatedNumber value={systemInfo.license.days_left} suffix=" gün" />
+                ) : (
+                  "Aktif"
+                )}
               </div>
             </div>
           </div>
@@ -910,10 +939,10 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
               <Cable size={15} className={text} />
-              Dış Hatlar Canlı Durumu ({trunkMetrics.total})
+              Dış Hatlar Canlı Durumu (<AnimatedNumber value={trunkMetrics.total} />)
             </h3>
             <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-              {trunkMetrics.active} Aktif
+              <AnimatedNumber value={trunkMetrics.active} /> Aktif
             </span>
           </div>
 
@@ -977,7 +1006,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
               <Users size={15} className={text} />
-              Abone Canlı Durum Listesi ({filteredSubscribers.length})
+              Abone Canlı Durum Listesi (<AnimatedNumber value={filteredSubscribers.length} />)
             </h3>
             <div className="flex flex-wrap items-center gap-1.5">
               {[
@@ -1068,7 +1097,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
             <Radio size={15} className={realtimeCalls.length > 0 ? "text-emerald-500 animate-pulse" : text} />
-            Şu An Devam Eden Çağrılar ({realtimeCalls.length})
+            Şu An Devam Eden Çağrılar (<AnimatedNumber value={realtimeCalls.length} />)
           </h3>
           {onNavigate && (
             <button

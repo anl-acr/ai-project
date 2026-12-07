@@ -47,6 +47,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
+import { AnimatedNumber, AnimatedMetricText } from "../../utils/uiMotion";
 
 export const DEFAULT_STATUS_COLORS = {
   available: "#10b981", // Yeşil (Login / Müsait)
@@ -2778,7 +2779,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                   <div className="flex items-baseline gap-1.5 justify-between">
                     <div className="flex items-baseline gap-1.5">
                       <span className="text-2xl font-black text-slate-850 dark:text-white tracking-tight font-mono">
-                        {meta.value}
+                        <AnimatedMetricText value={meta.value} />
                       </span>
                       {meta.unit && (
                         <span className="text-[9px] font-bold text-slate-400 uppercase">{meta.unit}</span>
@@ -2786,7 +2787,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                     </div>
                     {meta.badge && (
                       <span className="text-[8px] font-extrabold text-slate-450 dark:text-slate-500 uppercase bg-slate-50 dark:bg-slate-950/50 px-1.5 py-0.5 rounded border border-slate-100 dark:border-slate-850/60 shrink-0">
-                        {meta.badge}
+                        <AnimatedMetricText value={meta.badge} />
                       </span>
                     )}
                     {meta.alarm && meta.alarmText && (
@@ -3143,7 +3144,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                           className={`inline-flex items-center gap-1 rounded-md bg-emerald-500/10 dark:bg-emerald-500/15 hover:bg-emerald-500/20 dark:hover:bg-emerald-500/25 border border-emerald-500/30 hover:border-emerald-500/60 text-emerald-700 dark:text-emerald-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
                         >
                           <PhoneIncoming size={iconSz} className="shrink-0" />
-                          <span>{isWide ? `Gelen: ${inCnt}` : `G:${inCnt}`}</span>
+                          <span>{isWide ? "Gelen: " : "G:"}<AnimatedNumber value={inCnt} /></span>
                         </button>
                         <button
                           type="button"
@@ -3155,7 +3156,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                           className={`inline-flex items-center gap-1 rounded-md bg-sky-500/10 dark:bg-sky-500/15 hover:bg-sky-500/20 dark:hover:bg-sky-500/25 border border-sky-500/30 hover:border-sky-500/60 text-sky-700 dark:text-sky-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
                         >
                           <PhoneOutgoing size={iconSz} className="shrink-0" />
-                          <span>{isWide ? `Giden: ${outCnt}` : `Ç:${outCnt}`}</span>
+                          <span>{isWide ? "Giden: " : "Ç:"}<AnimatedNumber value={outCnt} /></span>
                         </button>
                         <button
                           type="button"
@@ -3167,7 +3168,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                           className={`inline-flex items-center gap-1 rounded-md bg-rose-500/10 dark:bg-rose-500/15 hover:bg-rose-500/20 dark:hover:bg-rose-500/25 border border-rose-500/30 hover:border-rose-500/60 text-rose-700 dark:text-rose-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
                         >
                           <PhoneMissed size={iconSz} className="shrink-0" />
-                          <span>{isWide ? `Cevapsız: ${missCnt}` : `Y:${missCnt}`}</span>
+                          <span>{isWide ? "Cevapsız: " : "Y:"}<AnimatedNumber value={missCnt} /></span>
                         </button>
                       </>
                     )}
@@ -3182,7 +3183,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         className={`inline-flex items-center gap-1 rounded-md bg-amber-500/10 dark:bg-amber-500/15 hover:bg-amber-500/20 dark:hover:bg-amber-500/25 border border-amber-500/35 hover:border-amber-500/65 text-amber-700 dark:text-amber-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
                       >
                         <ArrowUpRight size={iconSz} className="shrink-0" />
-                        <span>{isWide ? `Trf. Etti: ${trOutCnt}` : `T↗:${trOutCnt}`}</span>
+                        <span>{isWide ? "Trf. Etti: " : "T↗:"}<AnimatedNumber value={trOutCnt} /></span>
                       </button>
                     )}
                     {showTransferIn && (
@@ -3196,7 +3197,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         className={`inline-flex items-center gap-1 rounded-md bg-violet-500/10 dark:bg-violet-500/15 hover:bg-violet-500/20 dark:hover:bg-violet-500/25 border border-violet-500/35 hover:border-violet-500/65 text-violet-700 dark:text-violet-300 font-extrabold font-mono cursor-pointer transition-all hover:scale-[1.03] active:scale-95 ${sizeCls}`}
                       >
                         <ArrowDownLeft size={iconSz} className="shrink-0" />
-                        <span>{isWide ? `Trf. Aldı: ${trInCnt}` : `T↙:${trInCnt}`}</span>
+                        <span>{isWide ? "Trf. Aldı: " : "T↙:"}<AnimatedNumber value={trInCnt} /></span>
                       </button>
                     )}
                   </div>
@@ -3532,7 +3533,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                         {group.label}
                       </span>
                       <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[9px] font-extrabold font-mono text-slate-600 dark:text-slate-300 shrink-0">
-                        {group.counts.total} {group.iconType === "ai" || group.iconType === "queue" ? "Çağrı" : "Temsilci"}
+                        <AnimatedNumber value={group.counts.total} /> {group.iconType === "ai" || group.iconType === "queue" ? "Çağrı" : "Temsilci"}
                       </span>
                     </div>
 
@@ -3547,7 +3548,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             }}
                             className="px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold font-mono"
                           >
-                            {group.counts.busy} Görüşmede
+                            <AnimatedNumber value={group.counts.busy} /> Görüşmede
                           </span>
                         )}
                         {group.counts.available > 0 && (
@@ -3559,7 +3560,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             }}
                             className="px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold font-mono"
                           >
-                            {group.counts.available} Müsait
+                            <AnimatedNumber value={group.counts.available} /> Müsait
                           </span>
                         )}
                         {group.counts.onBreak > 0 && (
@@ -3571,7 +3572,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             }}
                             className="px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold font-mono"
                           >
-                            {group.counts.onBreak} Molada
+                            <AnimatedNumber value={group.counts.onBreak} /> Molada
                           </span>
                         )}
                       </div>
@@ -5328,7 +5329,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       </h4>
                     </div>
                     <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-[9px] font-extrabold">
-                      {scopedQueues.length} Kuyruk
+                      <AnimatedNumber value={scopedQueues.length} /> Kuyruk
                     </span>
                   </div>
 
@@ -5373,7 +5374,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                   {q.strategy || "ringall"}
                                 </td>
                                 <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-700 dark:text-slate-300">
-                                  {memberList.length || qUsers.length}
+                                  <AnimatedNumber value={memberList.length || qUsers.length} />
                                 </td>
                                 <td className="py-2.5 px-2 text-center">
                                   <span
@@ -5383,7 +5384,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     }}
                                     className="px-2 py-0.5 rounded-md font-mono text-[10px] font-extrabold"
                                   >
-                                    {qAvail}
+                                    <AnimatedNumber value={qAvail} />
                                   </span>
                                 </td>
                                 <td className="py-2.5 pl-2 text-right">
@@ -5394,7 +5395,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                     }}
                                     className="px-2 py-0.5 rounded-md font-mono text-[10px] font-extrabold"
                                   >
-                                    {qBusy}
+                                    <AnimatedNumber value={qBusy} />
                                   </span>
                                 </td>
                               </tr>
@@ -5454,7 +5455,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                                 <span className="text-[10px] font-bold text-slate-400">({u.extension})</span>
                               </div>
                               <span className="font-mono font-black text-slate-800 dark:text-white">
-                                {u.callsToday} <span className="text-[9px] font-bold text-slate-400 uppercase">Çağrı</span>
+                                <AnimatedNumber value={u.callsToday} /> <span className="text-[9px] font-bold text-slate-400 uppercase">Çağrı</span>
                               </span>
                             </div>
                             <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -5493,7 +5494,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                       }}
                       className="px-2 py-0.5 rounded-lg text-[9px] font-extrabold"
                     >
-                      {onBreakUsers.length} Temsilci Molada
+                      <AnimatedNumber value={onBreakUsers.length} /> Temsilci Molada
                     </span>
                   </div>
 

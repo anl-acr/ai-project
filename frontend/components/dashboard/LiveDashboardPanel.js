@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import AddContactModal from "./AddContactModal";
 import { useTheme } from "../../utils/theme";
-import { AnimatedNumber, useStageRevealObserver } from "../../utils/uiMotion";
+import { AnimatedNumber } from "../../utils/uiMotion";
 
 const DASHBOARD_WIDGET_CATALOG = [
   {
@@ -590,7 +590,6 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
   };
 
   const visibleWidgets = widgetOrder.filter((id) => !hiddenWidgets.includes(id));
-  useStageRevealObserver(panelRef, "live-dashboard");
 
   const renderCrisisRadarWidget = () => {
     if (crisisAlerts.length === 0) return null;
@@ -789,7 +788,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                     )}
                   </h3>
                   <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 font-medium">
-                    Bugün toplam <strong className="text-slate-700 dark:text-slate-300">{aiHandled}</strong> çağrı AI tarafından karşılandı
+                    Bugün toplam <strong className="text-slate-700 dark:text-slate-300"><AnimatedNumber value={aiHandled} /></strong> çağrı AI tarafından karşılandı
                   </p>
                 </div>
                 <div className={`h-11 w-11 rounded-2xl ${lightBg} border ${borderLight} flex items-center justify-center ${text} shrink-0`}>
@@ -807,7 +806,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                     <AnimatedNumber value={aiAutoRate} prefix="%" />
                   </h3>
                   <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 font-medium truncate">
-                    <strong className="text-slate-700 dark:text-slate-300">{aiAuto}</strong> / {aiHandled} çağrı temsilciye gerek kalmadan çözüldü
+                    <strong className="text-slate-700 dark:text-slate-300"><AnimatedNumber value={aiAuto} /></strong> / <AnimatedNumber value={aiHandled} /> çağrı temsilciye gerek kalmadan çözüldü
                   </p>
                 </div>
                 <div className="h-11 w-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -823,13 +822,13 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                   </p>
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold">
-                      <Smile size={12} /> {sentCounts.positive || 0}
+                      <Smile size={12} /> <AnimatedNumber value={sentCounts.positive || 0} />
                     </span>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-extrabold">
-                      <Meh size={12} /> {sentCounts.neutral || 0}
+                      <Meh size={12} /> <AnimatedNumber value={sentCounts.neutral || 0} />
                     </span>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-extrabold">
-                      <Frown size={12} /> {liveNegativeCount}
+                      <Frown size={12} /> <AnimatedNumber value={liveNegativeCount} />
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1.5 font-medium">
@@ -856,7 +855,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                     <span className="text-xs font-bold text-slate-400">devir</span>
                     <span className="text-slate-300 dark:text-slate-700">•</span>
                     <span className={`text-xs font-mono font-extrabold ${text}`}>
-                      Ort. {avgAiDur} sn
+                      Ort. <AnimatedNumber value={avgAiDur} /> sn
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 font-medium">
@@ -894,9 +893,9 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                       >
                         <span className="text-[10px] font-extrabold text-slate-500 uppercase block">{prov}</span>
                         <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono mt-0.5">
-                          ${Number(info.spent_credit || 0).toFixed(2)}
+                          <AnimatedNumber value={Number(info.spent_credit || 0)} prefix="$" decimals={2} />
                           <span className="text-[10px] text-slate-400 font-normal">
-                            {" "}/ ${Number(info.loaded_credit || 0).toFixed(0)}
+                            {" "}/ <AnimatedNumber value={Number(info.loaded_credit || 0)} prefix="$" decimals={0} />
                           </span>
                         </p>
                       </div>
@@ -918,7 +917,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                         key={tp.topic}
                         className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border ${lightBg} ${text} ${borderLight}`}
                       >
-                        {tp.topic}: {tp.count}
+                        {tp.topic}: <AnimatedNumber value={tp.count || 0} />
                       </span>
                     ))}
                   </div>
@@ -943,7 +942,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
                           {tc.caller_number}
                         </span>
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${lightBg} ${text}`}>
-                          {tc.count} Çağrı • 360°
+                          <AnimatedNumber value={tc.count || 0} /> Çağrı • 360°
                         </span>
                       </div>
                     ))

@@ -55223,18 +55223,36 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.51",
+        "version": "v3.15.52",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.51",
+                "version": "v3.15.52",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Santral Panosu Çift Açılış Animasyonu Düzeltildi & Tüm Panolara Sayı Yüklenme Animasyonu Eklendi",
+                "summary": "Santral Panosu açılırken iç içe tekrar açılma hissi veren çift sahne animasyonu kaldırıldı; tüm Panolar ekranlarındaki (Santral, Temsilci İzleme, Canlı Çağrı, AI Pano, Sistem Sağlığı) sayısal göstergelere Raporlar'daki akıcı sayaç animasyonu uygulandı.",
+                "features": [
+                    {
+                        "title": "Tüm Panolarda Akıcı Sayı Yüklenme Animasyonu",
+                        "desc": "Santral Panosu, Temsilci İzleme Paneli, Canlı Çağrı İzleme, Gerçek Zamanlı AI Pano ve Sistem Panosu & Sağlık ekranlarındaki tüm KPI sayaçları, oranlar ve kaynak metrikleri AnimatedNumber / AnimatedMetricText ile akıcı sayaç animasyonuna kavuştu."
+                    }
+                ],
+                "fixes": [
+                    "Santral Panosu'ndaki yüklenme durumu değiştiğinde (loading -> ready) ikinci kez tetiklenen useStageRevealObserver ve çakışan aida-panel-enter sınıfı kaldırıldı; tüm API verileri tek render'da güncellenerek çift açılma hareketi tamamen giderildi."
+                ]
+            },
+            {
+                "version": "v3.15.51",
+                "commit_hash": "7595669e",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Başlangıç Ekranı Seçimine 'Panolar' Grubu ve 'Santral Panosu' Eklendi",
                 "summary": "Profil Ayarları ve Kullanıcı Düzenle ekranlarındaki Başlangıç Ekranı seçicisine yeni 'Panolar' kategorisi (Santral Panosu, Temsilci İzleme Paneli, Canlı Çağrı İzleme, Gerçek Zamanlı AI Pano, Sistem Panosu & Sağlık) eklendi.",
                 "features": [
