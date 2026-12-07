@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.30",
+        "version": "v3.15.31",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.30",
+                "version": "v3.15.31",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "AI Randevu & Bilgi Bankası (RAG) Raporuna Özel Çoklu Filtreler Eklendi",
+                "summary": "AI Randevu & RAG raporunun filtresinden ilgisiz 'Temsilci/Dahili Ara' alanı kaldırıldı; raporun 3 sekmesine birebir uyan çoklu Randevu Durumu, RAG Kaynak Türü, Bilgi Açığı Tespit Nedeni (DualListBox) ve özel arama alanı eklendi.",
+                "features": [
+                    {
+                        "title": "Çoklu Randevu Durumu, RAG Kaynak Türü ve Bilgi Açığı Filtreleri",
+                        "desc": "GET /api/reports/enterprise/ai-appointments-rag endpoint'i appointment_statuses, rag_source_types ve gap_reasons çoklu filtrelerini destekleyerek KPI kartlarını ve tabloları dinamik günceller."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.30",
+                "commit_hash": "ca6602b9",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Sessizlik ve Söz Kesme (Interruption) Analizi Raporuna Özel Filtreler Eklendi",
                 "summary": "Sessizlik ve Söz Kesme Analizi filtresinden ilgisiz CDR alanları kaldırıldı; raporun metriklerine uygun çoklu Temsilci, çoklu Ana Sorun/Durum (DualListBox), Min. Sessizlik (%), Min. Çakışma Sayısı ve Numara Ara filtreleri eklendi.",
                 "features": [

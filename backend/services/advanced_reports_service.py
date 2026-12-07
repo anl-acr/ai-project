@@ -3067,10 +3067,23 @@ async def report_ai_appointments_rag(
     end_date: Optional[str] = None,
     start_time: Optional[str] = "00:00",
     end_time: Optional[str] = "23:59",
+    appointment_statuses: Optional[str] = None,
+    rag_source_types: Optional[str] = None,
+    gap_reasons: Optional[str] = None,
 ):
     tenant_id = _extract_tenant_id(request)
     start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
     now_utc = datetime.datetime.utcnow()
+
+    selected_appt_statuses = {
+        s.strip().lower() for s in str(appointment_statuses or "").split(",") if s.strip()
+    }
+    selected_rag_types = {
+        s.strip().lower() for s in str(rag_source_types or "").split(",") if s.strip()
+    }
+    selected_gap_reasons = {
+        s.strip().lower() for s in str(gap_reasons or "").split(",") if s.strip()
+    }
 
     async with AsyncSessionLocal() as db:
         stmt_calls = _apply_tenant_clause(
@@ -3111,11 +3124,21 @@ async def report_ai_appointments_rag(
 
     for a in period_appts:
         st = str(a.status or "confirmed").strip().lower()
-        if st == "cancelled":
+        is_cancelled = st == "cancelled"
+        is_upcoming = (not is_cancelled) and bool(a.appointment_time and a.appointment_time >= now_utc)
+        if selected_appt_statuses:
+            matched_st = (
+                ("cancelled" in selected_appt_statuses and is_cancelled)
+                or ("confirmed" in selected_appt_statuses and not is_cancelled)
+                or ("upcoming" in selected_appt_statuses and is_upcoming)
+            )
+            if not matched_st:
+                continue
+        if is_cancelled:
             cancelled_cnt += 1
         else:
             confirmed_cnt += 1
-            if a.appointment_time and a.appointment_time >= now_utc:
+            if is_upcoming:
                 upcoming_cnt += 1
         appt_items.append(
             {
@@ -3125,6 +3148,7 @@ async def report_ai_appointments_rag(
                 "customer_email": a.customer_email or "-",
                 "appointment_time": _to_tr_iso(a.appointment_time) or "-",
                 "status": st,
+                "is_upcoming": is_upcoming,
                 "notes": (a.notes or "")[:160] or "-",
                 "call_id": a.call_id or "-",
             }
@@ -3132,14 +3156,20 @@ async def report_ai_appointments_rag(
 
     # RAG Knowledge Base breakdown
     rag_by_file: Dict[str, Dict[str, Any]] = {}
+    filtered_chunk_total = 0
     for _, fname, content in doc_rows:
         fn = str(fname or "Adsız Doküman").strip()
         is_url = fn.startswith("http://") or fn.startswith("https://")
+        src_key = "web_url" if is_url else "document"
+        if selected_rag_types and src_key not in selected_rag_types:
+            continue
+        filtered_chunk_total += 1
         f_entry = rag_by_file.setdefault(
             fn,
             {
                 "filename": fn,
                 "source_type": "Web URL" if is_url else "Doküman / Dosya",
+                "source_type_key": src_key,
                 "chunk_count": 0,
                 "char_count": 0,
             },
@@ -3176,24 +3206,40 @@ async def report_ai_appointments_rag(
             kw in sum_l
             for kw in ("bilgi bulunamadı", "yanıtlayamadı", "temsilciye aktar", "emin değilim", "yetkiliye bağla")
         )
+        is_neg_sent = sent_l in ("negative", "very_negative", "negatif", "olumsuz", "öfkeli", "ofkeli", "kızgın")
 
         if is_transferred:
             escalated_cnt += 1
         else:
             autonomous_cnt += 1
 
-        if is_transferred or has_gap_hint or sent_l in ("negative", "very_negative", "negatif", "olumsuz"):
+        if is_transferred or has_gap_hint or is_neg_sent:
+            reason_key = (
+                "transfer"
+                if is_transferred
+                else ("rag_gap" if has_gap_hint else "negative_sentiment")
+            )
             reason_lbl = (
                 "Canlı Temsilciye Aktarım"
                 if is_transferred
                 else ("RAG Bilgi Eksikliği İpucu" if has_gap_hint else "Olumsuz Müşteri Duygusu")
             )
+            matched_keys = set()
+            if is_transferred:
+                matched_keys.add("transfer")
+            if has_gap_hint:
+                matched_keys.add("rag_gap")
+            if is_neg_sent:
+                matched_keys.add("negative_sentiment")
+            if selected_gap_reasons and not (matched_keys & selected_gap_reasons):
+                continue
             knowledge_gaps.append(
                 {
                     "id": c.id,
                     "timestamp": _to_tr_iso(c.start_time),
                     "caller_number": c.caller_number or "-",
                     "reason": reason_lbl,
+                    "reason_key": reason_key,
                     "topic": c.agent_topic or "-",
                     "sentiment": c.sentiment or "-",
                     "summary": sum_txt[:180] or "-",
@@ -3216,7 +3262,7 @@ async def report_ai_appointments_rag(
             "ai_autonomous_rate_pct": auto_pct,
             "appointment_conversion_pct": min(100.0, conv_pct),
             "rag_sources_count": len(rag_sources),
-            "rag_chunks_count": len(doc_rows),
+            "rag_chunks_count": filtered_chunk_total,
         },
         "appointments": appt_items[:200],
         "rag_sources": rag_sources,

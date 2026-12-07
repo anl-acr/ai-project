@@ -402,10 +402,39 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   const [selectedQueues, setSelectedQueues] = useState([]);
   const [selectedExtensions, setSelectedExtensions] = useState([]);
   const [selectedDispositionCodes, setSelectedDispositionCodes] = useState([]);
+  const [selectedApptStatuses, setSelectedApptStatuses] = useState([]);
+  const [selectedRagSourceTypes, setSelectedRagSourceTypes] = useState([]);
+  const [selectedGapReasons, setSelectedGapReasons] = useState([]);
   const [vmCallbackStatus, setVmCallbackStatus] = useState("All");
   const [vmEmailStatus, setVmEmailStatus] = useState("All");
   const [callerFilter, setCallerFilter] = useState("");
   const [activePlayingVm, setActivePlayingVm] = useState(null);
+
+  const APPT_STATUS_FILTER_ITEMS = useMemo(
+    () => [
+      { id: "confirmed", name: "Onaylı", dot: "bg-emerald-500" },
+      { id: "upcoming", name: "Yaklaşan (İleri Tarihli)", dot: "bg-blue-500" },
+      { id: "cancelled", name: "İptal Edildi", dot: "bg-rose-500" },
+    ],
+    []
+  );
+
+  const RAG_SOURCE_TYPE_FILTER_ITEMS = useMemo(
+    () => [
+      { id: "document", name: "Doküman / Dosya", dot: "bg-indigo-500" },
+      { id: "web_url", name: "Web URL", dot: "bg-sky-500" },
+    ],
+    []
+  );
+
+  const GAP_REASON_FILTER_ITEMS = useMemo(
+    () => [
+      { id: "transfer", name: "Canlı Temsilciye Aktarım", dot: "bg-amber-500" },
+      { id: "rag_gap", name: "RAG Bilgi Eksikliği İpucu", dot: "bg-purple-500" },
+      { id: "negative_sentiment", name: "Olumsuz Müşteri Duygusu", dot: "bg-rose-500" },
+    ],
+    []
+  );
 
   useEffect(() => {
     setActiveSubView("primary");
@@ -413,6 +442,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setSelectedQueues([]);
     setSelectedExtensions([]);
     setSelectedDispositionCodes([]);
+    setSelectedApptStatuses([]);
+    setSelectedRagSourceTypes([]);
+    setSelectedGapReasons([]);
     setVmCallbackStatus("All");
     setVmEmailStatus("All");
     setCallerFilter("");
@@ -615,6 +647,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setSelectedQueues([]);
     setSelectedExtensions([]);
     setSelectedDispositionCodes([]);
+    setSelectedApptStatuses([]);
+    setSelectedRagSourceTypes([]);
+    setSelectedGapReasons([]);
     setVmCallbackStatus("All");
     setVmEmailStatus("All");
     setCallerFilter("");
@@ -646,6 +681,16 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         slaSeconds: 20,
         shortAbandonSeconds: 5,
       });
+    } else if (reportType === "ai-appointments-rag") {
+      fetchReport({
+        startDate: defStart,
+        endDate: defEnd,
+        startTime: "00:00",
+        endTime: "23:59",
+        apptStatuses: [],
+        ragSourceTypes: [],
+        gapReasons: [],
+      });
     }
   };
 
@@ -662,6 +707,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       const effExtensions = overrides?.extensions !== undefined ? overrides.extensions : selectedExtensions;
       const effCodes = overrides?.codes !== undefined ? overrides.codes : selectedDispositionCodes;
       const effNumber = overrides?.number !== undefined ? overrides.number : callerFilter;
+      const effApptStatuses = overrides?.apptStatuses !== undefined ? overrides.apptStatuses : selectedApptStatuses;
+      const effRagSourceTypes = overrides?.ragSourceTypes !== undefined ? overrides.ragSourceTypes : selectedRagSourceTypes;
+      const effGapReasons = overrides?.gapReasons !== undefined ? overrides.gapReasons : selectedGapReasons;
 
       const params = new URLSearchParams();
       if (effStart) params.set("start_date", effStart);
@@ -691,6 +739,16 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         params.set("short_abandon_seconds", String(effShortAbandon));
         if (Array.isArray(effQueues) && effQueues.length > 0) {
           params.set("queues", effQueues.join(","));
+        }
+      } else if (reportType === "ai-appointments-rag") {
+        if (Array.isArray(effApptStatuses) && effApptStatuses.length > 0) {
+          params.set("appointment_statuses", effApptStatuses.join(","));
+        }
+        if (Array.isArray(effRagSourceTypes) && effRagSourceTypes.length > 0) {
+          params.set("rag_source_types", effRagSourceTypes.join(","));
+        }
+        if (Array.isArray(effGapReasons) && effGapReasons.length > 0) {
+          params.set("gap_reasons", effGapReasons.join(","));
         }
       } else if (reportType === "repeat-callers") {
         params.set("min_calls", String(minRepeatCalls));
@@ -881,6 +939,12 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                   {selectedQueues.length}
                 </span>
               )}
+              {reportType === "ai-appointments-rag" &&
+                selectedApptStatuses.length + selectedRagSourceTypes.length + selectedGapReasons.length + (searchQuery.trim() ? 1 : 0) > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[9px] font-extrabold flex items-center justify-center shadow-sm">
+                    {selectedApptStatuses.length + selectedRagSourceTypes.length + selectedGapReasons.length + (searchQuery.trim() ? 1 : 0)}
+                  </span>
+                )}
             </button>
           </div>
         </div>
@@ -1274,7 +1338,99 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                 </div>
               )}
 
-              {reportType !== "voicemail" && reportType !== "disposition" && reportType !== "queue-sla" && (
+              {reportType === "ai-appointments-rag" && (
+                <div className="space-y-3">
+                  <DualListBox
+                    title="Randevu Durumu"
+                    availableItems={APPT_STATUS_FILTER_ITEMS}
+                    selectedIds={selectedApptStatuses}
+                    onChangeSelectedIds={setSelectedApptStatuses}
+                    columns={["Durum"]}
+                    bg={bg}
+                    hover={hover}
+                    text={text}
+                    border={border}
+                    lightBg={lightBg}
+                    ring={ring}
+                    borderLight={borderLight}
+                    renderRow={(item) => (
+                      <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">
+                        <span className="inline-flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                          {item.name}
+                        </span>
+                      </td>
+                    )}
+                  />
+
+                  <DualListBox
+                    title="Bilgi Bankası (RAG) Kaynak Türü"
+                    availableItems={RAG_SOURCE_TYPE_FILTER_ITEMS}
+                    selectedIds={selectedRagSourceTypes}
+                    onChangeSelectedIds={setSelectedRagSourceTypes}
+                    columns={["Kaynak Türü"]}
+                    bg={bg}
+                    hover={hover}
+                    text={text}
+                    border={border}
+                    lightBg={lightBg}
+                    ring={ring}
+                    borderLight={borderLight}
+                    renderRow={(item) => (
+                      <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">
+                        <span className="inline-flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                          {item.name}
+                        </span>
+                      </td>
+                    )}
+                  />
+
+                  <DualListBox
+                    title="Aktarım & Bilgi Açığı Tespit Nedeni"
+                    availableItems={GAP_REASON_FILTER_ITEMS}
+                    selectedIds={selectedGapReasons}
+                    onChangeSelectedIds={setSelectedGapReasons}
+                    columns={["Tespit Nedeni"]}
+                    bg={bg}
+                    hover={hover}
+                    text={text}
+                    border={border}
+                    lightBg={lightBg}
+                    ring={ring}
+                    borderLight={borderLight}
+                    renderRow={(item) => (
+                      <td className="p-1.5 text-slate-800 dark:text-slate-200 font-semibold text-xs">
+                        <span className="inline-flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                          {item.name}
+                        </span>
+                      </td>
+                    )}
+                  />
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
+                      Müşteri, Telefon, Doküman veya Konu Ara
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Örn: müşteri adı, 0532..., doküman adı, URL..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          fetchReport();
+                          setIsFilterOpen(false);
+                        }
+                      }}
+                      className="w-full bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-primary font-semibold"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {reportType !== "voicemail" && reportType !== "disposition" && reportType !== "queue-sla" && reportType !== "ai-appointments-rag" && (
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">
                     Tabloda Temsilci, Dahili veya Numara Ara
