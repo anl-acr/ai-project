@@ -249,7 +249,7 @@ export default function ChangelogPanel({ onBack, backendHost = "localhost:8000" 
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const currentVer = versionData?.version || "v3.15.46";
+  const currentVer = versionData?.version || "v3.15.47";
   const commitHash = versionData?.commit_hash || "auto";
   const releaseDate = versionData?.release_date || "6 Aralık 2026";
   const changelogList = versionData?.changelog || [];
@@ -275,7 +275,11 @@ export default function ChangelogPanel({ onBack, backendHost = "localhost:8000" 
         ? f.toLowerCase().includes(q)
         : (f.title || "").toLowerCase().includes(q) || (f.desc || "").toLowerCase().includes(q)
     );
-    const inFix = (item.fixes || []).some((fx) => String(fx || "").toLowerCase().includes(q));
+    const inFix = (item.fixes || []).some((fx) =>
+      typeof fx === "string"
+        ? fx.toLowerCase().includes(q)
+        : `${fx?.title || ""} ${fx?.desc || ""}`.toLowerCase().includes(q)
+    );
     return inVer || inTitle || inSum || inFeat || inFix;
   });
 
@@ -716,7 +720,7 @@ export default function ChangelogPanel({ onBack, backendHost = "localhost:8000" 
                       {rel.fixes.map((fx, i) => (
                         <li key={i} className="text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2">
                           <AlertCircle size={13} className="text-amber-500 shrink-0 mt-0.5" />
-                          <span>{String(fx)}</span>
+                          <span>{typeof fx === "string" ? fx : `${fx?.title || ""}${fx?.desc ? ` — ${fx.desc}` : ""}`}</span>
                         </li>
                       ))}
                     </ul>
@@ -828,7 +832,18 @@ export default function ChangelogPanel({ onBack, backendHost = "localhost:8000" 
                             className="text-xs text-slate-600 dark:text-slate-400 flex items-start gap-2 font-medium"
                           >
                             <AlertCircle size={13} className="text-amber-500 shrink-0 mt-0.5" />
-                            <span>{fix}</span>
+                            <span>
+                              {typeof fix === "string" ? (
+                                fix
+                              ) : (
+                                <>
+                                  {fix?.title && (
+                                    <strong className="text-slate-800 dark:text-slate-200">{fix.title}: </strong>
+                                  )}
+                                  {fix?.desc || ""}
+                                </>
+                              )}
+                            </span>
                           </li>
                         ))}
                       </ul>

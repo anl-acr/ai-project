@@ -55223,18 +55223,32 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.46",
+        "version": "v3.15.47",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.46",
+                "version": "v3.15.47",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sistem Ayarları Sürüm Günlüğü Çalışma Zamanı Hatası (React #31) Giderildi",
+                "summary": "Sistem Ayarları > Sistem Versiyonu & Günlük ekranında değişiklik günlüğü düzeltme kayıtlarının nesne formatında dönmesi nedeniyle oluşan React çalışma zamanı hatası (#31) giderildi.",
+                "features": [],
+                "fixes": [
+                    "backend/main.py sürüm günlüğündeki tüm fixes alanları düz metin formatına normalize edildi.",
+                    "ChangelogPanel bileşeni hem metin hem de {title, desc} nesne formatındaki fixes kayıtlarını güvenle gösterecek şekilde sağlamlaştırıldı."
+                ]
+            },
+            {
+                "version": "v3.15.46",
+                "commit_hash": "78288d8d",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rapor Panosu Kullanıcının Rapor Yetkilerine ve Lisans Paketine Göre Dinamikleştirildi",
                 "summary": "Rapor Panosu (reports-pano) artık yalnızca kullanıcının lisans paketinde ve rol yetkisinde açık olan rapor modüllerinin (Santral / Çağrı Merkezi / Yapay Zeka) KPI kartlarını, grafiklerini ve pencere görünürlük seçeneklerini gösteriyor.",
                 "features": [
@@ -55299,10 +55313,7 @@ async def get_system_version_info():
                 "summary": "Hazır Kurumsal CRM Entegrasyon Marketi (Native Connectors) kartlarının alt bölümündeki 'Yapılandır & Test Et' butonunun kart dışına taşma sorunu giderildi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "CRM Kartları Responsive Grid & Tam Genişlik Aksiyon Butonu",
-                        "desc": "CrmIntegrationsPanel kart ızgarası xl:grid-cols-3 2xl:grid-cols-4 olarak dengelendi ve 'Yapılandır & Test Et' butonu durum satırının altında tam genişlikte ortalı şekilde konumlandırıldı."
-                    }
+                    "CrmIntegrationsPanel kart ızgarası xl:grid-cols-3 2xl:grid-cols-4 olarak dengelendi ve 'Yapılandır & Test Et' butonu durum satırının altında tam genişlikte ortalı şekilde konumlandırıldı."
                 ]
             },
             {
@@ -55315,10 +55326,7 @@ async def get_system_version_info():
                 "summary": "Müşteri (Tenant) Lisans & Kota Yönetim Motoru başlığındaki hizalama düzenlenerek '+' ekleme butonu her ekran genişliğinde sağ üst köşeye sabitlendi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Başlık Hizalama ve Sağ Üst '+' Sabitleme",
-                        "desc": "TenantManagementPanel başlığındaki Sistem Seri No ve Offline Key Yükle rozetleri sağa yaslı hale getirildi; '+' butonu sarmalamadan bağımsız olarak daima sağ üst köşede konumlandırıldı."
-                    }
+                    "TenantManagementPanel başlığındaki Sistem Seri No ve Offline Key Yükle rozetleri sağa yaslı hale getirildi; '+' butonu sarmalamadan bağımsız olarak daima sağ üst köşede konumlandırıldı."
                 ]
             },
             {
@@ -55331,14 +55339,8 @@ async def get_system_version_info():
                 "summary": "Rol ve Yetki Tanımları satırındaki 'Düzenle' butonu yalnızca kalem ikonuna dönüştürüldü; sistem genelindeki tüm '+' ve 'Kaydet' butonları taranarak sabit renkli kalan butonlar dinamik tema rengine geçirildi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Rol Düzenle Butonu İkon Sadece Görünümü",
-                        "desc": "RoleSettings içindeki her rol satırında bulunan 'Düzenle' metni kaldırılarak sadece kalem ikonu (Edit2) bırakıldı; başlık ikonu da dinamik tema rengine uyarlandı."
-                    },
-                    {
-                        "title": "Sistem Geneli Tema Rengi Denetimi",
-                        "desc": "TenantManagementPanel ve AgentWebphoneTab kaydetme modalındaki sabit bg-rose-600 butonları dinamik useTheme() rengine geçirildi; tüm '+' butonlarının Apple Bento dahil her temada tema rengiyle çalıştığı doğrulandı."
-                    }
+                    "RoleSettings içindeki her rol satırında bulunan 'Düzenle' metni kaldırılarak sadece kalem ikonu (Edit2) bırakıldı; başlık ikonu da dinamik tema rengine uyarlandı.",
+                    "TenantManagementPanel ve AgentWebphoneTab kaydetme modalındaki sabit bg-rose-600 butonları dinamik useTheme() rengine geçirildi."
                 ]
             },
             {
@@ -55351,10 +55353,7 @@ async def get_system_version_info():
                 "summary": "Çok-Şubeli Dağıtık Santral (Multi-Site Edge & Failover) ekranındaki 'Yeni Şube Ekle' (+) butonu useTheme() dinamik tema değişkenleriyle hizalandı.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Çok-Şubeli Santral '+' Butonu Tema Uyumu",
-                        "desc": "FederationMultisitePanel içindeki '+' ekleme butonu useTheme() dinamik tema sınıflarına geçirildi; v3.15.38 Bento CSS düzeltmesiyle birlikte tüm temalarda seçili tema rengiyle görünüyor."
-                    }
+                    "FederationMultisitePanel içindeki '+' ekleme butonu useTheme() dinamik tema sınıflarına geçirildi."
                 ]
             },
             {
@@ -55367,10 +55366,7 @@ async def get_system_version_info():
                 "summary": "NAT ve Dış IP (Extern IP) Yapılandırması ekranının altındaki 'Ayarları Kaydet ve Asterisk'e Uygula' buton etiketi 'Kaydet' olarak sadeleştirildi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Buton Metni Sadeleştirme",
-                        "desc": "NATSettings ekranındaki kaydet butonunun metni yalnızca 'Kaydet' olacak şekilde güncellendi."
-                    }
+                    "NATSettings ekranındaki kaydet butonunun metni yalnızca 'Kaydet' olacak şekilde güncellendi."
                 ]
             },
             {
@@ -55383,10 +55379,7 @@ async def get_system_version_info():
                 "summary": "Apple Bento (ve diğer UI şablonları) koyu mod CSS kurallarının Numara Planı Kaydet butonu ve Otoprovizyon Şablonları '+' butonu gibi tema rengi (bg-primary) taşıyan butonların arka plan rengini koyu renkle ezmesi giderildi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "UI Şablonu Buton Arka Plan Çakışması Düzeltildi",
-                        "desc": "globals.css içindeki Apple Bento, Aurora, Linear ve OLED yüzey kuralları yalnızca kart kapsayıcılarına sınırlandırılarak tüm Kaydet, + ve ana aksiyon butonlarının seçili dinamik tema rengini koruması sağlandı."
-                    }
+                    "globals.css içindeki Apple Bento, Aurora, Linear ve OLED yüzey kuralları yalnızca kart kapsayıcılarına sınırlandırılarak tüm Kaydet, + ve ana aksiyon butonlarının seçili dinamik tema rengini koruması sağlandı."
                 ]
             },
             {
@@ -55399,10 +55392,7 @@ async def get_system_version_info():
                 "summary": "Otoprovizyon Şablonları başlığındaki '+' ekleme butonunda dinamik tema rengini uygulamayan sınıf düzeltilerek useTheme() tema değişkenleriyle uyumlu hale getirildi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Dinamik Tema Rengi Düzeltmesi",
-                        "desc": "AutoprovisionTemplatesPanel içindeki 'Yeni Özel Şablon Ekle' (+) butonu artık seçili dinamik tema rengi ile görüntüleniyor."
-                    }
+                    "AutoprovisionTemplatesPanel içindeki 'Yeni Özel Şablon Ekle' (+) butonu artık seçili dinamik tema rengi ile görüntüleniyor."
                 ]
             },
             {
@@ -55536,10 +55526,7 @@ async def get_system_version_info():
                     }
                 ],
                 "fixes": [
-                    {
-                        "title": "Pozitif Ton Hesaplama & Kaydırma Düzeltmesi",
-                        "desc": "Pozitif ton uyum adımındaki negatif duygu anahtar eşleşmesi ve tablo dikey kaydırma kapsayıcısı düzeltildi."
-                    }
+                    "Pozitif ton uyum adımındaki negatif duygu anahtar eşleşmesi ve tablo dikey kaydırma kapsayıcısı düzeltildi."
                 ]
             },
             {
@@ -55557,10 +55544,7 @@ async def get_system_version_info():
                     }
                 ],
                 "fixes": [
-                    {
-                        "title": "Negatif Duygu & CSV Eşleştirme Düzeltmesi",
-                        "desc": "Olumsuz/Öfkeli çağrıların çile skoruna yansımasını engelleyen anahtar uyuşmazlığı giderildi ve CSV dışa aktarımı ekran verileriyle birebir hizalandı."
-                    }
+                    "Olumsuz/Öfkeli çağrıların çile skoruna yansımasını engelleyen anahtar uyuşmazlığı giderildi ve CSV dışa aktarımı ekran verileriyle birebir hizalandı."
                 ]
             },
             {
@@ -55573,10 +55557,7 @@ async def get_system_version_info():
                 "summary": "Kelime Bulutu ve Konu Trendleri raporunun Detaylı Filtreleme penceresinde gereksiz olan Kullanıcılar seçimi kaldırılarak filtre sadeleştirildi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Kelime Bulutu Filtre Sadeleştirmesi",
-                        "desc": "Kelime Bulutu ve Konu Trendleri filtresinden kullanıcı seçimi kaldırıldı; yalnızca tarih/saat ve anahtar kelime filtresi ile çalışacak şekilde düzenlendi."
-                    }
+                    "Kelime Bulutu ve Konu Trendleri filtresinden kullanıcı seçimi kaldırıldı; yalnızca tarih/saat ve anahtar kelime filtresi ile çalışacak şekilde düzenlendi."
                 ]
             },
             {
@@ -55605,10 +55586,7 @@ async def get_system_version_info():
                 "summary": "Sol kolonda Dahili numarası zaten gösterilen rapor kullanıcı/temsilci filtrelerinde isim kolonunun yanında tekrar yazan '(dahili)' ifadesi temizlendi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Kullanıcı / Temsilci Filtre Görünümü",
-                        "desc": "EnterpriseReportsPanel ve QueueSurveyReportPanel kullanıcı/abone filtrelerinde isim kolonu yalnızca temiz ad-soyad gösterecek şekilde sadeleştirildi."
-                    }
+                    "EnterpriseReportsPanel ve QueueSurveyReportPanel kullanıcı/abone filtrelerinde isim kolonu yalnızca temiz ad-soyad gösterecek şekilde sadeleştirildi."
                 ]
             },
             {
@@ -55621,10 +55599,7 @@ async def get_system_version_info():
                 "summary": "Tüm rapor filtrelerindeki çift listeli seçim (DualListBox) bileşenlerinin sağ tarafında yer alan ve rapor filtrelemede işlevi olmayan aşağı/yukarı sıralama okları temizlendi.",
                 "features": [],
                 "fixes": [
-                    {
-                        "title": "Rapor DualListBox Temizliği",
-                        "desc": "ReportsPanel içerisindeki tüm rapor filtrelerinden (Kuyruklar, Temsilciler, Geri Dönüş Durumu, Hatlar, DID, Duygu/Niyet vb.) sağ taraftaki yukarı/aşağı sıralama butonları kaldırıldı."
-                    }
+                    "ReportsPanel içerisindeki tüm rapor filtrelerinden (Kuyruklar, Temsilciler, Geri Dönüş Durumu, Hatlar, DID, Duygu/Niyet vb.) sağ taraftaki yukarı/aşağı sıralama butonları kaldırıldı."
                 ]
             },
             {
