@@ -331,11 +331,11 @@ export default function CrmIntegrationsPanel({ backendHost = "localhost:8000" })
       )}
 
       {/* CRM Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
         {catalog.map((crm) => (
           <div
             key={crm.id}
-            className={`p-5 rounded-2xl bg-white dark:bg-slate-900 border transition-all flex flex-col justify-between gap-4 ${
+            className={`p-5 rounded-2xl bg-white dark:bg-slate-900 border transition-all flex flex-col justify-between gap-4 overflow-hidden min-w-0 ${
               crm.enabled
                 ? "border-emerald-300 dark:border-emerald-800 shadow-sm"
                 : "border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
@@ -378,10 +378,12 @@ export default function CrmIntegrationsPanel({ backendHost = "localhost:8000" })
               </p>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                {crm.api_key ? "🔑 Anahtar Tanımlı" : "⚙️ Hazır Şablon"}
-              </span>
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+                <span className="truncate">
+                  {crm.api_key ? "🔑 Anahtar Tanımlı" : "⚙️ Hazır Şablon"}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -389,10 +391,10 @@ export default function CrmIntegrationsPanel({ backendHost = "localhost:8000" })
                   setTestResult(null);
                   setShowSecret(false);
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold ${lightBg} ${text} border ${borderLight} hover:opacity-90 flex items-center gap-1.5 cursor-pointer shrink-0`}
+                className={`w-full px-3 py-2 rounded-xl text-xs font-bold ${lightBg} ${text} border ${borderLight} hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer transition-all`}
               >
-                <Settings size={13} />
-                <span>Yapılandır & Test Et</span>
+                <Settings size={13} className="shrink-0" />
+                <span className="truncate">Yapılandır &amp; Test Et</span>
               </button>
             </div>
           </div>

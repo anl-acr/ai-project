@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.42",
+        "version": "v3.15.43",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.42",
+                "version": "v3.15.43",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CRM Entegrasyon Marketi Kartlarındaki 'Yapılandır & Test Et' Taşma Sorunu Giderildi",
+                "summary": "Hazır Kurumsal CRM Entegrasyon Marketi (Native Connectors) kartlarının alt bölümündeki 'Yapılandır & Test Et' butonunun kart dışına taşma sorunu giderildi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "CRM Kartları Responsive Grid & Tam Genişlik Aksiyon Butonu",
+                        "desc": "CrmIntegrationsPanel kart ızgarası xl:grid-cols-3 2xl:grid-cols-4 olarak dengelendi ve 'Yapılandır & Test Et' butonu durum satırının altında tam genişlikte ortalı şekilde konumlandırıldı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.42",
+                "commit_hash": "e65b4a5c",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Müşteri Lisans & Kota Yönetim Motoru '+' Butonu Sağ Üste Sabitlendi",
                 "summary": "Müşteri (Tenant) Lisans & Kota Yönetim Motoru başlığındaki hizalama düzenlenerek '+' ekleme butonu her ekran genişliğinde sağ üst köşeye sabitlendi.",
                 "features": [],
