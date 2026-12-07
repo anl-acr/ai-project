@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.32",
+        "version": "v3.15.33",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.32",
+                "version": "v3.15.33",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Abone Çağrı Özeti & Pasif Dahililer Raporuna Çoklu Kullanıcı Seçimi Eklendi",
+                "summary": "Abone Çağrı Özeti & Pasif Dahililer raporu Detaylı Filtreleme penceresine sağa/sola aktarımlı çoklu Kullanıcılar / Dahililer (DualListBox) filtresi eklendi.",
+                "features": [
+                    {
+                        "title": "Çoklu Kullanıcı / Dahili Filtresi",
+                        "desc": "GET /api/reports/subscriber-summary endpoint'ine extensions çoklu filtre desteği ve all_subscribers kataloğu eklendi; KPI özetleri, aktif aboneler ve pasif dahililer seçilen kullanıcılara göre filtreleniyor."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.32",
+                "commit_hash": "e1a98787",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CDR Raporu Grafik Butonu İkonlaştırıldı ve Özel Saf Grafik Ekranı Tasarlandı",
                 "summary": "CDR raporu üst çubuğundaki Grafik butonu diğer araç butonlarıyla uyumlu ikon-only tasarıma geçirildi; tıklandığında genel pano yerine doğrudan filtrelenmiş CDR verilerine dayalı 6 görsel grafikten oluşan özel ekran açılıyor.",
                 "features": [
@@ -66870,6 +66886,7 @@ async def get_subscriber_summary_report_endpoint(
     department: Optional[str] = "",
     direction: Optional[str] = "all",
     search: Optional[str] = "",
+    extensions: Optional[str] = "",
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
 ):
@@ -66932,6 +66949,7 @@ async def get_subscriber_summary_report_endpoint(
         department=str(department or ""),
         direction=str(direction or "all"),
         search=str(search or ""),
+        extensions=str(extensions or ""),
         contacts=tenant_contacts,
     )
 

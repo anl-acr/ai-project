@@ -143,6 +143,7 @@ def build_subscriber_summary_report(
     department: str = "",
     direction: str = "all",
     search: str = "",
+    extensions: str = "",
     contacts: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
@@ -338,9 +339,17 @@ def build_subscriber_summary_report(
 
     dept_q = str(department or "").strip().lower()
     search_q = str(search or "").strip().lower()
+    selected_exts = {e.strip() for e in str(extensions or "").split(",") if e.strip()}
+
+    all_subscribers_catalog = [
+        {"extension": ext, "name": b["name"], "department": b["department"]}
+        for ext, b in sorted(buckets.items(), key=lambda kv: kv[0])
+    ]
 
     rows: List[Dict[str, Any]] = []
     for ext, b in buckets.items():
+        if selected_exts and ext not in selected_exts:
+            continue
         if dept_q and b["department"].lower() != dept_q:
             continue
         if search_q and search_q not in ext.lower() and search_q not in b["name"].lower() and search_q not in b["department"].lower():
@@ -389,6 +398,7 @@ def build_subscriber_summary_report(
             "overall_answer_rate_pct": round((total_in_ans / total_in) * 100.0, 1) if total_in > 0 else 0.0,
         },
         "departments": sorted(departments_set),
+        "all_subscribers": all_subscribers_catalog,
         "subscribers": rows,
         "passive_subscribers": passive_rows,
     }
