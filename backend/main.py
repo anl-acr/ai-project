@@ -55223,18 +55223,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.47",
+        "version": "v3.15.48",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.47",
+                "version": "v3.15.48",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Santral Panosu Abone Sayımından Sistem Admin Hesabı Hariç Tutuldu",
+                "summary": "Santral Canlı Panosu içindeki Abone Durumu grafiği ve listesinde yerleşik sistem 'admin' hesabının abone olarak sayılması düzeltildi.",
+                "features": [],
+                "fixes": [
+                    "PbxDashboardPanel abone hesaplamasında username/extension/id değeri 'admin' olan sistem yöneticisi hesabı ve dahili numarası bulunmayan kayıtlar hariç tutularak gerçek abone sayısıyla birebir hizalandı."
+                ]
+            },
+            {
+                "version": "v3.15.47",
+                "commit_hash": "8ee22e68",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Sistem Ayarları Sürüm Günlüğü Çalışma Zamanı Hatası (React #31) Giderildi",
                 "summary": "Sistem Ayarları > Sistem Versiyonu & Günlük ekranında değişiklik günlüğü düzeltme kayıtlarının nesne formatında dönmesi nedeniyle oluşan React çalışma zamanı hatası (#31) giderildi.",
                 "features": [],

@@ -387,11 +387,16 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
     return s;
   }, [realtimeCalls]);
 
-  // 2. Subscribers Metrics
+  // 2. Subscribers Metrics (exclude built-in system admin account, match UserSettings.js)
   const subscriberMetrics = useMemo(() => {
-    const subs = (Array.isArray(users) ? users : []).filter(
-      (u) => u && (String(u.extension || "").trim() !== "" || String(u.username || "").toLowerCase() !== "admin")
-    );
+    const subs = (Array.isArray(users) ? users : []).filter((u) => {
+      if (!u) return false;
+      const uname = String(u.username || "").trim().toLowerCase();
+      const uext = String(u.extension || "").trim().toLowerCase();
+      const uid = String(u.id || "").trim().toLowerCase();
+      if (uname === "admin" || uext === "admin" || uid === "admin") return false;
+      return uext !== "";
+    });
 
     const enriched = subs.map((u) => {
       const ext = String(u.extension || "").trim();
