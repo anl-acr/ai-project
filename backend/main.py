@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.41",
+        "version": "v3.15.42",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.41",
+                "version": "v3.15.42",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Müşteri Lisans & Kota Yönetim Motoru '+' Butonu Sağ Üste Sabitlendi",
+                "summary": "Müşteri (Tenant) Lisans & Kota Yönetim Motoru başlığındaki hizalama düzenlenerek '+' ekleme butonu her ekran genişliğinde sağ üst köşeye sabitlendi.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Başlık Hizalama ve Sağ Üst '+' Sabitleme",
+                        "desc": "TenantManagementPanel başlığındaki Sistem Seri No ve Offline Key Yükle rozetleri sağa yaslı hale getirildi; '+' butonu sarmalamadan bağımsız olarak daima sağ üst köşede konumlandırıldı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.41",
+                "commit_hash": "b93960a3",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Rol Düzenleme İkon Butonu ve Sistem Geneli Tema Rengi Denetimi",
                 "summary": "Rol ve Yetki Tanımları satırındaki 'Düzenle' butonu yalnızca kalem ikonuna dönüştürüldü; sistem genelindeki tüm '+' ve 'Kaydet' butonları taranarak sabit renkli kalan butonlar dinamik tema rengine geçirildi.",
                 "features": [],

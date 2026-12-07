@@ -536,12 +536,12 @@ export default function TenantManagementPanel({ backendHost }) {
     <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm w-full animate-in fade-in duration-300">
       
       {/* Panel Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-5 mb-6">
-        <div className="flex items-center gap-3">
-          <div className={"p-2.5 rounded-xl " + lightBg + " " + text}>
+      <div className="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800/80 pb-5 mb-6">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className={"p-2.5 rounded-xl shrink-0 " + lightBg + " " + text}>
             <Key size={20} />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">Müşteri (Tenant) Lisans & Kota Yönetim Motoru</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Yapay Zeka, Santral ve Çağrı Yönlendirme kotalarını kategorize bölümler altında görüntüleyin.
@@ -549,35 +549,38 @@ export default function TenantManagementPanel({ backendHost }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {tenants?.[0]?.system_serial_number && (
-            <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Cpu size={13} className={"shrink-0 " + text} />
-              <span>Sistem Seri No: <strong className="text-slate-900 dark:text-white">{tenants[0].system_serial_number}</strong></span>
-              <button
-                type="button"
-                onClick={() => handleCopySn(tenants[0].system_serial_number, "sys-sn")}
-                className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-                title="Sistem Seri Numarasını Kopyala"
-              >
-                {copiedSnKey === "sys-sn" ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-              </button>
-            </div>
-          )}
+        <div className="flex items-start gap-2.5 shrink-0 ml-auto">
+          <div className="flex items-center justify-end gap-2 flex-wrap">
+            {tenants?.[0]?.system_serial_number && (
+              <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 whitespace-nowrap">
+                <Cpu size={13} className={"shrink-0 " + text} />
+                <span>Sistem Seri No: <strong className="text-slate-900 dark:text-white">{tenants[0].system_serial_number}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => handleCopySn(tenants[0].system_serial_number, "sys-sn")}
+                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                  title="Sistem Seri Numarasını Kopyala"
+                >
+                  {copiedSnKey === "sys-sn" ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleOpenOfflineModal(null)}
+              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs whitespace-nowrap"
+              title="Lisans Sunucusundan alınan imzalı offline key'i yapıştırın ve aktifleştirin"
+            >
+              <Key size={14} className={text} />
+              <span>Offline Key Yükle</span>
+            </button>
+          </div>
 
           <button
-            onClick={() => handleOpenOfflineModal(null)}
-            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-            title="Lisans Sunucusundan alınan imzalı offline key'i yapıştırın ve aktifleştirin"
-          >
-            <Key size={14} className={text} />
-            <span>🔑 Offline Key Yükle</span>
-          </button>
-
-          {/* Unified Red Plus Add Button Rule */}
-          <button
+            type="button"
             onClick={handleOpenAddModal}
-            className="bg-primary hover:bg-primary/90 text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-md cursor-pointer"
+            className={`${bg} ${hover} text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition-all shadow-md cursor-pointer`}
             title="Yeni Müşteri Lisansı Ekle"
           >
             <Plus size={16} />
