@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.33",
+        "version": "v3.15.34",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.33",
+                "version": "v3.15.34",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Doğrudan Cevapsız Çağrı & Geri Dönüş Takibi Raporuna Çoklu Kullanıcı Filtresi Eklendi",
+                "summary": "Doğrudan Cevapsız Çağrı & Geri Dönüş Takibi raporu Detaylı Filtreleme penceresine diğer raporlarla birebir aynı sağa/sola aktarımlı çoklu Kullanıcılar / Dahililer (DualListBox) filtresi eklendi.",
+                "features": [
+                    {
+                        "title": "Çoklu Kullanıcı / Dahili Filtresi",
+                        "desc": "GET /api/reports/direct-missed endpoint'ine extensions çoklu filtre desteği eklendi; seçilen kullanıcıların kaçırdığı veya geri döndüğü kayıtlar dinamik olarak filtreleniyor."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.33",
+                "commit_hash": "b6038aa9",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Abone Çağrı Özeti & Pasif Dahililer Raporuna Çoklu Kullanıcı Seçimi Eklendi",
                 "summary": "Abone Çağrı Özeti & Pasif Dahililer raporu Detaylı Filtreleme penceresine sağa/sola aktarımlı çoklu Kullanıcılar / Dahililer (DualListBox) filtresi eklendi.",
                 "features": [
@@ -66960,6 +66976,7 @@ async def get_direct_missed_report_endpoint(
     end_date: Optional[str] = None,
     status_filter: Optional[str] = "all",
     target_ext: Optional[str] = "",
+    extensions: Optional[str] = "",
     search: Optional[str] = "",
     user_info: dict = Depends(get_user_info),
     db: AsyncSession = Depends(get_db),
@@ -67025,6 +67042,7 @@ async def get_direct_missed_report_endpoint(
         end_utc=end_utc,
         status_filter=str(status_filter or "all"),
         target_ext=str(target_ext or ""),
+        extensions=str(extensions or ""),
         search=str(search or ""),
     )
 

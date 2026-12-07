@@ -9,7 +9,11 @@ import {
   RefreshCw,
   Search,
   Filter,
-  X
+  X,
+  ChevronRight,
+  ChevronLeft,
+  ArrowDown,
+  ArrowUp
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
@@ -28,6 +32,212 @@ function fmtDur(sec) {
   return `${r} sn`;
 }
 
+const DualListBox = ({
+  title,
+  availableItems,
+  selectedIds,
+  onChangeSelectedIds,
+  columns,
+  renderRow,
+  lightBg,
+  ring,
+  borderLight,
+}) => {
+  const [availableSearch, setAvailableSearch] = useState("");
+  const [selectedSearch, setSelectedSearch] = useState("");
+  const [checkedAvailable, setCheckedAvailable] = useState([]);
+  const [checkedSelected, setCheckedSelected] = useState([]);
+
+  const unselectedItems = availableItems.filter((i) => !selectedIds.includes(i.id));
+  const selectedItems = selectedIds.map((id) => availableItems.find((i) => i.id === id)).filter(Boolean);
+
+  const filteredAvailable = unselectedItems.filter((i) =>
+    Object.values(i).some((v) => String(v || "").toLowerCase().includes(availableSearch.toLowerCase()))
+  );
+  const filteredSelected = selectedItems.filter((i) =>
+    Object.values(i).some((v) => String(v || "").toLowerCase().includes(selectedSearch.toLowerCase()))
+  );
+
+  const toggleAvailable = (id) => {
+    setCheckedAvailable((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelected = (id) => {
+    setCheckedSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const moveRight = (e) => {
+    e.preventDefault();
+    if (checkedAvailable.length === 0) return;
+    onChangeSelectedIds([...selectedIds, ...checkedAvailable]);
+    setCheckedAvailable([]);
+  };
+
+  const moveLeft = (e) => {
+    e.preventDefault();
+    if (checkedSelected.length === 0) return;
+    onChangeSelectedIds(selectedIds.filter((id) => !checkedSelected.includes(id)));
+    setCheckedSelected([]);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-xs font-bold text-slate-800 dark:text-white">{title}</h4>
+      <div className="flex flex-col md:flex-row items-stretch gap-3 w-full">
+        {/* Available List */}
+        <div className={"flex-1 rounded-xl flex flex-col overflow-hidden h-[200px] border " + borderLight + " " + lightBg}>
+          <div className={"flex items-center justify-between p-2.5 border-b bg-slate-50 dark:bg-slate-900/50 " + borderLight}>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkedAvailable.length === filteredAvailable.length && filteredAvailable.length > 0}
+                onChange={(e) => setCheckedAvailable(e.target.checked ? filteredAvailable.map((i) => i.id) : [])}
+                className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+              />
+              {filteredAvailable.length} Öğe
+            </label>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Müsait</span>
+          </div>
+          <div className={"p-2 border-b " + borderLight}>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+              <input
+                type="text"
+                placeholder="Arama..."
+                value={availableSearch}
+                onChange={(e) => setAvailableSearch(e.target.value)}
+                className={"w-full pl-8 pr-3 py-1 text-xs rounded-lg border focus:outline-none bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 " + borderLight}
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-2 pt-1">
+            <table className="w-full text-left text-xs border-collapse">
+              {columns && columns.length > 1 && (
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800">
+                  <tr>
+                    <th className="p-1.5 w-7 bg-slate-50 dark:bg-slate-900"></th>
+                    {columns.map((col, idx) => (
+                      <th key={idx} className="p-1.5 font-semibold text-slate-500 bg-slate-50 dark:bg-slate-900">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60">
+                {filteredAvailable.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`cursor-pointer transition-colors duration-150 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 ${checkedAvailable.includes(item.id) ? lightBg : ""}`}
+                    onClick={() => toggleAvailable(item.id)}
+                  >
+                    <td className="p-1.5 w-7">
+                      <input
+                        type="checkbox"
+                        checked={checkedAvailable.includes(item.id)}
+                        onChange={() => toggleAvailable(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+                      />
+                    </td>
+                    {renderRow(item)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Transfer Buttons */}
+        <div className="flex flex-row md:flex-col items-center justify-center gap-2 px-1">
+          <button
+            type="button"
+            onClick={moveRight}
+            disabled={checkedAvailable.length === 0}
+            className={`p-2 rounded-lg border ${checkedAvailable.length > 0 ? "text-slate-800 dark:text-white cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" : "text-slate-300 dark:text-slate-600 cursor-not-allowed"} transition-colors bg-slate-50 dark:bg-slate-800 ` + borderLight}
+          >
+            <ChevronRight size={16} className="hidden md:block" />
+            <ArrowDown size={16} className="block md:hidden" />
+          </button>
+          <button
+            type="button"
+            onClick={moveLeft}
+            disabled={checkedSelected.length === 0}
+            className={`p-2 rounded-lg border ${checkedSelected.length > 0 ? "text-slate-800 dark:text-white cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" : "text-slate-300 dark:text-slate-600 cursor-not-allowed"} transition-colors bg-slate-50 dark:bg-slate-800 ` + borderLight}
+          >
+            <ChevronLeft size={16} className="hidden md:block" />
+            <ArrowUp size={16} className="block md:hidden" />
+          </button>
+        </div>
+
+        {/* Selected List */}
+        <div className={"flex-1 rounded-xl flex flex-col overflow-hidden h-[200px] border " + borderLight + " " + lightBg}>
+          <div className={"flex items-center justify-between p-2.5 border-b bg-slate-50 dark:bg-slate-900/50 " + borderLight}>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkedSelected.length === filteredSelected.length && filteredSelected.length > 0}
+                onChange={(e) => setCheckedSelected(e.target.checked ? filteredSelected.map((i) => i.id) : [])}
+                className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+              />
+              {filteredSelected.length} Öğe
+            </label>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Seçili</span>
+          </div>
+          <div className={"p-2 border-b " + borderLight}>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+              <input
+                type="text"
+                placeholder="Arama..."
+                value={selectedSearch}
+                onChange={(e) => setSelectedSearch(e.target.value)}
+                className={"w-full pl-8 pr-3 py-1 text-xs rounded-lg border focus:outline-none bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 " + borderLight}
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-2 pt-1">
+            <table className="w-full text-left text-xs border-collapse">
+              {columns && columns.length > 1 && (
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800">
+                  <tr>
+                    <th className="p-1.5 w-7 bg-slate-50 dark:bg-slate-900"></th>
+                    {columns.map((col, idx) => (
+                      <th key={idx} className="p-1.5 font-semibold text-slate-500 bg-slate-50 dark:bg-slate-900">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60">
+                {filteredSelected.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`cursor-pointer transition-colors duration-150 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 ${checkedSelected.includes(item.id) ? lightBg : ""}`}
+                    onClick={() => toggleSelected(item.id)}
+                  >
+                    <td className="p-1.5 w-7">
+                      <input
+                        type="checkbox"
+                        checked={checkedSelected.includes(item.id)}
+                        onChange={() => toggleSelected(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+                      />
+                    </td>
+                    {renderRow(item)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export default function DirectMissedReportPanel() {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl();
@@ -41,6 +251,7 @@ export default function DirectMissedReportPanel() {
   const [endDate, setEndDate] = useState(defaultEnd);
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "pending" | "returned"
   const [targetExt, setTargetExt] = useState("");
+  const [selectedExtensions, setSelectedExtensions] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
 
@@ -48,7 +259,9 @@ export default function DirectMissedReportPanel() {
   const [draftEnd, setDraftEnd] = useState(defaultEnd);
   const [draftStatus, setDraftStatus] = useState("all");
   const [draftTarget, setDraftTarget] = useState("");
+  const [draftExtensions, setDraftExtensions] = useState([]);
   const [draftSearch, setDraftSearch] = useState("");
+  const [usersCatalog, setUsersCatalog] = useState([]);
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -61,6 +274,7 @@ export default function DirectMissedReportPanel() {
     setDraftEnd(endDate);
     setDraftStatus(statusFilter);
     setDraftTarget(targetExt);
+    setDraftExtensions(selectedExtensions);
     setDraftSearch(searchQuery);
     setIsFilterOpen(true);
   };
@@ -89,6 +303,7 @@ export default function DirectMissedReportPanel() {
     setEndDate(draftEnd);
     setStatusFilter(draftStatus);
     setTargetExt(draftTarget);
+    setSelectedExtensions(draftExtensions);
     setSearchQuery(draftSearch);
     setPage(1);
     setIsFilterOpen(false);
@@ -99,11 +314,13 @@ export default function DirectMissedReportPanel() {
     setDraftEnd(defaultEnd);
     setDraftStatus("all");
     setDraftTarget("");
+    setDraftExtensions([]);
     setDraftSearch("");
     setStartDate(defaultStart);
     setEndDate(defaultEnd);
     setStatusFilter("all");
     setTargetExt("");
+    setSelectedExtensions([]);
     setSearchQuery("");
     setPage(1);
     setIsFilterOpen(false);
@@ -114,8 +331,46 @@ export default function DirectMissedReportPanel() {
       endDate !== defaultEnd ||
       statusFilter !== "all" ||
       targetExt ||
+      selectedExtensions.length > 0 ||
       searchQuery.trim()
   );
+
+  useEffect(() => {
+    let mounted = true;
+    tenantFetch(`${API_BASE}/api/settings/users`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((uData) => {
+        if (!mounted) return;
+        const arr = Array.isArray(uData) ? uData : uData?.users || [];
+        setUsersCatalog(arr);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [API_BASE]);
+
+  const userFilterItems = useMemo(() => {
+    const stripTrailingExt = (rawName, ext) => {
+      const cleaned = String(rawName || "").trim();
+      if (!cleaned || !ext) return cleaned;
+      const escaped = ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return cleaned.replace(new RegExp(`\\s*\\(\\s*${escaped}\\s*\\)\\s*$`), "").trim();
+    };
+    const map = new Map();
+    (usersCatalog || []).forEach((u) => {
+      const ext = String(u.extension || "").trim();
+      if (!ext || !/\d/.test(ext)) return;
+      map.set(ext, {
+        id: ext,
+        extension: ext,
+        name: stripTrailingExt(u.full_name || u.name, ext) || `Dahili ${ext}`,
+      });
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.extension).localeCompare(String(b.extension), "tr", { numeric: true })
+    );
+  }, [usersCatalog]);
 
   const fetchReport = useCallback(async () => {
     setLoading(true);
@@ -125,6 +380,7 @@ export default function DirectMissedReportPanel() {
         end_date: endDate,
         status_filter: statusFilter,
         ...(targetExt ? { target_ext: targetExt } : {}),
+        ...(selectedExtensions.length > 0 ? { extensions: selectedExtensions.join(",") } : {}),
         ...(searchQuery.trim() ? { search: searchQuery.trim() } : {})
       });
       const res = await tenantFetch(`${API_BASE}/api/reports/direct-missed?${qs.toString()}`);
@@ -136,7 +392,7 @@ export default function DirectMissedReportPanel() {
     } finally {
       setLoading(false);
     }
-  }, [API_BASE, startDate, endDate, statusFilter, targetExt, searchQuery]);
+  }, [API_BASE, startDate, endDate, statusFilter, targetExt, selectedExtensions, searchQuery]);
 
   useEffect(() => {
     fetchReport();
@@ -251,6 +507,11 @@ export default function DirectMissedReportPanel() {
             {targetExt && (
               <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
                 Hedef: {targetExt}
+              </span>
+            )}
+            {selectedExtensions.length > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Kullanıcılar: {selectedExtensions.length} seçili
               </span>
             )}
             {searchQuery.trim() && (
@@ -573,6 +834,23 @@ export default function DirectMissedReportPanel() {
                   </select>
                 </div>
               </div>
+
+              <DualListBox
+                title="Kullanıcılar / Dahililer"
+                availableItems={userFilterItems}
+                selectedIds={draftExtensions}
+                onChangeSelectedIds={setDraftExtensions}
+                columns={["Dahili", "Kullanıcı / Abone"]}
+                lightBg={lightBg}
+                ring={ring}
+                borderLight={borderLight}
+                renderRow={(item) => (
+                  <>
+                    <td className="p-1.5 text-slate-600 dark:text-slate-400 font-mono text-xs">{item.extension}</td>
+                    <td className="p-1.5 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                  </>
+                )}
+              />
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">

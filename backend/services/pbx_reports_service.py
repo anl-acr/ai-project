@@ -414,6 +414,7 @@ def build_direct_missed_report(
     end_utc: Optional[datetime.datetime] = None,
     status_filter: str = "all",
     target_ext: str = "",
+    extensions: str = "",
     search: str = "",
 ) -> Dict[str, Any]:
     """
@@ -589,7 +590,10 @@ def build_direct_missed_report(
         else:
             target_stats[t_code]["pending"] += 1
 
+        selected_exts = {e.strip() for e in str(extensions or "").split(",") if e.strip()}
         if t_filter and t_code != t_filter:
+            continue
+        if selected_exts and t_code not in selected_exts and (not cb_by_ext or cb_by_ext not in selected_exts):
             continue
         if sq and sq not in caller_raw.lower() and sq not in contact_name.lower() and sq not in t_label.lower() and sq not in cb_by_name.lower():
             continue
