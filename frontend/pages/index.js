@@ -4798,7 +4798,7 @@ export default function Home() {
                     <button
                       onClick={() => setActiveTab("pbx-board")}
                       aria-current={activeTab === "pbx-board" ? "page" : undefined}
-                      title="Santral Canlı Panosu"
+                      title="Santral Panosu"
                       className={`w-full flex items-center ${
                         isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
                       } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${

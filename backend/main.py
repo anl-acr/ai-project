@@ -55223,18 +55223,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.49",
+        "version": "v3.15.50",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.49",
+                "version": "v3.15.50",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Santral Panosu Başlığı Sadeleştirildi",
+                "summary": "Gerçek zamanlı çalışan Santral Panosu başlığındaki metin 'Santral Panosu' olarak sadeleştirildi; gereksiz 'Canlı • 4 sn', 'Son:' saati, 'Canlı' ve yenileme butonları kaldırıldı.",
+                "features": [],
+                "fixes": [
+                    "PbxDashboardPanel başlığı sadeleştirildi; arka plandaki 4 saniyelik gerçek zamanlı veri akışı kesintisiz devam ediyor."
+                ]
+            },
+            {
+                "version": "v3.15.49",
+                "commit_hash": "7f29c3ca",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Santral Panosu Eş Zamanlı Çağrı Trafiği Kartından 'Ort' Rozeti Kaldırıldı",
                 "summary": "Santral Canlı Panosu içindeki Anlık Eş Zamanlı Çağrı Trafiği grafiğinin sağ üstündeki 'Ort' göstergesi kaldırılarak yalnızca 'Zirve' göstergesi bırakıldı.",
                 "features": [],

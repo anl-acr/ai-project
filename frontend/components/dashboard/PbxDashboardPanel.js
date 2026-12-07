@@ -228,9 +228,6 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
   const panelRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState(null);
 
   const [systemInfo, setSystemInfo] = useState(null);
   const [systemStats, setSystemStats] = useState(null);
@@ -243,8 +240,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
   const [subFilter, setSubFilter] = useState("all"); // all | active | passive | busy
   const [subSearch, setSubSearch] = useState("");
 
-  const fetchAll = useCallback(async (isManual = false) => {
-    if (isManual) setRefreshing(true);
+  const fetchAll = useCallback(async () => {
     try {
       const apiBase = getApiBaseUrl() || `${window.location.protocol}//${backendHost}`;
       const [infoRes, statsRes, usersRes, trunksRes, trunkStatusRes, rtRes] = await Promise.all([
@@ -295,26 +291,20 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         const next = [...prev, { time: nowLabel, used: effectiveUsed }];
         return next.length > 24 ? next.slice(next.length - 24) : next;
       });
-      setLastUpdated(nowLabel);
     } catch (err) {
       console.error("Santral panosu verileri alınamadı:", err);
     } finally {
       setLoading(false);
-      if (isManual) setRefreshing(false);
     }
   }, [backendHost]);
 
   useEffect(() => {
-    fetchAll(false);
-  }, [fetchAll]);
-
-  useEffect(() => {
-    if (!autoRefresh) return undefined;
+    fetchAll();
     const timer = setInterval(() => {
-      fetchAll(false);
+      fetchAll();
     }, 4000);
     return () => clearInterval(timer);
-  }, [autoRefresh, fetchAll]);
+  }, [fetchAll]);
 
   // 1. Concurrent Call Capacity Metrics
   const capacityMetrics = useMemo(() => {
@@ -541,59 +531,13 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
             <Server size={21} />
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Santral Canlı Panosu
-              </h2>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                  autoRefresh
-                    ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${autoRefresh ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-                {autoRefresh ? "Canlı • 4 sn" : "Duraklatıldı"}
-              </span>
-              {systemInfo?.device?.uptime_formatted && (
-                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  <Clock size={11} /> Uptime: {systemInfo.device.uptime_formatted}
-                </span>
-              )}
-            </div>
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Santral Panosu
+            </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Eş zamanlı çağrı kapasitesi, aktif/pasif abone ve dış hat durumu ile anlık santral sağlığı.
             </p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {lastUpdated && (
-            <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mr-1">
-              Son: {lastUpdated}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setAutoRefresh((v) => !v)}
-            title={autoRefresh ? "Canlı Yenilemeyi Duraklat" : "Canlı Yenilemeyi Başlat"}
-            className={`h-8 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-              autoRefresh
-                ? `${lightBg} ${text} ${borderLight}`
-                : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300"
-            }`}
-          >
-            {autoRefresh ? <Pause size={13} /> : <Play size={13} />}
-            <span>{autoRefresh ? "Canlı" : "Devam Et"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => fetchAll(true)}
-            title="Şimdi Yenile"
-            className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-          >
-            <RefreshCw size={14} className={refreshing || loading ? "animate-spin" : ""} />
-          </button>
         </div>
       </div>
 
