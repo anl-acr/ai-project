@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.39",
+        "version": "v3.15.40",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.39",
+                "version": "v3.15.40",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Çok-Şubeli Dağıtık Santral '+' Butonu Tema Değişkenleriyle Hizalandı",
+                "summary": "Çok-Şubeli Dağıtık Santral (Multi-Site Edge & Failover) ekranındaki 'Yeni Şube Ekle' (+) butonu useTheme() dinamik tema değişkenleriyle hizalandı.",
+                "features": [],
+                "fixes": [
+                    {
+                        "title": "Çok-Şubeli Santral '+' Butonu Tema Uyumu",
+                        "desc": "FederationMultisitePanel içindeki '+' ekleme butonu useTheme() dinamik tema sınıflarına geçirildi; v3.15.38 Bento CSS düzeltmesiyle birlikte tüm temalarda seçili tema rengiyle görünüyor."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.39",
+                "commit_hash": "1f62a854",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "NAT ve Dış IP Yapılandırması Kaydet Butonu Sadeleştirildi",
                 "summary": "NAT ve Dış IP (Extern IP) Yapılandırması ekranının altındaki 'Ayarları Kaydet ve Asterisk'e Uygula' buton etiketi 'Kaydet' olarak sadeleştirildi.",
                 "features": [],
