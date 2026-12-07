@@ -55223,18 +55223,31 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.48",
+        "version": "v3.15.49",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.48",
+                "version": "v3.15.49",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Santral Panosu Eş Zamanlı Çağrı Trafiği Kartından 'Ort' Rozeti Kaldırıldı",
+                "summary": "Santral Canlı Panosu içindeki Anlık Eş Zamanlı Çağrı Trafiği grafiğinin sağ üstündeki 'Ort' göstergesi kaldırılarak yalnızca 'Zirve' göstergesi bırakıldı.",
+                "features": [],
+                "fixes": [
+                    "PbxDashboardPanel canlı eş zamanlı çağrı trafiği kartından anlamsız olan ondalıklı 'Ort' rozeti kaldırıldı."
+                ]
+            },
+            {
+                "version": "v3.15.48",
+                "commit_hash": "2b0095a7",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Santral Panosu Abone Sayımından Sistem Admin Hesabı Hariç Tutuldu",
                 "summary": "Santral Canlı Panosu içindeki Abone Durumu grafiği ve listesinde yerleşik sistem 'admin' hesabının abone olarak sayılması düzeltildi.",
                 "features": [],

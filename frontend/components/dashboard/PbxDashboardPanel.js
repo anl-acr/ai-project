@@ -349,10 +349,6 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
     });
 
     const peakInSession = trafficHistory.reduce((mx, pt) => Math.max(mx, pt.used || 0), used);
-    const avgInSession =
-      trafficHistory.length > 0
-        ? (trafficHistory.reduce((sum, pt) => sum + (pt.used || 0), 0) / trafficHistory.length).toFixed(1)
-        : "0.0";
 
     const ringColor =
       utilPct >= 90 ? "#f43f5e" : utilPct >= 70 ? "#f59e0b" : "rgb(var(--color-primary))";
@@ -370,7 +366,6 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
       aiCount,
       waitingCount,
       peakInSession,
-      avgInSession,
       ringColor,
     };
   }, [systemInfo, realtimeCalls, trafficHistory]);
@@ -865,9 +860,6 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
             <div className="flex items-center gap-2 text-[11px]">
               <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
                 Zirve: <strong className={text}>{capacityMetrics.peakInSession}</strong>
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
-                Ort: <strong>{capacityMetrics.avgInSession}</strong>
               </span>
             </div>
           </div>
