@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.34",
+        "version": "v3.15.35",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.34",
+                "version": "v3.15.35",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Çalma Grubu Raporu Filtresi Çoklu Seçim (DualListBox) Yapısına Yükseltildi",
+                "summary": "Çalma Grubu Raporu Detaylı Filtreleme penceresindeki tekli çalma grubu açılır listesi kaldırılarak, diğer raporlarla uyumlu sağa/sola aktarımlı çoklu Çalma Grupları (DualListBox) seçicisine geçirildi.",
+                "features": [
+                    {
+                        "title": "Çoklu Çalma Grubu Filtresi",
+                        "desc": "GET /api/reports/ring-groups servisi virgülle ayrılmış çoklu çalma grubu filtrelemesini destekleyecek şekilde güncellendi; birden fazla çalma grubu aynı anda seçilerek raporlanabiliyor."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.34",
+                "commit_hash": "44d9ae6d",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Doğrudan Cevapsız Çağrı & Geri Dönüş Takibi Raporuna Çoklu Kullanıcı Filtresi Eklendi",
                 "summary": "Doğrudan Cevapsız Çağrı & Geri Dönüş Takibi raporu Detaylı Filtreleme penceresine diğer raporlarla birebir aynı sağa/sola aktarımlı çoklu Kullanıcılar / Dahililer (DualListBox) filtresi eklendi.",
                 "features": [

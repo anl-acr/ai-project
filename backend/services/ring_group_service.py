@@ -283,11 +283,11 @@ def build_ring_group_report_payload(
         if isinstance(u, dict) and u.get("extension"):
             user_name_by_ext[str(u["extension"]).strip()] = str(u.get("full_name") or u.get("username") or u["extension"]).strip()
 
-    filter_g = str(filter_group or "").strip()
+    filter_groups = {g.strip() for g in str(filter_group or "").split(",") if g.strip()}
 
     group_stats: Dict[str, Dict[str, Any]] = {}
     for r_ext, rg in rg_by_ext.items():
-        if filter_g and r_ext != filter_g and str(rg.get("id") or "") != filter_g:
+        if filter_groups and r_ext not in filter_groups and str(rg.get("id") or "") not in filter_groups:
             continue
         group_stats[r_ext] = {
             "extension": r_ext,
@@ -323,7 +323,7 @@ def build_ring_group_report_payload(
             rg_ext = callee
         if not rg_ext:
             continue
-        if filter_g and rg_ext != filter_g and str((rg_by_ext.get(rg_ext) or {}).get("id") or "") != filter_g:
+        if filter_groups and rg_ext not in filter_groups and str((rg_by_ext.get(rg_ext) or {}).get("id") or "") not in filter_groups:
             continue
 
         status_s = str(getattr(c, "status", "") or "").strip().lower()

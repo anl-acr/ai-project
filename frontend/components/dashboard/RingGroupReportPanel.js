@@ -1,5 +1,21 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { PhoneCall, CheckCircle, PhoneMissed, Clock, Users, Download, RefreshCw, Play, Filter, X } from "lucide-react";
+import {
+  PhoneCall,
+  CheckCircle,
+  PhoneMissed,
+  Clock,
+  Users,
+  Download,
+  RefreshCw,
+  Play,
+  Filter,
+  X,
+  Search,
+  ChevronRight,
+  ChevronLeft,
+  ArrowDown,
+  ArrowUp
+} from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
@@ -14,6 +30,212 @@ function fmtDur(sec) {
   return m > 0 ? `${m} dk ${r} sn` : `${r} sn`;
 }
 
+const DualListBox = ({
+  title,
+  availableItems,
+  selectedIds,
+  onChangeSelectedIds,
+  columns,
+  renderRow,
+  lightBg,
+  ring,
+  borderLight,
+}) => {
+  const [availableSearch, setAvailableSearch] = useState("");
+  const [selectedSearch, setSelectedSearch] = useState("");
+  const [checkedAvailable, setCheckedAvailable] = useState([]);
+  const [checkedSelected, setCheckedSelected] = useState([]);
+
+  const unselectedItems = availableItems.filter((i) => !selectedIds.includes(i.id));
+  const selectedItems = selectedIds.map((id) => availableItems.find((i) => i.id === id)).filter(Boolean);
+
+  const filteredAvailable = unselectedItems.filter((i) =>
+    Object.values(i).some((v) => String(v || "").toLowerCase().includes(availableSearch.toLowerCase()))
+  );
+  const filteredSelected = selectedItems.filter((i) =>
+    Object.values(i).some((v) => String(v || "").toLowerCase().includes(selectedSearch.toLowerCase()))
+  );
+
+  const toggleAvailable = (id) => {
+    setCheckedAvailable((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelected = (id) => {
+    setCheckedSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const moveRight = (e) => {
+    e.preventDefault();
+    if (checkedAvailable.length === 0) return;
+    onChangeSelectedIds([...selectedIds, ...checkedAvailable]);
+    setCheckedAvailable([]);
+  };
+
+  const moveLeft = (e) => {
+    e.preventDefault();
+    if (checkedSelected.length === 0) return;
+    onChangeSelectedIds(selectedIds.filter((id) => !checkedSelected.includes(id)));
+    setCheckedSelected([]);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-xs font-bold text-slate-800 dark:text-white">{title}</h4>
+      <div className="flex flex-col md:flex-row items-stretch gap-3 w-full">
+        {/* Available List */}
+        <div className={"flex-1 rounded-xl flex flex-col overflow-hidden h-[200px] border " + borderLight + " " + lightBg}>
+          <div className={"flex items-center justify-between p-2.5 border-b bg-slate-50 dark:bg-slate-900/50 " + borderLight}>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkedAvailable.length === filteredAvailable.length && filteredAvailable.length > 0}
+                onChange={(e) => setCheckedAvailable(e.target.checked ? filteredAvailable.map((i) => i.id) : [])}
+                className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+              />
+              {filteredAvailable.length} Öğe
+            </label>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Müsait</span>
+          </div>
+          <div className={"p-2 border-b " + borderLight}>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+              <input
+                type="text"
+                placeholder="Arama..."
+                value={availableSearch}
+                onChange={(e) => setAvailableSearch(e.target.value)}
+                className={"w-full pl-8 pr-3 py-1 text-xs rounded-lg border focus:outline-none bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 " + borderLight}
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-2 pt-1">
+            <table className="w-full text-left text-xs border-collapse">
+              {columns && columns.length > 1 && (
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800">
+                  <tr>
+                    <th className="p-1.5 w-7 bg-slate-50 dark:bg-slate-900"></th>
+                    {columns.map((col, idx) => (
+                      <th key={idx} className="p-1.5 font-semibold text-slate-500 bg-slate-50 dark:bg-slate-900">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60">
+                {filteredAvailable.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`cursor-pointer transition-colors duration-150 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 ${checkedAvailable.includes(item.id) ? lightBg : ""}`}
+                    onClick={() => toggleAvailable(item.id)}
+                  >
+                    <td className="p-1.5 w-7">
+                      <input
+                        type="checkbox"
+                        checked={checkedAvailable.includes(item.id)}
+                        onChange={() => toggleAvailable(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+                      />
+                    </td>
+                    {renderRow(item)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Transfer Buttons */}
+        <div className="flex flex-row md:flex-col items-center justify-center gap-2 px-1">
+          <button
+            type="button"
+            onClick={moveRight}
+            disabled={checkedAvailable.length === 0}
+            className={`p-2 rounded-lg border ${checkedAvailable.length > 0 ? "text-slate-800 dark:text-white cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" : "text-slate-300 dark:text-slate-600 cursor-not-allowed"} transition-colors bg-slate-50 dark:bg-slate-800 ` + borderLight}
+          >
+            <ChevronRight size={16} className="hidden md:block" />
+            <ArrowDown size={16} className="block md:hidden" />
+          </button>
+          <button
+            type="button"
+            onClick={moveLeft}
+            disabled={checkedSelected.length === 0}
+            className={`p-2 rounded-lg border ${checkedSelected.length > 0 ? "text-slate-800 dark:text-white cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" : "text-slate-300 dark:text-slate-600 cursor-not-allowed"} transition-colors bg-slate-50 dark:bg-slate-800 ` + borderLight}
+          >
+            <ChevronLeft size={16} className="hidden md:block" />
+            <ArrowUp size={16} className="block md:hidden" />
+          </button>
+        </div>
+
+        {/* Selected List */}
+        <div className={"flex-1 rounded-xl flex flex-col overflow-hidden h-[200px] border " + borderLight + " " + lightBg}>
+          <div className={"flex items-center justify-between p-2.5 border-b bg-slate-50 dark:bg-slate-900/50 " + borderLight}>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkedSelected.length === filteredSelected.length && filteredSelected.length > 0}
+                onChange={(e) => setCheckedSelected(e.target.checked ? filteredSelected.map((i) => i.id) : [])}
+                className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+              />
+              {filteredSelected.length} Öğe
+            </label>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Seçili</span>
+          </div>
+          <div className={"p-2 border-b " + borderLight}>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+              <input
+                type="text"
+                placeholder="Arama..."
+                value={selectedSearch}
+                onChange={(e) => setSelectedSearch(e.target.value)}
+                className={"w-full pl-8 pr-3 py-1 text-xs rounded-lg border focus:outline-none bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 " + borderLight}
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-2 pt-1">
+            <table className="w-full text-left text-xs border-collapse">
+              {columns && columns.length > 1 && (
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/70 dark:border-slate-800">
+                  <tr>
+                    <th className="p-1.5 w-7 bg-slate-50 dark:bg-slate-900"></th>
+                    {columns.map((col, idx) => (
+                      <th key={idx} className="p-1.5 font-semibold text-slate-500 bg-slate-50 dark:bg-slate-900">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody className="divide-y divide-slate-100/60 dark:divide-slate-800/60">
+                {filteredSelected.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`cursor-pointer transition-colors duration-150 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 ${checkedSelected.includes(item.id) ? lightBg : ""}`}
+                    onClick={() => toggleSelected(item.id)}
+                  >
+                    <td className="p-1.5 w-7">
+                      <input
+                        type="checkbox"
+                        checked={checkedSelected.includes(item.id)}
+                        onChange={() => toggleSelected(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className={"w-4 h-4 rounded border-slate-300 text-" + ring.replace("ring-", "") + " focus:" + ring}
+                      />
+                    </td>
+                    {renderRow(item)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export default function RingGroupReportPanel() {
   const { bg, hover, text, border, ring, lightBg, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl();
@@ -25,12 +247,12 @@ export default function RingGroupReportPanel() {
 
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
-  const [selectedGroup, setSelectedGroup] = useState("");
+  const [selectedGroups, setSelectedGroups] = useState([]);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
 
   const [draftStart, setDraftStart] = useState(defaultStart);
   const [draftEnd, setDraftEnd] = useState(defaultEnd);
-  const [draftGroup, setDraftGroup] = useState("");
+  const [draftGroups, setDraftGroups] = useState([]);
 
   const [ringGroups, setRingGroups] = useState([]);
   const [report, setReport] = useState(null);
@@ -39,10 +261,29 @@ export default function RingGroupReportPanel() {
   const [callsPageSize, setCallsPageSize] = useState(25);
   const [activeSubTab, setActiveSubTab] = useState("groups"); // 'groups' | 'members' | 'calls'
 
+  const ringGroupFilterItems = useMemo(() => {
+    const map = new Map();
+    (ringGroups || []).forEach((rg) => {
+      const ext = String(rg?.extension || "").trim();
+      if (!ext) return;
+      const rawName = String(rg?.name || `Çalma Grubu ${ext}`).trim();
+      const escapedExt = ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const cleanName = rawName.replace(new RegExp(`\\s*\\(${escapedExt}\\)\\s*$`), "").trim() || rawName;
+      map.set(ext, {
+        id: ext,
+        extension: ext,
+        name: cleanName,
+      });
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.extension).localeCompare(String(b.extension), "tr", { numeric: true })
+    );
+  }, [ringGroups]);
+
   const openFilterModal = () => {
     setDraftStart(startDate);
     setDraftEnd(endDate);
-    setDraftGroup(selectedGroup);
+    setDraftGroups(selectedGroups);
     setIsFilterOpen(true);
   };
 
@@ -71,21 +312,23 @@ export default function RingGroupReportPanel() {
   const applyFilters = () => {
     setStartDate(draftStart);
     setEndDate(draftEnd);
-    setSelectedGroup(draftGroup);
+    setSelectedGroups(draftGroups);
+    setCallsPage(1);
     setIsFilterOpen(false);
   };
 
   const resetFilters = () => {
     setDraftStart(defaultStart);
     setDraftEnd(defaultEnd);
-    setDraftGroup("");
+    setDraftGroups([]);
     setStartDate(defaultStart);
     setEndDate(defaultEnd);
-    setSelectedGroup("");
+    setSelectedGroups([]);
+    setCallsPage(1);
     setIsFilterOpen(false);
   };
 
-  const hasActiveFilter = Boolean(startDate !== defaultStart || endDate !== defaultEnd || selectedGroup);
+  const hasActiveFilter = Boolean(startDate !== defaultStart || endDate !== defaultEnd || selectedGroups.length > 0);
 
   const fetchReport = useCallback(async () => {
     setLoading(true);
@@ -93,7 +336,7 @@ export default function RingGroupReportPanel() {
       const qs = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
-        ...(selectedGroup ? { ring_group: selectedGroup } : {}),
+        ...(selectedGroups.length > 0 ? { ring_group: selectedGroups.join(",") } : {}),
       });
       const [repRes, rgRes] = await Promise.all([
         tenantFetch(`${API_BASE}/api/reports/ring-groups?${qs.toString()}`),
@@ -111,7 +354,7 @@ export default function RingGroupReportPanel() {
     } finally {
       setLoading(false);
     }
-  }, [API_BASE, startDate, endDate, selectedGroup]);
+  }, [API_BASE, startDate, endDate, selectedGroups]);
 
   useEffect(() => {
     fetchReport();
@@ -212,9 +455,19 @@ export default function RingGroupReportPanel() {
             <span className={`uppercase tracking-wider text-[10px] font-extrabold mr-1 ${text}`}>
               Aktif Filtreler:
             </span>
-            {selectedGroup && (
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
-                Çalma Grubu: {ringGroups.find((g) => String(g.extension) === String(selectedGroup))?.name || selectedGroup}
+            {selectedGroups.length > 0 && (
+              <span
+                title={selectedGroups
+                  .map((ext) => {
+                    const match = ringGroupFilterItems.find((g) => g.id === ext);
+                    return match ? `${match.extension} - ${match.name}` : ext;
+                  })
+                  .join(", ")}
+                className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold"
+              >
+                {selectedGroups.length === 1
+                  ? `Çalma Grubu: ${ringGroupFilterItems.find((g) => g.id === selectedGroups[0])?.name || selectedGroups[0]}`
+                  : `Çalma Grupları: ${selectedGroups.length} seçili`}
               </span>
             )}
             <button
@@ -468,7 +721,7 @@ export default function RingGroupReportPanel() {
           onClick={() => setIsFilterOpen(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto flex flex-col gap-5 animate-in zoom-in-95 duration-200"
+            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col gap-5 animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -535,23 +788,22 @@ export default function RingGroupReportPanel() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Çalma Grubu
-                </label>
-                <select
-                  value={draftGroup}
-                  onChange={(e) => setDraftGroup(e.target.value)}
-                  className={`w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-                >
-                  <option value="">Tüm Çalma Grupları</option>
-                  {ringGroups.map((rg) => (
-                    <option key={rg.id || rg.extension} value={String(rg.extension)}>
-                      {rg.extension} — {rg.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <DualListBox
+                title="Çalma Grupları"
+                availableItems={ringGroupFilterItems}
+                selectedIds={draftGroups}
+                onChangeSelectedIds={setDraftGroups}
+                columns={["Dahili", "Çalma Grubu"]}
+                renderRow={(item) => (
+                  <>
+                    <td className="p-1.5 font-mono text-slate-600 dark:text-slate-400">{item.extension}</td>
+                    <td className="p-1.5 font-medium text-slate-800 dark:text-slate-200">{item.name}</td>
+                  </>
+                )}
+                lightBg={lightBg}
+                ring={ring}
+                borderLight={borderLight}
+              />
             </div>
 
             <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
