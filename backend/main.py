@@ -55221,18 +55221,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.29",
+        "version": "v3.15.30",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.29",
+                "version": "v3.15.30",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sessizlik ve Söz Kesme (Interruption) Analizi Raporuna Özel Filtreler Eklendi",
+                "summary": "Sessizlik ve Söz Kesme Analizi filtresinden ilgisiz CDR alanları kaldırıldı; raporun metriklerine uygun çoklu Temsilci, çoklu Ana Sorun/Durum (DualListBox), Min. Sessizlik (%), Min. Çakışma Sayısı ve Numara Ara filtreleri eklendi.",
+                "features": [
+                    {
+                        "title": "Özel Sessizlik & Çakışma Filtreleri ve CSV Dışa Aktarım",
+                        "desc": "Yüksek Sessizlik (>%20), Sık Söz Kesme (>3) ve Normal durumları çoklu seçilebiliyor; minimum sessizlik yüzdesi ve çakışma eşiği ile detaylı filtreleme yapılabiliyor."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.29",
+                "commit_hash": "298de39f",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Senaryo Sadakati (Script Compliance) Raporuna Özel Çoklu Filtreler Eklendi",
                 "summary": "Senaryo Sadakati raporu filtresinden ilgisiz CDR alanları (Yön, Çağrı Durumu, Çağrı ID) kaldırıldı; raporun yapısına uygun çoklu Temsilci, çoklu Uyum/İhlal Seviyesi (DualListBox) ve Numara Ara filtreleri eklendi.",
                 "features": [

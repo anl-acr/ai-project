@@ -495,6 +495,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [filterFrictionSentimentsSelected, setFilterFrictionSentimentsSelected] = useState([]);
   const [filterFrictionDriversSelected, setFilterFrictionDriversSelected] = useState([]);
   const [filterComplianceLevelsSelected, setFilterComplianceLevelsSelected] = useState([]);
+  const [filterSilenceIssuesSelected, setFilterSilenceIssuesSelected] = useState([]);
+  const [filterSilenceMinPct, setFilterSilenceMinPct] = useState("");
+  const [filterSilenceMinInterrupts, setFilterSilenceMinInterrupts] = useState("");
   const [outboundRules, setOutboundRules] = useState([]);
   const [trunkPackageUsage, setTrunkPackageUsage] = useState(null);
 
@@ -1102,6 +1105,81 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       complianceSteps,
       weakestStep,
       complianceViolations,
+    };
+  };
+
+  const SILENCE_ISSUE_FILTER_ITEMS = [
+    { id: "high_silence", name: "Yüksek Sessizlik (> %20)", dot: "bg-rose-500" },
+    { id: "frequent_interruption", name: "Sık Söz Kesme (> 3 Çakışma)", dot: "bg-amber-500" },
+    { id: "normal", name: "Normal (Eşik İçi)", dot: "bg-emerald-500" },
+  ];
+
+  const getSilenceIssueKeys = (call) => {
+    const sp = Number(call?.silence_percent || 0);
+    const ic = Number(call?.interruption_count || 0);
+    const keys = [];
+    if (sp > 20) keys.push("high_silence");
+    if (ic > 3) keys.push("frequent_interruption");
+    if (keys.length === 0) keys.push("normal");
+    return keys;
+  };
+
+  const computeFilteredSilenceReport = (callsList) => {
+    const safeCalls = Array.isArray(callsList) ? callsList : [];
+    const totalFiltered = safeCalls.length;
+    const silenceMeasured = safeCalls.filter(
+      (c) => c.silence_percent != null || c.interruption_count != null
+    );
+    const avgSilencePercent =
+      silenceMeasured.length > 0
+        ? Number((silenceMeasured.reduce((s, c) => s + Number(c.silence_percent || 0), 0) / silenceMeasured.length).toFixed(1))
+        : 0;
+    const avgInterruptionsPerCall =
+      silenceMeasured.length > 0
+        ? Number((silenceMeasured.reduce((s, c) => s + Number(c.interruption_count || 0), 0) / silenceMeasured.length).toFixed(1))
+        : 0;
+    const agentInterruptRate =
+      silenceMeasured.length > 0
+        ? Math.round((silenceMeasured.filter((c) => Number(c.interruption_count || 0) > 0).length / silenceMeasured.length) * 100)
+        : 0;
+
+    const longCallsPct = totalFiltered > 0 ? Math.round((safeCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 300).length / totalFiltered) * 100) : 0;
+    const shortDropPct = totalFiltered > 0 ? Math.round((safeCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 0 && Number(c.duration_seconds || c.duration || 0) < 15).length / totalFiltered) * 100) : 0;
+    const lowQaPct = totalFiltered > 0 ? Math.round((safeCalls.filter((c) => c.qa_score != null && Number(c.qa_score) < 70).length / totalFiltered) * 100) : 0;
+    const silenceTopDrivers = [
+      { reason: "Uzun Süreli Görüşme (>5 dk)", percentage: longCallsPct },
+      { reason: "Kısa / Erken Kopan Görüşme (<15 sn)", percentage: shortDropPct },
+      { reason: "Düşük QA Skorlu Görüşme (<70)", percentage: lowQaPct },
+    ];
+
+    const problematicCalls = silenceMeasured
+      .map((call) => {
+        const sp = Number(call.silence_percent || 0);
+        const ic = Number(call.interruption_count || 0);
+        const primaryIssue =
+          sp > 20 && ic > 3
+            ? "Yüksek Sessizlik & Sık Söz Kesme"
+            : sp > 20
+            ? "Yüksek Sessizlik"
+            : ic > 3
+            ? "Sık Söz Kesme"
+            : "Normal";
+        return {
+          ...call,
+          silencePercent: sp,
+          interruptionCount: ic,
+          primaryIssue,
+          issueKeys: getSilenceIssueKeys(call),
+        };
+      })
+      .sort((a, b) => b.silencePercent - a.silencePercent || b.interruptionCount - a.interruptionCount);
+
+    return {
+      avgSilencePercent,
+      avgInterruptionsPerCall,
+      agentInterruptRate,
+      silenceTopDrivers,
+      problematicCalls,
     };
   };
 
@@ -3169,6 +3247,38 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       return;
     }
 
+    if (viewMode === "silence") {
+      const headers = [
+        ...(visibleColumns.caller ? ["Numara"] : []),
+        ...(visibleColumns.agent ? ["Temsilci"] : []),
+        ...(visibleColumns.silenceRate ? ["Sessizlik Oranı"] : []),
+        ...(visibleColumns.interruptionCount ? ["Çakışma Sayısı"] : []),
+        ...(visibleColumns.primaryIssue ? ["Ana Sorun"] : []),
+      ];
+      csvContent += headers.join(";") + "\n";
+
+      const { problematicCalls } = computeFilteredSilenceReport(filteredCalls);
+      problematicCalls.forEach((c) => {
+        const row = [];
+        if (visibleColumns.caller) row.push(getCustomerNumber(c));
+        if (visibleColumns.agent) row.push(getConversant(c) || "Bilinmiyor");
+        if (visibleColumns.silenceRate) row.push(`%${c.silencePercent}`);
+        if (visibleColumns.interruptionCount) row.push(c.interruptionCount);
+        if (visibleColumns.primaryIssue) row.push(c.primaryIssue);
+        csvContent += row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";") + "\n";
+      });
+
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `sessizlik_soz_kesme_${filterEndDate || filterStartDate || new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
     if (viewMode === "did") {
       const headers = [];
       if (visibleColumns.didNumber) {
@@ -3519,7 +3629,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       if (filterEndTime && filterEndTime !== "23:59") params.append("end_time", filterEndTime);
       if (viewMode !== "perf" && viewMode !== "queue" && viewMode !== "sentiment-heat" && viewMode !== "wordcloud" && viewMode !== "roi" && viewMode !== "timeline" && viewMode !== "traffic" && viewMode !== "trunk" && viewMode !== "ivr-drop" && viewMode !== "efficiency" && viewMode !== "ceo-summary" && viewMode !== "did" && viewMode !== "trunk-minutes" && viewMode !== "invalid-calls") {
         if (filterCallerNumber) params.append("caller_number", filterCallerNumber);
-        if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && viewMode !== "compliance" && filterCallId) params.append("call_id", filterCallId);
+        if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && viewMode !== "compliance" && viewMode !== "silence" && filterCallId) params.append("call_id", filterCallId);
       }
 
       fetch(`${protocol}//${backendHost}/api/calls?${params.toString()}`, {
@@ -3634,7 +3744,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     if (filterEndTime && filterEndTime !== "23:59") params.append("end_time", filterEndTime);
     if (viewMode !== "perf" && viewMode !== "queue" && viewMode !== "sentiment-heat" && viewMode !== "wordcloud" && viewMode !== "roi" && viewMode !== "timeline" && viewMode !== "traffic" && viewMode !== "trunk" && viewMode !== "ivr-drop" && viewMode !== "efficiency" && viewMode !== "ceo-summary" && viewMode !== "did" && viewMode !== "trunk-minutes" && viewMode !== "invalid-calls") {
       if (filterCallerNumber) params.append("caller_number", filterCallerNumber);
-      if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && viewMode !== "compliance" && filterCallId) params.append("call_id", filterCallId);
+      if (viewMode !== "fcr" && viewMode !== "missed" && viewMode !== "friction" && viewMode !== "compliance" && viewMode !== "silence" && filterCallId) params.append("call_id", filterCallId);
     }
 
     fetch(`${protocol}//${backendHost}/api/calls?${params.toString()}`, {
@@ -3692,6 +3802,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setFilterFrictionSentimentsSelected([]);
     setFilterFrictionDriversSelected([]);
     setFilterComplianceLevelsSelected([]);
+    setFilterSilenceIssuesSelected([]);
+    setFilterSilenceMinPct("");
+    setFilterSilenceMinInterrupts("");
     setFilterDidNumbersSelected([]);
     setFilterDidTrafficStatus("all");
     setFilterDidMinInbound("");
@@ -6056,6 +6169,23 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
             return false;
           }
         }
+      } else if (viewMode === "silence") {
+        if (filterSilenceIssuesSelected.length > 0) {
+          const keys = getSilenceIssueKeys(c);
+          if (!keys.some((k) => filterSilenceIssuesSelected.includes(k))) {
+            return false;
+          }
+        }
+        if (filterSilenceMinPct !== "" && Number.isFinite(Number(filterSilenceMinPct))) {
+          if (Number(c.silence_percent || 0) < Number(filterSilenceMinPct)) {
+            return false;
+          }
+        }
+        if (filterSilenceMinInterrupts !== "" && Number.isFinite(Number(filterSilenceMinInterrupts))) {
+          if (Number(c.interruption_count || 0) < Number(filterSilenceMinInterrupts)) {
+            return false;
+          }
+        }
       } else if (viewMode !== "fcr" && viewMode !== "missed") {
         // 2. Call ID Filter
         if (filterCallId && !c.id?.toLowerCase().includes(filterCallId.toLowerCase())) {
@@ -7243,6 +7373,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterCallerNumber || filterFrictionDriversSelected.length > 0 || filterFrictionSentimentsSelected.length > 0)
                     : viewMode === "compliance"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All" || filterCallerNumber || filterComplianceLevelsSelected.length > 0)
+                    : viewMode === "silence"
+                    ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterAgentsSelected.length > 0 || filterConversant !== "All" || filterCallerNumber || filterSilenceIssuesSelected.length > 0 || filterSilenceMinPct !== "" || filterSilenceMinInterrupts !== "")
                     : viewMode === "sentiment"
                     ? Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0 || filterSentimentReportSelected.length > 0 || filterShoutOnly)
                     : Boolean(filterStartDate || filterEndDate || hasCustomTimeFilter || filterStatus !== "All" || filterDirection !== "All" || filterConversant !== "All" || filterCallerNumber || filterCallId || filterAgentsSelected.length > 0))
@@ -8364,7 +8496,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
 
               {/* Modal Body */}
-              <div className={viewMode === "queue" || viewMode === "perf" || viewMode === "sentiment-heat" || viewMode === "wordcloud" || viewMode === "fcr" || viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary" || viewMode === "missed" || viewMode === "timeline" || viewMode === "traffic" || viewMode === "trunk" || viewMode === "did" || viewMode === "trunk-minutes" || viewMode === "invalid-calls" || viewMode === "ivr-drop" || viewMode === "friction" || viewMode === "compliance" ? "flex flex-col gap-4" : "grid grid-cols-2 gap-4"}>
+              <div className={viewMode === "queue" || viewMode === "perf" || viewMode === "sentiment-heat" || viewMode === "wordcloud" || viewMode === "fcr" || viewMode === "roi" || viewMode === "efficiency" || viewMode === "ceo-summary" || viewMode === "missed" || viewMode === "timeline" || viewMode === "traffic" || viewMode === "trunk" || viewMode === "did" || viewMode === "trunk-minutes" || viewMode === "invalid-calls" || viewMode === "ivr-drop" || viewMode === "friction" || viewMode === "compliance" || viewMode === "silence" ? "flex flex-col gap-4" : "grid grid-cols-2 gap-4"}>
                 {/* Unified Date & Time Range across all reports */}
                 <div
                   className={
@@ -8385,7 +8517,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     viewMode === "invalid-calls" ||
                     viewMode === "ivr-drop" ||
                     viewMode === "friction" ||
-                    viewMode === "compliance"
+                    viewMode === "compliance" ||
+                    viewMode === "silence"
                       ? "grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/50 dark:bg-slate-955/20 p-3 rounded-2xl border border-slate-100 dark:border-slate-800/50"
                       : "col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/50 dark:bg-slate-955/20 p-3 rounded-2xl border border-slate-100 dark:border-slate-800/50"
                   }
@@ -8938,6 +9071,81 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         }}
                         className="w-full bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary font-semibold"
                       />
+                    </div>
+                  </>
+                ) : viewMode === "silence" ? (
+                  <>
+                    <DualListBox
+                      title="Kullanıcılar / Temsilciler"
+                      availableItems={uniqueConversants.map((c) => ({ id: c, name: c }))}
+                      selectedIds={filterAgentsSelected}
+                      onChangeSelectedIds={setFilterAgentsSelected}
+                      columns={["İsim"]}
+                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                      renderRow={(item) => (
+                        <>
+                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">{item.name}</td>
+                        </>
+                      )}
+                    />
+                    <DualListBox
+                      title="Ana Sorun / Durum"
+                      availableItems={SILENCE_ISSUE_FILTER_ITEMS}
+                      selectedIds={filterSilenceIssuesSelected}
+                      onChangeSelectedIds={setFilterSilenceIssuesSelected}
+                      columns={["Sorun Tipi"]}
+                      bg={bg} hover={hover} text={text} border={border} lightBg={lightBg} ring={ring} borderLight={borderLight}
+                      renderRow={(item) => (
+                        <>
+                          <td className="p-2 text-slate-800 dark:text-slate-200 font-medium">
+                            <span className="inline-flex items-center gap-2">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                              {item.name}
+                            </span>
+                          </td>
+                        </>
+                      )}
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">Min. Sessizlik (%)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          placeholder="örn. 20"
+                          value={filterSilenceMinPct}
+                          onChange={(e) => setFilterSilenceMinPct(e.target.value)}
+                          className="w-full bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary font-semibold"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">Min. Çakışma Sayısı</label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="örn. 3"
+                          value={filterSilenceMinInterrupts}
+                          onChange={(e) => setFilterSilenceMinInterrupts(e.target.value)}
+                          className="w-full bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary font-semibold"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold text-slate-400 dark:text-slate-555 uppercase tracking-wider">Numara Ara</label>
+                        <input
+                          type="text"
+                          placeholder="örn. 0532..."
+                          value={filterCallerNumber}
+                          onChange={(e) => setFilterCallerNumber(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              fetchCalls(true);
+                              setIsFilterOpen(false);
+                            }
+                          }}
+                          className="w-full bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:border-primary font-semibold"
+                        />
+                      </div>
                     </div>
                   </>
                 ) : viewMode === "did" ? (
@@ -13741,42 +13949,15 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             ) : isSilenceMode ? (
               /* Silence & Interruption Mode */
-              <div className="p-4 flex flex-col gap-6 h-full overflow-y-auto">
+              <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto scrollbar-thin">
                 {(() => {
-                  const totalFiltered = filteredCalls.length;
-                  const silenceMeasured = filteredCalls.filter(
-                    (c) => c.silence_percent != null || c.interruption_count != null
-                  );
-                  const avgSilencePercent =
-                    silenceMeasured.length > 0
-                      ? Number((silenceMeasured.reduce((s, c) => s + Number(c.silence_percent || 0), 0) / silenceMeasured.length).toFixed(1))
-                      : 0;
-                  const avgInterruptionsPerCall =
-                    silenceMeasured.length > 0
-                      ? Number((silenceMeasured.reduce((s, c) => s + Number(c.interruption_count || 0), 0) / silenceMeasured.length).toFixed(1))
-                      : 0;
-                  const agentInterruptRate =
-                    silenceMeasured.length > 0
-                      ? Math.round((silenceMeasured.filter((c) => Number(c.interruption_count || 0) > 0).length / silenceMeasured.length) * 100)
-                      : 0;
-
-                  const longCallsPct = totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 300).length / totalFiltered) * 100) : 0;
-                  const shortDropPct = totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => Number(c.duration_seconds || c.duration || 0) > 0 && Number(c.duration_seconds || c.duration || 0) < 15).length / totalFiltered) * 100) : 0;
-                  const lowQaPct = totalFiltered > 0 ? Math.round((filteredCalls.filter((c) => c.qa_score != null && Number(c.qa_score) < 70).length / totalFiltered) * 100) : 0;
-                  const silenceTopDrivers = [
-                    { reason: "Uzun Süreli Görüşme (>5 dk)", percentage: longCallsPct },
-                    { reason: "Kısa / Erken Kopan Görüşme (<15 sn)", percentage: shortDropPct },
-                    { reason: "Düşük QA Skorlu Görüşme (<70)", percentage: lowQaPct }
-                  ];
-
-                  const problematicCalls = silenceMeasured
-                    .map((call) => ({
-                      ...call,
-                      silencePercent: Number(call.silence_percent || 0),
-                      interruptionCount: Number(call.interruption_count || 0),
-                      primaryIssue: Number(call.silence_percent || 0) > 20 ? "Yüksek Sessizlik" : Number(call.interruption_count || 0) > 3 ? "Sık Söz Kesme" : "Normal"
-                    }))
-                    .sort((a, b) => b.silencePercent - a.silencePercent);
+                  const {
+                    avgSilencePercent,
+                    avgInterruptionsPerCall,
+                    agentInterruptRate,
+                    silenceTopDrivers,
+                    problematicCalls,
+                  } = computeFilteredSilenceReport(filteredCalls);
 
                   return (
                     <>
@@ -13878,7 +14059,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                         )}
                                         {visibleColumns.primaryIssue && (
                                           <td className="p-4">
-                                            <span className={`text-xs font-bold ${c.primaryIssue.includes('Sessiz') ? 'text-rose-500' : 'text-amber-500'}`}>
+                                            <span className={`text-xs font-bold ${c.primaryIssue.includes('Sessiz') ? 'text-rose-500' : c.primaryIssue.includes('Söz Kesme') ? 'text-amber-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
                                               {c.primaryIssue}
                                             </span>
                                           </td>
