@@ -59,7 +59,8 @@ import {
   Sparkles,
   Tag,
   Check,
-  Hash
+  Hash,
+  Table as TableIcon
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import DateTimePickerInput from "../common/DateTimePickerInput";
@@ -7185,7 +7186,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const isInvalidCallsMode = viewMode === "invalid-calls";
   const isFullWidthMode = isCdrMode || isNotesMode || isAudioMode || isTranscriptsMode || isSentimentMode || isQAMode || isPanoMode || isPerfMode || isQueueMode || isSentimentHeatMode || isWordcloudMode || isFcrMode || isRoiMode || isMissedMode || isTimelineMode || isTrafficMode || isTrunkMode || isIvrDropMode || isTransferHoldMode || isEfficiencyMode || isFrictionMode || isComplianceMode || isSilenceMode || isCeoSummaryMode || isIntentMode || isDidMode || isTrunkMinutesMode || isInvalidCallsMode;
 
-  useStageRevealObserver(reportsStageRef, `${viewMode}-${loading ? "loading" : "ready"}`);
+  useStageRevealObserver(reportsStageRef, `${viewMode}-${showCharts ? "charts" : "table"}-${isLoading ? "loading" : "ready"}`);
 
   return (
     <div ref={reportsStageRef} key={viewMode} className="w-full h-[calc(100vh-12rem)] flex gap-6 text-slate-800 dark:text-slate-100 aida-panel-enter">
@@ -7225,21 +7226,22 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                viewMode === "invalid-calls" ? "Hatalı & Eşleşmeyen Çağrı Raporu" : "Çağrı Raporları"}
             </h3>
             <div className="flex items-center gap-2 relative">
-              {/* Charts Toggle Button (Only for CDR table view) */}
+              {/* Charts Toggle Button (Only for CDR table view - icon-only matching toolbar) */}
               {isCdrMode && (
-                <button 
+                <button
+                  type="button"
                   onClick={() => {
                     setShowCharts(!showCharts);
                     setIsColumnSelectOpen(false);
                   }}
-                  className={`flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-xl border font-bold cursor-pointer transition-all duration-200 ${
+                  title={showCharts ? "Tablo Görünümüne Dön" : "CDR Grafik Görünümü"}
+                  className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 ${
                     showCharts
-                      ? "bg-primary hover:bg-primary/90 text-white border-purple-600 shadow-sm"
+                      ? `${bg} ${hover} text-white ${border} shadow-sm`
                       : "bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"
                   }`}
                 >
-                  <Clock size={10} />
-                  <span>{showCharts ? "Tabloyu Göster" : "Grafik"}</span>
+                  {showCharts ? <TableIcon size={14} /> : <BarChart2 size={14} />}
                 </button>
               )}
 
@@ -9748,7 +9750,448 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="text-center py-12 text-xs text-slate-400 dark:text-slate-550 font-semibold">
                 Kayıt bulunamadı.
               </div>
-            ) : (isPanoMode || (showCharts && isCdrMode)) ? (
+            ) : (showCharts && isCdrMode) ? (
+              /* Dedicated Pure-Charts CDR Visual Analytics View */
+              <div className="p-5 overflow-y-auto flex-1 min-h-0 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10 aida-panel-enter">
+                {(() => {
+                  const totalCdr = filteredCalls.length;
+                  const dirMap = { Gelen: 0, Giden: 0, Dahili: 0, Diğer: 0 };
+                  const statusMap = { Cevaplanan: 0, Cevapsız: 0, Meşgul: 0, "Sesli Posta": 0, Diğer: 0 };
+                  const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, answered: 0, missed: 0, total: 0 }));
+                  const dailyMap = new Map();
+                  const durBuckets = [
+                    { label: "0 sn (Konuşma Yok)", count: 0, color: "bg-slate-400" },
+                    { label: "1 – 30 sn", count: 0, color: "bg-sky-500" },
+                    { label: "31 – 60 sn", count: 0, color: "bg-indigo-500" },
+                    { label: "1 – 3 dk", count: 0, color: "bg-emerald-500" },
+                    { label: "3 – 5 dk", count: 0, color: "bg-amber-500" },
+                    { label: "5+ dk", count: 0, color: "bg-rose-500" },
+                  ];
+                  const agentMap = new Map();
+
+                  const isAnsweredStatus = (lbl) => {
+                    const s = String(lbl || "").toLowerCase();
+                    return s.includes("cevapland") || s.includes("tamamland") || s.includes("answered") || s.includes("aktif") || s.includes("aktar");
+                  };
+
+                  filteredCalls.forEach((call) => {
+                    const dir = getCallDirection(call);
+                    if (dir === "Gelen") dirMap.Gelen += 1;
+                    else if (dir === "Giden") dirMap.Giden += 1;
+                    else if (dir === "Dahili") dirMap.Dahili += 1;
+                    else dirMap.Diğer += 1;
+
+                    const stLbl = getCallStatus(call);
+                    const stLow = String(stLbl || "").toLowerCase();
+                    const answered = isAnsweredStatus(stLbl);
+                    if (stLow.includes("sesli posta") || stLow.includes("voicemail")) {
+                      statusMap["Sesli Posta"] += 1;
+                    } else if (answered) {
+                      statusMap.Cevaplanan += 1;
+                    } else if (stLow.includes("meşgul") || stLow.includes("busy")) {
+                      statusMap.Meşgul += 1;
+                    } else if (stLow.includes("cevapsız") || stLow.includes("kaçan") || stLow.includes("missed") || stLow.includes("no_answer") || stLow.includes("terk")) {
+                      statusMap.Cevapsız += 1;
+                    } else {
+                      statusMap.Diğer += 1;
+                    }
+
+                    const dt = parseUtcSafeDate(call.start_time);
+                    if (dt && !isNaN(dt.getTime())) {
+                      const h = dt.getHours();
+                      hourly[h].total += 1;
+                      if (answered) hourly[h].answered += 1;
+                      else hourly[h].missed += 1;
+
+                      const ymd = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+                      const ddmm = `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}`;
+                      const dEntry = dailyMap.get(ymd) || { ymd, label: ddmm, answered: 0, missed: 0, total: 0 };
+                      dEntry.total += 1;
+                      if (answered) dEntry.answered += 1;
+                      else dEntry.missed += 1;
+                      dailyMap.set(ymd, dEntry);
+                    }
+
+                    const talkSec = Number(getCallDurations(call)?.talkSecs || 0);
+                    if (talkSec <= 0) durBuckets[0].count += 1;
+                    else if (talkSec <= 30) durBuckets[1].count += 1;
+                    else if (talkSec <= 60) durBuckets[2].count += 1;
+                    else if (talkSec <= 180) durBuckets[3].count += 1;
+                    else if (talkSec <= 300) durBuckets[4].count += 1;
+                    else durBuckets[5].count += 1;
+
+                    const conv = String(getConversant(call) || "").trim();
+                    if (conv && conv !== "-" && conv !== "Bilinmiyor") {
+                      const aEntry = agentMap.get(conv) || { name: conv, answered: 0, missed: 0, total: 0 };
+                      aEntry.total += 1;
+                      if (answered) aEntry.answered += 1;
+                      else aEntry.missed += 1;
+                      agentMap.set(conv, aEntry);
+                    }
+                  });
+
+                  const dirSegments = [
+                    { label: "Gelen", value: dirMap.Gelen, color: "#10b981", dot: "bg-emerald-500" },
+                    { label: "Giden", value: dirMap.Giden, color: "#3b82f6", dot: "bg-blue-500" },
+                    { label: "Dahili", value: dirMap.Dahili, color: "#8b5cf6", dot: "bg-violet-500" },
+                    ...(dirMap.Diğer > 0 ? [{ label: "Diğer", value: dirMap.Diğer, color: "#64748b", dot: "bg-slate-500" }] : []),
+                  ];
+
+                  const statusSegments = [
+                    { label: "Cevaplanan", value: statusMap.Cevaplanan, color: "#10b981", dot: "bg-emerald-500" },
+                    { label: "Cevapsız", value: statusMap.Cevapsız, color: "#f43f5e", dot: "bg-rose-500" },
+                    { label: "Meşgul", value: statusMap.Meşgul, color: "#f59e0b", dot: "bg-amber-500" },
+                    { label: "Sesli Posta", value: statusMap["Sesli Posta"], color: "#6366f1", dot: "bg-indigo-500" },
+                    ...(statusMap.Diğer > 0 ? [{ label: "Diğer / İptal", value: statusMap.Diğer, color: "#64748b", dot: "bg-slate-500" }] : []),
+                  ];
+
+                  const answerRatePct = totalCdr > 0 ? Math.round((statusMap.Cevaplanan / totalCdr) * 100) : 0;
+                  const maxHourTotal = Math.max(1, ...hourly.map((x) => x.total));
+                  const peakHourObj = hourly.reduce((best, cur) => (cur.total > best.total ? cur : best), hourly[0]);
+
+                  const dailySeries = Array.from(dailyMap.values())
+                    .sort((a, b) => a.ymd.localeCompare(b.ymd))
+                    .slice(-14);
+                  const maxDailyTotal = Math.max(1, ...dailySeries.map((d) => d.total));
+                  const avgDailyCalls = dailySeries.length > 0 ? Math.round(totalCdr / dailySeries.length) : 0;
+
+                  const maxDurBucket = Math.max(1, ...durBuckets.map((b) => b.count));
+                  const topAgents = Array.from(agentMap.values())
+                    .sort((a, b) => b.total - a.total)
+                    .slice(0, 7);
+                  const maxAgentTotal = Math.max(1, ...topAgents.map((a) => a.total));
+
+                  const buildDonutArcs = (segments, totalVal) => {
+                    const radius = 52;
+                    const circumference = 2 * Math.PI * radius;
+                    let offset = 0;
+                    return segments
+                      .filter((s) => s.value > 0)
+                      .map((s) => {
+                        const ratio = totalVal > 0 ? s.value / totalVal : 0;
+                        const length = ratio * circumference;
+                        const arc = { ...s, length, offset, circumference, radius };
+                        offset += length;
+                        return arc;
+                      });
+                  };
+
+                  const dirArcs = buildDonutArcs(dirSegments, totalCdr);
+                  const statusArcs = buildDonutArcs(statusSegments, totalCdr);
+
+                  return (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 aida-stagger-grid">
+                      {/* 1. Çağrı Yönü Dağılımı (Donut) */}
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col gap-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                              Çağrı Yönü Dağılımı
+                            </h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5">Gelen, giden ve dahili çağrı oranları</p>
+                          </div>
+                          <span className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border ${lightBg} ${text} ${borderLight}`}>
+                            <AnimatedMetricText value={`${totalCdr} Çağrı`} />
+                          </span>
+                        </div>
+                        <div className="flex flex-col sm:flex-row items-center gap-6 my-auto">
+                          <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 132 132" className="w-full h-full -rotate-90">
+                              <circle cx="66" cy="66" r="52" fill="none" stroke="currentColor" strokeWidth="16" className="text-slate-100 dark:text-slate-800" />
+                              {dirArcs.map((arc) => (
+                                <circle
+                                  key={arc.label}
+                                  cx="66"
+                                  cy="66"
+                                  r={arc.radius}
+                                  fill="none"
+                                  stroke={arc.color}
+                                  strokeWidth="16"
+                                  strokeDasharray={`${arc.length} ${arc.circumference}`}
+                                  strokeDashoffset={-arc.offset}
+                                  strokeLinecap="butt"
+                                />
+                              ))}
+                            </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                              <span className="text-xl font-black text-slate-900 dark:text-white leading-none">
+                                <AnimatedNumber value={totalCdr} />
+                              </span>
+                              <span className="text-[10px] font-bold text-slate-400 mt-1">Toplam</span>
+                            </div>
+                          </div>
+                          <div className="flex-1 w-full space-y-2.5">
+                            {dirSegments.map((seg) => {
+                              const pct = totalCdr > 0 ? Math.round((seg.value / totalCdr) * 100) : 0;
+                              return (
+                                <div key={seg.label} className="space-y-1">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="inline-flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                                      <span className={`w-2.5 h-2.5 rounded-full ${seg.dot}`} />
+                                      {seg.label}
+                                    </span>
+                                    <span className="font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">
+                                      <AnimatedMetricText value={seg.value} /> <span className="text-[11px] text-slate-400 font-semibold">(%{pct})</span>
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                    <div className={`h-full rounded-full ${seg.dot}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 2. Çağrı Durumu / Sonuç Dağılımı (Donut) */}
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col gap-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                              Çağrı Sonuç & Durum Dağılımı
+                            </h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5">Cevaplanan, cevapsız, meşgul ve sesli posta</p>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                            Cevaplama: <AnimatedMetricText value={`%${answerRatePct}`} />
+                          </span>
+                        </div>
+                        <div className="flex flex-col sm:flex-row items-center gap-6 my-auto">
+                          <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 132 132" className="w-full h-full -rotate-90">
+                              <circle cx="66" cy="66" r="52" fill="none" stroke="currentColor" strokeWidth="16" className="text-slate-100 dark:text-slate-800" />
+                              {statusArcs.map((arc) => (
+                                <circle
+                                  key={arc.label}
+                                  cx="66"
+                                  cy="66"
+                                  r={arc.radius}
+                                  fill="none"
+                                  stroke={arc.color}
+                                  strokeWidth="16"
+                                  strokeDasharray={`${arc.length} ${arc.circumference}`}
+                                  strokeDashoffset={-arc.offset}
+                                  strokeLinecap="butt"
+                                />
+                              ))}
+                            </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                              <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 leading-none">
+                                <AnimatedMetricText value={`%${answerRatePct}`} />
+                              </span>
+                              <span className="text-[10px] font-bold text-slate-400 mt-1">Cevaplanan</span>
+                            </div>
+                          </div>
+                          <div className="flex-1 w-full space-y-2.5">
+                            {statusSegments.map((seg) => {
+                              const pct = totalCdr > 0 ? Math.round((seg.value / totalCdr) * 100) : 0;
+                              return (
+                                <div key={seg.label} className="space-y-1">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="inline-flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                                      <span className={`w-2.5 h-2.5 rounded-full ${seg.dot}`} />
+                                      {seg.label}
+                                    </span>
+                                    <span className="font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">
+                                      <AnimatedMetricText value={seg.value} /> <span className="text-[11px] text-slate-400 font-semibold">(%{pct})</span>
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                    <div className={`h-full rounded-full ${seg.dot}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 3. Saatlik Çağrı Yoğunluğu (00:00 - 23:00) */}
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col gap-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                              Saatlik Çağrı Yoğunluğu (00:00 – 23:00)
+                            </h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5">Saat bazlı cevaplanan ve cevapsız dağılımı</p>
+                          </div>
+                          <div className="flex items-center gap-3 text-[10px] font-bold">
+                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500" /> Cevaplanan
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-rose-500">
+                              <span className="w-2 h-2 rounded-full bg-rose-500" /> Cevapsız
+                            </span>
+                            {peakHourObj && peakHourObj.total > 0 && (
+                              <span className={`px-2 py-0.5 rounded-lg border ${lightBg} ${text} ${borderLight}`}>
+                                Pik: {String(peakHourObj.hour).padStart(2, "0")}:00 ({peakHourObj.total})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="h-44 flex items-end gap-1 pt-4">
+                          {hourly.map((h) => {
+                            const totalPct = h.total > 0 ? Math.max(8, Math.round((h.total / maxHourTotal) * 100)) : 0;
+                            const ansShare = h.total > 0 ? Math.round((h.answered / h.total) * 100) : 0;
+                            return (
+                              <div
+                                key={h.hour}
+                                className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 group"
+                                title={`${String(h.hour).padStart(2, "0")}:00 — Toplam: ${h.total} (Cevaplanan: ${h.answered}, Cevapsız: ${h.missed})`}
+                              >
+                                <div className="w-full flex-1 flex items-end justify-center">
+                                  {h.total > 0 ? (
+                                    <div
+                                      className="w-full max-w-[16px] rounded-t-md overflow-hidden flex flex-col justify-end bg-rose-500/85 aida-chart-bar-y transition-opacity group-hover:opacity-100 opacity-90"
+                                      style={{ height: `${totalPct}%` }}
+                                    >
+                                      <div className="w-full bg-emerald-500" style={{ height: `${ansShare}%` }} />
+                                    </div>
+                                  ) : (
+                                    <div className="w-full max-w-[16px] h-[2px] rounded-full bg-slate-200 dark:bg-slate-800" />
+                                  )}
+                                </div>
+                                <span className="text-[9px] font-bold text-slate-400 tabular-nums">
+                                  {h.hour % 3 === 0 ? String(h.hour).padStart(2, "0") : ""}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 4. Günlük Çağrı Hacmi Trendi */}
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col gap-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                              Günlük Çağrı Hacmi Trendi
+                            </h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5">Seçili aralıktaki gün bazlı çağrı grafiği</p>
+                          </div>
+                          <span className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border ${lightBg} ${text} ${borderLight}`}>
+                            Günlük Ort: <AnimatedMetricText value={avgDailyCalls} />
+                          </span>
+                        </div>
+                        {dailySeries.length === 0 ? (
+                          <div className="h-44 flex items-center justify-center text-xs text-slate-400">
+                            Günlük trend verisi bulunamadı.
+                          </div>
+                        ) : (
+                          <div className="h-44 flex items-end gap-2 pt-4">
+                            {dailySeries.map((d) => {
+                              const pct = Math.max(10, Math.round((d.total / maxDailyTotal) * 100));
+                              const ansShare = d.total > 0 ? Math.round((d.answered / d.total) * 100) : 0;
+                              return (
+                                <div
+                                  key={d.ymd}
+                                  className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 group"
+                                  title={`${d.label} — Toplam: ${d.total} (Cevaplanan: ${d.answered}, Cevapsız: ${d.missed})`}
+                                >
+                                  <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 tabular-nums">
+                                    {d.total}
+                                  </span>
+                                  <div className="w-full flex-1 flex items-end justify-center">
+                                    <div
+                                      className="w-full max-w-[34px] rounded-t-lg overflow-hidden flex flex-col justify-end bg-rose-500/85 aida-chart-bar-y shadow-xs"
+                                      style={{ height: `${pct}%` }}
+                                    >
+                                      <div className={`w-full ${bg}`} style={{ height: `${ansShare}%` }} />
+                                    </div>
+                                  </div>
+                                  <span className="text-[10px] font-bold text-slate-400 tabular-nums whitespace-nowrap">
+                                    {d.label}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 5. Konuşma Süresi Dağılımı */}
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col gap-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                              Konuşma Süresi Dağılımı
+                            </h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5">Çağrıların görüşme süresi dilimlerine göre dağılımı</p>
+                          </div>
+                        </div>
+                        <div className="space-y-3 my-auto">
+                          {durBuckets.map((b) => {
+                            const widthPct = b.count > 0 ? Math.max(4, Math.round((b.count / maxDurBucket) * 100)) : 0;
+                            const sharePct = totalCdr > 0 ? Math.round((b.count / totalCdr) * 100) : 0;
+                            return (
+                              <div key={b.label} className="space-y-1">
+                                <div className="flex items-center justify-between text-xs">
+                                  <span className="font-bold text-slate-700 dark:text-slate-200">{b.label}</span>
+                                  <span className="font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">
+                                    <AnimatedMetricText value={b.count} /> <span className="text-[11px] text-slate-400 font-semibold">(%{sharePct})</span>
+                                  </span>
+                                </div>
+                                <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                  <div className={`h-full rounded-full ${b.color}`} style={{ width: `${widthPct}%` }} />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 6. En Yoğun Dahililer / Temsilciler */}
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col gap-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                              En Yoğun Dahililer & Temsilciler
+                            </h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5">İlk 7 kullanıcı / dahili bazlı çağrı hacmi</p>
+                          </div>
+                        </div>
+                        {topAgents.length === 0 ? (
+                          <div className="h-44 flex items-center justify-center text-xs text-slate-400">
+                            Temsilci bazlı trafik verisi bulunamadı.
+                          </div>
+                        ) : (
+                          <div className="space-y-3 my-auto">
+                            {topAgents.map((ag) => {
+                              const totalW = Math.max(6, Math.round((ag.total / maxAgentTotal) * 100));
+                              const ansPct = ag.total > 0 ? Math.round((ag.answered / ag.total) * 100) : 0;
+                              return (
+                                <div key={ag.name} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="font-bold text-slate-700 dark:text-slate-200 truncate" title={ag.name}>
+                                      {ag.name}
+                                    </span>
+                                    <span className="font-extrabold text-slate-800 dark:text-slate-100 shrink-0 tabular-nums">
+                                      <AnimatedMetricText value={ag.total} />{" "}
+                                      <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                        ({ag.answered} cevap • %{ansPct})
+                                      </span>
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-rose-400/80 overflow-hidden flex aida-chart-bar-x"
+                                      style={{ width: `${totalW}%` }}
+                                    >
+                                      <div className={`h-full ${bg}`} style={{ width: `${ansPct}%` }} />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : isPanoMode ? (
               /* High-Fidelity Interactive Analytics Dashboard View */
               <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-6 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10 aida-panel-enter">
                 

@@ -55221,18 +55221,38 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.31",
+        "version": "v3.15.32",
         "commit_hash": live_commit,
         "release_date": "7 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.31",
+                "version": "v3.15.32",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Raporu Grafik Butonu İkonlaştırıldı ve Özel Saf Grafik Ekranı Tasarlandı",
+                "summary": "CDR raporu üst çubuğundaki Grafik butonu diğer araç butonlarıyla uyumlu ikon-only tasarıma geçirildi; tıklandığında genel pano yerine doğrudan filtrelenmiş CDR verilerine dayalı 6 görsel grafikten oluşan özel ekran açılıyor.",
+                "features": [
+                    {
+                        "title": "Özel CDR Grafik Ekranı (6 Canlı Grafik)",
+                        "desc": "Çağrı Yönü Dağılımı (Donut), Çağrı Sonuç/Durum Dağılımı (Donut), Saatlik Çağrı Yoğunluğu, Günlük Çağrı Hacmi Trendi, Konuşma Süresi Dağılımı ve En Yoğun Dahililer/Temsilciler grafikleri eklendi."
+                    },
+                    {
+                        "title": "İkon-Only Grafik / Tablo Geçiş Butonu",
+                        "desc": "CDR üst çubuğundaki buton dinamik tema rengiyle yalnızca ikon (BarChart2 / Table) gösterecek şekilde sadeleştirildi."
+                    }
+                ],
+                "fixes": []
+            },
+            {
+                "version": "v3.15.31",
+                "commit_hash": "4a9d1f43",
+                "release_date": "7 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "AI Randevu & Bilgi Bankası (RAG) Raporuna Özel Çoklu Filtreler Eklendi",
                 "summary": "AI Randevu & RAG raporunun filtresinden ilgisiz 'Temsilci/Dahili Ara' alanı kaldırıldı; raporun 3 sekmesine birebir uyan çoklu Randevu Durumu, RAG Kaynak Türü, Bilgi Açığı Tespit Nedeni (DualListBox) ve özel arama alanı eklendi.",
                 "features": [
