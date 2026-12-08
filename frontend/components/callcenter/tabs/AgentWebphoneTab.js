@@ -36,7 +36,8 @@ import {
   ShieldAlert,
   Volume2,
   Loader2,
-  Crown
+  Crown,
+  Hash
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
@@ -90,6 +91,8 @@ export default function AgentWebphoneTab({
   const [isTranslatorOpen, setIsTranslatorOpen] = useState(false);
   const [newCallInput, setNewCallInput] = useState("");
   const [isNewCallOpen, setIsNewCallOpen] = useState(false);
+  const [isKeypadOpen, setIsKeypadOpen] = useState(false);
+  const [dtmfInput, setDtmfInput] = useState("");
   const [isRecordingPaused, setIsRecordingPaused] = useState(false);
   const [recordingPauseBusy, setRecordingPauseBusy] = useState(false);
   // Yeastar-style Call Flip states (in-call ring all other devices + idle direct pull banner)
@@ -1001,12 +1004,20 @@ export default function AgentWebphoneTab({
 
   const isIncomingFocusMode =
     callStatus === "Ringing" && !lines.some((l) => l.callStatus === "InCall");
+  const hideLeftDialpad = callStatus !== "Idle";
+
+  useEffect(() => {
+    if (callStatus === "Idle") {
+      setIsKeypadOpen(false);
+      setDtmfInput("");
+    }
+  }, [callStatus]);
 
   return (
     <div className="w-full h-full p-4 lg:p-6 overflow-hidden flex flex-col relative">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full">
-        {/* Left Column: Sleek Dialpad (hidden during pure incoming Ringing so answering card is centered cleanly) */}
-        {!isIncomingFocusMode && (
+        {/* Left Column: Sleek Dialpad (only shown while Idle; during Ringing/InCall use full workspace + compact DTMF popover) */}
+        {!hideLeftDialpad && (
         <div className="lg:col-span-4 xl:col-span-4 flex flex-col gap-4 h-full overflow-y-auto hide-scrollbar">
           <div
             className={`p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col items-center justify-between flex-1`}
@@ -1206,10 +1217,12 @@ export default function AgentWebphoneTab({
           className={
             isIncomingFocusMode
               ? "lg:col-span-12 xl:col-span-12 max-w-3xl w-full mx-auto h-full flex flex-col gap-4 overflow-hidden"
+              : hideLeftDialpad
+              ? "lg:col-span-12 xl:col-span-12 h-full flex flex-col gap-4 overflow-hidden"
               : "lg:col-span-8 xl:col-span-8 h-full flex flex-col gap-4 overflow-hidden"
           }
         >
-          {isIncomingFocusMode && callNotification && (
+          {hideLeftDialpad && callNotification && (
             <div
               className={`w-full p-3 rounded-2xl border text-xs font-semibold flex items-start justify-between gap-2 shrink-0 animate-in fade-in duration-200 ${
                 (typeof callNotification === "string" || callNotification.type === "info")
@@ -2477,6 +2490,95 @@ export default function AgentWebphoneTab({
                       )}
                     </div>
                   )}
+
+                  {/* Compact Floating DTMF Keypad Button */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsKeypadOpen((p) => !p);
+                        setTransferOpen(false);
+                        setConferenceOpen(false);
+                      }}
+                      title="Tuş Takımı (DTMF / IVR Tuşlama)"
+                      className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                        isKeypadOpen
+                          ? `${lightBg} ${text} ${borderLight}`
+                          : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                      }`}
+                    >
+                      <Hash size={17} />
+                      <span className="text-[10px] font-bold leading-none">Tuşlar</span>
+                    </button>
+                    {isKeypadOpen && (
+                      <div className="absolute left-0 sm:left-auto sm:right-0 top-16 w-60 p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-2.5 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                            Tuş Takımı (DTMF)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsKeypadOpen(false)}
+                            className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 min-h-[34px]">
+                          <span className="font-mono text-sm font-extrabold tracking-widest text-slate-800 dark:text-white truncate">
+                            {dtmfInput || <span className="text-[11px] font-sans font-medium text-slate-400 tracking-normal">IVR / DTMF tuşlayın...</span>}
+                          </span>
+                          {dtmfInput && (
+                            <button
+                              type="button"
+                              onClick={() => setDtmfInput("")}
+                              title="Temizle"
+                              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-0.5 shrink-0"
+                            >
+                              <Delete size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { digit: "1", sub: "" },
+                            { digit: "2", sub: "ABC" },
+                            { digit: "3", sub: "DEF" },
+                            { digit: "4", sub: "GHI" },
+                            { digit: "5", sub: "JKL" },
+                            { digit: "6", sub: "MNO" },
+                            { digit: "7", sub: "PQRS" },
+                            { digit: "8", sub: "TUV" },
+                            { digit: "9", sub: "WXYZ" },
+                            { digit: "*", sub: "" },
+                            { digit: "0", sub: "+" },
+                            { digit: "#", sub: "" }
+                          ].map(({ digit, sub }) => (
+                            <button
+                              key={digit}
+                              type="button"
+                              onClick={() => {
+                                handleDial(digit);
+                                setDtmfInput((prev) => (prev + digit).slice(-24));
+                              }}
+                              className={`h-10 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 border ${borderLight} flex flex-col items-center justify-center transition-all cursor-pointer`}
+                            >
+                              <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-none">
+                                {digit}
+                              </span>
+                              {sub && (
+                                <span className="text-[7px] font-bold tracking-widest text-slate-400 dark:text-slate-500 mt-0.5 leading-none">
+                                  {sub}
+                                </span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
                   {/* Add 2nd Line Button */}
                   <button
