@@ -185,6 +185,7 @@ const SYSTEM_FEATURES = [
   { id: "ring_groups", name: "Çalma Grupları", icon: PhoneCall, type: "crud", color: "emerald" },
   { id: "acd_queues", name: "ACD Kuyruk", icon: Users, type: "crud", color: "blue" },
   { id: "qa_triage", name: "AI Kalite Triyaj & Anomali Merkezi", icon: Shield, type: "crud", color: "rose" },
+  { id: "screen_monitoring", name: "Canlı Ekran İzleme & Ekran Kaydı", icon: Monitor, type: "crud", color: "indigo" },
   { id: "autoprovision", name: "Oto Provizyon", icon: Smartphone, type: "crud", color: "indigo" },
   { id: "phone_firmware", name: "IP Telefon Firmware Yönetimi", icon: HardDrive, type: "crud", color: "amber" },
   { id: "outbound_rules", name: "Giden Arama Kuralı", icon: ArrowUpRight, type: "crud", color: "indigo" },
@@ -510,10 +511,10 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (licensedFeatures.includes("reports_all") || licensedFeatures.includes("reports"))) {
       return true;
     }
-    if (featId === "qa_triage") {
-      if (licensedFeatures.includes("-qa_triage")) return false;
+    if (featId === "qa_triage" || featId === "screen_monitoring") {
+      if (licensedFeatures.includes(`-${featId}`)) return false;
       return (
-        licensedFeatures.includes("qa_triage") ||
+        licensedFeatures.includes(featId) ||
         licensedFeatures.includes("qa") ||
         licensedFeatures.includes("ai_agents") ||
         licensedFeatures.includes("acd_queues") ||
@@ -691,6 +692,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "acd_queues",
         "supervisor",
         "call_monitor",
+        "screen_monitoring",
         "callback_tasks",
         "smart_callback",
         "omnichannel_csat",

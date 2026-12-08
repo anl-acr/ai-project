@@ -37,7 +37,8 @@ import {
   Gauge,
   Bug,
   ClipboardCheck,
-  BellRing
+  BellRing,
+  Monitor
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { getTurkishSlugForSubtab, getSubtabFromTurkishSlug } from "../../utils/slugHelper";
@@ -52,6 +53,7 @@ import {
 const SubPanelLoading = () => <PanelShimmerSkeleton variant="cards" />;
 
 const lazySub = (loader) => dynamic(loader, { ssr: false, loading: SubPanelLoading });
+const ScreenMonitoringSettings = lazySub(() => import("./ScreenMonitoringSettings"));
 
 const PBXSettings = lazySub(() => import("./PBXSettings"));
 const ServerNetworkSettingsPanel = lazySub(() => import("./ServerNetworkSettingsPanel"));
@@ -482,6 +484,13 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
             visible: true
           },
           {
+            id: "screen-monitoring",
+            label: "Ekran İzleme & Kayıt",
+            subtitle: "Canlı ekran izleme, otomatik ekran görüntüsü ve düşük FPS video",
+            icon: Monitor,
+            visible: true
+          },
+          {
             id: "tenants",
             label: "Müşteri (Tenant) Yönetimi",
             subtitle: "Çoklu müşteri izolasyonu",
@@ -713,6 +722,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       "active-directory": "active_directory",
       locations: "locations",
       breaks: "breaks",
+      "screen-monitoring": "screen_monitoring",
       tenants: "tenants",
       license: "tenant_license",
       "ai-providers": "ai_providers",
@@ -774,7 +784,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
       if (!Array.isArray(licensedFeatures) || licensedFeatures.includes("*")) return true;
       const mappedFeat = subTabToFeatureMap[subId] || subId;
       if (licensedFeatures.includes(`-${mappedFeat}`)) return false;
-      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control", "api_rate_limit", "error_center", "uat_qa_center"].includes(mappedFeat)) {
+      if (["locations", "kvkk_consent", "federation_multisite", "datetime_settings", "server_control", "api_rate_limit", "error_center", "uat_qa_center", "screen_monitoring"].includes(mappedFeat)) {
         return (
           licensedFeatures.includes(mappedFeat) ||
           licensedFeatures.includes("users") ||
@@ -1104,6 +1114,21 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
               <HotelPmsPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />
             )}
             {activeSubTab === "breaks" && <BreakDefinitions backendHost={backendHost} />}
+            {activeSubTab === "screen-monitoring" && (
+              <ScreenMonitoringSettings
+                backendHost={backendHost}
+                canWrite={
+                  !Array.isArray(resolvedUserPerms) ||
+                  resolvedUserPerms.includes("screen_monitoring:write") ||
+                  resolvedUserPerms.includes("*")
+                }
+                canDelete={
+                  !Array.isArray(resolvedUserPerms) ||
+                  resolvedUserPerms.includes("screen_monitoring:delete") ||
+                  resolvedUserPerms.includes("*")
+                }
+              />
+            )}
             {activeSubTab === "roles" && <RoleSettings backendHost={backendHost} />}
             {activeSubTab === "kvkk-consent" && (
               <KvkkConsentSettingsPanel backendHost={backendHost} userPermissions={resolvedUserPerms} />

@@ -24,9 +24,13 @@ import {
   FileText,
   Award,
   Calendar,
+  Megaphone,
+  Film,
+  Image as ImageIcon,
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
+import { SupervisorBroadcastModal } from "../supervisor/SupervisorModals";
 
 function formatSec(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -116,7 +120,9 @@ export default function QATriageCenterPanel({
   // Selected case detail state
   const [selectedCaseId, setSelectedCaseId] = useState(initialCaseId || null);
   const [caseDetail, setCaseDetail] = useState(null);
+  const [caseScreenCaptures, setCaseScreenCaptures] = useState([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [spikeBroadcastPrefill, setSpikeBroadcastPrefill] = useState(null);
   const [coachingText, setCoachingText] = useState("");
   const [actionBusy, setActionBusy] = useState("");
   const [callbackPopoverOpen, setCallbackPopoverOpen] = useState(false);
@@ -285,6 +291,18 @@ export default function QATriageCenterPanel({
           const data = await res.json();
           setCaseDetail(data);
           setCoachingText(data?.case?.ai_coaching || "");
+          // Also fetch any automatic/manual screen captures attached to this call
+          const cidStr = data?.case?.call_id;
+          if (cidStr) {
+            fetch(`${API_BASE}/api/supervisor/screen/captures?call_id=${encodeURIComponent(cidStr)}&limit=12`, {
+              headers: buildHeaders(),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((cd) => setCaseScreenCaptures(Array.isArray(cd?.items) ? cd.items : []))
+              .catch(() => setCaseScreenCaptures([]));
+          } else {
+            setCaseScreenCaptures([]);
+          }
         }
       } catch (e) {
         // silent
@@ -933,6 +951,40 @@ export default function QATriageCenterPanel({
                       )}
                     </div>
 
+                    {/* Attached Screen Captures (Screenshots & Videos) */}
+                    {caseScreenCaptures.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-2">
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Ekran Görüntüleri &amp; Video Kayıtları ({caseScreenCaptures.length})
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {caseScreenCaptures.map((cap) => (
+                            <div
+                              key={cap.id}
+                              className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900"
+                            >
+                              <div className="aspect-video flex items-center justify-center">
+                                {cap.capture_type === "video" ? (
+                                  <video controls src={`${API_BASE}${cap.media_url}`} className="w-full h-full object-contain" />
+                                ) : (
+                                  <a href={`${API_BASE}${cap.media_url}`} target="_blank" rel="noreferrer" className="w-full h-full block">
+                                    <img src={`${API_BASE}${cap.media_url}`} alt="Ekran Kaydı" className="w-full h-full object-cover" />
+                                  </a>
+                                )}
+                              </div>
+                              <div className="px-2 py-1 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-500 flex items-center justify-between">
+                                <span className="flex items-center gap-1">
+                                  {cap.capture_type === "video" ? <Film size={10} /> : <ImageIcon size={10} />}
+                                  {cap.source === "auto" ? "Otomatik" : "Manuel"}
+                                </span>
+                                <span>{(cap.file_size_bytes / 1024).toFixed(0)} KB</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {activeCase.compliance_breach && activeCase.compliance_reason && (
                       <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 font-semibold flex items-start gap-2">
                         <ShieldAlert size={15} className="shrink-0 mt-0.5 text-rose-500" />
@@ -1229,17 +1281,35 @@ export default function QATriageCenterPanel({
                     <p className="text-xs text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-900/70 rounded-lg p-2.5 border border-slate-200/60 dark:border-slate-800">
                       <strong>Öneri:</strong> {sp.recommended_action}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRootCauseFilter(sp.root_cause_tag);
-                        setStatusFilter("all");
-                        setActiveSubTab("inbox");
-                      }}
-                      className={`text-xs font-bold flex items-center gap-1 ${text} hover:underline`}
-                    >
-                      Bu konudaki vakaları aç <ArrowRight size={13} />
-                    </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRootCauseFilter(sp.root_cause_tag);
+                          setStatusFilter("all");
+                          setActiveSubTab("inbox");
+                        }}
+                        className={`text-xs font-bold flex items-center gap-1 ${text} hover:underline`}
+                      >
+                        Bu konudaki vakaları aç <ArrowRight size={13} />
+                      </button>
+                      {canWrite && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSpikeBroadcastPrefill({
+                              title: `Kriz Uyarısı: ${sp.root_cause_tag}`,
+                              message: `${sp.root_cause_tag} çağrılarında son ${sp.window_minutes} dk içinde ${sp.multiplier}x artış tespit edildi (${sp.recent_count} çağrı). ${sp.recommended_action}`,
+                              severity: sp.severity === "critical" ? "critical" : "warning",
+                            })
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold text-white flex items-center gap-1 ${bg} ${hover}`}
+                        >
+                          <Megaphone size={12} />
+                          Ekibe Duyuru Gönder
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1731,6 +1801,14 @@ export default function QATriageCenterPanel({
           </div>
         </div>
       )}
+
+      <SupervisorBroadcastModal
+        isOpen={Boolean(spikeBroadcastPrefill)}
+        onClose={() => setSpikeBroadcastPrefill(null)}
+        backendHost={backendHost}
+        currentUser={currentUser}
+        prefill={spikeBroadcastPrefill}
+      />
     </div>
   );
 }

@@ -38,6 +38,8 @@ import {
   Layers,
   Palette,
   Shield,
+  Megaphone,
+  Shuffle,
   LogOut,
   Play,
   List,
@@ -48,6 +50,11 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { AnimatedNumber, AnimatedMetricText } from "../../utils/uiMotion";
+import {
+  QueueRebalanceModal,
+  SupervisorBroadcastModal,
+  LiveScreenWatchModal,
+} from "../supervisor/SupervisorModals";
 
 export const DEFAULT_STATUS_COLORS = {
   available: "#10b981", // Yeşil (Login / Müsait)
@@ -1753,6 +1760,9 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   // Dropdown & Toast states for Call Monitoring (Araya Gir / Sufle / Fısılda) & Supervisor State Control
   const [openMenuCardId, setOpenMenuCardId] = useState(null);
   const [openSupMenuCardId, setOpenSupMenuCardId] = useState(null);
+  const [rebalanceAgent, setRebalanceAgent] = useState(null);
+  const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
+  const [watchScreenAgent, setWatchScreenAgent] = useState(null);
   const [monitorStatus, setMonitorStatus] = useState(null);
   const [monitorLoadingId, setMonitorLoadingId] = useState(null);
   const [aiWhisperTargetCall, setAiWhisperTargetCall] = useState(null);
@@ -2732,6 +2742,19 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
       {/* Dynamic Wallboard Content */}
       <div className="w-full space-y-6">
+        {isSupervisor && (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setBroadcastModalOpen(true)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold text-white transition flex items-center gap-1.5 shadow-sm cursor-pointer ${bg} ${hover}`}
+              title="Kuyruğunuza veya tüm ekibinize anlık kriz duyurusu / uyarı şeridi gönderin"
+            >
+              <Megaphone size={14} />
+              <span>Ekibe Duyuru Gönder</span>
+            </button>
+          </div>
+        )}
         {/* Customizable KPI Counter Cards Grid */}
         {enabledKpiCards.length > 0 && (
           <div
@@ -2978,6 +3001,29 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                             </button>
                           ))}
 
+                          <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenSupMenuCardId(null);
+                              setRebalanceAgent(u);
+                            }}
+                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                          >
+                            <Shuffle size={12} className={`shrink-0 ${text}`} />
+                            <span>Kuyruk Kaydır (Destek)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenSupMenuCardId(null);
+                              setWatchScreenAgent(u);
+                            }}
+                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                          >
+                            <Monitor size={12} className={`shrink-0 ${text}`} />
+                            <span>Ekranı İzle (Canlı)</span>
+                          </button>
                           <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
                           <button
                             type="button"
@@ -5959,6 +6005,48 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
           </div>
         );
       })()}
+
+      <QueueRebalanceModal
+        isOpen={Boolean(rebalanceAgent)}
+        onClose={() => setRebalanceAgent(null)}
+        agent={rebalanceAgent}
+        backendHost={backendHost}
+        currentUser={{
+          id: propCurrentUser?.id || currentUserId,
+          extension: propCurrentUser?.extension || currentUserExt,
+          full_name: propCurrentUser?.full_name || propCurrentUser?.name || currentUserId,
+          role: propCurrentUser?.role || (isSuperAdmin ? "admin" : "supervisor"),
+        }}
+        onSuccess={() => {
+          setMonitorStatus({ type: "success", text: "Kuyruk ataması canlı olarak güncellendi." });
+        }}
+      />
+
+      <SupervisorBroadcastModal
+        isOpen={broadcastModalOpen}
+        onClose={() => setBroadcastModalOpen(false)}
+        backendHost={backendHost}
+        currentUser={{
+          id: propCurrentUser?.id || currentUserId,
+          extension: propCurrentUser?.extension || currentUserExt,
+          full_name: propCurrentUser?.full_name || propCurrentUser?.name || currentUserId,
+          role: propCurrentUser?.role || (isSuperAdmin ? "admin" : "supervisor"),
+        }}
+        availableQueues={queues}
+      />
+
+      <LiveScreenWatchModal
+        isOpen={Boolean(watchScreenAgent)}
+        onClose={() => setWatchScreenAgent(null)}
+        agent={watchScreenAgent}
+        backendHost={backendHost}
+        currentUser={{
+          id: propCurrentUser?.id || currentUserId,
+          extension: propCurrentUser?.extension || currentUserExt,
+          full_name: propCurrentUser?.full_name || propCurrentUser?.name || currentUserId,
+          role: propCurrentUser?.role || (isSuperAdmin ? "admin" : "supervisor"),
+        }}
+      />
     </div>
   );
 }

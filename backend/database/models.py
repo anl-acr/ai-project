@@ -962,6 +962,58 @@ class QACoachingNote(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 
+class SupervisorBroadcast(Base):
+    """Real-time supervisor broadcast / crisis ticker banner pushed to agents."""
+    __tablename__ = "supervisor_broadcasts"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    title = Column(String, default="")
+    message = Column(Text, nullable=False)
+    severity = Column(String, default="warning", index=True)  # info | warning | critical
+    sender_id = Column(String, default="")
+    sender_name = Column(String, default="Süpervizör")
+    target_queues = Column(JSON, default=list)  # list of queue names/extensions; empty = all managed/tenant
+    require_ack = Column(Boolean, default=True)
+    is_active = Column(Boolean, default=True, index=True)
+    expires_at = Column(DateTime, nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+class SupervisorBroadcastAck(Base):
+    """Per-agent acknowledgment ('Okudum / Anladım') for a supervisor broadcast."""
+    __tablename__ = "supervisor_broadcast_acks"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    broadcast_id = Column(Integer, index=True, nullable=False)
+    user_id = Column(String, default="")
+    agent_ext = Column(String, default="", index=True)
+    agent_name = Column(String, default="")
+    acked_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+class ScreenCapture(Base):
+    """On-demand or automatic agent screen screenshots & low-FPS WebM recordings."""
+    __tablename__ = "screen_captures"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    call_id = Column(String, default="", index=True)
+    agent_ext = Column(String, default="", index=True)
+    agent_name = Column(String, default="")
+    capture_type = Column(String, default="screenshot", index=True)  # screenshot | video
+    source = Column(String, default="manual", index=True)  # manual | auto
+    file_path = Column(String, nullable=False)
+    mime_type = Column(String, default="image/webp")
+    file_size_bytes = Column(Integer, default=0)
+    duration_sec = Column(Integer, default=0)
+    captured_by = Column(String, default="Otomatik")
+    note = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+
 
 
 

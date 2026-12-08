@@ -417,13 +417,14 @@ async def observability_rate_limit_and_error_middleware(request: Request, call_n
     return response
 
 
-from backend.routers import sip_debugger, workspace_enhancements, hotel_pms, observability, qa_triage
+from backend.routers import sip_debugger, workspace_enhancements, hotel_pms, observability, qa_triage, supervisor_tools
 from backend.services.federation_service import federation_router, start_federation_sync_worker
 app.include_router(sip_debugger.router)
 app.include_router(workspace_enhancements.router)
 app.include_router(hotel_pms.router)
 app.include_router(observability.router)
 app.include_router(qa_triage.router)
+app.include_router(supervisor_tools.router)
 app.include_router(federation_router)
 
 @app.on_event("startup")
@@ -458,6 +459,12 @@ async def on_startup_telemetry():
         await qa_funnel_manager.start(concurrency=4)
     except Exception as e_qt:
         print(f"[QATriage Startup Warning]: {e_qt}")
+    try:
+        from backend.routers.supervisor_tools import ensure_supervisor_tools_tables, start_supervisor_tools_sweeper
+        await ensure_supervisor_tools_tables()
+        start_supervisor_tools_sweeper()
+    except Exception as e_st:
+        print(f"[SupervisorTools Startup Warning]: {e_st}")
     try:
         # Ensure legacy PostgreSQL schemas have all newer model columns (non-blocking)
         _missing_col_ddls = [
@@ -2079,6 +2086,7 @@ DEFAULT_SETTINGS = {
                 "voice_biometrics:read", "voice_biometrics:write", "voice_biometrics:delete",
                 "qa:read", "qa:write", "qa:delete",
                 "qa_triage:read", "qa_triage:write", "qa_triage:delete",
+                "screen_monitoring:read", "screen_monitoring:write", "screen_monitoring:delete",
                 "lang_detect:read", "lang_detect:write",
                 "emotion_management:read", "emotion_management:write",
                 "ai_providers:read", "ai_providers:write",
@@ -2196,6 +2204,7 @@ DEFAULT_SETTINGS = {
                 "voice_biometrics:read", "voice_biometrics:write",
                 "qa:read", "qa:write", "qa:delete",
                 "qa_triage:read", "qa_triage:write",
+                "screen_monitoring:read", "screen_monitoring:write",
                 "pbx:read", "pbx:write",
                 "users:read", "users:write",
                 "announcements:read", "announcements:write",
@@ -3417,7 +3426,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for tr_perm in ["live_translator:access", "call_panel:live_translation", "call_panel:voice_interpreter"]:
                     if tr_perm not in new_perms:
                         new_perms.append(tr_perm)
-                for qat_perm in ["qa_triage:read", "qa_triage:write", "qa_triage:delete"]:
+                for qat_perm in ["qa_triage:read", "qa_triage:write", "qa_triage:delete", "screen_monitoring:read", "screen_monitoring:write", "screen_monitoring:delete"]:
                     if r.get("role_code") == "supervisor" and qat_perm.endswith(":delete"):
                         continue
                     if qat_perm not in new_perms:

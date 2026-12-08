@@ -26,6 +26,7 @@ const AgentChatTab = dynamic(() => import("./tabs/AgentChatTab"), { ssr: false, 
 const AgentQueuePeersTab = dynamic(() => import("./tabs/AgentQueuePeersTab"), { ssr: false, loading: AgentTabFallback });
 const AgentDeskphoneTab = dynamic(() => import("./tabs/AgentDeskphoneTab"), { ssr: false, loading: AgentTabFallback });
 import AgentSessionCard from "../phone/AgentSessionCard";
+import AgentSupervisorBar from "./AgentSupervisorBar";
 import { useTheme, normalizeUiTemplate } from "../../utils/theme";
 import { webphoneManager } from "../../utils/webphoneManager";
 import { tenantFetch } from "../../utils/apiHost";
@@ -1319,10 +1320,12 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       )}
 
       {/* Tab Content Area */}
-      <div
-        ref={agentStageRef}
-        className={`flex-1 h-full overflow-hidden relative rounded-3xl bg-white dark:bg-slate-900 shadow-sm border ${borderLight}`}
-      >
+      <div className="flex-1 h-full flex flex-col min-w-0 overflow-hidden">
+        <AgentSupervisorBar backendHost={backendHost} currentUser={currentUser} />
+        <div
+          ref={agentStageRef}
+          className={`flex-1 min-h-0 overflow-hidden relative rounded-3xl bg-white dark:bg-slate-900 shadow-sm border ${borderLight}`}
+        >
         {/* Global Runa Desktop / Mobile / Agent Panel Group Pickup Alert Banner (visible across all non-webphone tabs) */}
         {activeTab !== "webphone" && groupRingingCalls.length > 0 && (
           <div className="absolute top-3 left-3 right-3 z-40 space-y-2 pointer-events-none">
@@ -1439,6 +1442,7 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
             {activeTab === "deskphone" && <AgentDeskphoneTab backendHost={host} currentUser={currentUser} />}
           </div>
         )}
+      </div>
       </div>
     </div>
   );
