@@ -2906,7 +2906,7 @@ export default function AgentWebphoneTab({
                   <div
                     className={
                       isTranslatorOpen
-                        ? "pt-3.5 border-t border-slate-100 dark:border-slate-800 flex-1 min-h-[240px] flex flex-col animate-in fade-in duration-200"
+                        ? "pt-3.5 border-t border-slate-100 dark:border-slate-800 flex-1 min-h-0 flex flex-col animate-in fade-in duration-200"
                         : "hidden"
                     }
                   >
@@ -2918,6 +2918,7 @@ export default function AgentWebphoneTab({
                       canVoiceInterpret={canVoiceInterpret}
                       isActiveInstance={Boolean(isWebphoneScreenActive)}
                       isPanelOpen={Boolean(hasAnyTranslatorPerm && isTranslatorOpen)}
+                      fullHeight={true}
                       onClose={() => setIsTranslatorOpen(false)}
                     />
                   </div>

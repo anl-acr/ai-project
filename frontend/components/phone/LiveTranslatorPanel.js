@@ -137,6 +137,7 @@ export default function LiveTranslatorPanel({
   canVoiceInterpret = true,
   isActiveInstance = true,
   isPanelOpen = true,
+  fullHeight = false,
   onClose = null
 }) {
   const { bg, hover, text, lightBg, borderLight } = useTheme();
@@ -1022,7 +1023,11 @@ export default function LiveTranslatorPanel({
 
   return (
     <div
-      className={`p-3.5 bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm flex flex-col gap-2.5`}
+      className={
+        fullHeight
+          ? "flex-1 h-full min-h-0 flex flex-col gap-2.5"
+          : `p-3.5 bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm flex flex-col gap-2.5`
+      }
     >
       {/* Clean Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
@@ -1236,7 +1241,13 @@ export default function LiveTranslatorPanel({
       )}
 
       {/* Chat-Style Stream: Left = Customer, Right = Agent (Müşteri Temsilcisi) */}
-      <div className="max-h-72 min-h-[160px] overflow-y-auto flex flex-col gap-2.5 px-1 py-1 bg-slate-50/40 dark:bg-slate-950/30 rounded-xl">
+      <div
+        className={
+          fullHeight
+            ? "flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 px-2 py-2 bg-slate-50/50 dark:bg-slate-950/30 border border-slate-200/70 dark:border-slate-800 rounded-2xl"
+            : "max-h-72 min-h-[160px] overflow-y-auto flex flex-col gap-2.5 px-1 py-1 bg-slate-50/40 dark:bg-slate-950/30 rounded-xl"
+        }
+      >
         {items.length === 0 ? (
           <div className="my-auto py-8 text-center text-xs text-slate-400 dark:text-slate-500">
             Görüşme sırasındaki konuşmalar burada sohbet akışı olarak görünür.
