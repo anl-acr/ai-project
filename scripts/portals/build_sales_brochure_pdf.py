@@ -43,7 +43,7 @@ def build_html() -> str:
     shot_runa_desktop = img_data_uri(WEB_PUBLIC / "screenshots" / "runa-desktop-real.jpg")
     shot_callflow = img_data_uri(WEB_PUBLIC / "screenshots" / "26-call-flow.jpg")
 
-    def footer(page_num: int, total: int = 11) -> str:
+    def footer(page_num: int, total: int = 12) -> str:
         return f"""
         <div class="page-footer">
           <div class="pf-left">
@@ -1181,7 +1181,89 @@ def build_html() -> str:
 </section>
 
 <!-- ======================================================================
-     SAYFA 9 — SEKTÖREL ÇÖZÜMLER, GÜVENLİK & ESNEK MODELLER
+     SAYFA 9 — YÜKSEK HACİMLİ AI KALİTE TRİYAJ, EKRAN İZLEME & SÜPERVİZÖR KOKPİTİ
+     ====================================================================== -->
+<section class="page">
+  <div class="prism-bar"></div>
+  <div class="content">
+    <span class="eyebrow rose">Yüksek Hacimli Çağrı Merkezi • Süpervizör Kokpiti</span>
+    <h2 class="sec-title">1 Milyon+ Çağrıda AI Kalite Triyaj, Anomali Radarı &amp; Canlı Ekran İzleme</h2>
+    <p class="sec-sub">
+      Yüksek hacimli çağrı merkezlerinde süpervizörlerin her çağrıyı dinlemesi mümkün değildir. Nornia,
+      temiz görüşmeleri otomatik eleyip yalnızca kritik riskleri, KVKK ihlallerini ve ani şikayet patlamalarını
+      gerçek zamanlı süpervizörlerin önüne getirir; anında müdahale ve ekran izleme araçlarıyla tam hakimiyet sağlar.
+    </p>
+
+    <!-- 4 Compact High-Impact Metrics -->
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-top: 13px;">
+      <div class="card indigo" style="padding: 10px 12px;">
+        <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #312e81;">%85–90</div>
+        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Temiz Çağrıda Sıfır Maliyetli Eleme</div>
+      </div>
+      <div class="card soft" style="padding: 10px 12px;">
+        <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #be123c;">30 sn</div>
+        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Olay Anına Atlayarak Vaka Kapanışı</div>
+      </div>
+      <div class="card soft" style="padding: 10px 12px;">
+        <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #047857;">0 MB</div>
+        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Canlı Ekran İzlemede Disk Yükü</div>
+      </div>
+      <div class="card soft" style="padding: 10px 12px;">
+        <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #0369a1;">3 sn</div>
+        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Canlı Biyometrik Ses İzi Doğrulama</div>
+      </div>
+    </div>
+
+    <!-- 2 Primary Operational Pillars -->
+    <div class="grid-2" style="margin-top: 13px; gap: 12px;">
+      <div class="card" style="padding: 14px;">
+        <div class="pill-tag" style="background: #fff1f2; color: #be123c; margin-bottom: 7px;">İstisna Bazlı Auto-QA</div>
+        <div class="card-title" style="font-size: 10.6pt;">AI Kalite Triyaj &amp; Anomali Merkezi</div>
+        <ul class="feat-list" style="margin-top: 8px; gap: 7px;">
+          <li><span class="check">✓</span><span><strong>3 Katmanlı Akıllı Eleme Hunisi:</strong> Akustik bağırma, CİMER/BTK/iptal ifadeleri, KVKK riskleri, kısa kapatma ve tekrar arama sinyallerini %100 çağrıda milisaniyede tarar.</span></li>
+          <li><span class="check">✓</span><span><strong>30 Saniyede Karar Ekranı:</strong> Kaydın tamamını dinlemeden &ldquo;Olay Anına Atla&rdquo; ile ihlal saniyesini dinleyin; tek tıkla <em>Koçluk Gönder</em>, <em>Müşteriyi Kurtar (Geri Ara)</em> veya <em>Yanlış Alarm</em> verin.</span></li>
+          <li><span class="check">✓</span><span><strong>Ani Konu Sıçraması &amp; Temsilci Sapma Radarı:</strong> Beklenmedik arıza/şikayet patlamalarını ve ortalamadan sapan temsilcileri gerçek zamanlı yakalar; süpervizör kuyruk kapsamına tam uyar.</span></li>
+        </ul>
+      </div>
+
+      <div class="card" style="padding: 14px;">
+        <div class="pill-tag green" style="margin-bottom: 7px;">Canlı Operasyon &amp; Ekran</div>
+        <div class="card-title" style="font-size: 10.6pt;">Süpervizör Canlı Müdahale &amp; Ekran İzleme</div>
+        <ul class="feat-list" style="margin-top: 8px; gap: 7px;">
+          <li><span class="check">✓</span><span><strong>Canlı Kuyruk Kaydırma:</strong> Yoğunlaşan kuyruklara Wallboard&apos;dan tek tıkla 30 dk / 1 saat / vardiya boyu geçici destek temsilcisi aktarın; süre bitince otomatik geri döner.</span></li>
+          <li><span class="check">✓</span><span><strong>Ekibe Anlık Kriz Duyurusu (Broadcast):</strong> Tüm ekibin veya seçili kuyruğun ekran tepesine sabit uyarı şeridi yayınlayın, &ldquo;Okudum / Anladım&rdquo; onayını kişi bazlı izleyin.</span></li>
+          <li><span class="check">✓</span><span><strong>Canlı Ekran İzleme &amp; Akıllı Kayıt:</strong> Temsilci girişte tek seferlik onay verir; süpervizör tekrar sormadan canlı izler, isterse anlık/otomatik WebP ekran görüntüsü veya düşük FPS video kaydeder.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 3 Bottom Feature Cards -->
+    <div class="grid-3" style="margin-top: 12px; gap: 10px;">
+      <div class="card soft" style="padding: 12px;">
+        <div class="card-title">Dinamik ACW, Zorunlu Sonuç Kodu &amp; SOS</div>
+        <div class="card-desc" style="margin-top: 4px;">
+          Temsilci not yazarken veya dikte ederken yeni çağrı bağlanmaz. Zorunlu sonuç kodu kilidi, ACW içi hızlı geri arama planlama ve müşteri fark etmeden <strong>Sessiz Yardım İste (SOS)</strong> dahildir.
+        </div>
+      </div>
+      <div class="card soft" style="padding: 12px;">
+        <div class="card-title">Akustik Bağırma &amp; Ses İzi Biyometrisi</div>
+        <div class="card-desc" style="margin-top: 4px;">
+          Müşteri ses yükselttiğinde süpervizöre canlı akustik alarm + tek tıkla Dinle/Sufle/Devral düşer. Canlı konuşmadan 3 saniyede <strong>biyometrik ses izi doğrulaması</strong> yapılır.
+        </div>
+      </div>
+      <div class="card soft" style="padding: 12px;">
+        <div class="card-title">Kurumsal Veri Güvenliği Kalkanı</div>
+        <div class="card-desc" style="margin-top: 4px;">
+          Hassas kimlik ve entegrasyon bilgileri şifreli veri kasasında korunur; güçlü parola güvenliği, tarayıcıda sıfır anahtar sızıntısı ve kurumsal güvenlik başlıkları standarttır.
+        </div>
+      </div>
+    </div>
+  </div>
+  {footer(9)}
+</section>
+
+<!-- ======================================================================
+     SAYFA 10 — SEKTÖREL ÇÖZÜMLER, GÜVENLİK & ESNEK MODELLER
      ====================================================================== -->
 <section class="page">
   <div class="prism-bar"></div>
@@ -1273,11 +1355,11 @@ def build_html() -> str:
       </div>
     </div>
   </div>
-  {footer(9)}
+  {footer(10)}
 </section>
 
 <!-- ======================================================================
-     SAYFA 10 — YÜKSEK ERİŞİLEBİLİRLİK & COĞRAFİ YEDEKLİLİK (SPARK • MIDGARD • ODIN)
+     SAYFA 11 — YÜKSEK ERİŞİLEBİLİRLİK & COĞRAFİ YEDEKLİLİK (SPARK • MIDGARD • ODIN)
      ====================================================================== -->
 <section class="page">
   <div class="prism-bar"></div>
@@ -1405,11 +1487,11 @@ def build_html() -> str:
       </div>
     </div>
   </div>
-  {footer(10)}
+  {footer(11)}
 </section>
 
 <!-- ======================================================================
-     SAYFA 11 — HEMEN BAŞLAYIN & İLETİŞİM (KAPANIŞ)
+     SAYFA 12 — HEMEN BAŞLAYIN & İLETİŞİM (KAPANIŞ)
      ====================================================================== -->
 <section class="page cover-bg">
   <div class="prism-bar"></div>
@@ -1471,10 +1553,12 @@ def build_html() -> str:
             <li><span class="check">✓</span><span>6 Dilde Çift Yönlü Canlı Çağrı Çevirisi (Simultane)</span></li>
             <li><span class="check">✓</span><span>Tarayıcı Web Telefonu &amp; Temsilci Çağrı Paneli</span></li>
             <li><span class="check">✓</span><span>Runa Mobil (iOS/Android) &amp; Runa Masaüstü</span></li>
+            <li><span class="check">✓</span><span>Dinamik ACW, Canlı Kuyruk Kaydırma &amp; Ekip Kriz Duyurusu</span></li>
           </ul>
           <ul class="feat-list">
             <li><span class="check">✓</span><span>WhatsApp 0850, Instagram, Telegram &amp; E-Posta</span></li>
             <li><span class="check">✓</span><span>44+ Yönetici Raporu, Duygu Analizi &amp; Otomatik QA</span></li>
+            <li><span class="check">✓</span><span>AI Kalite Triyaj, Anomali Radarı &amp; Canlı Ekran İzleme</span></li>
             <li><span class="check">✓</span><span>Yealink, Cisco, Fanvil, Grandstream Tam Uyum</span></li>
             <li><span class="check">✓</span><span>KVKK Uyumlu On-Premise veya Yönetilen Bulut</span></li>
           </ul>

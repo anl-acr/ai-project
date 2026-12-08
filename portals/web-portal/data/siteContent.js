@@ -134,6 +134,8 @@ export const PLATFORM_TABS = [
       "Süpervizör Canlı Dinleme (Listen), Sufle (Whisper), Araya Girme (Barge-in) ve anlık Wallboard izleme",
       "Anlık 360° CTI müşteri kartı açılışı, çağrı sonuç kodları, KVKK ses kaydı duraklatma ve Smart Callback",
       "Gerçek zamanlı vardiya, mola puantajı ve temsilci performans sayaçları",
+      "Dinamik Akıllı ACW (not yazarken/dikte ederken yeni çağrı koruması), Zorunlu Sonuç Kodu ve ACW içi hızlı geri arama planlama",
+      "Sessiz Süpervizör Yardım İsteği (Raise Hand SOS), Canlı Kuyruk Kaydırma, Ekip Kriz Duyurusu ve 3 saniyede Canlı Ses İzi Biyometrik Doğrulama",
     ],
   },
   {
@@ -168,6 +170,23 @@ export const PLATFORM_TABS = [
       "Duygu ısı haritası, müşteri çile noktaları, niyet raporu, senaryo sadakati ve otomatik AI QA puanlama",
       "Sürükle-bırak Özel Rapor Tasarımcısı ve e-posta ile otomatik zamanlanmış Excel/PDF gönderimi",
       "VoIP MOS ses kalitesi analizi ve dahili Web sngrep / PCAP paket inceleyici (SIP Debugger)",
+    ],
+  },
+  {
+    id: "qa-triage",
+    label: "AI Kalite Triyaj & Süpervizör",
+    badge: "Yüksek Hacimli Auto-QA • Anomali Radarı",
+    title: "1 Milyon+ Çağrıda İstisna Bazlı AI Kalite Triyaj ve Canlı Operasyon",
+    description:
+      "Süpervizörler yüz binlerce çağrıyı tek tek dinlemek zorunda kalmaz: 3 katmanlı akıllı huni temiz görüşmeleri sıfır maliyetle eler, yalnızca kritik risk, KVKK ihlali, ani konu sıçraması ve temsilci sapmalarını gerçek zamanlı önünüze getirir.",
+    screenshot: "/screenshots/35-reports-queue-sla.jpg",
+    screenshotAlt: "Nornia AI Kalite Triyaj, Anomali Radarı ve Süpervizör Canlı Ekran İzleme",
+    docUrl: "https://dokuman.nornia.com.tr/ai-kalite-triyaj/",
+    bullets: [
+      "3 Katmanlı Akıllı Eleme Hunisi: Temiz %85–90 çağrıyı sıfır LLM maliyetiyle eler; kritik vakaları 30 sn karar ekranına taşır",
+      "Ani Konu Sıçraması (Spike) & Temsilci Sapma Radarı (Outlier): Kriz patlamalarını anında yakalar, tek tıkla ekibe duyuru basar",
+      "Canlı Kuyruk Kaydırma (Intraday Rebalancing) ve 'Okudum' takipli Ekip Kriz Duyuru Şeridi (Supervisor Broadcast)",
+      "Tek Seferlik Onaylı Canlı Ekran İzleme (0 disk), isteğe bağlı Otomatik Ekran Görüntüsü (WebP) & Düşük FPS Video Kaydı",
     ],
   },
   {
@@ -362,6 +381,9 @@ export const SECTOR_SOLUTIONS = [
       "Fısıldama & Dinleme",
       "Duygu Analizi & QA",
       "Otomatik Dialer",
+      "AI Kalite Triyaj & Anomali Radarı",
+      "Canlı Kuyruk Kaydırma & Ekran İzleme",
+      "Dinamik ACW & Sessiz Yardım (SOS)",
     ],
   },
   {
@@ -465,6 +487,7 @@ export const PLAN_TIERS = [
       "Omnichannel Ortak Gelen Kutusu (WhatsApp 0850 & E-Posta)",
       "CTI Müşteri 360° Kartı, DFKS Masa Telefonu Senkronu & Merkezi Firmware",
       "29 Kurumsal Rapor (Kuyruk SLA, FCR, Mola/Puantaj, VoIP MOS) + Web sngrep",
+      "Dinamik ACW, Zorunlu Sonuç Kodu, Canlı Kuyruk Kaydırma, Ekip Duyurusu & Ekran İzleme",
     ],
   },
   {
@@ -484,6 +507,7 @@ export const PLAN_TIERS = [
       "Auto-Dialer Dış Arama, Instagram DM / Facebook / Telegram Kanalları",
       "Hazır CRM Marketi (Zoho/HubSpot/SF/Bitrix), Active Directory SSO & Open API",
       "44+ Rapor (Duygu Analizi, AI ROI, CEO Özeti) & Tam İzole Multi-Tenant",
+      "Yüksek Hacimli AI Kalite Triyaj & Anomali Radarı, Akustik Bağırma & Ses Biyometrisi",
     ],
   },
 ];
@@ -600,6 +624,13 @@ export const PLAN_COMPARISON_CATEGORIES = [
         professional: true,
         enterprise: true,
       },
+      {
+        feature: "Acil Durum Bildirim Merkezi (Çoklu Arama, DTMF Onay & En'ler Raporu)",
+        note: "Kriz anında kritik listeyi eş zamanlı arayıp tuşlama onayı toplar",
+        starter: false,
+        professional: true,
+        enterprise: true,
+      },
     ],
   },
   {
@@ -707,6 +738,27 @@ export const PLAN_COMPARISON_CATEGORIES = [
         professional: false,
         enterprise: true,
       },
+      {
+        feature: "Dinamik Akıllı ACW (Not/Dikte Koruması), Zorunlu Sonuç Kodu & ACW İçi Geri Arama",
+        note: "Temsilci not yazarken veya dikte ederken yeni kuyruk çağrısı bağlanmaz",
+        starter: false,
+        professional: true,
+        enterprise: true,
+      },
+      {
+        feature: "Süpervizör Sessiz Yardım (Raise Hand SOS), Canlı Kuyruk Kaydırma & Ekip Kriz Duyurusu",
+        note: "Geçici/kalıcı anlık kuyruk desteği ve 'Okudum' takipli sabit uyarı şeridi",
+        starter: false,
+        professional: true,
+        enterprise: true,
+      },
+      {
+        feature: "Canlı Ekran İzleme (0 Disk) & İsteğe Bağlı Otomatik Ekran Görüntüsü / Düşük FPS Video",
+        note: "Girişte tek seferlik vardiya onayı, anlık ekran görüntüsü ve rapor bağlantılı kayıt",
+        starter: false,
+        professional: true,
+        enterprise: true,
+      },
     ],
   },
   {
@@ -729,6 +781,13 @@ export const PLAN_COMPARISON_CATEGORIES = [
       },
       {
         feature: "Instagram DM, Facebook Messenger (Meta Direct) & Telegram Bot",
+        starter: false,
+        professional: false,
+        enterprise: true,
+      },
+      {
+        feature: "Omnichannel Chatbot Stüdyosu (Hibrit AI + Görsel Akış & Web Sitesi Widget'ı)",
+        note: "WhatsApp, web sitesi ve sosyal medya için kodsuz bot akışları ve canlı simülatör",
         starter: false,
         professional: false,
         enterprise: true,
@@ -804,6 +863,20 @@ export const PLAN_COMPARISON_CATEGORIES = [
         enterprise: true,
       },
       {
+        feature: "AI Kalite Triyaj & Anomali Merkezi (3 Katmanlı Huni, Spike & Temsilci Sapma Radarı)",
+        note: "Günde 1M+ çağrı ölçeğinde istisna bazlı denetim, 30 sn karar paneli ve otomatik koçluk",
+        starter: false,
+        professional: false,
+        enterprise: true,
+      },
+      {
+        feature: "Akustik Müşteri Bağırma Alarmı & Canlı Ses İzi Biyometrik Doğrulama (3 sn)",
+        note: "Ses şiddeti kriz tespiti ve canlı konuşmadan müşteri kimlik doğrulama",
+        starter: false,
+        professional: false,
+        enterprise: true,
+      },
+      {
         feature: "Biyometrik Ses Analizi (Voice Biometrics) & AI Konfigürasyon Asistanı",
         starter: false,
         professional: false,
@@ -859,6 +932,13 @@ export const PLAN_COMPARISON_CATEGORIES = [
       },
       {
         feature: "Güvenlik Kalkanı (SIP IPS, Fail2Ban, 2FA) & Otomatik Let's Encrypt SSL",
+        starter: true,
+        professional: true,
+        enterprise: true,
+      },
+      {
+        feature: "Kurumsal Hassas Veri Kasası (Şifreli Kimlik/API Saklama, Maskeleme & Güvenlik Başlıkları)",
+        note: "Şifreli sır saklama, parola güvenliği koruması ve tarayıcıda sıfır API anahtarı sızıntısı",
         starter: true,
         professional: true,
         enterprise: true,
