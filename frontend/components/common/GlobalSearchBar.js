@@ -1493,11 +1493,13 @@ export default function GlobalSearchBar({
   const isIconMode = displayMode === "icon";
   const isWideMode = displayMode === "wide";
 
+  const zLayerClass = isOpen ? "z-50" : "z-10";
+
   const wrapperClass = isIconMode
-    ? "relative shrink-0 z-50"
+    ? `relative shrink-0 ${zLayerClass}`
     : isWideMode
-    ? "relative w-full sm:w-[420px] lg:w-[520px] xl:w-[576px] max-w-xl mx-3 z-50"
-    : "relative w-48 sm:w-64 lg:w-72 xl:w-80 shrink min-w-[150px] mx-2 z-50";
+    ? `relative w-full max-w-[480px] min-w-[160px] shrink ${zLayerClass}`
+    : `relative w-44 sm:w-56 lg:w-64 xl:w-72 max-w-full min-w-[140px] shrink ${zLayerClass}`;
 
   const dropdownAlignClass = isIconMode
     ? "right-0 w-[min(92vw,34rem)]"

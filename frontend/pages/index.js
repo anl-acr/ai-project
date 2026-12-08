@@ -6322,7 +6322,7 @@ export default function Home() {
           return (
         <header className="aida-app-topbar relative z-40 h-16 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between px-5 bg-white/80 dark:bg-slate-900/60 backdrop-blur-md transition-colors duration-300 gap-3">
           {/* Sol Bölge */}
-          <div className={`${isHorizontalCallCenterBar ? "shrink-0" : "flex-1 justify-start"} flex items-center gap-2 min-w-0`}>
+          <div className="shrink-0 flex items-center gap-2 min-w-0 relative z-20">
             {(isDesktopMode || (activeTab === "call-center" && (isAgentOnlyUser || isAgentFullScreenMode))) && (
               <div
                 onClick={() => setIsNorniaAssistantOpen(true)}
@@ -6399,18 +6399,18 @@ export default function Home() {
           {isHorizontalCallCenterBar ? (
             <>
               <div id="agent-top-nav-slot" className="flex-1 flex items-center justify-between px-2 min-w-0 overflow-hidden" />
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0 shrink">
                 {(topbarPrefs.layoutZones?.center || []).map((tok) => renderHeaderToken(tok, "center"))}
               </div>
             </>
           ) : (
-            <div className="flex items-center justify-center gap-2 min-w-0 shrink">
+            <div className="flex-1 flex items-center justify-center gap-2 min-w-0 px-2">
               {(topbarPrefs.layoutZones?.center || []).map((tok) => renderHeaderToken(tok, "center"))}
             </div>
           )}
 
           {/* Sağ Bölge */}
-          <div className={`${isHorizontalCallCenterBar ? "shrink-0" : "flex-1 justify-end shrink-0"} flex items-center gap-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap`}>
+          <div className="shrink-0 relative z-20 flex items-center justify-end gap-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
             {!isDesktopMode && currentUser?.role === 'admin' && hasPendingChanges && (
               <div className="flex items-center gap-1.5 relative shrink-0">
                 <button
