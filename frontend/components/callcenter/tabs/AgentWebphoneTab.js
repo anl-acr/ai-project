@@ -37,7 +37,8 @@ import {
   Volume2,
   Loader2,
   Crown,
-  Hash
+  Hash,
+  FileText
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
@@ -2124,9 +2125,7 @@ export default function AgentWebphoneTab({
                 </div>
               ) : (
               <div
-                className={`p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col gap-4 ${
-                  !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-0" : "shrink-0"
-                }`}
+                className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col gap-4 flex-1 min-h-0"
               >
                 {/* Header Row: Caller Identity + Live Duration & Primary Hangup */}
                 <div className="flex flex-wrap items-center justify-between gap-4 shrink-0">
@@ -2611,20 +2610,22 @@ export default function AgentWebphoneTab({
                     <span className="text-[10px] font-bold leading-none">2. Hat</span>
                   </button>
 
-                  {/* Live Translator Toggle Button */}
+                  {/* Live Translator <-> Call Notes Toggle Button */}
                   {hasAnyTranslatorPerm && (
                     <button
                       type="button"
                       onClick={() => setIsTranslatorOpen((p) => !p)}
-                      title="Canlı Konuşma & Çeviri Akışı"
+                      title={isTranslatorOpen ? "Görüşme Notları ve Sonuç Koduna Dön" : "Canlı Konuşma & Çeviri Akışını Aç"}
                       className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                         isTranslatorOpen
                           ? `${bg} text-white border-transparent shadow-sm`
                           : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
                       }`}
                     >
-                      <Languages size={17} />
-                      <span className="text-[10px] font-bold leading-none">Çeviri</span>
+                      {isTranslatorOpen ? <FileText size={17} /> : <Languages size={17} />}
+                      <span className="text-[10px] font-bold leading-none">
+                        {isTranslatorOpen ? "Not" : "Çeviri"}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -2732,12 +2733,14 @@ export default function AgentWebphoneTab({
                   </div>
                 )}
 
-                {/* Integrated Quick Disposition & Full-Height Call Note Workspace — shown ONLY after call is answered (InCall) */}
+                {/* Integrated Quick Disposition & Full-Height Call Note Workspace — swapped directly with LiveTranslatorPanel when Çeviri is active */}
                 {callStatus === "InCall" ? (
                   <div
-                    className={`pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3 animate-in fade-in duration-200 ${
-                      !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-0" : "shrink-0"
-                    }`}
+                    className={
+                      hasAnyTranslatorPerm && isTranslatorOpen
+                        ? "hidden"
+                        : "pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3 flex-1 min-h-0 animate-in fade-in duration-200"
+                    }
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -2842,7 +2845,7 @@ export default function AgentWebphoneTab({
                         }}
                         placeholder="Görüşme notlarınızı buraya yazın veya mikrofon ile sesli dikte edin..."
                         className={`w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium text-slate-800 dark:text-white leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600 ${
-                          !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-[140px]" : "h-20"
+                          "flex-1 min-h-[140px]"
                         }`}
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -2879,7 +2882,13 @@ export default function AgentWebphoneTab({
                   </div>
                 ) : (
                   /* Outgoing Dialing Status Area (Calling) */
-                  <div className="flex-1 min-h-[140px] rounded-2xl bg-slate-50/70 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center text-center gap-2 p-6">
+                  <div
+                    className={
+                      hasAnyTranslatorPerm && isTranslatorOpen
+                        ? "hidden"
+                        : "flex-1 min-h-[140px] rounded-2xl bg-slate-50/70 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center text-center gap-2 p-6"
+                    }
+                  >
                     <div className="h-10 w-10 rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                       <PhoneOutgoing size={18} className="animate-pulse" />
                     </div>
@@ -2891,23 +2900,29 @@ export default function AgentWebphoneTab({
                     </p>
                   </div>
                 )}
-              </div>
-              )}
 
-              {/* Live Translator Chat Panel (Toggled from the call control bar button; VAD runs only when open) */}
-              {hasAnyTranslatorPerm && (
-                <div className={isTranslatorOpen ? "flex-1 min-h-[240px]" : "hidden"}>
-                  <LiveTranslatorPanel
-                    backendHost={backendHost}
-                    callId={activeCallId}
-                    callStatus={callStatus}
-                    canLiveTranslate={canLiveTranslate}
-                    canVoiceInterpret={canVoiceInterpret}
-                    isActiveInstance={Boolean(isWebphoneScreenActive)}
-                    isPanelOpen={Boolean(hasAnyTranslatorPerm && isTranslatorOpen)}
-                    onClose={() => setIsTranslatorOpen(false)}
-                  />
-                </div>
+                {/* Full-Space Live Translator Panel (Replaces Disposition & Notes in-place when Çeviri is toggled on) */}
+                {hasAnyTranslatorPerm && (
+                  <div
+                    className={
+                      isTranslatorOpen
+                        ? "pt-3.5 border-t border-slate-100 dark:border-slate-800 flex-1 min-h-[240px] flex flex-col animate-in fade-in duration-200"
+                        : "hidden"
+                    }
+                  >
+                    <LiveTranslatorPanel
+                      backendHost={backendHost}
+                      callId={activeCallId}
+                      callStatus={callStatus}
+                      canLiveTranslate={canLiveTranslate}
+                      canVoiceInterpret={canVoiceInterpret}
+                      isActiveInstance={Boolean(isWebphoneScreenActive)}
+                      isPanelOpen={Boolean(hasAnyTranslatorPerm && isTranslatorOpen)}
+                      onClose={() => setIsTranslatorOpen(false)}
+                    />
+                  </div>
+                )}
+              </div>
               )}
             </div>
           )}
