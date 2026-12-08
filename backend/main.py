@@ -4694,6 +4694,102 @@ def run_pjsip_reload():
         except Exception as e:
             print(f"[Asterisk Config] Failed to reload PJSIP in Asterisk: {e}")
 
+def _sync_dynamic_queue_member_pauses():
+    """After `queue reload all`, pauses all dynamic queue members who are not currently logged in (online)."""
+    try:
+        import subprocess
+        from backend.services.agent_presence import active_agent_status
+        from backend.database.config import SyncSessionLocal
+        from backend.database.models import PBXQueue, SystemUser, AgentBreakLog
+        from sqlalchemy import or_
+
+        queues_p = []
+        users_p = []
+        logged_in_today = set()
+        try:
+            now_utc = datetime.datetime.utcnow()
+            now_tr = now_utc + datetime.timedelta(hours=3)
+            today_start_utc = (now_tr.replace(hour=0, minute=0, second=0, microsecond=0)) - datetime.timedelta(hours=3)
+            with SyncSessionLocal() as _sp:
+                for _q in _sp.query(PBXQueue).all():
+                    queues_p.append({c.name: getattr(_q, c.name) for c in PBXQueue.__table__.columns})
+                for _u in _sp.query(SystemUser).all():
+                    users_p.append({c.name: getattr(_u, c.name) for c in SystemUser.__table__.columns})
+                # Determine today's latest login/logout/break state per extension from DB for restart resilience
+                recent_logs = (
+                    _sp.query(AgentBreakLog)
+                    .filter(AgentBreakLog.start_time >= today_start_utc)
+                    .order_by(AgentBreakLog.start_time.desc(), AgentBreakLog.id.desc())
+                    .all()
+                )
+                seen_ext_log = set()
+                for lg in recent_logs:
+                    lk = str(lg.extension or "").strip()
+                    if not lk or lk in seen_ext_log:
+                        continue
+                    seen_ext_log.add(lk)
+                    bn = str(lg.break_name or "").strip()
+                    if bn == "__LOGIN__" and lg.end_time is not None:
+                        logged_in_today.add(lk)
+        except Exception:
+            pass
+        if not queues_p:
+            queues_p = list(settings_db.get("queues") or [])
+        if not users_p:
+            users_p = list(settings_db.get("users") or [])
+
+        all_groups_p = list(settings_db.get("subscriber_groups") or [])
+        for q in queues_p:
+            if q.get("is_active") is False:
+                continue
+            qk = str(q.get("extension") or q.get("id") or "").strip()
+            if not qk:
+                continue
+            mems = q.get("queueMembers") or q.get("members") or []
+            if isinstance(mems, str):
+                try:
+                    mems = json.loads(mems)
+                except Exception:
+                    mems = []
+            for m in (mems if isinstance(mems, list) else []):
+                if isinstance(m, dict) and m.get("is_ai"):
+                    continue
+                m_type = str((m.get("type") if isinstance(m, dict) else "dynamic") or "dynamic").strip().lower()
+                if m_type == "static":
+                    continue
+                uid = m.get("user_id") if isinstance(m, dict) else m
+                m_ext_d = m.get("extension") if isinstance(m, dict) else None
+                suid = str(uid or m_ext_d or "").strip()
+                target_exts = []
+                if suid.startswith("group_"):
+                    gid = suid.replace("group_", "", 1)
+                    grp = next((g for g in all_groups_p if str(g.get("id")) == gid), None)
+                    if grp:
+                        for ge in (grp.get("extensions") or grp.get("members") or []):
+                            ug = next((u for u in users_p if str(u.get("id")) == str(ge) or str(u.get("extension")) == str(ge)), None)
+                            if ug and ug.get("extension"):
+                                target_exts.append((str(ug["extension"]).strip(), str(ug.get("id") or "").strip()))
+                else:
+                    u = next((u for u in users_p if str(u.get("id")) == suid or str(u.get("extension")) == suid or (m_ext_d and str(u.get("extension")) == str(m_ext_d))), None)
+                    if u and u.get("extension"):
+                        target_exts.append((str(u["extension"]).strip(), str(u.get("id") or "").strip()))
+                for ext_i, uid_i in target_exts:
+                    st = active_agent_status.get(ext_i) or (active_agent_status.get(uid_i) if uid_i else None)
+                    if st is not None:
+                        is_online = bool(st.get("is_logged_in")) and str(st.get("status") or "").lower() == "online"
+                    else:
+                        is_online = ext_i in logged_in_today
+                    if not is_online:
+                        subprocess.run(
+                            ["asterisk", "-rx", f"queue pause member Local/{ext_i}@queue_agent_ring/n queue {qk} reason NotLoggedIn"],
+                            capture_output=True,
+                            text=True,
+                            timeout=2.0,
+                        )
+    except Exception as e_dp:
+        print(f"[Asterisk Config] Dynamic member pause sync warning: {e_dp}")
+
+
 def run_queue_reload():
     ast_timeout = 10.0 if os.path.exists("/etc/asterisk") else 2.0
     has_host_ast = bool(shutil.which("asterisk"))
@@ -4702,6 +4798,7 @@ def run_queue_reload():
         res = subprocess.run(["asterisk", "-rx", "queue reload all"], capture_output=True, text=True, timeout=ast_timeout)
         if res.returncode == 0:
             print("[Asterisk Config] Queue reloaded successfully via host Asterisk.")
+            _sync_dynamic_queue_member_pauses()
             return
     except Exception as e:
         print(f"[Asterisk Config] Direct queue reload failed: {e}")
@@ -7677,7 +7774,7 @@ same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
 same => n,Set(TIMEOUT(absolute)=7200)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CUR_Q_EXT=${{ARG1}})
+same => n,Set(__CUR_Q_EXT=${{ARG1}})
 same => n,Set(FALLBACK_HANDLED=0)
 same => n(q_eval_entry),Set(__Q_FB_DEPTH=$[${{IF($["${{Q_FB_DEPTH}}"=""]?0:${{Q_FB_DEPTH}})}} + 1])
 same => n,GotoIf($[${{Q_FB_DEPTH}} > 5]?q_ret)
@@ -7745,7 +7842,7 @@ same => n,GotoIf($[${{Q_FB_DEPTH}} > 6]?q_fb_hangup)
 same => n,Set(FALLBACK_HANDLED=0)
 same => n,Goto(q_do_queue)
 same => n(q_fb_queue),GotoIf($["${{Q_ACT_TARGET}}" = ""]?q_fb_hangup)
-same => n,Set(CUR_Q_EXT=${{Q_ACT_TARGET}})
+same => n,Set(__CUR_Q_EXT=${{Q_ACT_TARGET}})
 same => n,Goto(q_eval_entry)
 same => n(q_fb_ringgroup),GotoIf($["${{Q_ACT_TARGET}}" = ""]?q_fb_hangup)
 same => n,Gosub(ring_group_router_sub,s,1(${{Q_ACT_TARGET}}))
@@ -8598,7 +8695,7 @@ exten => _[1-9]X.,1,NoOp(Kuyruk Temsilci Cihaz Dagitim: Dahili=${{EXTEN}}, Calle
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&for_queue=1)}})
+same => n,Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&for_queue=1&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}})}})
 same => n,GotoIf($["${{AG_EP_LIST}}" = "NONE" | "${{AG_EP_LIST}}" = ""]?ag_unavailable)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = "" | "${{MULTI_DIAL_STR}}" = "PJSIP/"]?ag_unavailable)
@@ -24591,7 +24688,7 @@ async def log_invalid_dialplan_call(
     return Response(content="LOGGED", media_type="text/plain")
 
 @app.get("/api/subscriber/resolve_agent_ring_targets")
-async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_queue: int = 0, caller_channel: str = "", db: AsyncSession = Depends(get_db)):
+async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_queue: int = 0, queue_ext: str = "", caller_channel: str = "", db: AsyncSession = Depends(get_db)):
     """
     Resolves the WebRTC endpoint and all active SIP Devices (`sip_devices`) for a subscriber
     according to their active profile's enabled devices (`web_phone`, `desk_phone`, `pc_app`, `mobile_app`).
@@ -24610,14 +24707,132 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
     if not ext_str:
         return Response(content="NONE", media_type="text/plain")
 
-    # If called from a Queue (`for_queue=1`) and the agent is busy in an Omnichannel chat (WhatsApp/Email/etc.), do not ring!
+    # If called from a Queue (`for_queue=1`), enforce:
+    # 1) Omnichannel chat busy check
+    # 2) Dynamic queue member login check (must be logged in & online; never ring logged-out dynamic members!)
+    # 3) Active break / ACW check (even for static members)
     if int(for_queue or 0) == 1:
         try:
-            from backend.services.agent_presence import get_agent_omnichannel_busy_info
+            from backend.services.agent_presence import get_agent_omnichannel_busy_info, active_agent_status
             if get_agent_omnichannel_busy_info(extension=ext_str).get("is_busy"):
                 return Response(content="NONE", media_type="text/plain")
-        except Exception:
-            pass
+
+            # Resolve user_id for matching queueMembers & active_agent_status
+            q_uid_match = None
+            for _u_q in (settings_db.get("users") or []):
+                if str(_u_q.get("extension") or "").strip() == ext_str:
+                    q_uid_match = str(_u_q.get("id") or "").strip() or None
+                    break
+            if not q_uid_match:
+                try:
+                    _res_uq = await db.execute(select(SystemUser.id).where(SystemUser.extension == ext_str))
+                    _row_uq = _res_uq.first()
+                    if _row_uq and _row_uq[0] is not None:
+                        q_uid_match = str(_row_uq[0]).strip()
+                except Exception:
+                    pass
+
+            # Determine whether member is 'static' or 'dynamic' in the target queue
+            q_ext_clean = str(queue_ext or "").strip()
+            member_type_resolved = "dynamic"
+            try:
+                q_scan = []
+                try:
+                    _rq = await db.execute(select(PBXQueue))
+                    for _qo in _rq.scalars().all():
+                        q_scan.append({c.name: getattr(_qo, c.name) for c in PBXQueue.__table__.columns})
+                except Exception:
+                    pass
+                if not q_scan:
+                    q_scan = list(settings_db.get("queues") or [])
+                all_grps_q = list(settings_db.get("subscriber_groups") or [])
+                target_qs = [
+                    q for q in q_scan
+                    if (not q_ext_clean) or str(q.get("extension") or "").strip() == q_ext_clean or str(q.get("id") or "").strip() == q_ext_clean
+                ]
+                my_id_set = {v for v in (ext_str, q_uid_match) if v}
+                found_static = False
+                found_dynamic = False
+                for _tq in target_qs:
+                    _mems = _tq.get("queueMembers") or _tq.get("members") or []
+                    if isinstance(_mems, str):
+                        try:
+                            _mems = json.loads(_mems)
+                        except Exception:
+                            _mems = []
+                    for _m in (_mems if isinstance(_mems, list) else []):
+                        if isinstance(_m, dict) and _m.get("is_ai"):
+                            continue
+                        _muid = str((_m.get("user_id") if isinstance(_m, dict) else _m) or "").strip()
+                        _mext = str((_m.get("extension") if isinstance(_m, dict) else "") or "").strip()
+                        _mt = str((_m.get("type") if isinstance(_m, dict) else "dynamic") or "dynamic").strip().lower()
+                        matched_here = (_muid in my_id_set) or (_mext in my_id_set)
+                        if not matched_here and _muid.startswith("group_"):
+                            _gid = _muid.replace("group_", "", 1)
+                            _grp = next((g for g in all_grps_q if str(g.get("id")) == _gid), None)
+                            if _grp:
+                                _g_ids = {str(x).strip() for x in (_grp.get("extensions") or _grp.get("members") or []) if x}
+                                if my_id_set & _g_ids:
+                                    matched_here = True
+                        if matched_here:
+                            if _mt == "static":
+                                found_static = True
+                            else:
+                                found_dynamic = True
+                if found_static and not found_dynamic:
+                    member_type_resolved = "static"
+                else:
+                    member_type_resolved = "dynamic"
+            except Exception:
+                member_type_resolved = "dynamic"
+
+            # Check live presence state (with DB AgentBreakLog fallback after backend restart)
+            st_live = active_agent_status.get(ext_str) or (active_agent_status.get(q_uid_match) if q_uid_match else None)
+            if st_live is not None:
+                ag_logged_in = bool(st_live.get("is_logged_in"))
+                ag_status = str(st_live.get("status") or "offline").strip().lower()
+            else:
+                ag_logged_in = False
+                ag_status = "offline"
+                try:
+                    from backend.database.models import AgentBreakLog
+                    from sqlalchemy import or_ as _or_q
+                    _now_utc_q = datetime.datetime.utcnow()
+                    _now_tr_q = _now_utc_q + datetime.timedelta(hours=3)
+                    _today_start_q = (_now_tr_q.replace(hour=0, minute=0, second=0, microsecond=0)) - datetime.timedelta(hours=3)
+                    _conds_q = [AgentBreakLog.extension == ext_str]
+                    if q_uid_match:
+                        _conds_q.append(AgentBreakLog.user_id == q_uid_match)
+                    _res_bl = await db.execute(
+                        select(AgentBreakLog)
+                        .where(AgentBreakLog.start_time >= _today_start_q, _or_q(*_conds_q))
+                        .order_by(AgentBreakLog.start_time.desc(), AgentBreakLog.id.desc())
+                        .limit(5)
+                    )
+                    _bl_rows = _res_bl.scalars().all()
+                    if _bl_rows:
+                        _latest_bl = _bl_rows[0]
+                        _bn = str(_latest_bl.break_name or "").strip()
+                        if _latest_bl.end_time is None:
+                            ag_logged_in = True
+                            ag_status = "acw" if _bn == "__ACW__" else "break"
+                        elif _bn == "__LOGOUT__":
+                            ag_logged_in = False
+                            ag_status = "offline"
+                        elif _bn == "__LOGIN__" or _latest_bl.end_time is not None:
+                            ag_logged_in = True
+                            ag_status = "online"
+                except Exception:
+                    pass
+
+            if ag_status in ("break", "acw"):
+                print(f"[Queue Login Gate] Blocked queue ring (status={ag_status}) for ext={ext_str}, queue={q_ext_clean or 'any'}")
+                return Response(content="NONE", media_type="text/plain")
+            if member_type_resolved != "static" and (not ag_logged_in or ag_status != "online"):
+                print(f"[Queue Login Gate] Blocked queue ring for logged-out dynamic ext={ext_str} (queue={q_ext_clean or 'any'}, logged_in={ag_logged_in}, status={ag_status})")
+                return Response(content="NONE", media_type="text/plain")
+        except Exception as _e_qg:
+            print(f"[Queue Login Gate Warning]: {_e_qg}")
 
     user_dict = None
     try:
@@ -54051,8 +54266,21 @@ async def evaluate_queue_routing_for_dialplan(
                 is_reg = has_vsub_m or (m_ext in registered_endpoints) or any(ms in registered_endpoints for ms in m_sips)
                 st_ag = active_agent_status.get(m_ext) or active_agent_status.get(u_obj.get("id")) or {}
                 is_paused_crm = st_ag.get("status") in ("break", "acw")
+                # Check if this member is dynamic and not logged into the queue
+                _m_entry_b = next(
+                    (
+                        m for m in (members_raw if isinstance(members_raw, list) else [])
+                        if isinstance(m, dict) and not m.get("is_ai") and (
+                            str(m.get("user_id") or "").strip() in (m_ext, str(u_obj.get("id") or "").strip())
+                            or str(m.get("extension") or "").strip() == m_ext
+                        )
+                    ),
+                    None,
+                )
+                _m_type_b = str((_m_entry_b or {}).get("type") or "dynamic").strip().lower()
+                is_dyn_logged_out = (_m_type_b != "static") and (not bool(st_ag.get("is_logged_in")) or str(st_ag.get("status") or "").lower() != "online")
                 is_on_call = (m_ext in active_busy_exts) or any(ms in active_busy_exts for ms in m_sips)
-                if is_reg and not is_paused_crm and not is_on_call:
+                if is_reg and not is_paused_crm and not is_dyn_logged_out and not is_on_call:
                     py_free_count += 1
 
             # Also count free AI Agent concurrency slots in this queue
