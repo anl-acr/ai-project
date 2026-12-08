@@ -338,11 +338,21 @@ export default function AgentWebphoneTab({
     const onAcwSync = (e) => {
       const isAct = Boolean(e?.detail?.active);
       const rem = Number(e?.detail?.remaining || 0);
+      const hasSmartHold = Boolean(e?.detail?.smartHold);
+      const smartModeVal = String(e?.detail?.smartMode || "");
+      const smartMaxRem =
+        e?.detail?.smartMaxRemaining !== undefined ? Number(e.detail.smartMaxRemaining) : null;
       if (isAct && rem > 0) {
         if (e?.detail?.isQueueCall === false) return;
         setAcwWrapUp((prev) => {
           if (prev.active) {
-            return { ...prev, remaining: rem };
+            return {
+              ...prev,
+              remaining: rem,
+              smartHold: hasSmartHold,
+              smartMode: smartModeVal,
+              smartMaxRemaining: smartMaxRem !== null ? smartMaxRem : prev.smartMaxRemaining
+            };
           }
           const snap = lastActiveCallSnapshotRef.current || {};
           const eventQueueName = String(e?.detail?.queueName || "").trim();
@@ -353,6 +363,9 @@ export default function AgentWebphoneTab({
           return {
             active: true,
             remaining: rem,
+            smartHold: hasSmartHold,
+            smartMode: smartModeVal,
+            smartMaxRemaining: smartMaxRem,
             callId: prev.callId || snap.callId || activeCallIdRef.current || null,
             remoteNumber: prev.remoteNumber || snap.remoteNumber || "",
             displayName: prev.displayName || snap.displayName || "",
@@ -362,7 +375,7 @@ export default function AgentWebphoneTab({
           };
         });
       } else if (!isAct && e?.detail?.explicitEnd) {
-        setAcwWrapUp((prev) => (prev.active ? { ...prev, active: false, remaining: 0 } : prev));
+        setAcwWrapUp((prev) => (prev.active ? { ...prev, active: false, remaining: 0, smartHold: false, smartMode: "" } : prev));
       }
     };
     const onDispSync = (e) => {
@@ -380,13 +393,30 @@ export default function AgentWebphoneTab({
     };
   }, []);
 
-  // Local fallback ACW countdown timer so Post-Call Note Card stays visible for ACW duration even for non-queue calls
+  const emitSmartAcwActivity = (mode, active = true, extra = {}) => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("AGENT_ACW_ACTIVITY", {
+        detail: { mode, active, ...extra }
+      })
+    );
+  };
+
+  const handleNoteTextChange = (nextVal) => {
+    setCallNote(nextVal);
+    emitSmartAcwActivity("typing", true, { hasUnsavedNote: Boolean(String(nextVal || "").trim()) });
+  };
+
+  // Local fallback ACW countdown timer (pauses automatically while Smart ACW holds for note typing / dictation)
   useEffect(() => {
     if (!acwWrapUp.active || callStatus !== "Idle") return;
     const timer = setInterval(() => {
       setAcwWrapUp((prev) => {
         if (!prev.active) {
           clearInterval(timer);
+          return prev;
+        }
+        if (prev.smartHold) {
           return prev;
         }
         if (prev.remaining <= 1) {
@@ -403,6 +433,17 @@ export default function AgentWebphoneTab({
     }, 1000);
     return () => clearInterval(timer);
   }, [acwWrapUp.active, callStatus]);
+
+  // Notify Smart ACW whenever dictation or AI note assistant state changes
+  useEffect(() => {
+    emitSmartAcwActivity("dictating", Boolean(isDictatingNote), {
+      hasUnsavedNote: Boolean(String(callNote || "").trim() || isDictatingNote)
+    });
+  }, [isDictatingNote]);
+
+  useEffect(() => {
+    emitSmartAcwActivity("ai_note", Boolean(aiNoteLoading));
+  }, [aiNoteLoading]);
 
   const stopNoteDictation = () => {
     if (noteDictationRecRef.current) {
@@ -449,6 +490,7 @@ export default function AgentWebphoneTab({
             const p = String(prev || "").trim();
             return p ? `${p} ${clean}` : clean;
           });
+          emitSmartAcwActivity("dictating", true, { hasUnsavedNote: true });
         }
       };
       rec.onerror = () => {
@@ -1034,7 +1076,8 @@ export default function AgentWebphoneTab({
 
   const handleFinishAcwWrapUp = () => {
     stopNoteDictation();
-    setAcwWrapUp((prev) => ({ ...prev, active: false, remaining: 0 }));
+    emitSmartAcwActivity("saved", false, { hasUnsavedNote: false });
+    setAcwWrapUp((prev) => ({ ...prev, active: false, remaining: 0, smartHold: false, smartMode: "" }));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("FINISH_AGENT_ACW"));
     }
@@ -1077,6 +1120,7 @@ export default function AgentWebphoneTab({
         return;
       }
       setNoteSaved(true);
+      emitSmartAcwActivity("saved", false, { hasUnsavedNote: false });
       setTimeout(() => setNoteSaved(false), 2500);
       fetchContactsAndDirectory();
       if (opts?.finishAcw) {
@@ -1551,6 +1595,32 @@ export default function AgentWebphoneTab({
                             <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping" />
                             Çağrı Sonrası İşlem (ACW) • {formatDuration(acwWrapUp.remaining)}
                           </span>
+                          {acwWrapUp.smartHold && (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                acwWrapUp.smartMode === "dictating"
+                                  ? "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                                  : `${lightBg} ${text} ${borderLight}`
+                              }`}
+                              title="Not yazma / dikte bitene kadar yeni kuyruk çağrısı bağlanmaz"
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full animate-pulse ${
+                                  acwWrapUp.smartMode === "dictating" ? "bg-rose-500" : bg
+                                }`}
+                              />
+                              {acwWrapUp.smartMode === "dictating"
+                                ? "Dikte Aktif • Çağrı Bekletiliyor"
+                                : acwWrapUp.smartMode === "ai_note"
+                                ? "AI Not Hazırlanıyor • Çağrı Bekletiliyor"
+                                : "Not Yazılıyor • Çağrı Bekletiliyor"}
+                              {typeof acwWrapUp.smartMaxRemaining === "number" && (
+                                <span className="font-mono opacity-80">
+                                  ({formatDuration(acwWrapUp.smartMaxRemaining)})
+                                </span>
+                              )}
+                            </span>
+                          )}
                           {acwWrapUp.queueName && (
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${lightBg} ${text} ${borderLight}`}>
                               Kuyruk: {acwWrapUp.queueName}
@@ -1694,7 +1764,7 @@ export default function AgentWebphoneTab({
                       <textarea
                         ref={noteInputRef}
                         value={callNote}
-                        onChange={(e) => setCallNote(e.target.value)}
+                        onChange={(e) => handleNoteTextChange(e.target.value)}
                         onKeyDown={(e) => {
                           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                             e.preventDefault();
@@ -3303,7 +3373,7 @@ export default function AgentWebphoneTab({
                       <textarea
                         ref={noteInputRef}
                         value={callNote}
-                        onChange={(e) => setCallNote(e.target.value)}
+                        onChange={(e) => handleNoteTextChange(e.target.value)}
                         onKeyDown={(e) => {
                           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                             e.preventDefault();

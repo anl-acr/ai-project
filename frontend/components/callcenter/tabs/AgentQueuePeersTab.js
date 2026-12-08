@@ -1171,9 +1171,10 @@ export default function AgentQueuePeersTab({ backendHost, currentUser, callPanel
     }
 
     if (agent.status === "acw") {
+      const acwSub = String(agent?.current_break?.label || "").trim();
       return {
         hex: "#6366f1",
-        badgeLabel: "ACW / İşlemde",
+        badgeLabel: acwSub ? `ACW • ${acwSub}` : "ACW / İşlemde",
         activityTitle: "ACW Süreci",
         activityValue: "Çağrı Sonrası İşlem (ACW)"
       };

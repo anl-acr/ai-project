@@ -64,6 +64,9 @@ class WebphoneManager {
       isQueueCall: false,
       rawQueueName: "",
       queueAcwTime: null,
+      queueSmartAcwEnabled: true,
+      queueSmartAcwInactivitySec: 12,
+      queueSmartAcwMaxSec: 90,
       callDuration: 0,
       isMuted: false,
       isOnHold: false,
@@ -760,6 +763,9 @@ class WebphoneManager {
       isQueueCall: Boolean(l.isQueueCall || l.queueName),
       rawQueueName: l.rawQueueName || l.queueName || "",
       queueAcwTime: l.queueAcwTime ?? null,
+      queueSmartAcwEnabled: l.queueSmartAcwEnabled !== false,
+      queueSmartAcwInactivitySec: l.queueSmartAcwInactivitySec ?? 12,
+      queueSmartAcwMaxSec: l.queueSmartAcwMaxSec ?? 90,
       callStatus: l.callStatus,
       callDuration: l.callDuration,
       isMuted: l.isMuted,
@@ -806,6 +812,9 @@ class WebphoneManager {
       isQueueCall: activeLine ? Boolean(activeLine.isQueueCall || activeLine.queueName) : false,
       rawQueueName: activeLine ? activeLine.rawQueueName || activeLine.queueName || "" : "",
       queueAcwTime: activeLine ? (activeLine.queueAcwTime ?? null) : null,
+      queueSmartAcwEnabled: activeLine ? activeLine.queueSmartAcwEnabled !== false : true,
+      queueSmartAcwInactivitySec: activeLine ? (activeLine.queueSmartAcwInactivitySec ?? 12) : 12,
+      queueSmartAcwMaxSec: activeLine ? (activeLine.queueSmartAcwMaxSec ?? 90) : 90,
       callDuration: activeLine ? activeLine.callDuration : 0,
       isMuted: activeLine ? activeLine.isMuted : false,
       isOnHold: activeLine ? activeLine.isOnHold : false,
@@ -2789,16 +2798,30 @@ class WebphoneManager {
               qData.acw_time !== undefined && qData.acw_time !== null && Number.isFinite(Number(qData.acw_time))
                 ? Number(qData.acw_time)
                 : null;
+            const resolvedSmartEnabled =
+              qMeta.smart_acw_enabled !== undefined && qMeta.smart_acw_enabled !== null
+                ? Boolean(qMeta.smart_acw_enabled)
+                : true;
+            const resolvedSmartInact =
+              Number(qMeta.smart_acw_inactivity_sec) >= 5 ? Number(qMeta.smart_acw_inactivity_sec) : 12;
+            const resolvedSmartMax =
+              Number(qMeta.smart_acw_max_sec) >= 15 ? Number(qMeta.smart_acw_max_sec) : 90;
             const changed =
               activeLineObj.queueName !== resolvedQ ||
               activeLineObj.isQueueCall !== true ||
               activeLineObj.rawQueueName !== resolvedRawQ ||
-              activeLineObj.queueAcwTime !== resolvedAcw;
+              activeLineObj.queueAcwTime !== resolvedAcw ||
+              activeLineObj.queueSmartAcwEnabled !== resolvedSmartEnabled ||
+              activeLineObj.queueSmartAcwInactivitySec !== resolvedSmartInact ||
+              activeLineObj.queueSmartAcwMaxSec !== resolvedSmartMax;
             if (changed) {
               activeLineObj.queueName = resolvedQ;
               activeLineObj.isQueueCall = true;
               activeLineObj.rawQueueName = resolvedRawQ;
               activeLineObj.queueAcwTime = resolvedAcw;
+              activeLineObj.queueSmartAcwEnabled = resolvedSmartEnabled;
+              activeLineObj.queueSmartAcwInactivitySec = resolvedSmartInact;
+              activeLineObj.queueSmartAcwMaxSec = resolvedSmartMax;
               this.syncLinesToState();
             }
           }

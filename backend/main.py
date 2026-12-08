@@ -14925,7 +14925,13 @@ async def update_agent_status_endpoint(
             except Exception:
                 pass
         elif payload.status == "acw":
-            asyncio.create_task(sync_asterisk_queue_pause(ext_str, True, reason="ACW"))
+            acw_sub_reason = str((brk_payload or {}).get("reason") or "").strip().lower()
+            pause_rsn = (
+                "ACW-Dictation" if acw_sub_reason == "dictating"
+                else "ACW-Note" if acw_sub_reason == "writing_note"
+                else "ACW"
+            )
+            asyncio.create_task(sync_asterisk_queue_pause(ext_str, True, reason=pause_rsn))
         elif payload.status == "break":
             b_reason = str((brk_payload or {}).get("name") or "Break")
             asyncio.create_task(sync_asterisk_queue_pause(ext_str, True, reason=b_reason))
@@ -14941,6 +14947,7 @@ async def update_agent_status_endpoint(
 
         ended_any_break = False
         ended_only_acw = False
+        keep_open_acw = False
         if conditions:
             stmt_active = select(AgentBreakLog).where(
                 AgentBreakLog.end_time.is_(None),
@@ -14952,6 +14959,11 @@ async def update_agent_status_endpoint(
                 if _tenant_owns_record(getattr(r, "tenant_id", None), caller_tid)
             ]
             for active_log in active_logs:
+                # If agent is already in ACW and we are only updating Smart ACW substate (writing_note/dictating),
+                # keep the existing open __ACW__ log row intact instead of splitting it into duplicates.
+                if payload.status == "acw" and str(active_log.break_name or "") == "__ACW__":
+                    keep_open_acw = True
+                    continue
                 active_log.end_time = now_utc
                 active_log.duration_seconds = max(0, int((now_utc - active_log.start_time).total_seconds()))
                 if str(active_log.break_name or "") == "__ACW__":
@@ -14960,7 +14972,7 @@ async def update_agent_status_endpoint(
                     ended_any_break = True
 
         audit_user_lbl = resolve_audit_user_label(user_id_str or ext_str)
-        if payload.status == "acw" and (user_id_str or ext_str):
+        if payload.status == "acw" and (user_id_str or ext_str) and not keep_open_acw:
             db.add(AgentBreakLog(
                 tenant_id=caller_tid,
                 user_id=user_id_str,
@@ -29302,6 +29314,9 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
                     max_calls=q.max_calls,
                     ring_time=q.ring_time,
                     acw_time=q.acw_time,
+                    smart_acw_enabled=getattr(q, "smart_acw_enabled", True),
+                    smart_acw_inactivity_sec=getattr(q, "smart_acw_inactivity_sec", 12),
+                    smart_acw_max_sec=getattr(q, "smart_acw_max_sec", 90),
                     join_announcement_enabled=q.join_announcement_enabled,
                     join_announcement=q.join_announcement,
                     periodic_announcement_enabled=q.periodic_announcement_enabled,
@@ -50634,6 +50649,9 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_timeout_sec INTEGER DEFAULT 4;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_optin_default_join BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_concurrent_breaks INTEGER DEFAULT 0;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_acw_enabled BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_acw_inactivity_sec INTEGER DEFAULT 12;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_acw_max_sec INTEGER DEFAULT 90;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS disposition_codes JSON DEFAULT '[]';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_missed_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_missed_count INTEGER DEFAULT 1;",
@@ -54677,7 +54695,17 @@ async def get_active_call_queue_info(
             pass
 
     if not matched_q:
-        return {"is_queue_call": False, "show_queue_name": False, "queue_name": "", "raw_queue_name": "", "queue_extension": "", "acw_time": None}
+        return {
+            "is_queue_call": False,
+            "show_queue_name": False,
+            "queue_name": "",
+            "raw_queue_name": "",
+            "queue_extension": "",
+            "acw_time": None,
+            "smart_acw_enabled": True,
+            "smart_acw_inactivity_sec": 12,
+            "smart_acw_max_sec": 90,
+        }
 
     show_flag = bool(matched_q.get("show_queue_name", False))
     q_name_val = str(matched_q.get("name") or matched_q.get("extension") or "").strip()
@@ -54689,6 +54717,9 @@ async def get_active_call_queue_info(
         "raw_queue_name": q_name_val,
         "queue_extension": q_ext_val,
         "acw_time": matched_q.get("acw_time"),
+        "smart_acw_enabled": bool(matched_q.get("smart_acw_enabled", True)) if matched_q.get("smart_acw_enabled") is not None else True,
+        "smart_acw_inactivity_sec": int(matched_q.get("smart_acw_inactivity_sec") or 12),
+        "smart_acw_max_sec": int(matched_q.get("smart_acw_max_sec") or 90),
     }
 
 

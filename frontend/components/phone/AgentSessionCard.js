@@ -41,6 +41,16 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
 
   // ACW & Disposition states
   const [acwRemaining, setAcwRemaining] = useState(0);
+  const [smartAcwHold, setSmartAcwHold] = useState({ active: false, mode: "", maxRemaining: 90 });
+  const smartNoteActivityRef = useRef({
+    lastTypingAt: 0,
+    isDictating: false,
+    isAiNoteLoading: false,
+    hasUnsavedNote: false
+  });
+  const smartAcwConfigRef = useRef({ enabled: true, inactivitySec: 12, maxSec: 90 });
+  const smartAcwExtendedSecRef = useRef(0);
+  const smartAcwBackendModeRef = useRef("");
   const [selectedDisposition, setSelectedDisposition] = useState("");
   const [dispositionSaved, setDispositionSaved] = useState(false);
   const [lastEndedCallId, setLastEndedCallId] = useState(null);
@@ -128,6 +138,11 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
     let acwTime = 20;
     let hasPositiveAcw = false;
     let allExplicitZero = targetQueues.length > 0;
+    let smartAcwEnabled = true;
+    let smartAcwInactivitySec = 12;
+    let smartAcwMaxSec = 90;
+    let hasAnySmartEnabled = false;
+    let hasExplicitSmartConfig = false;
     const dispSet = new Set();
 
     targetQueues.forEach((q) => {
@@ -141,6 +156,18 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       } else if (q.acw_time !== 0 && q.acw_time !== "0") {
         allExplicitZero = false;
       }
+      if (q.smart_acw_enabled !== undefined && q.smart_acw_enabled !== null) {
+        hasExplicitSmartConfig = true;
+        if (q.smart_acw_enabled !== false) hasAnySmartEnabled = true;
+      }
+      const qInact = Number(q.smart_acw_inactivity_sec);
+      if (Number.isFinite(qInact) && qInact >= 5) {
+        smartAcwInactivitySec = Math.max(smartAcwInactivitySec, Math.min(60, qInact));
+      }
+      const qMax = Number(q.smart_acw_max_sec);
+      if (Number.isFinite(qMax) && qMax >= 15) {
+        smartAcwMaxSec = Math.max(smartAcwMaxSec, Math.min(300, qMax));
+      }
       if (Array.isArray(q.disposition_codes)) {
         q.disposition_codes.forEach((c) => {
           if (c && String(c).trim()) dispSet.add(String(c).trim());
@@ -148,6 +175,9 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       }
     });
 
+    if (hasExplicitSmartConfig) {
+      smartAcwEnabled = hasAnySmartEnabled;
+    }
     if (allExplicitZero && !hasPositiveAcw) {
       acwTime = 0;
     }
@@ -156,6 +186,9 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       myQueues,
       isQueueMember: myQueues.length > 0,
       acwTime,
+      smartAcwEnabled,
+      smartAcwInactivitySec,
+      smartAcwMaxSec,
       dispositionCodes: dispSet.size > 0 ? Array.from(dispSet) : DEFAULT_DISPOSITIONS
     };
   };
@@ -173,7 +206,12 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
             queueAcwTime:
               wpState?.queueAcwTime !== undefined && wpState?.queueAcwTime !== null
                 ? Number(wpState.queueAcwTime)
-                : null
+                : null,
+            smartAcwEnabled: wpState?.queueSmartAcwEnabled !== false,
+            smartAcwInactivitySec:
+              Number(wpState?.queueSmartAcwInactivitySec) >= 5 ? Number(wpState.queueSmartAcwInactivitySec) : null,
+            smartAcwMaxSec:
+              Number(wpState?.queueSmartAcwMaxSec) >= 15 ? Number(wpState.queueSmartAcwMaxSec) : null
           };
         }
       } else if (currStatus === "Calling") {
@@ -188,14 +226,43 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
         // 1) the agent is ALREADY logged into the queue (never auto-login a logged-out agent!), AND
         // 2) the finished call genuinely came from a Queue (never on direct/internal calls)
         if (endedQueueMeta.isQueueCall && Boolean(agentState?.is_logged_in)) {
-          const { acwTime } = getAgentQueueConfig();
+          const {
+            acwTime,
+            smartAcwEnabled: qSmartEnabled,
+            smartAcwInactivitySec: qSmartInact,
+            smartAcwMaxSec: qSmartMax
+          } = getAgentQueueConfig();
+          const effSmartEnabled =
+            endedQueueMeta.smartAcwEnabled !== undefined ? Boolean(endedQueueMeta.smartAcwEnabled) : qSmartEnabled;
+          const effSmartInact = endedQueueMeta.smartAcwInactivitySec || qSmartInact || 12;
+          const effSmartMax = endedQueueMeta.smartAcwMaxSec || qSmartMax || 90;
+          smartAcwConfigRef.current = {
+            enabled: effSmartEnabled,
+            inactivitySec: effSmartInact,
+            maxSec: effSmartMax
+          };
+
           const hasSpecificAcw =
             endedQueueMeta.queueAcwTime !== null &&
             endedQueueMeta.queueAcwTime !== undefined &&
             Number.isFinite(Number(endedQueueMeta.queueAcwTime));
-          const effectiveAcw = Math.max(0, hasSpecificAcw ? Number(endedQueueMeta.queueAcwTime) : acwTime);
+          let effectiveAcw = Math.max(0, hasSpecificAcw ? Number(endedQueueMeta.queueAcwTime) : acwTime);
+
+          // Smart ACW trigger: even if queue acw_time is 0, protect agent if actively dictating or typing an unsaved note
+          const act = smartNoteActivityRef.current;
+          const hasLiveNoteWork =
+            act.isDictating ||
+            act.isAiNoteLoading ||
+            (act.hasUnsavedNote && Date.now() - act.lastTypingAt <= effSmartInact * 1000);
+          if (effectiveAcw <= 0 && effSmartEnabled && hasLiveNoteWork) {
+            effectiveAcw = effSmartInact;
+          }
+
           if (effectiveAcw > 0) {
             acwActiveRef.current = true;
+            smartAcwExtendedSecRef.current = 0;
+            smartAcwBackendModeRef.current = "";
+            setSmartAcwHold({ active: false, mode: "", maxRemaining: effSmartMax });
             preAcwStateRef.current = {
               is_logged_in: Boolean(agentState?.is_logged_in),
               status: agentState?.status || "online",
@@ -219,7 +286,10 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
                     active: true,
                     remaining: effectiveAcw,
                     isQueueCall: true,
-                    queueName: endedQueueMeta.queueName || ""
+                    queueName: endedQueueMeta.queueName || "",
+                    smartHold: false,
+                    smartMode: "",
+                    smartMaxRemaining: effSmartMax
                   }
                 })
               );
@@ -242,13 +312,75 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
     return () => unsub();
   }, [currentUser, queues, agentState?.user_id, agentState?.extension, agentState?.is_logged_in, agentState?.status]);
 
-  // ACW countdown timer
+  // ACW countdown timer with Smart ACW (Note Typing / Voice Dictation / AI Note Protection)
   useEffect(() => {
     if (agentState?.status !== "acw" || !acwActiveRef.current) {
+      setSmartAcwHold({ active: false, mode: "", maxRemaining: 90 });
       return;
     }
     const timer = setInterval(() => {
+      const cfg = smartAcwConfigRef.current || { enabled: true, inactivitySec: 12, maxSec: 90 };
+      const act = smartNoteActivityRef.current;
+      const nowMs = Date.now();
+      const typingRecent = act.lastTypingAt > 0 && nowMs - act.lastTypingAt <= cfg.inactivitySec * 1000;
+      const activeMode = act.isDictating
+        ? "dictating"
+        : act.isAiNoteLoading
+        ? "ai_note"
+        : typingRecent
+        ? "typing"
+        : "";
+      const withinCap = smartAcwExtendedSecRef.current < cfg.maxSec;
+      const shouldSmartHold = Boolean(cfg.enabled && activeMode && withinCap);
+
+      // Sync supervisor-visible ACW substate once per mode transition
+      const desiredBackendMode = shouldSmartHold ? (activeMode === "dictating" ? "dictating" : "writing_note") : "";
+      if (desiredBackendMode !== smartAcwBackendModeRef.current) {
+        smartAcwBackendModeRef.current = desiredBackendMode;
+        const subBreakObj = desiredBackendMode
+          ? {
+              reason: desiredBackendMode,
+              label: desiredBackendMode === "dictating" ? "Dikte Ediyor" : "Not Yazıyor"
+            }
+          : null;
+        updateStateOnBackend(
+          {
+            is_logged_in: true,
+            status: "acw",
+            current_break: subBreakObj,
+            user_id: currentUser?.id || agentState?.user_id,
+            extension: currentUser?.extension || agentState?.extension
+          },
+          { silent: true }
+        );
+      }
+
       setAcwRemaining((prev) => {
+        if (shouldSmartHold) {
+          const heldVal = prev <= 5 ? Math.max(prev, 5) : prev - 1;
+          if (prev <= 5) {
+            smartAcwExtendedSecRef.current = Math.min(cfg.maxSec, smartAcwExtendedSecRef.current + 1);
+          }
+          const maxRem = Math.max(0, cfg.maxSec - smartAcwExtendedSecRef.current);
+          setSmartAcwHold({ active: true, mode: activeMode, maxRemaining: maxRem });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("AGENT_ACW_STATE", {
+                detail: {
+                  active: true,
+                  remaining: heldVal,
+                  smartHold: true,
+                  smartMode: activeMode,
+                  smartMaxRemaining: maxRem
+                }
+              })
+            );
+          }
+          return heldVal;
+        }
+
+        const maxRem = Math.max(0, cfg.maxSec - smartAcwExtendedSecRef.current);
+        setSmartAcwHold({ active: false, mode: "", maxRemaining: maxRem });
         if (prev <= 1) {
           clearInterval(timer);
           setTimeout(() => {
@@ -260,7 +392,13 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
         if (typeof window !== "undefined") {
           window.dispatchEvent(
             new CustomEvent("AGENT_ACW_STATE", {
-              detail: { active: true, remaining: nextVal }
+              detail: {
+                active: true,
+                remaining: nextVal,
+                smartHold: false,
+                smartMode: "",
+                smartMaxRemaining: maxRem
+              }
             })
           );
         }
@@ -282,11 +420,33 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
         setDispositionSaved(true);
       }
     };
+    const onNoteActivity = (e) => {
+      const d = e?.detail || {};
+      const act = smartNoteActivityRef.current;
+      if (d.mode === "typing") {
+        act.lastTypingAt = Date.now();
+        if (d.hasUnsavedNote !== undefined) act.hasUnsavedNote = Boolean(d.hasUnsavedNote);
+      } else if (d.mode === "dictating") {
+        act.isDictating = Boolean(d.active);
+        if (d.active) act.lastTypingAt = Date.now();
+        if (d.hasUnsavedNote !== undefined) act.hasUnsavedNote = Boolean(d.hasUnsavedNote);
+      } else if (d.mode === "ai_note") {
+        act.isAiNoteLoading = Boolean(d.active);
+        if (d.active) act.lastTypingAt = Date.now();
+      } else if (d.mode === "saved" || d.mode === "reset") {
+        act.lastTypingAt = 0;
+        act.isDictating = false;
+        act.isAiNoteLoading = false;
+        act.hasUnsavedNote = false;
+      }
+    };
     window.addEventListener("FINISH_AGENT_ACW", onFinishAcw);
     window.addEventListener("CALL_DISPOSITION_SELECTED", onDispSelected);
+    window.addEventListener("AGENT_ACW_ACTIVITY", onNoteActivity);
     return () => {
       window.removeEventListener("FINISH_AGENT_ACW", onFinishAcw);
       window.removeEventListener("CALL_DISPOSITION_SELECTED", onDispSelected);
+      window.removeEventListener("AGENT_ACW_ACTIVITY", onNoteActivity);
     };
   }, [agentState?.status, effectiveUserId, currentUser?.extension]);
 
@@ -670,6 +830,15 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
 
   const finishAcwSession = () => {
     acwActiveRef.current = false;
+    smartAcwExtendedSecRef.current = 0;
+    smartAcwBackendModeRef.current = "";
+    smartNoteActivityRef.current = {
+      lastTypingAt: 0,
+      isDictating: false,
+      isAiNoteLoading: false,
+      hasUnsavedNote: false
+    };
+    setSmartAcwHold({ active: false, mode: "", maxRemaining: 90 });
     setAcwRemaining(0);
     if (typeof window !== "undefined") {
       window.dispatchEvent(
@@ -766,8 +935,15 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       };
     }
     if (agentState?.status === "acw") {
+      const subLbl = smartAcwHold.active
+        ? smartAcwHold.mode === "dictating"
+          ? "Dikte Ediyor"
+          : smartAcwHold.mode === "ai_note"
+          ? "AI Not Hazırlanıyor"
+          : "Not Yazıyor"
+        : "Çağrı Sonrası İşlem";
       return {
-        text: `ACW (Çağrı Sonrası İşlem) • ${formatTimer(acwRemaining || liveBreakSeconds)}`,
+        text: `ACW (${subLbl}) • ${formatTimer(acwRemaining || liveBreakSeconds)}`,
         badgeClass: `${lightBg} ${text} ${borderLight}`,
         indicatorClass: `${bg} animate-pulse`
       };

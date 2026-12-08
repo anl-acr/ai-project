@@ -107,6 +107,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     max_calls: 0,
     ring_time: 15,
     acw_time: 5,
+    smart_acw_enabled: true,
+    smart_acw_inactivity_sec: 12,
+    smart_acw_max_sec: 90,
     max_concurrent_breaks: 0,
     ring_profile: "",
     disposition_codes: DEFAULT_DISPOSITION_CODES,
@@ -461,6 +464,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           survey_optin_accept_digit: queueData.survey_optin_accept_digit || "1",
           survey_optin_timeout_sec: Number(queueData.survey_optin_timeout_sec) > 0 ? Number(queueData.survey_optin_timeout_sec) : 4,
           survey_optin_default_join: Boolean(queueData.survey_optin_default_join),
+          smart_acw_enabled: queueData.smart_acw_enabled !== false,
+          smart_acw_inactivity_sec: Number(queueData.smart_acw_inactivity_sec) >= 5 ? Number(queueData.smart_acw_inactivity_sec) : 12,
+          smart_acw_max_sec: Number(queueData.smart_acw_max_sec) >= 15 ? Number(queueData.smart_acw_max_sec) : 90,
           disposition_codes: Array.isArray(queueData.disposition_codes) && queueData.disposition_codes.length > 0
             ? queueData.disposition_codes
             : DEFAULT_DISPOSITION_CODES
@@ -479,6 +485,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         // Reset form
         setFormData({
           extension: "", name: "", strategy: "ringall", max_calls: 0, ring_time: 15, acw_time: 5,
+          smart_acw_enabled: true, smart_acw_inactivity_sec: 12, smart_acw_max_sec: 90,
           max_concurrent_breaks: 0, ring_profile: "", disposition_codes: DEFAULT_DISPOSITION_CODES,
           join_announcement_enabled: false, join_announcement: "",
           periodic_announcement_enabled: false, periodic_announcement: "", periodic_announcement_interval: 30,
@@ -972,6 +979,72 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             />
             <p className="text-[10px] text-slate-500 mt-1.5">Aynı anda molaya çıkabilecek temsilci sayısı (0 = Sınırsız).</p>
           </div>
+        </div>
+
+        {/* Akıllı ACW (Not Yazma / Dikte Koruması) */}
+        <div className={`mt-4 p-4 rounded-2xl border transition-all ${formData.smart_acw_enabled !== false ? `${lightBg} ${borderLight}` : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800"}`}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h5 className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                <span>Akıllı ACW — Not / Dikte Koruması</span>
+              </h5>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Temsilci çağrı sonrası not yazarken veya sesle dikte ederken yeni kuyruk çağrısı bağlamaz; not kaydedildiğinde veya hareketsizlik/tavan süresi dolunca otomatik Müsait olur.
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={formData.smart_acw_enabled !== false}
+                onChange={(e) => setFormData((prev) => ({ ...prev, smart_acw_enabled: e.target.checked }))}
+                className="sr-only peer"
+              />
+              <div className={`w-10 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all ${formData.smart_acw_enabled !== false ? bg : ""}`} />
+            </label>
+          </div>
+
+          {formData.smart_acw_enabled !== false && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-800/80">
+              <div className="flex flex-col">
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Hareketsizlik Zaman Aşımı (Sn)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={formData.smart_acw_inactivity_sec ?? 12}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      smart_acw_inactivity_sec: Math.max(5, Math.min(60, Number(e.target.value) || 12))
+                    }))
+                  }
+                  className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                />
+                <p className="text-[10px] text-slate-500 mt-1">Yazma/dikte durduktan kaç saniye sonra sayaç devam etsin (Örn: 12 sn).</p>
+              </div>
+              <div className="flex flex-col">
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Maksimum Uzatma Tavanı (Sn)
+                </label>
+                <input
+                  type="number"
+                  min={15}
+                  max={300}
+                  value={formData.smart_acw_max_sec ?? 90}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      smart_acw_max_sec: Math.max(15, Math.min(300, Number(e.target.value) || 90))
+                    }))
+                  }
+                  className={`w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 ${ring} text-slate-800 dark:text-white`}
+                />
+                <p className="text-[10px] text-slate-500 mt-1">Suistimali önlemek için toplam üst sınır (Örn: 90 sn).</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
