@@ -14642,6 +14642,19 @@ async def update_agent_status_endpoint(
     if not ext_str and user_id_str and user_id_str.isdigit() and len(user_id_str) <= 5:
         ext_str = user_id_str
 
+    # Guard: Never allow post-call ACW to auto-login an agent who is currently logged out
+    if payload.status == "acw":
+        _cur_st_acw = active_agent_status.get(ext_str or "") or active_agent_status.get(user_id_str or "")
+        if not (_cur_st_acw and _cur_st_acw.get("is_logged_in")):
+            _off_state = {
+                "is_logged_in": False,
+                "status": "offline",
+                "current_break": None,
+                "user_id": user_id_str or payload.user_id,
+                "extension": ext_str,
+            }
+            return {"status": "ignored_logged_out_acw", "agent_state": _off_state, "state": _off_state}
+
     # Enforce Queue Membership before allowing login (except post-call ACW wrap-up)
     if payload.is_logged_in and payload.status != "acw":
         try:
@@ -54521,12 +54534,12 @@ async def get_active_call_queue_info(
         caller_digits = re.sub(r"\D", "", str(caller))
         caller_last10 = caller_digits[-10:] if len(caller_digits) >= 10 else caller_digits
         try:
-            cutoff = datetime.datetime.utcnow() - datetime.timedelta(minutes=5)
+            cutoff = datetime.datetime.utcnow() - datetime.timedelta(seconds=90)
             stmt = (
                 select(Call)
                 .where(Call.start_time >= cutoff, Call.end_time.is_(None))
                 .order_by(Call.start_time.desc())
-                .limit(25)
+                .limit(15)
             )
             res_calls = await db.execute(stmt)
             recent_calls = res_calls.scalars().all()
@@ -54540,15 +54553,14 @@ async def get_active_call_queue_info(
                         q_k = h_src.split(":")[1].strip().lower()
                         if q_k in queue_lookup:
                             matched_q = queue_lookup[q_k]
-                            break
-                    if h_src.startswith("transfer:"):
+                    elif h_src.startswith("transfer:"):
                         q_k = h_src.split(":")[1].strip().lower()
                         if q_k in queue_lookup:
                             matched_q = queue_lookup[q_k]
-                            break
-                    if callee_str in queue_lookup:
+                    elif callee_str in queue_lookup:
                         matched_q = queue_lookup[callee_str]
-                        break
+                    # Only inspect the LATEST active call for this caller so an older queue call never contaminates a fresh direct call
+                    break
         except Exception:
             pass
 

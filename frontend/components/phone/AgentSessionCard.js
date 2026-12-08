@@ -184,8 +184,10 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
         const endedQueueMeta = lastInCallQueueRef.current || { isQueueCall: false, queueName: "", queueAcwTime: null };
         lastInCallQueueRef.current = { isQueueCall: false, queueName: "", queueAcwTime: null };
 
-        // ACW only activates when the finished call came from a Queue (never on internal extension-to-extension or direct calls)
-        if (endedQueueMeta.isQueueCall) {
+        // ACW only activates when:
+        // 1) the agent is ALREADY logged into the queue (never auto-login a logged-out agent!), AND
+        // 2) the finished call genuinely came from a Queue (never on direct/internal calls)
+        if (endedQueueMeta.isQueueCall && Boolean(agentState?.is_logged_in)) {
           const { acwTime } = getAgentQueueConfig();
           const hasSpecificAcw =
             endedQueueMeta.queueAcwTime !== null &&
@@ -676,9 +678,8 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
         })
       );
     }
-    const { isQueueMember } = getAgentQueueConfig();
-    const wasLoggedIn = preAcwStateRef.current?.is_logged_in;
-    if (wasLoggedIn || isQueueMember) {
+    const wasLoggedIn = Boolean(preAcwStateRef.current?.is_logged_in);
+    if (wasLoggedIn) {
       const nextState = {
         is_logged_in: true,
         status: "online",
