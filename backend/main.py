@@ -30157,7 +30157,7 @@ async def get_license_status(request: Request):
 
     _af_is_all = (not allowed_features) or ("*" in allowed_features)
     _cc_keys = ("acd_queues", "qa_triage", "breaks", "wallboard", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
-    _ai_keys = ("dashboard", "ai_agents", "rag_kb", "rule_editor", "ai_config_assistant", "live_translator", "lang_detect", "emotion_management", "crisis_alerts", "ai_whisper", "qa", "voice_biometrics", "ai_providers", "ai_task_routing", "api_budgets", "roi_settings")
+    _ai_keys = ("dashboard", "ai_agents", "rag_kb", "rule_editor", "ai_config_assistant", "live_translator", "lang_detect", "emotion_management", "crisis_alerts", "ai_whisper", "qa", "qa_triage", "voice_biometrics", "ai_providers", "ai_task_routing", "api_budgets", "roi_settings")
     license_capabilities = {
         "pbx": True,
         "call_center": _af_is_all or any(k in allowed_features for k in _cc_keys),

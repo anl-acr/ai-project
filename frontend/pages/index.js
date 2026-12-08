@@ -540,8 +540,8 @@ export default function Home() {
     if (!tabId) return "operations";
     if (["call-center", "omnichannel"].includes(tabId)) return "operations";
     if (["pbx-board", "wallboard", "realtime-calls", "dashboard", "system-status"].includes(tabId)) return "panolar";
-    if (["acd-queues", "qa-triage", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
-    if (["ai-config-assistant", "ai-agents", "omnichannel-chatbot", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
+    if (["acd-queues", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
+    if (["ai-config-assistant", "ai-agents", "qa-triage", "omnichannel-chatbot", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
     if (tabId === "scheduled-reports" || tabId === "reports" || String(tabId).startsWith("reports-")) return "reportsGroup";
     if (["settings", "event-logs", "troubleshooting", "sip-debugger", "security"].includes(tabId)) return "system";
     return "pbxGroup";
@@ -4257,6 +4257,10 @@ export default function Home() {
       if (af.includes("-omnichannel_chatbot")) return false;
       return af.includes("omnichannel_chatbot") || af.includes("omnichannel") || af.includes("ai_agents") || af.includes("channels");
     }
+    if (featId === "qa_triage") {
+      if (af.includes("-qa_triage")) return false;
+      return af.includes("qa_triage") || af.includes("qa") || af.includes("ai_agents") || af.includes("acd_queues") || af.includes("supervisor");
+    }
     if (["reports_ring_group", "reports_emergency_alerts", "reports_subscriber_summary", "reports_direct_missed"].includes(featId)) {
       if (af.includes(`-${featId}`)) return false;
       return af.includes(featId) || af.includes("reports_cdr") || af.includes("reports_pano") || af.includes("reports_all") || af.includes("reports");
@@ -4932,10 +4936,9 @@ export default function Home() {
           {/* Group 3: Çağrı Merkezi (Professional & Üzeri) */}
           {(() => {
             const showQueues = Boolean(hasQueuesPermission);
-            const showQaTriage = isFeatureVisibleInMenu("qa_triage") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "qa_triage" || p.startsWith("qa_triage:"))));
             const showDialer = isFeatureVisibleInMenu("dialer") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dialer" || p.startsWith("dialer:"))));
             const showCalendar = isFeatureVisibleInMenu("calendar") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "calendar" || p.startsWith("calendar:"))));
-            if (!showQueues && !showQaTriage && !showDialer && !showCalendar) return null;
+            if (!showQueues && !showDialer && !showCalendar) return null;
             return (
               <div className="aida-sidebar-group flex flex-col gap-1">
                 {!isSidebarCollapsed ? (
@@ -4988,28 +4991,6 @@ export default function Home() {
                     </button>
                   )}
 
-                  {showQaTriage && (
-                    <button
-                      onClick={() => setActiveTab("qa-triage")}
-                      aria-current={activeTab === "qa-triage" ? "page" : undefined}
-                      title="AI Kalite Triyaj Merkezi"
-                      className={`w-full flex items-center ${
-                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
-                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
-                        activeTab === "qa-triage" ? sidebarActiveItemCls : sidebarInactiveItemCls
-                      }`}
-                    >
-                      <ShieldAlert size={16} className={`shrink-0 ${activeTab === "qa-triage" ? text : ""}`} />
-                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[155px] opacity-100"}`}>AI Kalite Triyaj</span>
-                      {!isSidebarCollapsed && qaTriagePendingCount > 0 && (
-                        <span className="ml-auto px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-500 text-white leading-none">
-                          {qaTriagePendingCount > 99 ? "99+" : qaTriagePendingCount}
-                        </span>
-                      )}
-                      {renderTierLockBadge("qa_triage")}
-                    </button>
-                  )}
-
                   {showDialer && (
                     <button
                       onClick={() => setActiveTab("dialer")}
@@ -5049,7 +5030,7 @@ export default function Home() {
           })()}
 
           {/* Group 4: Yapay Zeka (Enterprise / AI Suite) */}
-          {["ai_config_assistant", "ai_agents", "omnichannel_chatbot", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("omnichannel_chatbot:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
+          {["ai_config_assistant", "ai_agents", "qa_triage", "omnichannel_chatbot", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("qa_triage:") || p === "qa_triage" || p.startsWith("omnichannel_chatbot:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
           <div className="aida-sidebar-group flex flex-col gap-1">
             {!isSidebarCollapsed ? (
               <button
@@ -5115,6 +5096,28 @@ export default function Home() {
                   <Bot size={16} className={`shrink-0 ${activeTab === "ai-agents" ? text : ""}`} />
                   <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>AI Temsilcileri</span>
                   {renderTierLockBadge("ai_agents")}
+                </button>
+              )}
+
+              {isFeatureVisibleInMenu("qa_triage") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "qa_triage" || p.startsWith("qa_triage:")))) && (
+                <button
+                  onClick={() => setActiveTab("qa-triage")}
+                  aria-current={activeTab === "qa-triage" ? "page" : undefined}
+                  title="AI Kalite Triyaj & Anomali Merkezi"
+                  className={`w-full flex items-center ${
+                    isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                  } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                    activeTab === "qa-triage" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                  }`}
+                >
+                  <ShieldAlert size={16} className={`shrink-0 ${activeTab === "qa-triage" ? text : ""}`} />
+                  <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[155px] opacity-100"}`}>AI Kalite Triyaj</span>
+                  {!isSidebarCollapsed && qaTriagePendingCount > 0 && (
+                    <span className="ml-auto px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-500 text-white leading-none">
+                      {qaTriagePendingCount > 99 ? "99+" : qaTriagePendingCount}
+                    </span>
+                  )}
+                  {renderTierLockBadge("qa_triage")}
                 </button>
               )}
 

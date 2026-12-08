@@ -45,6 +45,7 @@ export const AI_SUITE_CORE_FEATURES = [
   "crisis_alerts",
   "ai_whisper",
   "qa",
+  "qa_triage",
   "voice_biometrics",
   "ai_providers",
   "ai_task_routing",

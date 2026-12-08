@@ -510,6 +510,16 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     if ((featId.startsWith("reports_") || featId === "agent_timeline") && (licensedFeatures.includes("reports_all") || licensedFeatures.includes("reports"))) {
       return true;
     }
+    if (featId === "qa_triage") {
+      if (licensedFeatures.includes("-qa_triage")) return false;
+      return (
+        licensedFeatures.includes("qa_triage") ||
+        licensedFeatures.includes("qa") ||
+        licensedFeatures.includes("ai_agents") ||
+        licensedFeatures.includes("acd_queues") ||
+        licensedFeatures.includes("supervisor")
+      );
+    }
     return licensedFeatures.includes(featId);
   };
 
@@ -679,7 +689,6 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       icon: Shield,
       items: [
         "acd_queues",
-        "qa_triage",
         "supervisor",
         "call_monitor",
         "callback_tasks",
@@ -706,6 +715,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
         "ai_providers",
         "ai_task_routing",
         "qa",
+        "qa_triage",
         "lang_detect",
         "emotion_management",
         "ai_whisper",
