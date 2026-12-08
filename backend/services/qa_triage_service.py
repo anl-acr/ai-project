@@ -27,10 +27,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database.config import AsyncSessionLocal, engine
 from backend.database.models import (
     Call,
+    PBXQueue,
     QACoachingNote,
     QAQuestion,
     QATriageCase,
     SystemSetting,
+    SystemUser,
     Transcript,
 )
 from backend.services.redis_state import _get_redis, is_redis_active
@@ -131,6 +133,175 @@ def _apply_tenant_filter(stmt, model_cls, tenant_id: Optional[str]):
             )
         )
     return stmt.where(model_cls.tenant_id == tid)
+
+
+def _extract_member_tokens(members_raw: Any) -> List[str]:
+    tokens: List[str] = []
+    if not isinstance(members_raw, list):
+        return tokens
+    for item in members_raw:
+        if isinstance(item, dict):
+            for k in ("extension", "ext", "user_id", "id", "name", "full_name"):
+                v = str(item.get(k) or "").strip()
+                if v:
+                    tokens.append(v)
+        elif item is not None:
+            v = str(item).strip()
+            if v:
+                tokens.append(v)
+    return tokens
+
+
+async def resolve_supervisor_scope(
+    db: AsyncSession,
+    tenant_id: Optional[str],
+    user_id: Optional[str],
+    user_role: Optional[str],
+    user_ext: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Resolves Nornia's existing per-user supervisor scope (`SystemUser.managed_queues`,
+    `SystemUser.managed_users`, and `PBXQueue.supervisors`).
+    - Admin / superadmin or unscoped supervisors -> `is_scoped = False` (full tenant view).
+    - Scoped supervisors -> returns allowed queue names/extensions and allowed agent
+      extensions/names so QA Triage Inbox, Radar, Telemetry and Bell Alerts strictly match.
+    """
+    role_low = str(user_role or "").strip().lower()
+    uid_str = str(user_id or "").strip()
+    ext_str = str(user_ext or "").strip()
+
+    if role_low in ("admin", "superadmin") or uid_str.lower() == "admin":
+        return {"is_scoped": False}
+
+    eff_tenant = _tenant_key(tenant_id)
+
+    # 1. Load tenant users & queues
+    res_u = await db.execute(_apply_tenant_filter(select(SystemUser), SystemUser, eff_tenant))
+    all_users = list(res_u.scalars().all())
+    res_q = await db.execute(_apply_tenant_filter(select(PBXQueue), PBXQueue, eff_tenant))
+    all_queues = list(res_q.scalars().all())
+
+    cur_user = None
+    for u in all_users:
+        if (uid_str and str(u.id) == uid_str) or (ext_str and str(u.extension or "") == ext_str):
+            cur_user = u
+            break
+
+    # If user is admin in DB, treat as unscoped
+    if cur_user and str(cur_user.role or "").strip().lower() in ("admin", "superadmin"):
+        return {"is_scoped": False}
+
+    cur_uid = str(cur_user.id) if cur_user else uid_str
+    cur_ext = str(cur_user.extension or "") if cur_user else ext_str
+
+    raw_m_users = (
+        [str(x).strip() for x in (cur_user.managed_users or []) if str(x).strip()]
+        if cur_user and isinstance(cur_user.managed_users, list)
+        else []
+    )
+    raw_m_queues = (
+        [str(x).strip() for x in (cur_user.managed_queues or []) if str(x).strip()]
+        if cur_user and isinstance(cur_user.managed_queues, list)
+        else []
+    )
+
+    # Also include any queue where this user is explicitly listed in PBXQueue.supervisors
+    matched_queues: List[PBXQueue] = []
+    for q in all_queues:
+        q_id_s = str(q.id)
+        q_ext_s = str(q.extension or "").strip()
+        q_name_s = str(q.name or "").strip()
+        in_user_managed = bool(
+            raw_m_queues
+            and (q_id_s in raw_m_queues or (q_ext_s and q_ext_s in raw_m_queues) or (q_name_s and q_name_s in raw_m_queues))
+        )
+        sup_list = [str(s).strip() for s in (q.supervisors or []) if str(s).strip()] if isinstance(q.supervisors, list) else []
+        in_queue_sups = bool(
+            (cur_uid and cur_uid in sup_list) or (cur_ext and cur_ext in sup_list)
+        )
+        if in_user_managed or in_queue_sups:
+            matched_queues.append(q)
+
+    # If neither managed_users nor managed_queues nor queue supervisors are configured -> unscoped
+    if not raw_m_users and not raw_m_queues and not matched_queues:
+        return {"is_scoped": False}
+
+    allowed_queue_names = set()
+    allowed_queue_exts = set()
+    allowed_agent_exts = set()
+    allowed_agent_names = set()
+
+    # Expand matched queues -> queue identifiers + all queue member agents
+    member_tokens = set()
+    for q in matched_queues:
+        if q.name:
+            allowed_queue_names.add(str(q.name).strip().lower())
+        if q.extension:
+            allowed_queue_exts.add(str(q.extension).strip())
+        for tok in _extract_member_tokens(q.queueMembers):
+            member_tokens.add(tok)
+
+    # Also keep raw_m_queues strings in case a queue name was stored directly
+    for mq in raw_m_queues:
+        allowed_queue_names.add(mq.lower())
+        if mq.isdigit():
+            allowed_queue_exts.add(mq)
+
+    # Expand managed_users + queue members -> extensions & full names
+    target_user_tokens = set(raw_m_users) | member_tokens
+    for tok in target_user_tokens:
+        if tok.isdigit():
+            allowed_agent_exts.add(tok)
+        else:
+            allowed_agent_names.add(tok.lower())
+
+    for u in all_users:
+        u_id_s = str(u.id)
+        u_ext_s = str(u.extension or "").strip()
+        u_name_s = str(u.full_name or "").strip()
+        if (
+            u_id_s in target_user_tokens
+            or (u_ext_s and u_ext_s in target_user_tokens)
+            or (u_name_s and u_name_s.lower() in allowed_agent_names)
+        ):
+            if u_ext_s:
+                allowed_agent_exts.add(u_ext_s)
+            if u_name_s:
+                allowed_agent_names.add(u_name_s.lower())
+
+    return {
+        "is_scoped": True,
+        "allowed_queue_names": allowed_queue_names,
+        "allowed_queue_exts": allowed_queue_exts,
+        "allowed_agent_exts": allowed_agent_exts,
+        "allowed_agent_names": allowed_agent_names,
+    }
+
+
+def case_matches_supervisor_scope(case_obj: QATriageCase, scope: Optional[Dict[str, Any]]) -> bool:
+    if not scope or not scope.get("is_scoped"):
+        return True
+
+    q_name = str(case_obj.queue_name or "").strip().lower()
+    callee = str(case_obj.callee_number or "").strip()
+    ag_ext = str(case_obj.agent_ext or "").strip()
+    ag_name = str(case_obj.agent_name or "").strip().lower()
+
+    if q_name and q_name in (scope.get("allowed_queue_names") or set()):
+        return True
+    if callee and callee in (scope.get("allowed_queue_exts") or set()):
+        return True
+    if ag_ext and ag_ext in (scope.get("allowed_agent_exts") or set()):
+        return True
+    if ag_name:
+        for allowed_n in (scope.get("allowed_agent_names") or set()):
+            if allowed_n and (ag_name == allowed_n or allowed_n in ag_name or ag_name in allowed_n):
+                return True
+        # Also match extension embedded in agent_name e.g. "Ali Yılmaz (1001)"
+        for allowed_e in (scope.get("allowed_agent_exts") or set()):
+            if allowed_e and re.search(rf"\b{re.escape(allowed_e)}\b", ag_name):
+                return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -840,16 +1011,39 @@ async def process_call_through_funnel(
         if m_ext:
             agent_ext = m_ext.group(1)
 
-        # Extract queue name from callflow_trace or ivr_events if available
+        # Extract queue name from ivr_events, callee_number (PBXQueue.extension), callflow_trace, or agent_ext membership
         queue_name = ""
         try:
             if isinstance(call.ivr_events, list):
                 for ev in call.ivr_events:
                     if isinstance(ev, dict) and ev.get("queue"):
-                        queue_name = str(ev.get("queue"))
+                        queue_name = str(ev.get("queue")).strip()
                         break
         except Exception:
             pass
+        if not queue_name:
+            try:
+                res_qs = await db.execute(_apply_tenant_filter(select(PBXQueue), PBXQueue, eff_tenant))
+                tenant_queues = list(res_qs.scalars().all())
+                callee_clean = (call.callee_number or "").strip()
+                trace_low = str(call.callflow_trace or "").lower()
+                for q in tenant_queues:
+                    if callee_clean and q.extension and str(q.extension).strip() == callee_clean:
+                        queue_name = str(q.name or "").strip()
+                        break
+                if not queue_name and trace_low:
+                    for q in tenant_queues:
+                        qn = str(q.name or "").strip()
+                        if qn and qn.lower() in trace_low:
+                            queue_name = qn
+                            break
+                if not queue_name and agent_ext:
+                    for q in tenant_queues:
+                        if agent_ext in _extract_member_tokens(q.queueMembers):
+                            queue_name = str(q.name or "").strip()
+                            break
+            except Exception:
+                pass
 
         # Upsert QATriageCase
         stmt_ex = select(QATriageCase).where(QATriageCase.call_id == call_id)
@@ -974,6 +1168,7 @@ async def compute_anomaly_radar_and_digest(
     hours: int = 24,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    supervisor_scope: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Computes:
@@ -1021,6 +1216,8 @@ async def compute_anomaly_radar_and_digest(
         eff_tenant,
     )
     all_cases = list((await db.execute(stmt)).scalars().all())
+    if supervisor_scope and supervisor_scope.get("is_scoped"):
+        all_cases = [c for c in all_cases if case_matches_supervisor_scope(c, supervisor_scope)]
 
     # Filter into primary period (`hours` or custom date range) vs baseline
     period_cases: List[QATriageCase] = []

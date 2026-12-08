@@ -519,6 +519,7 @@ export default function Home() {
           headers: {
             "X-Tenant-ID": tid,
             "X-User-ID": String(currentUser?.id || "admin"),
+            "X-User-Extension": String(currentUser?.extension || ""),
             "X-User-Role": String(currentUser?.role || "admin"),
           },
         });

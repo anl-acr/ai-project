@@ -1091,10 +1091,12 @@ async def get_in_app_notifications(
                 "alert_sound": True,
             })
 
-    # A3) Critical AI QA Triage Exceptions (Risk >= critical or KVKK/Compliance Breach)
+    # A3) Critical AI QA Triage Exceptions (Risk >= critical or KVKK/Compliance Breach, strictly supervisor-scoped)
     if is_privileged:
         try:
             from backend.database.models import QATriageCase
+            from backend.services.qa_triage_service import resolve_supervisor_scope, case_matches_supervisor_scope
+            sup_scope = await resolve_supervisor_scope(db, tenant_id, uid, role, ext)
             since_24h = now_utc - datetime.timedelta(hours=24)
             stmt_qt = _apply_tenant_filter(
                 select(QATriageCase).where(
@@ -1108,8 +1110,10 @@ async def get_in_app_notifications(
                 ),
                 QATriageCase,
                 tenant_id,
-            ).order_by(desc(QATriageCase.final_risk_score), desc(QATriageCase.created_at)).limit(4)
+            ).order_by(desc(QATriageCase.final_risk_score), desc(QATriageCase.created_at)).limit(40 if sup_scope.get("is_scoped") else 4)
             qt_rows = list((await db.execute(stmt_qt)).scalars().all())
+            if sup_scope.get("is_scoped"):
+                qt_rows = [r for r in qt_rows if case_matches_supervisor_scope(r, sup_scope)][:4]
             for qtc in qt_rows:
                 qtid = f"qatriage::{qtc.id}"
                 if qtid in user_read_ids:

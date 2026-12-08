@@ -42,11 +42,13 @@ from backend.services.qa_triage_service import (
     _estimate_turn_offset_sec,
     _tenant_key,
     backfill_recent_calls,
+    case_matches_supervisor_scope,
     compute_anomaly_radar_and_digest,
     get_qa_triage_config,
     maybe_schedule_initial_auto_sync,
     process_call_through_funnel,
     qa_funnel_manager,
+    resolve_supervisor_scope,
     save_qa_triage_config,
 )
 
@@ -182,6 +184,9 @@ async def get_qa_triage_inbox(
         base_t3 = base_t3.where(or_(QATriageCase.call_started_at <= win_end, QATriageCase.created_at <= win_end))
 
     all_t3_rows = list((await db.execute(base_t3.order_by(desc(QATriageCase.final_risk_score), desc(QATriageCase.created_at)).limit(1000))).scalars().all())
+    scope = await resolve_supervisor_scope(db, tid, ctx["user_id"], ctx["role"], ctx["extension"])
+    if scope.get("is_scoped"):
+        all_t3_rows = [r for r in all_t3_rows if case_matches_supervisor_scope(r, scope)]
 
     if len(all_t3_rows) == 0:
         # Silently bootstrap recent calls in background once if tenant has no triage rows yet
@@ -249,9 +254,13 @@ async def get_qa_triage_inbox(
         desc(QATriageCase.compliance_breach),
         desc(QATriageCase.final_risk_score),
         desc(QATriageCase.call_started_at),
-    ).offset(offset).limit(limit)
-
-    rows = list((await db.execute(stmt)).scalars().all())
+    )
+    if scope.get("is_scoped"):
+        candidate_rows = list((await db.execute(stmt.limit(1000))).scalars().all())
+        scoped_rows = [r for r in candidate_rows if case_matches_supervisor_scope(r, scope)]
+        rows = scoped_rows[offset : offset + limit]
+    else:
+        rows = list((await db.execute(stmt.offset(offset).limit(limit))).scalars().all())
     return {
         "items": [_case_to_dict(r) for r in rows],
         "counts": counts,
@@ -274,6 +283,9 @@ async def get_qa_triage_case_detail(
     case_obj = await db.get(QATriageCase, case_id)
     if not case_obj:
         raise HTTPException(status_code=404, detail="Triyaj vakası bulunamadı.")
+    scope = await resolve_supervisor_scope(db, ctx["tenant_id"], ctx["user_id"], ctx["role"], ctx["extension"])
+    if scope.get("is_scoped") and not case_matches_supervisor_scope(case_obj, scope):
+        raise HTTPException(status_code=403, detail="Bu triyaj vakası yetkili olduğunuz kuyruk/ekip kapsamı dışındadır.")
 
     call = await db.get(Call, case_obj.call_id)
     res_t = await db.execute(
@@ -373,6 +385,9 @@ async def execute_qa_triage_action(
     case_obj = await db.get(QATriageCase, case_id)
     if not case_obj:
         raise HTTPException(status_code=404, detail="Triyaj vakası bulunamadı.")
+    scope = await resolve_supervisor_scope(db, ctx["tenant_id"], ctx["user_id"], ctx["role"], ctx["extension"])
+    if scope.get("is_scoped") and not case_matches_supervisor_scope(case_obj, scope):
+        raise HTTPException(status_code=403, detail="Bu triyaj vakası yetkili olduğunuz kuyruk/ekip kapsamı dışındadır.")
 
     act = (payload.action or "").strip().lower()
     sup_name = (payload.supervisor_name or ctx["user_name"] or ctx["user_id"] or "Süpervizör").strip()
@@ -516,12 +531,14 @@ async def get_qa_triage_radar(
     db: AsyncSession = Depends(get_db),
 ):
     ctx = _extract_ctx(request)
+    scope = await resolve_supervisor_scope(db, ctx["tenant_id"], ctx["user_id"], ctx["role"], ctx["extension"])
     radar = await compute_anomaly_radar_and_digest(
         db,
         ctx["tenant_id"],
         hours=hours,
         start_date=start_date.strip() or None,
         end_date=end_date.strip() or None,
+        supervisor_scope=scope,
     )
     radar["telemetry"] = qa_funnel_manager.get_telemetry()
     return radar
@@ -534,25 +551,39 @@ async def get_qa_triage_telemetry(
 ):
     ctx = _extract_ctx(request)
     tid = ctx["tenant_id"]
-    stmt_p = _apply_tenant_filter(
-        select(func.count(QATriageCase.id)).where(
-            QATriageCase.funnel_tier == "tier3_triage",
-            QATriageCase.status.in_(["pending", "in_review"]),
-        ),
-        QATriageCase,
-        tid,
-    )
-    stmt_c = _apply_tenant_filter(
-        select(func.count(QATriageCase.id)).where(
-            QATriageCase.funnel_tier == "tier3_triage",
-            QATriageCase.status.in_(["pending", "in_review"]),
-            QATriageCase.severity == "critical",
-        ),
-        QATriageCase,
-        tid,
-    )
-    pending_count = int((await db.execute(stmt_p)).scalar() or 0)
-    critical_count = int((await db.execute(stmt_c)).scalar() or 0)
+    scope = await resolve_supervisor_scope(db, tid, ctx["user_id"], ctx["role"], ctx["extension"])
+    if scope.get("is_scoped"):
+        stmt_open = _apply_tenant_filter(
+            select(QATriageCase).where(
+                QATriageCase.funnel_tier == "tier3_triage",
+                QATriageCase.status.in_(["pending", "in_review"]),
+            ),
+            QATriageCase,
+            tid,
+        ).limit(1000)
+        open_rows = [r for r in (await db.execute(stmt_open)).scalars().all() if case_matches_supervisor_scope(r, scope)]
+        pending_count = len(open_rows)
+        critical_count = sum(1 for r in open_rows if r.severity == "critical")
+    else:
+        stmt_p = _apply_tenant_filter(
+            select(func.count(QATriageCase.id)).where(
+                QATriageCase.funnel_tier == "tier3_triage",
+                QATriageCase.status.in_(["pending", "in_review"]),
+            ),
+            QATriageCase,
+            tid,
+        )
+        stmt_c = _apply_tenant_filter(
+            select(func.count(QATriageCase.id)).where(
+                QATriageCase.funnel_tier == "tier3_triage",
+                QATriageCase.status.in_(["pending", "in_review"]),
+                QATriageCase.severity == "critical",
+            ),
+            QATriageCase,
+            tid,
+        )
+        pending_count = int((await db.execute(stmt_p)).scalar() or 0)
+        critical_count = int((await db.execute(stmt_c)).scalar() or 0)
     return {
         "pending_count": pending_count,
         "critical_count": critical_count,
