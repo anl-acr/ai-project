@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   Bell,
   BellRing,
@@ -446,11 +447,12 @@ export default function NotificationCenterBell({
     });
   }, [isOpen, filteredNotifications]);
 
-  // Live floating crisis, acoustic shout & agent Raise-Hand SOS alerts
+  // Live floating crisis, acoustic shout & agent Raise-Hand SOS alerts (exclude post-call QA triage items from floating toast stack)
   const activeCrisisPopups = notifications
     .filter(
       (n) =>
         n.category === "crisis" &&
+        n.alert_type !== "qa_triage_critical" &&
         n.unread &&
         !dismissedPopupIds.has(n.id) &&
         (hasCrisisAccess || n.alert_type === "acoustic_shout" || n.alert_type === "agent_help_request")
@@ -646,8 +648,8 @@ export default function NotificationCenterBell({
         {liveAnnouncement}
       </div>
 
-      {/* Persistent Non-Intrusive Stackable Action Toasts (Due Callbacks & Live Supervisor Crisis Radar) */}
-      {(activeDuePopups.length > 0 || activeCrisisPopups.length > 0) && (
+      {/* Persistent Non-Intrusive Stackable Action Toasts via Portal (prevents header backdrop-filter trapping) */}
+      {typeof document !== "undefined" && (activeDuePopups.length > 0 || activeCrisisPopups.length > 0) && createPortal(
         <div
           role="region"
           aria-label="Acil Operasyon Bildirimleri"
@@ -878,7 +880,8 @@ export default function NotificationCenterBell({
               </div>
             </div>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
