@@ -343,7 +343,8 @@ export const EDIT_GUIDES_PART2 = {
         screenshot: { src: "/screenshots/tabs/queues/08-uyeler-yoneticiler.jpg", caption: "Kuyruk Düzenle → Sekme 8: Kuyruk temsilcileri, Penalty öncelik puanları ve Kuyruk Yöneticileri", routeHint: "ACD Kuyruk → Düzenle → Üyeler & Yöneticiler" },
         description: "Kuyruğa bakacak temsilcileri, 1./2. seviye yedek ekip önceliklerini (Penalty) ve kuyruğun süpervizörlerini belirler.",
         fields: [
-          { name: "Üye Tipi & Öncelik Puanı (Penalty 0–10)", type: "Statik / Dinamik + Penalty", defaultVal: "Penalty 0", required: true, effect: "Penalty 0 birinci ekip, Penalty 1 herkes meşgulken devreye giren yedek ekiptir." },
+          { name: "İnsan Üye Tipi & Öncelik Puanı (Öncelik 1–3 → Penalty 0–2)", type: "Statik / Dinamik + Penalty", defaultVal: "Öncelik 1 (Penalty 0)", required: true, effect: "Öncelik 1 (Penalty 0) birinci ekip, Öncelik 2 (Penalty 1) herkes meşgulken devreye giren yedek ekiptir." },
+          { name: "Yapay Zeka Temsilci Üyesi & Eşzamanlı Yanıtlama (Slot Limiti)", type: "1 – 100 Kanal + Öncelik Puanı", defaultVal: "5 Kanal (Önerilen Tier 1: 25–40)", required: false, effect: "AI temsilci eklendiğinde Üye Tipi yerine Eşzamanlı Yanıtlama (Kanal) seçilir. Asterisk bu sayı kadar sanal AI slotu açar; tüm slotlar dolunca yeni arayanlar müzik ve sıra anonsuyla kuyrukta bekletilip boşalan ilk slota aktarılır." },
           { name: "Kuyruk Yöneticileri (Supervisors)", type: "Kullanıcı Seçimi", defaultVal: "Opsiyonel", required: false, effect: "Mola onay talepleri ve cevapsız çağrı bildirimleri seçilen yöneticilere gider." }
         ]
       },

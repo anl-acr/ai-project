@@ -95,6 +95,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
           code: `[ACTION: HANGUP]                        -> Nazik vedalaşma sonrası çağrıyı kapatır
 [ACTION: TRANSFER:1000]                 -> Çağrıyı 1000 dahilisine aktarır (AMI Redirect)
 [ACTION: TRANSFER:2000]                 -> Çağrıyı 2000 ACD kuyruğuna aktarır
+[ACTION: TOOL_CALL name="bilgi_bankasi_ara" query="tıp taban puanı"] -> Geniş RAG'da anlık hibrit arama yapar
 [ACTION: TOOL_CALL name="order_lookup" order_no="45921"] -> Arka planda ERP/CRM API çağırır`
         }
       }
@@ -103,7 +104,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
       { problem: "AI konuşurken kendi yankısı yüzünden cümle ortasında susuyor", cause: "Karşı tarafın hoparlöründen gelen yankı Barge-In VAD'ı tetikliyor.", solution: "Sekme 4 (Söz Kesme & VAD) içinde Yankı Bastırma / Minimum Ses Genliği eşiğini yükseltin (önerilen: 150-220)." },
       { problem: "AI isimle transfer yaparken yanlış dahiliye aktarıyor", cause: "Kullanıcı kartında Ad Soyad alanı eksik veya senaryoda directory_lookup düğümü ekli değil.", solution: "Kullanıcı kartlarının tam ad içerdiğini doğrulayın ve Görsel Senaryo'ya 'İsimle Dahili Transferi' düğümünü ekleyip kaydedin." }
     ],
-    relatedPages: ["omnichannel-chatbot", "bilgi-bankasi-rag", "yapay-zeka-ayar-ve-yonlendirme", "arama-akis-yonetimi"],
+    relatedPages: ["acd-kuyruk", "omnichannel-chatbot", "bilgi-bankasi-rag", "yapay-zeka-ayar-ve-yonlendirme", "arama-akis-yonetimi"],
     relatedApis: ["GET /api/v1/ai-agents", "POST /api/v1/ai-calls/originate"]
   },
   {
@@ -216,8 +217,8 @@ export const CHAPTERS_YAPAY_ZEKA = [
     menuPath: "Yapay Zeka & Bilgi → Bilgi Bankası (RAG)",
     pbxRoute: "/?tab=bilgi-bankasi",
     permissions: ["rag_kb:read", "rag_kb:write", "rag_kb:delete"],
-    badge: "PDF • Web Crawler • Medya",
-    readMinutes: 8,
+    badge: "PDF • Web Crawler • İki Kademeli Hibrit RAG • TTL Önbellek",
+    readMinutes: 10,
     summary:
       "Yapay Zeka Sesli Asistanları ve Omnichannel (WhatsApp/Telegram/E-Posta) botlarının şirketinizin ürün, fiyat, garanti, şube ve prosedür sorularına %100 doğru ve halüsinasyonsuz yanıt vermesini sağlayan kurumsal Bilgi Bankası (Retrieval-Augmented Generation) modülüdür.",
     screenshots: [
@@ -236,8 +237,25 @@ export const CHAPTERS_YAPAY_ZEKA = [
     ],
     sections: [
       {
-        heading: "1. Gemini Live Sesli Çağrılarla Sıfır-Gecikmeli RAG Entegrasyonu",
-        body: "Nornia, canlı sesli çağrılarda WebSocket 1007 protokol çökmesini ve konuşma duraksamalarını sıfırlamak için aktif tenant'a ait optimize edilmiş bilgi bankası bağlamını çağrı başlangıcında doğrudan Gemini Live systemInstruction katmanına enjekte eder. Böylece AI müşteri sorusunu duyduğu anda bekleme yapmadan doğru şirket bilgisiyle yanıt verir."
+        heading: "1. İki Kademeli Akıllı Sesli AI RAG & Yüksek Trafik Performansı",
+        body: "Nornia, canlı sesli çağrılarda hem WebSocket 1007 protokol çökmesini önlemek hem de 100+ sayfalık üniversite tercih kılavuzu, ürün kataloğu veya mevzuat gibi büyük dokümanlarda yüksek token maliyeti ve içerik kırpılması yaşamamak için iki kademeli akıllı RAG mimarisi kullanır:",
+        codeBlock: {
+          title: "İki Kademeli Sesli AI RAG & TTL Önbellek Mimarisi",
+          lang: "text",
+          code: `• Küçük / Orta Bilgi Bankası (≤ 18 blok ve ≤ 12.000 karakter):
+  → 60 sn RAM önbelleğinden çağrı başında doğrudan Gemini Live systemInstruction içine yüklenir (sıfır arama gecikmesi).
+
+• Geniş Bilgi Bankası (> 18 blok veya > 12.000 karakter — örn. 100+ sayfalık Kılavuz / Katalog):
+  → Her çağrıda tüm kılavuz yerine ~3.000 karakterlik kompakt Kaynak İndeksi yüklenir (%70–85 daha düşük başlangıç token maliyeti).
+  → Arayan sorusunu sorduğu anda arka planda Hibrit Arama (pgvector kosinüs + Türkçe tam kelime/sayı ILIKE puanlama) çalışarak
+    en alakalı 4 blok canlı oturuma otomatik enjekte edilir; tüm 200+ doküman bloğu kayıpsız taranır.
+  → AI ek detay gerekirse [ACTION: TOOL_CALL name="bilgi_bankasi_ara" query="..."] aracıyla anlık sorgu da yapabilir.
+
+• Bellek İçi TTL Önbellek (Yüksek Eşzamanlı Trafik Koruması):
+  → Sık sorulan sorular (örn. taban puan, burs, yurt ücreti, fiyat listesi) için embedding 30 dk, arama sonucu 5 dk RAM'de tutulur.
+  → Tekrarlayan sorular < 1 ms hızla, 0 ek veritabanı / embedding API yüküyle yanıtlanır.
+  → Yeni doküman yüklendiğinde veya kaynak silindiğinde önbellek otomatik temizlenir.`
+        }
       },
       {
         heading: "2. Yüksek Doğruluk İçin İçerik Hazırlama Kuralları",

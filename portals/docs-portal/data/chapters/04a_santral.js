@@ -133,8 +133,8 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     menuPath: "Santral → ACD Kuyruk",
     pbxRoute: "/?tab=kuyruklar",
     permissions: ["queues:read", "queues:write", "queues:delete"],
-    badge: "5 Dağıtım Stratejisi • Penalty • RONA • CSAT Anket • Oto Logout",
-    readMinutes: 16,
+    badge: "5 Dağıtım Stratejisi • AI Slot Havuzu (1–100) • Penalty • RONA • CSAT",
+    readMinutes: 17,
     summary:
       "Gelen çağrıları temsilci gruplarına adil, beceri (skill) veya öncelik bazlı dağıtan; çalma stratejisi, bekleme müziği, sıra/bekleme süresi anonsu, RONA (çalıp açmayan temsilciyi otomatik mola/pause'a alma), ACW wrap-up süresi, eşzamanlı mola kotası, otomatik mesai sonu çıkış ve çağrı sonrası DTMF memnuniyet anketi (CSAT) ayarlarını barındıran tam kapsamlı ACD motorudur.",
     screenshots: [
@@ -157,7 +157,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
       { field: "Çağrı Sonrası Memnuniyet Anketi (CSAT)", type: "1-5 DTMF + Çoklu Soru", defaultVal: "Kapalı", required: false, description: "Temsilci telefonu kapattığında müşteriyi otomatik sesli ankete aktarır; 1–5 arası tuşlamalar Anket Raporu'na işlenir." },
       { field: "Yapışkan Temsilci (Sticky Agent Routing)", type: "Toggle + Dakika Penceresi", defaultVal: "Opsiyonel (örn. 60 dk)", required: false, description: "Belirlenen dakika penceresi içinde tekrar arayan müşteriyi, daha önce görüştüğü temsilci müsaitse doğrudan aynı temsilciye yönlendirir." },
       { field: "Zil Sesi Profili (Distinctive Ring / Alert-Info)", type: "Varsayılan / İç / Dış / VIP / Kuyruk / Acil", defaultVal: "Varsayılan (Otomatik)", required: false, description: "Bu kuyruktan temsilciye düşen çağrılarda masa telefonlarının (Yealink, Fanvil, Grandstream, Cisco) ve WebPhone/Runa'nın farklı bir zil sesiyle çalmasını sağlar." },
-      { field: "Kuyruk Üyeleri & Öncelik (Penalty)", type: "Dahili Listesi + 0..10", defaultVal: "Penalty 0", required: true, description: "Penalty 0 birinci hat ekibidir; herkes meşgulse Penalty 1 (yedek ekip) çalmaya başlar. Sistem yöneticisi (admin) gibi abonelik dışı hesaplar listeden otomatik filtrelenir." }
+      { field: "Kuyruk Üyeleri, AI Slot Havuzu & Öncelik (Penalty)", type: "İnsan Dahili + Abone Grubu + AI Temsilci (1–100 Kanal) + Öncelik 1–3", defaultVal: "Öncelik 1 (Penalty 0)", required: true, description: "Kuyruğa hem insan dahilileri/abone grupları hem de Yapay Zeka Temsilcileri üye olarak eklenebilir. AI temsilcilerde 'Üye Tipi' yerine Eşzamanlı Yanıtlama (1–100 Kanal/Slot) sayısı seçilir. Öncelik 1 (Penalty 0) birinci hat ekibidir; herkes meşgul veya tüm AI slotları doluyken Öncelik 2 (Penalty 1) yedek ekip/AI devreye girer." }
     ],
     sections: [
       {
@@ -206,12 +206,16 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
         body: "Hangi dağıtım stratejisi seçilirse seçilsin Asterisk kuyruk motoru şu kuralları sırasıyla uygular: (1) Önce Penalty (Öncelik) Filtresi: Penalty=0 (1. seviye) ekibinde en az bir müsait temsilci varsa strateji yalnızca Penalty=0 içinde çalışır; Penalty=1 (yedek/kıdemli ekip) yalnızca Penalty=0'daki herkes meşgul, molada veya çevrimdışıyken devreye girer. (2) Timeout & Yeniden Deneme: Seçilen temsilci belirlenen 'Temsilci Çalma Süresi' (örn. 20 sn) içinde açmazsa çağrı stratejiye göre bir sonraki müsait temsilciye geçer. (3) Wrap-Up (ACW): Görüşmesini yeni bitiren temsilci ACW süresi (örn. 10 sn) dolana kadar strateji tarafından atlanır. (4) RONA: Üst üste belirlenen limit kadar çağrıyı açmayan temsilci otomatik molaya alınarak sonraki çağrılarda müşterinin boş telefonda 20 sn kaybetmesi önlenir."
       },
       {
-        heading: "3. Çok Katmanlı Destek (Penalty / Tiered Routing) Tasarımı",
-        body: "Örneğin Teknik Destek (2001) kuyruğunda 1. Seviye uzmanlara Penalty=0, kıdemli 2. Seviye mühendislere Penalty=1 atayabilirsiniz. Normal trafikte sadece 1. Seviye ekip çalar; tüm 1. Seviye temsilciler meşgul olduğunda çağrılar otomatik olarak 2. Seviye mühendislere taşar."
+        heading: "3. Kuyruk İçi Eşzamanlı Slot Limitli Yapay Zeka Temsilci Havuzu (1–100 Kanal)",
+        body: "Üniversite tercih dönemleri, kampanya günleri veya yoğun çağrı merkezi operasyonlarında AI Temsilciyi doğrudan ACD Kuyruk içine üye olarak ekleyip aynı anda kaç çağrıyı yanıtlayabileceğini (1–100 Eşzamanlı Kanal / Slot) sınırlayabilirsiniz. AI temsilciler kendileri login/logout yapmadığı için üye kartında Dinamik/Statik yerine 'Eşzamanlı Yanıtlama (Kanal)' kutusu görünür. Örneğin Google AI Studio Tier 1 kullanan bir kurumda AI Temsilciye 35 Kanal atandığında, Asterisk [ai_queue_pool] + [ai_queue_hints] üzerinden 35 sanal AI slotu oluşturur; 35/35 dolduğunda 36.–200. arayanlar hata veya meşgul tonu almadan bekleme müziği ve 'Şu an sırada X. kişisiniz' anonsuyla kuyrukta bekler ve bir görüşme bittiği anda boşalan slota otomatik bağlanır. Öncelik Puanı (Penalty 0/1/2) ile 'Önce 35 AI Slotu, gerekirse İnsan Danışmanlar' veya 'Önce İnsanlar, hepsi meşgulken AI Slotları' hibrit kurgusu da kurulabilir."
       },
       {
-        heading: "4. Asterisk queues_custom.conf Senkronizasyonu & Paket Kapsamı",
-        body: "Kuyruk kaydedildiğinde /etc/asterisk/queues_custom.conf otomatik yazılır ve 'queue reload all' çalıştırılır. ACD Kuyruk modülü Professional ve Enterprise paketlerine dahildir; Starter IP Santral paketinde grup çaldırma işlemleri için Çalma Grupları (Ring Groups) kullanılır."
+        heading: "4. Çok Katmanlı Destek (Penalty / Tiered Routing) Tasarımı",
+        body: "Örneğin Teknik Destek (2001) kuyruğunda 1. Seviye uzmanlara Öncelik 1 (Penalty=0), kıdemli 2. Seviye mühendislere Öncelik 2 (Penalty=1) atayabilirsiniz. Normal trafikte sadece 1. Seviye ekip çalar; tüm 1. Seviye temsilciler meşgul olduğunda çağrılar otomatik olarak 2. Seviye mühendislere taşar."
+      },
+      {
+        heading: "5. Asterisk queues_custom.conf Senkronizasyonu & Paket Kapsamı",
+        body: "Kuyruk kaydedildiğinde /etc/asterisk/queues_custom.conf (ve AI slotu varsa /etc/asterisk/extensions_custom.conf [ai_queue_hints]) otomatik yazılır ve 'queue reload all' çalıştırılır. ACD Kuyruk modülü Professional ve Enterprise paketlerine dahildir; Starter IP Santral paketinde grup çaldırma işlemleri için Çalma Grupları (Ring Groups) kullanılır."
       }
     ],
     troubleshooting: [
