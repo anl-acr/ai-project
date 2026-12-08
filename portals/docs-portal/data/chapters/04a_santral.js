@@ -133,8 +133,8 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     menuPath: "Santral → ACD Kuyruk",
     pbxRoute: "/?tab=kuyruklar",
     permissions: ["queues:read", "queues:write", "queues:delete"],
-    badge: "8 Strateji • RONA • CSAT Anket • Oto Logout",
-    readMinutes: 14,
+    badge: "5 Dağıtım Stratejisi • Penalty • RONA • CSAT Anket • Oto Logout",
+    readMinutes: 16,
     summary:
       "Gelen çağrıları temsilci gruplarına adil, beceri (skill) veya öncelik bazlı dağıtan; çalma stratejisi, bekleme müziği, sıra/bekleme süresi anonsu, RONA (çalıp açmayan temsilciyi otomatik mola/pause'a alma), ACW wrap-up süresi, eşzamanlı mola kotası, otomatik mesai sonu çıkış ve çağrı sonrası DTMF memnuniyet anketi (CSAT) ayarlarını barındıran tam kapsamlı ACD motorudur.",
     screenshots: [
@@ -146,7 +146,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     ],
     fieldTable: [
       { field: "Kuyruk Adı & Numarası", type: "Metin + Dahili (2000+/6000+)", defaultVal: "2000", required: true, description: "İç aramalardan ve Arama Akışından yönlendirilecek benzersiz kuyruk numarası." },
-      { field: "Çalma Stratejisi (Strategy)", type: "ringall / rrmemory / leastrecent / fewestcalls / random / linear / wrandom", defaultVal: "rrmemory", required: true, description: "ringall: Herkes aynı anda çalar. rrmemory: Kaldığı yerden sırayla adil dağıtır (en popüler). leastrecent: En uzun süredir boşta olanı çaldırır. fewestcalls: En az çağrı yanıtlayanı seçer." },
+      { field: "Çalma Stratejisi (Strategy)", type: "ringall / rrmemory / leastrecent / fewestcalls / random", defaultVal: "rrmemory", required: true, description: "Tümünü Çaldır (ringall), Sıralı Hafızalı (rrmemory), En Son Çağrı Alan (leastrecent), En Az Çağrı Yanıtlayan (fewestcalls) ve Rastgele (random). Aşağıdaki 'Çağrı Dağıtım Stratejileri ve Çalışma Mantığı' bölümünde her birinin adım adım işleyişi ve kullanım senaryosu detaylandırılmıştır." },
       { field: "Temsilci Çalma Süresi (Timeout)", type: "Saniye", defaultVal: "20 sn", required: true, description: "Bir temsilci telefonu kaç saniye açmazsa çağrının sıradaki temsilciye geçeceği." },
       { field: "Maksimum Kuyruk Bekleme & Taşma (Failover)", type: "Saniye + Hedef", defaultVal: "120 sn → AI / Voicemail", required: false, description: "Müşteri kuyrukta bu süreden fazla beklerse başka kuyruğa, AI Asistana veya Sesli Postaya otomatik taşar." },
       { field: "Wrap-Up / ACW Süresi", type: "Saniye", defaultVal: "10 sn", required: false, description: "Görüşme kapandıktan sonra temsilcinin not girmesi için yeni çağrı gelmeden tanınan dinlenme süresi." },
@@ -161,11 +161,56 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     ],
     sections: [
       {
-        heading: "1. Çok Katmanlı Destek (Penalty / Tiered Routing) Tasarımı",
+        heading: "1. Çağrı Dağıtım Stratejileri ve Adım Adım Çalışma Mantığı (5 Strateji)",
+        body: "ACD kuyruğuna düşen her çağrı, önce en düşük Öncelik Puanına (Penalty) sahip müsait temsilciler arasından seçilen stratejiye göre dağıtılır. Panelde sunulan 5 dağıtım stratejisinin çalışma mantığı, örnek akışı ve önerilen kullanım alanları aşağıdadır:",
+        codeBlock: {
+          title: "Nornia ACD Kuyruk — 5 Çağrı Dağıtım Stratejisi Karşılaştırma & Çalışma Rehberi",
+          lang: "text",
+          code: `Örnek Kuyruk Üyeleri: [1001 Ahmet, 1002 Ayşe, 1003 Mehmet] | Çalma Süresi (Timeout): 20 sn
+
+1) Sıralı Hafızalı — rrmemory (Round Robin Memory)  [ÖNERİLEN / VARSAYILAN]
+   • Nasıl Çalışır: Kuyruk, bir önceki çağrının son olarak hangi temsilcide çaldığını hafızasında tutar.
+     Yeni çağrı geldiğinde kaldığı yerden bir sonraki müsait temsilciyle başlar; 20 sn açılmazsa sıradakine geçer.
+   • Örnek Akış  : 1. Çağrı → 1001 açtı. 2. Çağrı → 1002'den başlar. 3. Çağrı → 1003'ten başlar.
+   • En Uygun    : Standart müşteri hizmetleri, satış ve teknik destek ekipleri (en dengeli ve öngörülebilir dağıtım).
+
+2) Tümünü Çaldır — ringall
+   • Nasıl Çalışır: Aynı Penalty seviyesindeki tüm müsait temsilcilerin telefonları aynı anda çalar.
+     Ahizeyi ilk kaldıran görüşmeyi alır; diğer telefonlarda çalma anında durur.
+   • Örnek Akış  : 1. Çağrı → 1001, 1002 ve 1003 eşzamanlı çalar; 1002 açınca 1001 ve 1003 susar.
+   • En Uygun    : 2–5 kişilik küçük ekipler, resepsiyon, VIP hızlı yanıt hatları (en düşük ilk yanıt süresi).
+   • Dikkat      : 10+ kişilik açık ofislerde gürültü ve aynı anda çoklu ekran pop-up'ı yaratabilir.
+
+3) En Son Çağrı Alan (En Uzun Süredir Boşta) — leastrecent
+   • Nasıl Çalışır: Asterisk her temsilcinin en son ne zaman çağrı bitirdiğini takip eder ve en uzun süredir
+     boşta bekleyen (en eski görüşme saatine sahip) temsilciyi ilk sırada çaldırır.
+   • Örnek Akış  : 1001 (10 dk önce), 1002 (2 dk önce), 1003 (15 dk önce) çağrı bitirdiyse → önce 1003 çalar.
+   • En Uygun    : Çağrı sürelerinin çok değişken olduğu destek masaları (uzun görüşme yapan kişi yeni çağrı öncesi dinlenir).
+
+4) En Az Çağrı Yanıtlayan — fewestcalls
+   • Nasıl Çalışır: Kuyruk oturumu boyunca toplamda en az sayıda tamamlanmış çağrı yanıtlayan temsilciyi seçer.
+     Temsilci açmazsa (timeout) ikinci en az çağrı yanıtlayana geçer.
+   • Örnek Akış  : Gün içi sayaçlar 1001: 18, 1002: 12, 1003: 15 çağrı ise → önce 1002 çalar.
+   • En Uygun    : Adet bazlı prim / KPI ile çalışan satış ve çağrı merkezi ekipleri.
+   • Dikkat      : Vardiyaya öğleden sonra katılan yeni bir temsilci sayaçta 0 olduğu için ilk başta arka arkaya çağrı alabilir.
+
+5) Rastgele — random
+   • Nasıl Çalışır: Müsait temsilciler arasından her çağrıda tamamen rastgele bir temsilci seçer; açmazsa
+     kalan müsaitler arasından yine rastgele devam eder.
+   • Örnek Akış  : Her gelen çağrıda 1001 / 1002 / 1003 eşit olasılıkla seçilir.
+   • En Uygun    : Sıra tahmini veya seçici yanıtlama (cherry-picking) yapılmasının istenmediği eşit yetkinlikteki büyük havuzlar.`
+        }
+      },
+      {
+        heading: "2. Stratejilerin Penalty, Timeout, Wrap-Up (ACW) & RONA ile Etkileşimi",
+        body: "Hangi dağıtım stratejisi seçilirse seçilsin Asterisk kuyruk motoru şu kuralları sırasıyla uygular: (1) Önce Penalty (Öncelik) Filtresi: Penalty=0 (1. seviye) ekibinde en az bir müsait temsilci varsa strateji yalnızca Penalty=0 içinde çalışır; Penalty=1 (yedek/kıdemli ekip) yalnızca Penalty=0'daki herkes meşgul, molada veya çevrimdışıyken devreye girer. (2) Timeout & Yeniden Deneme: Seçilen temsilci belirlenen 'Temsilci Çalma Süresi' (örn. 20 sn) içinde açmazsa çağrı stratejiye göre bir sonraki müsait temsilciye geçer. (3) Wrap-Up (ACW): Görüşmesini yeni bitiren temsilci ACW süresi (örn. 10 sn) dolana kadar strateji tarafından atlanır. (4) RONA: Üst üste belirlenen limit kadar çağrıyı açmayan temsilci otomatik molaya alınarak sonraki çağrılarda müşterinin boş telefonda 20 sn kaybetmesi önlenir."
+      },
+      {
+        heading: "3. Çok Katmanlı Destek (Penalty / Tiered Routing) Tasarımı",
         body: "Örneğin Teknik Destek (2001) kuyruğunda 1. Seviye uzmanlara Penalty=0, kıdemli 2. Seviye mühendislere Penalty=1 atayabilirsiniz. Normal trafikte sadece 1. Seviye ekip çalar; tüm 1. Seviye temsilciler meşgul olduğunda çağrılar otomatik olarak 2. Seviye mühendislere taşar."
       },
       {
-        heading: "2. Asterisk queues_custom.conf Senkronizasyonu & Paket Kapsamı",
+        heading: "4. Asterisk queues_custom.conf Senkronizasyonu & Paket Kapsamı",
         body: "Kuyruk kaydedildiğinde /etc/asterisk/queues_custom.conf otomatik yazılır ve 'queue reload all' çalıştırılır. ACD Kuyruk modülü Professional ve Enterprise paketlerine dahildir; Starter IP Santral paketinde grup çaldırma işlemleri için Çalma Grupları (Ring Groups) kullanılır."
       }
     ],
@@ -192,7 +237,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     screenshots: [],
     fieldTable: [
       { field: "Grup Adı & Grup Numarası", type: "Metin + Dahili (600+)", defaultVal: "600, 601...", required: true, description: "İç dahililerden aranabilen veya dış hat / IVR yönlendirmesi yapılabilen benzersiz çalma grubu numarası." },
-      { field: "Çalma Stratejisi", type: "Eş Zamanlı (ringall) / Sıralı (hunt) / Dairesel (roundrobin) / En Az Çalan", defaultVal: "ringall", required: true, description: "Eş Zamanlı: Gruptaki tüm dahililer aynı anda çalar. Sıralı: Her çağrıda 1. sıradan başlayarak sırayla çaldırır. Dairesel (Round-Robin): Bir önceki çağrıda kaldığı aboneden devam ederek çağrıları adil dağıtır." },
+      { field: "Çalma Stratejisi", type: "Hepsi Birlikte (ringall) / Dairesel (roundrobin) / Sıralı (hunt) / Hafızalı Sıralı (memoryhunt)", defaultVal: "ringall", required: true, description: "Hepsi Birlikte (ringall): Gruptaki tüm dahililer aynı anda çalar. Dairesel (roundrobin): Bir önceki çağrıda kaldığı aboneden devam ederek tek tek adil dağıtır. Sıralı (hunt): Her çağrıda 1. sıradan başlayarak tek tek sırayla çaldırır. Hafızalı Sıralı (memoryhunt): Önce 1. üyeyi, açılmazsa 1+2'yi, sonra 1+2+3'ü kümülatif ekleyerek çaldırır." },
       { field: "Üye Dahililer", type: "Çoklu Abone Seçimi + Sıralama", defaultVal: "Sayısal Dahililer", required: true, description: "Gruba dahil edilecek aktif aboneler. Sistem yöneticisi (admin) hesabı çağrı alamayacağı için seçim listesinden otomatik çıkarılır." },
       { field: "Üye / Toplam Çalma Süresi (Timeout)", type: "Saniye", defaultVal: "20 sn", required: true, description: "Sıralı/Dairesel stratejide her üyenin çalma süresi; Eş Zamanlı stratejide grubun toplam çalma süresi." },
       { field: "Zil Sesi Profili (Distinctive Ring / Alert-Info)", type: "Varsayılan / İç / Dış / VIP / Kuyruk / Acil", defaultVal: "Varsayılan (Otomatik)", required: false, description: "Çalma grubu üzerinden gelen çağrılarda grup üyelerinin IP telefonlarında ve WebPhone/Runa'da özel bir zil sesi (Alert-Info) çalmasını sağlar." },

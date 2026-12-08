@@ -273,7 +273,7 @@ export const EDIT_GUIDES_PART2 = {
         description: "Kuyruğun adı, dahili numarası, çalma algoritması, temsilci çalma süresi, maksimum bekleyen kapasitesi, ACW wrap-up ve eşzamanlı mola kotası.",
         fields: [
           { name: "Kuyruk İsmi, Numarası & Kuyruk İsmini Telefon Ekranında Göster", type: "Metin + 2000+ + Toggle", defaultVal: "Açık", required: true, effect: "Birden fazla kuyruğa bakan temsilcinin telefon ekranında çağrının hangi kuyruktan geldiğini (örn. SATIS:) gösterir." },
-          { name: "Çalma Düzeni (Strategy) & Temsilci Çalma Süresi (sn)", type: "rrmemory / ringall / leastrecent / fewestcalls / random / linear / wrandom", defaultVal: "rrmemory / 15–20 sn", required: true, effect: "Çağrıların temsilcilere adil dağıtım algoritmasını ve bir temsilci açmazsa kaç saniyede sıradakine geçeceğini belirler." },
+          { name: "Çalma Düzeni (Strategy) & Temsilci Çalma Süresi (sn)", type: "rrmemory / ringall / leastrecent / fewestcalls / random", defaultVal: "rrmemory / 15–20 sn", required: true, effect: "rrmemory: kaldığı yerden sırayla adil dağıtır; ringall: tüm müsaitleri aynı anda çaldırır; leastrecent: en uzun süredir boşta olanı seçer; fewestcalls: en az çağrı yanıtlayanı seçer; random: rastgele dağıtır. Çalma süresi dolduğunda temsilci açmazsa sıradakine geçer." },
           { name: "Maks. Bekleyen Çağrı, ACW Süresi (sn) & Maks. Eşzamanlı Mola", type: "Integer (0 = Sınırsız)", defaultVal: "0 / 5–10 sn / 0", required: false, effect: "ACW: Çağrı bitiminde not giriş dinlenmesi. Maks. Eşzamanlı Mola > 0 ise kota dolunca yeni mola talebi Süpervizör onayına düşer." }
         ]
       },
