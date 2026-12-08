@@ -44,6 +44,7 @@ from backend.services.qa_triage_service import (
     backfill_recent_calls,
     compute_anomaly_radar_and_digest,
     get_qa_triage_config,
+    maybe_schedule_initial_auto_sync,
     process_call_through_funnel,
     qa_funnel_manager,
     save_qa_triage_config,
@@ -140,6 +141,9 @@ async def get_qa_triage_inbox(
     root_cause: str = Query(""),
     agent: str = Query(""),
     search: str = Query(""),
+    hours: int = Query(0, ge=0, le=720),
+    start_date: str = Query(""),
+    end_date: str = Query(""),
     compliance_only: bool = Query(False),
     include_all_tiers: bool = Query(False),
     limit: int = Query(50, ge=1, le=200),
@@ -149,13 +153,41 @@ async def get_qa_triage_inbox(
     ctx = _extract_ctx(request)
     tid = ctx["tenant_id"]
 
+    # Resolve optional date/time filter window
+    now_utc = datetime.datetime.utcnow()
+    win_start = None
+    win_end = None
+    if start_date.strip():
+        try:
+            win_start = datetime.datetime.strptime(start_date.strip()[:10], "%Y-%m-%d") - datetime.timedelta(hours=3)
+        except Exception:
+            win_start = None
+    elif hours and hours > 0:
+        win_start = now_utc - datetime.timedelta(hours=hours)
+    if end_date.strip():
+        try:
+            win_end = datetime.datetime.strptime(end_date.strip()[:10], "%Y-%m-%d") + datetime.timedelta(days=1) - datetime.timedelta(hours=3)
+        except Exception:
+            win_end = None
+
     # Base counts for badges/tabs (Tier 3 triage cases)
     base_t3 = _apply_tenant_filter(
         select(QATriageCase).where(QATriageCase.funnel_tier == "tier3_triage"),
         QATriageCase,
         tid,
     )
+    if win_start is not None:
+        base_t3 = base_t3.where(or_(QATriageCase.call_started_at >= win_start, QATriageCase.created_at >= win_start))
+    if win_end is not None:
+        base_t3 = base_t3.where(or_(QATriageCase.call_started_at <= win_end, QATriageCase.created_at <= win_end))
+
     all_t3_rows = list((await db.execute(base_t3.order_by(desc(QATriageCase.final_risk_score), desc(QATriageCase.created_at)).limit(1000))).scalars().all())
+
+    if len(all_t3_rows) == 0:
+        # Silently bootstrap recent calls in background once if tenant has no triage rows yet
+        cnt_any = int((await db.execute(_apply_tenant_filter(select(func.count(QATriageCase.id)), QATriageCase, tid))).scalar() or 0)
+        if cnt_any == 0:
+            maybe_schedule_initial_auto_sync(tid)
 
     counts = {
         "pending": 0,
@@ -182,6 +214,10 @@ async def get_qa_triage_inbox(
     stmt = _apply_tenant_filter(select(QATriageCase), QATriageCase, tid)
     if not include_all_tiers:
         stmt = stmt.where(QATriageCase.funnel_tier == "tier3_triage")
+    if win_start is not None:
+        stmt = stmt.where(or_(QATriageCase.call_started_at >= win_start, QATriageCase.created_at >= win_start))
+    if win_end is not None:
+        stmt = stmt.where(or_(QATriageCase.call_started_at <= win_end, QATriageCase.created_at <= win_end))
 
     if status == "open":
         stmt = stmt.where(QATriageCase.status.in_(["pending", "in_review"]))
@@ -475,10 +511,18 @@ async def execute_qa_triage_action(
 async def get_qa_triage_radar(
     request: Request,
     hours: int = Query(24, ge=1, le=720),
+    start_date: str = Query(""),
+    end_date: str = Query(""),
     db: AsyncSession = Depends(get_db),
 ):
     ctx = _extract_ctx(request)
-    radar = await compute_anomaly_radar_and_digest(db, ctx["tenant_id"], hours=hours)
+    radar = await compute_anomaly_radar_and_digest(
+        db,
+        ctx["tenant_id"],
+        hours=hours,
+        start_date=start_date.strip() or None,
+        end_date=end_date.strip() or None,
+    )
     radar["telemetry"] = qa_funnel_manager.get_telemetry()
     return radar
 

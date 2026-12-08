@@ -5,7 +5,6 @@ import {
   Sparkles,
   Activity,
   Sliders,
-  RefreshCw,
   Search,
   Play,
   PhoneCall,
@@ -16,9 +15,6 @@ import {
   Flame,
   TrendingUp,
   Users,
-  Clock,
-  Cpu,
-  Database,
   Plus,
   X,
   ArrowRight,
@@ -26,8 +22,8 @@ import {
   Filter,
   Volume2,
   FileText,
-  Zap,
   Award,
+  Calendar,
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
@@ -54,6 +50,13 @@ function formatDateTime(iso) {
   }
 }
 
+function formatShortDate(ymd) {
+  if (!ymd) return "";
+  const parts = String(ymd).split("-");
+  if (parts.length !== 3) return ymd;
+  return `${parts[2]}.${parts[1]}.${parts[0]}`;
+}
+
 const STATUS_META = {
   pending: { label: "Bekliyor", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30" },
   in_review: { label: "İnceleniyor", cls: "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30" },
@@ -61,8 +64,15 @@ const STATUS_META = {
   callback_scheduled: { label: "Geri Arama Planlandı", cls: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30" },
   false_positive: { label: "Yanlış Alarm", cls: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-400/30" },
   dismissed: { label: "Kapatıldı", cls: "bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-400/20" },
-  auto_clean: { label: "Temiz (Oto)", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" },
+  auto_clean: { label: "Temiz", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20" },
 };
+
+const QUICK_RANGES = [
+  { v: 24, label: "Son 24 Saat" },
+  { v: 72, label: "Son 72 Saat" },
+  { v: 168, label: "Son 7 Gün" },
+  { v: 720, label: "Son 30 Gün" },
+];
 
 export default function QATriageCenterPanel({
   backendHost = "localhost:8000",
@@ -71,12 +81,18 @@ export default function QATriageCenterPanel({
   initialCaseId = null,
   onPendingCountChange = null,
 }) {
-  const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
+  const { bg, hover, text, border, lightBg, lightText, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl(backendHost);
 
-  const [activeSubTab, setActiveSubTab] = useState("inbox"); // inbox | radar | settings
-  const [hoursWindow, setHoursWindow] = useState(24);
+  const [activeSubTab, setActiveSubTab] = useState("inbox"); // inbox | radar
   const [toast, setToast] = useState(null);
+
+  // Filter & Settings Drawer state
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState("filters"); // filters | rules
+  const [hoursWindow, setHoursWindow] = useState(24);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
 
   // Inbox state
   const [statusFilter, setStatusFilter] = useState("open");
@@ -96,7 +112,6 @@ export default function QATriageCenterPanel({
     false_positive: 0,
     total_triage: 0,
   });
-  const [loadingInbox, setLoadingInbox] = useState(false);
 
   // Selected case detail state
   const [selectedCaseId, setSelectedCaseId] = useState(initialCaseId || null);
@@ -110,15 +125,13 @@ export default function QATriageCenterPanel({
 
   // Radar & Digest state
   const [radarData, setRadarData] = useState(null);
-  const [loadingRadar, setLoadingRadar] = useState(false);
 
-  // Config & Backfill state
+  // Funnel & Scale Settings (inside Filter drawer)
   const [config, setConfig] = useState(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [newCritKw, setNewCritKw] = useState("");
   const [newWarnKw, setNewWarnKw] = useState("");
   const [newReqPhrase, setNewReqPhrase] = useState("");
-  const [backfillBusy, setBackfillBusy] = useState(false);
 
   const audioRef = useRef(null);
 
@@ -126,7 +139,7 @@ export default function QATriageCenterPanel({
     setToast({ msg, tone });
     setTimeout(() => {
       setToast((prev) => (prev && prev.msg === msg ? null : prev));
-    }, 3600);
+    }, 3400);
   }, []);
 
   const buildHeaders = useCallback(() => {
@@ -147,29 +160,36 @@ export default function QATriageCenterPanel({
     };
   }, [currentUser]);
 
-  const fetchRadar = useCallback(async (hrs = hoursWindow) => {
-    setLoadingRadar(true);
+  const fetchRadar = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/qa-triage/radar?hours=${hrs}`, { headers: buildHeaders() });
+      const params = new URLSearchParams({ hours: String(hoursWindow) });
+      if (startDate) params.set("start_date", startDate);
+      if (endDate) params.set("end_date", endDate);
+      const res = await fetch(`${API_BASE}/api/qa-triage/radar?${params.toString()}`, {
+        headers: buildHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setRadarData(data);
       }
     } catch (e) {
       // silent
-    } finally {
-      setLoadingRadar(false);
     }
-  }, [API_BASE, buildHeaders, hoursWindow]);
+  }, [API_BASE, buildHeaders, hoursWindow, startDate, endDate]);
 
   const fetchInbox = useCallback(async () => {
-    setLoadingInbox(true);
     try {
       const params = new URLSearchParams({
         status: statusFilter,
         severity: severityFilter,
         limit: "80",
       });
+      if (startDate || endDate) {
+        if (startDate) params.set("start_date", startDate);
+        if (endDate) params.set("end_date", endDate);
+      } else {
+        params.set("hours", String(hoursWindow));
+      }
       if (complianceOnly) params.set("compliance_only", "true");
       if (rootCauseFilter) params.set("root_cause", rootCauseFilter);
       if (agentFilter) params.set("agent", agentFilter);
@@ -195,14 +215,15 @@ export default function QATriageCenterPanel({
       }
     } catch (e) {
       // silent
-    } finally {
-      setLoadingInbox(false);
     }
   }, [
     API_BASE,
     buildHeaders,
     statusFilter,
     severityFilter,
+    hoursWindow,
+    startDate,
+    endDate,
     complianceOnly,
     rootCauseFilter,
     agentFilter,
@@ -210,25 +231,28 @@ export default function QATriageCenterPanel({
     onPendingCountChange,
   ]);
 
-  const fetchCaseDetail = useCallback(async (cid) => {
-    if (!cid) {
-      setCaseDetail(null);
-      return;
-    }
-    setLoadingDetail(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/qa-triage/cases/${cid}`, { headers: buildHeaders() });
-      if (res.ok) {
-        const data = await res.json();
-        setCaseDetail(data);
-        setCoachingText(data?.case?.ai_coaching || "");
+  const fetchCaseDetail = useCallback(
+    async (cid) => {
+      if (!cid) {
+        setCaseDetail(null);
+        return;
       }
-    } catch (e) {
-      // silent
-    } finally {
-      setLoadingDetail(false);
-    }
-  }, [API_BASE, buildHeaders]);
+      setLoadingDetail(true);
+      try {
+        const res = await fetch(`${API_BASE}/api/qa-triage/cases/${cid}`, { headers: buildHeaders() });
+        if (res.ok) {
+          const data = await res.json();
+          setCaseDetail(data);
+          setCoachingText(data?.case?.ai_coaching || "");
+        }
+      } catch (e) {
+        // silent
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [API_BASE, buildHeaders]
+  );
 
   const fetchConfig = useCallback(async () => {
     try {
@@ -254,6 +278,16 @@ export default function QATriageCenterPanel({
     return () => window.removeEventListener("SELECT_QA_TRIAGE_CASE", handler);
   }, []);
 
+  // Close drawer on Escape
+  useEffect(() => {
+    if (!filterDrawerOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setFilterDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [filterDrawerOpen]);
+
   useEffect(() => {
     if (initialCaseId) {
       setActiveSubTab("inbox");
@@ -266,8 +300,8 @@ export default function QATriageCenterPanel({
   }, [fetchInbox]);
 
   useEffect(() => {
-    fetchRadar(hoursWindow);
-  }, [fetchRadar, hoursWindow]);
+    fetchRadar();
+  }, [fetchRadar]);
 
   useEffect(() => {
     fetchConfig();
@@ -276,6 +310,16 @@ export default function QATriageCenterPanel({
   useEffect(() => {
     fetchCaseDetail(selectedCaseId);
   }, [selectedCaseId, fetchCaseDetail]);
+
+  // Real-time automatic background refresh (every 12s while tab is visible)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      fetchInbox();
+      fetchRadar();
+    }, 12000);
+    return () => clearInterval(timer);
+  }, [fetchInbox, fetchRadar]);
 
   const jumpAudioTo = (sec) => {
     const el = audioRef.current;
@@ -307,26 +351,25 @@ export default function QATriageCenterPanel({
         return;
       }
       if (actionType === "reanalyze_ai") {
-        showToast("AI tek geçişli derin analiz tamamlandı.");
+        showToast("AI derin analizi tamamlandı.");
         await fetchCaseDetail(selectedCaseId);
         await fetchInbox();
-        await fetchRadar(hoursWindow);
+        await fetchRadar();
         return;
       }
       const msgMap = {
         coach: "Koçluk notu temsilciye iletildi ve vaka kapatıldı.",
         callback: "Acil müşteri kurtarma geri araması planlandı.",
-        false_positive: "Yanlış alarm olarak işaretlendi ve doğruluk metriğine işlendi.",
+        false_positive: "Yanlış alarm olarak işaretlendi.",
         dismiss: "Vaka kapatıldı.",
       };
       showToast(msgMap[actionType] || "Vaka güncellendi.");
       setCallbackPopoverOpen(false);
 
-      // Auto-advance to next pending item for rapid 30-second triage workflow
       const currentIdx = inboxItems.findIndex((x) => x.id === selectedCaseId);
       const nextItem = inboxItems[currentIdx + 1] || inboxItems[currentIdx - 1] || null;
       await fetchInbox();
-      await fetchRadar(hoursWindow);
+      await fetchRadar();
       if (nextItem && nextItem.id !== selectedCaseId) {
         setSelectedCaseId(nextItem.id);
       }
@@ -334,32 +377,6 @@ export default function QATriageCenterPanel({
       showToast("Sunucu iletişim hatası.", "error");
     } finally {
       setActionBusy("");
-    }
-  };
-
-  const handleBackfill = async (runAi = false) => {
-    if (!canWrite) return;
-    setBackfillBusy(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/qa-triage/backfill`, {
-        method: "POST",
-        headers: buildHeaders(),
-        body: JSON.stringify({ hours: Math.max(72, hoursWindow), limit: 200, run_ai: runAi }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        showToast(
-          `${data.scanned || 0} çağrı tarandı → ${data.tier1_clean || 0} temiz elendi, ${data.tier3_triage || 0} kritik vaka kuyruğa alındı.`
-        );
-        await fetchInbox();
-        await fetchRadar(hoursWindow);
-      } else {
-        showToast(data?.detail || "Tarama başarısız.", "error");
-      }
-    } catch (e) {
-      showToast("Tarama sırasında hata oluştu.", "error");
-    } finally {
-      setBackfillBusy(false);
     }
   };
 
@@ -375,7 +392,7 @@ export default function QATriageCenterPanel({
       if (res.ok) {
         const data = await res.json();
         if (data?.config) setConfig(data.config);
-        showToast("3 Katmanlı Huni ve Ölçek ayarları kaydedildi.");
+        showToast("Eleme hunisi ve ölçek ayarları kaydedildi.");
       } else {
         showToast("Ayarlar kaydedilemedi.", "error");
       }
@@ -402,13 +419,35 @@ export default function QATriageCenterPanel({
     setConfig({ ...config, [field]: list.filter((x) => x !== item) });
   };
 
+  const resetAllFilters = () => {
+    setHoursWindow(24);
+    setStartDate("");
+    setEndDate("");
+    setSeverityFilter("all");
+    setComplianceOnly(false);
+    setRootCauseFilter("");
+    setAgentFilter("");
+    setSearchQuery("");
+  };
+
   const digest = radarData?.digest || {};
-  const telemetry = radarData?.telemetry || {};
   const spikes = radarData?.spikes || [];
   const agentOutliers = radarData?.agent_outliers || [];
   const topRootCauses = radarData?.top_root_causes || [];
   const pendingTotal = (inboxCounts.pending || 0) + (inboxCounts.in_review || 0);
   const activeCase = caseDetail?.case || null;
+
+  const isCustomDateRange = Boolean(startDate || endDate);
+  const activeRangeLabel = isCustomDateRange
+    ? `${formatShortDate(startDate) || "..."} – ${formatShortDate(endDate) || "Bugün"}`
+    : (QUICK_RANGES.find((r) => r.v === hoursWindow)?.label || "Son 24 Saat");
+
+  const activeExtraFilterCount =
+    (isCustomDateRange ? 1 : 0) +
+    (severityFilter !== "all" ? 1 : 0) +
+    (complianceOnly ? 1 : 0) +
+    (rootCauseFilter ? 1 : 0) +
+    (agentFilter ? 1 : 0);
 
   const riskBadgeCls = (score, compliance) => {
     if (compliance || score >= 85) return "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40";
@@ -421,7 +460,7 @@ export default function QATriageCenterPanel({
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed top-20 right-6 z-[180] px-4 py-3 rounded-xl shadow-xl border text-xs font-bold flex items-center gap-2 ${
+          className={`fixed top-20 right-6 z-[190] px-4 py-3 rounded-xl shadow-xl border text-xs font-bold flex items-center gap-2 ${
             toast.tone === "error"
               ? "bg-rose-600 text-white border-rose-500"
               : "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-700 dark:border-slate-200"
@@ -432,206 +471,184 @@ export default function QATriageCenterPanel({
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-        <div className="flex items-start gap-3.5">
-          <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${lightBg} ${borderLight} ${text}`}>
-            <ShieldAlert size={22} />
+      {/* Clean Minimal Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl px-5 py-4 shadow-sm">
+        <div className="flex items-center gap-3.5">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${lightBg} ${borderLight} ${text}`}>
+            <ShieldAlert size={20} />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                 AI Kalite Triyaj & Anomali Merkezi
               </h1>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${lightBg} ${borderLight} ${lightText}`}>
-                3 Katmanlı Akıllı Eleme Hunisi
-              </span>
-              <span
-                title="Faz 3 Yüksek Hacimli Asenkron Kuyruk Motoru"
-                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center gap-1"
-              >
-                <Cpu size={11} className={telemetry.redis_active ? "text-emerald-500" : text} />
-                {telemetry.redis_active ? "Redis Streams" : "Async Worker Pool"} ({telemetry.active_workers || 4}w)
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Canlı
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Yüksek hacimli çağrılarda temiz görüşmeleri sıfır maliyetle eler; yalnızca kritik risk, KVKK ihlali ve ani konu sıçramalarını süpervizör onayına sunar.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Temiz çağrılar otomatik elenir; yalnızca kritik risk, KVKK ihlali ve ani konu sıçramaları gerçek zamanlı önünüze düşer.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-200/70 dark:border-slate-700">
-            {[
-              { v: 24, l: "24 Saat" },
-              { v: 72, l: "72 Saat" },
-              { v: 168, l: "7 Gün" },
-              { v: 720, l: "30 Gün" },
-            ].map((opt) => (
-              <button
-                key={opt.v}
-                type="button"
-                onClick={() => setHoursWindow(opt.v)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                  hoursWindow === opt.v
-                    ? `${bg} text-white shadow-sm`
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {opt.l}
-              </button>
-            ))}
-          </div>
-
-          {canWrite && (
-            <button
-              type="button"
-              disabled={backfillBusy}
-              onClick={() => handleBackfill(false)}
-              title="Mevcut son çağrıları Katman-1 hızlı risk tarayıcısından hemen geçir"
-              className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <Zap size={14} className={text} />
-              {backfillBusy ? "Taranıyor..." : "Çağrıları Tara"}
-            </button>
-          )}
-
+        {/* Single Right-Top Filter & Settings Trigger */}
+        <div className="flex items-center gap-2 self-end sm:self-center">
           <button
             type="button"
             onClick={() => {
-              fetchInbox();
-              fetchRadar(hoursWindow);
+              setDrawerTab("filters");
+              setFilterDrawerOpen(true);
             }}
-            className={`px-3 py-2 rounded-xl text-xs font-bold text-white transition flex items-center gap-1.5 ${bg} ${hover}`}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border shadow-sm ${
+              activeExtraFilterCount > 0
+                ? `${lightBg} ${text} ${borderLight}`
+                : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+            }`}
           >
-            <RefreshCw size={14} className={loadingInbox || loadingRadar ? "animate-spin" : ""} />
-            Yenile
+            <Filter size={14} className={text} />
+            <span>Filtre</span>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 border-l border-slate-200 dark:border-slate-700 pl-2">
+              {activeRangeLabel}
+            </span>
+            {activeExtraFilterCount > 0 && (
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black text-white leading-none ${bg}`}>
+                {activeExtraFilterCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
 
-      {/* Top Executive KPI Strip */}
+      {/* Clean 4-Card Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              3 Katmanlı Eleme Verimi
-            </span>
-            <Filter size={15} className={text} />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">
-              %{digest.tier1_clean_pct ?? 0}
-            </span>
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Otomatik Elenen (Temiz)</span>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">%{digest.tier1_clean_pct ?? 0}</span>
             <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              Temiz Elendi
+              {(digest.tier1_clean_count || 0).toLocaleString("tr-TR")} çağrı
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            {(digest.total_calls_processed || 0).toLocaleString("tr-TR")} çağrı işlendi · {(digest.tier1_clean_count || 0).toLocaleString("tr-TR")} sıfır maliyetli eleme
+          <p className="text-[11px] text-slate-400 mt-1">
+            Toplam {(digest.total_calls_processed || 0).toLocaleString("tr-TR")} çağrı analiz edildi
           </p>
         </div>
 
         <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Bekleyen Triyaj Kuyruğu
-            </span>
-            <ShieldAlert size={15} className="text-rose-500" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">
-              {pendingTotal}
-            </span>
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Bekleyen Kritik Vakalar</span>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{pendingTotal}</span>
             <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
               {inboxCounts.critical_pending || 0} Kritik · {inboxCounts.compliance_pending || 0} KVKK
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Toplam {inboxCounts.coached || 0} koçluk · {inboxCounts.callback_scheduled || 0} müşteri kurtarma
+          <p className="text-[11px] text-slate-400 mt-1">
+            {inboxCounts.coached || 0} koçluk · {inboxCounts.callback_scheduled || 0} müşteri kurtarma
           </p>
         </div>
 
         <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              AI Doğruluk & Maliyet Tasarrufu
-            </span>
-            <Sparkles size={15} className={text} />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">
-              %{digest.precision_pct ?? 100}
-            </span>
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              İsabet Oranı
-            </span>
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">AI Doğruluk & Tasarruf</span>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">%{digest.precision_pct ?? 100}</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">İsabet</span>
           </div>
           <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
-            {(digest.estimated_llm_calls_saved || 0).toLocaleString("tr-TR")} LLM çağrısı tasarrufu (~${digest.estimated_cost_saved_usd || 0})
+            {(digest.estimated_llm_calls_saved || 0).toLocaleString("tr-TR")} analiz tasarrufu (~${digest.estimated_cost_saved_usd || 0})
           </p>
         </div>
 
         <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Canlı Anomali & Sapmalar
-            </span>
-            <Flame size={15} className={spikes.length > 0 ? "text-rose-500 animate-pulse" : "text-slate-400"} />
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Canlı Anomaliler</span>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{spikes.length}</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Konu Sıçraması</span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">
-              {spikes.length}
-            </span>
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Konu Sıçraması · {agentOutliers.length} Temsilci Sapması
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Anlık hız: {telemetry.throughput_per_min || 0} çağrı/dk · Kuyrukta: {telemetry.queued_count || 0}
+          <p className="text-[11px] text-slate-400 mt-1">
+            {agentOutliers.length} temsilci sapması takip ediliyor
           </p>
         </div>
       </div>
 
-      {/* Main Sub-Tab Switcher */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-        {[
-          { id: "inbox", label: "Triyaj Kuyruğu (Exception Inbox)", icon: ShieldAlert, badge: pendingTotal },
-          { id: "radar", label: "Anomali & Kök Neden Radarı", icon: TrendingUp, badge: spikes.length },
-          { id: "settings", label: "Eleme Hunisi & Ölçek Ayarları", icon: Sliders, badge: 0 },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isAct = activeSubTab === tab.id;
-          return (
+      {/* 2 Clean Main Tabs + Active Filter Chips */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="flex items-center gap-2">
+          {[
+            { id: "inbox", label: "Triyaj Kuyruğu", icon: ShieldAlert, badge: pendingTotal },
+            { id: "radar", label: "Anomali & Kök Neden Radarı", icon: TrendingUp, badge: spikes.length },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const isAct = activeSubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveSubTab(tab.id)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border ${
+                  isAct
+                    ? `${lightBg} ${text} ${borderLight} shadow-sm`
+                    : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Icon size={15} />
+                <span>{tab.label}</span>
+                {tab.badge > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white leading-none">
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Drill-Down Chips */}
+        {(rootCauseFilter || agentFilter || complianceOnly || severityFilter !== "all" || isCustomDateRange) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {rootCauseFilter && (
+              <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${lightBg} ${borderLight} ${text}`}>
+                Konu: {rootCauseFilter}
+                <button type="button" onClick={() => setRootCauseFilter("")}><X size={12} /></button>
+              </span>
+            )}
+            {agentFilter && (
+              <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${lightBg} ${borderLight} ${text}`}>
+                Temsilci: {agentFilter}
+                <button type="button" onClick={() => setAgentFilter("")}><X size={12} /></button>
+              </span>
+            )}
+            {complianceOnly && (
+              <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 bg-rose-500/10 text-rose-600 border-rose-500/30">
+                Sadece KVKK
+                <button type="button" onClick={() => setComplianceOnly(false)}><X size={12} /></button>
+              </span>
+            )}
+            {severityFilter !== "all" && (
+              <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30">
+                Önem: {severityFilter}
+                <button type="button" onClick={() => setSeverityFilter("all")}><X size={12} /></button>
+              </span>
+            )}
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 border ${
-                isAct
-                  ? `${lightBg} ${text} ${borderLight} shadow-sm`
-                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
-              }`}
+              onClick={resetAllFilters}
+              className="text-[11px] font-bold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 px-1.5"
             >
-              <Icon size={15} />
-              <span>{tab.label}</span>
-              {tab.badge > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white leading-none">
-                  {tab.badge}
-                </span>
-              )}
+              Temizle
             </button>
-          );
-        })}
+          </div>
+        )}
       </div>
 
       {/* ===================================================================== */}
-      {/* TAB 1: EXCEPTION INBOX (30-SECOND SUPERVISOR TRIAGE WORKBENCH)        */}
+      {/* TAB 1: TRIAGE INBOX (SPLIT-VIEW WORKBENCH)                            */}
       {/* ===================================================================== */}
       {activeSubTab === "inbox" && (
-        <div className="space-y-4">
-          {/* Filter Bar */}
-          <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-3.5">
+          {/* Compact Status + Search Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { id: "open", label: `Bekleyen (${pendingTotal})` },
@@ -647,7 +664,7 @@ export default function QATriageCenterPanel({
                   className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
                     statusFilter === st.id
                       ? `${bg} text-white`
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700"
+                      : "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                   }`}
                 >
                   {st.label}
@@ -655,96 +672,39 @@ export default function QATriageCenterPanel({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {(rootCauseFilter || agentFilter) && (
-                <div className="flex items-center gap-1.5">
-                  {rootCauseFilter && (
-                    <span className={`px-2 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1 ${lightBg} ${borderLight} ${text}`}>
-                      Kök Neden: {rootCauseFilter}
-                      <button type="button" onClick={() => setRootCauseFilter("")}><X size={12} /></button>
-                    </span>
-                  )}
-                  {agentFilter && (
-                    <span className={`px-2 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1 ${lightBg} ${borderLight} ${text}`}>
-                      Temsilci: {agentFilter}
-                      <button type="button" onClick={() => setAgentFilter("")}><X size={12} /></button>
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setComplianceOnly((v) => !v)}
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition ${
-                  complianceOnly
-                    ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40"
-                    : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                }`}
-              >
-                Sadece KVKK / Mevzuat
-              </button>
-
-              <select
-                value={severityFilter}
-                onChange={(e) => setSeverityFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
-              >
-                <option value="all">Tüm Önem Düzeyleri</option>
-                <option value="critical">Kritik</option>
-                <option value="high">Yüksek</option>
-                <option value="medium">Orta</option>
-              </select>
-
-              <div className="relative">
-                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Numara, temsilci, alıntı ara..."
-                  className="pl-8 pr-3 py-1.5 w-52 rounded-lg text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none"
-                />
-              </div>
+            <div className="relative">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Numara, temsilci veya alıntı ara..."
+                className="pl-8 pr-3 py-1.5 w-60 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none"
+              />
             </div>
           </div>
 
-          {/* Split View: Queue Left + Decision Workbench Right */}
+          {/* Split View */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-            {/* LEFT PANE: Case List */}
+            {/* LEFT: Queue List */}
             <div className="xl:col-span-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
               <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                  Risk Öncelikli Vaka Listesi ({inboxItems.length})
+                  İncelenecek Vakalar ({inboxItems.length})
                 </span>
-                <span className="text-[10px] text-slate-400 font-semibold">
-                  KVKK & En Yüksek Risk Üstte
-                </span>
+                <span className="text-[10px] text-slate-400 font-semibold">En Yüksek Risk Üstte</span>
               </div>
 
               <div className="max-h-[680px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
                 {inboxItems.length === 0 ? (
-                  <div className="p-8 text-center space-y-3">
-                    <ShieldCheck size={34} className="mx-auto text-emerald-500/80" />
-                    <div>
-                      <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                        Bu filtrede bekleyen kritik vaka yok
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        3 Katmanlı Huni temiz çağrıları otomatik eliyor. Mevcut son çağrıları hemen taramak için aşağıdaki butonu kullanabilirsiniz.
-                      </p>
-                    </div>
-                    {canWrite && (
-                      <button
-                        type="button"
-                        disabled={backfillBusy}
-                        onClick={() => handleBackfill(false)}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition inline-flex items-center gap-1.5 ${bg} ${hover}`}
-                      >
-                        <Zap size={14} />
-                        {backfillBusy ? "Çağrılar Taranıyor..." : "Son 72 Saatin Çağrılarını Hemen Tara"}
-                      </button>
-                    )}
+                  <div className="p-10 text-center space-y-2">
+                    <ShieldCheck size={32} className="mx-auto text-emerald-500/80" />
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                      Bekleyen kritik vaka bulunmuyor
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Yeni çağrılar tamamlandıkça gerçek zamanlı olarak değerlendirilip riskli olanlar otomatik buraya düşer.
+                    </p>
                   </div>
                 ) : (
                   inboxItems.map((item) => {
@@ -768,7 +728,7 @@ export default function QATriageCenterPanel({
                             </span>
                             {item.compliance_breach && (
                               <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-600 text-white">
-                                KVKK / MEVZUAT
+                                KVKK
                               </span>
                             )}
                             {item.qa_score !== null && item.qa_score !== undefined && (
@@ -786,17 +746,15 @@ export default function QATriageCenterPanel({
                           {item.root_cause_tag || "Kritik Çağrı Vakası"}
                         </p>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            {item.caller_number || "Bilinmiyor"}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">{item.caller_number || "Bilinmiyor"}</span>
                           <span>• {item.agent_name || "Yapay Zeka / Kuyruk"}</span>
                           <span>• {formatSec(item.call_duration)}</span>
                         </div>
 
                         {item.evidence_quote && (
                           <p className="mt-1.5 text-[11px] italic text-slate-600 dark:text-slate-400 line-clamp-2 bg-slate-100/70 dark:bg-slate-800/70 rounded-lg px-2.5 py-1.5">
-                            "{item.evidence_quote}"
+                            &ldquo;{item.evidence_quote}&rdquo;
                           </p>
                         )}
 
@@ -813,39 +771,38 @@ export default function QATriageCenterPanel({
               </div>
             </div>
 
-            {/* RIGHT PANE: 30-Second Decision Workbench */}
+            {/* RIGHT: Decision Workbench */}
             <div className="xl:col-span-7 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
               {!activeCase ? (
                 <div className="p-14 text-center text-slate-400 space-y-2">
-                  <FileText size={32} className="mx-auto opacity-50" />
+                  <FileText size={30} className="mx-auto opacity-50" />
                   <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
-                    İncelemek için soldaki kuyruktan bir vaka seçin
+                    İncelemek için soldaki listeden bir vaka seçin
                   </p>
                   <p className="text-xs">
-                    Ses kaydı doğrudan olayın saniyesine atlar; tek tıkla koçluk, müşteri kurtarma veya yanlış alarm kararı verebilirsiniz.
+                    Ses kaydı doğrudan ihlal saniyesine atlar; tek tıkla koçluk veya geri arama aksiyonu alabilirsiniz.
                   </p>
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {/* Case Header */}
                   <div className="p-5 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={`px-2.5 py-1 rounded-lg text-xs font-black border ${riskBadgeCls(activeCase.final_risk_score, activeCase.compliance_breach)}`}>
-                            Nihai Risk: {activeCase.final_risk_score}/100
+                            Risk: {activeCase.final_risk_score}/100
                           </span>
                           {activeCase.qa_score !== null && activeCase.qa_score !== undefined && (
                             <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                              QA Puanı: {activeCase.qa_score}/100
+                              QA: {activeCase.qa_score}/100
                             </span>
                           )}
                           <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400">
-                            Kayıp (Churn) Riski: %{activeCase.churn_risk || 0}
+                            Kayıp Riski: %{activeCase.churn_risk || 0}
                           </span>
                           {activeCase.compliance_breach && (
                             <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-rose-600 text-white">
-                              KVKK / MEVZUAT İHLALİ
+                              KVKK / MEVZUAT
                             </span>
                           )}
                         </div>
@@ -854,10 +811,9 @@ export default function QATriageCenterPanel({
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                           Temsilci: <strong className="text-slate-700 dark:text-slate-200">{activeCase.agent_name || "Bilinmiyor"}</strong>
-                          {activeCase.agent_ext ? ` (Dahili ${activeCase.agent_ext})` : ""}
+                          {activeCase.agent_ext ? ` (${activeCase.agent_ext})` : ""}
                           {" · "}Süre: <strong>{formatSec(activeCase.call_duration)}</strong>
                           {" · "}Tarih: <strong>{formatDateTime(activeCase.call_started_at)}</strong>
-                          {" · "}Çağrı ID: <span className="font-mono text-[10px]">{activeCase.call_id}</span>
                         </p>
                       </div>
 
@@ -869,12 +825,12 @@ export default function QATriageCenterPanel({
                           className="px-3 py-1.5 rounded-xl text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition flex items-center gap-1.5"
                         >
                           <Sparkles size={13} className={text} />
-                          {actionBusy === "reanalyze_ai" ? "AI Analiz Ediyor..." : "AI Derin Analiz"}
+                          {actionBusy === "reanalyze_ai" ? "Analiz Ediliyor..." : "AI Derin Analiz"}
                         </button>
                       )}
                     </div>
 
-                    {/* Audio Player + Instant Jump to Evidence Offset */}
+                    {/* Audio Jump Player */}
                     <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-3">
                       {caseDetail?.recording_url ? (
                         <>
@@ -900,12 +856,11 @@ export default function QATriageCenterPanel({
                       ) : (
                         <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
                           <Volume2 size={14} />
-                          Bu çağrı için yerel ses kaydı bulunamadı — transkript ve AI delilleri üzerinden değerlendirebilirsiniz.
+                          Ses kaydı bulunamadı — transkript ve AI delilleri üzerinden değerlendirebilirsiniz.
                         </div>
                       )}
                     </div>
 
-                    {/* Compliance Reason Banner */}
                     {activeCase.compliance_breach && activeCase.compliance_reason && (
                       <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 font-semibold flex items-start gap-2">
                         <ShieldAlert size={15} className="shrink-0 mt-0.5 text-rose-500" />
@@ -913,11 +868,11 @@ export default function QATriageCenterPanel({
                       </div>
                     )}
 
-                    {/* Risk Flags + AI Summary */}
+                    {/* Risk Flags + Summary */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-2">
                         <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Neden Bayraklandı? (Katman-1 & AI Sinyalleri)
+                          Tespit Edilen Risk Sinyalleri
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {(activeCase.risk_flags || []).length > 0 ? (
@@ -930,31 +885,30 @@ export default function QATriageCenterPanel({
                               </span>
                             ))
                           ) : (
-                            <span className="text-xs text-slate-400">AI Kalite değerlendirmesi ile işaretlendi.</span>
+                            <span className="text-xs text-slate-400">AI değerlendirmesi ile bayraklandı.</span>
                           )}
                         </div>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
                         <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          AI Çağrı Özeti & Öne Çıkan Alıntı
+                          AI Çağrı Özeti
                         </p>
                         <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
                           {activeCase.ai_summary || "Özet henüz oluşturulmadı."}
                         </p>
                         {activeCase.evidence_quote && (
                           <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 rounded-lg px-2.5 py-1.5 mt-1">
-                            Delil ({formatSec(activeCase.evidence_offset_sec)}): "{activeCase.evidence_quote}"
+                            Delil ({formatSec(activeCase.evidence_offset_sec)}): &ldquo;{activeCase.evidence_quote}&rdquo;
                           </p>
                         )}
                       </div>
                     </div>
 
-                    {/* QA Rule Breakdown (if evaluated) */}
                     {Array.isArray(activeCase.qa_breakdown) && activeCase.qa_breakdown.length > 0 && (
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-2">
                         <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Kalite Kriterleri Kırılımı
+                          Kalite Kriterleri
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {activeCase.qa_breakdown.map((br, i) => (
@@ -968,9 +922,7 @@ export default function QATriageCenterPanel({
                                   {br.satisfied ? "Uygun" : `-${br.penalty}p`}
                                 </span>
                               </div>
-                              {br.reason && (
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{br.reason}</p>
-                              )}
+                              {br.reason && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{br.reason}</p>}
                             </div>
                           ))}
                         </div>
@@ -978,22 +930,20 @@ export default function QATriageCenterPanel({
                     )}
                   </div>
 
-                  {/* Highlighted Transcript Viewer */}
+                  {/* Highlighted Transcript */}
                   <div className="p-5 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                        Vurgulanmış Görüşme Transkripti ({(caseDetail?.transcript || []).length} satır)
+                        Görüşme Transkripti ({(caseDetail?.transcript || []).length})
                       </span>
-                      <span className="text-[10px] text-slate-400">
-                        Satıra tıklayarak ses kaydını o saniyeye atlatabilirsiniz
-                      </span>
+                      <span className="text-[10px] text-slate-400">Satıra tıklayarak o saniyeye atlayın</span>
                     </div>
 
                     <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
                       {loadingDetail ? (
-                        <p className="text-xs text-slate-400 py-4 text-center">Transkript yükleniyor...</p>
+                        <p className="text-xs text-slate-400 py-4 text-center">Yükleniyor...</p>
                       ) : (caseDetail?.transcript || []).length === 0 ? (
-                        <p className="text-xs text-slate-400 py-4 text-center">Bu çağrı için transkript satırı kaydedilmemiş.</p>
+                        <p className="text-xs text-slate-400 py-4 text-center">Transkript kaydı bulunmuyor.</p>
                       ) : (
                         caseDetail.transcript.map((tr) => {
                           const isCust = tr.speaker === "customer";
@@ -1019,9 +969,7 @@ export default function QATriageCenterPanel({
                                       {kw}
                                     </span>
                                   ))}
-                                  <span className="font-mono text-[10px] text-slate-400">
-                                    {formatSec(tr.offset_sec)}
-                                  </span>
+                                  <span className="font-mono text-[10px] text-slate-400">{formatSec(tr.offset_sec)}</span>
                                 </div>
                               </div>
                               <p className="leading-relaxed">{tr.text}</p>
@@ -1032,23 +980,22 @@ export default function QATriageCenterPanel({
                     </div>
                   </div>
 
-                  {/* Sticky One-Click Supervisor Closure Bar */}
+                  {/* Sticky Action Bar */}
                   <div className="p-5 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
                     <div>
                       <label className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 block mb-1.5">
-                        Koçluk Geri Bildirimi / Süpervizör Karar Notu
+                        Koçluk / Karar Notu
                       </label>
                       <textarea
                         rows={2}
                         disabled={!canWrite}
                         value={coachingText}
                         onChange={(e) => setCoachingText(e.target.value)}
-                        placeholder="AI koçluk önerisini düzenleyebilir veya temsilciye kısa bir yönlendirme yazabilirsiniz..."
+                        placeholder="Temsilciye iletilecek koçluk notunu düzenleyebilirsiniz..."
                         className="w-full rounded-xl p-2.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none"
                       />
                     </div>
 
-                    {/* Inline Recovery Callback Options */}
                     {callbackPopoverOpen && (
                       <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1073,7 +1020,7 @@ export default function QATriageCenterPanel({
                               checked={callbackTeamPool}
                               onChange={(e) => setCallbackTeamPool(e.target.checked)}
                             />
-                            Ekip / Kuyruk Havuzuna Ata
+                            Ekip Havuzuna Ata
                           </label>
                         </div>
                         <button
@@ -1088,7 +1035,7 @@ export default function QATriageCenterPanel({
                           }
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold text-white ${bg} ${hover}`}
                         >
-                          {actionBusy === "callback" ? "Planlanıyor..." : "Geri Aramayı Onayla"}
+                          {actionBusy === "callback" ? "Planlanıyor..." : "Onayla"}
                         </button>
                       </div>
                     )}
@@ -1131,13 +1078,11 @@ export default function QATriageCenterPanel({
                           onClick={() => handleAction("dismiss")}
                           className="px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition ml-auto flex items-center gap-1"
                         >
-                          Kapat & Sıradaki <ArrowRight size={13} />
+                          Kapat <ArrowRight size={13} />
                         </button>
                       </div>
                     ) : (
-                      <p className="text-[11px] text-slate-400">
-                        Bu ekranı salt okunur görüntülüyorsunuz (`qa_triage:write` yetkisi gereklidir).
-                      </p>
+                      <p className="text-[11px] text-slate-400">Salt okunur görünüm.</p>
                     )}
                   </div>
                 </div>
@@ -1148,40 +1093,40 @@ export default function QATriageCenterPanel({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 2: PHASE-2 ANOMALY & ROOT CAUSE RADAR + EXECUTIVE SHIFT DIGEST    */}
+      {/* TAB 2: ANOMALY & ROOT CAUSE RADAR                                     */}
       {/* ===================================================================== */}
       {activeSubTab === "radar" && (
         <div className="space-y-5">
-          {/* Shift / Daily Executive Digest Banner */}
-          <div className={`rounded-2xl p-5 border ${lightBg} ${borderLight} space-y-2`}>
+          {/* Executive Summary Banner */}
+          <div className={`rounded-2xl p-5 border ${lightBg} ${borderLight} space-y-1.5`}>
             <div className="flex items-center gap-2">
-              <Award size={18} className={text} />
+              <Award size={17} className={text} />
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Otomatik Vardiya & Yönetici Özeti (Son {hoursWindow} Saat)
+                Dönem Özeti ({activeRangeLabel})
               </h2>
             </div>
             <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-              {digest.summary_text || "Özet hesaplanıyor..."}
+              {digest.summary_text || "Özet hazırlanıyor..."}
             </p>
           </div>
 
-          {/* Live Topic Spikes (Ani Konu Sıçramaları) */}
+          {/* Live Topic Spikes */}
           <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3.5 shadow-sm">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Flame size={17} className="text-rose-500" />
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Ani Konu Sıçramaları (Live Topic Spike Radarı)
+                  Ani Konu Sıçramaları
                 </h3>
               </div>
               <span className="text-[11px] text-slate-400 font-semibold">
-                Son {config?.spike_window_minutes || 60} dk vs geçmiş saatlik ortalama
+                Son {config?.spike_window_minutes || 60} dk vs geçmiş ortalama
               </span>
             </div>
 
             {spikes.length === 0 ? (
               <div className="p-6 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
-                Şu anda normal ortalamanın {config?.spike_multiplier_threshold || 2.5} katını aşan olağandışı bir konu patlaması yok.
+                Şu anda olağandışı bir konu patlaması tespit edilmedi.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1220,7 +1165,7 @@ export default function QATriageCenterPanel({
                       }}
                       className={`text-xs font-bold flex items-center gap-1 ${text} hover:underline`}
                     >
-                      Bu konudaki çağrıları Triyaj Kuyruğunda aç <ArrowRight size={13} />
+                      Bu konudaki vakaları aç <ArrowRight size={13} />
                     </button>
                   </div>
                 ))}
@@ -1234,9 +1179,7 @@ export default function QATriageCenterPanel({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Users size={17} className={text} />
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    Temsilci Sapma Radarı (Outlier Detection)
-                  </h3>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Temsilci Sapma Radarı</h3>
                 </div>
                 <span className="text-[11px] text-slate-400">
                   Ekip Risk Ort: {radarData?.team_baselines?.avg_risk ?? 0} · Kısa Kapatma: %{radarData?.team_baselines?.short_call_pct ?? 0}
@@ -1245,7 +1188,7 @@ export default function QATriageCenterPanel({
 
               {agentOutliers.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-400">
-                  Seçili dönemde ortalamadan belirgin sapma gösteren temsilci tespit edilmedi.
+                  Seçili dönemde ortalamadan belirgin sapma gösteren temsilci yok.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -1304,9 +1247,7 @@ export default function QATriageCenterPanel({
             <div className="lg:col-span-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-sm">
               <div className="flex items-center gap-2">
                 <Activity size={17} className={text} />
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  En Sık Kök Neden Dağılımı
-                </h3>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">En Sık Kök Nedenler</h3>
               </div>
               {topRootCauses.length === 0 ? (
                 <p className="text-xs text-slate-400 py-6 text-center">Henüz kök neden verisi oluşmadı.</p>
@@ -1346,195 +1287,371 @@ export default function QATriageCenterPanel({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 3: PHASE-1 RULES + PHASE-3 1M/DAY SCALE & WORKER TELEMETRY        */}
+      {/* SLIDE-OVER DRAWER: FİLTRE, TARİH & ELEME HUNİSİ AYARLARI              */}
       {/* ===================================================================== */}
-      {activeSubTab === "settings" && config && (
-        <div className="space-y-5">
-          {/* Phase 3 High-Throughput Engine Telemetry */}
-          <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Database size={17} className={text} />
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Faz 3 — Yüksek Hacimli Asenkron İşleme Motoru (1M+ Çağrı/Gün Mimarisi)
-                </h3>
+      {filterDrawerOpen && (
+        <div className="fixed inset-0 z-[170] flex justify-end bg-slate-950/50 backdrop-blur-sm animate-in fade-in duration-150">
+          <div
+            className="flex-1"
+            onClick={() => setFilterDrawerOpen(false)}
+          />
+          <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl">
+            {/* Drawer Header */}
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Filter size={17} className={text} />
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Filtre & Huni Ayarları
+                </h2>
               </div>
-              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${telemetry.redis_active ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30" : `${lightBg} ${text} ${borderLight}`}`}>
-                Mod: {telemetry.redis_active ? "Redis Streams (Dağıtık Küme)" : "Async Worker Pool (Tek Sunucu)"}
-              </span>
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                <X size={16} />
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3">
-              {[
-                { l: "Aktif Worker", v: telemetry.active_workers ?? 4 },
-                { l: "Kuyrukta Bekleyen", v: telemetry.queued_count ?? 0 },
-                { l: "İşlenen Toplam", v: telemetry.processed_total ?? 0 },
-                { l: "Katman-1 Elenen", v: telemetry.tier1_eliminated_total ?? 0 },
-                { l: "Son 1 dk LLM", v: `${telemetry.llm_calls_last_min ?? 0} / ${config.llm_rate_limit_per_min}` },
-                { l: "Hız Limiti Ertelenen", v: telemetry.rate_limited_deferred ?? 0 },
-              ].map((m, idx) => (
-                <div key={idx} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">{m.l}</p>
-                  <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">{m.v}</p>
+            {/* Drawer Inner Tabs */}
+            <div className="px-5 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDrawerTab("filters")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border ${
+                  drawerTab === "filters"
+                    ? `${lightBg} ${text} ${borderLight}`
+                    : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent"
+                }`}
+              >
+                <Calendar size={14} />
+                Zaman & Vaka Filtresi
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab("rules")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border ${
+                  drawerTab === "rules"
+                    ? `${lightBg} ${text} ${borderLight}`
+                    : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent"
+                }`}
+              >
+                <Sliders size={14} />
+                Eleme Hunisi & Ölçek Ayarları
+              </button>
+            </div>
+
+            {/* Drawer Scroll Body */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              {drawerTab === "filters" && (
+                <>
+                  {/* Quick Time Presets */}
+                  <div className="space-y-2">
+                    <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200 block">
+                      Hızlı Zaman Aralığı
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {QUICK_RANGES.map((opt) => {
+                        const isSel = !isCustomDateRange && hoursWindow === opt.v;
+                        return (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => {
+                              setStartDate("");
+                              setEndDate("");
+                              setHoursWindow(opt.v);
+                            }}
+                            className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                              isSel
+                                ? `${bg} text-white border-transparent shadow-sm`
+                                : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+                            }`}
+                          >
+                            {opt.label.replace("Son ", "")}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Custom Date Range Picker */}
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                        Özel Tarih Aralığı Seçimi
+                      </label>
+                      {isCustomDateRange && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStartDate("");
+                            setEndDate("");
+                          }}
+                          className="text-[11px] font-bold text-rose-500 hover:underline"
+                        >
+                          Tarihi Temizle
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                          Başlangıç Tarihi
+                        </span>
+                        <input
+                          type="date"
+                          value={startDate}
+                          onChange={(e) => setStartDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                          Bitiş Tarihi
+                        </span>
+                        <input
+                          type="date"
+                          value={endDate}
+                          onChange={(e) => setEndDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Severity & KVKK Filters */}
+                  <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200 block">
+                        Önem Düzeyi
+                      </label>
+                      <div className="grid grid-cols-4 gap-2">
+                        {[
+                          { id: "all", label: "Tümü" },
+                          { id: "critical", label: "Kritik" },
+                          { id: "high", label: "Yüksek" },
+                          { id: "medium", label: "Orta" },
+                        ].map((sv) => (
+                          <button
+                            key={sv.id}
+                            type="button"
+                            onClick={() => setSeverityFilter(sv.id)}
+                            className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition ${
+                              severityFilter === sv.id
+                                ? `${bg} text-white border-transparent`
+                                : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                            }`}
+                          >
+                            {sv.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 cursor-pointer">
+                      <div>
+                        <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          Sadece KVKK / Mevzuat İhlalleri
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Kart paylaşımı, zorunlu ifade eksikliği ve yasal tehdit vakalarını ayırır.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={complianceOnly}
+                        onChange={(e) => setComplianceOnly(e.target.checked)}
+                        className="h-4 w-4"
+                      />
+                    </label>
+                  </div>
+                </>
+              )}
+
+              {drawerTab === "rules" && config && (
+                <div className="space-y-5">
+                  {/* Toggles */}
+                  <div className="space-y-2.5">
+                    {[
+                      { key: "enabled", title: "Otomatik Kalite Triyaj Aktif", desc: "Biten her çağrıyı gerçek zamanlı analiz eder." },
+                      { key: "tier1_fast_filter_enabled", title: "Sıfır Maliyetli Hızlı Ön Eleme", desc: "Temiz çağrıları AI maliyeti oluşturmadan eler." },
+                      { key: "unified_single_pass_llm", title: "Tek Geçişli Birleşik AI Analiz", desc: "Özet, duygu, QA ve KVKK analizini tek seferde yapar." },
+                      { key: "auto_coach_medium_enabled", title: "Otomatik Temsilci Mikro-Koçluğu", desc: "Orta/düşük hataları süpervizörü meşgul etmeden temsilciye iletir." },
+                    ].map((t) => (
+                      <label
+                        key={t.key}
+                        className="flex items-start justify-between gap-3 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{t.title}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.desc}</p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          disabled={!canWrite}
+                          checked={Boolean(config[t.key])}
+                          onChange={(e) => setConfig({ ...config, [t.key]: e.target.checked })}
+                          className="mt-1 h-4 w-4"
+                        />
+                      </label>
+                    ))}
+                  </div>
+
+                  {/* Numeric Thresholds */}
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {[
+                      { key: "tier2_ai_threshold", label: "AI İnceleme Eşiği (Risk ≥)", min: 0, max: 100 },
+                      { key: "tier3_triage_threshold", label: "Triyaj Kuyruk Eşiği (Risk ≥)", min: 10, max: 100 },
+                      { key: "tier3_qa_threshold", label: "Düşük QA Eşiği (QA ≤)", min: 0, max: 100 },
+                      { key: "critical_alert_threshold", label: "Canlı Zil Alarm Eşiği (Risk ≥)", min: 50, max: 100 },
+                      { key: "calibration_sample_rate_pct", label: "Kalibrasyon Örnekleme (%)", min: 0, max: 100, step: 0.5 },
+                      { key: "short_call_avoidance_sec", label: "Kapat-Kaç Süre Eşiği (sn)", min: 3, max: 120 },
+                      { key: "repeat_caller_min_count", label: "Tekrar Arama Eşiği (Adet)", min: 2, max: 20 },
+                      { key: "llm_rate_limit_per_min", label: "AI Hız Limiti (Çağrı/Dk)", min: 10, max: 10000 },
+                      { key: "spike_window_minutes", label: "Sıçrama Penceresi (Dk)", min: 10, max: 360 },
+                      { key: "spike_multiplier_threshold", label: "Sıçrama Çarpanı (x)", min: 1.5, max: 20, step: 0.5 },
+                      { key: "spike_min_volume", label: "Min. Sıçrama Hacmi", min: 2, max: 500 },
+                      { key: "worker_concurrency", label: "Paralel İşçi Sayısı", min: 1, max: 32 },
+                    ].map((f) => (
+                      <div key={f.key} className="space-y-1">
+                        <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">{f.label}</label>
+                        <input
+                          type="number"
+                          disabled={!canWrite}
+                          min={f.min}
+                          max={f.max}
+                          step={f.step || 1}
+                          value={config[f.key] ?? ""}
+                          onChange={(e) =>
+                            setConfig({
+                              ...config,
+                              [f.key]: f.step ? parseFloat(e.target.value || "0") : parseInt(e.target.value || "0", 10),
+                            })
+                          }
+                          className="w-full px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Keyword & Required Phrase Lists */}
+                  <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {[
+                      {
+                        field: "critical_keywords",
+                        title: "Kritik Risk / Yasal Kelimeler",
+                        val: newCritKw,
+                        setVal: setNewCritKw,
+                        placeholder: "Örn: cimer, savcılık, iptal...",
+                        pillCls: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",
+                      },
+                      {
+                        field: "warning_keywords",
+                        title: "Uyarı / Şikayet Kelimeleri",
+                        val: newWarnKw,
+                        setVal: setNewWarnKw,
+                        placeholder: "Örn: çözülmedi, 3d secure...",
+                        pillCls: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                      },
+                      {
+                        field: "required_opening_phrases",
+                        title: "Zorunlu Açılış / KVKK İfadeleri",
+                        val: newReqPhrase,
+                        setVal: setNewReqPhrase,
+                        placeholder: "Örn: kayıt altına alınmaktadır",
+                        pillCls: `${lightBg} ${lightText} ${borderLight}`,
+                      },
+                    ].map((grp) => (
+                      <div key={grp.field} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-2">
+                        <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">{grp.title}</p>
+                        {canWrite && (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={grp.val}
+                              onChange={(e) => grp.setVal(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  addKeywordItem(grp.field, grp.val, grp.setVal);
+                                }
+                              }}
+                              placeholder={grp.placeholder}
+                              className="flex-1 px-2.5 py-1.5 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => addKeywordItem(grp.field, grp.val, grp.setVal)}
+                              title="İfade Ekle"
+                              className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white ${bg} ${hover}`}
+                            >
+                              <Plus size={16} />
+                            </button>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                          {(config[grp.field] || []).map((kw) => (
+                            <span key={kw} className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${grp.pillCls}`}>
+                              {kw}
+                              {canWrite && (
+                                <button type="button" onClick={() => removeKeywordItem(grp.field, kw)}>
+                                  <X size={11} />
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                          {(config[grp.field] || []).length === 0 && (
+                            <span className="text-[11px] text-slate-400">Tanımlı ifade yok (opsiyonel).</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 3-Tier Funnel Configuration Form */}
-          <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-6 shadow-sm">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                3 Katmanlı Akıllı Eleme Hunisi Kuralları & Eşikleri
-              </h3>
-              {canWrite && (
-                <button
-                  type="button"
-                  disabled={savingConfig}
-                  onClick={handleSaveConfig}
-                  className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white transition ${bg} ${hover} disabled:opacity-50`}
-                >
-                  {savingConfig ? "Kaydediliyor..." : "Ayarları Kaydet"}
-                </button>
               )}
             </div>
 
-            {/* Master Feature Toggles */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {[
-                { key: "enabled", title: "3 Katmanlı QA Hunisi Aktif", desc: "Biten her çağrıyı otomatik olarak risk tarama ve triyaj hunisine alır." },
-                { key: "tier1_fast_filter_enabled", title: "Katman-1 Sıfır Maliyetli Ön Eleme", desc: "Temiz çağrıları LLM maliyeti oluşturmadan milisaniyede eler (%85-90 tasarruf)." },
-                { key: "unified_single_pass_llm", title: "Tek Geçişli Birleşik AI Analiz", desc: "Özet, duygu, QA puanı, churn ve KVKK analizini tek prompt'ta üretir (%50 LLM tasarrufu)." },
-                { key: "auto_coach_medium_enabled", title: "Orta/Düşük Hatalar İçin Otomatik Temsilci Koçluğu", desc: "Kritik olmayan kalite eksiklerini süpervizörü meşgul etmeden doğrudan temsilciye iletir." },
-              ].map((t) => (
-                <label
-                  key={t.key}
-                  className="flex items-start justify-between gap-3 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{t.title}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t.desc}</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    disabled={!canWrite}
-                    checked={Boolean(config[t.key])}
-                    onChange={(e) => setConfig({ ...config, [t.key]: e.target.checked })}
-                    className="mt-1 h-4 w-4"
-                  />
-                </label>
-              ))}
-            </div>
-
-            {/* Numeric Thresholds */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {[
-                { key: "tier2_ai_threshold", label: "Katman-2 AI Eşiği (Risk ≥)", min: 0, max: 100 },
-                { key: "tier3_triage_threshold", label: "Katman-3 Triyaj Eşiği (Risk ≥)", min: 10, max: 100 },
-                { key: "tier3_qa_threshold", label: "Düşük QA Triyaj Eşiği (QA ≤)", min: 0, max: 100 },
-                { key: "critical_alert_threshold", label: "Canlı Zil Alarm Eşiği (Risk ≥)", min: 50, max: 100 },
-                { key: "calibration_sample_rate_pct", label: "Kalibrasyon Örnekleme (%)", min: 0, max: 100, step: 0.5 },
-                { key: "short_call_avoidance_sec", label: "Kapat-Kaç Süre Eşiği (sn)", min: 3, max: 120 },
-                { key: "repeat_caller_min_count", label: "Tekrar Arama Eşiği (Adet)", min: 2, max: 20 },
-                { key: "llm_rate_limit_per_min", label: "LLM Hız Limiti (Çağrı/Dk)", min: 10, max: 10000 },
-                { key: "spike_window_minutes", label: "Spike Penceresi (Dk)", min: 10, max: 360 },
-                { key: "spike_multiplier_threshold", label: "Spike Çarpan Eşiği (x)", min: 1.5, max: 20, step: 0.5 },
-                { key: "spike_min_volume", label: "Spike Min. Çağrı Sayısı", min: 2, max: 500 },
-                { key: "worker_concurrency", label: "Worker Eşzamanlılık", min: 1, max: 32 },
-              ].map((f) => (
-                <div key={f.key} className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">{f.label}</label>
-                  <input
-                    type="number"
-                    disabled={!canWrite}
-                    min={f.min}
-                    max={f.max}
-                    step={f.step || 1}
-                    value={config[f.key] ?? ""}
-                    onChange={(e) =>
-                      setConfig({
-                        ...config,
-                        [f.key]: f.step ? parseFloat(e.target.value || "0") : parseInt(e.target.value || "0", 10),
-                      })
-                    }
-                    className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                  />
-                </div>
-              ))}
-            </div>
-
-            {/* Keyword & Required Phrase Lists */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {[
-                {
-                  field: "critical_keywords",
-                  title: "Kritik Risk / Yasal Kelimeler (+40p)",
-                  val: newCritKw,
-                  setVal: setNewCritKw,
-                  placeholder: "Örn: cimer, savcılık, iptal...",
-                  pillCls: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",
-                },
-                {
-                  field: "warning_keywords",
-                  title: "Uyarı / Şikayet Kelimeleri (+15p)",
-                  val: newWarnKw,
-                  setVal: setNewWarnKw,
-                  placeholder: "Örn: çözülmedi, 3d secure...",
-                  pillCls: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
-                },
-                {
-                  field: "required_opening_phrases",
-                  title: "Zorunlu Açılış / KVKK İfadeleri (Eksikse +35p)",
-                  val: newReqPhrase,
-                  setVal: setNewReqPhrase,
-                  placeholder: "Örn: kayıt altına alınmaktadır",
-                  pillCls: `${lightBg} ${lightText} ${borderLight}`,
-                },
-              ].map((grp) => (
-                <div key={grp.field} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-                  <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">{grp.title}</p>
+            {/* Drawer Footer */}
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-950/40">
+              {drawerTab === "filters" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white transition"
+                  >
+                    Sıfırla
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterDrawerOpen(false)}
+                    className={`px-5 py-2 rounded-xl text-xs font-extrabold text-white transition ${bg} ${hover}`}
+                  >
+                    Uygula
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setFilterDrawerOpen(false)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white transition"
+                  >
+                    Kapat
+                  </button>
                   {canWrite && (
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={grp.val}
-                        onChange={(e) => grp.setVal(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            addKeywordItem(grp.field, grp.val, grp.setVal);
-                          }
-                        }}
-                        placeholder={grp.placeholder}
-                        className="flex-1 px-2.5 py-1.5 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => addKeywordItem(grp.field, grp.val, grp.setVal)}
-                        title="İfade Ekle"
-                        className={`rounded-xl h-8 w-8 flex items-center justify-center shrink-0 text-white ${bg} ${hover}`}
-                      >
-                        <Plus size={16} />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      disabled={savingConfig}
+                      onClick={handleSaveConfig}
+                      className={`px-5 py-2 rounded-xl text-xs font-extrabold text-white transition ${bg} ${hover} disabled:opacity-50`}
+                    >
+                      {savingConfig ? "Kaydediliyor..." : "Ayarları Kaydet"}
+                    </button>
                   )}
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-                    {(config[grp.field] || []).map((kw) => (
-                      <span key={kw} className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${grp.pillCls}`}>
-                        {kw}
-                        {canWrite && (
-                          <button type="button" onClick={() => removeKeywordItem(grp.field, kw)}>
-                            <X size={11} />
-                          </button>
-                        )}
-                      </span>
-                    ))}
-                    {(config[grp.field] || []).length === 0 && (
-                      <span className="text-[11px] text-slate-400">Tanımlı ifade yok (opsiyonel).</span>
-                    )}
-                  </div>
-                </div>
-              ))}
+                </>
+              )}
             </div>
           </div>
         </div>

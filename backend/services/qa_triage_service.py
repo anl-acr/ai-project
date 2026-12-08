@@ -972,6 +972,8 @@ async def compute_anomaly_radar_and_digest(
     db: AsyncSession,
     tenant_id: Optional[str],
     hours: int = 24,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Computes:
@@ -983,8 +985,28 @@ async def compute_anomaly_radar_and_digest(
     eff_tenant = _tenant_key(tenant_id)
     cfg = await get_qa_triage_config(db, eff_tenant)
     now_utc = datetime.datetime.utcnow()
+
+    custom_range = False
     window_start = now_utc - datetime.timedelta(hours=max(1, hours))
-    baseline_start = now_utc - datetime.timedelta(hours=max(48, hours * 3))
+    window_end = now_utc + datetime.timedelta(minutes=5)
+    if start_date:
+        try:
+            sd = datetime.datetime.strptime(start_date.strip()[:10], "%Y-%m-%d")
+            # Turkey UTC+3 start of day -> UTC
+            window_start = sd - datetime.timedelta(hours=3)
+            custom_range = True
+        except Exception:
+            pass
+    if end_date:
+        try:
+            ed = datetime.datetime.strptime(end_date.strip()[:10], "%Y-%m-%d")
+            window_end = ed + datetime.timedelta(days=1) - datetime.timedelta(hours=3)
+            custom_range = True
+        except Exception:
+            pass
+
+    effective_hours = max(1, int(round((min(now_utc, window_end) - window_start).total_seconds() / 3600.0)))
+    baseline_start = min(window_start, now_utc - datetime.timedelta(hours=max(48, effective_hours * 2)))
     spike_win_min = int(cfg.get("spike_window_minutes", 60))
     spike_start = now_utc - datetime.timedelta(minutes=spike_win_min)
 
@@ -1000,14 +1022,14 @@ async def compute_anomaly_radar_and_digest(
     )
     all_cases = list((await db.execute(stmt)).scalars().all())
 
-    # Filter into primary period (`hours`) vs baseline
+    # Filter into primary period (`hours` or custom date range) vs baseline
     period_cases: List[QATriageCase] = []
     recent_spike_cases: List[QATriageCase] = []
     baseline_cases: List[QATriageCase] = []
 
     for c in all_cases:
         ts = c.call_started_at or c.created_at or now_utc
-        if ts >= window_start:
+        if window_start <= ts <= window_end:
             period_cases.append(c)
         if ts >= spike_start:
             recent_spike_cases.append(c)
@@ -1213,11 +1235,16 @@ async def compute_anomaly_radar_and_digest(
 
     # Generate concise Turkish Executive Narrative
     top_rc_name = top_root_causes[0]["tag"] if top_root_causes else "Henüz veri yok"
+    period_label = (
+        f"{start_date or '...'} – {end_date or 'Bugün'} aralığında"
+        if custom_range
+        else f"Son {hours} saatte"
+    )
     digest_summary = (
-        f"Son {hours} saatte {total_processed:,} çağrı 3 katmanlı huniden geçti: "
-        f"%{tier1_clean_pct} temiz elendi ({tier1_clean:,} çağrı), {tier3_triage:,} kritik vaka süpervizör kuyruğuna ayrıldı "
+        f"{period_label} {total_processed:,} çağrı analiz edildi: "
+        f"%{tier1_clean_pct} temiz elendi ({tier1_clean:,} çağrı), {tier3_triage:,} kritik vaka inceleme kuyruğuna ayrıldı "
         f"({pending_count:,} bekliyor). En baskın kök neden: {top_rc_name}. "
-        f"Katman-1 ön eleme + tek geçişli AI sayesinde tahmini {llm_calls_saved:,} LLM çağrısı (~${cost_saved_usd}) tasarruf edildi."
+        f"Otomatik ön eleme sayesinde tahmini {llm_calls_saved:,} AI analiz çağrısı (~${cost_saved_usd}) tasarruf edildi."
     )
 
     return {
@@ -1472,6 +1499,29 @@ qa_funnel_manager = QAFunnelQueueManager()
 
 async def enqueue_call_for_qa_funnel(call_id: str, tenant_id: Optional[str] = None, force_ai: bool = False) -> bool:
     return await qa_funnel_manager.enqueue(call_id, tenant_id=tenant_id, force_ai=force_ai)
+
+
+_INITIAL_AUTO_SYNCED_TENANTS: set = set()
+
+
+def maybe_schedule_initial_auto_sync(tenant_id: Optional[str]) -> None:
+    """Silently backfills recent calls once per tenant on first access if table is empty."""
+    tk = _tenant_key(tenant_id)
+    if tk in _INITIAL_AUTO_SYNCED_TENANTS:
+        return
+    _INITIAL_AUTO_SYNCED_TENANTS.add(tk)
+
+    async def _run():
+        try:
+            async with AsyncSessionLocal() as db:
+                await backfill_recent_calls(db, tk, hours=168, limit=250, run_ai=False)
+        except Exception as e:
+            print(f"[QATriage AutoSync] Warning for {tk}: {e}")
+
+    try:
+        asyncio.create_task(_run())
+    except Exception:
+        pass
 
 
 async def backfill_recent_calls(
