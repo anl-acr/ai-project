@@ -5823,48 +5823,100 @@ export default function Home() {
           )}
         </nav>
 
-        {/* Footer info */} 
-        <div
-          className={`border-t border-slate-100 dark:border-slate-800 pt-4 text-[10px] text-slate-500 dark:text-slate-400 space-y-2 transition-all duration-300 ${
-            isSidebarCollapsed ? "flex flex-col items-center text-center" : ""
-          }`}
-        >
-          {(currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings")) ? (
-            <button
-              type="button"
-              onClick={() => setActiveTab("system-status")}
-              title="Sistem Panosu & Sağlık Durumu"
-              className={`flex items-center gap-1.5 ${text} font-bold hover:underline cursor-pointer bg-transparent border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded transition`}
-            >
-              <span className={`h-2 w-2 rounded-full ${bg} animate-pulse shrink-0`}></span>
-              <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[140px] opacity-100"}`}>Sistem Çevrimiçi</span>
-            </button>
+        {/* Footer info — Modern System Status & Version Card */}
+        <div className="pt-3 mt-1 border-t border-slate-100 dark:border-slate-800/80 transition-all duration-300">
+          {isSidebarCollapsed ? (
+            <div className="flex flex-col items-center gap-1.5 py-2 px-1 rounded-2xl bg-slate-50/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800/80">
+              {(currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings")) ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("system-status")}
+                  title="Sistem Çevrimiçi — Sistem Panosu & Sağlık Durumu"
+                  className="relative flex h-3 w-3 items-center justify-center cursor-pointer bg-transparent border-0 p-0 outline-none"
+                >
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${bg}`} />
+                </button>
+              ) : (
+                <span
+                  title="Sistem Çevrimiçi"
+                  className="relative flex h-3 w-3 items-center justify-center"
+                >
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${bg}`} />
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab("changelog")}
+                title={
+                  availableUpdateVer
+                    ? `Yeni Güncelleme Mevcut (${availableUpdateVer}) — Güncelleme Merkezini Aç`
+                    : `Sistem Versiyonu ve Güncelleme Merkezi (${systemVersion})`
+                }
+                className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded-md transition cursor-pointer border-0 bg-transparent ${
+                  availableUpdateVer ? `${text} animate-pulse` : "text-slate-500 dark:text-slate-400 hover:text-primary"
+                }`}
+              >
+                {String(systemVersion || "").replace(/^v/i, "v").slice(0, 6)}
+              </button>
+            </div>
           ) : (
-            <p
-              title="Sistem Çevrimiçi"
-              className={`flex items-center gap-1.5 ${text} font-bold`}
-            >
-              <span className={`h-2 w-2 rounded-full ${bg} animate-pulse shrink-0`}></span>
-              <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[140px] opacity-100"}`}>Sistem Çevrimiçi</span>
-            </p>
+            <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800/90 p-2.5 shadow-sm space-y-2 transition-all hover:border-slate-300/90 dark:hover:border-slate-700/90">
+              <div className="flex items-center justify-between gap-2">
+                {(currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings")) ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("system-status")}
+                    title="Sistem Panosu & Sağlık Durumu"
+                    className="group flex items-center gap-2 min-w-0 cursor-pointer bg-transparent border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-lg"
+                  >
+                    <span className="relative flex h-2.5 w-2.5 shrink-0">
+                      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
+                      <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${bg}`} />
+                    </span>
+                    <span className={`text-[11px] font-bold tracking-tight truncate ${text} group-hover:underline`}>
+                      Sistem Çevrimiçi
+                    </span>
+                  </button>
+                ) : (
+                  <div title="Sistem Çevrimiçi" className="flex items-center gap-2 min-w-0">
+                    <span className="relative flex h-2.5 w-2.5 shrink-0">
+                      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
+                      <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${bg}`} />
+                    </span>
+                    <span className={`text-[11px] font-bold tracking-tight truncate ${text}`}>
+                      Sistem Çevrimiçi
+                    </span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("changelog")}
+                  title={
+                    availableUpdateVer
+                      ? `Yeni Güncelleme Mevcut (${availableUpdateVer}) — Güncelleme Merkezini Aç`
+                      : `Sistem Versiyonu ve Güncelleme Merkezi (${systemVersion})`
+                  }
+                  className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition cursor-pointer ${lightBg} ${text} ${borderLight} hover:opacity-85`}
+                >
+                  {systemVersion}
+                </button>
+              </div>
+
+              {availableUpdateVer && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("changelog")}
+                  className={`w-full px-2.5 py-1 rounded-xl text-[10px] font-extrabold text-white flex items-center justify-between transition cursor-pointer ${bg} ${hover}`}
+                >
+                  <span>Yeni Güncelleme</span>
+                  <span className="font-mono">{availableUpdateVer}</span>
+                </button>
+              )}
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => setActiveTab("changelog")}
-            title={
-              availableUpdateVer
-                ? `Yeni Güncelleme Mevcut (${availableUpdateVer}) — Güncelleme Merkezini Aç`
-                : `Sistem Versiyonu ve Güncelleme Merkezi (${systemVersion})`
-            }
-            className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary hover:underline transition cursor-pointer bg-transparent border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded"
-          >
-            <span>{systemVersion}</span>
-            {availableUpdateVer && !isSidebarCollapsed && (
-              <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black text-white ${bg} animate-pulse`}>
-                Yeni
-              </span>
-            )}
-          </button>
         </div>
       </aside>
       )}
