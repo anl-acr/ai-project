@@ -734,6 +734,12 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       (isRoleAdmin || checkWebphoneFeature("call_panel:ai_note_assistant"));
     const canNoiseSuppression = hasAiModLicensed && (isRoleAdmin || checkWebphoneFeature("call_panel:noise_suppression"));
     const canVoiceDictation = hasAiModLicensed && (isRoleAdmin || checkWebphoneFeature("call_panel:voice_dictation"));
+    const canVoiceBiometricsRead =
+      hasAiModLicensed &&
+      (isRoleAdmin || !perms || perms.includes("voice_biometrics:read") || perms.includes("voice_biometrics:write"));
+    const canVoiceBiometricsWrite =
+      hasAiModLicensed &&
+      (isRoleAdmin || !perms || perms.includes("voice_biometrics:write"));
 
     const checkTabWithLicense = (permCode) => {
       if (!hasQueueModLicensed && (permCode === "call_panel:tab_agents" || permCode === "call_panel:tab_missed")) return false;
@@ -757,6 +763,8 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       canCallFlip: isRoleAdmin || checkWebphoneFeature("call_panel:call_flip"),
       canNoiseSuppression,
       canVoiceDictation,
+      canVoiceBiometricsRead,
+      canVoiceBiometricsWrite,
       canCtiScreenPop,
       canAiNoteAssistant,
       canLiveTranslate,

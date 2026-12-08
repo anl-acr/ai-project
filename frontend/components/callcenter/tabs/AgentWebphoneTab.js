@@ -38,12 +38,15 @@ import {
   Loader2,
   Crown,
   Hash,
-  FileText
+  FileText,
+  Fingerprint,
+  RefreshCw
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
 import { webphoneManager } from "../../../utils/webphoneManager";
 import { getNoiseModeLabel } from "../../../utils/noiseSuppressionEngine";
+import { captureVoiceprintFromStream } from "../../../utils/voiceBiometricsEngine";
 
 const DEFAULT_DISPOSITIONS = [
   "Satış Yapıldı",
@@ -80,6 +83,8 @@ export default function AgentWebphoneTab({
   const canAiNoteAssistant = callPanelPerms.canAiNoteAssistant !== false;
   const canNoiseSuppression = callPanelPerms.canNoiseSuppression !== false;
   const canVoiceDictation = callPanelPerms.canVoiceDictation !== false;
+  const canVoiceBiometricsRead = callPanelPerms.canVoiceBiometricsRead !== false;
+  const canVoiceBiometricsWrite = callPanelPerms.canVoiceBiometricsWrite !== false;
   const hasAnyTranslatorPerm = canLiveTranslate || canVoiceInterpret;
   const maskPhoneNumbers = Boolean(callPanelPerms.maskPhoneNumbers);
   const userCtiConfig = webphoneManager.resolveUserCtiConfig();
@@ -94,6 +99,14 @@ export default function AgentWebphoneTab({
   const [isNewCallOpen, setIsNewCallOpen] = useState(false);
   const [isKeypadOpen, setIsKeypadOpen] = useState(false);
   const [dtmfInput, setDtmfInput] = useState("");
+  const [voiceBiometricsEnabled, setVoiceBiometricsEnabled] = useState(false);
+  const [isBiometricOpen, setIsBiometricOpen] = useState(false);
+  const [bioContactStatus, setBioContactStatus] = useState(null); // { contact_found, has_voiceprint, has_acoustic_vector, contact_name, deepfake_threshold }
+  const [bioVerifyResult, setBioVerifyResult] = useState(null); // { status, match_confidence, deepfake_risk, reason, matched_name }
+  const [bioCaptureMode, setBioCaptureMode] = useState(null); // null | "enroll" | "verify"
+  const [bioProgress, setBioProgress] = useState({ pct: 0, speechMs: 0, targetSpeechMs: 3000, isSpeaking: false, level: 0 });
+  const [bioFeedback, setBioFeedback] = useState(null); // { ok: boolean, text: string }
+  const bioAbortRef = useRef(null);
   const [isRecordingPaused, setIsRecordingPaused] = useState(false);
   const [recordingPauseBusy, setRecordingPauseBusy] = useState(false);
   // Yeastar-style Call Flip states (in-call ring all other devices + idle direct pull banner)
@@ -767,19 +780,201 @@ export default function AgentWebphoneTab({
     webphoneManager.toggleHold();
   };
 
-  // Clear call flip status banner & active-call DTMF popover whenever call ends or transitions back to Idle
+  // Clear call flip status banner, DTMF & biometrics popovers whenever call ends or transitions back to Idle
   useEffect(() => {
     if (callStatus !== "InCall") {
       setCallFlipBusy(false);
       setCallFlipNotice(null);
       setIsKeypadOpen(false);
       setDtmfInput("");
+      setIsBiometricOpen(false);
+      setBioVerifyResult(null);
+      setBioFeedback(null);
+      setBioCaptureMode(null);
+      setBioContactStatus(null);
+      if (bioAbortRef.current) {
+        try {
+          bioAbortRef.current.abort();
+        } catch (e) {}
+        bioAbortRef.current = null;
+      }
       if (callFlipTimerRef.current) {
         clearTimeout(callFlipTimerRef.current);
         callFlipTimerRef.current = null;
       }
     }
   }, [callStatus]);
+
+  // Load PBX Voice Biometrics enabled state once (and refresh when tab becomes visible)
+  useEffect(() => {
+    if (!canVoiceBiometricsRead || !backendHost) return;
+    let cancelled = false;
+    const fetchBioCfg = async () => {
+      try {
+        const proto = window.location.protocol;
+        const tenantId =
+          (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+          currentUser?.tenant_id ||
+          "tenant-default";
+        const res = await fetch(`${proto}//${backendHost}/api/settings/voice-biometrics`, {
+          credentials: "include",
+          headers: { "X-Tenant-ID": String(tenantId) }
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled) {
+          setVoiceBiometricsEnabled(Boolean(data?.enabled));
+        }
+      } catch (e) {}
+    };
+    fetchBioCfg();
+    return () => {
+      cancelled = true;
+    };
+  }, [backendHost, canVoiceBiometricsRead, isWebphoneScreenActive, currentUser?.tenant_id]);
+
+  // Fetch caller's enrolled voiceprint status once when call enters InCall (or after saving contact)
+  const refreshCallerVoiceprintStatus = async (targetPhone = remoteNumber) => {
+    const cleanPhone = String(targetPhone || "").trim();
+    if (!cleanPhone || !voiceBiometricsEnabled || !canVoiceBiometricsRead) return null;
+    try {
+      const proto = window.location.protocol;
+      const tenantId =
+        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        currentUser?.tenant_id ||
+        "tenant-default";
+      const res = await fetch(
+        `${proto}//${backendHost}/api/contacts/${encodeURIComponent(cleanPhone)}/voiceprint/status`,
+        {
+          credentials: "include",
+          headers: { "X-Tenant-ID": String(tenantId) }
+        }
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      setBioContactStatus(data);
+      return data;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    if (callStatus === "InCall" && remoteNumber && voiceBiometricsEnabled && canVoiceBiometricsRead) {
+      refreshCallerVoiceprintStatus(remoteNumber);
+    }
+  }, [callStatus, remoteNumber, voiceBiometricsEnabled, canVoiceBiometricsRead, contacts.length]);
+
+  useEffect(() => {
+    return () => {
+      if (bioAbortRef.current) {
+        try {
+          bioAbortRef.current.abort();
+        } catch (e) {}
+      }
+    };
+  }, []);
+
+  const handleCancelBiometricCapture = () => {
+    if (bioAbortRef.current) {
+      try {
+        bioAbortRef.current.abort();
+      } catch (e) {}
+      bioAbortRef.current = null;
+    }
+    setBioCaptureMode(null);
+  };
+
+  const handleCaptureVoiceprint = async (mode = "enroll") => {
+    if (callStatus !== "InCall" || bioCaptureMode) return;
+    const cleanPhone = String(remoteNumber || "").trim();
+    if (!cleanPhone) {
+      setBioFeedback({ ok: false, text: "Aktif çağrı numarası belirlenemedi." });
+      return;
+    }
+    const remoteStream = webphoneManager.getActiveRemoteStream();
+    if (!remoteStream) {
+      setBioFeedback({ ok: false, text: "Aktif müşteri ses akışı henüz hazır değil." });
+      return;
+    }
+
+    const controller = new AbortController();
+    bioAbortRef.current = controller;
+    setBioCaptureMode(mode);
+    setBioFeedback(null);
+    setBioProgress({ pct: 0, speechMs: 0, targetSpeechMs: 3000, isSpeaking: false, level: 0 });
+
+    try {
+      const captured = await captureVoiceprintFromStream(remoteStream, {
+        targetSpeechMs: 3000,
+        maxWaitMs: 14000,
+        signal: controller.signal,
+        onProgress: (p) => setBioProgress(p)
+      });
+
+      const proto = window.location.protocol;
+      const tenantId =
+        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        currentUser?.tenant_id ||
+        "tenant-default";
+
+      if (mode === "enroll") {
+        const res = await fetch(
+          `${proto}//${backendHost}/api/contacts/${encodeURIComponent(cleanPhone)}/voiceprint/register`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Tenant-ID": String(tenantId)
+            },
+            body: JSON.stringify({
+              acoustic_embedding: captured.embedding,
+              speech_ms: captured.speechMs
+            })
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setBioFeedback({ ok: false, text: data?.detail || "Ses izi kaydedilemedi." });
+        } else {
+          setBioFeedback({
+            ok: true,
+            text: data?.message || "Müşterinin akustik ses izi güvenli şekilde kaydedildi."
+          });
+          await refreshCallerVoiceprintStatus(cleanPhone);
+        }
+      } else {
+        const res = await fetch(`${proto}//${backendHost}/api/calls/active/biometrics/verify`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Tenant-ID": String(tenantId)
+          },
+          body: JSON.stringify({
+            call_id: String(activeCallId || activeSipCallId || ""),
+            caller_number: cleanPhone,
+            live_embedding: captured.embedding,
+            spoof_score: captured.spoofScore
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setBioFeedback({ ok: false, text: data?.detail || "Ses doğrulaması yapılamadı." });
+        } else {
+          setBioVerifyResult(data);
+        }
+      }
+    } catch (err) {
+      if (err?.message && !String(err.message).includes("iptal")) {
+        setBioFeedback({ ok: false, text: err.message });
+      }
+    } finally {
+      bioAbortRef.current = null;
+      setBioCaptureMode(null);
+    }
+  };
 
   // Poll lightweight active-call status on OTHER devices while THIS client is Idle
   useEffect(() => {
@@ -2378,6 +2573,7 @@ export default function AgentWebphoneTab({
                           setTransferOpen((p) => !p);
                           setConferenceOpen(false);
                           setIsKeypadOpen(false);
+                          setIsBiometricOpen(false);
                         }}
                         title="Çağrı Transferi"
                         className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
@@ -2457,6 +2653,7 @@ export default function AgentWebphoneTab({
                           setConferenceOpen((p) => !p);
                           setTransferOpen(false);
                           setIsKeypadOpen(false);
+                          setIsBiometricOpen(false);
                         }}
                         title="Konferans Görüşmesi"
                         className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
@@ -2519,6 +2716,7 @@ export default function AgentWebphoneTab({
                         setIsKeypadOpen((p) => !p);
                         setTransferOpen(false);
                         setConferenceOpen(false);
+                        setIsBiometricOpen(false);
                       }}
                       title="Tuş Takımı (DTMF / IVR Tuşlama)"
                       className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
@@ -2632,6 +2830,270 @@ export default function AgentWebphoneTab({
                         {isTranslatorOpen ? "Not" : "Çeviri"}
                       </span>
                     </button>
+                  )}
+
+                  {/* Voice Biometrics Enrollment & Live Acoustic Verification */}
+                  {callStatus === "InCall" && voiceBiometricsEnabled && canVoiceBiometricsRead && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !isBiometricOpen;
+                          setIsBiometricOpen(next);
+                          setTransferOpen(false);
+                          setConferenceOpen(false);
+                          setIsKeypadOpen(false);
+                          if (next) refreshCallerVoiceprintStatus(remoteNumber);
+                        }}
+                        title="Biyometrik Ses İzi Kayıt & Canlı Doğrulama"
+                        className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                          bioVerifyResult?.status === "deepfake_alarm"
+                            ? "bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-950/50 dark:border-rose-700 dark:text-rose-300 animate-pulse"
+                            : bioVerifyResult?.status === "verified"
+                            ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-300"
+                            : bioVerifyResult?.status === "low_confidence"
+                            ? "bg-amber-50 border-amber-300 text-amber-700 dark:bg-amber-950/40 dark:border-amber-700 dark:text-amber-300"
+                            : isBiometricOpen || bioCaptureMode
+                            ? `${lightBg} ${text} ${borderLight}`
+                            : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        {bioCaptureMode ? (
+                          <Loader2 size={17} className="animate-spin" />
+                        ) : bioVerifyResult?.status === "deepfake_alarm" ? (
+                          <ShieldAlert size={17} />
+                        ) : bioVerifyResult?.status === "verified" ? (
+                          <ShieldCheck size={17} />
+                        ) : (
+                          <Fingerprint size={17} />
+                        )}
+                        <span className="text-[10px] font-bold leading-none">
+                          {bioCaptureMode
+                            ? `%${bioProgress.pct}`
+                            : bioVerifyResult?.status === "verified"
+                            ? "Doğrulandı"
+                            : bioVerifyResult?.status === "deepfake_alarm"
+                            ? "Risk!"
+                            : bioVerifyResult?.status === "low_confidence"
+                            ? "Düşük Eşl."
+                            : "Ses İzi"}
+                        </span>
+                      </button>
+
+                      {isBiometricOpen && (
+                        <div className="absolute right-0 top-16 w-80 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className={`w-7 h-7 rounded-xl ${lightBg} ${text} flex items-center justify-center`}>
+                                <Fingerprint size={15} />
+                              </div>
+                              <div>
+                                <div className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wide leading-tight">
+                                  Biyometrik Ses İzi
+                                </div>
+                                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[180px]">
+                                  {callerDisplayName || displayRemoteNumber || "Müşteri"}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setIsBiometricOpen(false)}
+                              className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+
+                          {/* Current Enrollment Status Pill */}
+                          <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Durum</span>
+                            {bioContactStatus?.has_acoustic_vector ? (
+                              <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <ShieldCheck size={11} /> Akustik Ses İzi Kayıtlı
+                              </span>
+                            ) : bioContactStatus?.has_voiceprint ? (
+                              <span className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/60 px-2 py-0.5 rounded-full">
+                                Eski Profil (Yenileme Önerilir)
+                              </span>
+                            ) : bioContactStatus?.contact_found === false ? (
+                              <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 bg-slate-200/80 dark:bg-slate-700 px-2 py-0.5 rounded-full">
+                                Rehberde Kayıtlı Değil
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 bg-slate-200/80 dark:bg-slate-700 px-2 py-0.5 rounded-full">
+                                Kayıtlı Ses İzi Yok
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Live Capture Progress */}
+                          {bioCaptureMode && (
+                            <div className={`p-3 rounded-xl border ${borderLight} ${lightBg} space-y-2`}>
+                              <div className="flex items-center justify-between text-[11px] font-bold">
+                                <span className={text}>
+                                  {bioCaptureMode === "enroll"
+                                    ? "Müşteri sesi kaydediliyor..."
+                                    : "Müşteri sesi doğrulanıyor..."}
+                                </span>
+                                <span className="font-mono text-slate-700 dark:text-slate-200">
+                                  {(bioProgress.speechMs / 1000).toFixed(1)} / {(bioProgress.targetSpeechMs / 1000).toFixed(1)} sn
+                                </span>
+                              </div>
+                              <div className="w-full h-2 rounded-full bg-white/80 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className={`h-full ${bg} transition-all duration-150`}
+                                  style={{ width: `${bioProgress.pct}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-300">
+                                <span className="flex items-center gap-1.5 font-semibold">
+                                  <span
+                                    className={`w-2 h-2 rounded-full ${
+                                      bioProgress.isSpeaking ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                                    }`}
+                                  />
+                                  {bioProgress.isSpeaking
+                                    ? "Müşteri konuşması algılanıyor"
+                                    : "Müşterinin konuşması bekleniyor..."}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={handleCancelBiometricCapture}
+                                  className="text-rose-600 dark:text-rose-400 font-bold hover:underline cursor-pointer"
+                                >
+                                  Vazgeç
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Live Verification Result Card */}
+                          {bioVerifyResult && !bioCaptureMode && (
+                            <div
+                              className={`p-3 rounded-xl border space-y-2 ${
+                                bioVerifyResult.status === "verified"
+                                  ? "bg-emerald-50/80 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800/60"
+                                  : bioVerifyResult.status === "deepfake_alarm"
+                                  ? "bg-rose-50/80 border-rose-200 dark:bg-rose-950/30 dark:border-rose-800/60"
+                                  : "bg-amber-50/80 border-amber-200 dark:bg-amber-950/30 dark:border-amber-800/60"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span
+                                  className={`text-xs font-extrabold flex items-center gap-1.5 ${
+                                    bioVerifyResult.status === "verified"
+                                      ? "text-emerald-700 dark:text-emerald-300"
+                                      : bioVerifyResult.status === "deepfake_alarm"
+                                      ? "text-rose-700 dark:text-rose-300"
+                                      : "text-amber-700 dark:text-amber-300"
+                                  }`}
+                                >
+                                  {bioVerifyResult.status === "verified" ? (
+                                    <ShieldCheck size={14} />
+                                  ) : (
+                                    <ShieldAlert size={14} />
+                                  )}
+                                  {bioVerifyResult.status === "verified"
+                                    ? "Kimlik Doğrulandı"
+                                    : bioVerifyResult.status === "deepfake_alarm"
+                                    ? "Deepfake / Sentetik Risk!"
+                                    : "Düşük Ses Eşleşmesi"}
+                                </span>
+                                <span className="font-mono text-xs font-black text-slate-800 dark:text-white">
+                                  %{bioVerifyResult.match_confidence ?? 0}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                <span>Ses Benzerliği: %{bioVerifyResult.match_confidence ?? 0}</span>
+                                <span>Sentetik Risk: %{bioVerifyResult.deepfake_risk ?? 0}</span>
+                              </div>
+                              {bioVerifyResult.reason && (
+                                <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-snug">
+                                  {bioVerifyResult.reason}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Feedback Message */}
+                          {bioFeedback && (
+                            <div
+                              className={`px-3 py-2 rounded-xl text-[11px] font-bold border ${
+                                bioFeedback.ok
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60"
+                                  : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60"
+                              }`}
+                            >
+                              {bioFeedback.text}
+                            </div>
+                          )}
+
+                          {/* Action Buttons */}
+                          {!bioCaptureMode && (
+                            <div className="space-y-2">
+                              {bioContactStatus?.contact_found === false ? (
+                                <div className="space-y-2">
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                    Ses izi kaydedebilmek için müşterinin önce rehberde kayıtlı olması gerekir.
+                                  </p>
+                                  {canSaveContact && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setIsBiometricOpen(false);
+                                        setIsAddContactOpen(true);
+                                      }}
+                                      className={`w-full py-2 px-3 rounded-xl ${bg} ${hover} text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer`}
+                                    >
+                                      <UserPlus size={14} />
+                                      Önce Rehbere Ekle
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <>
+                                  {bioContactStatus?.has_acoustic_vector && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCaptureVoiceprint("verify")}
+                                      className={`w-full py-2 px-3 rounded-xl ${bg} ${hover} text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer`}
+                                    >
+                                      <ShieldCheck size={14} />
+                                      Canlı Ses Doğrula (3 sn)
+                                    </button>
+                                  )}
+
+                                  {canVoiceBiometricsWrite && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCaptureVoiceprint("enroll")}
+                                      className={`w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                        bioContactStatus?.has_acoustic_vector
+                                          ? `${lightBg} ${text} border ${borderLight} hover:opacity-90`
+                                          : `${bg} ${hover} text-white`
+                                      }`}
+                                    >
+                                      {bioContactStatus?.has_voiceprint ? (
+                                        <>
+                                          <RefreshCw size={13} />
+                                          Ses İzini Yenile (3 sn)
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Fingerprint size={14} />
+                                          Müşteri Ses İzini Kaydet (3 sn)
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
 

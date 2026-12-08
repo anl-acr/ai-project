@@ -306,9 +306,23 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
                           {c.first_name} {c.last_name}
                         </td>
                         <td className="py-2.5 px-3 font-mono text-[9px] text-slate-500">{c.phone_number}</td>
-                        <td className="py-2.5 px-3 font-mono text-[9px] text-primary dark:text-emerald-400 font-bold flex items-center gap-1">
+                        <td className="py-2.5 px-3 font-mono text-[9px] text-primary dark:text-emerald-400 font-bold flex items-center gap-1.5">
                           <ShieldCheck size={11} className="text-primary shrink-0" />
-                          {c.voiceprint.replace("AES256:", "").slice(0, 10)}...
+                          <span>
+                            {c.voiceprint.startsWith("EMB_V1:")
+                              ? c.voiceprint.split(":")[1]?.slice(0, 10)
+                              : c.voiceprint.replace(/^(AES256:|PROFILE_V1:)/, "").slice(0, 10)}
+                            ...
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[8px] font-sans font-extrabold ${
+                              c.voiceprint.startsWith("EMB_V1:")
+                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                            }`}
+                          >
+                            {c.voiceprint.startsWith("EMB_V1:") ? "Akustik" : "Profil"}
+                          </span>
                         </td>
                         {hasWritePermission && (
                           <td className="py-2.5 px-3 text-right">

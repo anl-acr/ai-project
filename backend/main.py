@@ -12592,36 +12592,87 @@ async def process_call_recording_and_retention(call_id: str):
     finally:
         _ACTIVE_RETENTION_CALL_TASKS.discard(call_id)
 
+class VoiceprintRegisterSchema(BaseModel):
+    acoustic_embedding: Optional[List[float]] = None
+    speech_ms: Optional[int] = None
+
+
+class VoiceBiometricsVerifySchema(BaseModel):
+    call_id: Optional[str] = ""
+    caller_number: str
+    live_embedding: Optional[List[float]] = None
+    spoof_score: Optional[float] = None
+
+
 @app.get("/api/calls/active/biometrics/{call_id}")
-async def get_active_call_biometrics(call_id: str):
+async def get_active_call_biometrics(
+    call_id: str,
+    user_info: dict = Depends(get_user_info),
+):
     from backend.services.voice_bio_service import analyze_live_call
+    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default").strip()
     async with AsyncSessionLocal() as session:
         db_call = await session.get(Call, call_id)
         if not db_call:
             return {"enabled": True, "status": "unknown", "reason": "Çağrı bulunamadı."}
         caller = db_call.caller_number
-        
+
     biometrics_settings = settings_db.get("voice_biometrics", DEFAULT_SETTINGS["voice_biometrics"])
-    result = await analyze_live_call(call_id, caller, biometrics_settings)
+    result = await analyze_live_call(call_id, caller, biometrics_settings, tenant_id=tenant_id)
     return result
+
+
+@app.post("/api/calls/active/biometrics/verify")
+async def verify_active_call_biometrics(
+    payload: VoiceBiometricsVerifySchema,
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.voice_bio_service import analyze_live_call
+    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default").strip()
+    biometrics_settings = settings_db.get("voice_biometrics", DEFAULT_SETTINGS["voice_biometrics"])
+    result = await analyze_live_call(
+        call_id=str(payload.call_id or "").strip(),
+        caller_number=str(payload.caller_number or "").strip(),
+        settings=biometrics_settings,
+        tenant_id=tenant_id,
+        live_embedding=payload.live_embedding,
+        spoof_score=payload.spoof_score,
+    )
+    return result
+
+
+@app.get("/api/contacts/{phone_number}/voiceprint/status")
+async def get_contact_voiceprint_status(
+    phone_number: str,
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.voice_bio_service import get_voiceprint_status
+    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default").strip()
+    biometrics_settings = settings_db.get("voice_biometrics", DEFAULT_SETTINGS["voice_biometrics"])
+    return await get_voiceprint_status(phone_number, biometrics_settings, tenant_id=tenant_id)
+
 
 @app.post("/api/contacts/{phone_number}/voiceprint/register")
-async def register_contact_voiceprint(phone_number: str):
+async def register_contact_voiceprint(
+    phone_number: str,
+    payload: Optional[VoiceprintRegisterSchema] = Body(default=None),
+    user_info: dict = Depends(get_user_info),
+):
     from backend.services.voice_bio_service import register_voiceprint
-    result = await register_voiceprint(phone_number)
+    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default").strip()
+    embedding = payload.acoustic_embedding if payload else None
+    result = await register_voiceprint(phone_number, tenant_id=tenant_id, acoustic_embedding=embedding)
     return result
 
+
 @app.delete("/api/contacts/{phone_number}/voiceprint")
-async def delete_contact_voiceprint(phone_number: str):
-    async with AsyncSessionLocal() as session:
-        stmt = select(Contact).where(Contact.phone_number == phone_number)
-        result = await session.execute(stmt)
-        contact = result.scalar_one_or_none()
-        if not contact:
-            raise HTTPException(status_code=404, detail="Kişi bulunamadı.")
-        contact.voiceprint = None
-        await session.commit()
-    return {"status": "success", "message": "Ses izi silindi."}
+async def delete_contact_voiceprint(
+    phone_number: str,
+    user_info: dict = Depends(get_user_info),
+):
+    from backend.services.voice_bio_service import delete_voiceprint
+    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default").strip()
+    return await delete_voiceprint(phone_number, tenant_id=tenant_id)
 
 # Live storage for Dialer Records and active pacing tasks (no hardcoded demo contacts)
 DIALER_RECORDS = []
