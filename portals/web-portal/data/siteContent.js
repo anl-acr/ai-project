@@ -109,7 +109,7 @@ export const PLATFORM_TABS = [
     title: "Canlı Çağrı Sırasında Çift Yönlü Yapay Zeka Sesli Tercüme",
     description:
       "Yabancı dil bilmeyen temsilcileriniz bile İngilizce, Almanca, Rusça, Arapça, Fransızca ve İspanyolca konuşan müşterilerle anlık altyazı ve çift yönlü sesli dublajla akıcı görüşme yapsın.",
-    screenshot: "/screenshots/active-call-panel.jpg",
+    screenshot: "/screenshots/live-translate.jpg",
     screenshotAlt: "Nornia Temsilci Çağrı Paneli içinde Canlı Konuşma & Çeviri simultane tercüman ekranı",
     docUrl: "https://dokuman.nornia.com.tr/cagri-paneli-web-telefon-aktif-cagri/",
     bullets: [
@@ -179,7 +179,7 @@ export const PLATFORM_TABS = [
     title: "1 Milyon+ Çağrıda İstisna Bazlı AI Kalite Triyaj ve Canlı Operasyon",
     description:
       "Süpervizörler yüz binlerce çağrıyı tek tek dinlemek zorunda kalmaz: 3 katmanlı akıllı huni temiz görüşmeleri sıfır maliyetle eler, yalnızca kritik risk, KVKK ihlali, ani konu sıçraması ve temsilci sapmalarını gerçek zamanlı önünüze getirir.",
-    screenshot: "/screenshots/35-reports-queue-sla.jpg",
+    screenshot: "/screenshots/qa-triage.jpg",
     screenshotAlt: "Nornia AI Kalite Triyaj, Anomali Radarı ve Süpervizör Canlı Ekran İzleme",
     docUrl: "https://dokuman.nornia.com.tr/ai-kalite-triyaj/",
     bullets: [
