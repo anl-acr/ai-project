@@ -309,6 +309,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
           "Yabancı Dil Görüşmesi: Üst şeritteki 'Çeviri' butonuna basın — alt not alanının yerine tam yükseklikli 6 dilli çeviri paneli yerleşir ve buton 'Not'a dönüşür; işiniz bitince 'Not'a basarak not alanına geri dönün.",
           "Biyometrik Ses İzi Kayıt / Doğrulama: Santralde Biyometrik Ses Analizi açıkken üst şeritteki 'Ses İzi' butonunu açın; ilk kez arayan kayıtlı müşterinin 3 saniyelik ses izini kaydedin veya kayıtlı müşteriyi tek tıkla 'Canlı Ses Doğrula (3 sn)' ile doğrulayın.",
           "Süpervizör Sessiz Yardım (Raise Hand): Gergin veya yetki gerektiren görüşmede 'Yardım İste'ye basıp sebep seçin; süpervizör anlık alarmdan tek tıkla Sufle (Whisper) ile kulağınıza destek verebilir.",
+          "Ekip Kriz Duyurusu & Tek Seferlik Ekran İzleme Onayı: Süpervizör ekibe anlık duyuru yayınladığında panelin en üstünde renkli uyarı şeridi çıkar; talimatı okuyup 'Okudum / Anladım' butonuna basın. Ekran izleme aktifse vardiya başında bir kez 'Tek Seferlik Onayı Başlat' onayı vererek gün boyu kesintisiz devam edebilirsiniz.",
           "Görüşme Kapanışı (Dinamik ACW & Geri Arama Planla): Görüşme kapandığında not yazmaya veya dikteye başladığınızda yeni çağrı gelmesi bekletilir; zorunluysa sonuç kodunu seçip gerekirse 'Tekrar Aranacak' üzerinden tarih/saat planlayın ve 'Notu Kaydet' (Ctrl+Enter) ile Müsait'e dönün."
         ]
       }

@@ -71,7 +71,10 @@ export const CHAPTERS_OPERASYON = [
       { field: "Düzen Özelleştirme & 4 Görünüm Modu", type: "Liste / Büyük Kart / Standart Kart / Kompakt Kart", defaultVal: "Sürükle-Bırak Sütunlar", required: false, description: "Profil Ayarları → Canlı İzleme Paneli üzerinden sürükle-bırak sıralanabilir ve açılıp kapanabilir sütunlar (Departman, Durum, Aktivite, Giriş / Canlı Mesai Süresi, Gelen/Giden/Cevapsız, Transfer Ettiği, Transferden Aldığı ve mola türü bazlı canlı kullanım süreleri) ile departman, abone grubu, durum veya mola bazlı gruplama desteklenir." },
       { field: "Transfer Ettiği & Transferden Aldığı Sayaçları", type: "Tıklanabilir Rozet / Sütun", defaultVal: "Açık (Profil Ayarından Yönetilir)", required: false, description: "Her temsilcinin gün içinde başka dahiliye transfer ettiği (Trf. Etti / T↗) ve transfer ile devraldığı (Trf. Aldı / T↙) çağrı adetlerini kör ve ön görüşmeli ayrımıyla anlık gösterir; Profil Ayarları → Canlı İzleme Paneli içinden isteğe bağlı açılıp kapatılabilir." },
       { field: "Tıklanabilir Çağrı Sayaçları & Detay Popup Penceresi", type: "Canlı Detay Modalı", defaultVal: "Tüm Sayaçlarda Aktif", required: false, description: "Temsilci kartı veya satırındaki Gelen, Giden, Cevapsız, Transfer Ettiği, Transferden Aldığı ve Toplam butonlarından herhangi birine tıklandığında ilgili çağrıların numara, kişi, saat, konuşma süresi, transfer yönü (kimden → kime, kör/ön görüşmeli) ve ses kaydı Dinle oynatıcısını içeren detay penceresi açılır." },
-      { field: "Tam Ekran (TV / Kiosk) Modu", type: "Toggle", defaultVal: "Kapalı", required: false, description: "Sol menüyü ve üst çubuğu gizleyerek büyük ekranlarda maksimum okunabilirlik sağlar." }
+      { field: "Tam Ekran (TV / Kiosk) Modu", type: "Toggle", defaultVal: "Kapalı", required: false, description: "Sol menüyü ve üst çubuğu gizleyerek büyük ekranlarda maksimum okunabilirlik sağlar." },
+      { field: "Canlı Kuyruk Kaydırma (Intraday Rebalancing)", type: "Temsilci Kartı → Süpervizör Menüsü", defaultVal: "Geçici (30dk–Vardiya) / Kalıcı", required: false, description: "Yoğunlaşan kuyruklara anlık destek sağlamak için ayarlara girmeden temsilciyi yetkili olduğunuz başka bir kuyruğa öncelik (Penalty 0/1/2) ve süre belirleyerek ekleyip çıkarabilirsiniz. Asterisk AMI (QueueAdd/QueueRemove) anında senkronlanır; süresi dolan geçici atamalar otomatik geri alınır." },
+      { field: "Ekibe Anlık Kriz Duyurusu (Supervisor Broadcast)", type: "Üst Bar → 'Ekibe Duyuru Gönder'", defaultVal: "Bilgi / Uyarı / Kritik Kriz", required: false, description: "Seçili kuyruklara veya tüm ekibinize Web Telefon ekranlarının tepesinde sabit duran renkli uyarı şeridi yayınlar; 'Okudum / Anladım' onayını temsilci bazlı canlı takip eder ve tek tıkla yayından kaldırılabilir." },
+      { field: "Canlı Ekran İzleme & Anlık Kayıt (Live Screen Watch)", type: "Temsilci Kartı → 'Ekranı İzle (Canlı)'", defaultVal: "0 Disk Canlı İzleme + Manuel Kayıt", required: false, description: "Girişte tek seferlik vardiya onayı veren temsilcilerin ekranını tekrar onay sormadan anında canlı izleyebilir; izlerken tek tıkla 'Ekran Görüntüsü Al' (WebP/JPEG) veya 'Video Kaydı Başlat/Durdur' (düşük FPS WebM) ile çağrı ve kalite raporlarına kayıt ekleyebilirsiniz." }
     ],
     sections: [
       {
@@ -85,13 +88,18 @@ export const CHAPTERS_OPERASYON = [
       {
         heading: "3. Temsilci Transfer Takibi & Tek Tıkla Çağrı Detayı İnceleme",
         body: "Temsilcilerin gün içi Gelen, Giden, Cevapsız, Transfer Ettiği ve Transferden Aldığı sayaçları hem kart hem de Satır (Liste) görünümünde tıklanabilir butonlar olarak sunulur. Herhangi bir sayaca tıklandığında açılan detay penceresinde kategoriler arası geçiş yapabilir, numara/kişi arayabilir, kör/ön görüşmeli transfer rotasını (kimden → kime) görebilir ve ses kaydını doğrudan dinleyebilirsiniz. Transfer sütunlarının görünürlüğü ve sırası Profil Ayarları → Canlı İzleme Paneli → Gösterilecek Bilgiler & Sütun Sıralaması bölümünden kişiselleştirilir."
+      },
+      {
+        heading: "4. Canlı Kuyruk Kaydırma, Kriz Duyurusu ve Ekran İzleme Operasyonu",
+        body: "Süpervizör yetkisine sahip kullanıcılar yoğunluk anında üç kritik aksiyonu doğrudan Wallboard üzerinden yönetir: (1) Temsilci kartındaki kalkan ikonundan 'Kuyruk Kaydır (Destek)' ile boşta kalan personeli 30 dk / 1 saat / 2 saatliğine yoğun kuyruğa aktarır (süre bitince sistem otomatik geri alır); (2) Üst bardaki 'Ekibe Duyuru Gönder' butonuyla tüm ekibe sabit talimat şeridi basıp kimlerin 'Okudum / Anladım' dediğini canlı izler; (3) 'Ekranı İzle (Canlı)' ile temsilcinin CRM/işlem ekranını disk tüketmeden anlık izler, kritik anlarda ekran görüntüsü veya düşük FPS video kaydı alıp rapora bağlar."
       }
     ],
     troubleshooting: [
-      { problem: "TV ekranında oturum bir süre sonra kapanıyor", cause: "Kullanıcı kartında 'Otomatik Oturum Kapatma (Idle Timeout)' aktif olabilir.", solution: "TV ekranı için sadece 'wallboard:access' yetkili özel bir kullanıcı oluşturun ve kullanıcı kartında otomatik oturum kapatmayı devre dışı bırakın." }
+      { problem: "TV ekranında oturum bir süre sonra kapanıyor", cause: "Kullanıcı kartında 'Otomatik Oturum Kapatma (Idle Timeout)' aktif olabilir.", solution: "TV ekranı için sadece 'wallboard:access' yetkili özel bir kullanıcı oluşturun ve kullanıcı kartında otomatik oturum kapatmayı devre dışı bırakın." },
+      { problem: "Ekranı İzle açıldığında 'onay henüz aktif değil' yazıyor", cause: "Sistem Ayarları → Ekran İzleme & Kayıt kapalıdır veya temsilci girişteki tek seferlik onay şeridini henüz başlatmamıştır.", solution: "Sistem Ayarları → Ekran İzleme & Kayıt ekranından özelliği açın; temsilcinin panel üstündeki 'Tek Seferlik Onayı Başlat' butonuna bir kez basması yeterlidir." }
     ],
-    relatedPages: ["canli-cagri-izleme", "acd-kuyruk", "rapor-kuyruk-sla", "rapor-temsilci-performans"],
-    relatedApis: ["GET /api/reports/wallboard", "GET /api/reports/agents", "GET /api/reports/agents/{extension}/calls", "GET /api/v1/calls/active", "GET /api/v1/queues"]
+    relatedPages: ["canli-cagri-izleme", "ai-kalite-triyaj", "acd-kuyruk", "rapor-kuyruk-sla", "rapor-temsilci-performans"],
+    relatedApis: ["GET /api/reports/wallboard", "GET /api/reports/agents", "GET /api/reports/agents/{extension}/calls", "POST /api/supervisor/queue-rebalance", "POST /api/supervisor/broadcasts", "GET /api/supervisor/screen/live/{agent_ext}", "POST /api/supervisor/screen/captures"]
   },
   {
     id: "canli-cagri-izleme",
