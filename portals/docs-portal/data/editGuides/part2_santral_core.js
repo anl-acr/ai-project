@@ -338,13 +338,13 @@ export const EDIT_GUIDES_PART2 = {
         ]
       },
       {
-        tabTitle: "Sekme 8: Üyeler & Yöneticiler (Temsilci Atama, Öncelik Puanı / Penalty & Supervisor)",
+        tabTitle: "Sekme 8: Üyeler & Yöneticiler (Temsilci Atama, Öncelik Seviyesi 1–10 & Supervisor)",
         badge: "Kuyruk Düzenle 8/11",
-        screenshot: { src: "/screenshots/tabs/queues/08-uyeler-yoneticiler.jpg", caption: "Kuyruk Düzenle → Sekme 8: Kuyruk temsilcileri, Penalty öncelik puanları ve Kuyruk Yöneticileri", routeHint: "ACD Kuyruk → Düzenle → Üyeler & Yöneticiler" },
-        description: "Kuyruğa bakacak temsilcileri, 1./2. seviye yedek ekip önceliklerini (Penalty) ve kuyruğun süpervizörlerini belirler.",
+        screenshot: { src: "/screenshots/tabs/queues/08-uyeler-yoneticiler.jpg", caption: "Kuyruk Düzenle → Sekme 8: Kuyruk temsilcileri, Öncelik Seviyeleri (1–10) ve Kuyruk Yöneticileri", routeHint: "ACD Kuyruk → Düzenle → Üyeler & Yöneticiler" },
+        description: "Kuyruğa bakacak temsilcileri, 1–10 arası kademeli yedek ekip öncelik seviyelerini (Penalty 0–9) ve kuyruğun süpervizörlerini belirler.",
         fields: [
-          { name: "İnsan Üye Tipi & Öncelik Puanı (Öncelik 1–3 → Penalty 0–2)", type: "Statik / Dinamik + Penalty", defaultVal: "Öncelik 1 (Penalty 0)", required: true, effect: "Öncelik 1 (Penalty 0) birinci ekip, Öncelik 2 (Penalty 1) herkes meşgulken devreye giren yedek ekiptir." },
-          { name: "Yapay Zeka Temsilci Üyesi & Eşzamanlı Yanıtlama (Slot Limiti)", type: "1 – 100 Kanal + Öncelik Puanı", defaultVal: "5 Kanal (Önerilen Tier 1: 25–40)", required: false, effect: "AI temsilci eklendiğinde Üye Tipi yerine Eşzamanlı Yanıtlama (Kanal) seçilir. Asterisk bu sayı kadar sanal AI slotu açar; tüm slotlar dolunca yeni arayanlar müzik ve sıra anonsuyla kuyrukta bekletilip boşalan ilk slota aktarılır." },
+          { name: "İnsan Üye Tipi & Öncelik Seviyesi (Seviye 1–10 → Penalty 0–9)", type: "Statik / Dinamik + Seviye 1–10", defaultVal: "Seviye 1 (Penalty 0)", required: true, effect: "Seviye 1 (Penalty 0) en yüksek öncelikli birinci ekiptir; Seviye 2–10 (Penalty 1–9) üst seviyeler meşgul veya çevrimdışıyken sırayla devreye girer." },
+          { name: "Yapay Zeka Temsilci Üyesi & Eşzamanlı Yanıtlama (Slot Limiti)", type: "1 – 100 Kanal + Öncelik Seviyesi (1–10)", defaultVal: "5 Kanal (Önerilen Tier 1: 25–40)", required: false, effect: "AI temsilci eklendiğinde Üye Tipi yerine Eşzamanlı Yanıtlama (Kanal) seçilir. Asterisk bu sayı kadar sanal AI slotu açar; tüm slotlar dolunca yeni arayanlar müzik ve sıra anonsuyla kuyrukta bekletilip boşalan ilk slota aktarılır." },
           { name: "Kuyruk Yöneticileri (Supervisors)", type: "Kullanıcı Seçimi", defaultVal: "Opsiyonel", required: false, effect: "Mola onay talepleri ve cevapsız çağrı bildirimleri seçilen yöneticilere gider." }
         ]
       },

@@ -466,10 +466,10 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             : DEFAULT_DISPOSITION_CODES
         }));
         
-        // Ensure queueMembers have priority & AI concurrency slot attributes
+        // Ensure queueMembers have priority (1-10) & AI concurrency slot attributes
         const normalizedMembers = (queueData.queueMembers || []).map(qm => ({
           ...qm,
-          priority: qm.priority || 1,
+          priority: Math.max(1, Math.min(10, parseInt(qm.priority, 10) || 1)),
           type: qm.is_ai ? 'ai_pool' : (qm.type || 'dynamic'),
           ...(qm.is_ai ? { max_concurrent_calls: Math.max(1, Math.min(100, parseInt(qm.max_concurrent_calls || qm.slot_count || 5, 10) || 5)) } : {})
         }));
@@ -2811,15 +2811,27 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                       )}
 
                       <div>
-                        <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Öncelik Puanı</label>
+                        <label
+                          className="block text-[9px] font-bold text-slate-400 mb-0.5"
+                          title="Seviye 1 en yüksek önceliktir (Asterisk Penalty 0). Alt seviyedeki üyeler yalnızca üst seviyeler meşgul veya çevrimdışı olduğunda çağrı alır."
+                        >
+                          Öncelik Seviyesi
+                        </label>
                         <select 
                           value={qm.priority || 1} 
-                          onChange={(e) => updateMemberPriority(qm.user_id, parseInt(e.target.value))}
+                          onChange={(e) => updateMemberPriority(qm.user_id, parseInt(e.target.value, 10))}
                           className="w-full text-[10px] px-1.5 py-1 rounded-md border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-950/40 font-bold text-emerald-700 dark:text-emerald-400 focus:outline-none"
                         >
-                          <option value={1}>⭐ Öncelik 1 (Yüksek)</option>
-                          <option value={2}>🔹 Öncelik 2 (Orta)</option>
-                          <option value={3}>🔸 Öncelik 3 (Düşük)</option>
+                          <option value={1}>⭐ Seviye 1 (En Yüksek)</option>
+                          <option value={2}>🔹 Seviye 2</option>
+                          <option value={3}>🔹 Seviye 3</option>
+                          <option value={4}>🔹 Seviye 4</option>
+                          <option value={5}>🔸 Seviye 5 (Orta)</option>
+                          <option value={6}>🔸 Seviye 6</option>
+                          <option value={7}>🔸 Seviye 7</option>
+                          <option value={8}>⚪ Seviye 8</option>
+                          <option value={9}>⚪ Seviye 9</option>
+                          <option value={10}>⚪ Seviye 10 (En Düşük)</option>
                         </select>
                       </div>
                     </div>
