@@ -133,7 +133,48 @@ export default function QATriageCenterPanel({
   const [newWarnKw, setNewWarnKw] = useState("");
   const [newReqPhrase, setNewReqPhrase] = useState("");
 
+  // Resizable equal-height split pane state (default 31% narrower left list)
+  const [leftPanePct, setLeftPanePct] = useState(31);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
+  const splitContainerRef = useRef(null);
+
   const audioRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = parseFloat(localStorage.getItem("nornia_qa_triage_split_pct") || "");
+      if (!Number.isNaN(saved) && saved >= 20 && saved <= 52) {
+        setLeftPanePct(saved);
+      }
+    } catch (e) {}
+  }, []);
+
+  const handleSplitPointerDown = useCallback((e) => {
+    e.preventDefault();
+    setIsResizingSplit(true);
+    let latestPct = leftPanePct;
+    const onMove = (ev) => {
+      const container = splitContainerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rawPct = ((ev.clientX - rect.left) / rect.width) * 100;
+      const clamped = Math.round(Math.max(20, Math.min(52, rawPct)) * 10) / 10;
+      latestPct = clamped;
+      setLeftPanePct(clamped);
+    };
+    const onUp = () => {
+      setIsResizingSplit(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      try {
+        localStorage.setItem("nornia_qa_triage_split_pct", String(latestPct));
+      } catch (err) {}
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }, [leftPanePct]);
 
   const showToast = useCallback((msg, tone = "success") => {
     setToast({ msg, tone });
@@ -684,18 +725,24 @@ export default function QATriageCenterPanel({
             </div>
           </div>
 
-          {/* Split View */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-            {/* LEFT: Queue List */}
-            <div className="xl:col-span-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-              <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+          {/* Equal-Height Resizable Split View */}
+          <div
+            ref={splitContainerRef}
+            style={{ "--qa-left-w": `${leftPanePct}%` }}
+            className={`flex flex-col xl:flex-row xl:items-stretch gap-4 xl:gap-0 xl:h-[calc(100vh-320px)] xl:min-h-[580px] xl:max-h-[820px] ${
+              isResizingSplit ? "select-none cursor-col-resize" : ""
+            }`}
+          >
+            {/* LEFT: Narrower Resizable Queue List */}
+            <div className="w-full xl:w-[var(--qa-left-w)] xl:shrink-0 h-[520px] xl:h-full bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm flex flex-col">
+              <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+                <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200 truncate">
                   İncelenecek Vakalar ({inboxItems.length})
                 </span>
-                <span className="text-[10px] text-slate-400 font-semibold">En Yüksek Risk Üstte</span>
+                <span className="text-[10px] text-slate-400 font-semibold shrink-0 ml-2">En Yüksek Risk</span>
               </div>
 
-              <div className="max-h-[680px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
                 {inboxItems.length === 0 ? (
                   <div className="p-10 text-center space-y-2">
                     <ShieldCheck size={32} className="mx-auto text-emerald-500/80" />
@@ -771,10 +818,34 @@ export default function QATriageCenterPanel({
               </div>
             </div>
 
-            {/* RIGHT: Decision Workbench */}
-            <div className="xl:col-span-7 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            {/* INTERACTIVE DRAGGABLE RESIZE HANDLE */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Liste genişliğini ayarla"
+              title="Sürükleyerek liste genişliğini ayarlayın (Çift tıklama: varsayılana dön)"
+              onPointerDown={handleSplitPointerDown}
+              onDoubleClick={() => {
+                setLeftPanePct(31);
+                try {
+                  localStorage.setItem("nornia_qa_triage_split_pct", "31");
+                } catch (e) {}
+              }}
+              className="hidden xl:flex w-3.5 shrink-0 items-center justify-center cursor-col-resize group select-none"
+            >
+              <div
+                className={`w-1 rounded-full transition-all duration-150 ${
+                  isResizingSplit
+                    ? `h-24 ${bg}`
+                    : "h-12 bg-slate-300/80 dark:bg-slate-700/80 group-hover:h-20 group-hover:bg-primary"
+                }`}
+              />
+            </div>
+
+            {/* RIGHT: Equal-Height Decision Workbench */}
+            <div className="flex-1 min-w-0 xl:h-full bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col">
               {!activeCase ? (
-                <div className="p-14 text-center text-slate-400 space-y-2">
+                <div className="flex-1 flex flex-col items-center justify-center p-14 text-center text-slate-400 space-y-2">
                   <FileText size={30} className="mx-auto opacity-50" />
                   <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
                     İncelemek için soldaki listeden bir vaka seçin
@@ -784,7 +855,8 @@ export default function QATriageCenterPanel({
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="flex flex-col flex-1 min-h-0">
+                  <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                   <div className="p-5 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -939,7 +1011,7 @@ export default function QATriageCenterPanel({
                       <span className="text-[10px] text-slate-400">Satıra tıklayarak o saniyeye atlayın</span>
                     </div>
 
-                    <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                    <div className="space-y-1.5 pr-1">
                       {loadingDetail ? (
                         <p className="text-xs text-slate-400 py-4 text-center">Yükleniyor...</p>
                       ) : (caseDetail?.transcript || []).length === 0 ? (
@@ -979,9 +1051,10 @@ export default function QATriageCenterPanel({
                       )}
                     </div>
                   </div>
+                  </div>
 
-                  {/* Sticky Action Bar */}
-                  <div className="p-5 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
+                  {/* Sticky Bottom Action Bar (Always aligned flush with bottom of left pane) */}
+                  <div className="shrink-0 border-t border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 bg-slate-50/70 dark:bg-slate-950/40 space-y-3">
                     <div>
                       <label className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 block mb-1.5">
                         Koçluk / Karar Notu
