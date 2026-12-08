@@ -194,7 +194,12 @@ async def audit_client_ip_middleware(request: Request, call_next):
         record_known_user_ip(resolve_audit_user_label(raw_uid), resolved_ip)
     token = current_request_ip_ctx.set(resolved_ip)
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+        return response
     finally:
         current_request_ip_ctx.reset(token)
 
@@ -2801,12 +2806,13 @@ def load_settings(force_reload: bool = False, persist: bool = False):
 
     db = DEFAULT_SETTINGS.copy()
     
-    # Load fallback settings from settings.json if present
+    # Load fallback settings from settings.json if present (transparently decrypts ENC_V1: secrets)
     if os.path.exists(SETTINGS_FILE):
         try:
+            from backend.services.crypto_vault import decrypt_settings_tree
             with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
                 disk_settings = json.load(f)
-                db.update(disk_settings)
+                db.update(decrypt_settings_tree(disk_settings))
         except Exception as fe:
             print(f"[Settings Disk] Error reading {SETTINGS_FILE}: {fe}")
 
@@ -2945,9 +2951,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 _settings_schema_migrated = True
 
             disk_confs = list(db.get("conferences") or []) if isinstance(db.get("conferences"), list) else []
+            from backend.services.crypto_vault import decrypt_settings_tree
             settings = session.query(SystemSetting).all()
             for s in settings:
-                db[s.key] = s.value
+                db[s.key] = decrypt_settings_tree(s.value)
             if disk_confs:
                 db_confs = db.get("conferences") if isinstance(db.get("conferences"), list) else []
                 merged_confs_map = {}
@@ -3884,6 +3891,16 @@ def load_settings(force_reload: bool = False, persist: bool = False):
 
 def save_settings(settings):
     global _settings_cache_mtime
+    # Encrypt all reversible secrets (API keys, SMTP/LDAP/SIP passwords, tokens, TOTP secrets)
+    # with AES-256-GCM + unique 96-bit nonce before writing to PostgreSQL & settings.json,
+    # while keeping in-memory `settings_db` decrypted for zero-latency runtime access.
+    try:
+        from backend.services.crypto_vault import encrypt_settings_tree
+        encrypted_settings = encrypt_settings_tree(settings)
+    except Exception as _ce:
+        print(f"[CryptoVault] Fallback saving settings: {_ce}")
+        encrypted_settings = settings
+
     try:
         from backend.database.config import SyncSessionLocal
         from backend.database.models import SystemSetting
@@ -3893,7 +3910,7 @@ def save_settings(settings):
         try:
             existing_rows = {s.key: s for s in session.query(SystemSetting).all()}
             dirty = False
-            for key, val in settings.items():
+            for key, val in encrypted_settings.items():
                 try:
                     safe_val = json.loads(json.dumps(val, default=str))
                 except Exception:
@@ -3917,7 +3934,11 @@ def save_settings(settings):
     try:
         tmp_file = f"{SETTINGS_FILE}.tmp"
         with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(settings, f, ensure_ascii=False, indent=4, default=str)
+            json.dump(encrypted_settings, f, ensure_ascii=False, indent=4, default=str)
+        try:
+            os.chmod(tmp_file, 0o600)
+        except Exception:
+            pass
         os.replace(tmp_file, SETTINGS_FILE)
         _settings_cache_mtime = os.path.getmtime(SETTINGS_FILE)
     except Exception as fe:
@@ -10765,6 +10786,7 @@ async def get_trunks_status(user_info: dict = Depends(get_user_info), db: AsyncS
 @app.get("/api/settings/channels")
 @app.get("/settings/channels")
 async def get_channel_settings(user_info: dict = Depends(get_user_info)):
+    from backend.services.crypto_vault import mask_secret_value
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     t_channels_map = settings_db.get("tenant_channels") if isinstance(settings_db.get("tenant_channels"), dict) else {}
     if is_default_tenant(target_tenant):
@@ -10775,11 +10797,27 @@ async def get_channel_settings(user_info: dict = Depends(get_user_info)):
         existing = {}
     merged = dict(DEFAULT_SETTINGS["channels"])
     merged.update(existing)
+    # Never expose raw channel tokens or SMTP/IMAP passwords to the browser network tab
+    for sec_k in ("whatsapp_token", "telegram_token", "meta_access_token", "email_smtp_pass", "email_imap_pass"):
+        if merged.get(sec_k):
+            merged[sec_k] = mask_secret_value(merged.get(sec_k))
+    if isinstance(merged.get("whatsapp_accounts"), list):
+        masked_wa = []
+        for acc in merged["whatsapp_accounts"]:
+            if isinstance(acc, dict):
+                a_copy = dict(acc)
+                if a_copy.get("access_token"):
+                    a_copy["access_token"] = mask_secret_value(a_copy.get("access_token"))
+                masked_wa.append(a_copy)
+            else:
+                masked_wa.append(acc)
+        merged["whatsapp_accounts"] = masked_wa
     return merged
 
 @app.post("/api/settings/channels")
 @app.post("/settings/channels")
 async def save_channel_settings(payload: ChannelSettingsSchema, request: Request, user_info: dict = Depends(get_user_info)):
+    from backend.services.crypto_vault import resolve_updated_secret
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     if not isinstance(settings_db.get("tenant_channels"), dict):
         settings_db["tenant_channels"] = {}
@@ -10787,9 +10825,10 @@ async def save_channel_settings(payload: ChannelSettingsSchema, request: Request
         existing = settings_db["tenant_channels"].get(target_tenant) or settings_db.get("channels") or {}
     else:
         existing = settings_db["tenant_channels"].get(target_tenant) or {}
+    prev_existing = dict(existing) if isinstance(existing, dict) else {}
     merged = dict(DEFAULT_SETTINGS["channels"])
-    if isinstance(existing, dict):
-        merged.update(existing)
+    if prev_existing:
+        merged.update(prev_existing)
     dumped = payload.model_dump(exclude_unset=True)
     try:
         raw_body = await request.json()
@@ -10800,6 +10839,26 @@ async def save_channel_settings(payload: ChannelSettingsSchema, request: Request
     except Exception:
         pass
     merged.update(dumped)
+    # Preserve existing real secrets when UI sends back masked placeholders ('••••••••xxxx')
+    for sec_k in ("whatsapp_token", "telegram_token", "meta_access_token", "email_smtp_pass", "email_imap_pass"):
+        if sec_k in dumped:
+            merged[sec_k] = resolve_updated_secret(dumped.get(sec_k), prev_existing.get(sec_k))
+    if isinstance(merged.get("whatsapp_accounts"), list):
+        prev_wa_by_id = {
+            str(a.get("phone_number_id") or a.get("id") or idx): a
+            for idx, a in enumerate(prev_existing.get("whatsapp_accounts") or [])
+            if isinstance(a, dict)
+        }
+        restored_wa = []
+        for idx, acc in enumerate(merged["whatsapp_accounts"]):
+            if isinstance(acc, dict):
+                a_copy = dict(acc)
+                prev_acc = prev_wa_by_id.get(str(a_copy.get("phone_number_id") or a_copy.get("id") or idx), {})
+                a_copy["access_token"] = resolve_updated_secret(a_copy.get("access_token"), prev_acc.get("access_token"))
+                restored_wa.append(a_copy)
+            else:
+                restored_wa.append(acc)
+        merged["whatsapp_accounts"] = restored_wa
     merged["email_smtp_host"] = str(merged.get("email_smtp_host") or "").strip()
     merged["email_smtp_port"] = str(merged.get("email_smtp_port") or "587").strip()
     merged["email_smtp_user"] = str(merged.get("email_smtp_user") or "").strip()
@@ -27836,6 +27895,7 @@ async def delete_rag_media_item(media_id: str, user_info: dict = Depends(get_use
 
 @app.get("/api/settings/ai-providers")
 async def get_ai_providers(user_info: dict = Depends(get_user_info)):
+    from backend.services.crypto_vault import mask_secret_value
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     base_defaults = {
         "google_api_key": "",
@@ -27848,10 +27908,16 @@ async def get_ai_providers(user_info: dict = Depends(get_user_info)):
     }
     tenant_keys = settings_db.get("tenant_ai_providers", {}).get(target_tenant)
     if isinstance(tenant_keys, dict):
-        return {**base_defaults, **tenant_keys}
-    if is_global_tenant(target_tenant) or is_default_tenant(target_tenant):
-        return {**base_defaults, **(settings_db.get("ai_providers") or DEFAULT_SETTINGS["ai_providers"])}
-    return base_defaults
+        raw_map = {**base_defaults, **tenant_keys}
+    elif is_global_tenant(target_tenant) or is_default_tenant(target_tenant):
+        raw_map = {**base_defaults, **(settings_db.get("ai_providers") or DEFAULT_SETTINGS["ai_providers"])}
+    else:
+        raw_map = dict(base_defaults)
+    # Never send plaintext AI API keys to the browser (DevTools Network / XSS protection)
+    return {
+        k: mask_secret_value(v) if k in base_defaults else v
+        for k, v in raw_map.items()
+    }
 
 class AIProvidersSchema(BaseModel):
     google_api_key: str = ""
@@ -27864,27 +27930,39 @@ class AIProvidersSchema(BaseModel):
 
 @app.post("/api/settings/ai-providers")
 async def save_ai_providers(payload: AIProvidersSchema, user_info: dict = Depends(get_user_info)):
+    from backend.services.crypto_vault import resolve_updated_secret
     target_tenant = user_info.get("tenant_id") or "tenant-default"
-    data = payload.model_dump()
-    if "tenant_ai_providers" not in settings_db:
+    if "tenant_ai_providers" not in settings_db or not isinstance(settings_db.get("tenant_ai_providers"), dict):
         settings_db["tenant_ai_providers"] = {}
+    existing_map = settings_db["tenant_ai_providers"].get(target_tenant)
+    if not isinstance(existing_map, dict) and is_default_tenant(target_tenant):
+        existing_map = settings_db.get("ai_providers") or {}
+    existing_map = existing_map if isinstance(existing_map, dict) else {}
+
+    incoming = payload.model_dump()
+    data = {
+        k: resolve_updated_secret(incoming.get(k), existing_map.get(k))
+        for k in incoming.keys()
+    }
     settings_db["tenant_ai_providers"][target_tenant] = data
     if is_default_tenant(target_tenant):
         settings_db["ai_providers"] = data
     save_settings(settings_db)
-    return {"status": "success", "message": "AI, Realtime STT ve TTS API anahtarları kaydedildi."}
+    return {"status": "success", "message": "AI, Realtime STT ve TTS API anahtarları şifrelenerek kaydedildi."}
 
 
 @app.post("/api/settings/ai-providers/test-realtime")
 async def test_realtime_ai_providers_endpoint(payload: dict = Body(default={}), user_info: dict = Depends(get_user_info)):
     from backend.services.realtime_voice_engine import get_provider_keys, test_realtime_voice_providers
+    from backend.services.crypto_vault import is_masked_secret
 
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     keys = get_provider_keys(settings_db, target_tenant)
     if isinstance(payload, dict):
         for k in list(keys.keys()):
-            if payload.get(k):
-                keys[k] = str(payload[k]).strip()
+            val = payload.get(k)
+            if val and not is_masked_secret(val):
+                keys[k] = str(val).strip()
     return await test_realtime_voice_providers(keys)
 
 
@@ -51176,8 +51254,13 @@ async def startup_event():
 @app.get("/settings/notifications")
 async def get_notification_settings_endpoint(user_info: dict = Depends(get_user_info)):
     from backend.services.notification_service import get_tenant_notification_settings, DEFAULT_NOTIFICATION_EVENTS
+    from backend.services.crypto_vault import mask_secret_value
     target_tenant = user_info.get("tenant_id") or "tenant-default"
-    cfg = get_tenant_notification_settings(settings_db, target_tenant)
+    cfg = dict(get_tenant_notification_settings(settings_db, target_tenant))
+    if cfg.get("smtp_password"):
+        cfg["smtp_password"] = mask_secret_value(cfg["smtp_password"])
+    if cfg.get("smtp_pass"):
+        cfg["smtp_pass"] = mask_secret_value(cfg["smtp_pass"])
     res_data = dict(cfg)
     res_data["settings"] = cfg
     res_data["event_metadata"] = DEFAULT_NOTIFICATION_EVENTS
@@ -51187,6 +51270,7 @@ async def get_notification_settings_endpoint(user_info: dict = Depends(get_user_
 @app.post("/settings/notifications")
 async def save_notification_settings_endpoint(payload: dict, user_info: dict = Depends(get_user_info)):
     from backend.services.notification_service import get_tenant_notification_settings
+    from backend.services.crypto_vault import resolve_updated_secret
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     existing = get_tenant_notification_settings(settings_db, target_tenant)
     history_keep = existing.get("history", [])
@@ -51194,7 +51278,8 @@ async def save_notification_settings_endpoint(payload: dict, user_info: dict = D
     emails_val = str(payload.get("email_recipients") or payload.get("recipient_emails") or "").strip()
     wa_val = str(payload.get("whatsapp_recipients") or payload.get("recipient_whatsapp_numbers") or "").strip()
     use_custom = bool(payload.get("use_custom_smtp") or payload.get("smtp_override_enabled"))
-    smtp_pw = str(payload.get("smtp_password") or payload.get("smtp_pass") or "").strip()
+    raw_smtp_pw = payload.get("smtp_password") if "smtp_password" in payload else payload.get("smtp_pass")
+    smtp_pw = resolve_updated_secret(raw_smtp_pw, existing.get("smtp_password") or existing.get("smtp_pass") or "")
 
     updated_cfg = {
         "enabled": bool(payload.get("enabled", True)),

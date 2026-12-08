@@ -19,6 +19,7 @@ backend/settings.json
 backend/data.db
 backend/.session_secret
 backend/.license_secret
+backend/.master_key
 license_center/backend/.master_session_secret
 license_center/backend/.license_secret
 *.db

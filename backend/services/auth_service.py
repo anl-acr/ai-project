@@ -28,6 +28,19 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlparse
 
 try:
+    from argon2 import PasswordHasher as _Argon2PasswordHasher, Type as _Argon2Type
+    _argon2_hasher = _Argon2PasswordHasher(
+        time_cost=3,
+        memory_cost=65536,  # 64 MiB — memory-hard & safe on 4 GB RAM VPS
+        parallelism=1,
+        hash_len=32,
+        salt_len=16,        # 128-bit unique CSPRNG salt per password
+        type=_Argon2Type.ID,
+    )
+except Exception:
+    _argon2_hasher = None
+
+try:
     import bcrypt as _bcrypt
 except Exception:
     _bcrypt = None
@@ -87,14 +100,17 @@ def get_session_secret() -> str:
 
 
 # =============================================================================
-# 2. ADAPTIVE PASSWORD HASHING (SEC-05 — BCRYPT COST 12 + TRANSPARENT MIGRATION)
+# 2. ADAPTIVE PASSWORD HASHING (SEC-05 — ARGON2ID + BCRYPT + TRANSPARENT MIGRATION)
 # =============================================================================
 
 def is_password_hashed(value: Optional[str]) -> bool:
     if not value or not isinstance(value, str):
         return False
     return (
-        value.startswith("$2b$")
+        value.startswith("$argon2id$")
+        or value.startswith("$argon2i$")
+        or value.startswith("$argon2d$")
+        or value.startswith("$2b$")
         or value.startswith("$2a$")
         or value.startswith("$2y$")
         or value.startswith("$pbkdf2-sha256$")
@@ -113,16 +129,21 @@ def _normalize_bcrypt_bytes(plain: str) -> bytes:
 
 
 def hash_password(plain: str) -> str:
-    """Hash a web user password with bcrypt (cost=12), falling back to PBKDF2-SHA256."""
+    """
+    Hash a web user password with Argon2id (unique 128-bit CSPRNG salt, 64 MiB, t=3, p=1),
+    falling back to bcrypt (cost=12, unique salt) and then PBKDF2-HMAC-SHA256 (260k).
+    """
     if not plain:
         return ""
     if is_password_hashed(plain):
         return plain
+    if _argon2_hasher is not None:
+        return _argon2_hasher.hash(plain)
     if _bcrypt is not None:
         salt = _bcrypt.gensalt(rounds=12)
         hashed = _bcrypt.hashpw(_normalize_bcrypt_bytes(plain), salt)
         return hashed.decode("ascii")
-    # Fallback: stdlib PBKDF2-HMAC-SHA256 (260,000 iterations)
+    # Fallback: stdlib PBKDF2-HMAC-SHA256 (260,000 iterations + unique 128-bit salt)
     salt_hex = secrets.token_hex(16)
     dk = hashlib.pbkdf2_hmac("sha256", plain.encode("utf-8"), bytes.fromhex(salt_hex), 260_000)
     return f"$pbkdf2-sha256$260000${salt_hex}${dk.hex()}"
@@ -130,20 +151,33 @@ def hash_password(plain: str) -> str:
 
 def verify_password(plain: str, stored: Optional[str]) -> Tuple[bool, bool]:
     """
-    Verify plaintext password against stored hash (or legacy plaintext).
+    Verify plaintext password against stored hash (Argon2id, bcrypt, PBKDF2, or legacy plaintext).
     Returns: (is_valid, needs_rehash)
+    - Existing bcrypt/PBKDF2 hashes automatically signal needs_rehash=True when Argon2id is
+      installed, upgrading users transparently on their next login with zero disruption.
     """
     if plain is None or stored is None or stored == "":
         return False, False
     plain_str = str(plain)
     stored_str = str(stored)
 
+    if stored_str.startswith(("$argon2id$", "$argon2i$", "$argon2d$")):
+        if _argon2_hasher is None:
+            return False, False
+        try:
+            _argon2_hasher.verify(stored_str, plain_str)
+            needs_rehash = bool(_argon2_hasher.check_needs_rehash(stored_str))
+            return True, needs_rehash
+        except Exception:
+            return False, False
+
     if stored_str.startswith(("$2b$", "$2a$", "$2y$")):
         if _bcrypt is None:
             return False, False
         try:
             ok = _bcrypt.checkpw(_normalize_bcrypt_bytes(plain_str), stored_str.encode("ascii"))
-            return bool(ok), False
+            # Transparently upgrade verified bcrypt users -> Argon2id when argon2-cffi is available
+            return bool(ok), bool(ok and _argon2_hasher is not None)
         except Exception:
             return False, False
 
@@ -156,7 +190,7 @@ def verify_password(plain: str, stored: Optional[str]) -> Tuple[bool, bool]:
             expected = parts[4]
             actual = hashlib.pbkdf2_hmac("sha256", plain_str.encode("utf-8"), salt, iters).hex()
             ok = hmac.compare_digest(actual, expected)
-            return ok, (_bcrypt is not None and ok)
+            return ok, bool(ok and (_argon2_hasher is not None or _bcrypt is not None))
         except Exception:
             return False, False
 
