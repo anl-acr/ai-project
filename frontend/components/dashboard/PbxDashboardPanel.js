@@ -229,6 +229,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
   const [loading, setLoading] = useState(true);
 
   const [systemInfo, setSystemInfo] = useState(null);
+  const [licenseStatus, setLicenseStatus] = useState(null);
   const [systemStats, setSystemStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [trunks, setTrunks] = useState([]);
@@ -242,8 +243,9 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
   const fetchAll = useCallback(async () => {
     try {
       const apiBase = getApiBaseUrl() || `${window.location.protocol}//${backendHost}`;
-      const [infoRes, statsRes, usersRes, trunksRes, trunkStatusRes, rtRes] = await Promise.all([
-        tenantFetch(`${apiBase}/api/system/info`).catch(() => null),
+      const [infoRes, licRes, statsRes, usersRes, trunksRes, trunkStatusRes, rtRes] = await Promise.all([
+        tenantFetch(`${apiBase}/api/system/overview`).catch(() => null),
+        tenantFetch(`${apiBase}/api/settings/license/status`).catch(() => null),
         tenantFetch(`${apiBase}/api/system/stats`).catch(() => null),
         tenantFetch(`${apiBase}/api/settings/users`).catch(() => null),
         tenantFetch(`${apiBase}/api/settings/trunks`).catch(() => null),
@@ -251,8 +253,9 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         tenantFetch(`${apiBase}/api/calls/realtime-monitor`).catch(() => null),
       ]);
 
-      const [infoData, statsData, usersData, trunksData, trunkStatusData, rtData] = await Promise.all([
+      const [infoData, licData, statsData, usersData, trunksData, trunkStatusData, rtData] = await Promise.all([
         infoRes && infoRes.ok ? infoRes.json().catch(() => null) : null,
+        licRes && licRes.ok ? licRes.json().catch(() => null) : null,
         statsRes && statsRes.ok ? statsRes.json().catch(() => null) : null,
         usersRes && usersRes.ok ? usersRes.json().catch(() => null) : null,
         trunksRes && trunksRes.ok ? trunksRes.json().catch(() => null) : null,
@@ -272,6 +275,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
         : [];
 
       if (infoData) setSystemInfo(infoData);
+      if (licData) setLicenseStatus(licData);
       if (statsData) setSystemStats(statsData);
       if (usersData) {
         setUsers(Array.isArray(usersData) ? usersData : Array.isArray(usersData?.users) ? usersData.users : []);
@@ -312,14 +316,23 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
   // 1. Concurrent Call Capacity Metrics
   const capacityMetrics = useMemo(() => {
     const rawMax =
-      systemInfo?.device?.max_concurrent_calls ?? systemInfo?.license?.max_concurrent_calls;
+      licenseStatus?.limits?.max_concurrent_calls ??
+      licenseStatus?.limits?.max_channels ??
+      systemInfo?.license?.max_concurrent_calls ??
+      systemInfo?.device?.max_concurrent_calls;
     const baseMax = loading ? 0 : Number(rawMax ?? 4) || 0;
     const tolerance = Number(
-      systemInfo?.device?.tolerance_concurrent_calls ?? systemInfo?.license?.tolerance_concurrent_calls ?? 0
+      licenseStatus?.limits?.tolerance_concurrent_calls ??
+        systemInfo?.license?.tolerance_concurrent_calls ??
+        systemInfo?.device?.tolerance_concurrent_calls ??
+        0
     ) || 0;
     const effectiveMax = baseMax + tolerance;
     const reportedUsed = Number(
-      systemInfo?.device?.used_concurrent_calls ?? systemInfo?.license?.used_channels ?? 0
+      systemInfo?.device?.used_concurrent_calls ??
+        systemInfo?.license?.used_channels ??
+        licenseStatus?.usage?.max_concurrent_calls ??
+        0
     ) || 0;
     const used = Math.max(reportedUsed, realtimeCalls.length);
     const available = Math.max(0, effectiveMax - used);
@@ -361,7 +374,7 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
       peakInSession,
       ringColor,
     };
-  }, [systemInfo, realtimeCalls, trafficHistory, loading]);
+  }, [systemInfo, licenseStatus, realtimeCalls, trafficHistory, loading]);
 
   // Set of extensions currently busy in an active call
   const busyExtensionsSet = useMemo(() => {
@@ -432,7 +445,17 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
     const busy = enriched.filter((u) => u.isBusy).length;
     const onBreak = enriched.filter((u) => u.isOnBreak).length;
     const activePct = total > 0 ? Math.round((active / total) * 100) : 0;
-    const maxLicensed = Number(systemInfo?.license?.max_users ?? systemInfo?.device?.max_extensions ?? 0) || 0;
+    const rawMaxLicensed =
+      licenseStatus?.limits?.max_users ??
+      licenseStatus?.limits?.users ??
+      systemInfo?.license?.max_users ??
+      systemInfo?.device?.max_extensions ??
+      0;
+    const maxLicensed = Number(rawMaxLicensed) || 0;
+    const isUnlimited =
+      Boolean(systemInfo?.license?.is_unlimited || licenseStatus?.is_unlimited) || maxLicensed >= 9999;
+    const remainingLicensed = !isUnlimited && maxLicensed > 0 ? Math.max(0, maxLicensed - total) : 0;
+    const quotaPct = !isUnlimited && maxLicensed > 0 ? Math.min(100, Math.round((total / maxLicensed) * 100)) : activePct;
 
     return {
       list: enriched,
@@ -443,8 +466,11 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
       onBreak,
       activePct,
       maxLicensed,
+      isUnlimited,
+      remainingLicensed,
+      quotaPct,
     };
-  }, [users, busyExtensionsSet, systemInfo]);
+  }, [users, busyExtensionsSet, systemInfo, licenseStatus]);
 
   // 3. Trunks (Dış Hat) Metrics
   const trunkMetrics = useMemo(() => {
@@ -669,9 +695,24 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
                 { key: "busy", value: subscriberMetrics.busy, color: "#f59e0b" },
                 { key: "active", value: Math.max(0, subscriberMetrics.active - subscriberMetrics.busy), color: "#10b981" },
                 { key: "passive", value: subscriberMetrics.passive, color: "#64748b" },
+                ...(!subscriberMetrics.isUnlimited && subscriberMetrics.remainingLicensed > 0
+                  ? [{ key: "free_license", value: subscriberMetrics.remainingLicensed, color: "rgba(148,163,184,0.18)" }]
+                  : []),
               ]}
-              centerTop={<AnimatedMetricText value={subscriberMetrics.total} />}
-              centerBottom="Toplam Abone"
+              centerTop={
+                <AnimatedMetricText
+                  value={
+                    !subscriberMetrics.isUnlimited && subscriberMetrics.maxLicensed > 0
+                      ? `${subscriberMetrics.total}/${subscriberMetrics.maxLicensed}`
+                      : subscriberMetrics.total
+                  }
+                />
+              }
+              centerBottom={
+                !subscriberMetrics.isUnlimited && subscriberMetrics.maxLicensed > 0
+                  ? `Lisans (%${subscriberMetrics.quotaPct})`
+                  : "Toplam Abone"
+              }
             />
 
             <div className="flex-1 w-full space-y-2.5 text-xs">
@@ -710,8 +751,17 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
               Lisans Kotası:{" "}
               <strong className="text-slate-800 dark:text-slate-200">
                 <AnimatedNumber value={subscriberMetrics.total} /> /{" "}
-                {subscriberMetrics.maxLicensed > 0 ? <AnimatedNumber value={subscriberMetrics.maxLicensed} /> : "∞"}
+                {!subscriberMetrics.isUnlimited && subscriberMetrics.maxLicensed > 0 ? (
+                  <AnimatedNumber value={subscriberMetrics.maxLicensed} />
+                ) : (
+                  "∞"
+                )}
               </strong>
+              {!subscriberMetrics.isUnlimited && subscriberMetrics.maxLicensed > 0 && (
+                <span className="ml-1.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                  ({subscriberMetrics.remainingLicensed} boş)
+                </span>
+              )}
             </span>
             <span className="font-semibold text-slate-500">
               Molada:{" "}
@@ -908,11 +958,20 @@ export default function PbxDashboardPanel({ backendHost = "localhost:8000", onNa
               <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
                 <Globe size={11} /> Dış IP
               </div>
-              <div className="text-xs font-black text-slate-800 dark:text-white mt-0.5 font-mono truncate" title={systemInfo?.network?.wan?.public_ip || "-"}>
-                {systemInfo?.network?.wan?.public_ip && systemInfo.network.wan.public_ip !== "-"
-                  ? systemInfo.network.wan.public_ip
-                  : systemInfo?.network?.lan?.ip || "-"}
-              </div>
+              {(() => {
+                const candidates = [
+                  systemInfo?.network?.wan?.public_ip,
+                  systemInfo?.network?.nat?.extern_ip,
+                  systemInfo?.network?.wan?.ip,
+                  systemInfo?.network?.lan?.ip,
+                ];
+                const resolvedIp = candidates.find((v) => v && String(v).trim() && String(v).trim() !== "-") || "-";
+                return (
+                  <div className="text-xs font-black text-slate-800 dark:text-white mt-0.5 font-mono truncate" title={resolvedIp}>
+                    {resolvedIp}
+                  </div>
+                );
+              })()}
             </div>
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
               <div className="text-[10px] font-bold text-slate-400 flex items-center gap-1">

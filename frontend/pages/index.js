@@ -5834,16 +5834,16 @@ export default function Home() {
                   title="Sistem Çevrimiçi — Sistem Panosu & Sağlık Durumu"
                   className="relative flex h-3 w-3 items-center justify-center cursor-pointer bg-transparent border-0 p-0 outline-none"
                 >
-                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
-                  <span className={`relative inline-flex rounded-full h-2 w-2 ${bg}`} />
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-50" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                 </button>
               ) : (
                 <span
                   title="Sistem Çevrimiçi"
                   className="relative flex h-3 w-3 items-center justify-center"
                 >
-                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
-                  <span className={`relative inline-flex rounded-full h-2 w-2 ${bg}`} />
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-50" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                 </span>
               )}
               <button
@@ -5855,7 +5855,7 @@ export default function Home() {
                     : `Sistem Versiyonu ve Güncelleme Merkezi (${systemVersion})`
                 }
                 className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded-md transition cursor-pointer border-0 bg-transparent ${
-                  availableUpdateVer ? `${text} animate-pulse` : "text-slate-500 dark:text-slate-400 hover:text-primary"
+                  availableUpdateVer ? "text-emerald-600 dark:text-emerald-400 animate-pulse" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
                 {String(systemVersion || "").replace(/^v/i, "v").slice(0, 6)}
@@ -5869,23 +5869,23 @@ export default function Home() {
                     type="button"
                     onClick={() => setActiveTab("system-status")}
                     title="Sistem Panosu & Sağlık Durumu"
-                    className="group flex items-center gap-2 min-w-0 cursor-pointer bg-transparent border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-lg"
+                    className="group flex items-center gap-2 min-w-0 cursor-pointer bg-transparent border-0 p-0 outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 rounded-lg"
                   >
                     <span className="relative flex h-2.5 w-2.5 shrink-0">
-                      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
-                      <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${bg}`} />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-50" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                     </span>
-                    <span className={`text-[11px] font-bold tracking-tight truncate ${text} group-hover:underline`}>
+                    <span className="text-[11px] font-bold tracking-tight truncate text-emerald-600 dark:text-emerald-400 group-hover:underline">
                       Sistem Çevrimiçi
                     </span>
                   </button>
                 ) : (
                   <div title="Sistem Çevrimiçi" className="flex items-center gap-2 min-w-0">
                     <span className="relative flex h-2.5 w-2.5 shrink-0">
-                      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${bg} opacity-45`} />
-                      <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${bg}`} />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-50" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                     </span>
-                    <span className={`text-[11px] font-bold tracking-tight truncate ${text}`}>
+                    <span className="text-[11px] font-bold tracking-tight truncate text-emerald-600 dark:text-emerald-400">
                       Sistem Çevrimiçi
                     </span>
                   </div>
@@ -5899,7 +5899,7 @@ export default function Home() {
                       ? `Yeni Güncelleme Mevcut (${availableUpdateVer}) — Güncelleme Merkezini Aç`
                       : `Sistem Versiyonu ve Güncelleme Merkezi (${systemVersion})`
                   }
-                  className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition cursor-pointer ${lightBg} ${text} ${borderLight} hover:opacity-85`}
+                  className="shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition cursor-pointer bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   {systemVersion}
                 </button>
@@ -6450,9 +6450,15 @@ export default function Home() {
           };
 
           return (
-        <header className="aida-app-topbar relative z-40 h-16 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between px-5 bg-white/80 dark:bg-slate-900/60 backdrop-blur-md transition-colors duration-300 gap-3">
+        <header
+          className={`aida-app-topbar relative z-40 h-16 border-b border-slate-200/80 dark:border-slate-800/80 ${
+            isHorizontalCallCenterBar
+              ? "flex items-center justify-between"
+              : "flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+          } px-5 bg-white/80 dark:bg-slate-900/60 backdrop-blur-md transition-colors duration-300 gap-3`}
+        >
           {/* Sol Bölge */}
-          <div className="shrink-0 flex items-center gap-2 min-w-0 relative z-20">
+          <div className={`${isHorizontalCallCenterBar ? "shrink-0" : "shrink-0 lg:shrink"} flex items-center justify-start gap-2 min-w-0 relative z-20`}>
             {(isDesktopMode || (activeTab === "call-center" && (isAgentOnlyUser || isAgentFullScreenMode))) && (
               <div
                 onClick={() => setIsNorniaAssistantOpen(true)}
@@ -6534,13 +6540,13 @@ export default function Home() {
               </div>
             </>
           ) : (
-            <div className="flex-1 flex items-center justify-center gap-2 min-w-0 px-2">
+            <div className="flex-1 lg:flex-none lg:w-[340px] xl:w-[440px] 2xl:w-[480px] flex items-center justify-center gap-2 min-w-0 px-2">
               {(topbarPrefs.layoutZones?.center || []).map((tok) => renderHeaderToken(tok, "center"))}
             </div>
           )}
 
           {/* Sağ Bölge */}
-          <div className="shrink-0 relative z-20 flex items-center justify-end gap-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
+          <div className={`${isHorizontalCallCenterBar ? "shrink-0" : "shrink-0 lg:shrink"} relative z-20 flex items-center justify-end gap-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap`}>
             {!isDesktopMode && currentUser?.role === 'admin' && hasPendingChanges && (
               <div className="flex items-center gap-1.5 relative shrink-0">
                 <button

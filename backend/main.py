@@ -4381,6 +4381,32 @@ async def server_host_power_action_endpoint(
         raise HTTPException(status_code=500, detail=str(re_err))
 
 
+_PUBLIC_IP_CACHE = {"ip": "", "ts": 0.0}
+
+
+def _fetch_public_ip_sync(timeout: float = 1.8) -> str:
+    import urllib.request
+    import json as _json
+    try:
+        req = urllib.request.Request("https://api.ipify.org?format=json", headers={"User-Agent": "AIDA-PBX/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            val = str(_json.loads(resp.read().decode("utf-8")).get("ip") or "").strip()
+            if val:
+                return val
+    except Exception:
+        pass
+    try:
+        req = urllib.request.Request("https://ip.icanhazip.com", headers={"User-Agent": "AIDA-PBX/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            val = resp.read().decode("utf-8").strip()
+            if val:
+                return val
+    except Exception:
+        pass
+    return ""
+
+
+@app.get("/api/system/info")
 @app.get("/api/system/overview")
 async def get_system_overview(request: Request):
     """Returns real-time system hardware, OS, uptime, network (FQDN, LAN/WAN/NAT), and cryptographic license summary."""
@@ -4560,6 +4586,33 @@ async def get_system_overview(request: Request):
     nat_cfg = current.get("nat") if isinstance(current.get("nat"), dict) else DEFAULT_SETTINGS.get("nat", {})
     wan_ip, wan_mask = _split_cidr((secondary_if or {}).get("primary_cidr"))
 
+    # Resolve real public/external IP (NAT extern_ip -> public WAN iface -> 5-min cached ipify/icanhazip lookup)
+    _resolved_public_ip = str(nat_cfg.get("extern_ip") or "").strip()
+    if _resolved_public_ip in ("", "-", "0.0.0.0"):
+        _resolved_public_ip = ""
+    if not _resolved_public_ip and wan_ip:
+        try:
+            _ip_obj = ipaddress.ip_address(wan_ip)
+            if _ip_obj.is_global:
+                _resolved_public_ip = wan_ip
+        except Exception:
+            pass
+    if not _resolved_public_ip:
+        _now_ts = time.time()
+        if _PUBLIC_IP_CACHE.get("ip") and (_now_ts - float(_PUBLIC_IP_CACHE.get("ts") or 0.0)) < 300:
+            _resolved_public_ip = _PUBLIC_IP_CACHE["ip"]
+        elif (_now_ts - float(_PUBLIC_IP_CACHE.get("ts") or 0.0)) >= 60:
+            _PUBLIC_IP_CACHE["ts"] = _now_ts
+            try:
+                _det = await asyncio.to_thread(_fetch_public_ip_sync, 1.8)
+                if _det:
+                    _PUBLIC_IP_CACHE["ip"] = _det
+                    _resolved_public_ip = _det
+            except Exception:
+                pass
+        elif _PUBLIC_IP_CACHE.get("ip"):
+            _resolved_public_ip = _PUBLIC_IP_CACHE["ip"]
+
     _raw_dev_name = str((matched or {}).get("name") or "").strip()
     _fallback_comp_name = str(current.get("company_name") or "").strip()
     if (not _raw_dev_name or _raw_dev_name.lower() in ("nornia", "nornia-pbx", "ana müşteri", "ana müşteri (varsayılan)")) and _fallback_comp_name:
@@ -4622,10 +4675,10 @@ async def get_system_overview(request: Request):
             },
             "wan": {
                 "interface": (secondary_if or {}).get("name") or "-",
-                "ip": wan_ip or str(nat_cfg.get("extern_ip") or "").strip() or "-",
+                "ip": wan_ip or _resolved_public_ip or "-",
                 "netmask": wan_mask or "-",
                 "gateway": (secondary_if or {}).get("gateway") or "-",
-                "public_ip": str(nat_cfg.get("extern_ip") or "").strip() or "-",
+                "public_ip": _resolved_public_ip or "-",
                 "tunnel_status": "Bağlı (Aktif)" if ras_connected else "Kapalı",
             },
             "nat": {
@@ -29587,14 +29640,37 @@ def check_and_update_tenant_expiration(tenants):
 def get_tenant_concurrent_call_info(tenant_id: str = "tenant-default", current_settings: dict = None, exclude_call_id: str = None, exclude_asterisk_id: str = None) -> dict:
     """Computes total active concurrent call channels across AI Agents, Outbound Dialer, and Real Users (inbound & outbound) against the tenant's licensed max_concurrent_calls and tolerance_concurrent_calls."""
     from backend.services.ami_manager import active_channels, call_id_to_asterisk_id
+    from backend.services.license_service import evaluate_tenant_effective_license, get_plan_limits
     if current_settings is None:
         current_settings = load_settings()
     tenants = current_settings.get("tenants", DEFAULT_SETTINGS["tenants"])
     matched = next((t for t in tenants if t.get("id") == tenant_id or t.get("code") == tenant_id), tenants[0] if tenants else {})
-    max_calls = int(matched.get("max_concurrent_calls") or 4)
+    matched = matched if isinstance(matched, dict) else {}
+
+    # Resolve licensed concurrent call limit: tenant field -> embedded cryptographic license quota -> plan tier limit
+    ev = evaluate_tenant_effective_license(matched)
+    embedded_q = ev.get("custom_quotas") if isinstance(ev.get("custom_quotas"), dict) else {}
+    plan_tier = matched.get("plan_tier") or "professional"
+    if ev.get("is_unlimited"):
+        plan_tier = "unlimited"
+    plan_limits = get_plan_limits(plan_tier)
+
+    raw_max_calls = matched.get("max_concurrent_calls")
+    if raw_max_calls is None or int(raw_max_calls or 0) <= 0:
+        raw_max_calls = (
+            embedded_q.get("max_concurrent_calls")
+            if embedded_q.get("max_concurrent_calls") is not None
+            else embedded_q.get("max_channels", embedded_q.get("channels"))
+        )
+    if raw_max_calls is None or int(raw_max_calls or 0) <= 0:
+        raw_max_calls = plan_limits.get("max_channels", 4)
+    max_calls = max(1, int(raw_max_calls or 4))
+
     raw_tol = matched.get("tolerance_concurrent_calls")
     if raw_tol is None:
-        raw_tol = matched.get("concurrent_call_tolerance", 0)
+        raw_tol = matched.get("concurrent_call_tolerance")
+    if raw_tol is None:
+        raw_tol = embedded_q.get("tolerance_concurrent_calls", embedded_q.get("concurrent_call_tolerance", 0))
     tolerance_calls = max(0, int(raw_tol or 0))
     effective_max_calls = max_calls + tolerance_calls
 
