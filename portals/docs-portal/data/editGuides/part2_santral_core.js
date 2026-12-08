@@ -284,7 +284,8 @@ export const EDIT_GUIDES_PART2 = {
         screenshot: { src: "/screenshots/tabs/queues/02-sonuc-kodlari.jpg", caption: "Kuyruk Düzenle → Sekme 2: Görüşme sonu seçilecek Çağrı Sonuç Kodları (Disposition) listesi", routeHint: "ACD Kuyruk → Düzenle → Çağrı Sonuç Kodları" },
         description: "Bu kuyruktan gelen her görüşme bittiğinde temsilcinin seçeceği (veya AI Not Asistanının önereceği) standart sonuç kodları.",
         fields: [
-          { name: "Sonuç Kodu Listesi & Zorunluluk", type: "Örn. Satış Tamamlandı, Bilgi Verildi, Geri Aranacak, Şikayet", defaultVal: "Özelleştirilebilir", required: false, effect: "Çağrı Sonuç Kodları Raporu'nda kuyruk bazlı dönüşüm analizini besler." }
+          { name: "Sonuç Kodu Seçimini Zorunlu Tut (ACW Kilidi)", type: "Toggle", defaultVal: "Kapalı (Opsiyonel)", required: false, effect: "Açıldığında temsilci bu kuyruktan gelen çağrıda sonuç kodu seçmeden ACW ekranını kapatamaz; kodlanmamış çağrı oranını sıfıra indirir." },
+          { name: "Sonuç Kodu Listesi & Hızlı Geri Arama Planlama", type: "Örn. Satış Tamamlandı, Bilgi Verildi, Tekrar Aranacak, Şikayet", defaultVal: "Özelleştirilebilir", required: false, effect: "Çağrı Sonuç Kodları Raporu'nda kuyruk bazlı dönüşüm analizini besler; 'Tekrar Aranacak' seçildiğinde ACW içinde tarih/saatli Geri Arama Planla kartı otomatik açılır." }
         ]
       },
       {
