@@ -953,7 +953,7 @@ export default function AgentWebphoneTab({
             "X-Tenant-ID": String(tenantId)
           },
           body: JSON.stringify({
-            call_id: String(activeCallId || activeSipCallId || ""),
+            call_id: String(activeCallId || wpState?.activeSipCallId || activeLine?.sipCallId || ""),
             caller_number: cleanPhone,
             live_embedding: captured.embedding,
             spoof_score: captured.spoofScore
@@ -2892,7 +2892,7 @@ export default function AgentWebphoneTab({
                                   Biyometrik Ses İzi
                                 </div>
                                 <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[180px]">
-                                  {callerDisplayName || displayRemoteNumber || "Müşteri"}
+                                  {resolvedDisplayName || displayPhoneNum || "Müşteri"}
                                 </div>
                               </div>
                             </div>
