@@ -93,7 +93,7 @@ export const EDIT_GUIDES_PART1 = {
         fields: [
           { name: "1–5. Adım Özet Kartları & Düzenle Bağlantıları", type: "Önizleme + Hızlı Geçiş", defaultVal: "Canlı Özet", required: false, effect: "Ağ/NAT, Lisans, FQDN, Numara Planı ve Saat/Dil bilgilerini son kez kontrol etmenizi; hata varsa tek tıkla ilgili adıma dönmenizi sağlar." },
           { name: "Yönetici Ad Soyad & E-Posta (admin)", type: "Metin + Email", defaultVal: "Kullanıcı Adı: admin", required: false, effect: "Sistem yöneticisinin görüntülenecek adını ve şifre kurtarma/sistem bildirim e-posta adresini kaydeder." },
-          { name: "Yönetici Şifresi & Şifre Tekrarı (Güç Ölçer)", type: "Zorunlu Parola (bcrypt)", defaultVal: "Zorunlu", required: true, effect: "İlk giriş şifresi bcrypt (cost=12) ile hashlenerek saklanır; kurulum sonrası eski demo kullanıcıları temizlenir." },
+          { name: "Yönetici Şifresi & Şifre Tekrarı (Güç Ölçer)", type: "Zorunlu Korumalı Parola", defaultVal: "Zorunlu", required: true, effect: "İlk giriş şifresi veritabanında asla düz metin tutulmadan kullanıcıya özel tuzlama ile tek yönlü özetlenerek saklanır; kurulum sonrası eski demo kullanıcıları temizlenir." },
           { name: "Ayarları Uygula ve Kurulumu Tamamla", type: "Son Aksiyon", defaultVal: "Otomatik Kilitler", required: true, effect: "Asterisk PJSIP/dialplan dosyalarını yazar, Nornia Connect tünelini başlatır, Netplan statik IP'yi 2 sn sonra uygular, /setup rotasını kalıcı olarak kilitler (HTTP 403) ve yeni sekmede santral panelini açar." }
         ]
       }

@@ -36,7 +36,7 @@ export const CHAPTERS_BASLANGIC = [
       { field: "Çevrimiçi Kurulum Betiği", type: "Bash Script (12 Adım)", defaultVal: "install_nornia_online.sh", required: false, description: "Bulut (VPS/AWS/Hetzner) veya mevcut temiz Ubuntu 24.04 LTS makinelerde tek komutla tüm Nornia servislerini ve güvenlik duvarını kurar." },
       { field: "Minimum Donanım (≤ 25 Kullanıcı)", type: "Sunucu Kaynağı", defaultVal: "4 vCPU / 8 GB RAM / 80 GB NVMe", required: true, description: "Bulut AI (Gemini/OpenAI) ile standart kurumsal santral kurulumları için başlangıç önerisi. Yerel LLM (Ollama) için aşağıdaki hesaplayıcıyı kullanın." },
       { field: "Yönetim & Destek SSH Hesapları", type: "Linux Hesapları", defaultVal: "nornia (sudo) / destek (kısıtlı)", required: true, description: "Yeni çevrimiçi kurulumlarda her sunucu için benzersiz rastgele parolalar üretilir ve yalnızca root'un okuyabildiği /root/nornia-credentials.txt (chmod 0600) dosyasına kaydedilir." },
-      { field: "Güvenlik & Sertleştirme Paketi", type: "Yerleşik Koruma", defaultVal: "UFW + Fail2Ban (2 Jail) + HSTS + 401 Auth", required: true, description: "Merkezi imzalı oturum doğrulaması (NSESS), bcrypt parola hash, localhost-only DB/Backend/AMI, Fail2Ban [asterisk]+[sshd] ve Nginx TLS 1.2/1.3 güvenlik başlıkları hazır gelir." }
+      { field: "Güvenlik & Sertleştirme Paketi", type: "Yerleşik Koruma", defaultVal: "UFW + Fail2Ban (2 Jail) + HSTS + 401 Auth", required: true, description: "Merkezi imzalı oturum doğrulaması (HttpOnly), tek yönlü tuzlanmış parola koruması, hassas API/servis sırları için şifreli saklama (encryption-at-rest), tarayıcı yanıtlarında sır maskeleme, SSRF & hız sınırlaması, localhost-only DB/Backend/AMI, Fail2Ban [asterisk]+[sshd] ve TLS 1.2/1.3 + HTTP güvenlik başlıkları hazır gelir." }
     ],
     sections: [
       {
@@ -171,7 +171,7 @@ curl -sk https://127.0.0.1/api/version`
       { field: "FQDN & Nornia Alt Alan Adı", type: "Bulut / Özel / LAN", defaultVal: "Nornia Bulut FQDN", required: true, description: "<ad>.nornia.com.tr adresini belirler. 'Kontrol Et' butonu Merkez Connect Hub'a HTTPS sorgusu atar; dolu veya rezerve (api, dokuman, panel, connect) ise ilerlemeyi engeller." },
       { field: "Dahili & Numara Planı", type: "4 Hane / 3 Hane", defaultVal: "1000–1099 / 6000–6099 / 8000–8099", required: true, description: "4 Haneli Kurumsal Plan (Dahililer 1000–1099, ACD Kuyruklar 6000–6099, Konferans 8000–8099, *8/**8/*97) ve isteğe bağlı Hızlı İlk Dahili Oluşturucu." },
       { field: "Saat Dilimi, NTP & Dil", type: "Timezone + NTP + TR/EN", defaultVal: "Europe/Istanbul • NTP • Türkçe", required: true, description: "Sistem saat dilimini, otomatik NTP eşitlemesini (pool.ntp.org / tr.pool.ntp.org), tarih/saat biçimini ve varsayılan arayüz dilini ayarlar." },
-      { field: "Sistem Yöneticisi (admin) Şifresi", type: "Email + Parola (bcrypt)", defaultVal: "admin", required: true, description: "Adım 6'da oluşturulan süper yönetici ilk giriş şifresi (bcrypt cost=12 ile hashlenerek saklanır) ve şifre kurtarma e-posta adresi." }
+      { field: "Sistem Yöneticisi (admin) Şifresi", type: "Email + Korumalı Parola", defaultVal: "admin", required: true, description: "Adım 6'da oluşturulan süper yönetici ilk giriş şifresi (veritabanında asla düz metin tutulmaz; kullanıcıya özel tuzlama ile tek yönlü özetlenerek saklanır) ve şifre kurtarma e-posta adresi." }
     ],
     sections: [
       {

@@ -579,6 +579,20 @@ curl -I --connect-timeout 5 https://connect.nornia.com.tr`
         description: "Anakart/DMI UUID, `/etc/machine-id`, disk UUID ve birincil NIC MAC adresinden `HW-XXXX-XXXX` parmak izi üretilir. Sanal makine başka sunucuya klonlanırsa imza uyuşmazlığı anında tespit edilir."
       },
       {
+        field: "Parola & Gizli Veri Koruması (Encryption-at-Rest)",
+        type: "Tek Yönlü Özet + Şifreli Kasa",
+        defaultVal: "Varsayılan Aktif",
+        required: true,
+        description: "Kullanıcı giriş parolaları veritabanında asla düz metin olarak saklanmaz; her kullanıcıya özel benzersiz tuzlama ile tek yönlü ve geri döndürülemez biçimde korunur. AI API anahtarları, kanal tokenları (WhatsApp/Telegram/Meta), SMTP/IMAP/LDAP/CRM/SIP servis şifreleri ve 2FA gizli anahtarları ise veritabanına ve yapılandırma dosyalarına yazılmadan önce güçlü simetrik şifreleme ile şifrelenir; şifreleme anahtarı veritabanından ayrı olarak işletim sistemi düzeyinde kısıtlı izinlerle saklanır."
+      },
+      {
+        field: "Tarayıcı Sır Maskeleme & Uygulama Sertleştirmesi",
+        type: "Maskeli API + SSRF + Rate Limit",
+        defaultVal: "Her İstek Korumalı",
+        required: true,
+        description: "Kayıtlı API anahtarları, kanal tokenları ve servis şifreleri tarayıcıya hiçbir zaman açık metin olarak dönülmez; yönetim ekranlarında yalnızca maskeli biçimde sunulur. İmzalı HttpOnly oturum doğrulaması, giriş/API hız sınırlaması, SSRF koruması, üretimde kapalı açık API şeması ve standart HTTP güvenlik başlıkları (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy) aktiftir."
+      },
+      {
         field: "Çift SSH Hesap Ayrımı (`nornia` vs `destek`)",
         type: "İşletim Sistemi Güvenliği",
         defaultVal: "ForceCommand + Sudoers",
@@ -626,8 +640,9 @@ sudo -u postgres pg_dump -p 5444 -Fc ai_pbx > /opt/ai-project/backups/ai_pbx_$(d
         body: "Nornia hem işletim sistemi hem uygulama hem de VoIP sinyalleşme katmanında çoklu koruma uygular.",
         steps: [
           "Ağ & VoIP Katmanı: UFW yalnızca gerekli portlara izin verir; Fail2Ban + SIP IPS Guard yetkisiz SIP REGISTER/INVITE taramalarını otomatik kara listeye alır; GeoIP ve Anti-DDoS politikaları doğrudan arayüzden yönetilir.",
-          "Kimlik & Yetki Katmanı: TOTP 2FA, Active Directory/LDAP entegrasyonu, cihaz anahtarı (Device Key) kısıtı ve 90+ yetki kodlu granüler RBAC (`:read`, `:write`, `:delete`, `:access`) uygulanır.",
-          "Veri & Lisans Bütünlüğü: Donanım imzalı HMAC-SHA256 lisanslama klonlamayı önler; kayıt saklama (retention) politikaları eski ses kayıtlarını otomatik temizler veya harici SMB/NAS depolamaya arşivler."
+          "Kimlik, Oturum & Yetki Katmanı: İmzalı HttpOnly oturum çerezleri, giriş/API hız sınırlaması (rate limiting), TOTP/E-Posta/WhatsApp 2FA, Active Directory/LDAP entegrasyonu, cihaz anahtarı (Device Key) kısıtı ve 90+ yetki kodlu granüler RBAC (`:read`, `:write`, `:delete`, `:access`) uygulanır.",
+          "Kriptografi & Sır Yönetimi Katmanı: Kullanıcı parolaları veritabanında asla açık metin saklanmaz, kullanıcıya özel tuzlama ile tek yönlü özetlenir. API anahtarları, mesajlaşma tokenları, SMTP/LDAP/SIP şifreleri ve 2FA gizli anahtarları veritabanında ve yapılandırma dosyalarında şifreli saklanır; şifreleme anahtarı veritabanından ayrı korunur ve hiçbir ham sır tarayıcıya açık metin gönderilmez.",
+          "Uygulama & Veri Bütünlüğü Katmanı: Dış URL çağrılarında SSRF koruması (iç ağ ve bulut metadata engeli), üretimde kapalı açık API şeması, standart HTTP güvenlik başlıkları (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, HSTS), donanım imzalı lisanslama ve otomatik KVKK kayıt saklama (retention) politikaları birlikte çalışır."
         ]
       }
     ],
