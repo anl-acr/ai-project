@@ -473,6 +473,7 @@ export async function processMicrophoneStream(rawStream, mode = "ai", options = 
       processedStream,
       rawStream,
       audioCtx,
+      destNode,
       inputAnalyser,
       outputAnalyser,
       mode: safeMode,

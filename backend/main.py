@@ -5650,6 +5650,7 @@ type=endpoint
 context=webrtc_agents
 disallow=all
 allow={safe_webrtc_allow}
+dtmf_mode=auto
 direct_media=no
 force_rport=yes
 rewrite_contact=no
@@ -6156,6 +6157,7 @@ type=endpoint
 context=webrtc_agents
 disallow=all
 allow={safe_webrtc_allow}
+dtmf_mode=auto
 direct_media=no
 force_rport=yes
 rtp_symmetric=yes
@@ -32250,7 +32252,74 @@ def _find_user_by_extension_sync(ext_str: str) -> Optional[dict]:
     for u in (settings_db.get("users", []) or []):
         if isinstance(u, dict) and str(u.get("extension") or "").strip() == ext_c:
             return u
+    # Fallback: check PostgreSQL SystemUser table in case user wasn't hydrated into settings_db["users"]
+    try:
+        from backend.database.config import SyncSessionLocal
+        from backend.database.models import SystemUser
+        with SyncSessionLocal() as db_sess:
+            row = db_sess.query(SystemUser).filter(SystemUser.extension == ext_c).first()
+            if row:
+                return {
+                    "id": row.id,
+                    "username": row.username,
+                    "full_name": row.full_name,
+                    "extension": row.extension,
+                    "role": row.role,
+                    "sip_username": getattr(row, "sip_username", "") or "",
+                    "sip_devices": getattr(row, "sip_devices", None) or [],
+                    "tenant_id": getattr(row, "tenant_id", None) or "tenant-default",
+                }
+    except Exception:
+        pass
     return None
+
+
+def _resolve_call_flip_extension(user_info: dict, explicit_ext: str = "") -> str:
+    """
+    Resolves the caller's numeric extension reliably across JWT/session user_info,
+    settings_db["users"], PostgreSQL SystemUser, and explicit WebPhone agentExtension fallback.
+    """
+    ext_s = str((user_info or {}).get("extension") or "").strip()
+    if ext_s:
+        return ext_s
+
+    uid = str((user_info or {}).get("user_id") or "").strip()
+    uname = str((user_info or {}).get("username") or "").strip().lower()
+    if uid or uname:
+        for u in (settings_db.get("users", []) or []):
+            if not isinstance(u, dict):
+                continue
+            u_ext = str(u.get("extension") or "").strip()
+            if not u_ext:
+                continue
+            if (
+                (uid and (str(u.get("id") or "").strip() == uid or u_ext == uid or str(u.get("username") or "").strip().lower() == uid.lower()))
+                or (uname and str(u.get("username") or "").strip().lower() == uname)
+            ):
+                return u_ext
+
+        try:
+            from backend.database.config import SyncSessionLocal
+            from backend.database.models import SystemUser
+            with SyncSessionLocal() as db_sess:
+                row = None
+                if uid.isdigit():
+                    row = db_sess.query(SystemUser).filter(SystemUser.id == int(uid)).first()
+                if not row and uid:
+                    row = db_sess.query(SystemUser).filter(
+                        (SystemUser.extension == uid) | (SystemUser.username == uid)
+                    ).first()
+                if not row and uname:
+                    row = db_sess.query(SystemUser).filter(SystemUser.username == uname).first()
+                if row and str(row.extension or "").strip():
+                    return str(row.extension).strip()
+        except Exception:
+            pass
+
+    exp_clean = str(explicit_ext or "").strip()
+    if exp_clean and exp_clean.isdigit() and 2 <= len(exp_clean) <= 6:
+        return exp_clean
+    return ""
 
 
 def _resolve_flip_device_friendly_label(channel_name: str, ext_str: str = "", client_device_hint: str = "") -> str:
@@ -32516,6 +32585,7 @@ async def _start_yeastar_call_flip_core(
 class CallFlipTriggerSchema(BaseModel):
     client_device: Optional[str] = ""
     call_id: Optional[str] = ""
+    extension: Optional[str] = ""
 
 
 @app.post("/api/calls/call-flip/trigger")
@@ -32527,13 +32597,7 @@ async def trigger_call_flip_api(
     Triggered by the in-call 'Cihaz Değiştir' button on Web Phone / Desktop App / Mobile App.
     Rings ALL OTHER devices of the same user simultaneously (Yeastar Call Flip style).
     """
-    ext_s = str(user_info.get("extension") or "").strip()
-    if not ext_s:
-        uid = user_info.get("user_id")
-        for u in (settings_db.get("users", []) or []):
-            if isinstance(u, dict) and str(u.get("id")) == str(uid):
-                ext_s = str(u.get("extension") or "").strip()
-                break
+    ext_s = _resolve_call_flip_extension(user_info, explicit_ext=str(payload.extension or "").strip())
     if not ext_s:
         raise HTTPException(status_code=400, detail="Dahili numaranız belirlenemedi.")
 
@@ -32760,19 +32824,16 @@ async def call_flip_resolve_pull(caller: str = "", channel: str = ""):
 
 
 @app.get("/api/calls/my-active-flip-status")
-async def get_my_active_flip_status(user_info: dict = Depends(get_user_info)):
+async def get_my_active_flip_status(
+    extension: Optional[str] = "",
+    user_info: dict = Depends(get_user_info),
+):
     """
     Lightweight status check used by idle Web / Desktop / Mobile clients to show a
     1-click 'Bu Cihaza Al' banner when the user already has an active call on another device.
     """
     from backend.services.ami_manager import active_channels, channel_states, _get_ext_channel_prefixes
-    ext_s = str(user_info.get("extension") or "").strip()
-    if not ext_s:
-        uid = user_info.get("user_id")
-        for u in (settings_db.get("users", []) or []):
-            if isinstance(u, dict) and str(u.get("id")) == str(uid):
-                ext_s = str(u.get("extension") or "").strip()
-                break
+    ext_s = _resolve_call_flip_extension(user_info, explicit_ext=str(extension or "").strip())
     flip_code = _get_configured_call_flip_code()
     if not ext_s:
         return {"has_active_call": False, "call_flip_code": flip_code}

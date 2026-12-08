@@ -791,6 +791,8 @@ class WebphoneManager {
           : this.state.attendedTransferPending
         : false;
 
+    const prevCallStatus = this.state.callStatus;
+    const isReturningToIdle = allLines.length === 0 && prevCallStatus !== "Idle";
     const patch = {
       ...extraPatch,
       lines: serializedLines,
@@ -807,10 +809,10 @@ class WebphoneManager {
       callDuration: activeLine ? activeLine.callDuration : 0,
       isMuted: activeLine ? activeLine.isMuted : false,
       isOnHold: activeLine ? activeLine.isOnHold : false,
-      activeSipCallId: activeLine ? activeLine.sipCallId : null
+      activeSipCallId: activeLine ? activeLine.sipCallId : null,
+      ...(isReturningToIdle && extraPatch.dialNumber === undefined ? { dialNumber: "" } : {})
     };
 
-    const prevCallStatus = this.state.callStatus;
     this.setState(patch);
     if (prevCallStatus !== patch.callStatus) {
       this.sendPresenceNotify();
@@ -2220,6 +2222,17 @@ class WebphoneManager {
       if (sdh?.__micBundles) {
         Array.from(sdh.__micBundles).forEach((b) => this.disposeMicBundle(b));
         sdh.__micBundles.clear();
+      }
+      if (line._dtmfAudioBridge) {
+        try {
+          if (line._dtmfAudioBridge.sourceNode) line._dtmfAudioBridge.sourceNode.disconnect();
+        } catch (e) {}
+        try {
+          if (line._dtmfAudioBridge.audioCtx && line._dtmfAudioBridge.audioCtx.state !== "closed") {
+            line._dtmfAudioBridge.audioCtx.close().catch(() => {});
+          }
+        } catch (e) {}
+        line._dtmfAudioBridge = null;
       }
       if (line.origMicTrack) {
         disposeAudioTrackAndPipeline(line.origMicTrack);
@@ -4436,22 +4449,33 @@ class WebphoneManager {
   async triggerCallFlip(activeCallId = "") {
     const backendHost = this.state.backendHost || "localhost:8000";
     const proto = typeof window !== "undefined" ? window.location.protocol : "http:";
+    const myExt = String(
+      this.state.webrtcConfig?.agentExtension ||
+        this.state.currentUser?.extension ||
+        ""
+    ).trim();
     const userId =
       this.state.currentUser?.id ||
-      this.state.webrtcConfig?.agentExtension ||
-      this.state.currentUser?.extension ||
+      myExt ||
       "1000";
+    const tenantId =
+      (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+      this.state.currentUser?.tenant_id ||
+      "tenant-default";
     const clientDevice = this.getCurrentClientDevice();
     try {
       const res = await fetch(`${proto}//${backendHost}/api/calls/call-flip/trigger`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          "X-User-ID": String(userId)
+          "X-User-ID": String(userId),
+          "X-Tenant-ID": String(tenantId)
         },
         body: JSON.stringify({
           client_device: clientDevice,
-          call_id: String(activeCallId || "")
+          call_id: String(activeCallId || ""),
+          extension: myExt
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -4478,39 +4502,186 @@ class WebphoneManager {
     await this.makeCall(flipCode);
   }
 
+  getDtmfFrequencies(digit) {
+    const map = {
+      "1": [697, 1209],
+      "2": [697, 1336],
+      "3": [697, 1477],
+      "A": [697, 1633],
+      "4": [770, 1209],
+      "5": [770, 1336],
+      "6": [770, 1477],
+      "B": [770, 1633],
+      "7": [852, 1209],
+      "8": [852, 1336],
+      "9": [852, 1477],
+      "C": [852, 1633],
+      "*": [941, 1209],
+      "0": [941, 1336],
+      "#": [941, 1477],
+      "D": [941, 1633]
+    };
+    return map[String(digit || "").toUpperCase()] || null;
+  }
+
+  scheduleDtmfOscillators(ctx, destination, freqs, durationMs = 150, gainLevel = 0.14) {
+    if (!ctx || !destination || !freqs) return false;
+    try {
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+      const durSec = Math.max(0.08, durationMs / 1000);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainLevel, now + 0.006);
+      gain.gain.setValueAtTime(gainLevel, now + Math.max(0.02, durSec - 0.01));
+      gain.gain.linearRampToValueAtTime(0.0001, now + durSec);
+
+      const oscLow = ctx.createOscillator();
+      const oscHigh = ctx.createOscillator();
+      oscLow.type = "sine";
+      oscHigh.type = "sine";
+      oscLow.frequency.setValueAtTime(freqs[0], now);
+      oscHigh.frequency.setValueAtTime(freqs[1], now);
+
+      oscLow.connect(gain);
+      oscHigh.connect(gain);
+      gain.connect(destination);
+
+      oscLow.start(now);
+      oscHigh.start(now);
+      oscLow.stop(now + durSec + 0.015);
+      oscHigh.stop(now + durSec + 0.015);
+      oscLow.onended = () => {
+        try {
+          oscLow.disconnect();
+          oscHigh.disconnect();
+          gain.disconnect();
+        } catch (e) {}
+      };
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  playLocalDtmfTone(digit, durationMs = 135) {
+    const freqs = this.getDtmfFrequencies(digit);
+    if (!freqs) return;
+    try {
+      const ctx = this.getUnlockedAudioContext();
+      if (!ctx) return;
+      this.scheduleDtmfOscillators(ctx, ctx.destination, freqs, durationMs, 0.085);
+    } catch (e) {}
+  }
+
+  async playInbandDtmfIntoLine(line, digit, durationMs = 155) {
+    const freqs = this.getDtmfFrequencies(digit);
+    if (!freqs || !line || line.isOnHold) return false;
+    const sdh = line.session?.sessionDescriptionHandler;
+    const pc = sdh?.peerConnection || sdh?._peerConnection;
+    if (!pc) return false;
+
+    const audioSender = pc.getSenders().find((s) => s.track && s.track.kind === "audio");
+    if (!audioSender || !audioSender.track) return false;
+
+    // Path 1: AI Noise Suppression pipeline is active — inject post-DSP directly into destNode (zero mic cut!)
+    const pipeline = audioSender.track.__noisePipeline;
+    if (pipeline && pipeline.audioCtx && pipeline.destNode && pipeline.audioCtx.state !== "closed") {
+      return this.scheduleDtmfOscillators(pipeline.audioCtx, pipeline.destNode, freqs, durationMs, 0.22);
+    }
+
+    // Path 2: Standard/raw mic track — lazily wrap in a lightweight persistent pass-through mixer once per line
+    try {
+      let bridge = line._dtmfAudioBridge;
+      if (!bridge || !bridge.audioCtx || bridge.audioCtx.state === "closed" || bridge.mixedTrack?.readyState !== "live") {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        const origTrack = audioSender.track;
+        if (!line.origMicTrack && origTrack !== this.silentRtpTrack) {
+          line.origMicTrack = origTrack;
+        }
+        const audioCtx = new AudioCtx();
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume().catch(() => {});
+        }
+        const destNode = audioCtx.createMediaStreamDestination();
+        const sourceNode = audioCtx.createMediaStreamSource(new MediaStream([origTrack]));
+        sourceNode.connect(destNode);
+        const mixedTrack = destNode.stream.getAudioTracks()[0];
+        if (!mixedTrack) {
+          audioCtx.close().catch(() => {});
+          return false;
+        }
+        await audioSender.replaceTrack(mixedTrack);
+        bridge = { audioCtx, destNode, sourceNode, mixedTrack };
+        line._dtmfAudioBridge = bridge;
+      }
+      return this.scheduleDtmfOscillators(bridge.audioCtx, bridge.destNode, freqs, durationMs, 0.22);
+    } catch (e) {
+      return false;
+    }
+  }
+
   sendDtmf(digit) {
-    const clean = String(digit ?? "").trim();
+    const clean = String(digit ?? "").trim().toUpperCase().replace(/[^0-9*#A-D]/g, "");
     if (!clean) return;
     const line =
       (this.state.activeLineId && this.linesMap.get(this.state.activeLineId)) ||
       Array.from(this.linesMap.values()).find((l) => l.callStatus === "InCall");
     if (!line || !line.session) return;
 
+    // 1. Immediate tactile local sidetone for the agent
+    this.playLocalDtmfTone(clean[0], 135);
+
     try {
       const sdh = line.session.sessionDescriptionHandler;
-      if (sdh && typeof sdh.sendDtmf === "function") {
-        sdh.sendDtmf(clean);
-        return;
-      }
-      const pc = sdh?.peerConnection;
+      const pc = sdh?.peerConnection || sdh?._peerConnection;
+      let sentOutOfBand = false;
+
+      // 2. Out-of-band RFC 4733 (verify canInsertDTMF on actual audio sender)
       if (pc) {
-        const audioSender = pc.getSenders().find((s) => s.track && s.track.kind === "audio" && s.dtmf);
-        if (audioSender && audioSender.dtmf) {
-          audioSender.dtmf.insertDTMF(clean, 120, 70);
-          return;
+        const audioSender = pc.getSenders().find((s) => s.track && s.track.kind === "audio");
+        if (audioSender?.dtmf && audioSender.dtmf.canInsertDTMF) {
+          try {
+            audioSender.dtmf.insertDTMF(clean, 160, 70);
+            sentOutOfBand = true;
+          } catch (e) {
+            sentOutOfBand = false;
+          }
         }
       }
-      if (typeof line.session.info === "function") {
-        line.session.info({
-          requestOptions: {
-            body: {
-              contentDisposition: "render",
-              contentType: "application/dtmf-relay",
-              content: `Signal=${clean}\r\nDuration=120`
-            }
+
+      if (!sentOutOfBand && sdh && typeof sdh.sendDtmf === "function") {
+        try {
+          const ok = sdh.sendDtmf(clean, { duration: 160, interToneGap: 70 });
+          if (ok === true) {
+            sentOutOfBand = true;
           }
-        });
+        } catch (e) {
+          sentOutOfBand = false;
+        }
       }
+
+      // 3. Automatic SIP INFO (application/dtmf-relay) fallback when RFC 4733 could not be sent
+      if (!sentOutOfBand && typeof line.session.info === "function") {
+        try {
+          line.session.info({
+            requestOptions: {
+              body: {
+                contentDisposition: "render",
+                contentType: "application/dtmf-relay",
+                content: `Signal=${clean}\r\nDuration=160`
+              }
+            }
+          });
+        } catch (e) {}
+      }
+
+      // 4. Mix crisp audible inband DTMF dual-tone into outgoing RTP audio stream so remote
+      // human listeners (GSM/VoLTE mobile, WebPhone, deskphone) ALWAYS hear the tone clearly
+      this.playInbandDtmfIntoLine(line, clean[0], 155);
     } catch (e) {
       console.warn("[WebphoneManager] sendDtmf error:", e);
     }

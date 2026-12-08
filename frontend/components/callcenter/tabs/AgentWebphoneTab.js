@@ -698,6 +698,7 @@ export default function AgentWebphoneTab({
     const digit = String(num);
     if (callStatus === "InCall") {
       webphoneManager.sendDtmf(digit);
+      return;
     }
     webphoneManager.setDialNumber((webphoneManager.getState().dialNumber || "") + digit);
   };
@@ -766,11 +767,13 @@ export default function AgentWebphoneTab({
     webphoneManager.toggleHold();
   };
 
-  // Clear call flip status banner whenever call ends or transitions back to Idle
+  // Clear call flip status banner & active-call DTMF popover whenever call ends or transitions back to Idle
   useEffect(() => {
     if (callStatus !== "InCall") {
       setCallFlipBusy(false);
       setCallFlipNotice(null);
+      setIsKeypadOpen(false);
+      setDtmfInput("");
       if (callFlipTimerRef.current) {
         clearTimeout(callFlipTimerRef.current);
         callFlipTimerRef.current = null;
@@ -789,7 +792,9 @@ export default function AgentWebphoneTab({
       try {
         const proto = window.location.protocol;
         const userId = currentUser?.id || myExt;
-        const res = await fetch(`${proto}//${backendHost}/api/calls/my-active-flip-status`, {
+        const extParam = myExt ? `?extension=${encodeURIComponent(String(myExt))}` : "";
+        const res = await fetch(`${proto}//${backendHost}/api/calls/my-active-flip-status${extParam}`, {
+          credentials: "include",
           headers: { "X-User-ID": String(userId) }
         });
         if (!res.ok || cancelled) return;
