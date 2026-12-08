@@ -373,6 +373,11 @@ Yanıtını kesinlikle şu JSON formatında ver:
                     db_call.acoustic_metrics = acoustic_metrics
                 await session.commit()
                 print(f"[Call Analyzer] Successfully updated call_id={call_id} -> sentiment={sentiment_val}, qa_score={qa_score}, shout={shout_detected}")
+                try:
+                    from backend.services.qa_triage_service import enqueue_call_for_qa_funnel
+                    await enqueue_call_for_qa_funnel(call_id, tenant_id=target_tenant, force_ai=False)
+                except Exception as ex_qt:
+                    print(f"[Call Analyzer] QA Funnel enqueue warning: {ex_qt}")
                 return {
                     "id": call_id,
                     "summary": db_call.summary,
@@ -393,6 +398,11 @@ Yanıtını kesinlikle şu JSON formatında ver:
                 if db_call.qa_score is None:
                     db_call.qa_score = 100
                 await session.commit()
+                try:
+                    from backend.services.qa_triage_service import enqueue_call_for_qa_funnel
+                    await enqueue_call_for_qa_funnel(call_id, tenant_id=getattr(db_call, "tenant_id", None), force_ai=False)
+                except Exception:
+                    pass
                 return {
                     "id": call_id,
                     "summary": db_call.summary,

@@ -898,6 +898,71 @@ class SystemErrorEvent(Base):
     resolution_note = Column(Text, default="")
 
 
+class QATriageCase(Base):
+    """3-Tier Smart QA Funnel & Supervisor Exception Inbox record."""
+    __tablename__ = "qa_triage_cases"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    call_id = Column(String, index=True, nullable=False)
+    caller_number = Column(String, default="", index=True)
+    callee_number = Column(String, default="")
+    agent_name = Column(String, default="", index=True)
+    agent_ext = Column(String, default="", index=True)
+    queue_name = Column(String, default="", index=True)
+    call_duration = Column(Integer, default=0)
+
+    # Funnel progression: tier1_clean | tier1_sampled | tier2_ai_done | tier3_triage
+    funnel_tier = Column(String, default="tier1_clean", index=True)
+    tier1_score = Column(Integer, default=0)
+    final_risk_score = Column(Integer, default=0, index=True)
+    qa_score = Column(Integer, nullable=True)
+    churn_risk = Column(Integer, default=0)
+    compliance_breach = Column(Boolean, default=False, index=True)
+    compliance_reason = Column(String, default="")
+    root_cause_tag = Column(String, default="", index=True)
+    severity = Column(String, default="low", index=True)  # critical | high | medium | low
+
+    # Supervisor workflow: auto_clean | pending | in_review | coached | callback_scheduled | false_positive | dismissed
+    status = Column(String, default="auto_clean", index=True)
+    risk_flags = Column(JSON, nullable=True)
+    evidence_quote = Column(Text, default="")
+    evidence_offset_sec = Column(Integer, default=0)
+    ai_summary = Column(Text, default="")
+    ai_coaching = Column(Text, default="")
+    qa_breakdown = Column(JSON, nullable=True)
+
+    assigned_supervisor = Column(String, default="", index=True)
+    reviewed_by = Column(String, default="")
+    reviewed_at = Column(DateTime, nullable=True)
+    resolution_note = Column(Text, default="")
+    callback_id = Column(String, default="")
+    coaching_sent = Column(Boolean, default=False)
+
+    call_started_at = Column(DateTime, nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class QACoachingNote(Base):
+    """Supervisor & Auto-AI micro-coaching notes delivered to agents."""
+    __tablename__ = "qa_coaching_notes"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    triage_case_id = Column(Integer, nullable=True, index=True)
+    call_id = Column(String, default="", index=True)
+    agent_name = Column(String, default="", index=True)
+    agent_ext = Column(String, default="", index=True)
+    supervisor_name = Column(String, default="AI Koçluk Asistanı")
+    source = Column(String, default="supervisor", index=True)  # supervisor | auto_ai
+    category = Column(String, default="quality")  # compliance | empathy | churn | script | quality
+    message = Column(Text, default="")
+    is_read = Column(Boolean, default=False, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+
 
 
 

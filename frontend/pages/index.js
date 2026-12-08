@@ -280,6 +280,7 @@ const EnterpriseReportsPanel = dynamicPanel(() => import("../components/reports/
 const CustomReportBuilderPanel = dynamicPanel(() => import("../components/reports/CustomReportBuilderPanel"));
 const ScheduledReportsPanel = dynamicPanel(() => import("../components/settings/ScheduledReportsPanel"));
 const AIConfigAssistantPanel = dynamicPanel(() => import("../components/settings/AIConfigAssistantPanel"));
+const QATriageCenterPanel = dynamicPanel(() => import("../components/callcenter/QATriageCenterPanel"));
 
 const SUPER_ADMIN = {
   id: 9999,
@@ -497,12 +498,49 @@ export default function Home() {
   const [isPeekingUiTemplate, setIsPeekingUiTemplate] = useState(false);
   const [currentAgentSubTab, setCurrentAgentSubTab] = useState("dashboard");
   const [currentRolePermissions, setCurrentRolePermissions] = useState(null);
+  const [qaTriagePendingCount, setQaTriagePendingCount] = useState(0);
+  const [qaTriageInitialCaseId, setQaTriageInitialCaseId] = useState(null);
+  useEffect(() => {
+    if (!currentUser || !backendHost) return;
+    const canSeeTriage =
+      currentUser?.role === "admin" ||
+      (Array.isArray(currentRolePermissions) &&
+        currentRolePermissions.some((p) => p === "qa_triage" || p.startsWith("qa_triage:")));
+    if (!canSeeTriage) {
+      setQaTriagePendingCount(0);
+      return;
+    }
+    let cancelled = false;
+    const pollTriageBadge = async () => {
+      try {
+        const proto = typeof window !== "undefined" ? window.location.protocol : "http:";
+        const tid = (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) || "tenant-default";
+        const res = await fetch(`${proto}//${backendHost}/api/qa-triage/telemetry`, {
+          headers: {
+            "X-Tenant-ID": tid,
+            "X-User-ID": String(currentUser?.id || "admin"),
+            "X-User-Role": String(currentUser?.role || "admin"),
+          },
+        });
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setQaTriagePendingCount(Number(data?.pending_count || 0));
+        }
+      } catch (e) {}
+    };
+    pollTriageBadge();
+    const timer = setInterval(pollTriageBadge, 45000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [currentUser, currentRolePermissions, backendHost]);
   const [draggedPanelTabIdx, setDraggedPanelTabIdx] = useState(null);
   const getCategoryForTab = (tabId) => {
     if (!tabId) return "operations";
     if (["call-center", "omnichannel"].includes(tabId)) return "operations";
     if (["pbx-board", "wallboard", "realtime-calls", "dashboard", "system-status"].includes(tabId)) return "panolar";
-    if (["acd-queues", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
+    if (["acd-queues", "qa-triage", "dialer", "calendar"].includes(tabId)) return "callCenterGroup";
     if (["ai-config-assistant", "ai-agents", "omnichannel-chatbot", "rag-kb", "rule-editor", "api-budgets"].includes(tabId)) return "ai";
     if (tabId === "scheduled-reports" || tabId === "reports" || String(tabId).startsWith("reports-")) return "reportsGroup";
     if (["settings", "event-logs", "troubleshooting", "sip-debugger", "security"].includes(tabId)) return "system";
@@ -3760,6 +3798,7 @@ export default function Home() {
       "users": "Kullanıcı Yönetimi",
       "announcements": "Anons Yönetimi",
       "acd-queues": "ACD Kuyruk Yönetimi",
+      "qa-triage": "AI Kalite Triyaj & Anomali Merkezi",
       "ring-groups": "Çalma Grupları",
       "auto-provision": "Oto Provizyon",
       "outbound-rules": "Giden Arama Kuralları",
@@ -4271,6 +4310,7 @@ export default function Home() {
     users: "users",
     announcements: "announcements",
     "acd-queues": "acd_queues",
+    "qa-triage": "qa_triage",
     "ring-groups": "ring_groups",
     "auto-provision": "autoprovision",
     "outbound-rules": "outbound_rules",
@@ -4378,6 +4418,7 @@ export default function Home() {
     { id: "bulk-config", group: "Santral & Yönlendirme", label: "Toplu Konfigürasyon Merkezi", shortLabel: "Toplu Ayar", icon: Sliders, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) },
     { id: "ring-groups", group: "Santral & Yönlendirme", label: "Çalma Grupları", shortLabel: "Çalma Grubu", icon: PhoneCall, allowed: hasRingGroupsPermission },
     { id: "acd-queues", group: "Santral & Yönlendirme", label: "ACD Kuyruk Yönetimi", shortLabel: "Kuyruklar", icon: Users, allowed: hasQueuesPermission },
+    { id: "qa-triage", group: "Operasyon & Canlı Ekranlar", label: "AI Kalite Triyaj Merkezi", shortLabel: "QA Triyaj", icon: ShieldAlert, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "qa_triage" || p.startsWith("qa_triage:")))) },
     { id: "call-flow", group: "Santral & Yönlendirme", label: "Arama Akış Yönetimi", shortLabel: "Akış Yönetimi", icon: GitBranch, allowed: !isAgentOnlyUser && !isWallboardOnlyUser && isFeatureVisibleInMenu("call_flow") },
     { id: "inbound-rules", group: "Santral & Yönlendirme", label: "Gelen Arama Kuralı", shortLabel: "Gelen Kural", icon: Phone, allowed: hasInboundRulesPermission },
     { id: "outbound-rules", group: "Santral & Yönlendirme", label: "Giden Arama Kuralı", shortLabel: "Giden Kural", icon: PhoneOutgoing, allowed: hasOutboundRulesPermission },
@@ -4891,9 +4932,10 @@ export default function Home() {
           {/* Group 3: Çağrı Merkezi (Professional & Üzeri) */}
           {(() => {
             const showQueues = Boolean(hasQueuesPermission);
+            const showQaTriage = isFeatureVisibleInMenu("qa_triage") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "qa_triage" || p.startsWith("qa_triage:"))));
             const showDialer = isFeatureVisibleInMenu("dialer") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "dialer" || p.startsWith("dialer:"))));
             const showCalendar = isFeatureVisibleInMenu("calendar") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "calendar" || p.startsWith("calendar:"))));
-            if (!showQueues && !showDialer && !showCalendar) return null;
+            if (!showQueues && !showQaTriage && !showDialer && !showCalendar) return null;
             return (
               <div className="aida-sidebar-group flex flex-col gap-1">
                 {!isSidebarCollapsed ? (
@@ -4943,6 +4985,28 @@ export default function Home() {
                       <Users size={16} className={`shrink-0 ${activeTab === "acd-queues" ? text : ""}`} />
                       <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[180px] opacity-100"}`}>ACD Kuyruk</span>
                       {renderTierLockBadge("acd_queues")}
+                    </button>
+                  )}
+
+                  {showQaTriage && (
+                    <button
+                      onClick={() => setActiveTab("qa-triage")}
+                      aria-current={activeTab === "qa-triage" ? "page" : undefined}
+                      title="AI Kalite Triyaj Merkezi"
+                      className={`w-full flex items-center ${
+                        isSidebarCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2"
+                      } rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 border ${
+                        activeTab === "qa-triage" ? sidebarActiveItemCls : sidebarInactiveItemCls
+                      }`}
+                    >
+                      <ShieldAlert size={16} className={`shrink-0 ${activeTab === "qa-triage" ? text : ""}`} />
+                      <span className={`whitespace-nowrap overflow-hidden transition-all duration-300 ${isSidebarCollapsed ? "max-w-0 opacity-0" : "max-w-[155px] opacity-100"}`}>AI Kalite Triyaj</span>
+                      {!isSidebarCollapsed && qaTriagePendingCount > 0 && (
+                        <span className="ml-auto px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-500 text-white leading-none">
+                          {qaTriagePendingCount > 99 ? "99+" : qaTriagePendingCount}
+                        </span>
+                      )}
+                      {renderTierLockBadge("qa_triage")}
                     </button>
                   )}
 
@@ -5984,11 +6048,21 @@ export default function Home() {
                   backendHost={backendHost}
                   currentUser={currentUser}
                   currentRolePermissions={currentRolePermissions}
-                  onNavigateTab={(targetTab, targetSubTab) => {
+                  onNavigateTab={(targetTab, targetSubTab, notifItem) => {
                     if (isDesktopMode && targetTab !== "call-center" && !(targetTab === "omnichannel" && hasOmnichannelPermission)) {
                       setActiveTab("call-center");
                     } else {
                       setActiveTab(targetTab);
+                    }
+                    if (targetTab === "qa-triage" && notifItem?.triage_case_id) {
+                      setQaTriageInitialCaseId(notifItem.triage_case_id);
+                      setTimeout(() => {
+                        window.dispatchEvent(
+                          new CustomEvent("SELECT_QA_TRIAGE_CASE", {
+                            detail: { caseId: notifItem.triage_case_id },
+                          })
+                        );
+                      }, 120);
                     }
                     if (targetTab === "call-center" && targetSubTab) {
                       setTimeout(() => {
@@ -6492,7 +6566,7 @@ export default function Home() {
           key={activeTenantId}
           ref={mainStageRef}
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["pbx-board", "wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "call-flow", "work-hours", "ai-agents", "omnichannel-chatbot", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
+          className={`flex-1 overflow-y-auto flex focus:outline-none aida-stage-active ${isEditingCallFlow ? "p-0 justify-center w-full h-full bg-white dark:bg-slate-950" : activeTab === "call-center" ? "p-3 justify-start items-start w-full h-full" : ["pbx-board", "wallboard", "realtime-calls", "settings", "rag-kb", "rule-editor", "calendar", "system-status", "dialer", "qa-triage", "call-flow", "work-hours", "ai-agents", "omnichannel-chatbot", "ai-config-assistant", "changelog", "reports-custom-builder", "reports-pano", "reports-cdr", "reports-audio", "reports-transcripts", "reports-sentiment", "reports-intent", "reports-qa", "reports-notes", "reports-perf", "reports-queue", "reports-ring-group", "reports-emergency-alerts", "reports-subscriber-summary", "reports-direct-missed", "reports-survey", "reports-sentiment-heat", "reports-wordcloud", "reports-fcr", "reports-roi", "reports-missed", "reports-agent-status-timeline", "reports-traffic-load", "reports-trunk", "reports-did", "reports-trunk-minutes", "reports-invalid-calls", "reports-ivr-drop", "reports-transfer-hold", "reports-ab-testing", "reports-friction", "reports-compliance", "reports-silence", "reports-ceo-summary", "reports-breaks-attendance", "reports-omnichannel", "reports-disposition", "reports-dialer-callback", "reports-queue-sla", "reports-repeat-callers", "reports-dept-pickup", "reports-voip-quality", "reports-forwarding-gsm", "reports-supervisor-audit", "reports-blacklist-security", "reports-ai-appointments-rag", "reports-voicemail", "reports-conferences", "users", "trunks", "blacklist", "scheduled-reports", "announcements", "ring-groups", "acd-queues", "auto-provision", "outbound-rules", "inbound-rules", "call-pickup-groups", "subscriber-groups", "bulk-config", "conferences", "emergency-alerts", "speed-dial", "event-logs", "troubleshooting", "sip-debugger"].includes(activeTab) ? "p-8 justify-start items-start w-full" : "p-8 justify-center"}`}
         >
           <div className={activeTab === "call-center" && isTabLicensed("call-center") ? "w-full h-full flex aida-panel-enter" : "hidden"}>
             <AgentPanel 
@@ -6873,6 +6947,20 @@ export default function Home() {
 
           {activeTab === "dialer" && (
             <DialerSettings backendHost={backendHost} />
+          )}
+
+          {activeTab === "qa-triage" && (
+            <QATriageCenterPanel
+              backendHost={backendHost}
+              currentUser={currentUser}
+              canWrite={
+                currentUser?.role === "admin" ||
+                !Array.isArray(currentRolePermissions) ||
+                currentRolePermissions.includes("qa_triage:write")
+              }
+              initialCaseId={qaTriageInitialCaseId}
+              onPendingCountChange={setQaTriagePendingCount}
+            />
           )}
 
           {activeTab === "call-flow" && (

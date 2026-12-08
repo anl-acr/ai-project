@@ -184,6 +184,7 @@ const SYSTEM_FEATURES = [
   { id: "announcements", name: "Anons Yönetimi", icon: Volume2, type: "crud", color: "pink" },
   { id: "ring_groups", name: "Çalma Grupları", icon: PhoneCall, type: "crud", color: "emerald" },
   { id: "acd_queues", name: "ACD Kuyruk", icon: Users, type: "crud", color: "blue" },
+  { id: "qa_triage", name: "AI Kalite Triyaj & Anomali Merkezi", icon: Shield, type: "crud", color: "rose" },
   { id: "autoprovision", name: "Oto Provizyon", icon: Smartphone, type: "crud", color: "indigo" },
   { id: "phone_firmware", name: "IP Telefon Firmware Yönetimi", icon: HardDrive, type: "crud", color: "amber" },
   { id: "outbound_rules", name: "Giden Arama Kuralı", icon: ArrowUpRight, type: "crud", color: "indigo" },
@@ -678,6 +679,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
       icon: Shield,
       items: [
         "acd_queues",
+        "qa_triage",
         "supervisor",
         "call_monitor",
         "callback_tasks",

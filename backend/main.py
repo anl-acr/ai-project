@@ -417,12 +417,13 @@ async def observability_rate_limit_and_error_middleware(request: Request, call_n
     return response
 
 
-from backend.routers import sip_debugger, workspace_enhancements, hotel_pms, observability
+from backend.routers import sip_debugger, workspace_enhancements, hotel_pms, observability, qa_triage
 from backend.services.federation_service import federation_router, start_federation_sync_worker
 app.include_router(sip_debugger.router)
 app.include_router(workspace_enhancements.router)
 app.include_router(hotel_pms.router)
 app.include_router(observability.router)
+app.include_router(qa_triage.router)
 app.include_router(federation_router)
 
 @app.on_event("startup")
@@ -451,6 +452,12 @@ async def on_startup_telemetry():
         await ensure_error_events_table()
     except Exception as e_ec:
         print(f"[ErrorCenter Startup Warning]: {e_ec}")
+    try:
+        from backend.services.qa_triage_service import ensure_qa_triage_tables, qa_funnel_manager
+        await ensure_qa_triage_tables()
+        await qa_funnel_manager.start(concurrency=4)
+    except Exception as e_qt:
+        print(f"[QATriage Startup Warning]: {e_qt}")
     try:
         # Ensure legacy PostgreSQL schemas have all newer model columns (non-blocking)
         _missing_col_ddls = [
@@ -2071,6 +2078,7 @@ DEFAULT_SETTINGS = {
                 "ai_whisper:read", "ai_whisper:write", "ai_whisper:access",
                 "voice_biometrics:read", "voice_biometrics:write", "voice_biometrics:delete",
                 "qa:read", "qa:write", "qa:delete",
+                "qa_triage:read", "qa_triage:write", "qa_triage:delete",
                 "lang_detect:read", "lang_detect:write",
                 "emotion_management:read", "emotion_management:write",
                 "ai_providers:read", "ai_providers:write",
@@ -2187,6 +2195,7 @@ DEFAULT_SETTINGS = {
                 "ai_whisper:read", "ai_whisper:write", "ai_whisper:access",
                 "voice_biometrics:read", "voice_biometrics:write",
                 "qa:read", "qa:write", "qa:delete",
+                "qa_triage:read", "qa_triage:write",
                 "pbx:read", "pbx:write",
                 "users:read", "users:write",
                 "announcements:read", "announcements:write",
@@ -3408,6 +3417,11 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for tr_perm in ["live_translator:access", "call_panel:live_translation", "call_panel:voice_interpreter"]:
                     if tr_perm not in new_perms:
                         new_perms.append(tr_perm)
+                for qat_perm in ["qa_triage:read", "qa_triage:write", "qa_triage:delete"]:
+                    if r.get("role_code") == "supervisor" and qat_perm.endswith(":delete"):
+                        continue
+                    if qat_perm not in new_perms:
+                        new_perms.append(qat_perm)
                 for cti_perm in ["cti_integration:read", "cti_integration:write", "call_panel:cti_screen_pop", "call_panel:ai_note_assistant"]:
                     if cti_perm not in new_perms:
                         new_perms.append(cti_perm)
@@ -12512,6 +12526,12 @@ async def process_call_recording_and_retention(call_id: str):
                         await analyze_call(call_id)
                     except Exception as ex_an:
                         print(f"[Post-Call Analyzer Warning ({call_id})]: {ex_an}")
+                else:
+                    try:
+                        from backend.services.qa_triage_service import enqueue_call_for_qa_funnel
+                        await enqueue_call_for_qa_funnel(call_id, tenant_id=getattr(db_call, "tenant_id", None), force_ai=False)
+                    except Exception:
+                        pass
                 return
 
             # 4. Dynamic Recording is ENABLED -> Fetch or generate transcripts
@@ -30136,7 +30156,7 @@ async def get_license_status(request: Request):
                     allowed_features.append(compat_rep)
 
     _af_is_all = (not allowed_features) or ("*" in allowed_features)
-    _cc_keys = ("acd_queues", "breaks", "wallboard", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
+    _cc_keys = ("acd_queues", "qa_triage", "breaks", "wallboard", "supervisor", "call_monitor", "callback_tasks", "smart_callback", "omnichannel_csat", "dialer")
     _ai_keys = ("dashboard", "ai_agents", "rag_kb", "rule_editor", "ai_config_assistant", "live_translator", "lang_detect", "emotion_management", "crisis_alerts", "ai_whisper", "qa", "voice_biometrics", "ai_providers", "ai_task_routing", "api_budgets", "roi_settings")
     license_capabilities = {
         "pbx": True,

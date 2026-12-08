@@ -339,6 +339,12 @@ export default function NotificationCenterBell({
 
   const handleItemClick = (item) => {
     closeDrawerAndDismissSeen(item?.id ? [item.id] : []);
+    if (item?.alert_type === "qa_coaching" && item?.coaching_note_id) {
+      fetch(`${API_BASE}/api/qa-triage/coaching/${encodeURIComponent(item.coaching_note_id)}/read`, {
+        method: "POST",
+        headers: buildHeaders(),
+      }).catch(() => {});
+    }
     if (item.target_tab && typeof onNavigateTab === "function") {
       onNavigateTab(item.target_tab, item.target_subtab || null, item);
     }
@@ -647,9 +653,10 @@ export default function NotificationCenterBell({
           aria-label="Acil Operasyon Bildirimleri"
           className="fixed bottom-5 right-5 z-[165] flex flex-col gap-3 w-80 sm:w-96 pointer-events-none"
         >
-          {/* 1. Live Supervisor Crisis / Acoustic Customer Shout Alerts */}
+          {/* 1. Live Supervisor Crisis / Acoustic Customer Shout / QA Triage Critical Alerts */}
           {activeCrisisPopups.map((cr) => {
             const isAcoustic = cr.alert_type === "acoustic_shout";
+            const isQaTriage = cr.alert_type === "qa_triage_critical";
             return (
             <div
               key={cr.id}
@@ -659,11 +666,15 @@ export default function NotificationCenterBell({
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 animate-pulse">
-                    {isAcoustic ? <Volume2 size={16} /> : <AlertTriangle size={16} />}
+                    {isAcoustic ? <Volume2 size={16} /> : isQaTriage ? <ShieldAlert size={16} /> : <AlertTriangle size={16} />}
                   </span>
                   <div>
                     <span className="text-[9px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 block">
-                      {isAcoustic ? "Müşteri Bağırma Alarmı (Akustik)" : "Canlı Kriz / Negatif Duygu Alarmı"}
+                      {isAcoustic
+                        ? "Müşteri Bağırma Alarmı (Akustik)"
+                        : isQaTriage
+                        ? "AI Kalite Triyaj — Kritik İhlal"
+                        : "Canlı Kriz / Negatif Duygu Alarmı"}
                     </span>
                     <h4 className="text-xs font-extrabold text-slate-900 dark:text-white">
                       {cr.title.replace("Canlı Kriz Alarmı: ", "").replace("Müşteri Bağırma Alarmı: ", "")}
@@ -714,6 +725,23 @@ export default function NotificationCenterBell({
               </p>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                {isQaTriage ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDismissedPopupIds((prev) => new Set([...prev, cr.id]));
+                      markIdsRead([cr.id]);
+                      if (typeof onNavigateTab === "function") {
+                        onNavigateTab("qa-triage", null, cr);
+                      }
+                    }}
+                    className={`flex-1 px-3 py-1.5 rounded-xl text-white text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${bg} ${hover}`}
+                  >
+                    <ShieldAlert size={12} />
+                    <span>Triyaj Vakasını İncele</span>
+                  </button>
+                ) : (
+                  <>
                 {canMonitorListen && (
                   <button
                     type="button"
@@ -746,6 +774,8 @@ export default function NotificationCenterBell({
                     <PhoneCall size={12} />
                     <span>Devral</span>
                   </button>
+                )}
+                  </>
                 )}
                 {cr.alert_type === "agent_help_request" && (
                   <button

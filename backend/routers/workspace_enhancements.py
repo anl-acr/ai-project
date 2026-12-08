@@ -1091,6 +1091,87 @@ async def get_in_app_notifications(
                 "alert_sound": True,
             })
 
+    # A3) Critical AI QA Triage Exceptions (Risk >= critical or KVKK/Compliance Breach)
+    if is_privileged:
+        try:
+            from backend.database.models import QATriageCase
+            since_24h = now_utc - datetime.timedelta(hours=24)
+            stmt_qt = _apply_tenant_filter(
+                select(QATriageCase).where(
+                    QATriageCase.funnel_tier == "tier3_triage",
+                    QATriageCase.status == "pending",
+                    or_(
+                        QATriageCase.severity == "critical",
+                        QATriageCase.compliance_breach == True,
+                    ),
+                    QATriageCase.created_at >= since_24h,
+                ),
+                QATriageCase,
+                tenant_id,
+            ).order_by(desc(QATriageCase.final_risk_score), desc(QATriageCase.created_at)).limit(4)
+            qt_rows = list((await db.execute(stmt_qt)).scalars().all())
+            for qtc in qt_rows:
+                qtid = f"qatriage::{qtc.id}"
+                if qtid in user_read_ids:
+                    continue
+                comp_tag = " [KVKK/Mevzuat]" if qtc.compliance_breach else ""
+                notifications.append({
+                    "id": qtid,
+                    "triage_case_id": qtc.id,
+                    "category": "crisis",
+                    "alert_type": "qa_triage_critical",
+                    "severity": "critical",
+                    "title": f"AI Kalite Triyaj{comp_tag}: Risk {qtc.final_risk_score}/100",
+                    "body": f"{qtc.root_cause_tag or 'Kritik Vaka'} · {qtc.agent_name or 'Temsilci'} · {qtc.evidence_quote[:110] if qtc.evidence_quote else qtc.caller_number}",
+                    "timestamp": (qtc.created_at or now_utc).isoformat(),
+                    "unread": True,
+                    "target_tab": "qa-triage",
+                    "phone": qtc.caller_number or "",
+                    "call_id": qtc.call_id,
+                    "agent_name": qtc.agent_name or "",
+                    "risk_score": int(qtc.final_risk_score or 0),
+                    "root_cause_tag": qtc.root_cause_tag or "",
+                    "alert_sound": False,
+                })
+        except Exception:
+            pass
+
+    # A4) Unread AI / Supervisor Coaching Notes for Agents
+    if ext:
+        try:
+            from backend.database.models import QACoachingNote
+            since_7d = now_utc - datetime.timedelta(days=7)
+            stmt_cn = _apply_tenant_filter(
+                select(QACoachingNote).where(
+                    QACoachingNote.is_read == False,
+                    QACoachingNote.agent_ext == ext,
+                    QACoachingNote.created_at >= since_7d,
+                ),
+                QACoachingNote,
+                tenant_id,
+            ).order_by(desc(QACoachingNote.created_at)).limit(5)
+            for cn in (await db.execute(stmt_cn)).scalars().all():
+                cnid = f"coaching::{cn.id}"
+                if cnid in user_read_ids:
+                    continue
+                src_lbl = "Süpervizör Koçluk Notu" if cn.source == "supervisor" else "AI Gelişim Önerisi"
+                notifications.append({
+                    "id": cnid,
+                    "coaching_note_id": cn.id,
+                    "category": "system",
+                    "alert_type": "qa_coaching",
+                    "severity": "warning" if cn.source == "supervisor" else "info",
+                    "title": f"{src_lbl} ({cn.supervisor_name})",
+                    "body": (cn.message or "")[:180],
+                    "timestamp": (cn.created_at or now_utc).isoformat(),
+                    "unread": True,
+                    "target_tab": "call-center",
+                    "call_id": cn.call_id or "",
+                    "alert_sound": False,
+                })
+        except Exception:
+            pass
+
     # B) Scheduled Callbacks (Due now or within 30 mins)
     cb_key = f"callback_tasks::{tenant_key}"
     cb_items = list(await _load_json_setting(db, cb_key, list) or [])
