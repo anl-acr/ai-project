@@ -228,6 +228,14 @@ async def execute_async_tool_and_feed_context(tool_name: str, args_dict: dict, c
             else:
                 tool_result = f"Telefon numarası ({phone_val}) için CRM'de kayıt bulunamadı."
                     
+        elif tool_name in ["bilgi_bankasi_ara", "search_knowledge_base", "rag_search"]:
+            q_val = str(args_dict.get("query") or args_dict.get("sorgu") or args_dict.get("q") or "").strip()
+            if q_val:
+                from backend.services.rag_service import query_vector_search
+                tool_result = await query_vector_search(q_val, limit=4, tenant_id=tenant_id)
+            else:
+                tool_result = "Arama terimi belirtilmedi."
+
         elif tool_name in ["webhook_tetikle", "trigger_webhook"]:
             url = args_dict.get("url")
             if url:
@@ -2527,17 +2535,20 @@ def _did_pattern_matches_as(did_val: str, pat_val: str) -> bool:
 _audiosocket_route_overrides = {}
 
 
-def set_audiosocket_route_override(call_id: str, dest_type: str, dest_target: str):
+def set_audiosocket_route_override(call_id: str, dest_type: str, dest_target: str, extra: dict = None):
     cid_s = str(call_id or "").strip()
     if not cid_s:
         return
     if len(_audiosocket_route_overrides) > 500:
         for old_k in list(_audiosocket_route_overrides.keys())[:100]:
             _audiosocket_route_overrides.pop(old_k, None)
-    _audiosocket_route_overrides[cid_s] = {
+    entry = {
         "type": str(dest_type or "").strip(),
         "target": str(dest_target or "").strip(),
     }
+    if isinstance(extra, dict):
+        entry.update(extra)
+    _audiosocket_route_overrides[cid_s] = entry
 
 
 def evaluate_explicit_route_override(dest_type: str, dest_target: str) -> dict:
@@ -3068,31 +3079,10 @@ async def end_call_db(call_id: str, summary: str = None, hangup_source: str = No
                 print(f"[AMI] Failed to schedule dynamic recording retention & analyzer task: {e}")
 
 async def get_all_knowledge_base_context(tenant_id: str = "tenant-default") -> str:
-    """Fetches indexed knowledge base document chunks strictly scoped to `tenant_id`."""
-    try:
-        from sqlalchemy import select
-        from backend.database.models import DocumentChunk
-        tid_s = str(tenant_id or "tenant-default").strip() or "tenant-default"
-        async with AsyncSessionLocal() as session:
-            stmt = select(DocumentChunk)
-            if tid_s not in ("all", "global"):
-                if tid_s in ("tenant-default", "default"):
-                    stmt = stmt.where((DocumentChunk.tenant_id.in_(["tenant-default", "default"])) | (DocumentChunk.tenant_id.is_(None)))
-                else:
-                    stmt = stmt.where(DocumentChunk.tenant_id == tid_s)
-            stmt = stmt.limit(30)
-            res = await session.execute(stmt)
-            chunks = res.scalars().all()
-            if not chunks:
-                return ""
-            context = "\n\n--- BİLGİ BANKASI VE ŞİRKET DÖKÜMANLARI ---\n"
-            context += "Aşağıdaki bilgiler şirketin resmi bilgi bankasından taranmıştır. Müşteri soru sorduğunda bu dökümanlardaki bilgileri kullanarak doğrudan Türkçe yanıt ver:\n\n"
-            for c in chunks:
-                context += f"[Kaynak: {c.filename}]\n{c.content}\n\n"
-            return context
-    except Exception as e:
-        print(f"[RAG Context Error]: {e}")
-        return ""
+    """Backward-compatible wrapper returning Smart Two-Tier Voice AI RAG context."""
+    from backend.services.rag_service import get_voice_ai_rag_context
+    ctx, _is_large, _stats = await get_voice_ai_rag_context(tenant_id=tenant_id)
+    return ctx
 
 
 async def fetch_customer_crm_context_for_ai(call_id: str, did: str, ai_agent: dict) -> str:
@@ -3587,6 +3577,7 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
 
         did = await get_call_did(call_id)
         override_cfg = _audiosocket_route_overrides.pop(str(call_id or "").strip(), None)
+        active_ai_slot_key = str((override_cfg or {}).get("slot_key") or "").strip().upper()
         try:
             if override_cfg:
                 print(f"[AudioSocket Queue Fallback Override] Call {call_id} -> {override_cfg}")
@@ -4072,13 +4063,19 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         max_silence_retries = int(ai_agent.get("max_silence_retries", 2) or 2) if ai_agent else 2
         max_call_duration_sec = int(ai_agent.get("max_call_duration_sec", 600) or 600) if ai_agent else 600
 
-        # Inject RAG Knowledge Base directly into system prompt (strictly scoped to this agent/call tenant!)
+        # Inject Smart Two-Tier RAG Knowledge Base (Inline for small KB, Dynamic Hybrid Search for large KB like 100-page guides)
         call_eff_tid = str((ai_agent or {}).get("tenant_id") or "tenant-default").strip() or "tenant-default"
+        dynamic_live_rag_enabled = False
+        injected_rag_hashes = set()
         if use_rag_kb:
-            kb_context = await get_all_knowledge_base_context(tenant_id=call_eff_tid)
+            from backend.services.rag_service import get_voice_ai_rag_context
+            kb_context, dynamic_live_rag_enabled, kb_stats = await get_voice_ai_rag_context(tenant_id=call_eff_tid)
             if kb_context:
                 system_instruction += kb_context
-                print(f"[RAG Live Inject] Bilgi bankası dökümanları doğrudan zeka motoruna yüklendi ({len(kb_context)} karakter, tenant={call_eff_tid}).")
+                print(
+                    f"[RAG Live Inject] Mode={kb_stats.get('mode')} | {len(kb_context)} karakter "
+                    f"(toplam {kb_stats.get('total_chunks')} blok / {kb_stats.get('sources')} kaynak, tenant={call_eff_tid})."
+                )
         else:
             print("[RAG Live Inject] Bu AI temsilcisi için Bilgi Bankası (RAG) kullanımı devre dışı bırakıldı.")
 
@@ -4574,6 +4571,43 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         if current_user_text.strip():
                             user_phrase = current_user_text.strip()
                             await write_db_transcript(call_id, "customer", user_phrase)
+
+                            # Auto-Prefetch Live Hybrid RAG for Large Knowledge Bases (e.g. 100-page University Preference Guides)
+                            if use_rag_kb and dynamic_live_rag_enabled and len(user_phrase) >= 12:
+                                _up_low = user_phrase.lower().strip(".,!? ")
+                                if _up_low not in ("alo", "merhaba", "selam", "iyi günler", "tamam", "evet", "hayır", "teşekkürler", "teşekkür ederim", "sağ olun", "hoşça kalın"):
+                                    async def _inject_live_rag_for_phrase(_phrase: str):
+                                        try:
+                                            from backend.services.rag_service import query_vector_search
+                                            rag_hits = await query_vector_search(_phrase, limit=4, tenant_id=call_eff_tid)
+                                            if rag_hits and "eşleşen bilgi bulunamadı" not in rag_hits and "arama yapılamadı" not in rag_hits:
+                                                h_val = hash(rag_hits[:400])
+                                                if h_val not in injected_rag_hashes and gemini_ws:
+                                                    injected_rag_hashes.add(h_val)
+                                                    rag_msg = {
+                                                        "clientContent": {
+                                                            "turns": [
+                                                                {
+                                                                    "role": "user",
+                                                                    "parts": [
+                                                                        {
+                                                                            "text": (
+                                                                                f"[BILGI BANKASI CANLI ARAMA SONUCU - '{_phrase[:80]}']:\n"
+                                                                                f"{rag_hits[:2800]}\n"
+                                                                                "Yukarıdaki resmi bilgi bankası verilerini kullanarak arayanın sorusunu doğru ve net yanıtla."
+                                                                            )
+                                                                        }
+                                                                    ]
+                                                                }
+                                                            ],
+                                                            "turnComplete": False
+                                                        }
+                                                    }
+                                                    await gemini_ws.send(json.dumps(rag_msg))
+                                                    print(f"[Dynamic Live RAG] Enjekte edildi ({len(rag_hits)} karakter) <- '{_phrase[:60]}'")
+                                        except Exception as _dr_err:
+                                            print(f"[Dynamic Live RAG Warning]: {_dr_err}")
+                                    asyncio.create_task(_inject_live_rag_for_phrase(user_phrase))
                             
                             # Check for block words (swearing, insult detection) if Abuse Shield is enabled
                             if abuse_shield_enabled:
@@ -4806,6 +4840,15 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             print("Asterisk TCP baglantisi kapatildi.")
         except Exception:
             pass
+
+        # Release virtual AI queue slot if this call came from [ai_queue_pool]
+        if locals().get("active_ai_slot_key"):
+            try:
+                _slot_k_rel = locals().get("active_ai_slot_key")
+                from backend.main import active_ai_queue_slots
+                active_ai_queue_slots.pop(_slot_k_rel, None)
+            except Exception:
+                pass
 
         if call_id:
             if call_handed_off or (call_state and call_state.get("handed_off")):

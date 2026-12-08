@@ -2110,6 +2110,43 @@ same => n,Hangup()
         hint_lines_sync.append("exten => *741000,hint,Custom:BS_1000")
     agent_hints_str = "\n".join(hint_lines_sync)
 
+    # Build [ai_queue_hints] for virtual AI Agent concurrency slots in ACD Queues
+    ai_q_hints_sync = []
+    _ai_agents_s_dp = sdata.get("ai_agents", []) if isinstance(sdata, dict) else []
+    _queues_s_dp = sdata.get("queues", []) if isinstance(sdata, dict) else []
+    for _q_sd in _queues_s_dp:
+        if _q_sd.get("is_active") is False:
+            continue
+        _qk_sd = str(_q_sd.get("extension") or _q_sd.get("id") or _q_sd.get("name", "queue_temp")).strip()
+        _q_tok_sd = (re.sub(r"[^a-zA-Z0-9]", "", _qk_sd).lower()[:12] or "x")
+        _mems_sd = _q_sd.get("queueMembers") or _q_sd.get("members") or []
+        if isinstance(_mems_sd, str):
+            try:
+                _mems_sd = json.loads(_mems_sd)
+            except Exception:
+                _mems_sd = []
+        _seen_ai_sd = set()
+        for _m_sd in (_mems_sd if isinstance(_mems_sd, list) else []):
+            _uid_sd = _m_sd.get("user_id") if isinstance(_m_sd, dict) else _m_sd
+            _suid_sd = str(_uid_sd or "").strip()
+            _is_ai_sd = bool(isinstance(_m_sd, dict) and _m_sd.get("is_ai")) or _suid_sd.startswith("ai_")
+            _raw_aid_sd = _suid_sd[3:] if _suid_sd.startswith("ai_") else _suid_sd
+            _ag_sd = next((a for a in _ai_agents_s_dp if str(a.get("id")) == _raw_aid_sd or str(a.get("id")) == _suid_sd), None)
+            if _is_ai_sd or _ag_sd:
+                _real_aid_sd = str((_ag_sd or {}).get("id") or _raw_aid_sd).strip()
+                if not _real_aid_sd or _real_aid_sd in _seen_ai_sd:
+                    continue
+                _seen_ai_sd.add(_real_aid_sd)
+                try:
+                    _sc_sd = max(1, min(100, int((_m_sd.get("max_concurrent_calls") or _m_sd.get("slot_count") or 5) if isinstance(_m_sd, dict) else 5)))
+                except Exception:
+                    _sc_sd = 5
+                _ag_tok_sd = (re.sub(r"[^a-zA-Z0-9]", "", _real_aid_sd).lower()[:18] or "x")
+                for _si_sd in range(1, _sc_sd + 1):
+                    _se_sd = f"ai_{_q_tok_sd}_{_ag_tok_sd}_s{_si_sd}"
+                    ai_q_hints_sync.append(f"exten => {_se_sd},hint,Custom:{_se_sd.upper()}")
+    ai_queue_hints_sync_str = "\n".join(ai_q_hints_sync) if ai_q_hints_sync else "; Henuz kuyruk ici AI slotu tanimli degil"
+
     webrtc_header_and_features = f"""; Kuyruk Cihaz Durumu (State Interface) ve Masa Telefonu BLF İpuçları (WebPhone + Masa Telefonu Birleşik)
 {agent_hints_str}
 
@@ -3201,6 +3238,38 @@ same => n,Dial(${MULTI_DIAL_STR},,tTg)
 same => n,Hangup()
 same => n(ag_unavailable),Hangup(20)
 
+[ai_queue_hints]
+; ACD Kuyruk ici Yapay Zeka Temsilci Sanal Kanal (Slot) Durum Ipuclari
+__AI_QUEUE_HINTS_BLOCK__
+
+[ai_queue_slot_release]
+exten => s,1,NoOp(AI Kuyruk Slotu Serbest Birakiliyor: ${ARG1})
+same => n,Set(DEVICE_STATE(Custom:${ARG1})=NOT_INUSE)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AI_REL_RES=${CURL(http://127.0.0.1:8000/api/calls/release_ai_queue_slot?slot_key=${URIENCODE(${ARG1})})})
+same => n,Return()
+
+[ai_queue_pool]
+exten => _ai_.,1,NoOp(AI Kuyruk Havuzu Cagrisi: Slot=${EXTEN}, Kuyruk=${CUR_Q_EXT}, Arayan=${CALLERID(num)})
+same => n,Set(AI_SLOT_STATE_KEY=${TOUPPER(${EXTEN})})
+same => n,GotoIf($["${DEVICE_STATE(Custom:${AI_SLOT_STATE_KEY})}" = "INUSE"]?ai_slot_busy)
+same => n,Set(DEVICE_STATE(Custom:${AI_SLOT_STATE_KEY})=INUSE)
+same => n,Set(CHANNEL(hangup_handler_push)=ai_queue_slot_release,s,1(${AI_SLOT_STATE_KEY}))
+same => n,Set(AI_UUID_RAW=${UUID()})
+same => n,Set(AI_MD5_VAL=${MD5(${UNIQUEID}${EPOCH}${EXTEN})})
+same => n,Set(AI_CALL_UUID=${IF($[${ISNULL(${AI_UUID_RAW})}]?${AI_MD5_VAL:0:8}-${AI_MD5_VAL:8:4}-4${AI_MD5_VAL:13:3}-a${AI_MD5_VAL:17:3}-${AI_MD5_VAL:20:12}:${AI_UUID_RAW})})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AI_REG_RES=${CURL(http://127.0.0.1:8000/api/calls/register_ai_queue_slot?call_id=${AI_CALL_UUID}&parent_call_id=${URIENCODE(${CALL_UUID})}&slot_key=${URIENCODE(${EXTEN})}&caller=${URIENCODE(${CALLERID(num)})}&queue_ext=${URIENCODE(${CUR_Q_EXT})}&asterisk_id=${UNIQUEID})})
+same => n,GotoIf($["${AI_REG_RES}" != "OK"]?ai_slot_busy)
+same => n,Answer()
+same => n,Set(TIMEOUT(absolute)=1800)
+same => n,AudioSocket(${AI_CALL_UUID},127.0.0.1:9092)
+same => n,Hangup()
+same => n(ai_slot_busy),NoOp(AI Kuyruk Slotu Mesgul/Reddedildi: ${EXTEN} [Sonuc=${AI_REG_RES}])
+same => n,Hangup(17)
+
 [mobile_transfer_context]
 exten => s,1,NoOp(Mobil aktarim arandi ve cevaplandi. Arayan=${CALLERID(num)})
 same => n,Progress()
@@ -3917,6 +3986,8 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
     except Exception as e_snd:
         print(f"[Sync Script] Türkçe ses kopyalama uyarısı: {e_snd}")
 
+    ext_content = ext_content.replace("__AI_QUEUE_HINTS_BLOCK__", ai_queue_hints_sync_str)
+
     _ha_api_url = (os.getenv("NORNIA_API_INTERNAL_URL") or "").strip().rstrip("/")
     if _ha_api_url and _ha_api_url != "http://127.0.0.1:8000":
         ext_content = ext_content.replace("http://127.0.0.1:8000", _ha_api_url)
@@ -4001,7 +4072,7 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
         written_qk = set()
         first_q_block = ""
 
-        def _fmt_qm(u_obj):
+        def _fmt_qm(u_obj, penalty_val=0):
             ext_s = str(u_obj.get("extension") or "").strip()
             if not ext_s:
                 return ""
@@ -4019,9 +4090,12 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                 and str(qd.get("trunk") or "").strip() != ""
                 for qd in raw_qd
             )
+            pen_i = max(0, int(penalty_val or 0))
             if has_vsub_s:
-                return f"member => Local/{ext_s}@queue_agent_ring/n,0,{nm}\n"
-            return f"member => Local/{ext_s}@queue_agent_ring/n,0,{nm},hint:{ext_s}@webrtc_agents\n"
+                return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{nm}\n"
+            return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{nm},hint:{ext_s}@webrtc_agents\n"
+
+        ai_agents_sync_q = sdata.get("ai_agents", []) if isinstance(sdata, dict) else []
 
         announcements_list = sdata.get("announcements", []) if isinstance(sdata, dict) else []
 
@@ -4069,10 +4143,34 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                 except Exception:
                     members = []
             added_e = set()
+            added_ai_s = set()
+            q_tok_s = (re.sub(r"[^a-zA-Z0-9]", "", qk).lower()[:12] or "x")
             for member in members:
                 uid = member.get("user_id") if isinstance(member, dict) else member
                 m_ext = member.get("extension") if isinstance(member, dict) else None
-                suid = str(uid or m_ext or "")
+                m_prio_s = member.get("priority", 1) if isinstance(member, dict) else 1
+                try:
+                    m_pen_s = max(0, int(m_prio_s or 1) - 1)
+                except Exception:
+                    m_pen_s = 0
+                suid = str(uid or m_ext or "").strip()
+                m_is_ai_s = bool(isinstance(member, dict) and member.get("is_ai")) or suid.startswith("ai_")
+                raw_aid_s = suid[3:] if suid.startswith("ai_") else suid
+                matched_ai_s = next((a for a in ai_agents_sync_q if str(a.get("id")) == raw_aid_s or str(a.get("id")) == suid), None)
+                if m_is_ai_s or matched_ai_s:
+                    real_aid_s = str((matched_ai_s or {}).get("id") or raw_aid_s).strip()
+                    if real_aid_s and real_aid_s not in added_ai_s:
+                        added_ai_s.add(real_aid_s)
+                        ai_nm_s = str((matched_ai_s or {}).get("name") or f"AI {real_aid_s}").replace(",", " ").replace("\r", "").replace("\n", "").strip()
+                        try:
+                            sc_s = max(1, min(100, int((member.get("max_concurrent_calls") or member.get("slot_count") or 5) if isinstance(member, dict) else 5)))
+                        except Exception:
+                            sc_s = 5
+                        ag_tok_s = (re.sub(r"[^a-zA-Z0-9]", "", real_aid_s).lower()[:18] or "x")
+                        for si_s in range(1, sc_s + 1):
+                            se_s = f"ai_{q_tok_s}_{ag_tok_s}_s{si_s}"
+                            q_body += f"member => Local/{se_s}@ai_queue_pool/n,{m_pen_s},{ai_nm_s} (AI #{si_s}),hint:{se_s}@ai_queue_hints\n"
+                    continue
                 if suid.startswith("group_"):
                     gid = suid.replace("group_", "", 1)
                     grp = next((g for g in all_groups if str(g.get("id")) == gid), None)
@@ -4081,12 +4179,12 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                             ug = next((u for u in users_list if str(u.get("id")) == str(eid) or str(u.get("extension")) == str(eid)), None)
                             if ug and ug.get("extension") and str(ug["extension"]) not in added_e:
                                 added_e.add(str(ug["extension"]))
-                                q_body += _fmt_qm(ug)
+                                q_body += _fmt_qm(ug, penalty_val=m_pen_s)
                     continue
                 u = next((u for u in users_list if str(u.get("id")) == suid or str(u.get("extension")) == suid or (m_ext and str(u.get("extension")) == str(m_ext))), None)
                 if u and u.get("extension") and str(u["extension"]) not in added_e:
                     added_e.add(str(u["extension"]))
-                    q_body += _fmt_qm(u)
+                    q_body += _fmt_qm(u, penalty_val=m_pen_s)
             q_conf_content += f"\n[{qk}]\n{q_body}"
             written_qk.add(qk)
             if qk == "2000" or not first_q_block:

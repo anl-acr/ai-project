@@ -466,11 +466,12 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             : DEFAULT_DISPOSITION_CODES
         }));
         
-        // Ensure queueMembers have priority attribute
+        // Ensure queueMembers have priority & AI concurrency slot attributes
         const normalizedMembers = (queueData.queueMembers || []).map(qm => ({
           ...qm,
           priority: qm.priority || 1,
-          type: qm.type || 'dynamic'
+          type: qm.is_ai ? 'ai_pool' : (qm.type || 'dynamic'),
+          ...(qm.is_ai ? { max_concurrent_calls: Math.max(1, Math.min(100, parseInt(qm.max_concurrent_calls || qm.slot_count || 5, 10) || 5)) } : {})
         }));
         setQueueMembers(normalizedMembers);
         setSupervisors(queueData.supervisors || []);
@@ -2509,8 +2510,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       } else {
         setQueueMembers(prev => [...prev, { 
           user_id: targetId, 
-          type: 'dynamic', 
+          type: user.is_ai ? 'ai_pool' : 'dynamic', 
           is_ai: !!user.is_ai,
+          ...(user.is_ai ? { max_concurrent_calls: 5 } : {}),
           priority: 1 
         }]);
       }
@@ -2536,6 +2538,12 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         return;
       }
       setQueueMembers(prev => prev.map(qm => qm.user_id === userId ? { ...qm, priority: newPriority } : qm));
+    };
+
+    const updateMemberConcurrency = (userId, rawVal) => {
+      const parsed = parseInt(rawVal, 10);
+      const safeVal = Number.isFinite(parsed) ? Math.max(1, Math.min(100, parsed)) : 1;
+      setQueueMembers(prev => prev.map(qm => qm.user_id === userId ? { ...qm, max_concurrent_calls: safeVal, type: 'ai_pool' } : qm));
     };
 
     const toggleSupervisor = (user) => {
@@ -2754,7 +2762,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                             {isSubGroup
                               ? `${grpMemberIds.length} Abone (Grup çıkarıldığında üyeleri de çıkarılır)`
                               : isAi
-                                ? "Yapay Zeka Temsilcisi"
+                                ? `Yapay Zeka Havuzu • Maks. ${qm.max_concurrent_calls || 5} Eşzamanlı Çağrı`
                                 : `Dahili: ${user?.extension || '-'}`}
                           </span>
                         </div>
@@ -2765,19 +2773,42 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                       </button>
                     </div>
 
-                    {/* Type & Priority Controls */}
+                    {/* Type / AI Concurrency & Priority Controls */}
                     <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/60">
-                      <div>
-                        <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Üye Tipi</label>
-                        <select 
-                          value={qm.type || 'dynamic'} 
-                          onChange={(e) => updateMemberType(qm.user_id, e.target.value)}
-                          className="w-full text-[10px] px-1.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 focus:outline-none"
-                        >
-                          <option value="dynamic">Dinamik</option>
-                          <option value="static">Statik</option>
-                        </select>
-                      </div>
+                      {isAi ? (
+                        <div>
+                          <label
+                            className="block text-[9px] font-bold text-purple-600 dark:text-purple-400 mb-0.5"
+                            title="Bu AI temsilcisinin aynı anda yanıtlayabileceği maksimum çağrı (slot) sayısı. Limit dolduğunda yeni arayanlar kuyrukta bekletilir ve boşalan ilk kanala otomatik bağlanır."
+                          >
+                            Eşzamanlı Yanıtlama
+                          </label>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={1}
+                              max={100}
+                              value={qm.max_concurrent_calls ?? 5}
+                              onChange={(e) => updateMemberConcurrency(qm.user_id, e.target.value)}
+                              className="w-full text-[11px] font-bold px-2 py-1 rounded-md border border-purple-200 dark:border-purple-800/60 bg-white dark:bg-slate-950 text-purple-700 dark:text-purple-300 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              title="1 – 100 arası eşzamanlı AI kanalı (Google Tier 1 için önerilen: 25–40)"
+                            />
+                            <span className="text-[10px] font-semibold text-slate-400 shrink-0">Kanal</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Üye Tipi</label>
+                          <select 
+                            value={qm.type || 'dynamic'} 
+                            onChange={(e) => updateMemberType(qm.user_id, e.target.value)}
+                            className="w-full text-[10px] px-1.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 focus:outline-none"
+                          >
+                            <option value="dynamic">Dinamik</option>
+                            <option value="static">Statik</option>
+                          </select>
+                        </div>
+                      )}
 
                       <div>
                         <label className="block text-[9px] font-bold text-slate-400 mb-0.5">Öncelik Puanı</label>

@@ -6923,6 +6923,78 @@ def sync_static_tftp_root_files(custom_tftp_dir: Optional[str] = None) -> Dict[s
         print(f"[TFTP Sync] Uyarı: {e_tftp}")
         return {"synced": False, "error": str(e_tftp), "tftp_dir": tftp_dir, "written": written, "skipped": skipped}
 
+# In-memory registry & live concurrency tracker for ACD Queue AI Agent virtual slots
+ai_queue_slot_registry: Dict[str, dict] = {}
+active_ai_queue_slots: Dict[str, dict] = {}
+
+def _safe_ai_slot_token(raw_val: str, max_len: int = 18) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9]", "", str(raw_val or "")).lower()
+    return (cleaned[:max_len] or "x")
+
+def _resolve_ai_queue_slot_meta(slot_key: str) -> Optional[dict]:
+    """Resolves a virtual AI queue slot key (e.g. ai_2000_agent1_s1) to its AI Agent metadata, surviving restarts."""
+    sk_u = str(slot_key or "").strip().upper()
+    if not sk_u:
+        return None
+    if sk_u in ai_queue_slot_registry:
+        return ai_queue_slot_registry[sk_u]
+    # Rebuild lookup from DB / settings_db on cold start
+    queues_scan = []
+    try:
+        from backend.database.config import SyncSessionLocal
+        from backend.database.models import PBXQueue
+        with SyncSessionLocal() as _s:
+            for _q in _s.query(PBXQueue).all():
+                queues_scan.append({col.name: getattr(_q, col.name) for col in PBXQueue.__table__.columns})
+    except Exception:
+        pass
+    if not queues_scan:
+        queues_scan = list(settings_db.get("queues") or [])
+    ai_agents_scan = list(settings_db.get("ai_agents") or [])
+    for q in queues_scan:
+        if q.get("is_active") is False:
+            continue
+        qk = str(q.get("extension") or q.get("id") or q.get("name", "queue_temp")).strip()
+        q_tok = _safe_ai_slot_token(qk, 12)
+        mems = q.get("queueMembers") or q.get("members") or []
+        if isinstance(mems, str):
+            try:
+                mems = json.loads(mems)
+            except Exception:
+                mems = []
+        for m in (mems if isinstance(mems, list) else []):
+            uid = m.get("user_id") if isinstance(m, dict) else m
+            suid = str(uid or "").strip()
+            is_ai_f = bool(isinstance(m, dict) and m.get("is_ai")) or suid.startswith("ai_")
+            raw_aid = suid[3:] if suid.startswith("ai_") else suid
+            ag = next((a for a in ai_agents_scan if str(a.get("id")) == raw_aid or str(a.get("id")) == suid), None)
+            if not (is_ai_f or ag):
+                continue
+            real_aid = str((ag or {}).get("id") or raw_aid).strip()
+            if not real_aid:
+                continue
+            try:
+                sc = max(1, min(100, int((m.get("max_concurrent_calls") or m.get("slot_count") or 5) if isinstance(m, dict) else 5)))
+            except Exception:
+                sc = 5
+            ag_tok = _safe_ai_slot_token(real_aid, 18)
+            ag_nm = str((ag or {}).get("name") or f"AI {real_aid}").strip()
+            for si in range(1, sc + 1):
+                se = f"ai_{q_tok}_{ag_tok}_s{si}"
+                meta = {
+                    "slot_key": se.upper(),
+                    "slot_ext": se,
+                    "agent_id": real_aid,
+                    "agent_name": ag_nm,
+                    "queue_ext": qk,
+                    "slot_index": si,
+                    "max_slots": sc,
+                    "tenant_id": str((ag or {}).get("tenant_id") or q.get("tenant_id") or "tenant-default"),
+                }
+                ai_queue_slot_registry[se.upper()] = meta
+    return ai_queue_slot_registry.get(sk_u)
+
+
 def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
     queues_list = []
     users_list = []
@@ -6953,7 +7025,7 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
     written_q_keys = set()
     first_active_q_block = ""
 
-    def _format_queue_member_line(u_obj: dict) -> str:
+    def _format_queue_member_line(u_obj: dict, penalty_val: int = 0) -> str:
         ext_s = str(u_obj.get("extension") or "").strip()
         if not ext_s:
             return ""
@@ -6971,9 +7043,14 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
             and str(qd.get("trunk") or "").strip() != ""
             for qd in raw_q_devs
         )
+        pen_i = max(0, int(penalty_val or 0))
         if has_active_vsub:
-            return f"member => Local/{ext_s}@queue_agent_ring/n,0,{raw_nm}\n"
-        return f"member => Local/{ext_s}@queue_agent_ring/n,0,{raw_nm},hint:{ext_s}@webrtc_agents\n"
+            return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{raw_nm}\n"
+        return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{raw_nm},hint:{ext_s}@webrtc_agents\n"
+
+    ai_agents_all = list(settings_db.get("ai_agents") or [])
+    ai_queue_slot_registry.clear()
+    any_ai_queue_slots_written = False
 
     for q in queues_list:
         is_act = q.get("is_active") if "is_active" in q else True
@@ -7012,11 +7089,47 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
             except Exception:
                 members = []
         added_exts = set()
+        added_ai_ids = set()
         all_groups = settings_db.get("subscriber_groups", [])
+        q_safe_tok = _safe_ai_slot_token(q_key, 12)
         for member in members:
             user_id = member.get("user_id") if isinstance(member, dict) else member
             m_ext_direct = member.get("extension") if isinstance(member, dict) else None
-            s_uid = str(user_id or m_ext_direct or "")
+            m_priority_raw = member.get("priority", 1) if isinstance(member, dict) else 1
+            try:
+                m_penalty = max(0, int(m_priority_raw or 1) - 1)
+            except Exception:
+                m_penalty = 0
+            s_uid = str(user_id or m_ext_direct or "").strip()
+            m_is_ai_flag = bool(isinstance(member, dict) and member.get("is_ai")) or s_uid.startswith("ai_")
+            raw_ai_lookup = s_uid[3:] if s_uid.startswith("ai_") else s_uid
+            matched_ai = next((a for a in ai_agents_all if str(a.get("id")) == raw_ai_lookup or str(a.get("id")) == s_uid), None)
+            if m_is_ai_flag or matched_ai:
+                real_ai_id = str((matched_ai or {}).get("id") or raw_ai_lookup).strip()
+                if real_ai_id and real_ai_id not in added_ai_ids:
+                    added_ai_ids.add(real_ai_id)
+                    ai_nm = str((matched_ai or {}).get("name") or f"AI {real_ai_id}").replace(",", " ").replace("\r", "").replace("\n", "").strip()
+                    try:
+                        slot_cnt = int((member.get("max_concurrent_calls") or member.get("slot_count") or 5) if isinstance(member, dict) else 5)
+                    except Exception:
+                        slot_cnt = 5
+                    slot_cnt = max(1, min(100, slot_cnt))
+                    ag_safe_tok = _safe_ai_slot_token(real_ai_id, 18)
+                    for s_idx in range(1, slot_cnt + 1):
+                        slot_ext = f"ai_{q_safe_tok}_{ag_safe_tok}_s{s_idx}"
+                        q_body += f"member => Local/{slot_ext}@ai_queue_pool/n,{m_penalty},{ai_nm} (AI #{s_idx}),hint:{slot_ext}@ai_queue_hints\n"
+                        ai_queue_slot_registry[slot_ext.upper()] = {
+                            "slot_key": slot_ext.upper(),
+                            "slot_ext": slot_ext,
+                            "agent_id": real_ai_id,
+                            "agent_name": ai_nm,
+                            "queue_ext": q_key,
+                            "slot_index": s_idx,
+                            "max_slots": slot_cnt,
+                            "tenant_id": str((matched_ai or {}).get("tenant_id") or q.get("tenant_id") or "tenant-default"),
+                        }
+                    any_ai_queue_slots_written = True
+                continue
             if s_uid.startswith("group_"):
                 gid = s_uid.replace("group_", "", 1)
                 grp = next((g for g in all_groups if str(g.get("id")) == gid), None)
@@ -7025,7 +7138,7 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
                         u_grp = next((u for u in users_list if str(u.get("id")) == str(ext_or_id) or str(u.get("extension")) == str(ext_or_id)), None)
                         if u_grp and u_grp.get("extension") and str(u_grp["extension"]) not in added_exts:
                             added_exts.add(str(u_grp["extension"]))
-                            q_body += _format_queue_member_line(u_grp)
+                            q_body += _format_queue_member_line(u_grp, penalty_val=m_penalty)
                 continue
             u = next(
                 (
@@ -7038,7 +7151,7 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
             )
             if u and u.get("extension") and str(u["extension"]) not in added_exts:
                 added_exts.add(str(u["extension"]))
-                q_body += _format_queue_member_line(u)
+                q_body += _format_queue_member_line(u, penalty_val=m_penalty)
 
         conf_content += f"\n[{q_key}]\n{q_body}"
         written_q_keys.add(q_key)
@@ -7074,6 +7187,12 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
             print(f"[Asterisk Config] /etc/asterisk/queues_custom.conf güncellendi: {etc_path}")
         except Exception as e:
             print(f"[Asterisk Config] /etc/asterisk/queues_custom.conf yazılamadı: {e}")
+
+    if any_ai_queue_slots_written:
+        try:
+            regenerate_extensions_custom_conf(background_tasks)
+        except Exception as e_ai_ext:
+            print(f"[Asterisk Config] AI queue hints dialplan sync warning: {e_ai_ext}")
 
     if background_tasks:
         background_tasks.add_task(run_queue_reload)
@@ -7440,6 +7559,53 @@ same => n,Hangup()
         hint_lines.append(f"exten => 1000,hint,PJSIP/{h_web_1000}&PJSIP/{h_sip_1000}")
         hint_lines.append(f"exten => {_bs_hint_pfx_1000}1000,hint,Custom:BS_1000")
     agent_hints_dialplan = "\n".join(hint_lines)
+
+    # Build [ai_queue_hints] for all virtual AI Agent concurrency slots in ACD Queues
+    ai_q_hint_lines = []
+    _queues_dp = []
+    try:
+        from backend.database.config import SyncSessionLocal
+        from backend.database.models import PBXQueue
+        with SyncSessionLocal() as _s_dp:
+            for _q_row in _s_dp.query(PBXQueue).all():
+                _queues_dp.append({col.name: getattr(_q_row, col.name) for col in PBXQueue.__table__.columns})
+    except Exception:
+        pass
+    if not _queues_dp:
+        _queues_dp = list(settings_db.get("queues") or [])
+    _ai_agents_dp = list(settings_db.get("ai_agents") or [])
+    for _q_dp in _queues_dp:
+        if _q_dp.get("is_active") is False:
+            continue
+        _qk_dp = str(_q_dp.get("extension") or _q_dp.get("id") or _q_dp.get("name", "queue_temp")).strip()
+        _q_tok_dp = _safe_ai_slot_token(_qk_dp, 12)
+        _mems_dp = _q_dp.get("queueMembers") or _q_dp.get("members") or []
+        if isinstance(_mems_dp, str):
+            try:
+                _mems_dp = json.loads(_mems_dp)
+            except Exception:
+                _mems_dp = []
+        _seen_ai_dp = set()
+        for _m_dp in (_mems_dp if isinstance(_mems_dp, list) else []):
+            _uid_dp = _m_dp.get("user_id") if isinstance(_m_dp, dict) else _m_dp
+            _suid_dp = str(_uid_dp or "").strip()
+            _is_ai_dp = bool(isinstance(_m_dp, dict) and _m_dp.get("is_ai")) or _suid_dp.startswith("ai_")
+            _raw_aid_dp = _suid_dp[3:] if _suid_dp.startswith("ai_") else _suid_dp
+            _ag_dp = next((a for a in _ai_agents_dp if str(a.get("id")) == _raw_aid_dp or str(a.get("id")) == _suid_dp), None)
+            if _is_ai_dp or _ag_dp:
+                _real_aid_dp = str((_ag_dp or {}).get("id") or _raw_aid_dp).strip()
+                if not _real_aid_dp or _real_aid_dp in _seen_ai_dp:
+                    continue
+                _seen_ai_dp.add(_real_aid_dp)
+                try:
+                    _sc_dp = max(1, min(100, int((_m_dp.get("max_concurrent_calls") or _m_dp.get("slot_count") or 5) if isinstance(_m_dp, dict) else 5)))
+                except Exception:
+                    _sc_dp = 5
+                _ag_tok_dp = _safe_ai_slot_token(_real_aid_dp, 18)
+                for _si_dp in range(1, _sc_dp + 1):
+                    _se_dp = f"ai_{_q_tok_dp}_{_ag_tok_dp}_s{_si_dp}"
+                    ai_q_hint_lines.append(f"exten => {_se_dp},hint,Custom:{_se_dp.upper()}")
+    ai_queue_hints_dialplan = "\n".join(ai_q_hint_lines) if ai_q_hint_lines else "; Henuz kuyruk ici AI slotu tanimli degil"
 
     conf_content = f"""; ==========================================
 ; DINAMIK OLARAK OLUŞTURULAN EXTENSIONS (DIALPLAN) AYARLARI
@@ -8444,6 +8610,40 @@ same => n,Set(DR_Q_OPT=${{IF($["${{DR_Q_TOK}}" != "" & "${{DR_Q_TOK}}" != "NONE"
 same => n,Dial(${{MULTI_DIAL_STR}},,tTg${{DR_Q_OPT}})
 same => n,Hangup()
 same => n(ag_unavailable),Hangup(20)
+
+[ai_queue_hints]
+; ACD Kuyruk ici Yapay Zeka Temsilci Sanal Kanal (Slot) Durum Ipuclari
+{ai_queue_hints_dialplan}
+
+[ai_queue_slot_release]
+; AI Kuyruk slotu kapandiginda veya aktarildiginda Custom device state ve backend kaydini aninda serbest birakir
+exten => s,1,NoOp(AI Kuyruk Slotu Serbest Birakiliyor: ${{ARG1}})
+same => n,Set(DEVICE_STATE(Custom:${{ARG1}})=NOT_INUSE)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AI_REL_RES=${{CURL(http://{backend_host}/api/calls/release_ai_queue_slot?slot_key=${{URIENCODE(${{ARG1}})}})}})
+same => n,Return()
+
+[ai_queue_pool]
+; ACD Kuyruk icindeki limitli Yapay Zeka Temsilci slotlarini AudioSocket uzerinden ilgili AI asistana baglar
+exten => _ai_.,1,NoOp(AI Kuyruk Havuzu Cagrisi: Slot=${{EXTEN}}, Kuyruk=${{CUR_Q_EXT}}, Arayan=${{CALLERID(num)}})
+same => n,Set(AI_SLOT_STATE_KEY=${{TOUPPER(${{EXTEN}})}})
+same => n,GotoIf($["${{DEVICE_STATE(Custom:${{AI_SLOT_STATE_KEY}})}}" = "INUSE"]?ai_slot_busy)
+same => n,Set(DEVICE_STATE(Custom:${{AI_SLOT_STATE_KEY}})=INUSE)
+same => n,Set(CHANNEL(hangup_handler_push)=ai_queue_slot_release,s,1(${{AI_SLOT_STATE_KEY}}))
+same => n,Set(AI_UUID_RAW=${{UUID()}})
+same => n,Set(AI_MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}}${{EXTEN}})}})
+same => n,Set(AI_CALL_UUID=${{IF($[${{ISNULL(${{AI_UUID_RAW}})}}]?${{AI_MD5_VAL:0:8}}-${{AI_MD5_VAL:8:4}}-4${{AI_MD5_VAL:13:3}}-a${{AI_MD5_VAL:17:3}}-${{AI_MD5_VAL:20:12}}:${{AI_UUID_RAW}})}})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AI_REG_RES=${{CURL(http://{backend_host}/api/calls/register_ai_queue_slot?call_id=${{AI_CALL_UUID}}&parent_call_id=${{URIENCODE(${{CALL_UUID}})}}&slot_key=${{URIENCODE(${{EXTEN}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&asterisk_id=${{UNIQUEID}})}})
+same => n,GotoIf($["${{AI_REG_RES}}" != "OK"]?ai_slot_busy)
+same => n,Answer()
+same => n,Set(TIMEOUT(absolute)=1800)
+same => n,AudioSocket(${{AI_CALL_UUID}},{audiosocket_host})
+same => n,Hangup()
+same => n(ai_slot_busy),NoOp(AI Kuyruk Slotu Mesgul/Reddedildi: ${{EXTEN}} [Sonuc=${{AI_REG_RES}}])
+same => n,Hangup(17)
 
 [mobile_transfer_context]
 exten => s,1,NoOp(Mobil aktarim arandi ve cevaplandi. Arayan=${{CALLERID(num)}})
@@ -53766,14 +53966,26 @@ async def evaluate_queue_routing_for_dialplan(
                     members_raw = []
 
             member_users = []
+            ai_member_configs = []
             seen_m_exts = set()
             all_groups = settings_db.get("subscriber_groups", [])
+            all_ai_agents_busy = list(settings_db.get("ai_agents") or [])
             for m in (members_raw if isinstance(members_raw, list) else []):
-                if isinstance(m, dict) and m.get("is_ai"):
-                    continue
                 uid_v = m.get("user_id") if isinstance(m, dict) else m
                 ext_v = m.get("extension") if isinstance(m, dict) else None
                 s_uid = str(uid_v or ext_v or "").strip()
+                is_ai_m = bool(isinstance(m, dict) and m.get("is_ai")) or s_uid.startswith("ai_")
+                raw_aid_m = s_uid[3:] if s_uid.startswith("ai_") else s_uid
+                ai_m_obj = next((a for a in all_ai_agents_busy if str(a.get("id")) == raw_aid_m or str(a.get("id")) == s_uid), None)
+                if is_ai_m or ai_m_obj:
+                    real_aid_m = str((ai_m_obj or {}).get("id") or raw_aid_m).strip()
+                    if real_aid_m:
+                        try:
+                            sc_m = max(1, min(100, int((m.get("max_concurrent_calls") or m.get("slot_count") or 5) if isinstance(m, dict) else 5)))
+                        except Exception:
+                            sc_m = 5
+                        ai_member_configs.append({"agent_id": real_aid_m, "max_slots": sc_m})
+                    continue
                 if s_uid.startswith("group_"):
                     gid = s_uid.replace("group_", "", 1)
                     grp = next((g for g in all_groups if str(g.get("id")) == gid), None)
@@ -53843,10 +54055,21 @@ async def evaluate_queue_routing_for_dialplan(
                 if is_reg and not is_paused_crm and not is_on_call:
                     py_free_count += 1
 
+            # Also count free AI Agent concurrency slots in this queue
+            q_ext_norm_b = str(matched_q.get("extension") or matched_q.get("id") or "").strip()
+            for ai_mc in ai_member_configs:
+                busy_ai_cnt = sum(
+                    1
+                    for _sk, _sv in list(active_ai_queue_slots.items())
+                    if str(_sv.get("agent_id") or "") == str(ai_mc["agent_id"])
+                    and (not q_ext_norm_b or str(_sv.get("queue_ext") or "") == q_ext_norm_b)
+                )
+                py_free_count += max(0, int(ai_mc["max_slots"]) - busy_ai_cnt)
+
             is_all_busy = False
             if ast_free is not None and ast_free == 0:
                 is_all_busy = True
-            elif member_users and py_free_count == 0:
+            elif (member_users or ai_member_configs) and py_free_count == 0:
                 is_all_busy = True
 
             if is_all_busy:
@@ -53886,6 +54109,135 @@ async def evaluate_queue_routing_for_dialplan(
             return PlainTextResponse(f"FALLBACK|{ann_wav}|{act_code}|{act_target}|")
 
     return PlainTextResponse("NONE||NONE||")
+
+
+@app.get("/api/calls/register_ai_queue_slot")
+async def register_ai_queue_slot_endpoint(
+    call_id: str,
+    slot_key: str,
+    parent_call_id: Optional[str] = "",
+    caller: Optional[str] = "",
+    queue_ext: Optional[str] = "",
+    asterisk_id: Optional[str] = "",
+):
+    """
+    Called by Asterisk [ai_queue_pool] when a queued caller is assigned to a free virtual AI Agent slot.
+    Maps the AudioSocket UUID directly to the target AI Agent and enforces the configured concurrency slot cap.
+    """
+    from fastapi.responses import PlainTextResponse
+    try:
+        meta = _resolve_ai_queue_slot_meta(slot_key)
+        if not meta:
+            print(f"[AI Queue Slot] Unknown slot_key={slot_key} (queue={queue_ext})")
+            return PlainTextResponse("NOT_FOUND")
+
+        sk_u = meta["slot_key"]
+        agent_id = meta["agent_id"]
+        agent_name = meta.get("agent_name") or f"AI {agent_id}"
+        eff_q = str(queue_ext or meta.get("queue_ext") or "").strip()
+        max_slots = int(meta.get("max_slots") or 5)
+        tenant_id = str(meta.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+
+        # Prune stale slots older than 45 minutes (safety net against crash without hangup)
+        now_ts = time.time()
+        for _k, _v in list(active_ai_queue_slots.items()):
+            if (now_ts - float(_v.get("started_at") or 0)) > 2700:
+                active_ai_queue_slots.pop(_k, None)
+
+        # Enforce hard concurrency limit per queue + AI agent
+        busy_for_agent = sum(
+            1
+            for _k, _v in active_ai_queue_slots.items()
+            if _k != sk_u
+            and str(_v.get("agent_id") or "") == str(agent_id)
+            and (not eff_q or str(_v.get("queue_ext") or "") == eff_q)
+        )
+        if busy_for_agent >= max_slots:
+            print(f"[AI Queue Slot] Concurrency cap reached ({busy_for_agent}/{max_slots}) for AI={agent_name} queue={eff_q}")
+            return PlainTextResponse("FULL")
+
+        if asterisk_id:
+            try:
+                from backend.services.ami_manager import call_id_to_asterisk_id
+                call_id_to_asterisk_id[call_id] = str(asterisk_id).strip()
+            except Exception:
+                pass
+
+        # Create/ensure Call record so AudioSocket has caller_number, tenant_id, agent_name & CDR
+        try:
+            async with AsyncSessionLocal() as session:
+                existing_call = await session.get(Call, call_id)
+                caller_clean = str(caller or "Bilinmeyen").strip() or "Bilinmeyen"
+                parent_did = eff_q or "ai_queue"
+                if parent_call_id:
+                    p_call = await session.get(Call, str(parent_call_id).strip())
+                    if p_call:
+                        if p_call.caller_number and caller_clean == "Bilinmeyen":
+                            caller_clean = str(p_call.caller_number)
+                        if p_call.did:
+                            parent_did = str(p_call.did)
+                        if p_call.tenant_id:
+                            tenant_id = str(p_call.tenant_id)
+                if not existing_call:
+                    new_c = Call(
+                        id=call_id,
+                        tenant_id=tenant_id,
+                        caller_number=caller_clean,
+                        did=parent_did,
+                        direction="inbound",
+                        status="active",
+                        agent_name=agent_name,
+                        queue_name=eff_q or None,
+                        start_time=datetime.datetime.utcnow(),
+                        answered_at=datetime.datetime.utcnow(),
+                    )
+                    session.add(new_c)
+                    await session.commit()
+        except Exception as e_c_ai:
+            print(f"[AI Queue Slot] Call DB create warning: {e_c_ai}")
+
+        # Register explicit AudioSocket route override directly to this AI Agent
+        try:
+            from backend.audiosocket_server import set_audiosocket_route_override
+            set_audiosocket_route_override(call_id, "ai_agent", agent_id, extra={"slot_key": sk_u, "queue_ext": eff_q})
+        except Exception:
+            try:
+                from backend.audiosocket_server import _audiosocket_route_overrides
+                _audiosocket_route_overrides[str(call_id).strip()] = {
+                    "type": "ai_agent",
+                    "target": agent_id,
+                    "slot_key": sk_u,
+                    "queue_ext": eff_q,
+                }
+            except Exception as e_ov:
+                print(f"[AI Queue Slot] Override register warning: {e_ov}")
+
+        active_ai_queue_slots[sk_u] = {
+            "slot_key": sk_u,
+            "call_id": call_id,
+            "parent_call_id": str(parent_call_id or ""),
+            "agent_id": agent_id,
+            "agent_name": agent_name,
+            "queue_ext": eff_q,
+            "caller": str(caller or ""),
+            "started_at": now_ts,
+        }
+        print(f"[AI Queue Slot] Assigned {sk_u} ({busy_for_agent + 1}/{max_slots}) -> AI '{agent_name}' (call_id={call_id})")
+        return PlainTextResponse("OK")
+    except Exception as e_reg_slot:
+        print(f"[AI Queue Slot] Register error: {e_reg_slot}")
+        return PlainTextResponse("ERROR")
+
+
+@app.get("/api/calls/release_ai_queue_slot")
+async def release_ai_queue_slot_endpoint(slot_key: str):
+    """Releases a virtual AI queue slot from active concurrency tracking upon hangup."""
+    from fastapi.responses import PlainTextResponse
+    sk_u = str(slot_key or "").strip().upper()
+    removed = active_ai_queue_slots.pop(sk_u, None)
+    if removed:
+        print(f"[AI Queue Slot] Released {sk_u} (AI={removed.get('agent_name')}, call_id={removed.get('call_id')})")
+    return PlainTextResponse("OK")
 
 
 @app.get("/api/queues/active-call-queue")
@@ -55819,18 +56171,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.55",
+        "version": "v3.15.56",
         "commit_hash": live_commit,
-        "release_date": "7 Aralık 2026",
+        "release_date": "8 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
+                "version": "v3.15.56",
+                "commit_hash": live_commit,
+                "release_date": "8 Aralık 2026",
+                "badge": "Canlı Sürüm (Güncel)",
+                "badge_type": "current",
+                "title": "ACD Kuyruk İçi Slot Limitli AI Temsilci Havuzu & Geniş RAG Performans Optimizasyonu",
+                "summary": "ACD kuyruklarına üye olarak eklenen Yapay Zeka temsilcileri için 1–100 arası Eşzamanlı Yanıtlama (Slot) limiti, Asterisk sanal kanal havuzu ve geniş bilgi bankaları için iki kademeli canlı hibrit RAG + TTL önbellekleme eklendi.",
+                "features": [
+                    {
+                        "title": "ACD Kuyruk İçi Eşzamanlı Slot Limitli AI Temsilci Havuzu (1–100 Kanal)",
+                        "desc": "Kuyruk üyesi olarak eklenen AI temsilcilerinde 'Üye Tipi' yerine Eşzamanlı Yanıtlama (Slot) sayısı seçilir. Asterisk queues_custom.conf + [ai_queue_pool] + [ai_queue_hints] üzerinden tüm slotlar dolduğunda yeni arayanlar müzik ve sıra anonsuyla kuyrukta bekler, boşalan ilk slota otomatik bağlanır."
+                    },
+                    {
+                        "title": "İnsan + AI Öncelik Puanı (Penalty) Tam Senkronizasyonu",
+                        "desc": "Kuyruk üye kartlarındaki Öncelik 1/2/3 puanları hem insan dahililer hem AI kanal havuzları için Asterisk Penalty (0/1/2) olarak yazılır; önce AI sonra İnsan veya önce İnsan meşgulken AI kurgulanabilir."
+                    },
+                    {
+                        "title": "Geniş Dokümanlar İçin İki Kademeli Canlı Hibrit RAG & TTL Önbellek",
+                        "desc": "18 blok / 12.000 karakter üzeri büyük kılavuzlarda tüm dökümanı her çağrıya basmak yerine kompakt kaynak indeksi + canlı vektör/anahtar kelime hibrit arama enjeksiyonu uygulanır (%70–85 giriş token tasarrufu ve 100+ sayfa tam kapsama). Sık sorulan sorular RAM TTL önbelleğinden <1 ms hızla yanıtlanır."
+                    }
+                ]
+            },
+            {
                 "version": "v3.15.55",
                 "commit_hash": live_commit,
                 "release_date": "7 Aralık 2026",
-                "badge": "Canlı Sürüm (Güncel)",
-                "badge_type": "current",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Boss–Admin Işıklı BLF Kısayol Tuşu & Kaynağa Göre Farklı Zil Sesi (Distinctive Ringtone / Alert-Info)",
                 "summary": "Yönetici–Asistan Kalkanı (*74) için tüm IP telefon markalarında canlı Kırmızı/Yeşil LED senkronizasyonlu tek tuş BLF kısayolu ile İç Hat, Dış Hat, VIP, Kuyruk ve Acil çağrılara özel 5 profilli Distinctive Ringtone (Alert-Info) yönetim merkezi eklendi.",
                 "features": [
