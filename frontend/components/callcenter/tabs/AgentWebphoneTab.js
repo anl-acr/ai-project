@@ -2373,11 +2373,12 @@ export default function AgentWebphoneTab({
                         onClick={() => {
                           setTransferOpen((p) => !p);
                           setConferenceOpen(false);
+                          setIsKeypadOpen(false);
                         }}
                         title="Çağrı Transferi"
                         className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                           transferOpen
-                            ? "bg-violet-100 border-violet-300 text-violet-600 dark:bg-violet-500/20 dark:text-violet-400"
+                            ? `${lightBg} ${text} ${borderLight}`
                             : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
                         }`}
                       >
@@ -2415,7 +2416,7 @@ export default function AgentWebphoneTab({
                                 setTransferOpen(false);
                                 setTransferTarget("");
                               }}
-                              className="w-full py-2 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                              className={`w-full py-2 px-3 rounded-xl ${bg} ${hover} text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer`}
                             >
                               <ArrowRight size={14} />
                               Kontrolsüz Transfer
@@ -2432,7 +2433,7 @@ export default function AgentWebphoneTab({
                                 setTransferOpen(false);
                                 setTransferTarget("");
                               }}
-                              className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                              className={`w-full py-2 px-3 rounded-xl ${lightBg} ${text} border ${borderLight} hover:opacity-90 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer`}
                             >
                               <PhoneForwarded size={14} />
                               Kontrollü Transfer
@@ -2451,11 +2452,12 @@ export default function AgentWebphoneTab({
                         onClick={() => {
                           setConferenceOpen((p) => !p);
                           setTransferOpen(false);
+                          setIsKeypadOpen(false);
                         }}
                         title="Konferans Görüşmesi"
                         className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                           conferenceOpen || isConferenceActive
-                            ? "bg-emerald-100 border-emerald-300 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
+                            ? `${lightBg} ${text} ${borderLight}`
                             : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
                         }`}
                       >
@@ -2495,7 +2497,7 @@ export default function AgentWebphoneTab({
                               setConferenceOpen(false);
                               setConferenceTarget("");
                             }}
-                            className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                            className={`w-full py-2 px-3 rounded-xl ${bg} ${hover} text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer`}
                           >
                             <UserPlus size={14} />
                             Ara &amp; Konferansa Ekle
