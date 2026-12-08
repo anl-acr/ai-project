@@ -3378,13 +3378,80 @@ class WebphoneManager {
 
   async answerCall(targetLineId = null) {
     this.getUnlockedAudioContext();
+    const allLines = Array.from(this.linesMap.values());
     const line =
       (targetLineId && this.linesMap.get(targetLineId)) ||
-      Array.from(this.linesMap.values()).find((l) => l.callStatus === "Ringing") ||
+      allLines.find((l) => l.callStatus === "Ringing" && l.direction === "inbound" && l.session?.state === "Initial") ||
+      allLines.find((l) => l.callStatus === "Ringing" && l.direction === "inbound") ||
+      allLines.find((l) => l.callStatus === "Ringing") ||
       (this.state.activeLineId ? this.linesMap.get(this.state.activeLineId) : null);
 
     if (!line || line.callStatus !== "Ringing") return;
 
+    // Prevent duplicate/re-entrant accept() while getUserMedia + ICE gathering is in progress
+    if (line.isAnswering) {
+      return;
+    }
+
+    // Inspect current SIP.js session state before calling accept()
+    let sessState = line.session?.state;
+    if (sessState === "Established") {
+      stopRingtoneSound();
+      line.callStatus = "InCall";
+      line.isOnHold = false;
+      if (!line.establishedAt) line.establishedAt = Date.now();
+      this.attachRemoteAudioForLine(line);
+      this.syncLinesToState({ activeLineId: line.id });
+      this.applyAllLinesAudioState();
+      return;
+    }
+
+    // If primary INVITE is no longer Initial (e.g., stale fork or Establishing), check for a fresh Initial sibling INVITE
+    if (sessState && sessState !== "Initial" && Array.isArray(line.siblingInvites) && line.siblingInvites.length > 0) {
+      const freshIdx = line.siblingInvites.findIndex((sib) => sib && sib.state === "Initial");
+      if (freshIdx !== -1) {
+        const freshInvite = line.siblingInvites.splice(freshIdx, 1)[0];
+        if (line.session && line.session !== freshInvite) {
+          line.siblingInvites.push(line.session);
+        }
+        line.session = freshInvite;
+        sessState = freshInvite.state;
+        try {
+          freshInvite.stateChange.addListener((st) => {
+            const cur = this.linesMap.get(line.id);
+            if (!cur || cur.session !== freshInvite) return;
+            if (st === "Established") {
+              stopRingtoneSound();
+              cur.callStatus = "InCall";
+              cur.isOnHold = false;
+              if (!cur.establishedAt) cur.establishedAt = Date.now();
+              this.attachRemoteAudioForLine(cur);
+              this.syncLinesToState({ activeLineId: cur.id });
+              this.applyAllLinesAudioState();
+            } else if (st === "Terminated") {
+              stopRingtoneSound();
+              this.closeLineDesktopNotification(cur);
+              this.cleanupLineMicPipeline(cur);
+              this.removeLineAudioElement(cur.id);
+              this.linesMap.delete(cur.id);
+              const rem = Array.from(this.linesMap.values());
+              this.syncLinesToState({
+                ctiCustomerInfo: rem.length > 0 ? rem[0].ctiCustomerInfo || null : null
+              });
+              this.applyAllLinesAudioState();
+            }
+          });
+        } catch (e) {}
+      }
+    }
+
+    // If session is already Establishing (200 OK / ICE already in flight), do not call accept() a second time
+    if (sessState === "Establishing") {
+      stopRingtoneSound();
+      return;
+    }
+
+    line.isAnswering = true;
     try {
       stopRingtoneSound();
       this.triggerCtiScreenPop(line, "on_answer", false);
@@ -3411,11 +3478,27 @@ class WebphoneManager {
       this.applyAllLinesAudioState();
       this.logActiveSenderDiagnostics(line);
     } catch (err) {
+      const errMsg = String(err?.message || "");
+      // Benign race: session is already Establishing or Established — suppress false error toast
+      if (/Invalid session state\s+(Establishing|Established)/i.test(errMsg)) {
+        console.warn("[WebphoneManager] Suppressed benign answer race:", errMsg);
+        if (line.session?.state === "Established") {
+          line.callStatus = "InCall";
+          line.isOnHold = false;
+          if (!line.establishedAt) line.establishedAt = Date.now();
+          this.attachRemoteAudioForLine(line);
+          this.syncLinesToState({ activeLineId: line.id });
+          this.applyAllLinesAudioState();
+        }
+        return;
+      }
       console.error("[WebphoneManager] Answer error:", err);
       this.setCallNotification({
         type: "error",
         message: `Çağrı yanıtlanamadı (${err?.message || "Bağlantı/Medya hatası"}).`
       });
+    } finally {
+      line.isAnswering = false;
     }
   }
 
