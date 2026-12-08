@@ -999,10 +999,14 @@ export default function AgentWebphoneTab({
     return item.name.toLowerCase().includes(q) || item.number.toLowerCase().includes(q);
   });
 
+  const isIncomingFocusMode =
+    callStatus === "Ringing" && !lines.some((l) => l.callStatus === "InCall");
+
   return (
     <div className="w-full h-full p-4 lg:p-6 overflow-hidden flex flex-col relative">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full">
-        {/* Left Column: Sleek Dialpad */}
+        {/* Left Column: Sleek Dialpad (hidden during pure incoming Ringing so answering card is centered cleanly) */}
+        {!isIncomingFocusMode && (
         <div className="lg:col-span-4 xl:col-span-4 flex flex-col gap-4 h-full overflow-y-auto hide-scrollbar">
           <div
             className={`p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col items-center justify-between flex-1`}
@@ -1195,9 +1199,34 @@ export default function AgentWebphoneTab({
             </div>
           </div>
         </div>
+        )}
 
         {/* Right Column: Active Call Workspace OR Idle Quick-Access Workspace */}
-        <div className="lg:col-span-8 xl:col-span-8 h-full flex flex-col gap-4 overflow-hidden">
+        <div
+          className={
+            isIncomingFocusMode
+              ? "lg:col-span-12 xl:col-span-12 max-w-3xl w-full mx-auto h-full flex flex-col gap-4 overflow-hidden"
+              : "lg:col-span-8 xl:col-span-8 h-full flex flex-col gap-4 overflow-hidden"
+          }
+        >
+          {isIncomingFocusMode && callNotification && (
+            <div
+              className={`w-full p-3 rounded-2xl border text-xs font-semibold flex items-start justify-between gap-2 shrink-0 animate-in fade-in duration-200 ${
+                (typeof callNotification === "string" || callNotification.type === "info")
+                  ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
+                  : "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400"
+              }`}
+            >
+              <span>{typeof callNotification === "string" ? callNotification : callNotification.message}</span>
+              <button
+                type="button"
+                onClick={() => setCallNotification(null)}
+                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
           {/* Active Call On Another Device Banner — 1-Click Direct Pull */}
           {canCallFlip && callStatus === "Idle" && otherDeviceCall?.has_active_call && (
             <div
