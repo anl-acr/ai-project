@@ -1604,6 +1604,12 @@ export default function AgentWebphoneTab({
                       const talkSecs = !isMissed
                         ? Math.max(0, Number(c.talk_duration ?? c.duration_talk ?? 0) || 0)
                         : 0;
+                      const talkLabel =
+                        talkSecs >= 60
+                          ? `${Math.floor(talkSecs / 60)} dk ${talkSecs % 60} sn`
+                          : talkSecs > 0
+                          ? `${talkSecs} sn`
+                          : "";
                       const rawTime = String(c.start_time || "");
                       const utcTimeStr = rawTime
                         ? /[Zz]|[+-]\d{2}:?\d{2}$/.test(rawTime)
@@ -1663,11 +1669,20 @@ export default function AgentWebphoneTab({
                                     {outboundFailedLabel}
                                   </span>
                                 )}
+                                {talkLabel && (
+                                  <span
+                                    title={`Konuşma süresi: ${talkLabel}`}
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 whitespace-nowrap"
+                                  >
+                                    <Clock size={9} />
+                                    {talkLabel}
+                                  </span>
+                                )}
                               </div>
-                              <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono">
-                                <span>{shownNum}</span>
+                              <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono whitespace-nowrap overflow-hidden">
+                                <span className="truncate">{shownNum}</span>
                                 {utcTimeStr && (
-                                  <span>
+                                  <span className="shrink-0">
                                     •{" "}
                                     {new Date(utcTimeStr).toLocaleTimeString("tr-TR", {
                                       timeZone: "Europe/Istanbul",
@@ -1676,7 +1691,6 @@ export default function AgentWebphoneTab({
                                     })}
                                   </span>
                                 )}
-                                {talkSecs > 0 && <span>• {formatDuration(talkSecs)}</span>}
                               </div>
                             </div>
                           </div>
