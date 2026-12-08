@@ -2,6 +2,7 @@ import re
 import copy
 import uuid
 import time
+import asyncio
 import datetime
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel
@@ -712,14 +713,16 @@ async def create_scheduled_callback(
     cb_key = f"callback_tasks::{ctx['tenant_key']}"
     items = list(await _load_json_setting(db, cb_key, list) or [])
 
+    raw_assign_uid = (payload.assigned_user_id or "").strip()
+    is_team_pool = raw_assign_uid in ("__team__", "team", "queue")
     new_task = {
         "id": f"cb_{uuid.uuid4().hex[:10]}",
         "customer_phone": phone,
         "customer_name": (payload.customer_name or "").strip(),
         "scheduled_at": sched_clean,
-        "assigned_user_id": (payload.assigned_user_id or ctx["user_id"] or "").strip(),
-        "assigned_user_name": (payload.assigned_user_name or "").strip(),
-        "assigned_extension": (payload.assigned_extension or ctx["extension"] or "").strip(),
+        "assigned_user_id": "" if is_team_pool else (raw_assign_uid or ctx["user_id"] or "").strip(),
+        "assigned_user_name": "Kuyruk / Ekip Havuzu" if is_team_pool else (payload.assigned_user_name or "").strip(),
+        "assigned_extension": "" if is_team_pool else (payload.assigned_extension or ctx["extension"] or "").strip(),
         "priority": payload.priority if payload.priority in ("normal", "high", "urgent") else "normal",
         "note": (payload.note or "").strip(),
         "status": "pending",
@@ -1055,6 +1058,38 @@ async def get_in_app_notifications(
             "stress_score": cr.get("stress_score", 0),
             "alert_sound": bool(cr.get("alert_sound", False)),
         })
+
+    # A2) Live Agent Raise-Hand / Supervisor Silent SOS Help Requests (strictly tenant & supervisor scoped)
+    if is_privileged:
+        for hreq in _get_active_help_requests_for_tenant(tenant_key):
+            hid = f"help::{hreq['id']}"
+            if hid in user_read_ids:
+                continue
+            q_part = f" ({hreq['queue_name']})" if hreq.get("queue_name") else ""
+            ag_lbl = hreq.get("agent_name") or (f"Dahili {hreq.get('agent_ext')}" if hreq.get("agent_ext") else "Temsilci")
+            cust_lbl = hreq.get("caller_name") or hreq.get("caller_number") or "Müşteri"
+            rsn_lbl = hreq.get("reason") or "Canlı destek talebi"
+            note_part = f" — {hreq['note']}" if hreq.get("note") else ""
+            notifications.append({
+                "id": hid,
+                "help_request_id": hreq["id"],
+                "category": "crisis",
+                "alert_type": "agent_help_request",
+                "severity": "critical",
+                "title": f"Yardım Talebi: {ag_lbl}{q_part}",
+                "body": f"{cust_lbl} görüşmesinde acil destek: {rsn_lbl}{note_part}",
+                "timestamp": hreq["created_at"],
+                "unread": True,
+                "target_tab": "call-center",
+                "target_subtab": "agents",
+                "phone": hreq.get("caller_number") or "",
+                "call_id": hreq.get("call_id") or "active",
+                "agent_name": ag_lbl,
+                "agent_ext": hreq.get("agent_ext") or "",
+                "queue_name": hreq.get("queue_name") or "",
+                "reason": rsn_lbl,
+                "alert_sound": True,
+            })
 
     # B) Scheduled Callbacks (Due now or within 30 mins)
     cb_key = f"callback_tasks::{tenant_key}"
@@ -1416,4 +1451,136 @@ async def get_dashboard_widgets_summary(
         "today_appointments": today_appointments,
         "upcoming_callbacks": pending_cbs[:6],
         "pending_callbacks_total": len(pending_cbs),
+    }
+
+
+# =============================================================================
+# 6. AGENT RAISE-HAND / SUPERVISOR SILENT SOS HELP REQUESTS
+# =============================================================================
+
+_LIVE_HELP_REQUESTS: Dict[str, Dict[str, Any]] = {}
+_HELP_REQUEST_TTL_SECONDS = 600  # Auto-expire after 10 minutes if unresolved
+
+
+def _prune_expired_help_requests() -> None:
+    now_ts = datetime.datetime.utcnow().timestamp()
+    for k in list(_LIVE_HELP_REQUESTS.keys()):
+        item = _LIVE_HELP_REQUESTS.get(k)
+        if not item or (now_ts - float(item.get("_ts") or 0)) > _HELP_REQUEST_TTL_SECONDS:
+            _LIVE_HELP_REQUESTS.pop(k, None)
+
+
+def _get_active_help_requests_for_tenant(tenant_key: str) -> List[Dict[str, Any]]:
+    _prune_expired_help_requests()
+    t_norm = str(tenant_key or "tenant-default").strip()
+    out = []
+    for item in _LIVE_HELP_REQUESTS.values():
+        if item.get("status") != "open":
+            continue
+        it_t = str(item.get("tenant_key") or "tenant-default").strip()
+        if t_norm in ("tenant-default", "default") and it_t in ("tenant-default", "default"):
+            out.append(item)
+        elif it_t == t_norm:
+            out.append(item)
+    out.sort(key=lambda x: float(x.get("_ts") or 0), reverse=True)
+    return out
+
+
+class HelpRequestCreatePayload(BaseModel):
+    call_id: Optional[str] = ""
+    agent_ext: Optional[str] = ""
+    agent_name: Optional[str] = ""
+    caller_number: Optional[str] = ""
+    caller_name: Optional[str] = ""
+    queue_name: Optional[str] = ""
+    reason: Optional[str] = "Canlı Süpervizör Desteği"
+    note: Optional[str] = ""
+
+
+@router.post("/help-request")
+async def create_agent_help_request(
+    payload: HelpRequestCreatePayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Triggered silently by an agent during an active call ('Yardım İste' / Raise Hand).
+    Notifies queue supervisors & admins in real time with 1-click Listen / Whisper / Barge actions.
+    """
+    ctx = _extract_ctx(request)
+    tenant_key = ctx["tenant_key"]
+    _prune_expired_help_requests()
+
+    ag_ext = str(payload.agent_ext or ctx.get("extension") or "").strip()
+    ag_uid = str(ctx.get("user_id") or ag_ext or "").strip()
+    ag_name = str(payload.agent_name or "").strip() or (f"Dahili {ag_ext}" if ag_ext else "Temsilci")
+
+    # Replace any existing open request from the same agent extension so duplicates never pile up
+    for existing_id in list(_LIVE_HELP_REQUESTS.keys()):
+        ex = _LIVE_HELP_REQUESTS.get(existing_id)
+        if ex and ex.get("tenant_key") == tenant_key and ag_ext and ex.get("agent_ext") == ag_ext:
+            _LIVE_HELP_REQUESTS.pop(existing_id, None)
+
+    req_id = f"sos_{uuid.uuid4().hex[:10]}"
+    now_dt = datetime.datetime.utcnow()
+    entry = {
+        "id": req_id,
+        "tenant_key": tenant_key,
+        "call_id": str(payload.call_id or "active").strip() or "active",
+        "agent_user_id": ag_uid,
+        "agent_ext": ag_ext,
+        "agent_name": ag_name,
+        "caller_number": str(payload.caller_number or "").strip(),
+        "caller_name": str(payload.caller_name or "").strip(),
+        "queue_name": str(payload.queue_name or "").strip(),
+        "reason": str(payload.reason or "Canlı Süpervizör Desteği").strip()[:120],
+        "note": str(payload.note or "").strip()[:240],
+        "status": "open",
+        "created_at": now_dt.isoformat() + "Z",
+        "_ts": now_dt.timestamp(),
+    }
+    _LIVE_HELP_REQUESTS[req_id] = entry
+
+    try:
+        from backend.services.audit_logger import log_event
+        asyncio.create_task(
+            log_event(
+                user_id=ag_name,
+                action="AGENT_HELP_REQUEST",
+                module="CallPanel",
+                details={
+                    "summary": f"{ag_name} ({ag_ext or '-'}) süpervizörden canlı yardım istedi: {entry['reason']}",
+                    "call_id": entry["call_id"],
+                    "caller_number": entry["caller_number"],
+                    "queue_name": entry["queue_name"],
+                    "reason": entry["reason"],
+                },
+            )
+        )
+    except Exception:
+        pass
+
+    return {"status": "success", "help_request": {k: v for k, v in entry.items() if k != "_ts"}}
+
+
+@router.get("/help-requests")
+async def list_active_help_requests(request: Request):
+    ctx = _extract_ctx(request)
+    items = _get_active_help_requests_for_tenant(ctx["tenant_key"])
+    return {
+        "help_requests": [{k: v for k, v in it.items() if k != "_ts"} for it in items]
+    }
+
+
+@router.post("/help-request/{req_id}/resolve")
+async def resolve_agent_help_request(req_id: str, request: Request):
+    ctx = _extract_ctx(request)
+    item = _LIVE_HELP_REQUESTS.pop(str(req_id or "").strip(), None)
+    if not item:
+        return {"status": "ok", "resolved": False}
+    return {
+        "status": "success",
+        "resolved": True,
+        "resolved_by": ctx.get("user_id") or "",
+        "id": req_id,
     }

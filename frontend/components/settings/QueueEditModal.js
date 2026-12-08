@@ -110,6 +110,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     smart_acw_enabled: true,
     smart_acw_inactivity_sec: 12,
     smart_acw_max_sec: 90,
+    require_disposition: false,
     max_concurrent_breaks: 0,
     ring_profile: "",
     disposition_codes: DEFAULT_DISPOSITION_CODES,
@@ -467,6 +468,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           smart_acw_enabled: queueData.smart_acw_enabled !== false,
           smart_acw_inactivity_sec: Number(queueData.smart_acw_inactivity_sec) >= 5 ? Number(queueData.smart_acw_inactivity_sec) : 12,
           smart_acw_max_sec: Number(queueData.smart_acw_max_sec) >= 15 ? Number(queueData.smart_acw_max_sec) : 90,
+          require_disposition: Boolean(queueData.require_disposition),
           disposition_codes: Array.isArray(queueData.disposition_codes) && queueData.disposition_codes.length > 0
             ? queueData.disposition_codes
             : DEFAULT_DISPOSITION_CODES
@@ -485,7 +487,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         // Reset form
         setFormData({
           extension: "", name: "", strategy: "ringall", max_calls: 0, ring_time: 15, acw_time: 5,
-          smart_acw_enabled: true, smart_acw_inactivity_sec: 12, smart_acw_max_sec: 90,
+          smart_acw_enabled: true, smart_acw_inactivity_sec: 12, smart_acw_max_sec: 90, require_disposition: false,
           max_concurrent_breaks: 0, ring_profile: "", disposition_codes: DEFAULT_DISPOSITION_CODES,
           join_announcement_enabled: false, join_announcement: "",
           periodic_announcement_enabled: false, periodic_announcement: "", periodic_announcement_interval: 30,
@@ -1052,6 +1054,29 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
 
   const renderDispositionTab = () => (
     <div className="p-6 space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300 overflow-y-auto max-h-[68vh]">
+      {/* Zorunlu Sonuç Kodu Kilidi */}
+      <div className={`p-4 rounded-2xl border transition-all ${formData.require_disposition ? `${lightBg} ${borderLight}` : "bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800"}`}>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h5 className="text-xs font-bold text-slate-800 dark:text-white">
+              Sonuç Kodu Seçimini Zorunlu Tut (ACW Kilidi)
+            </h5>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Aktif edildiğinde temsilci bu kuyruktan gelen görüşme sonunda bir sonuç kodu seçmeden ACW ekranını kapatamaz.
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={Boolean(formData.require_disposition)}
+              onChange={(e) => setFormData((prev) => ({ ...prev, require_disposition: e.target.checked }))}
+              className="sr-only peer"
+            />
+            <div className={`w-10 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all ${formData.require_disposition ? bg : ""}`} />
+          </label>
+        </div>
+      </div>
+
       <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/60 dark:border-slate-800 pb-4">
           <div>

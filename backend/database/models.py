@@ -357,6 +357,7 @@ class PBXQueue(Base):
     smart_acw_enabled = Column(Boolean, default=True)
     smart_acw_inactivity_sec = Column(Integer, default=12)
     smart_acw_max_sec = Column(Integer, default=90)
+    require_disposition = Column(Boolean, default=False)
     max_concurrent_breaks = Column(Integer, default=0)
     disposition_codes = Column(JSON, default=list)
     join_announcement_enabled = Column(Boolean, default=False)

@@ -215,7 +215,7 @@ export default function NotificationCenterBell({
         ) {
           notifiedDesktopIdsRef.current.add(item.id);
           triggerBrowserNotification(item);
-          if (item.alert_type === "acoustic_shout") {
+          if (item.alert_type === "acoustic_shout" || item.alert_type === "agent_help_request") {
             if (item.alert_sound !== false) {
               playAcousticAlertChime();
             }
@@ -378,20 +378,42 @@ export default function NotificationCenterBell({
     await handleCompleteCallback(cb.id);
   };
 
+  const handleResolveHelpRequest = async (crisisNotif) => {
+    if (!crisisNotif) return;
+    setDismissedPopupIds((prev) => new Set([...prev, crisisNotif.id]));
+    if (crisisNotif.help_request_id) {
+      try {
+        await fetch(
+          `${API_BASE}/api/workspace/help-request/${encodeURIComponent(crisisNotif.help_request_id)}/resolve`,
+          {
+            method: "POST",
+            headers: buildHeaders(),
+          }
+        );
+      } catch (e) {}
+    }
+    markIdsRead([crisisNotif.id]);
+    fetchNotifications();
+  };
+
   const handleQuickCrisisSpy = async (crisisNotif, mode = "listen") => {
-    if (!crisisNotif?.call_id) return;
-    setSpyLoadingId(`${crisisNotif.call_id}-${mode}`);
+    if (!crisisNotif?.call_id && !crisisNotif?.agent_ext) return;
+    setSpyLoadingId(`${crisisNotif.call_id || crisisNotif.agent_ext}-${mode}`);
     try {
-      await fetch(`${API_BASE}/api/calls/${encodeURIComponent(crisisNotif.call_id)}/spy`, {
+      await fetch(`${API_BASE}/api/calls/${encodeURIComponent(crisisNotif.call_id || "active")}/spy`, {
         method: "POST",
         headers: buildHeaders(),
         body: JSON.stringify({
           mode,
           agent_ext: currentUser?.extension || undefined,
+          target_ext: crisisNotif.agent_ext || undefined,
           caller_number: crisisNotif.phone || undefined,
           user_id: currentUser?.id || "admin",
         }),
       });
+      if (crisisNotif.alert_type === "agent_help_request" && crisisNotif.help_request_id) {
+        await handleResolveHelpRequest(crisisNotif);
+      }
       if (typeof onNavigateTab === "function") {
         onNavigateTab("dashboard", null, crisisNotif);
       }
@@ -418,16 +440,16 @@ export default function NotificationCenterBell({
     });
   }, [isOpen, filteredNotifications]);
 
-  // Live floating crisis & acoustic shout alerts (acoustic shout alerts are already strictly filtered by queue managers on backend)
+  // Live floating crisis, acoustic shout & agent Raise-Hand SOS alerts
   const activeCrisisPopups = notifications
     .filter(
       (n) =>
         n.category === "crisis" &&
         n.unread &&
         !dismissedPopupIds.has(n.id) &&
-        (hasCrisisAccess || n.alert_type === "acoustic_shout")
+        (hasCrisisAccess || n.alert_type === "acoustic_shout" || n.alert_type === "agent_help_request")
     )
-    .slice(0, 2);
+    .slice(0, 3);
 
   const activeDuePopups = dueCallbacks
     .filter((cb) => !dismissedPopupIds.has(`cb-${cb.id}`))
@@ -662,11 +684,16 @@ export default function NotificationCenterBell({
                 </button>
               </div>
 
-              {isAcoustic && (
+              {(isAcoustic || cr.alert_type === "agent_help_request") && (
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                  {cr.alert_type === "agent_help_request" && (
+                    <span className="px-2 py-0.5 rounded-lg bg-rose-600 text-white uppercase tracking-wide">
+                      Sessiz Yardım (SOS)
+                    </span>
+                  )}
                   {cr.agent_name && (
                     <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                      Temsilci: {cr.agent_name}
+                      Temsilci: {cr.agent_name}{cr.agent_ext ? ` (${cr.agent_ext})` : ""}
                     </span>
                   )}
                   {cr.queue_name && (
@@ -718,6 +745,16 @@ export default function NotificationCenterBell({
                   >
                     <PhoneCall size={12} />
                     <span>Devral</span>
+                  </button>
+                )}
+                {cr.alert_type === "agent_help_request" && (
+                  <button
+                    type="button"
+                    onClick={() => handleResolveHelpRequest(cr)}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold transition cursor-pointer"
+                    title="Yardım talebini çözüldü olarak kapat"
+                  >
+                    Çözüldü
                   </button>
                 )}
                 {cr.phone && hasPerm("customer_360:read") && (

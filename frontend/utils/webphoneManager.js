@@ -67,6 +67,7 @@ class WebphoneManager {
       queueSmartAcwEnabled: true,
       queueSmartAcwInactivitySec: 12,
       queueSmartAcwMaxSec: 90,
+      queueRequireDisposition: false,
       callDuration: 0,
       isMuted: false,
       isOnHold: false,
@@ -766,6 +767,7 @@ class WebphoneManager {
       queueSmartAcwEnabled: l.queueSmartAcwEnabled !== false,
       queueSmartAcwInactivitySec: l.queueSmartAcwInactivitySec ?? 12,
       queueSmartAcwMaxSec: l.queueSmartAcwMaxSec ?? 90,
+      queueRequireDisposition: Boolean(l.queueRequireDisposition),
       callStatus: l.callStatus,
       callDuration: l.callDuration,
       isMuted: l.isMuted,
@@ -815,6 +817,7 @@ class WebphoneManager {
       queueSmartAcwEnabled: activeLine ? activeLine.queueSmartAcwEnabled !== false : true,
       queueSmartAcwInactivitySec: activeLine ? (activeLine.queueSmartAcwInactivitySec ?? 12) : 12,
       queueSmartAcwMaxSec: activeLine ? (activeLine.queueSmartAcwMaxSec ?? 90) : 90,
+      queueRequireDisposition: activeLine ? Boolean(activeLine.queueRequireDisposition) : false,
       callDuration: activeLine ? activeLine.callDuration : 0,
       isMuted: activeLine ? activeLine.isMuted : false,
       isOnHold: activeLine ? activeLine.isOnHold : false,
@@ -2806,6 +2809,7 @@ class WebphoneManager {
               Number(qMeta.smart_acw_inactivity_sec) >= 5 ? Number(qMeta.smart_acw_inactivity_sec) : 12;
             const resolvedSmartMax =
               Number(qMeta.smart_acw_max_sec) >= 15 ? Number(qMeta.smart_acw_max_sec) : 90;
+            const resolvedReqDisp = Boolean(qMeta.require_disposition);
             const changed =
               activeLineObj.queueName !== resolvedQ ||
               activeLineObj.isQueueCall !== true ||
@@ -2813,7 +2817,8 @@ class WebphoneManager {
               activeLineObj.queueAcwTime !== resolvedAcw ||
               activeLineObj.queueSmartAcwEnabled !== resolvedSmartEnabled ||
               activeLineObj.queueSmartAcwInactivitySec !== resolvedSmartInact ||
-              activeLineObj.queueSmartAcwMaxSec !== resolvedSmartMax;
+              activeLineObj.queueSmartAcwMaxSec !== resolvedSmartMax ||
+              Boolean(activeLineObj.queueRequireDisposition) !== resolvedReqDisp;
             if (changed) {
               activeLineObj.queueName = resolvedQ;
               activeLineObj.isQueueCall = true;
@@ -2822,6 +2827,7 @@ class WebphoneManager {
               activeLineObj.queueSmartAcwEnabled = resolvedSmartEnabled;
               activeLineObj.queueSmartAcwInactivitySec = resolvedSmartInact;
               activeLineObj.queueSmartAcwMaxSec = resolvedSmartMax;
+              activeLineObj.queueRequireDisposition = resolvedReqDisp;
               this.syncLinesToState();
             }
           }

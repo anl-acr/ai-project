@@ -40,7 +40,9 @@ import {
   Hash,
   FileText,
   Fingerprint,
-  RefreshCw
+  RefreshCw,
+  Hand,
+  Send
 } from "lucide-react";
 import { useTheme } from "../../../utils/theme";
 import { findContactByPhone, maskPhoneLast4 } from "../../../utils/contactUtils";
@@ -129,8 +131,22 @@ export default function AgentWebphoneTab({
   const [dispositionCodes, setDispositionCodes] = useState(DEFAULT_DISPOSITIONS);
   const [defaultAcwSeconds, setDefaultAcwSeconds] = useState(0);
   const [selectedDisposition, setSelectedDisposition] = useState("");
+  const [dispositionRequiredWarn, setDispositionRequiredWarn] = useState(false);
   const [callNote, setCallNote] = useState("");
   const [noteSaved, setNoteSaved] = useState(false);
+  // ACW Inline Scheduled Callback ("Tekrar Aranacak" -> Geri Arama Planla)
+  const [acwCallbackOpen, setAcwCallbackOpen] = useState(false);
+  const [acwCallbackAt, setAcwCallbackAt] = useState("");
+  const [acwCallbackAssign, setAcwCallbackAssign] = useState("self"); // "self" | "team"
+  const [acwCallbackPriority, setAcwCallbackPriority] = useState("normal"); // "normal" | "high" | "urgent"
+  const [acwCallbackBusy, setAcwCallbackBusy] = useState(false);
+  const [acwCallbackSavedMsg, setAcwCallbackSavedMsg] = useState("");
+  // Active-call Supervisor Raise Hand (Silent SOS)
+  const [helpPopoverOpen, setHelpPopoverOpen] = useState(false);
+  const [helpReason, setHelpReason] = useState("Müşteri Gergin / İtiraz");
+  const [helpNote, setHelpNote] = useState("");
+  const [helpBusy, setHelpBusy] = useState(false);
+  const [activeHelpRequest, setActiveHelpRequest] = useState(null); // { id, reason } | null
   const [isDictatingNote, setIsDictatingNote] = useState(false);
   const [aiNoteLoading, setAiNoteLoading] = useState(false);
   const [aiNoteSuggestion, setAiNoteSuggestion] = useState(null);
@@ -342,6 +358,8 @@ export default function AgentWebphoneTab({
       const smartModeVal = String(e?.detail?.smartMode || "");
       const smartMaxRem =
         e?.detail?.smartMaxRemaining !== undefined ? Number(e.detail.smartMaxRemaining) : null;
+      const reqDispVal =
+        e?.detail?.requireDisposition !== undefined ? Boolean(e.detail.requireDisposition) : undefined;
       if (isAct && rem > 0) {
         if (e?.detail?.isQueueCall === false) return;
         setAcwWrapUp((prev) => {
@@ -351,7 +369,8 @@ export default function AgentWebphoneTab({
               remaining: rem,
               smartHold: hasSmartHold,
               smartMode: smartModeVal,
-              smartMaxRemaining: smartMaxRem !== null ? smartMaxRem : prev.smartMaxRemaining
+              smartMaxRemaining: smartMaxRem !== null ? smartMaxRem : prev.smartMaxRemaining,
+              requireDisposition: reqDispVal !== undefined ? reqDispVal : prev.requireDisposition
             };
           }
           const snap = lastActiveCallSnapshotRef.current || {};
@@ -366,6 +385,7 @@ export default function AgentWebphoneTab({
             smartHold: hasSmartHold,
             smartMode: smartModeVal,
             smartMaxRemaining: smartMaxRem,
+            requireDisposition: Boolean(reqDispVal || wpState?.queueRequireDisposition),
             callId: prev.callId || snap.callId || activeCallIdRef.current || null,
             remoteNumber: prev.remoteNumber || snap.remoteNumber || "",
             displayName: prev.displayName || snap.displayName || "",
@@ -609,6 +629,12 @@ export default function AgentWebphoneTab({
         isInternal: false
       });
       setSelectedDisposition("");
+      setDispositionRequiredWarn(false);
+      setAcwCallbackOpen(false);
+      setAcwCallbackAt("");
+      setAcwCallbackAssign("self");
+      setAcwCallbackPriority("normal");
+      setAcwCallbackSavedMsg("");
       setCallNote("");
       setNoteSaved(false);
       setAiNoteSuggestion(null);
@@ -639,6 +665,7 @@ export default function AgentWebphoneTab({
         setAcwWrapUp({
           active: true,
           remaining: wrapSecs,
+          requireDisposition: Boolean(wpState?.queueRequireDisposition),
           callId: endedCallId,
           remoteNumber: snap.remoteNumber || "",
           displayName: snap.displayName || "",
@@ -834,6 +861,23 @@ export default function AgentWebphoneTab({
       setBioFeedback(null);
       setBioCaptureMode(null);
       setBioContactStatus(null);
+      setHelpPopoverOpen(false);
+      if (activeHelpRequest?.id) {
+        const reqIdToClose = activeHelpRequest.id;
+        setActiveHelpRequest(null);
+        try {
+          const proto = window.location.protocol;
+          const tenantId =
+            (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+            currentUser?.tenant_id ||
+            "tenant-default";
+          fetch(`${proto}//${backendHost}/api/workspace/help-request/${encodeURIComponent(reqIdToClose)}/resolve`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "X-Tenant-ID": String(tenantId), "X-User-ID": String(currentUser?.id || myExt || "") }
+          }).catch(() => {});
+        } catch (e) {}
+      }
       if (bioAbortRef.current) {
         try {
           bioAbortRef.current.abort();
@@ -1074,7 +1118,151 @@ export default function AgentWebphoneTab({
     await webphoneManager.pullCallFlip();
   };
 
-  const handleFinishAcwWrapUp = () => {
+  const formatLocalDateTimeInput = (dt) => {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  };
+
+  const applyCallbackPreset = (presetKey) => {
+    const now = new Date();
+    const target = new Date(now.getTime());
+    if (presetKey === "30m") target.setMinutes(target.getMinutes() + 30);
+    else if (presetKey === "1h") target.setHours(target.getHours() + 1);
+    else if (presetKey === "3h") target.setHours(target.getHours() + 3);
+    else if (presetKey === "tom10") {
+      target.setDate(target.getDate() + 1);
+      target.setHours(10, 0, 0, 0);
+    } else if (presetKey === "tom14") {
+      target.setDate(target.getDate() + 1);
+      target.setHours(14, 0, 0, 0);
+    }
+    setAcwCallbackAt(formatLocalDateTimeInput(target));
+    emitSmartAcwActivity("typing", true, { hasUnsavedNote: true });
+  };
+
+  const handleScheduleAcwCallback = async () => {
+    const snap = lastActiveCallSnapshotRef.current || {};
+    const phone = String(acwWrapUp.remoteNumber || remoteNumber || snap.remoteNumber || "").trim();
+    const name = String(acwWrapUp.displayName || resolvedDisplayName || snap.displayName || "").trim();
+    if (!phone || !acwCallbackAt) return false;
+    setAcwCallbackBusy(true);
+    setAcwCallbackSavedMsg("");
+    try {
+      const proto = window.location.protocol;
+      const tenantId =
+        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        currentUser?.tenant_id ||
+        "tenant-default";
+      const scheduledIso = new Date(acwCallbackAt).toISOString();
+      const res = await fetch(`${proto}//${backendHost}/api/workspace/callbacks`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Tenant-ID": String(tenantId),
+          "X-User-ID": String(currentUser?.id || myExt || ""),
+          "X-User-Extension": String(myExt || "")
+        },
+        body: JSON.stringify({
+          customer_phone: phone,
+          customer_name: name,
+          scheduled_at: scheduledIso,
+          assigned_user_id: acwCallbackAssign === "team" ? "__team__" : String(currentUser?.id || ""),
+          assigned_user_name:
+            acwCallbackAssign === "team"
+              ? "Kuyruk / Ekip Havuzu"
+              : String(currentUser?.full_name || currentUser?.username || myExt || "Temsilci"),
+          assigned_extension: acwCallbackAssign === "team" ? "" : String(myExt || ""),
+          priority: acwCallbackPriority,
+          note: String(callNote || "").trim() || `ACW geri arama planı (${selectedDisposition || "Tekrar Aranacak"})`
+        })
+      });
+      if (res.ok) {
+        setAcwCallbackSavedMsg(
+          acwCallbackAssign === "team"
+            ? "Geri arama kuyruk/ekip havuzuna planlandı."
+            : "Geri arama sizin adınıza planlandı; vakti gelince hatırlatma açılacak."
+        );
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("REFRESH_NOTIFICATIONS"));
+        }
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    } finally {
+      setAcwCallbackBusy(false);
+    }
+  };
+
+  const handleSendHelpRequest = async (reasonOverride = null) => {
+    if (callStatus !== "InCall" || helpBusy) return;
+    const chosenReason = String(reasonOverride || helpReason || "Canlı Süpervizör Desteği").trim();
+    setHelpBusy(true);
+    try {
+      const proto = window.location.protocol;
+      const tenantId =
+        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        currentUser?.tenant_id ||
+        "tenant-default";
+      const res = await fetch(`${proto}//${backendHost}/api/workspace/help-request`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Tenant-ID": String(tenantId),
+          "X-User-ID": String(currentUser?.id || myExt || ""),
+          "X-User-Extension": String(myExt || "")
+        },
+        body: JSON.stringify({
+          call_id: String(activeCallId || wpState?.activeSipCallId || activeLine?.sipCallId || "active"),
+          agent_ext: String(myExt || ""),
+          agent_name: String(currentUser?.full_name || currentUser?.username || myExt || "Temsilci"),
+          caller_number: String(remoteNumber || ""),
+          caller_name: String(resolvedDisplayName || ""),
+          queue_name: String(queueName || rawQueueName || ""),
+          reason: chosenReason,
+          note: String(helpNote || "").trim()
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.help_request?.id) {
+        setActiveHelpRequest({ id: data.help_request.id, reason: chosenReason });
+        setHelpPopoverOpen(false);
+        setHelpNote("");
+      }
+    } catch (e) {
+    } finally {
+      setHelpBusy(false);
+    }
+  };
+
+  const handleCancelHelpRequest = async () => {
+    if (!activeHelpRequest?.id) return;
+    const idToCancel = activeHelpRequest.id;
+    setActiveHelpRequest(null);
+    setHelpPopoverOpen(false);
+    try {
+      const proto = window.location.protocol;
+      const tenantId =
+        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        currentUser?.tenant_id ||
+        "tenant-default";
+      await fetch(`${proto}//${backendHost}/api/workspace/help-request/${encodeURIComponent(idToCancel)}/resolve`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-Tenant-ID": String(tenantId), "X-User-ID": String(currentUser?.id || myExt || "") }
+      });
+    } catch (e) {}
+  };
+
+  const handleFinishAcwWrapUp = (forceBypassDisposition = false) => {
+    if (!forceBypassDisposition && acwWrapUp.active && acwWrapUp.requireDisposition && !selectedDisposition) {
+      setDispositionRequiredWarn(true);
+      return;
+    }
+    setDispositionRequiredWarn(false);
     stopNoteDictation();
     emitSmartAcwActivity("saved", false, { hasUnsavedNote: false });
     setAcwWrapUp((prev) => ({ ...prev, active: false, remaining: 0, smartHold: false, smartMode: "" }));
@@ -1087,6 +1275,22 @@ export default function AgentWebphoneTab({
     const topicToSave = codeOverride !== null ? codeOverride : selectedDisposition;
     if (codeOverride !== null) {
       setSelectedDisposition(codeOverride);
+      setDispositionRequiredWarn(false);
+      // Auto-open quick callback planner when agent selects a callback-style disposition
+      if (/tekrar|geri\s*ara|callback|randevu/i.test(String(codeOverride))) {
+        setAcwCallbackOpen(true);
+        if (!acwCallbackAt) {
+          applyCallbackPreset("1h");
+        }
+      }
+    }
+    if (opts?.finishAcw && acwWrapUp.active && acwWrapUp.requireDisposition && !topicToSave) {
+      setDispositionRequiredWarn(true);
+      return;
+    }
+    // If agent filled a scheduled callback date inside ACW and hasn't saved it yet, save it automatically alongside the note
+    if (opts?.finishAcw && acwCallbackOpen && acwCallbackAt && !acwCallbackSavedMsg) {
+      await handleScheduleAcwCallback();
     }
     const snap = lastActiveCallSnapshotRef.current || {};
     const targetCallId =
@@ -1124,7 +1328,7 @@ export default function AgentWebphoneTab({
       setTimeout(() => setNoteSaved(false), 2500);
       fetchContactsAndDirectory();
       if (opts?.finishAcw) {
-        handleFinishAcwWrapUp();
+        handleFinishAcwWrapUp(true);
       }
     } catch (e) {
       console.error("Not kaydedilemedi:", e);
@@ -1664,7 +1868,7 @@ export default function AgentWebphoneTab({
 
                     <button
                       type="button"
-                      onClick={handleFinishAcwWrapUp}
+                      onClick={() => handleFinishAcwWrapUp(false)}
                       className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white text-xs font-bold flex items-center gap-1 transition-all"
                       title="Not yazmadan ACW süresini bitir ve Müsait duruma geç"
                     >
@@ -1680,21 +1884,45 @@ export default function AgentWebphoneTab({
                         <span className="text-[10px] font-extrabold text-slate-400 uppercase flex items-center gap-1 mr-1">
                           <Tag size={11} />
                           Sonuç Kodu:
+                          {acwWrapUp.requireDisposition && (
+                            <span className="ml-1 px-1.5 py-0.2 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 text-[9px] font-black">
+                              Zorunlu
+                            </span>
+                          )}
                         </span>
                         {dispositionCodes.map((code) => (
                           <button
                             key={code}
                             type="button"
                             onClick={() => handleSaveCallDispositionAndNote(code)}
-                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
                               selectedDisposition === code
                                 ? `${bg} text-white ${border}`
+                                : dispositionRequiredWarn
+                                ? "bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700 animate-pulse"
                                 : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
                             }`}
                           >
                             {code}
                           </button>
                         ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = !acwCallbackOpen;
+                            setAcwCallbackOpen(next);
+                            if (next && !acwCallbackAt) applyCallbackPreset("1h");
+                          }}
+                          className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border flex items-center gap-1 transition-all cursor-pointer ${
+                            acwCallbackOpen || acwCallbackSavedMsg
+                              ? `${lightBg} ${text} ${borderLight}`
+                              : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                          }`}
+                          title="Müşteri için tarih/saat seçerek planlı geri arama oluştur"
+                        >
+                          <Calendar size={12} />
+                          <span>{acwCallbackSavedMsg ? "Geri Arama Planlandı ✓" : "Geri Arama Planla"}</span>
+                        </button>
                       </div>
                       <div className="flex items-center gap-2">
                         {canAiNoteAssistant && (
@@ -1717,6 +1945,101 @@ export default function AgentWebphoneTab({
                         )}
                       </div>
                     </div>
+
+                    {dispositionRequiredWarn && !selectedDisposition && (
+                      <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-bold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+                        <span>Bu kuyrukta sonuç kodu zorunludur. Lütfen ACW&apos;den çıkmadan önce yukarıdan bir sonuç kodu seçin.</span>
+                        <button type="button" onClick={() => setDispositionRequiredWarn(false)} className="opacity-70 hover:opacity-100">
+                          <X size={12} />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Inline Quick Scheduled Callback Card inside ACW */}
+                    {acwCallbackOpen && (
+                      <div className={`p-3 rounded-2xl border ${borderLight} ${lightBg} space-y-2.5 animate-in fade-in duration-150`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Calendar size={14} className={text} />
+                            <span className={`text-[11px] font-extrabold uppercase tracking-wide ${text}`}>
+                              Planlı Geri Arama Oluştur
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setAcwCallbackOpen(false)}
+                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {[
+                            { k: "30m", lbl: "+30 dk" },
+                            { k: "1h", lbl: "+1 Saat" },
+                            { k: "3h", lbl: "+3 Saat" },
+                            { k: "tom10", lbl: "Yarın 10:00" },
+                            { k: "tom14", lbl: "Yarın 14:00" }
+                          ].map((p) => (
+                            <button
+                              key={p.k}
+                              type="button"
+                              onClick={() => applyCallbackPreset(p.k)}
+                              className="px-2 py-1 rounded-lg bg-white/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 hover:opacity-85 cursor-pointer"
+                            >
+                              {p.lbl}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="datetime-local"
+                            value={acwCallbackAt}
+                            onChange={(e) => {
+                              setAcwCallbackAt(e.target.value);
+                              emitSmartAcwActivity("typing", true, { hasUnsavedNote: true });
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                          />
+                          <select
+                            value={acwCallbackAssign}
+                            onChange={(e) => setAcwCallbackAssign(e.target.value)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                          >
+                            <option value="self">Bana Ata ({currentUser?.full_name || myExt || "Ben"})</option>
+                            <option value="team">Kuyruğa / Ekip Havuzuna Ata</option>
+                          </select>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={acwCallbackPriority}
+                              onChange={(e) => setAcwCallbackPriority(e.target.value)}
+                              className="flex-1 px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                            >
+                              <option value="normal">Normal</option>
+                              <option value="high">Yüksek</option>
+                              <option value="urgent">Acil</option>
+                            </select>
+                            <button
+                              type="button"
+                              disabled={!acwCallbackAt || acwCallbackBusy}
+                              onClick={handleScheduleAcwCallback}
+                              className={`px-3 py-1.5 rounded-xl ${bg} ${hover} text-white text-[11px] font-extrabold shrink-0 disabled:opacity-50 cursor-pointer`}
+                            >
+                              {acwCallbackBusy ? "..." : "Planla"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {acwCallbackSavedMsg && (
+                          <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                            <Check size={13} />
+                            <span>{acwCallbackSavedMsg}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {aiNoteError && (
                       <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
@@ -2902,6 +3225,124 @@ export default function AgentWebphoneTab({
                     </button>
                   )}
 
+                  {/* Supervisor Raise Hand / Silent SOS Button */}
+                  {callStatus === "InCall" && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHelpPopoverOpen((p) => !p);
+                          setTransferOpen(false);
+                          setConferenceOpen(false);
+                          setIsKeypadOpen(false);
+                          setIsBiometricOpen(false);
+                        }}
+                        title="Süpervizörden Sessiz Yardım İste (Dinle / Sufle / Katıl)"
+                        className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                          activeHelpRequest
+                            ? "bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-950/50 dark:border-rose-700 dark:text-rose-300 animate-pulse"
+                            : helpPopoverOpen
+                            ? `${lightBg} ${text} ${borderLight}`
+                            : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        <Hand size={17} />
+                        <span className="text-[10px] font-bold leading-none">
+                          {activeHelpRequest ? "Yardım Bekl." : "Yardım İste"}
+                        </span>
+                      </button>
+
+                      {helpPopoverOpen && (
+                        <div className="absolute right-0 top-16 w-80 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                                <Hand size={15} />
+                              </div>
+                              <div>
+                                <div className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wide leading-tight">
+                                  Süpervizör Yardım İste
+                                </div>
+                                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                  Müşteriye belli etmeden sessiz bildirim
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setHelpPopoverOpen(false)}
+                              className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+
+                          {activeHelpRequest ? (
+                            <div className="space-y-2.5">
+                              <div className="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs space-y-1">
+                                <div className="font-extrabold text-rose-700 dark:text-rose-300">
+                                  Süpervizöre bildirim iletildi
+                                </div>
+                                <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                                  Sebep: <span className="font-bold">{activeHelpRequest.reason}</span>
+                                </div>
+                                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  Süpervizör tek tıkla kulağınıza fısıldayabilir (Sufle) veya görüşmeye katılabilir.
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={handleCancelHelpRequest}
+                                className="w-full py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer"
+                              >
+                                Yardım Talebini İptal Et
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-2.5">
+                              <div className="flex flex-wrap gap-1.5">
+                                {[
+                                  "Müşteri Gergin / İtiraz",
+                                  "Teknik / Bilgi Desteği",
+                                  "Yetki / Yönetici Onayı"
+                                ].map((rsn) => (
+                                  <button
+                                    key={rsn}
+                                    type="button"
+                                    onClick={() => setHelpReason(rsn)}
+                                    className={`px-2.5 py-1 rounded-xl text-[10px] font-bold border transition-all cursor-pointer ${
+                                      helpReason === rsn
+                                        ? `${bg} text-white ${border}`
+                                        : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                    }`}
+                                  >
+                                    {rsn}
+                                  </button>
+                                ))}
+                              </div>
+                              <input
+                                type="text"
+                                value={helpNote}
+                                onChange={(e) => setHelpNote(e.target.value)}
+                                placeholder="Kısa not (opsiyonel, örn. iade onayı)..."
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={helpBusy}
+                                onClick={() => handleSendHelpRequest()}
+                                className="w-full py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer shadow-sm"
+                              >
+                                <Send size={13} />
+                                {helpBusy ? "İletiliyor..." : "Süpervizöre Sessiz Bildir"}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Voice Biometrics Enrollment & Live Acoustic Verification */}
                   {callStatus === "InCall" && voiceBiometricsEnabled && canVoiceBiometricsRead && (
                     <div className="relative">
@@ -3321,6 +3762,101 @@ export default function AgentWebphoneTab({
                         )}
                       </div>
                     </div>
+
+                    {dispositionRequiredWarn && !selectedDisposition && (
+                      <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-bold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+                        <span>Bu kuyrukta sonuç kodu zorunludur. Lütfen ACW&apos;den çıkmadan önce yukarıdan bir sonuç kodu seçin.</span>
+                        <button type="button" onClick={() => setDispositionRequiredWarn(false)} className="opacity-70 hover:opacity-100">
+                          <X size={12} />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Inline Quick Scheduled Callback Card inside ACW */}
+                    {acwCallbackOpen && (
+                      <div className={`p-3 rounded-2xl border ${borderLight} ${lightBg} space-y-2.5 animate-in fade-in duration-150`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Calendar size={14} className={text} />
+                            <span className={`text-[11px] font-extrabold uppercase tracking-wide ${text}`}>
+                              Planlı Geri Arama Oluştur
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setAcwCallbackOpen(false)}
+                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {[
+                            { k: "30m", lbl: "+30 dk" },
+                            { k: "1h", lbl: "+1 Saat" },
+                            { k: "3h", lbl: "+3 Saat" },
+                            { k: "tom10", lbl: "Yarın 10:00" },
+                            { k: "tom14", lbl: "Yarın 14:00" }
+                          ].map((p) => (
+                            <button
+                              key={p.k}
+                              type="button"
+                              onClick={() => applyCallbackPreset(p.k)}
+                              className="px-2 py-1 rounded-lg bg-white/90 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 hover:opacity-85 cursor-pointer"
+                            >
+                              {p.lbl}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="datetime-local"
+                            value={acwCallbackAt}
+                            onChange={(e) => {
+                              setAcwCallbackAt(e.target.value);
+                              emitSmartAcwActivity("typing", true, { hasUnsavedNote: true });
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                          />
+                          <select
+                            value={acwCallbackAssign}
+                            onChange={(e) => setAcwCallbackAssign(e.target.value)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                          >
+                            <option value="self">Bana Ata ({currentUser?.full_name || myExt || "Ben"})</option>
+                            <option value="team">Kuyruğa / Ekip Havuzuna Ata</option>
+                          </select>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={acwCallbackPriority}
+                              onChange={(e) => setAcwCallbackPriority(e.target.value)}
+                              className="flex-1 px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none"
+                            >
+                              <option value="normal">Normal</option>
+                              <option value="high">Yüksek</option>
+                              <option value="urgent">Acil</option>
+                            </select>
+                            <button
+                              type="button"
+                              disabled={!acwCallbackAt || acwCallbackBusy}
+                              onClick={handleScheduleAcwCallback}
+                              className={`px-3 py-1.5 rounded-xl ${bg} ${hover} text-white text-[11px] font-extrabold shrink-0 disabled:opacity-50 cursor-pointer`}
+                            >
+                              {acwCallbackBusy ? "..." : "Planla"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {acwCallbackSavedMsg && (
+                          <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                            <Check size={13} />
+                            <span>{acwCallbackSavedMsg}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {aiNoteError && (
                       <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2 shrink-0">

@@ -143,9 +143,13 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
     let smartAcwMaxSec = 90;
     let hasAnySmartEnabled = false;
     let hasExplicitSmartConfig = false;
+    let requireDisposition = false;
     const dispSet = new Set();
 
     targetQueues.forEach((q) => {
+      if (Boolean(q.require_disposition)) {
+        requireDisposition = true;
+      }
       const qAcw = Number(q.acw_time);
       if (Number.isFinite(qAcw) && qAcw > 0) {
         allExplicitZero = false;
@@ -189,6 +193,7 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       smartAcwEnabled,
       smartAcwInactivitySec,
       smartAcwMaxSec,
+      requireDisposition,
       dispositionCodes: dispSet.size > 0 ? Array.from(dispSet) : DEFAULT_DISPOSITIONS
     };
   };
@@ -211,7 +216,8 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
             smartAcwInactivitySec:
               Number(wpState?.queueSmartAcwInactivitySec) >= 5 ? Number(wpState.queueSmartAcwInactivitySec) : null,
             smartAcwMaxSec:
-              Number(wpState?.queueSmartAcwMaxSec) >= 15 ? Number(wpState.queueSmartAcwMaxSec) : null
+              Number(wpState?.queueSmartAcwMaxSec) >= 15 ? Number(wpState.queueSmartAcwMaxSec) : null,
+            requireDisposition: Boolean(wpState?.queueRequireDisposition)
           };
         }
       } else if (currStatus === "Calling") {
@@ -230,8 +236,10 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
             acwTime,
             smartAcwEnabled: qSmartEnabled,
             smartAcwInactivitySec: qSmartInact,
-            smartAcwMaxSec: qSmartMax
+            smartAcwMaxSec: qSmartMax,
+            requireDisposition: qReqDisp
           } = getAgentQueueConfig();
+          const effReqDisp = Boolean(endedQueueMeta.requireDisposition || qReqDisp);
           const effSmartEnabled =
             endedQueueMeta.smartAcwEnabled !== undefined ? Boolean(endedQueueMeta.smartAcwEnabled) : qSmartEnabled;
           const effSmartInact = endedQueueMeta.smartAcwInactivitySec || qSmartInact || 12;
@@ -289,7 +297,8 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
                     queueName: endedQueueMeta.queueName || "",
                     smartHold: false,
                     smartMode: "",
-                    smartMaxRemaining: effSmartMax
+                    smartMaxRemaining: effSmartMax,
+                    requireDisposition: effReqDisp
                   }
                 })
               );

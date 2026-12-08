@@ -29395,6 +29395,7 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
                     smart_acw_enabled=getattr(q, "smart_acw_enabled", True),
                     smart_acw_inactivity_sec=getattr(q, "smart_acw_inactivity_sec", 12),
                     smart_acw_max_sec=getattr(q, "smart_acw_max_sec", 90),
+                    require_disposition=getattr(q, "require_disposition", False),
                     join_announcement_enabled=q.join_announcement_enabled,
                     join_announcement=q.join_announcement,
                     periodic_announcement_enabled=q.periodic_announcement_enabled,
@@ -50730,6 +50731,7 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_acw_enabled BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_acw_inactivity_sec INTEGER DEFAULT 12;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_acw_max_sec INTEGER DEFAULT 90;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS require_disposition BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS disposition_codes JSON DEFAULT '[]';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_missed_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS auto_pause_missed_count INTEGER DEFAULT 1;",
@@ -54790,6 +54792,7 @@ async def get_active_call_queue_info(
             "smart_acw_enabled": True,
             "smart_acw_inactivity_sec": 12,
             "smart_acw_max_sec": 90,
+            "require_disposition": False,
         }
 
     show_flag = bool(matched_q.get("show_queue_name", False))
@@ -54805,6 +54808,7 @@ async def get_active_call_queue_info(
         "smart_acw_enabled": bool(matched_q.get("smart_acw_enabled", True)) if matched_q.get("smart_acw_enabled") is not None else True,
         "smart_acw_inactivity_sec": int(matched_q.get("smart_acw_inactivity_sec") or 12),
         "smart_acw_max_sec": int(matched_q.get("smart_acw_max_sec") or 90),
+        "require_disposition": bool(matched_q.get("require_disposition", False)),
     }
 
 
