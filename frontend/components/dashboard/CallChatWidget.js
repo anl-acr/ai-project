@@ -8,8 +8,6 @@ import {
   X,
   PhoneCall,
   Radio,
-  Fingerprint,
-  CheckCircle,
   AlertTriangle,
   Mic,
   MicOff,
@@ -27,12 +25,10 @@ import {
   Delete,
   PhoneIncoming,
   Sparkles,
-  ArrowLeftRight,
-  Languages
+  ArrowLeftRight
 } from "lucide-react";
 import { findContactByPhone, maskPhoneLast4 } from "../../utils/contactUtils";
 import { webphoneManager } from "../../utils/webphoneManager";
-import LiveTranslatorPanel from "../phone/LiveTranslatorPanel";
 import { useTheme } from "../../utils/theme";
 
 function generateCallFaviconDataUrl(bgColor = "#10b981", ringColor = "#ffffff") {
@@ -80,7 +76,6 @@ export default function CallChatWidget({
 
   // Expanded/Collapsed State
   const [isOpen, setIsOpen] = useState(false);
-  const [isMiniTranslatorOpen, setIsMiniTranslatorOpen] = useState(false);
 
   // Sub-panels inside Mini Softphone during active call or idle
   const [activeSubPanel, setActiveSubPanel] = useState(null); // null | "keypad" | "transfer" | "new_line"
@@ -179,27 +174,6 @@ export default function CallChatWidget({
   const [callFlipMsg, setCallFlipMsg] = useState(null);
   const callFlipTimerRef = useRef(null);
   const maskPhoneNumbers = Array.isArray(rolePermissions) && rolePermissions.includes("call_panel:webphone_mask_number");
-  const isRoleAdmin = String(currentUser?.role || "").toLowerCase() === "admin";
-  const canLiveTranslate =
-    isRoleAdmin ||
-    Boolean(
-      Array.isArray(rolePermissions) &&
-        (rolePermissions.includes("call_panel:live_translation") ||
-          rolePermissions.includes("live_translator:access") ||
-          rolePermissions.includes("live_translator"))
-    );
-  const canVoiceInterpret =
-    isRoleAdmin ||
-    Boolean(
-      Array.isArray(rolePermissions) &&
-        (rolePermissions.includes("call_panel:voice_interpreter") ||
-          rolePermissions.includes("live_translator:access") ||
-          rolePermissions.includes("live_translator"))
-    );
-
-  // Voice Biometric States
-  const [biometricStatus, setBiometricStatus] = useState(null);
-  const [savingVoiceprint, setSavingVoiceprint] = useState(false);
 
   const prevCallStatusRef = useRef(callStatus);
   const prevWebphoneScreenRef = useRef(isWebphoneScreenActive);
@@ -472,55 +446,6 @@ export default function CallChatWidget({
       }
     };
   }, [callStatus, callDuration, callerDisplayName, displayCallerNum, queueName]);
-
-  // Live Voice Biometric & Deepfake Polling Hook
-  useEffect(() => {
-    let bioInterval = null;
-    if (callStatus === "InCall") {
-      const fetchBiometrics = async () => {
-        try {
-          const activeCallRes = await fetch(`${API_BASE}/api/calls/active`);
-          if (!activeCallRes.ok) return;
-          const activeCallData = await activeCallRes.json();
-          const currentCall =
-            activeCallData.find(
-              (c) =>
-                c.caller_number === agentExtension ||
-                c.callee_number === agentExtension ||
-                c.channel?.toLowerCase().includes(`sip/${agentExtension}`)
-            ) || activeCallData[0];
-
-          if (currentCall) {
-            const bioRes = await fetch(`${API_BASE}/api/calls/active/biometrics/${currentCall.id}`);
-            if (bioRes.ok) {
-              const bioData = await bioRes.json();
-              setBiometricStatus(bioData);
-            }
-          }
-        } catch (err) {}
-      };
-      fetchBiometrics();
-      bioInterval = setInterval(fetchBiometrics, 2500);
-    } else {
-      setBiometricStatus(null);
-    }
-    return () => {
-      if (bioInterval) clearInterval(bioInterval);
-    };
-  }, [callStatus, agentExtension, API_BASE]);
-
-  const handleSaveVoiceprint = async () => {
-    if (!biometricStatus || !biometricStatus.caller_number) return;
-    setSavingVoiceprint(true);
-    try {
-      await fetch(`${API_BASE}/api/contacts/${biometricStatus.caller_number}/voiceprint/register`, {
-        method: "POST"
-      });
-    } catch (err) {
-    } finally {
-      setSavingVoiceprint(false);
-    }
-  };
 
   // Softphone actions
   const answerCall = () => webphoneManager.answerCall();
@@ -1425,69 +1350,7 @@ export default function CallChatWidget({
                       </div>
                     </div>
                   )}
-
-                  {/* Voice Biometrics Status */}
-                  {biometricStatus && biometricStatus.enabled && callStatus === "InCall" && (
-                    <div className="mt-3 p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 text-left">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                          <Fingerprint size={11} className={text} /> Biyometrik Güvenlik
-                        </span>
-                        {biometricStatus.status === "verified" && (
-                          <span className="text-[9px] font-extrabold text-emerald-600 flex items-center gap-1">
-                            <CheckCircle size={11} /> Doğrulandı (%{biometricStatus.match_confidence})
-                          </span>
-                        )}
-                        {biometricStatus.status === "deepfake_alarm" && (
-                          <span className="text-[9px] font-extrabold text-rose-600 flex items-center gap-1 animate-pulse">
-                            <ShieldAlert size={11} /> Deepfake Riski (%{biometricStatus.deepfake_risk})
-                          </span>
-                        )}
-                      </div>
-                      {biometricStatus.status === "unknown" && (
-                        <button
-                          type="button"
-                          onClick={handleSaveVoiceprint}
-                          disabled={savingVoiceprint}
-                          className={`w-full py-1 ${lightBg} ${text} rounded-lg text-[9px] font-extrabold flex items-center justify-center gap-1`}
-                        >
-                          <Fingerprint size={10} />
-                          {savingVoiceprint ? "Kaydediliyor..." : "Müşteri Ses İzini Kaydet"}
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
-
-                {/* Live Translator & Voice Interpreter inside Mini Softphone (opt-in toggle so normal TR calls never fire AI APIs) */}
-                {(canLiveTranslate || canVoiceInterpret) && (
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsMiniTranslatorOpen((prev) => !prev)}
-                      className={`w-full py-1.5 px-3 rounded-xl border text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-all ${
-                        isMiniTranslatorOpen
-                          ? `${bg} text-white border-transparent shadow-sm`
-                          : `bg-slate-50 dark:bg-slate-800/80 ${text} ${borderLight} hover:opacity-90`
-                      }`}
-                    >
-                      <Languages size={13} />
-                      <span>Canlı Çeviri: {isMiniTranslatorOpen ? "Açık" : "Başlat"}</span>
-                    </button>
-                    {isMiniTranslatorOpen && (
-                      <LiveTranslatorPanel
-                        backendHost={backendHost}
-                        callId={activeSipCallId}
-                        callStatus={callStatus}
-                        canLiveTranslate={canLiveTranslate}
-                        canVoiceInterpret={canVoiceInterpret}
-                        isActiveInstance={!isWebphoneScreenActive}
-                        isPanelOpen={Boolean(isOpen && isMiniTranslatorOpen && !isWebphoneScreenActive)}
-                        onClose={() => setIsMiniTranslatorOpen(false)}
-                      />
-                    )}
-                  </div>
-                )}
               </div>
             ) : (
               /* ==============================================================
