@@ -402,13 +402,13 @@ export const EDIT_GUIDES_PART5 = {
         ]
       },
       {
-        tabTitle: "Alt Ekran 7: Canlı Biyometrik Doğrulama (Voice Bio-Verification & Ses İmzaları)",
+        tabTitle: "Alt Ekran 7: Canlı Biyometrik Doğrulama (Voice Bio-Verification & Akustik EMB_V1 Ses İmzaları)",
         badge: "AI & Analiz 7/8",
-        screenshot: { src: "/screenshots/tabs/settings/23-biyometrik-ses.jpg", caption: "Sistem Ayarları → Canlı Biyometrik Doğrulama — Güvenlik yapılandırması ve kayıtlı ses imzaları", routeHint: "Sistem Ayarları → Biyometrik Ses Analizi" },
-        description: "Müşterilerin ses parmak izini (Voiceprint) çıkararak telefon görüşmesinde ekstra güvenlik sorusu sormadan kimlik doğrulaması ve taklit ses uyarısı sunar.",
+        screenshot: { src: "/screenshots/tabs/settings/23-biyometrik-ses.jpg", caption: "Sistem Ayarları → Canlı Biyometrik Doğrulama — Güvenlik yapılandırması ve kayıtlı akustik ses imzaları", routeHint: "Sistem Ayarları → Biyometrik Ses Analizi" },
+        description: "Müşterilerin canlı Web Telefon görüşmesi sırasında 3 saniyelik gerçek konuşmasından 48 boyutlu akustik ses parmak izini (EMB_V1) çıkararak ekstra güvenlik sorusu sormadan kimlik doğrulaması ve sentetik/deepfake ses uyarısı sunar.",
         fields: [
-          { name: "Güvenlik Yapılandırması & Ses Eşleşme Eşiği (%)", type: "Açık/Kapalı + Eşik Kaydırıcısı (%60–%95)", defaultVal: "%80", required: false, effect: "Eşik yükseldikçe doğrulama daha katı hale gelir; eşik altındaki seslerde kimlik doğrulama uyarısı üretilir." },
-          { name: "Kayıtlı Ses İmzaları (Voiceprints) Listesi", type: "Kişi + Ses İzi Kaydı + Sil", defaultVal: "Rehber Bağlı", required: false, effect: "Sisteme tanımlanmış VIP müşteri ses imzalarını görüntüler ve KVKK talebi halinde tek tıkla kalıcı olarak siler." }
+          { name: "Güvenlik Yapılandırması & Sentetik / Deepfake Risk Eşiği (%)", type: "Açık/Kapalı + Eşik Kaydırıcısı (%60–%95) + Oto Kara Liste", defaultVal: "Açık / %80 / Kapalı", required: false, effect: "Özellik açık olduğunda tam ekran Web Telefon aktif görüşme şeridinde 'Ses İzi' butonu görünür. Anti-spoofing risk skoru eşiği aşarsa kırmızı uyarı (ve açıksa otomatik kara liste) tetiklenir." },
+          { name: "Kayıtlı Ses İmzaları (Voiceprints) Listesi — 'Akustik' / 'Profil' Rozeti", type: "Kişi + Akustik Vektör (EMB_V1) + Sil", defaultVal: "Rehber Bağlı (Esnek Son 10 Hane)", required: false, effect: "Web Telefon üzerinden kaydedilen 48 boyutlu akustik ses izlerini 'Akustik' rozetiyle listeler; KVKK talebi halinde tek tıkla kalıcı olarak silinir." }
         ]
       },
       {

@@ -326,7 +326,7 @@ export const CHAPTERS_YONETIM_A = [
       { field: "Çağrı Kalite Kontrol (QA)", type: "Soru + Kategori + Ağırlık Puanı", defaultVal: "Toplam 100 Puan", required: false, description: "AI denetçinin her çağrıda kontrol edeceği kurumsal kalite soru havuzu." },
       { field: "Otomatik Dil Algılama & Dinamik Duygu", type: "Eşik & Aksiyon", defaultVal: "TR/EN/DE/AR/RU", required: false, description: "Arayanın konuştuğu dili ilk cümlede algılayıp AI dilini değiştirir; öfke skoru eşiği aşarsa Kriz Alarmı tetikler." },
       { field: "AI Fısıldama (AI Whisper)", type: "Canlı Temsilci Koçluğu", defaultVal: "Opsiyonel", required: false, description: "İnsan temsilci konuşurken AI müşterinin sorusunu RAG'da bulup ekrana anlık yanıt önerisi fısıldar." },
-      { field: "Biyometrik Ses Analizi (Voiceprint)", type: "Ses İmzası Doğrulama", defaultVal: "Eşik: %80", required: false, description: "Kayıtlı VIP/bankacılık müşterilerini ses tonundan saniyeler içinde tanır veya dolandırıcı ses uyarısı verir." },
+      { field: "Biyometrik Ses Analizi (Voiceprint — EMB_V1)", type: "WebAudio 48d Akustik Vektör + Anti-Spoofing", defaultVal: "Eşik: %80", required: false, description: "Web Telefon aktif görüşme ekranındaki 'Ses İzi' butonuyla müşterinin 3 saniyelik canlı konuşmasından 48 boyutlu Mel-band akustik konuşmacı vektörü (EMB_V1) kaydeder; sonraki aramalarda Cosine Similarity ile canlı kimlik doğrulama ve sentetik/deepfake ses uyarısı üretir." },
       { field: "ROI Rapor Ayarları", type: "Saatlik Temsilci Maliyeti (TL/$)", defaultVal: "Özelleştirilebilir", required: false, description: "AI vs. İnsan ROI raporundaki aylık tasarruf hesabının finansal baz değerleri." }
     ],
     sections: [
@@ -342,6 +342,10 @@ export const CHAPTERS_YONETIM_A = [
           lang: "bash",
           code: `cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend`
         }
+      },
+      {
+        heading: "3. Web Telefon Üzerinden Canlı Biyometrik Ses İzi Kaydı & Doğrulama Akışı",
+        body: "Bu modül Sistem Ayarları → Biyometrik Ses Analizi ekranından aktif edildiğinde, yetkili temsilcilerin tam ekran Web Telefon (InCall) kontrol şeridinde 'Ses İzi' butonu belirir. Temsilci 'Müşteri Ses İzini Kaydet (3 sn)' butonuna bastığında tarayıcıdaki WebAudio DSP motoru aktif çağrının müşteri ses akışını görüşmeyi kesmeden dinler, sessizlikleri VAD ile eler ve 3 saniyelik gerçek konuşmadan 48 boyutlu L2-normalize Mel-band akustik vektör (EMB_V1) çıkarıp PostgreSQL rehber kaydına (son 10 hane esnek numara eşleşmesiyle) yazar. Sonraki görüşmelerde 'Canlı Ses Doğrula (3 sn)' ile canlı ses vektörü kayıtlı EMB_V1 vektörüyle Cosine Similarity üzerinden karşılaştırılır; sonuç 'Doğrulandı (%)', 'Düşük Eşleşme' veya anti-spoofing eşiği aşılırsa 'Deepfake / Sentetik Risk' olarak anında gösterilir."
       }
     ],
     troubleshooting: [
@@ -349,6 +353,6 @@ export const CHAPTERS_YONETIM_A = [
       { problem: "Local TTS testi 'henüz kurulu değil' uyarısı veriyor", cause: "Sunucuda CPU-only PyTorch / ema-lightning / trnorm veya /opt/ai-project/models/ahenk-cep-tr ağırlıkları henüz indirilmemiş.", solution: "SSH üzerinden `cd /opt/ai-project && sudo bash scripts/install_ahenk_tts.sh && pm2 restart aida-backend` komutunu çalıştırıp testi tekrarlayın." }
     ],
     relatedPages: ["anons-yonetimi", "ai-temsilcileri", "api-butce-ve-tuketim", "rapor-duygu-analizi"],
-    relatedApis: ["GET /api/settings/ai-task-routing", "POST /api/settings/ai-task-routing/test", "GET /api/qa/questions", "POST /api/qa/questions", "POST /api/live-translator/translate-text"]
+    relatedApis: ["GET /api/settings/ai-task-routing", "POST /api/settings/ai-task-routing/test", "GET /api/settings/voice-biometrics", "GET /api/contacts/{phone}/voiceprint/status", "POST /api/contacts/{phone}/voiceprint/register", "POST /api/calls/active/biometrics/verify", "GET /api/qa/questions", "POST /api/qa/questions", "POST /api/live-translator/translate-text"]
   }
 ];
