@@ -593,7 +593,7 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
           {
             id: "hotel-pms",
             label: "Otel & PMS Yönetim Merkezi",
-            subtitle: "Check-In/Out, AI Uyandırma (*55), Kat Hizmetleri (*71-*74), Elektra & FIAS",
+            subtitle: "Check-In/Out, AI Uyandırma (*55), Kat Hizmetleri (*71-*73, *78), Elektra & FIAS",
             icon: Building2,
             visible: true
           },

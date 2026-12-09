@@ -118,15 +118,59 @@ def register_mobile_push_token(
 
 
 def get_registered_tokens_for_extension(extension: str, tenant_id: str = "tenant-default") -> List[Dict[str, Any]]:
+    ext_s = str(extension or "").strip()
+    if not ext_s:
+        return []
+    tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    seen_tokens = set()
+    results: List[Dict[str, Any]] = []
     try:
         from backend.main import settings_db
         tokens_map = settings_db.get("mobile_push_tokens") or {}
-        if not isinstance(tokens_map, dict):
-            return []
-        key = f"{str(tenant_id or 'tenant-default').strip()}:{str(extension).strip()}"
-        return list(tokens_map.get(key) or [])
+        if isinstance(tokens_map, dict):
+            candidate_keys = [f"{tid}:{ext_s}"]
+            if tid != "tenant-default":
+                candidate_keys.append(f"tenant-default:{ext_s}")
+            for key in candidate_keys:
+                for item in (tokens_map.get(key) or []):
+                    if isinstance(item, dict):
+                        tok = str(item.get("push_token") or "").strip()
+                        if tok and tok not in seen_tokens:
+                            seen_tokens.add(tok)
+                            results.append(dict(item))
+
+        # Fallback: also inspect legacy user-level fields (ios_voip_token / android_fcm_token / fcm_token)
+        for u in (settings_db.get("users") or []):
+            if not isinstance(u, dict):
+                continue
+            if str(u.get("extension") or "").strip() != ext_s:
+                continue
+            u_tid = str(u.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+            if tid not in ("all", "global") and u_tid != tid and tid != "tenant-default":
+                continue
+            ios_tok = str(u.get("ios_voip_token") or "").strip()
+            if ios_tok and ios_tok not in seen_tokens:
+                seen_tokens.add(ios_tok)
+                results.append({
+                    "extension": ext_s,
+                    "tenant_id": u_tid,
+                    "platform": "ios",
+                    "push_token": ios_tok,
+                    "device_name": "iOS Mobile App",
+                })
+            fcm_tok = str(u.get("android_fcm_token") or u.get("fcm_token") or "").strip()
+            if fcm_tok and fcm_tok not in seen_tokens:
+                seen_tokens.add(fcm_tok)
+                results.append({
+                    "extension": ext_s,
+                    "tenant_id": u_tid,
+                    "platform": "android",
+                    "push_token": fcm_tok,
+                    "device_name": "Android Mobile App",
+                })
     except Exception:
-        return []
+        pass
+    return results
 
 
 def _b64u(data: bytes) -> str:
@@ -314,6 +358,26 @@ async def send_fcm_voip_push(
         return {"ok": False, "platform": "android", "error": str(e)}
 
 
+_RECENT_PUSH_SENT: Dict[str, float] = {}
+_PUSH_DEDUP_TTL_SEC = 12.0
+
+
+def _resolve_extension_tenant_id(extension: str, fallback: str = "tenant-default") -> str:
+    ext_s = str(extension or "").strip()
+    if not ext_s:
+        return fallback
+    try:
+        from backend.main import settings_db
+        for u in (settings_db.get("users") or []):
+            if isinstance(u, dict) and str(u.get("extension") or "").strip() == ext_s:
+                t = str(u.get("tenant_id") or "").strip()
+                if t:
+                    return t
+    except Exception:
+        pass
+    return fallback
+
+
 async def dispatch_incoming_call_push(
     extension: str,
     caller_number: str,
@@ -325,7 +389,8 @@ async def dispatch_incoming_call_push(
     cfg = get_mobile_push_config()
     if not cfg.get("enabled"):
         return []
-    devices = get_registered_tokens_for_extension(extension, tenant_id=tenant_id)
+    eff_tid = str(tenant_id or "").strip() or _resolve_extension_tenant_id(extension)
+    devices = get_registered_tokens_for_extension(extension, tenant_id=eff_tid)
     if not devices:
         return []
     results = []
@@ -352,4 +417,57 @@ async def dispatch_incoming_call_push(
                     cfg=cfg,
                 )
             )
+    if results:
+        ok_cnt = sum(1 for r in results if r.get("ok"))
+        print(f"[MobilePush] Incoming call push -> ext={extension} caller={caller_number} sent={ok_cnt}/{len(results)}")
     return results
+
+
+def schedule_incoming_call_push(
+    extension: str,
+    caller_number: str = "",
+    caller_name: str = "",
+    call_id: str = "",
+    tenant_id: str = "",
+) -> bool:
+    """Non-blocking, deduplicated trigger for incoming VoIP push (safe to call from sync/async handlers)."""
+    ext_s = str(extension or "").strip()
+    if not ext_s:
+        return False
+    cfg = get_mobile_push_config()
+    if not cfg.get("enabled"):
+        return False
+    if not (cfg.get("apns_enabled") or cfg.get("fcm_enabled")):
+        return False
+
+    eff_tid = str(tenant_id or "").strip() or _resolve_extension_tenant_id(ext_s)
+    dedup_key = f"{eff_tid}:{ext_s}:{str(call_id or caller_number or 'ring').strip()}"
+    now_ts = time.time()
+    # Prune stale keys opportunistically
+    if len(_RECENT_PUSH_SENT) > 500:
+        cutoff = now_ts - 60.0
+        for k in [kk for kk, ts in list(_RECENT_PUSH_SENT.items()) if ts < cutoff]:
+            _RECENT_PUSH_SENT.pop(k, None)
+    last_ts = _RECENT_PUSH_SENT.get(dedup_key, 0.0)
+    if (now_ts - last_ts) < _PUSH_DEDUP_TTL_SEC:
+        return False
+    _RECENT_PUSH_SENT[dedup_key] = now_ts
+
+    try:
+        import asyncio
+        loop = asyncio.get_running_loop()
+        loop.create_task(
+            dispatch_incoming_call_push(
+                extension=ext_s,
+                caller_number=str(caller_number or "Bilinmeyen").strip(),
+                caller_name=str(caller_name or caller_number or "Gelen Çağrı").strip(),
+                call_id=str(call_id or "").strip(),
+                tenant_id=eff_tid,
+            )
+        )
+        return True
+    except RuntimeError:
+        return False
+    except Exception as e:
+        print(f"[MobilePush] Schedule warning: {e}")
+        return False

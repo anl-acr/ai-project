@@ -448,6 +448,7 @@ async def send_voicemail_email_notification(
     wav_path: str,
     created_at_utc: datetime.datetime,
     settings_db: dict,
+    transcript: Optional[str] = None,
 ) -> bool:
     to_addr = str(to_email or "").strip()
     if not to_addr or "@" not in to_addr:
@@ -479,6 +480,19 @@ async def send_voicemail_email_notification(
         safe_ext = _html.escape(str(extension or "-").strip())
         safe_caller = _html.escape(str(caller_number or "-").strip())
 
+        transcript_clean = str(transcript or "").strip()
+        transcript_plain = f"\n- Mesaj Metni (AI Deşifre):\n  \"{transcript_clean}\"\n" if transcript_clean else ""
+        transcript_html = (
+            f"""
+        <div style="background: #f1f5f9; border-left: 3px solid #0f172a; border-radius: 8px; padding: 12px 16px; margin-bottom: 18px;">
+          <div style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Sesli Mesaj Metni (AI Deşifre)</div>
+          <p style="margin: 0; font-size: 13px; color: #0f172a; line-height: 1.6; white-space: pre-wrap;">{_html.escape(transcript_clean)}</p>
+        </div>
+            """
+            if transcript_clean
+            else ""
+        )
+
         subject = f"Nornia — Yeni Sesli Mesaj ({caller_number})"
         body_plain = (
             f"Merhaba {user_full_name or extension},\n\n"
@@ -486,7 +500,8 @@ async def send_voicemail_email_notification(
             f"- Arayan Numara: {caller_number}\n"
             f"- Dahili: {extension}\n"
             f"- Tarih / Saat: {time_str} (TSİ)\n"
-            f"- Mesaj Süresi: {duration_seconds} saniye\n\n"
+            f"- Mesaj Süresi: {duration_seconds} saniye\n"
+            f"{transcript_plain}\n"
             f"Ses kaydı bu e-postanın ekinde (.wav) yer almaktadır. Ayrıca Web Panel > Sesli Posta sekmesinden veya masa telefonunuzdan *97 tuşlayarak dinleyebilirsiniz.\n"
             f"— Nornia\n"
         )
@@ -515,7 +530,7 @@ async def send_voicemail_email_notification(
             </tr>
           </table>
         </div>
-
+        {transcript_html}
         <p style="margin: 0; font-size: 12.5px; color: #64748b; line-height: 1.6;">
           Ses kaydı bu e-postanın ekinde (<strong>.wav</strong>) yer almaktadır. Dilerseniz Web Panel &gt; Sesli Posta sekmesinden veya masa telefonunuzdan <strong>*97</strong> tuşlayarak da dinleyebilirsiniz.
         </p>"""

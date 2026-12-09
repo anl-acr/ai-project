@@ -104,6 +104,10 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
 
   // GeoIP States
   const [allowedCountries, setAllowedCountries] = useState(["TR"]);
+  const [geoEnabled, setGeoEnabled] = useState(false);
+  const [geoBlockSip, setGeoBlockSip] = useState(true);
+  const [geoAllowWebhooks, setGeoAllowWebhooks] = useState(true);
+  const [geoStats, setGeoStats] = useState({ blocked_count: 0, recent_blocks: [] });
 
   // Advanced Security (Rate Limiting & Per-Subscriber Outbound Guard) States
   const [rateLimiting, setRateLimiting] = useState({
@@ -242,6 +246,13 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
         if (data.allowed_countries) {
           setAllowedCountries(data.allowed_countries);
         }
+        setGeoEnabled(Boolean(data.enabled));
+        setGeoBlockSip(data.block_sip !== false);
+        setGeoAllowWebhooks(data.allow_webhooks !== false);
+        setGeoStats({
+          blocked_count: Number(data.blocked_count || 0),
+          recent_blocks: Array.isArray(data.recent_blocks) ? data.recent_blocks : []
+        });
       }
     } catch (err) {
       console.error("GeoIP hatası:", err);
@@ -499,10 +510,20 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
       const res = await fetch(`${API_BASE}/api/security/geo`, {
         method: "POST",
         headers: getHeaders(),
-        body: JSON.stringify({ allowed_countries: allowedCountries })
+        body: JSON.stringify({
+          enabled: geoEnabled,
+          allowed_countries: allowedCountries,
+          block_sip: geoBlockSip,
+          allow_webhooks: geoAllowWebhooks
+        })
       });
       if (res.ok) {
-        setSuccess("Bölgesel erişim kuralları başarıyla kaydedildi.");
+        const saved = await res.json();
+        setGeoStats({
+          blocked_count: Number(saved.blocked_count || 0),
+          recent_blocks: Array.isArray(saved.recent_blocks) ? saved.recent_blocks : []
+        });
+        setSuccess("Bölgesel erişim (GeoIP) kuralları başarıyla kaydedildi.");
         setTimeout(() => setSuccess(""), 3000);
       } else {
         setError("Kurallar kaydedilirken bir hata oluştu.");
@@ -1051,6 +1072,67 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
                 </button>
               )}
             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className={`p-3.5 rounded-xl border ${geoEnabled ? borderLight : "border-slate-200/70 dark:border-slate-800"} bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-3`}>
+                <div>
+                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">GeoIP Engelleme</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">Yerel ağ/VPN IP'leri her zaman muaf tutulur.</div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!hasWritePermission}
+                  onClick={() => hasWritePermission && setGeoEnabled(v => !v)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${geoEnabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                >
+                  <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${geoEnabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                </button>
+              </div>
+              <div className="p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">SIP Kayıt Koruması</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">İzinli ülke dışı SIP kayıtlarını Fail2Ban ile engelle.</div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!hasWritePermission}
+                  onClick={() => hasWritePermission && setGeoBlockSip(v => !v)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${geoBlockSip ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                >
+                  <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${geoBlockSip ? "translate-x-5" : "translate-x-0.5"}`} />
+                </button>
+              </div>
+              <div className="p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Webhook Muafiyeti</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">WhatsApp / Meta / Telegram webhook'larına izin ver.</div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!hasWritePermission}
+                  onClick={() => hasWritePermission && setGeoAllowWebhooks(v => !v)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${geoAllowWebhooks ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                >
+                  <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${geoAllowWebhooks ? "translate-x-5" : "translate-x-0.5"}`} />
+                </button>
+              </div>
+            </div>
+
+            {geoStats.blocked_count > 0 && (
+              <div className="p-3.5 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-extrabold text-rose-700 dark:text-rose-300">Engellenen Ülke Dışı Erişimler ({geoStats.blocked_count})</span>
+                </div>
+                <div className="space-y-1 max-h-32 overflow-y-auto">
+                  {geoStats.recent_blocks.slice(0, 8).map((b, i) => (
+                    <div key={i} className="text-[11px] flex items-center justify-between text-slate-600 dark:text-slate-300 font-mono">
+                      <span>[{b.channel}] {b.ip} ({b.country_code}) — {b.target}</span>
+                      <span className="text-[10px] text-slate-400">{String(b.timestamp || "").slice(11, 19)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {COUNTRIES.map(c => {

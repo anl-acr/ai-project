@@ -798,7 +798,8 @@ def register_event_handlers(manager: Manager):
         if ch_ext:
             try:
                 from backend.main import set_live_extension_call_state
-                set_live_extension_call_state(ch_ext, "ringing", caller_number=caller_num)
+                caller_nm = str(event.get('CallerIDName') or "").strip()
+                set_live_extension_call_state(ch_ext, "ringing", caller_number=caller_num, call_id=lid, caller_name=caller_nm)
             except Exception:
                 pass
 
@@ -828,7 +829,8 @@ def register_event_handlers(manager: Manager):
         if ext_val:
             try:
                 from backend.main import set_live_extension_call_state
-                set_live_extension_call_state(ext_val, "ringing", caller_number=caller_num)
+                caller_nm = str(event.get('CallerIDName') or "").strip()
+                set_live_extension_call_state(ext_val, "ringing", caller_number=caller_num, call_id=lid, caller_name=caller_nm)
             except Exception:
                 pass
 
@@ -989,6 +991,13 @@ def register_event_handlers(manager: Manager):
             if status in ["Reachable", "Created", "Registered", "NonQualified", "NonQual", "Avail", "Available"]:
                 registered_endpoints.add(aor_str, extracted_ip, user_agent=ua_val)
                 print(f"[AMI] Endpoint Kaydedildi: {aor_str} (Dahili: {mapped_ext or aor_str}, IP: {extracted_ip}, UA: {ua_val})")
+                if extracted_ip:
+                    try:
+                        from backend.main import settings_db
+                        from backend.services.geoip_service import check_sip_geo_and_guard
+                        asyncio.create_task(check_sip_geo_and_guard(extracted_ip, aor_str, settings_db))
+                    except Exception:
+                        pass
                 if not mapped_ext:
                     asyncio.create_task(_handle_trunk_health_transition(aor_str, True, f"ContactStatus={status}", extracted_ip))
                 try:

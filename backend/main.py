@@ -583,6 +583,21 @@ async def auto_api_prefix_middleware(request: Request, call_next):
     )
     if path and not _skip_auto_api:
         request.scope["path"] = "/api" + path
+
+    # Real-time Geo-IP Country Blocking Enforcement (private/LAN/WireGuard IPs always whitelisted)
+    try:
+        from backend.services.geoip_service import check_http_geo_access
+        _geo_ip = extract_client_ip(request)
+        _geo_ok, _geo_cc, _geo_rsn = await check_http_geo_access(_geo_ip, request.scope.get("path", ""), settings_db)
+        if not _geo_ok:
+            add_system_log("SECURITY", "WARNING", f"GeoIP HTTP Engeli: {_geo_ip} ({_geo_cc}) -> {request.scope.get('path', '')}")
+            return JSONResponse(
+                status_code=403,
+                content={"detail": _geo_rsn, "country_code": _geo_cc, "code": "GEOIP_BLOCKED"},
+            )
+    except Exception:
+        pass
+
     response = await call_next(request)
 
     try:
@@ -5714,12 +5729,13 @@ bind=0.0.0.0:8089
         op_tunnel_line = f"outbound_proxy=sip:10.200.0.1:5060\\;lr{op_tunnel_tr}\n" if op_use_tunnel else ""
         op_realm = str(op_sh.get("realm") or "").strip()
         op_from_domain = op_realm if op_realm else (op_host if op_host != "127.0.0.1" else "ikonsip.com")
+        op_srtp_line = "media_encryption=sdes\n" if (op_proto == "tls" or bool(op_sh.get("srtp_enabled"))) else ""
         conf_content += f"""
 ; --- OPERATOR TRUNK (OUTBOUND LINK) ---
 [Operator_Trunk]
 type=endpoint
 transport={op_transport}
-context=from-trunk-{op_ref_safe_name}
+{op_srtp_line}context=from-trunk-{op_ref_safe_name}
 disallow=all
 allow={op_trunk_codecs}
 aors={op_ref_safe_name}-aor
@@ -5972,6 +5988,8 @@ qualify_frequency=30
         send_pai = "yes" if out_pai != "none" else "no"
         send_diversion = "yes" if out_diversion != "none" else "no"
         trust_id_in = "yes" if in_caller_hdr in ("rpid", "pai", "ppi", "default") else "no"
+        pbx_force_srtp = bool((settings_db.get("pbx") or {}).get("force_srtp", False))
+        trunk_srtp_line = "media_encryption=sdes\n" if (protocol == "tls" or bool(sip_hdrs.get("srtp_enabled")) or (pbx_force_srtp and protocol == "tls")) else ""
 
         # Resolve static from_user for PJSIP endpoint if applicable
         endpoint_from_user = ""
@@ -6017,7 +6035,7 @@ qualify_timeout=3.0
 [{name}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_line}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 aors={name}-aor
@@ -6053,7 +6071,7 @@ qualify_timeout=3.0
 [{name}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_line}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 aors={name}-aor
@@ -6095,7 +6113,7 @@ qualify_frequency=30
 [{name}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_line}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 auth={name}-auth
@@ -6126,7 +6144,7 @@ qualify_frequency=30
 [{acc_user}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_line}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 auth={name}-auth
@@ -6534,16 +6552,23 @@ remove_existing=yes
                 )
                 continue
             dev_is_remote = bool(dev.get("remote_access", False))
-            dev_tr_raw = "UDP" if dev_is_remote else str(dev.get("transport") or "UDP").strip().upper()
+            pbx_force_srtp_dev = bool((settings_db.get("pbx") or {}).get("force_srtp", False))
+            explicit_dev_tr = str(dev.get("transport") or "").strip().upper()
+            if explicit_dev_tr == "TLS" or (pbx_force_srtp_dev and has_ast_cert):
+                dev_tr_raw = "TLS"
+            elif dev_is_remote:
+                dev_tr_raw = "UDP"
+            else:
+                dev_tr_raw = explicit_dev_tr or "UDP"
             if dev_tr_raw == "TLS" and has_ast_cert:
                 dev_tr_line = "transport=transport-tls\nmedia_encryption=sdes\n"
             elif custom_bind_map:
                 # Multi-VLAN /30 mode: omit explicit transport so deskphones work over BOTH local LAN and wg-nornia (10.200.x.y)
-                dev_tr_line = ""
+                dev_tr_line = "media_encryption=sdes\n" if pbx_force_srtp_dev else ""
             elif dev_tr_raw in ("TCP", "TLS"):
-                dev_tr_line = "transport=transport-tcp\n"
+                dev_tr_line = "transport=transport-tcp\n" + ("media_encryption=sdes\n" if pbx_force_srtp_dev else "")
             else:
-                dev_tr_line = "transport=transport-udp\n"
+                dev_tr_line = "transport=transport-udp\n" + ("media_encryption=sdes\n" if pbx_force_srtp_dev else "")
 
             dev_rewrite_contact = "no" if (dev_is_remote or os.path.isfile("/etc/wireguard/wg-nornia.conf")) else "yes"
             conf_content += f"""
@@ -8441,8 +8466,9 @@ same => n,Hangup()
 ; Çağrı Yönlendirme (Her Zaman, Meşgulde, Zaman Aşımında, İptal Kodu) Prefix'leri
 {dynamic_feature_dialplan}
 
-; Otel / PMS Özellik Kodları: Kat Hizmetleri (*71 Temiz, *72 Kirli, *73 Arıza, *74 Onaylı) ve Uyandırma (*55 Kur, *56 İptal)
-exten => _*7[1-4],1,NoOp(Otel Kat Hizmetleri Kodu: Dahili=${{CALLERID(num)}} Kod=${{EXTEN:1}})
+; Otel / PMS Özellik Kodları: Kat Hizmetleri (*71 Temiz, *72 Kirli, *73 Arıza, *78 Onaylı) ve Uyandırma (*55 Kur, *56 İptal)
+; Not: *74 kodu Yönetici/Sekreter moduna aittir; çakışmayı önlemek için Onaylı kodu *78 kullanır.
+exten => _*7[1238],1,NoOp(Otel Kat Hizmetleri Kodu: Dahili=${{CALLERID(num)}} Kod=${{EXTEN:1}})
 same => n,Answer()
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=3)
@@ -10452,6 +10478,37 @@ def _get_callflow_outbound_override(call_id: str = "", callee: str = "") -> Opti
 
 
 @app.get("/api/inbound/resolve_trunk_forward", response_class=PlainTextResponse)
+def _resolve_tenant_id_for_telephony(extension: str = "", trunk_name: str = "", did: str = "") -> str:
+    """Resolves the real tenant_id for a calling extension, trunk, or DID instead of hardcoding tenant-default."""
+    ext_s = str(extension or "").strip()
+    if ext_s:
+        for u in (settings_db.get("users") or []):
+            if not isinstance(u, dict):
+                continue
+            if str(u.get("extension") or "").strip() == ext_s or str(u.get("sip_username") or "").strip() == ext_s:
+                t_val = str(u.get("tenant_id") or "").strip()
+                if t_val:
+                    return t_val
+            for sd in (u.get("sip_devices") or []):
+                if isinstance(sd, dict) and str(sd.get("sip_username") or "").strip() == ext_s:
+                    t_val = str(u.get("tenant_id") or "").strip()
+                    if t_val:
+                        return t_val
+    tr_s = str(trunk_name or "").strip().lower()
+    did_s = str(did or "").strip()
+    if tr_s or did_s:
+        for t in (settings_db.get("trunks") or []):
+            if not isinstance(t, dict):
+                continue
+            tn = str(t.get("trunk_name") or t.get("name") or "").strip().lower()
+            td = str(t.get("did_number") or "").strip()
+            if (tr_s and tn == tr_s) or (did_s and td and (did_s == td or did_s.endswith(td[-10:]))):
+                t_val = str(t.get("tenant_id") or "").strip()
+                if t_val:
+                    return t_val
+    return "tenant-default"
+
+
 async def resolve_inbound_trunk_forward_endpoint(
     trunk: str = "",
     did: str = "",
@@ -10469,7 +10526,8 @@ async def resolve_inbound_trunk_forward_endpoint(
     """
     try:
         from backend.services.license_service import is_tenant_license_hard_expired
-        is_hard_exp, exp_rsn = is_tenant_license_hard_expired(settings_db, "tenant-default")
+        eff_in_tid = _resolve_tenant_id_for_telephony(trunk_name=trunk, did=did)
+        is_hard_exp, exp_rsn = is_tenant_license_hard_expired(settings_db, eff_in_tid)
         if is_hard_exp:
             print(f"[License Block] Inbound trunk forward rejected (expired license): trunk={trunk} did={did} ({exp_rsn})")
             return "BLOCKED"
@@ -14657,13 +14715,42 @@ async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSessi
     if isinstance(matched_user_obj, dict):
         voip_tok = str(payload.get("voip_token") or "").strip()
         apns_tok = str(payload.get("apns_token") or "").strip()
+        fcm_tok = str(payload.get("fcm_token") or payload.get("android_fcm_token") or "").strip()
         tok_changed = False
-        if voip_tok and matched_user_obj.get("ios_voip_token") != voip_tok:
-            matched_user_obj["ios_voip_token"] = voip_tok
-            tok_changed = True
+        u_tid_push = str(matched_user_obj.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+        if voip_tok:
+            if matched_user_obj.get("ios_voip_token") != voip_tok:
+                matched_user_obj["ios_voip_token"] = voip_tok
+                tok_changed = True
+            try:
+                from backend.services.mobile_push_service import register_mobile_push_token
+                register_mobile_push_token(
+                    extension=ext or str(matched_user_obj.get("extension") or ""),
+                    platform="ios",
+                    push_token=voip_tok,
+                    tenant_id=u_tid_push,
+                    device_name=str(payload.get("device_name") or os_name or "iOS VoIP App"),
+                )
+            except Exception:
+                pass
         if apns_tok and matched_user_obj.get("ios_apns_token") != apns_tok:
             matched_user_obj["ios_apns_token"] = apns_tok
             tok_changed = True
+        if fcm_tok:
+            if matched_user_obj.get("android_fcm_token") != fcm_tok:
+                matched_user_obj["android_fcm_token"] = fcm_tok
+                tok_changed = True
+            try:
+                from backend.services.mobile_push_service import register_mobile_push_token
+                register_mobile_push_token(
+                    extension=ext or str(matched_user_obj.get("extension") or ""),
+                    platform="android",
+                    push_token=fcm_tok,
+                    tenant_id=u_tid_push,
+                    device_name=str(payload.get("device_name") or os_name or "Android Mobile App"),
+                )
+            except Exception:
+                pass
         if tok_changed:
             try:
                 save_settings(settings_db)
@@ -24645,10 +24732,13 @@ async def check_outbound_call(
         add_system_log("EMERGENCY", "WARNING", f"Acil Durum Çağrısı Başlatıldı (ACL/Limit Bypass): Dahili {caller_str or '-'} -> {callee_str}")
         return Response(content="ALLOW", media_type="text/plain")
 
+    # Multi-tenant çözümleme: arayan dahilinin gerçek tenant_id bilgisini al
+    eff_out_tid = _resolve_tenant_id_for_telephony(extension=caller_str)
+
     # OTEL / PMS ODA DIŞ ARAMA KİLİDİ (Check-Out sonrası oda dış arama engeli)
     try:
         from backend.services.hotel_pms_service import check_hotel_room_call_policy
-        _hp_ok_out, _hp_rsn_out = await check_hotel_room_call_policy(caller_str, callee_str, "tenant-default")
+        _hp_ok_out, _hp_rsn_out = await check_hotel_room_call_policy(caller_str, callee_str, eff_out_tid)
         if not _hp_ok_out:
             print(f"[Hotel PMS Block] Outbound room call denied: {caller_str} -> {callee_str} ({_hp_rsn_out})")
             return Response(content="DENY", media_type="text/plain")
@@ -24657,7 +24747,7 @@ async def check_outbound_call(
 
     # LİSANS SÜRESİ KONTROLÜ: Süre (ve ek süre) dolduğunda masa telefonları yalnızca yukarıdaki acil durum numaralarını arayabilir!
     from backend.services.license_service import is_tenant_license_hard_expired
-    is_hard_exp, exp_rsn = is_tenant_license_hard_expired(settings_db, "tenant-default")
+    is_hard_exp, exp_rsn = is_tenant_license_hard_expired(settings_db, eff_out_tid)
     if is_hard_exp:
         print(f"[License Block] Outbound call denied (expired license): {caller_str} -> {callee_str} ({exp_rsn})")
         await record_call_error_event(
@@ -32556,7 +32646,7 @@ async def record_call_ivr_event_endpoint(
 live_extension_call_state = {}
 
 
-def set_live_extension_call_state(ext_val: str, state: Optional[str], caller_number: str = "", call_id: str = ""):
+def set_live_extension_call_state(ext_val: str, state: Optional[str], caller_number: str = "", call_id: str = "", caller_name: str = ""):
     ext_s = str(ext_val or "").strip()
     if not ext_s or len(ext_s) > 6 or ext_s in ("s", "h") or ext_s.startswith("*"):
         return
@@ -32566,13 +32656,26 @@ def set_live_extension_call_state(ext_val: str, state: Optional[str], caller_num
         prev = live_extension_call_state.get(ext_s) or {}
         now_dt = datetime.datetime.utcnow()
         ring_started = prev.get("ring_started_at") if (state == "ringing" and prev.get("state") == "ringing" and prev.get("ring_started_at")) else (now_dt if state == "ringing" else None)
+        eff_caller = str(caller_number or prev.get("caller_number") or "").strip()
+        eff_call_id = str(call_id or prev.get("call_id") or "").strip()
         live_extension_call_state[ext_s] = {
             "state": state,
-            "caller_number": str(caller_number or prev.get("caller_number") or "").strip(),
-            "call_id": str(call_id or prev.get("call_id") or "").strip(),
+            "caller_number": eff_caller,
+            "call_id": eff_call_id,
             "ring_started_at": ring_started,
             "updated_at": now_dt
         }
+        if state == "ringing":
+            try:
+                from backend.services.mobile_push_service import schedule_incoming_call_push
+                schedule_incoming_call_push(
+                    extension=ext_s,
+                    caller_number=eff_caller,
+                    caller_name=str(caller_name or eff_caller or "Gelen Çağrı").strip(),
+                    call_id=eff_call_id,
+                )
+            except Exception:
+                pass
 
 
 def get_live_user_call_state(ext_val: str, is_reg: bool) -> str:
@@ -45696,11 +45799,70 @@ async def _finalize_voicemail_recording(
     add_system_log("VOICEMAIL", "INFO", f"Yeni Sesli Mesaj Kaydedildi: Arayan {eff_caller} -> Dahili {eff_ext} ({dur_sec} sn)")
     await _refresh_extension_mwi(eff_ext, db=db)
 
-    # Trigger Voicemail-to-Email notification with WAV attachment if enabled on user
+    # Trigger async AI Voicemail Transcription + Voicemail-to-Email (including transcript)
     user_dict = await _load_merged_user_by_ext(eff_ext, db=db)
-    if user_dict and bool(user_dict.get("voicemail_to_email")) and user_dict.get("email"):
-        asyncio.create_task(
-            send_voicemail_email_notification(
+
+    async def _transcribe_and_notify_voicemail():
+        vm_transcript = ""
+        try:
+            if active_wav and os.path.isfile(active_wav) and os.path.getsize(active_wav) > 1000:
+                from backend.services.ai_task_router import transcribe_routed_audio
+                prov_used, turns = await transcribe_routed_audio(active_wav, tenant_id=eff_tenant)
+                if turns:
+                    vm_transcript = " ".join(str(t[1] or "").strip() for t in turns if len(t) >= 2 and str(t[1] or "").strip()).strip()
+                elif prov_used == "gemini_delegate" or not vm_transcript:
+                    g_key = str((settings_db.get("api_keys") or {}).get("gemini_api_key") or os.getenv("GEMINI_API_KEY") or "").strip()
+                    if g_key:
+                        import base64
+                        with open(active_wav, "rb") as _vf:
+                            b64_wav = base64.b64encode(_vf.read()).decode("ascii")
+                        async with httpx.AsyncClient(timeout=35.0) as _hc:
+                            _gr = await _hc.post(
+                                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={g_key}",
+                                json={
+                                    "contents": [{
+                                        "parts": [
+                                            {"text": "Bu sesli posta kaydını olduğu gibi, ek yorum yapmadan Türkçe (veya konuşulan dilde) yazıya dök. Sadece deşifre metnini ver."},
+                                            {"inline_data": {"mime_type": "audio/wav", "data": b64_wav}},
+                                        ]
+                                    }]
+                                },
+                            )
+                            if _gr.status_code == 200:
+                                _gd = _gr.json()
+                                _cands = _gd.get("candidates") or []
+                                if _cands:
+                                    _parts = (_cands[0].get("content") or {}).get("parts") or []
+                                    vm_transcript = " ".join(str(p.get("text") or "").strip() for p in _parts if p.get("text")).strip()
+        except Exception as _e_vmt:
+            print(f"[Voicemail Transcription Warning]: {_e_vmt}")
+
+        if vm_transcript:
+            try:
+                vm_record["transcript"] = vm_transcript
+                vm_record["transcript_text"] = vm_transcript
+                for _v in (settings_db.get("voicemails") or []):
+                    if isinstance(_v, dict) and str(_v.get("id")) == eff_vm_id:
+                        _v["transcript"] = vm_transcript
+                        _v["transcript_text"] = vm_transcript
+                        break
+                save_settings(settings_db)
+                async with AsyncSessionLocal() as _vm_tsess:
+                    _vm_row = await _vm_tsess.get(VoicemailMessage, eff_vm_id)
+                    if _vm_row:
+                        _vm_row.transcript_text = vm_transcript
+                        await _vm_tsess.commit()
+                await ws_manager.broadcast({
+                    "type": "voicemail_transcribed",
+                    "extension": eff_ext,
+                    "vm_id": eff_vm_id,
+                    "transcript": vm_transcript,
+                })
+            except Exception as _e_vms:
+                print(f"[Voicemail Transcript Persist Warning]: {_e_vms}")
+
+        if user_dict and bool(user_dict.get("voicemail_to_email")) and user_dict.get("email"):
+            await send_voicemail_email_notification(
                 to_email=str(user_dict.get("email")),
                 user_full_name=str(user_dict.get("full_name") or eff_ext),
                 extension=eff_ext,
@@ -45709,8 +45871,10 @@ async def _finalize_voicemail_recording(
                 wav_path=active_wav,
                 created_at_utc=now_utc,
                 settings_db=settings_db,
+                transcript=vm_transcript or None,
             )
-        )
+
+    asyncio.create_task(_transcribe_and_notify_voicemail())
 
     try:
         await ws_manager.broadcast({
@@ -48539,7 +48703,23 @@ async def cleanup_fail2ban_blocked_ips_endpoint(
 
 @app.get("/api/security/geo")
 async def get_geo_security(user_info: dict = Depends(get_user_info)):
-    return settings_db.get("security_geo", DEFAULT_SETTINGS["security_geo"])
+    from backend.services.geoip_service import normalize_geo_config, get_geo_stats
+    cfg = normalize_geo_config(settings_db.get("security_geo", DEFAULT_SETTINGS.get("security_geo")))
+    return {**cfg, **get_geo_stats()}
+
+
+@app.get("/api/security/geo/test")
+async def test_geo_security_ip(ip: str, user_info: dict = Depends(get_user_info)):
+    from backend.services.geoip_service import lookup_ip_country, check_http_geo_access
+    cc, cname = await lookup_ip_country(ip)
+    allowed, _, reason = await check_http_geo_access(ip, "/api/auth/login", settings_db)
+    return {
+        "ip": ip,
+        "country_code": cc or "-",
+        "country_name": cname,
+        "allowed": allowed,
+        "reason": reason,
+    }
 
 @app.get("/api/security/advanced")
 async def get_advanced_security(user_info: dict = Depends(get_user_info)):
@@ -48685,13 +48865,29 @@ async def unquarantine_subscriber_endpoint(
     }
 
 class GeoSecuritySchema(BaseModel):
-    allowed_countries: List[str]
+    enabled: bool = True
+    allowed_countries: List[str] = ["TR"]
+    block_sip: bool = True
+    allow_webhooks: bool = True
+    whitelist_ips: List[str] = []
 
 @app.post("/api/security/geo")
 async def save_geo_security(payload: GeoSecuritySchema, user_info: dict = Depends(get_user_info)):
-    settings_db["security_geo"] = payload.model_dump()
+    from backend.services.geoip_service import normalize_geo_config, get_geo_stats
+    clean_cfg = normalize_geo_config(payload.model_dump())
+    settings_db["security_geo"] = clean_cfg
     save_settings(settings_db)
-    return {"status": "success", "message": "Bölgesel erişim (GeoIP) kuralları başarıyla kaydedildi."}
+    add_system_log(
+        "SECURITY",
+        "INFO",
+        f"GeoIP Kuralları Güncellendi: Durum={'Aktif' if clean_cfg['enabled'] else 'Pasif'}, İzinli Ülkeler={','.join(clean_cfg['allowed_countries'])}, SIP Engeli={'Açık' if clean_cfg['block_sip'] else 'Kapalı'}",
+    )
+    return {
+        "status": "success",
+        "message": "Bölgesel erişim (GeoIP) kuralları başarıyla kaydedildi ve aktif edildi.",
+        **clean_cfg,
+        **get_geo_stats(),
+    }
 
 
 from backend.services.totp_service import (

@@ -70,6 +70,7 @@ HOUSEKEEPING_CODE_MAP = {
     "71": ("clean", "Temiz (Hazır)"),
     "72": ("dirty", "Kirli (Temizlik Bekliyor)"),
     "73": ("maintenance", "Arıza / Bakım Gerekli"),
+    "78": ("inspected", "Kontrol Edildi (Onaylı)"),
     "74": ("inspected", "Kontrol Edildi (Onaylı)"),
 }
 
@@ -791,11 +792,12 @@ async def execute_hotel_wakeup_call(wakeup_id: int, tenant_id: Optional[str] = N
         originated_ok = False
         try:
             from backend.services.ami_manager import get_ami_manager
-            ami = get_ami_manager()
+            ami = await get_ami_manager()
             if ami and getattr(ami, "connected", False):
+                # Dial via Local/{ext}@queue_agent_ring/n so PJSIP/SIP/SCCP/WebPhone multi-device targets resolve cleanly
                 res = await ami.send_action({
                     "Action": "Originate",
-                    "Channel": f"PJSIP/{wk.extension}",
+                    "Channel": f"Local/{wk.extension}@queue_agent_ring/n",
                     "Application": "Playback",
                     "Data": audio_file,
                     "CallerID": f"Uyandirma Servisi <*55>",

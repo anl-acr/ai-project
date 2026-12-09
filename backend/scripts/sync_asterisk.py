@@ -718,12 +718,13 @@ bind=0.0.0.0:8089
             op_tunnel_line_s = f"outbound_proxy=sip:10.200.0.1:5060\\;lr{op_tunnel_tr_s}\n" if op_use_tunnel_s else ""
             op_realm_s = str(op_sh_s.get("realm") or "").strip()
             op_domain_s = op_realm_s if op_realm_s else (op_host_s if op_host_s != "127.0.0.1" else "ikonsip.com")
+            op_srtp_s = "media_encryption=sdes\n" if (op_proto_s == "tls" or bool(op_sh_s.get("srtp_enabled"))) else ""
             pjsip_custom_content += f"""
 ; --- OPERATOR TRUNK (OUTBOUND LINK) ---
 [Operator_Trunk]
 type=endpoint
 transport={op_tr_s}
-context=from-trunk-{op_ref_safe_s}
+{op_srtp_s}context=from-trunk-{op_ref_safe_s}
 disallow=all
 allow={op_allow_s}
 aors={op_ref_safe_s}-aor
@@ -886,6 +887,8 @@ from_domain={op_domain_s}
             send_pai = "yes" if out_pai != "none" else "no"
             send_diversion = "yes" if out_diversion != "none" else "no"
             trust_id_in = "yes" if in_caller_hdr in ("rpid", "pai", "ppi", "default") else "no"
+            pbx_force_srtp_s = bool((sdata.get("pbx") or {}).get("force_srtp", False))
+            trunk_srtp_s = "media_encryption=sdes\n" if (protocol == "tls" or bool(sh.get("srtp_enabled")) or (pbx_force_srtp_s and protocol == "tls")) else ""
 
             endpoint_from_user = ""
             if out_from_user == "trunk_username" and username:
@@ -928,7 +931,7 @@ qualify_timeout=3.0
 [{name}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_s}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 aors={name}-aor
@@ -957,7 +960,7 @@ qualify_timeout=3.0
 [{name}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_s}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 aors={name}-aor
@@ -992,7 +995,7 @@ qualify_frequency=30
 [{name}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_s}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 auth={name}-auth
@@ -1022,7 +1025,7 @@ qualify_frequency=30
 [{acc_user}]
 type=endpoint
 transport={transport}
-context=from-trunk-{name}
+{trunk_srtp_s}context=from-trunk-{name}
 disallow=all
 allow={allow_codecs}
 auth={name}-auth
@@ -1170,10 +1173,13 @@ qualify_frequency=30
             if not is_act:
                 continue
             ext = str(u.get("extension", "")).strip()
-            if not ext or ext in seen_exts:
+            u_tid_s = str(u.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+            ext_t_key_s = (u_tid_s, ext)
+            if not ext or ext_t_key_s in seen_exts:
                 continue
-            seen_exts.add(ext)
+            seen_exts.add(ext_t_key_s)
             seen_sip_eps.add(ext.lower())
+            tenant_var_line_s = f"set_var=NORNIA_TENANT_ID={u_tid_s}\n" if u_tid_s else ""
             pwd = resolve_secure_sip_password(ext, u.get("sip_password") or "")
             name = u.get("full_name") or u.get("username") or ext
             try:
@@ -1578,16 +1584,23 @@ remove_existing=yes
                     )
                     continue
                 d_is_remote = bool(dev_obj.get("remote_access", False))
-                d_tr_raw = "UDP" if d_is_remote else str(dev_obj.get("transport") or "UDP").strip().upper()
+                pbx_force_srtp_dev_s = bool((sdata.get("pbx") or {}).get("force_srtp", False))
+                explicit_d_tr = str(dev_obj.get("transport") or "").strip().upper()
+                if explicit_d_tr == "TLS" or (pbx_force_srtp_dev_s and has_ast_cert):
+                    d_tr_raw = "TLS"
+                elif d_is_remote:
+                    d_tr_raw = "UDP"
+                else:
+                    d_tr_raw = explicit_d_tr or "UDP"
                 if d_tr_raw == "TLS" and has_ast_cert:
                     d_tr_line = "transport=transport-tls\nmedia_encryption=sdes\n"
                 elif custom_bind_map_s:
                     # Multi-VLAN /30 mode: omit explicit transport so deskphones work over BOTH local LAN and wg-nornia (10.200.x.y)
-                    d_tr_line = ""
+                    d_tr_line = "media_encryption=sdes\n" if pbx_force_srtp_dev_s else ""
                 elif d_tr_raw in ("TCP", "TLS"):
-                    d_tr_line = "transport=transport-tcp\n"
+                    d_tr_line = "transport=transport-tcp\n" + ("media_encryption=sdes\n" if pbx_force_srtp_dev_s else "")
                 else:
-                    d_tr_line = "transport=transport-udp\n"
+                    d_tr_line = "transport=transport-udp\n" + ("media_encryption=sdes\n" if pbx_force_srtp_dev_s else "")
 
                 d_rewrite_contact = "no" if (d_is_remote or os.path.isfile("/etc/wireguard/wg-nornia.conf")) else "yes"
                 pjsip_custom_content += f"""
@@ -1607,7 +1620,7 @@ send_pai=yes
 send_rpid=yes
 rpid_immediate=yes
 mailboxes={ext}@default
-{pg_lines}auth={d_su}-auth
+{pg_lines}{tenant_var_line_s}auth={d_su}-auth
 aors={d_su}
 callerid="{safe_nm}" <{ext}>
 
@@ -2324,6 +2337,22 @@ same => n(chk_ptime),GotoIf($["${OUT_MAXPTIME}" = ""]?done_hdrs)
 same => n,Set(PJSIP_HEADER(add,X-Maxptime)=${OUT_MAXPTIME})
 same => n(done_hdrs),Return()
 
+[apply-distinctive-ring]
+; Pre-dial subroutine: injects Alert-Info & X-Nornia-Ring-Profile headers on outgoing PJSIP / chan_sip channels
+; ARG1 = Alert-Info token (internal|external|vip|queue|urgent), ARG2 = Bellcore cadence (dr1..dr5)
+exten => s,1,NoOp(Distinctive Ringtone Pre-Dial: Token=${ARG1}, Bellcore=${ARG2}, Chan=${CHANNEL(name)})
+same => n,GotoIf($["${ARG1}" = "" | "${ARG1}" = "NONE" | "${ARG1}" = "none" | "${ARG1}" = "default"]?dr_done)
+same => n,Set(DR_TECH=${CUT(CHANNEL(name),/,1)})
+same => n,GotoIf($["${DR_TECH}" = "PJSIP"]?dr_pjsip)
+same => n,GotoIf($["${DR_TECH}" = "SIP"]?dr_sip:dr_done)
+same => n(dr_pjsip),Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=${ARG1})
+same => n,Set(PJSIP_HEADER(add,X-Nornia-Ring-Profile)=${ARG1})
+same => n,Return()
+same => n(dr_sip),Set(DR_BC=${IF($["${ARG2}" != ""]?${ARG2}:dr1)})
+same => n,SIPAddHeader(Alert-Info: <Bellcore-${DR_BC}>)
+same => n,Return()
+same => n(dr_done),Return()
+
 [outbound_pin_auth_sub]
 exten => s,1,NoOp(Giden Arama Parola Dogrulamasi Basladi: Kural=${ARG1}, Arayan=${CALLERID(num)}, Aranan=${ARG2})
 same => n,Set(PIN_RULE_ID=${ARG1})
@@ -2601,7 +2630,11 @@ same => n,Set(RG_REM=${IF($[${RG_MAX_W} > 0]?$[${RG_MAX_W} - ${RG_ELAPSED}]:${RG
 same => n,GotoIf($[${RG_REM} <= 0]?rg_exec_failover)
 same => n,Set(RG_STEP_T=${IF($["${RG_PER_ANN}" != "" & ${RG_PER_INT} < ${RG_REM}]?${RG_PER_INT}:${RG_REM})})
 same => n,Set(RG_STEP_T=${IF($[${RG_MAX_W} = 0 & ${RG_RING_T} < ${RG_STEP_T}]?${RG_RING_T}:${RG_STEP_T})})
-same => n,Dial(${RG_ALL_DIAL},${RG_STEP_T},${RG_DIAL_OPTS})
+same => n,Set(DR_RG_RES=${CURL(http://127.0.0.1:8000/api/calls/resolve_ring_profile?call_id=${URIENCODE(${CALL_UUID})}&caller=${URIENCODE(${CALLERID(num)})}&callee=${URIENCODE(${RG_EXT})}&source=ring_group)})
+same => n,Set(DR_RG_TOK=${CUT(DR_RG_RES,|,1)})
+same => n,Set(DR_RG_BC=${CUT(DR_RG_RES,|,2)})
+same => n,Set(RG_DIAL_OPTS_EFF=${IF($["${DR_RG_TOK}" != "" & "${DR_RG_TOK}" != "NONE"]?${RG_DIAL_OPTS}b(apply-distinctive-ring^s^1(${DR_RG_TOK},${DR_RG_BC})):${RG_DIAL_OPTS})})
+same => n,Dial(${RG_ALL_DIAL},${RG_STEP_T},${RG_DIAL_OPTS_EFF})
 same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?rg_mark_ans_all)
 same => n,GotoIf($["${RG_MAX_W}" = "0"]?rg_exec_failover)
 same => n,Set(RG_ELAPSED=$[${EPOCH} - ${RG_START_EP}])
@@ -2637,7 +2670,11 @@ same => n,Set(RG_REM=${IF($[${RG_MAX_W} > 0]?$[${RG_MAX_W} - ${RG_ELAPSED}]:${RG
 same => n,GotoIf($[${RG_REM} <= 0]?rg_exec_failover)
 same => n,Set(RG_STEP_T=${IF($[${RG_RING_T} < ${RG_REM}]?${RG_RING_T}:${RG_REM})})
 same => n,NoOp(Calma Grubu [${RG_EXT}/${RG_STRAT}] Adim #${RG_M_IDX}: Dahili=${RG_CUR_MEM}, Cihaz=${MULTI_DIAL_STR}, Sure=${RG_STEP_T}s)
-same => n,Dial(${MULTI_DIAL_STR},${RG_STEP_T},${RG_DIAL_OPTS})
+same => n,Set(DR_RGS_RES=${CURL(http://127.0.0.1:8000/api/calls/resolve_ring_profile?call_id=${URIENCODE(${CALL_UUID})}&caller=${URIENCODE(${CALLERID(num)})}&callee=${URIENCODE(${RG_CUR_MEM})}&source=ring_group)})
+same => n,Set(DR_RGS_TOK=${CUT(DR_RGS_RES,|,1)})
+same => n,Set(DR_RGS_BC=${CUT(DR_RGS_RES,|,2)})
+same => n,Set(RG_SEQ_OPTS=${IF($["${DR_RGS_TOK}" != "" & "${DR_RGS_TOK}" != "NONE"]?${RG_DIAL_OPTS}b(apply-distinctive-ring^s^1(${DR_RGS_TOK},${DR_RGS_BC})):${RG_DIAL_OPTS})})
+same => n,Dial(${MULTI_DIAL_STR},${RG_STEP_T},${RG_SEQ_OPTS})
 same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?rg_mark_ans_seq)
 same => n(rg_seq_next),Set(RG_M_IDX=$[${RG_M_IDX} + 1])
 same => n,Goto(rg_seq_loop)
@@ -2816,8 +2853,9 @@ same => n(hangup_transfer),Hangup()
 
 __WEBRTC_FEATURES_BLOCK__
 
-; Otel / PMS Özellik Kodları: Kat Hizmetleri (*71 Temiz, *72 Kirli, *73 Arıza, *74 Onaylı) ve Uyandırma (*55 Kur, *56 İptal)
-exten => _*7[1-4],1,NoOp(Otel Kat Hizmetleri Kodu: Dahili=${CALLERID(num)} Kod=${EXTEN:1})
+; Otel / PMS Özellik Kodları: Kat Hizmetleri (*71 Temiz, *72 Kirli, *73 Arıza, *78 Onaylı) ve Uyandırma (*55 Kur, *56 İptal)
+; Not: *74 kodu Yönetici/Sekreter moduna aittir; çakışmayı önlemek için Onaylı kodu *78 kullanır.
+exten => _*7[1238],1,NoOp(Otel Kat Hizmetleri Kodu: Dahili=${CALLERID(num)} Kod=${EXTEN:1})
 same => n,Answer()
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=3)
@@ -3070,18 +3108,22 @@ same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${AG_EP_LIST}))
 same => n,GotoIf($["${MULTI_DIAL_STR}" = ""]?after_dial_pjsip)
 same => n,Set(CONNECTEDLINE(num,i)=${EXTEN})
 same => n,Set(CONNECTEDLINE(name)=${IF($["${FWD_CALLEE_NAME}" != ""]?${FWD_CALLEE_NAME}:${EXTEN})})
+same => n,Set(DR_EXT_RES=${CURL(http://127.0.0.1:8000/api/calls/resolve_ring_profile?call_id=${URIENCODE(${CALL_UUID})}&caller=${URIENCODE(${CALLERID(num)})}&callee=${URIENCODE(${EXTEN})})})
+same => n,Set(DR_EXT_TOK=${CUT(DR_EXT_RES,|,1)})
+same => n,Set(DR_EXT_BC=${CUT(DR_EXT_RES,|,2)})
+same => n,Set(DR_EXT_OPT=${IF($["${DR_EXT_TOK}" != "" & "${DR_EXT_TOK}" != "NONE"]?b(apply-distinctive-ring^s^1(${DR_EXT_TOK},${DR_EXT_BC})):)})
 same => n,GotoIf($["${SUB_ANY_BUSY}" != "1"]?dial_pjsip_normal)
 same => n,GotoIf($["${FWD_CW}" = "0"]?dial_pjsip_cw_disabled)
 same => n,NoOp(2. CAGRI AKTIF [MESGUL ANONSU + ESZAMANLI CALDIRMA]: ${MULTI_DIAL_STR} Timeout=${DIAL_TIMEOUT}s)
 same => n,Progress()
 same => n,GotoIf($[${STAT(e,/var/lib/asterisk/moh/nornia_busy_cw/01_busy_cw.wav)}]?dial_pjsip_cw_moh:dial_pjsip_normal)
-same => n(dial_pjsip_cw_moh),Dial(${MULTI_DIAL_STR},${DIAL_TIMEOUT},tTgIm(nornia_busy_cw))
+same => n(dial_pjsip_cw_moh),Dial(${MULTI_DIAL_STR},${DIAL_TIMEOUT},tTgIm(nornia_busy_cw)${DR_EXT_OPT})
 same => n,Goto(after_dial_pjsip)
 same => n(dial_pjsip_cw_disabled),NoOp(2. CAGRI KAPALI - ABONE MESGUL: ${EXTEN} -> Direkt Mesgul Anonsu / Yonlendirme)
 same => n,Set(DIALSTATUS=BUSY)
 same => n,Goto(after_dial_pjsip)
 same => n(dial_pjsip_normal),NoOp(PJSIP Dahiliye Arama Yapiliyor [Coklu SIP Cihazi]: ${MULTI_DIAL_STR} Timeout=${DIAL_TIMEOUT}s)
-same => n,Dial(${MULTI_DIAL_STR},${DIAL_TIMEOUT},tTgI)
+same => n,Dial(${MULTI_DIAL_STR},${DIAL_TIMEOUT},tTgI${DR_EXT_OPT})
 same => n(after_dial_pjsip),NoOp(PJSIP Arama Sonucu: ${DIALSTATUS})
 same => n,GotoIf($["${DIALSTATUS}"="ANSWER"]?end_call)
 
@@ -3296,7 +3338,11 @@ same => n,GotoIf($["${AG_EP_LIST}" = "NONE" | "${AG_EP_LIST}" = ""]?ag_unavailab
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${AG_EP_LIST}))
 same => n,GotoIf($["${MULTI_DIAL_STR}" = "" | "${MULTI_DIAL_STR}" = "PJSIP/"]?ag_unavailable)
 same => n,NoOp(Kuyruk Temsilcisi Eszamanli Caldiriliyor [Coklu SIP Cihazi]: ${MULTI_DIAL_STR} | CallerID=${CALLERID(all)})
-same => n,Dial(${MULTI_DIAL_STR},,tTg)
+same => n,Set(DR_Q_RES=${CURL(http://127.0.0.1:8000/api/calls/resolve_ring_profile?call_id=${URIENCODE(${CALL_UUID})}&caller=${URIENCODE(${CALLERID(num)})}&callee=${URIENCODE(${EXTEN})}&queue_ext=${URIENCODE(${CUR_Q_EXT})}&source=queue)})
+same => n,Set(DR_Q_TOK=${CUT(DR_Q_RES,|,1)})
+same => n,Set(DR_Q_BC=${CUT(DR_Q_RES,|,2)})
+same => n,Set(DR_Q_OPT=${IF($["${DR_Q_TOK}" != "" & "${DR_Q_TOK}" != "NONE"]?b(apply-distinctive-ring^s^1(${DR_Q_TOK},${DR_Q_BC})):)})
+same => n,Dial(${MULTI_DIAL_STR},,tTg${DR_Q_OPT})
 same => n,Hangup()
 same => n(ag_unavailable),Hangup(20)
 

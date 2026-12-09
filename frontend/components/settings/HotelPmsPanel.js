@@ -31,7 +31,7 @@ const HK_META = {
   clean: { label: "Temiz", code: "*71", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" },
   dirty: { label: "Kirli", code: "*72", cls: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300" },
   maintenance: { label: "Arıza / Bakım", code: "*73", cls: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" },
-  inspected: { label: "Onaylı", code: "*74", cls: "bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300" }
+  inspected: { label: "Onaylı", code: "*78", cls: "bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300" }
 };
 
 const LANG_OPTIONS = [
@@ -337,7 +337,7 @@ export default function HotelPmsPanel({
               )}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
-              Check-In/Check-Out dış arama kilidi, kat hizmetleri (<code className="font-mono">*71–*74</code>), çok dilli AI uyandırma (<code className="font-mono">*55</code>), çağrı ücretlendirme (Folio) ve ElektraWeb / FIAS (OPERA & Fidelio) PMS köprüsü.
+              Check-In/Check-Out dış arama kilidi, kat hizmetleri (<code className="font-mono">*71–*73, *78</code>), çok dilli AI uyandırma (<code className="font-mono">*55</code>), çağrı ücretlendirme (Folio) ve ElektraWeb / FIAS (OPERA & Fidelio) PMS köprüsü.
             </p>
           </div>
         </div>
@@ -573,7 +573,7 @@ export default function HotelPmsPanel({
                           <option value="clean">*71 Temiz</option>
                           <option value="dirty">*72 Kirli</option>
                           <option value="maintenance">*73 Arıza</option>
-                          <option value="inspected">*74 Onaylı</option>
+                          <option value="inspected">*78 Onaylı</option>
                         </select>
                       </div>
                     )}
