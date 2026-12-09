@@ -128,11 +128,32 @@ async def stream_elevenlabs_tts_to_asterisk(text: str, voice_id: str, stability:
         except Exception:
             pass
 
-async def execute_async_tool_and_feed_context(tool_name: str, args_dict: dict, call_id: str, gemini_ws: any, tenant_id: str = "tenant-default"):
-    """Executes background tools asynchronously (appointments, CRM query, webhooks) and feeds results back to Gemini Live."""
+async def execute_async_tool_and_feed_context(
+    tool_name: str,
+    args_dict: dict,
+    call_id: str,
+    gemini_ws: any,
+    tenant_id: str = "tenant-default",
+    ai_agent: Optional[dict] = None,
+):
+    """Executes background tools asynchronously (appointments, CRM query, custom APIs, MCP tools, webhooks) and feeds results back to Gemini Live."""
     try:
         tool_result = ""
         print(f"[Async Tool Engine] Executing '{tool_name}' with args: {args_dict}")
+
+        # Optional Tool Filler Speech while slow external HTTP/DB/MCP tool executes
+        if isinstance(ai_agent, dict) and ai_agent.get("tool_filler_enabled"):
+            filler_txt = str(ai_agent.get("tool_filler_text") or "Bir saniye lütfen, sistemden kontrol ediyorum...").strip()
+            if filler_txt and gemini_ws:
+                try:
+                    await gemini_ws.send(json.dumps({
+                        "clientContent": {
+                            "turns": [{"role": "user", "parts": [{"text": f"[SİSTEM NOTU: Araç çalışırken bekleme boşluğu olmasın diye müşteriye çok kısa şunu söyle: \"{filler_txt}\"]"}]}],
+                            "turnComplete": True,
+                        }
+                    }))
+                except Exception:
+                    pass
         
         if tool_name in ["randevu_olustur", "book_appointment", "create_appointment"]:
             date_val = str(args_dict.get("date") or args_dict.get("tarih") or datetime.now().strftime("%Y-%m-%d")).strip()
@@ -250,8 +271,40 @@ async def execute_async_tool_and_feed_context(tool_name: str, args_dict: dict, c
                         tool_result = f"Webhook Başarılı. Yanıt: {resp.text[:100]}"
             else:
                 tool_result = "Webhook URL belirtilmedi."
+        elif str(tool_name or "").startswith("mcp_"):
+            # Model Context Protocol (MCP) JSON-RPC Tool Server Invocation
+            if isinstance(ai_agent, dict) and ai_agent.get("mcp_enabled"):
+                from backend.services.mcp_client_service import call_mcp_tool
+                _ok_mcp, _mcp_res = await call_mcp_tool(ai_agent.get("mcp_servers") or [], tool_name, args_dict)
+                tool_result = _mcp_res
+            else:
+                tool_result = "MCP entegrasyonu bu AI temsilcisinde aktif değil."
         else:
-            tool_result = f"İşlem '{tool_name}' başarıyla yürütüldü."
+            # Universal Custom API Execution (custom_api_<id> or matching custom API name)
+            _custom_handled = False
+            try:
+                from backend.services.tool_executor import execute_custom_api
+                st_ca = load_settings()
+                c_apis = st_ca.get("custom_apis", []) or []
+                is_ca_match = str(tool_name or "").startswith("custom_api_") or any(
+                    str(a.get("id") or "") == str(tool_name or "") or str(a.get("name") or "").lower() == str(tool_name or "").lower()
+                    for a in c_apis if isinstance(a, dict) and a.get("is_active", True)
+                )
+                if is_ca_match:
+                    ca_name = tool_name
+                    if not str(ca_name).startswith("custom_api_"):
+                        m_api = next((a for a in c_apis if isinstance(a, dict) and str(a.get("name") or "").lower() == str(tool_name or "").lower()), None)
+                        if m_api and m_api.get("id"):
+                            ca_name = f"custom_api_{m_api['id']}"
+                    clean_ca_args = {k: v for k, v in (args_dict or {}).items() if k != "name"}
+                    ca_res = await execute_custom_api(ca_name, clean_ca_args)
+                    tool_result = json.dumps(ca_res, ensure_ascii=False)[:1200] if isinstance(ca_res, (dict, list)) else str(ca_res)[:1200]
+                    _custom_handled = True
+            except Exception as e_ca:
+                tool_result = f"Özel API çağrısı sırasında hata oluştu: {e_ca}"
+                _custom_handled = True
+            if not _custom_handled:
+                tool_result = f"İşlem '{tool_name}' başarıyla yürütüldü."
             
         print(f"[Async Tool Engine] Tool '{tool_name}' executed. Result: {tool_result}")
         
@@ -3114,35 +3167,47 @@ async def fetch_customer_crm_context_for_ai(call_id: str, did: str, ai_agent: di
         crm_sections = []
         lookup_local = bool(ai_agent.get("crm_lookup_local_contacts", True))
 
-        # 1. Local Contacts & Appointments Lookup
+        # 1. Local Contacts & Appointments Lookup (using exact ORM columns)
         if lookup_local and caller_clean:
             try:
                 async with AsyncSessionLocal() as session:
                     res_c = await session.execute(select(Contact))
                     for c in res_c.scalars().all():
-                        c_digits = "".join(ch for ch in str(c.phone or "") if ch.isdigit())
+                        c_digits = "".join(ch for ch in str(getattr(c, "phone_number", "") or "") if ch.isdigit())
                         if c_digits and (c_digits == caller_clean or (len(last_10) >= 7 and c_digits.endswith(last_10))):
+                            full_nm = f"{getattr(c, 'first_name', '') or ''} {getattr(c, 'last_name', '') or ''}".strip() or "Kayıtlı Müşteri"
                             crm_sections.append(
-                                f"- Müşteri Adı Soyadı: {c.name}\n"
-                                f"- Firma / Kurum: {c.company or 'Belirtilmemiş'}\n"
-                                f"- E-Posta: {c.email or 'Belirtilmemiş'}\n"
-                                f"- Müşteri Segmenti / Etiket: {c.tag or 'Standart'}\n"
-                                f"- Müşteri Özel Notu: {c.notes or 'Yok'}"
+                                f"- Müşteri Adı Soyadı: {full_nm}\n"
+                                f"- Telefon: {getattr(c, 'phone_number', '') or caller_raw}\n"
+                                f"- E-Posta: {getattr(c, 'email', '') or 'Belirtilmemiş'}"
                             )
                             break
 
-                    res_a = await session.execute(select(Appointment).order_by(Appointment.id.desc()).limit(25))
+                    res_a = await session.execute(select(Appointment).order_by(Appointment.id.desc()).limit(30))
                     matched_apps = []
                     for a in res_a.scalars().all():
-                        a_digits = "".join(ch for ch in str(a.customer_phone or "") if ch.isdigit())
+                        a_digits = "".join(ch for ch in str(getattr(a, "customer_phone", "") or "") if ch.isdigit())
                         if a_digits and (a_digits == caller_clean or (len(last_10) >= 7 and a_digits.endswith(last_10))):
+                            appt_t = getattr(a, "appointment_time", None)
+                            appt_s = appt_t.strftime("%d.%m.%Y %H:%M") if hasattr(appt_t, "strftime") else str(appt_t or "-")
                             matched_apps.append(
-                                f"  * Randevu Tarihi: {a.appointment_date} | Durum: {a.status} | Not: {a.notes or '-'}"
+                                f"  * Randevu Tarihi: {appt_s} | Durum: {getattr(a, 'status', '-')} | Not: {getattr(a, 'notes', None) or '-'}"
                             )
                     if matched_apps:
                         crm_sections.append("- Mevcut Randevu Kayıtları:\n" + "\n".join(matched_apps[:3]))
             except Exception as loc_err:
                 print(f"[AI CRM Local Lookup Warning]: {loc_err}")
+
+        # 1B. Cross-Call Customer Memory (returning caller's last 3 call summaries)
+        if isinstance(ai_agent, dict) and ai_agent.get("cross_call_memory_enabled") and caller_clean:
+            try:
+                from backend.services.ai_voice_enhancements import fetch_cross_call_memory_block
+                mem_tid = str(ai_agent.get("tenant_id") or "tenant-default")
+                mem_block = await fetch_cross_call_memory_block(caller_raw, call_id, tenant_id=mem_tid, max_calls=3)
+                if mem_block:
+                    crm_sections.append(mem_block.strip())
+            except Exception as mem_err:
+                print(f"[CrossCallMemory Inject Warning]: {mem_err}")
 
         # 2. External Customer CRM REST API Lookup
         crm_api_url = str(ai_agent.get("crm_api_url") or "").strip()
@@ -3240,27 +3305,45 @@ async def fetch_customer_crm_context_for_ai(call_id: str, did: str, ai_agent: di
 
 
 async def dispatch_ai_crm_post_call_webhook(call_id: str, did: str, ai_agent: dict, hangup_source: str = "customer"):
-    """Görüşme tamamlandığında AI Agent için tanımlanmış CRM Post-Call Webhook URL varsa çağrı özetini ve transkriptini CRM'e iletir."""
+    """Görüşme tamamlandığında opsiyonel Structured JSON Extraction çalıştırır ve CRM Post-Call Webhook URL'sine iletir."""
     if not ai_agent:
         return
     webhook_url = str(ai_agent.get("crm_post_call_webhook_url") or "").strip()
-    if not webhook_url:
+    extract_enabled = bool(ai_agent.get("structured_extraction_enabled"))
+    if not webhook_url and not extract_enabled:
         return
     try:
         from sqlalchemy import select
         from backend.database.models import Transcript
         caller_num = ""
         duration_sec = 0
+        call_summary = ""
         transcript_lines = []
         async with AsyncSessionLocal() as session:
             db_call = await session.get(Call, call_id)
             if db_call:
                 caller_num = str(db_call.caller_number or "")
+                call_summary = str(db_call.summary or "")
                 if db_call.start_time and db_call.end_time:
                     duration_sec = max(0, int((db_call.end_time - db_call.start_time).total_seconds()))
             res_t = await session.execute(select(Transcript).where(Transcript.call_id == call_id).order_by(Transcript.timestamp))
             for t in res_t.scalars().all():
                 transcript_lines.append({"speaker": t.speaker, "text": t.text, "timestamp": str(t.timestamp or "")})
+
+        # Run Structured JSON Extraction BEFORE dispatching CRM Webhook
+        extracted_payload = None
+        if extract_enabled and transcript_lines:
+            try:
+                from backend.services.ai_voice_enhancements import extract_structured_call_data
+                eff_tid = str(ai_agent.get("tenant_id") or "tenant-default")
+                extracted_payload = await extract_structured_call_data(call_id, transcript_lines, ai_agent, tenant_id=eff_tid)
+                if extracted_payload:
+                    print(f"[StructuredExtraction] Call={call_id} extracted: {json.dumps(extracted_payload, ensure_ascii=False)[:300]}")
+            except Exception as e_ext:
+                print(f"[StructuredExtraction Trigger Warning]: {e_ext}")
+
+        if not webhook_url:
+            return
 
         headers = {"Content-Type": "application/json", "User-Agent": "AIDA-AI-Voice-CRM/2.5"}
         auth_type = str(ai_agent.get("crm_auth_type") or "none").lower()
@@ -3278,7 +3361,7 @@ async def dispatch_ai_crm_post_call_webhook(call_id: str, did: str, ai_agent: di
             print(f"[Post-Call Webhook SSRF Blocked]: {err_post}")
             return
         verify_tls = os.getenv("NORNIA_ALLOW_INSECURE_TLS", "0") != "1"
-        async with httpx.AsyncClient(timeout=5.0, verify=verify_tls) as client:
+        async with httpx.AsyncClient(timeout=6.0, verify=verify_tls) as client:
             await client.post(
                 webhook_url,
                 json={
@@ -3291,6 +3374,8 @@ async def dispatch_ai_crm_post_call_webhook(call_id: str, did: str, ai_agent: di
                     "ai_agent_name": ai_agent.get("name"),
                     "hangup_source": hangup_source,
                     "duration_seconds": duration_sec,
+                    "summary": call_summary,
+                    "extracted_data": extracted_payload,
                     "transcript": transcript_lines
                 },
                 headers=headers
@@ -3864,22 +3949,69 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                 else:
                     print(f"[ElevenLabs WARNING] UYARI: Temsilci '{ai_agent.get('name')}' ElevenLabs TTS olarak seçildi ancak ElevenLabs API Key henüz girilmemiş! Gemini Dahili Ses Motoruna geçiliyor.")
 
-        # 1.5 Multi-Engine Realtime Voice Orchestrator (OpenAI Realtime + Deepgram/Cartesia/ElevenLabs + Failover)
+        # 1.5 Multi-Engine Realtime Voice Orchestrator (OpenAI Realtime + Deepgram + ElevenLabs ConvAI + Budget Guard)
         from backend.services.realtime_voice_engine import (
             get_provider_keys as _rt_get_keys,
             resolve_voice_engine_chain as _rt_resolve_chain,
             run_openai_realtime_session as _rt_run_openai,
             run_deepgram_pipeline_session as _rt_run_deepgram,
+            run_elevenlabs_convai_session as _rt_run_elevenlabs_convai,
+        )
+        from backend.services.ai_voice_enhancements import (
+            is_ai_budget_hard_stopped as _check_budget_stop,
+            build_pronunciation_prompt_block as _build_pron_block,
+            apply_pronunciation_to_tts_text as _apply_pron_tts,
+            InboundAudioDenoiser as _InboundDenoiser,
+            compute_call_latency_and_cost as _compute_ai_telemetry,
+            record_ai_call_cost_to_budget as _record_ai_cost,
         )
         _rt_tenant_id = str((ai_agent or {}).get("tenant_id") or "tenant-default")
         _rt_keys = _rt_get_keys(settings_data, _rt_tenant_id)
         _rt_chain = _rt_resolve_chain(ai_agent, _rt_keys)
 
+        # Optional Hard Budget Cutoff Guardrail
+        _budget_stopped, _budget_rsn = _check_budget_stop(settings_data, _rt_tenant_id)
+        if _budget_stopped:
+            print(f"[AI Budget Hard-Stop] Call={call_id} blocked: {_budget_rsn}")
+            try:
+                from backend.services.ami_manager import redirect_call_to_human as _b_redir
+                _fb_t = str((ai_agent or {}).get("transfer_target") or "transfer_to_human").strip()
+                await _b_redir(call_id, extension=_fb_t, context="webrtc_agents" if _fb_t != "transfer_to_human" else "default")
+                call_handed_off = True
+            except Exception:
+                pass
+            writer.close()
+            await writer.wait_closed()
+            return
+
+        async def _build_enriched_alt_prompt() -> str:
+            p_txt = await compile_system_prompt(ai_agent)
+            if (ai_agent or {}).get("use_rag_kb", True):
+                try:
+                    from backend.services.rag_service import get_voice_ai_rag_context
+                    kb_ctx, _, _ = await get_voice_ai_rag_context(tenant_id=_rt_tenant_id)
+                    if kb_ctx:
+                        p_txt += kb_ctx
+                except Exception:
+                    pass
+            try:
+                crm_c = await fetch_customer_crm_context_for_ai(call_id, did, ai_agent)
+                if crm_c:
+                    p_txt += crm_c
+            except Exception:
+                pass
+            p_txt += _build_pron_block(ai_agent)
+            if isinstance(override_cfg, dict) and isinstance(override_cfg.get("lead_variables"), dict):
+                lv = override_cfg["lead_variables"]
+                if lv:
+                    p_txt += "\n--- DIŞ ARAMA MÜŞTERİ DEĞİŞKENLERİ ---\n" + "\n".join(f"- {k}: {v}" for k, v in lv.items()) + "\n"
+            return p_txt
+
         async def _try_alt_realtime_engines(alt_engines: list, reason_label: str = "primary") -> bool:
             if not alt_engines:
                 return False
             nonlocal silence_task
-            _alt_prompt = await compile_system_prompt(ai_agent)
+            _alt_prompt = await _build_enriched_alt_prompt()
 
             async def _alt_on_transcript(speaker_label: str, text_val: str):
                 try:
@@ -3889,6 +4021,11 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
 
             async def _alt_on_transfer(target_ext: str):
                 try:
+                    if isinstance(ai_agent, dict) and ai_agent.get("warm_transfer_whisper_enabled"):
+                        from backend.services.tool_executor import warm_transfer_with_whisper_briefing
+                        ok_w = await warm_transfer_with_whisper_briefing(call_id, target_ext, is_mobile=False)
+                        if ok_w:
+                            return
                     from backend.services.ami_manager import redirect_call_to_human as _rt_redirect
                     await _rt_redirect(call_id, extension=target_ext, context="webrtc_agents")
                 except Exception as _te:
@@ -3913,6 +4050,19 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                         except Exception:
                             pass
                         silence_task = None
+                    if _eng == "elevenlabs_convai":
+                        await _rt_run_elevenlabs_convai(
+                            call_id=call_id,
+                            reader=reader,
+                            writer=writer,
+                            ai_agent=ai_agent,
+                            keys=_rt_keys,
+                            system_instruction=_alt_prompt,
+                            on_transcript=_alt_on_transcript,
+                            on_transfer=_alt_on_transfer,
+                            on_hangup=_alt_on_hangup,
+                        )
+                        return True
                     if _eng == "openai_realtime":
                         await _rt_run_openai(
                             call_id=call_id,
@@ -3954,6 +4104,14 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                         pass
                     continue
             return False
+
+        # Direct ElevenLabs Conversational AI Engine when configured with elevenlabs_agent_id
+        if llm_provider == "elevenlabs" and elevenlabs_agent_id:
+            if await _try_alt_realtime_engines(["elevenlabs_convai"], reason_label="elevenlabs_convai_primary"):
+                writer.close()
+                await writer.wait_closed()
+                return
+            print("[ElevenLabs ConvAI] Bağlantı kurulamadı, yedek motora geçiliyor...", flush=True)
 
         # If the agent explicitly selected a non-Gemini primary realtime engine (OpenAI Realtime / Deepgram+Cartesia / Deepgram+ElevenLabs)
         if _rt_chain and _rt_chain[0] != "gemini_live":
@@ -4062,6 +4220,36 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         silence_timeout_sec = int(ai_agent.get("silence_timeout_sec", 8) or 8) if ai_agent else 8
         max_silence_retries = int(ai_agent.get("max_silence_retries", 2) or 2) if ai_agent else 2
         max_call_duration_sec = int(ai_agent.get("max_call_duration_sec", 600) or 600) if ai_agent else 600
+        inbound_denoise_enabled = bool(ai_agent.get("inbound_denoise_enabled", False)) if ai_agent else False
+        dtmf_tools_enabled = bool(ai_agent.get("dtmf_tools_enabled", False)) if ai_agent else False
+        warm_transfer_whisper_enabled = bool(ai_agent.get("warm_transfer_whisper_enabled", False)) if ai_agent else False
+        barge_in_min_words = max(1, int(ai_agent.get("barge_in_min_words", 1) or 1)) if ai_agent else 1
+        mcp_enabled = bool(ai_agent.get("mcp_enabled", False)) if ai_agent else False
+
+        # Inject Outbound AI Dialer Lead Variables if present in route override
+        if isinstance(override_cfg, dict) and isinstance(override_cfg.get("lead_variables"), dict):
+            _lv_map = override_cfg.get("lead_variables") or {}
+            if _lv_map:
+                _lv_lines = "\n".join(f"- {k}: {v}" for k, v in _lv_map.items() if str(v or "").strip())
+                if _lv_lines:
+                    system_instruction += f"\n\n--- DIŞ ARAMA MÜŞTERİ BİLGİLERİ (KİŞİSELLEŞTİRME) ---\n{_lv_lines}\nBu arama bir dış arama kampanyasıdır; müşteriye yukarıdaki bilgilerle hitap et.\n"
+
+        # Inject Pronunciation Dictionary (if enabled on agent)
+        _pron_blk = _build_pron_block(ai_agent)
+        if _pron_blk:
+            system_instruction += _pron_blk
+
+        # Inject MCP Tool Server Definitions (if enabled on agent)
+        if mcp_enabled and isinstance(ai_agent, dict) and ai_agent.get("mcp_servers"):
+            try:
+                from backend.services.mcp_client_service import discover_mcp_tools, build_mcp_prompt_instructions
+                _mcp_tools = await discover_mcp_tools(ai_agent.get("mcp_servers") or [])
+                _mcp_prompt = build_mcp_prompt_instructions(_mcp_tools)
+                if _mcp_prompt:
+                    system_instruction += _mcp_prompt
+                    print(f"[MCP Live Inject] {len(_mcp_tools)} MCP aracı sistem talimatına eklendi.")
+            except Exception as _e_mcp_i:
+                print(f"[MCP Live Inject Warning]: {_e_mcp_i}")
 
         # Inject Smart Two-Tier RAG Knowledge Base (Inline for small KB, Dynamic Hybrid Search for large KB like 100-page guides)
         call_eff_tid = str((ai_agent or {}).get("tenant_id") or "tenant-default").strip() or "tenant-default"
@@ -4169,7 +4357,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
         system_instruction += "2. Canlı temsilciye veya belirli bir dahiliye transfer etmek için (müşteri temsilci veya kişiyi istediğinde): Cümlenin sonuna '[ACTION: TRANSFER]' veya hedef dahili için '[ACTION: TRANSFER:1000]' yaz.\n"
         if abuse_shield_enabled:
             system_instruction += "3. Küfür/hakaret durumunda: Cümlenin sonuna '[ACTION: ABUSE]' yaz.\n"
-        system_instruction += "4. Randevu kaydı, müşteri sorgulama veya webhook çalıştırmak için: Cümlenin sonuna '[ACTION: TOOL_CALL name=\"randevu_olustur\" date=\"YYYY-MM-DD\" time=\"HH:MM\" customer_name=\"...\"]' yaz.\n"
+        system_instruction += "4. Randevu kaydı, müşteri sorgulama, özel API veya MCP aracı çalıştırmak için: Cümlenin sonuna '[ACTION: TOOL_CALL name=\"randevu_olustur\" date=\"YYYY-MM-DD\" time=\"HH:MM\" customer_name=\"...\"]' yaz.\n"
+        if dtmf_tools_enabled:
+            system_instruction += "5. Karşı tarafa telefon tuş tonu (DTMF - örn. IVR menüsü geçme) göndermen gerekirse cümlenin sonuna '[ACTION: DTMF:1234]' yaz. Müşteri telefonundan tuşlama yaparsa sana '[MÜŞTERİ TELEFON TUŞLAMASI (DTMF): ...]' olarak iletilecektir.\n"
         system_instruction += "Bu eylem ve araç kodlarını sesli okuma, sadece metne ekle.\n"
         print(f"Sistem talimatlari derlendi: {len(system_instruction)} karakter.")
 
@@ -4261,7 +4451,11 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             "last_activity_ts": asyncio.get_event_loop().time(),
             "call_start_ts": asyncio.get_event_loop().time(),
             "silence_retries_used": 0,
+            "last_user_end_ts": None,
+            "turn_latencies_ms": [],
+            "total_ai_chars": 0,
         }
+        inbound_denoiser = _InboundDenoiser() if inbound_denoise_enabled else None
         
         # Pre-generate 6-second (300 frames of 20ms = 48000 samples at 8kHz) ambient noise loop if enabled
         ambient_frames_loop = []
@@ -4324,7 +4518,23 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 audio_buffer = bytearray()
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
                 min_barge_chunks = max(1, int(round(barge_in_min_duration_ms / 100.0)))
-                
+                dtmf_digits_buf = []
+                dtmf_flush_task = None
+
+                async def _flush_dtmf_buffer():
+                    await asyncio.sleep(1.5)
+                    if dtmf_digits_buf and gemini_ws:
+                        code_str = "".join(dtmf_digits_buf)
+                        dtmf_digits_buf.clear()
+                        print(f"[AudioSocket DTMF] Müşteri tuşlaması AI'a iletiliyor: {code_str}")
+                        await write_db_transcript(call_id, "customer", f"[DTMF Tuşlama: {code_str}]")
+                        await gemini_ws.send(json.dumps({
+                            "clientContent": {
+                                "turns": [{"role": "user", "parts": [{"text": f"[MÜŞTERİ TELEFON TUŞLAMASI (DTMF): {code_str}]"}]}],
+                                "turnComplete": True,
+                            }
+                        }))
+
                 while True:
                     # Read Audiosocket frame: 3 bytes header (type + length)
                     h = await reader.readexactly(3)
@@ -4336,9 +4546,36 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         break
                         
                     payload = await reader.readexactly(p_len)
-                    
+
+                    if m_type == 0x03 and dtmf_tools_enabled:  # Mid-Call DTMF Digit Frame
+                        try:
+                            digit_ch = payload.decode("ascii", errors="ignore").strip()[:1]
+                            if digit_ch:
+                                call_state["last_activity_ts"] = asyncio.get_event_loop().time()
+                                if dtmf_flush_task and not dtmf_flush_task.done():
+                                    dtmf_flush_task.cancel()
+                                if digit_ch == "#":
+                                    if dtmf_digits_buf and gemini_ws:
+                                        code_str = "".join(dtmf_digits_buf)
+                                        dtmf_digits_buf.clear()
+                                        await write_db_transcript(call_id, "customer", f"[DTMF Tuşlama: {code_str}]")
+                                        await gemini_ws.send(json.dumps({
+                                            "clientContent": {
+                                                "turns": [{"role": "user", "parts": [{"text": f"[MÜŞTERİ TELEFON TUŞLAMASI (DTMF): {code_str}]"}]}],
+                                                "turnComplete": True,
+                                            }
+                                        }))
+                                else:
+                                    dtmf_digits_buf.append(digit_ch)
+                                    dtmf_flush_task = asyncio.create_task(_flush_dtmf_buffer())
+                        except Exception as e_dtmf_rx:
+                            print(f"[AudioSocket DTMF Parse Warning]: {e_dtmf_rx}")
+                        continue
+
                     if m_type == 0x10: # Audio data (8kHz slin)
                         frame_count += 1
+                        if inbound_denoiser is not None:
+                            payload = inbound_denoiser.process_frame(payload)
                         # Gürültü ve sessizlik analizi için genlik hesaplama
                         import array
                         samples = array.array('h', payload)
@@ -4397,6 +4634,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 silence_frames += 1
                                 if silence_frames >= vad_target_frames:
                                     print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik).")
+                                    call_state["last_user_end_ts"] = asyncio.get_event_loop().time()
                                     user_is_speaking = False
                                     silence_frames = 0
                                     
@@ -4521,9 +4759,14 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 async for raw_response in gemini_ws:
                     resp = json.loads(raw_response)
                     
-                    # Update model speaking state
+                    # Update model speaking state & capture E2E turn latency
                     if "serverContent" in resp:
                         if "modelTurn" in resp["serverContent"]:
+                            if not call_state.get("model_is_speaking") and call_state.get("last_user_end_ts"):
+                                _lat_ms = (asyncio.get_event_loop().time() - call_state["last_user_end_ts"]) * 1000.0
+                                if 30.0 <= _lat_ms <= 20000.0:
+                                    call_state["turn_latencies_ms"].append(round(_lat_ms, 1))
+                                call_state["last_user_end_ts"] = None
                             call_state["model_is_speaking"] = True
                             call_state["tool_call_in_progress"] = False
                         if resp["serverContent"].get("turnComplete"):
@@ -4657,6 +4900,10 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     if "serverContent" in resp and resp["serverContent"].get("interrupted"):
                         last_amp = call_state.get("last_buf_amp", 0)
                         barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
+                        cur_words = len([w for w in current_user_text.split() if w.strip()])
+                        if barge_in_min_words > 1 and cur_words > 0 and cur_words < barge_in_min_words:
+                            print(f"[Smart Barge-In Guard] Ignored short backchannel ({cur_words} < {barge_in_min_words} words): '{current_user_text.strip()}'")
+                            continue
                         if barge_in_blocked or last_amp < barge_in_threshold_amp:
                             print(f"[Barge-in Guard] Ignored interruption event (blocked={barge_in_blocked}, amp={last_amp:.1f}, threshold={barge_in_threshold_amp}).")
                             continue
@@ -4715,6 +4962,23 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 call_state["should_hangup"] = True
                                 clean_ai_text = clean_ai_text.replace("[ACTION: HANGUP]", "").strip()
                             import re
+                            dtmf_out_match = re.search(r"\[ACTION:\s*DTMF:([0-9*#A-Da-d]+)\]", clean_ai_text, re.IGNORECASE)
+                            if dtmf_out_match and dtmf_tools_enabled:
+                                dtmf_digits_send = dtmf_out_match.group(1).strip()
+                                clean_ai_text = re.sub(r"\[ACTION:\s*DTMF:[0-9*#A-Da-d]+\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                                async def _send_ai_dtmf(_cid: str, _digs: str):
+                                    try:
+                                        from backend.services.ami_manager import get_ami_manager, active_channels, call_id_to_asterisk_id
+                                        _ami_d = await get_ami_manager()
+                                        _ast_i = call_id_to_asterisk_id.get(_cid, _cid)
+                                        _ch = active_channels.get(_ast_i)
+                                        if _ami_d and _ch:
+                                            for _dc in _digs:
+                                                await _ami_d.send_action({"Action": "PlayDTMF", "Channel": _ch, "Digit": _dc, "Duration": "120"})
+                                                await asyncio.sleep(0.18)
+                                    except Exception as _ed:
+                                        print(f"[AI DTMF Send Warning]: {_ed}")
+                                asyncio.create_task(_send_ai_dtmf(call_id, dtmf_digits_send))
                             transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::(\w+))?\]", clean_ai_text)
                             if transfer_match or "[ACTION: TRANSFER]" in clean_ai_text:
                                 target_ext = transfer_match.group(1) if (transfer_match and transfer_match.group(1)) else "transfer_to_human"
@@ -4729,9 +4993,20 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         set_live_extension_call_state(target_ext, "ringing", call_id=call_id)
                                     except Exception:
                                         pass
-                                from backend.services.ami_manager import redirect_call_to_human
-                                ctx = "webrtc_agents" if target_ext != "transfer_to_human" else "default"
-                                asyncio.create_task(redirect_call_to_human(call_id, extension=target_ext, context=ctx))
+                                async def _exec_transfer_action(_cid: str, _tgt: str):
+                                    if warm_transfer_whisper_enabled and _tgt and _tgt != "transfer_to_human":
+                                        try:
+                                            from backend.services.tool_executor import warm_transfer_with_whisper_briefing
+                                            is_mob = len("".join(ch for ch in _tgt if ch.isdigit())) >= 10
+                                            ok_warm = await warm_transfer_with_whisper_briefing(_cid, _tgt, is_mobile=is_mob)
+                                            if ok_warm:
+                                                return
+                                        except Exception as _ew:
+                                            print(f"[Warm Transfer Fallback]: {_ew}")
+                                    from backend.services.ami_manager import redirect_call_to_human
+                                    ctx = "webrtc_agents" if _tgt != "transfer_to_human" else "default"
+                                    await redirect_call_to_human(_cid, extension=_tgt, context=ctx)
+                                asyncio.create_task(_exec_transfer_action(call_id, target_ext))
                             if "[ACTION: ABUSE]" in clean_ai_text:
                                 print("[Action Marker] Abuse shield requested via [ACTION: ABUSE]")
                                 call_state["should_hangup"] = True
@@ -4744,15 +5019,24 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     match = re.search(r"name=['\"]([^'\"]+)['\"]", clean_ai_text)
                                     t_name = match.group(1) if match else "randevu_olustur"
                                     kv_dict = dict(re.findall(r"(\w+)=['\"]([^'\"]+)['\"]", clean_ai_text))
-                                    asyncio.create_task(execute_async_tool_and_feed_context(tool_name=t_name, args_dict=kv_dict, call_id=call_id, gemini_ws=gemini_ws))
+                                    asyncio.create_task(execute_async_tool_and_feed_context(
+                                        tool_name=t_name,
+                                        args_dict=kv_dict,
+                                        call_id=call_id,
+                                        gemini_ws=gemini_ws,
+                                        tenant_id=call_eff_tid,
+                                        ai_agent=ai_agent,
+                                    ))
                                     clean_ai_text = re.sub(r"\[ACTION: TOOL_CALL[^\]]*\]", "", clean_ai_text).strip()
                                     clean_ai_text = re.sub(r"\[TOOL:[^\]]*\]", "", clean_ai_text).strip()
                                 except Exception as parse_err:
                                     print(f"[Tool Call Parse Warning]: {parse_err}")
 
+                            call_state["total_ai_chars"] = call_state.get("total_ai_chars", 0) + len(clean_ai_text)
                             await write_db_transcript(call_id, "ai", clean_ai_text)
                             if is_elevenlabs_tts and elevenlabs_api_key:
-                                asyncio.create_task(stream_elevenlabs_tts_to_asterisk(clean_ai_text, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
+                                spoken_el = _apply_pron_tts(clean_ai_text, ai_agent)
+                                asyncio.create_task(stream_elevenlabs_tts_to_asterisk(spoken_el, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
                             current_ai_text = ""
                             
                         # Flush any remaining audio in the buffer at the end of the turn
@@ -4861,10 +5145,34 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 if call_state and call_state.get("should_hangup"):
                     h_source = "ai"
                     
+                # Persist real per-turn E2E Latency & Cost Telemetry
+                try:
+                    if call_state:
+                        _dur_s = max(0, int(round(asyncio.get_event_loop().time() - float(call_state.get("call_start_ts") or 0))))
+                        _tel = _compute_ai_telemetry(
+                            turn_latencies_ms=call_state.get("turn_latencies_ms") or [],
+                            duration_sec=_dur_s,
+                            provider_key=str((ai_agent or {}).get("realtime_engine") or "gemini_live"),
+                            total_chars_spoken=int(call_state.get("total_ai_chars") or 0),
+                        )
+                        async with AsyncSessionLocal() as _t_sess:
+                            _t_call = await _t_sess.get(Call, call_id)
+                            if _t_call:
+                                _t_call.ai_latency_ms = _tel["ai_latency_ms"]
+                                _t_call.ai_latency_p95_ms = _tel["ai_latency_p95_ms"]
+                                _t_call.ai_tokens_used = _tel["ai_tokens_used"]
+                                _t_call.ai_cost_usd = _tel["ai_cost_usd"]
+                                await _t_sess.commit()
+                        if _tel["ai_cost_usd"] > 0:
+                            from backend.main import settings_db as _m_sdb
+                            _record_ai_cost(_m_sdb, _tel["ai_cost_usd"])
+                except Exception as _e_tel:
+                    print(f"[AI Telemetry Persist Warning]: {_e_tel}")
+
                 # Generate summary in background (optional, or just save end of call)
                 await end_call_db(call_id, hangup_source=h_source)
                 try:
-                    if 'ai_agent' in locals() and ai_agent and ai_agent.get("crm_post_call_webhook_url"):
+                    if 'ai_agent' in locals() and ai_agent and (ai_agent.get("crm_post_call_webhook_url") or ai_agent.get("structured_extraction_enabled")):
                         asyncio.create_task(dispatch_ai_crm_post_call_webhook(call_id, locals().get("did", "s"), ai_agent, hangup_source=h_source))
                 except Exception as e_post_crm:
                     print(f"[AI CRM Post-Call Trigger Warning]: {e_post_crm}")

@@ -114,6 +114,10 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
   const [editResetPeriod, setEditResetPeriod] = useState(false);
 
   const [resetConfirmProvider, setResetConfirmProvider] = useState(null);
+  const [hardStopEnabled, setHardStopEnabled] = useState(false);
+  const [monthlyLimitUsd, setMonthlyLimitUsd] = useState("100");
+  const [monthSpentUsd, setMonthSpentUsd] = useState(0);
+  const [guardSaving, setGuardSaving] = useState(false);
 
   const getProtocol = () =>
     typeof window !== "undefined" && window.location.protocol === "https:" ? "https:" : "http:";
@@ -141,6 +145,16 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
 
   useEffect(() => {
     fetchBudgets();
+    const protocol = getProtocol();
+    fetch(`${protocol}//${backendHost}/api/settings/ai-budget-guard`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d) return;
+        setHardStopEnabled(Boolean(d.budget_hard_stop_enabled));
+        setMonthlyLimitUsd(String(d.monthly_limit_usd || 100));
+        setMonthSpentUsd(Number(d.current_month_spent_usd || 0));
+      })
+      .catch(() => {});
 
     const checkPermissions = async () => {
       try {
@@ -610,6 +624,57 @@ export default function APIBudgetSettings({ backendHost = "localhost:8000" }) {
       )}
 
       {/* Top 4 KPI Cards */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={!hasWritePermission}
+            onClick={() => hasWritePermission && setHardStopEnabled(v => !v)}
+            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${hardStopEnabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+          >
+            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${hardStopEnabled ? "translate-x-5" : "translate-x-0.5"}`} />
+          </button>
+          <div>
+            <div className="text-xs font-extrabold text-slate-800 dark:text-white">Aylık Sert AI Bütçe Koruması (Otomatik Durdurma)</div>
+            <div className="text-[11px] text-slate-500">Limit dolduğunda yeni AI çağrıları otomatik olarak canlı temsilciye aktarılır. Bu ay tahmini harcama: <strong>${monthSpentUsd.toFixed(4)}</strong></div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs font-bold text-slate-500">Limit ($):</span>
+          <input
+            type="number"
+            min={0}
+            step="1"
+            value={monthlyLimitUsd}
+            onChange={(e) => setMonthlyLimitUsd(e.target.value)}
+            className="w-24 px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
+          />
+          {hasWritePermission && (
+            <button
+              type="button"
+              disabled={guardSaving}
+              onClick={async () => {
+                setGuardSaving(true);
+                try {
+                  const protocol = getProtocol();
+                  const r = await fetch(`${protocol}//${backendHost}/api/settings/ai-budget-guard`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ budget_hard_stop_enabled: hardStopEnabled, monthly_limit_usd: Number(monthlyLimitUsd) || 0 })
+                  });
+                  if (r.ok) showToast("success", "Sert AI bütçe koruma ayarı kaydedildi.");
+                } finally {
+                  setGuardSaving(false);
+                }
+              }}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold text-white ${bg} ${hover} disabled:opacity-50`}
+            >
+              Kaydet
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* Card 1: Tanımlanan Paket Bütçesi */}
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex items-center justify-between">

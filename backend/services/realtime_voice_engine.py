@@ -383,6 +383,93 @@ async def _fast_chat_completion(
     raise RuntimeError(f"LLM failover zinciri tükendi: {last_err}")
 
 
+async def _stream_chat_completion_sentences(
+    messages: List[Dict[str, str]],
+    keys: Dict[str, str],
+    preferred_llm: str = "",
+    temperature: float = 0.6,
+    max_tokens: int = 240,
+):
+    """
+    Streams LLM completion sentence-by-sentence via SSE (Groq -> OpenAI -> non-streaming fallback)
+    so TTS starts speaking the very first sentence in ~250-450ms instead of waiting for full reply.
+    Yields (sentence_chunk, provider_used).
+    """
+    order = []
+    pref = (preferred_llm or "").strip().lower()
+    if pref in ("groq", "openai"):
+        order.append(pref)
+    for p in ("groq", "openai"):
+        if p not in order:
+            order.append(p)
+
+    for prov in order:
+        api_key = keys.get("groq_api_key") if prov == "groq" else keys.get("openai_api_key")
+        if not api_key:
+            continue
+        url = (
+            "https://api.groq.com/openai/v1/chat/completions"
+            if prov == "groq"
+            else "https://api.openai.com/v1/chat/completions"
+        )
+        model = "llama-3.3-70b-versatile" if prov == "groq" else "gpt-4o-mini"
+        try:
+            buf = ""
+            yielded_any = False
+            async with httpx.AsyncClient(timeout=18.0) as client:
+                async with client.stream(
+                    "POST",
+                    url,
+                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    json={
+                        "model": model,
+                        "messages": messages,
+                        "temperature": temperature,
+                        "max_tokens": max_tokens,
+                        "stream": True,
+                    },
+                ) as resp:
+                    if resp.status_code != 200:
+                        continue
+                    async for raw_line in resp.aiter_lines():
+                        if not raw_line or not raw_line.startswith("data:"):
+                            continue
+                        payload_str = raw_line[5:].strip()
+                        if payload_str == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(payload_str)
+                            delta = ((chunk.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
+                        except Exception:
+                            delta = ""
+                        if not delta:
+                            continue
+                        buf += delta
+                        while True:
+                            m_sent = re.search(r"^(.+?[.!?;\n])(?:\s+|$)", buf)
+                            if not m_sent or len(m_sent.group(1).strip()) < 8:
+                                break
+                            sent = m_sent.group(1).strip()
+                            buf = buf[m_sent.end():]
+                            yielded_any = True
+                            yield sent, prov
+            if buf.strip():
+                yielded_any = True
+                yield buf.strip(), prov
+            if yielded_any:
+                return
+        except Exception as e:
+            print(f"[StreamLLM Warning] {prov}: {e}")
+            continue
+
+    # Fallback to non-streaming failover chain (includes Gemini)
+    full_txt, prov_used, _ = await _fast_chat_completion(
+        messages, keys=keys, preferred_llm=preferred_llm, temperature=temperature, max_tokens=max_tokens
+    )
+    if full_txt:
+        yield full_txt, prov_used
+
+
 async def _handle_text_actions(
     text: str,
     call_id: str,
@@ -390,9 +477,23 @@ async def _handle_text_actions(
     on_hangup: Optional[Callable[[], Awaitable[None]]] = None,
     on_transfer: Optional[Callable[[str], Awaitable[None]]] = None,
 ) -> bool:
-    """Detects [ACTION: HANGUP] / [ACTION: TRANSFER:<ext>] in AI output and triggers Asterisk action."""
+    """Detects [ACTION: HANGUP] / [ACTION: TRANSFER:<ext>] / [ACTION: DTMF:<digits>] in AI output."""
     if not text:
         return False
+    m_dtmf = re.search(r"\[ACTION:\s*DTMF:([0-9*#A-Da-d]+)\]", text, re.IGNORECASE)
+    if m_dtmf:
+        digits = m_dtmf.group(1).strip()
+        try:
+            from backend.services.ami_manager import get_ami_manager, active_channels, call_id_to_asterisk_id
+            ami = await get_ami_manager()
+            ast_id = call_id_to_asterisk_id.get(call_id, call_id)
+            chan = active_channels.get(ast_id)
+            if ami and chan:
+                for d_ch in digits:
+                    await ami.send_action({"Action": "PlayDTMF", "Channel": chan, "Digit": d_ch, "Duration": "120"})
+                    await asyncio.sleep(0.18)
+        except Exception as _e_dtmf:
+            print(f"[Realtime DTMF Send Warning]: {_e_dtmf}")
     m_tr = re.search(r"\[ACTION:\s*TRANSFER(?::([a-zA-Z0-9_+-]+))?\]", text, re.IGNORECASE)
     if m_tr:
         target = (m_tr.group(1) or transfer_target or "200").strip()
@@ -769,8 +870,10 @@ async def run_deepgram_pipeline_session(
                 is_final = bool(data.get("is_final"))
                 speech_final = bool(data.get("speech_final"))
 
-                # Instant Barge-In on interim user speech
-                if transcript and barge_in_enabled and speaking_task and not speaking_task.done():
+                # Smart Word-Count Barge-In on interim user speech
+                min_bi_words = max(1, int(agent.get("barge_in_min_words") or 1))
+                word_cnt = len([w for w in transcript.split() if w.strip()]) if transcript else 0
+                if transcript and word_cnt >= min_bi_words and barge_in_enabled and speaking_task and not speaking_task.done():
                     tts_cancel.set()
                     _flush_queue(write_queue)
 
@@ -789,27 +892,41 @@ async def run_deepgram_pipeline_session(
                     if len(history) > 25:
                         history[:] = [history[0]] + history[-22:]
 
+                    full_reply_parts: List[str] = []
+                    llm_used = "stream"
+                    first_tts_ms = 0.0
                     try:
-                        reply_txt, llm_used, llm_ms = await _fast_chat_completion(
+                        from backend.services.ai_voice_enhancements import apply_pronunciation_to_tts_text
+                        async for sent_chunk, prov_used in _stream_chat_completion_sentences(
                             history,
                             keys=keys,
                             preferred_llm=preferred_llm,
                             temperature=float(agent.get("temperature", 0.65) or 0.65),
                             max_tokens=int(agent.get("max_tokens", 260) or 260),
-                        )
+                        ):
+                            llm_used = prov_used
+                            full_reply_parts.append(sent_chunk)
+                            speakable = re.sub(r"\[ACTION:[^\]]+\]", "", sent_chunk).strip()
+                            if speakable and not call_ended.is_set():
+                                speakable = apply_pronunciation_to_tts_text(speakable, agent)
+                                t_ms = await _speak(speakable)
+                                if first_tts_ms == 0.0:
+                                    first_tts_ms = t_ms
                     except Exception as llm_err:
-                        print(f"[Deepgram Pipeline LLM Error] {llm_err}", flush=True)
-                        reply_txt, llm_used, llm_ms = "Şu an kısa bir gecikme yaşıyorum, sizi hemen temsilciye aktarıyorum. [ACTION: TRANSFER]", "fallback", 0.0
+                        print(f"[Deepgram Pipeline Stream LLM Error] {llm_err}", flush=True)
+                        fb_txt = "Şu an kısa bir gecikme yaşıyorum, sizi hemen temsilciye aktarıyorum. [ACTION: TRANSFER]"
+                        full_reply_parts.append(fb_txt)
+                        await _speak("Şu an kısa bir gecikme yaşıyorum, sizi hemen temsilciye aktarıyorum.")
 
+                    reply_txt = " ".join(full_reply_parts).strip()
                     clean_reply = re.sub(r"\[ACTION:[^\]]+\]", "", reply_txt).strip()
                     history.append({"role": "assistant", "content": clean_reply or reply_txt})
                     if clean_reply:
                         await on_transcript("Yapay Zeka", clean_reply)
-                        tts_ms = await _speak(clean_reply)
                         total_ms = round((time.perf_counter() - t_turn) * 1000.0, 1)
                         print(
-                            f"[Deepgram+{tts_mode.capitalize()} Latency] Call={call_id} "
-                            f"LLM({llm_used})={llm_ms}ms | TTS_TTFB={tts_ms}ms | Total={total_ms}ms",
+                            f"[Deepgram+{tts_mode.capitalize()} Stream Latency] Call={call_id} "
+                            f"LLM({llm_used}) | First_TTS_TTFB={first_tts_ms}ms | Total={total_ms}ms",
                             flush=True,
                         )
 
@@ -840,6 +957,164 @@ async def run_deepgram_pipeline_session(
             await dg_ws.close()
         except Exception:
             pass
+
+
+# ==============================================================================
+# 3B. ENGINE C: ELEVENLABS CONVERSATIONAL AI WEBSOCKET SESSION
+# ==============================================================================
+
+async def run_elevenlabs_convai_session(
+    call_id: str,
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    ai_agent: Optional[Dict[str, Any]],
+    keys: Dict[str, str],
+    system_instruction: str,
+    on_transcript: Callable[[str, str], Awaitable[None]],
+    on_transfer: Optional[Callable[[str], Awaitable[None]]] = None,
+    on_hangup: Optional[Callable[[], Awaitable[None]]] = None,
+) -> None:
+    """
+    Production ElevenLabs Conversational AI real-time WebSocket client.
+    Obtains a signed WebSocket URL (when xi-api-key is configured) and streams bidirectional
+    16kHz PCM audio between Asterisk AudioSocket and ElevenLabs ConvAI.
+    """
+    agent = ai_agent or {}
+    el_agent_id = str(agent.get("elevenlabs_agent_id") or "").strip()
+    api_key = str(keys.get("elevenlabs_api_key") or "").strip()
+    if not el_agent_id:
+        raise RuntimeError("ElevenLabs Agent ID (elevenlabs_agent_id) tanımlı değil.")
+
+    ws_url = f"wss://api.elevenlabs.io/v1/convai/conversation?agent_id={el_agent_id}"
+    if api_key:
+        try:
+            async with httpx.AsyncClient(timeout=6.0) as client:
+                r = await client.get(
+                    f"https://api.elevenlabs.io/v1/convai/conversation/get_signed_url?agent_id={el_agent_id}",
+                    headers={"xi-api-key": api_key},
+                )
+                if r.status_code == 200 and r.json().get("signed_url"):
+                    ws_url = str(r.json()["signed_url"])
+        except Exception as e_sig:
+            print(f"[ElevenLabs ConvAI] Signed URL fallback: {e_sig}")
+
+    write_queue: asyncio.Queue = asyncio.Queue(maxsize=400)
+    call_ended = asyncio.Event()
+    transfer_target = str(agent.get("transfer_target") or "200")
+    silence_frame = b"\x00" * 320
+    header_out = b"\x10" + (320).to_bytes(2, "big")
+
+    async with websockets.connect(ws_url, ping_interval=20, ping_timeout=20, max_size=None) as el_ws:
+        # Send dynamic conversation initiation payload with prompt & greeting overrides
+        init_payload: Dict[str, Any] = {
+            "type": "conversation_initiation_client_data",
+            "conversation_config_override": {
+                "agent": {
+                    "prompt": {"prompt": system_instruction[:12000]},
+                }
+            },
+        }
+        if agent.get("greeting"):
+            init_payload["conversation_config_override"]["agent"]["first_message"] = str(agent["greeting"])
+        try:
+            await el_ws.send(json.dumps(init_payload))
+        except Exception:
+            pass
+
+        async def _ast_writer():
+            loop = asyncio.get_running_loop()
+            next_t = loop.time()
+            try:
+                while not call_ended.is_set():
+                    try:
+                        frame = write_queue.get_nowait()
+                        write_queue.task_done()
+                    except asyncio.QueueEmpty:
+                        frame = silence_frame
+                    writer.write(header_out + frame)
+                    await writer.drain()
+                    next_t += 0.02
+                    delay = next_t - loop.time()
+                    if delay > 0:
+                        await asyncio.sleep(delay)
+                    elif delay < -0.2:
+                        next_t = loop.time()
+            except Exception:
+                call_ended.set()
+
+        async def _ast_reader():
+            buf_8k = bytearray()
+            try:
+                while not call_ended.is_set():
+                    hdr = await reader.readexactly(3)
+                    m_type = hdr[0]
+                    p_len = int.from_bytes(hdr[1:3], "big")
+                    if m_type == 0x00:
+                        call_ended.set()
+                        break
+                    payload = await reader.readexactly(p_len)
+                    if m_type == 0x10:
+                        buf_8k.extend(payload)
+                        if len(buf_8k) >= 1600:
+                            pcm_16k = resample_8k_to_16k(bytes(buf_8k))
+                            buf_8k.clear()
+                            await el_ws.send(json.dumps({
+                                "user_audio_chunk": base64.b64encode(pcm_16k).decode("ascii")
+                            }))
+            except Exception:
+                call_ended.set()
+
+        async def _el_listener():
+            pcm_buf = bytearray()
+            try:
+                async for raw in el_ws:
+                    if call_ended.is_set():
+                        break
+                    evt = json.loads(raw)
+                    ev_type = evt.get("type")
+                    if ev_type == "ping":
+                        ev_id = ((evt.get("ping_event") or {}).get("event_id"))
+                        await el_ws.send(json.dumps({"type": "pong", "event_id": ev_id}))
+                    elif ev_type == "audio":
+                        b64_aud = ((evt.get("audio_event") or {}).get("audio_base_64") or "")
+                        if b64_aud:
+                            pcm16 = base64.b64decode(b64_aud)
+                            pcm8 = resample_16k_to_8k(pcm16)
+                            pcm_buf.extend(pcm8)
+                            while len(pcm_buf) >= 320:
+                                await write_queue.put(bytes(pcm_buf[:320]))
+                                del pcm_buf[:320]
+                    elif ev_type == "interruption":
+                        _flush_queue(write_queue)
+                        pcm_buf.clear()
+                    elif ev_type == "user_transcript":
+                        u_txt = str(((evt.get("user_transcription_event") or {}).get("user_transcript") or "")).strip()
+                        if u_txt:
+                            await on_transcript("customer", u_txt)
+                    elif ev_type == "agent_response":
+                        a_txt = str(((evt.get("agent_response_event") or {}).get("agent_response") or "")).strip()
+                        if a_txt:
+                            await on_transcript("ai", re.sub(r"\[ACTION:[^\]]+\]", "", a_txt).strip())
+                            acted = await _handle_text_actions(a_txt, call_id, transfer_target, on_hangup, on_transfer)
+                            if acted:
+                                await asyncio.sleep(1.5)
+                                call_ended.set()
+                                break
+            except Exception as e:
+                print(f"[ElevenLabs ConvAI Listener] {e}", flush=True)
+            finally:
+                call_ended.set()
+
+        tasks = [
+            asyncio.create_task(_ast_writer()),
+            asyncio.create_task(_ast_reader()),
+            asyncio.create_task(_el_listener()),
+        ]
+        try:
+            await call_ended.wait()
+        finally:
+            for t in tasks:
+                t.cancel()
 
 
 # ==============================================================================

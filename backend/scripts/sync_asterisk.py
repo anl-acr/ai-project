@@ -3386,6 +3386,22 @@ same => n,Playback(/var/spool/asterisk/monitor/summary_${CALL_UUID})
 same => n,Bridge(${CUSTOMER_CHANNEL})
 same => n,Hangup()
 
+[nornia_outbound_ai_dialer]
+; Dış Arama AI Kampanya + Opsiyonel AMD (Telesekreter Algılama & Mesaj Bırakma)
+exten => s,1,NoOp(Outbound AI Dialer Basladi: UUID=${CALL_UUID}, AMD=${AMD_ENABLED}, Agent=${AI_AGENT_ID})
+same => n,Answer()
+same => n,MixMonitor(/var/spool/asterisk/monitor/${CALL_UUID}.wav,b)
+same => n,GotoIf($["${AMD_ENABLED}" != "1"]?dialer_connect_ai)
+same => n,AMD(2500,1500,800,5000,100,50,3,256)
+same => n,NoOp(AMD Sonucu: Status=${AMDSTATUS}, Cause=${AMDCAUSE})
+same => n,GotoIf($["${AMDSTATUS}" != "MACHINE"]?dialer_connect_ai)
+same => n,WaitForSilence(1500,1,10)
+same => n,GotoIf($["${AMD_VM_AUDIO}" = ""]?dialer_amd_hangup)
+same => n,Playback(${AMD_VM_AUDIO})
+same => n(dialer_amd_hangup),Hangup()
+same => n(dialer_connect_ai),AudioSocket(${CALL_UUID},127.0.0.1:9092)
+same => n,Hangup()
+
 [hotdesk_cid_sub]
 exten => s,1,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
 same => n,Set(TIMEOUT(absolute)=7200)

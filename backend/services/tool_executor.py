@@ -1,4 +1,6 @@
 import datetime
+import os
+import shutil
 from sqlalchemy import select
 from backend.database.config import AsyncSessionLocal
 from backend.database.models import Appointment, Call, Transcript
@@ -89,62 +91,99 @@ Aşağıdaki telefon konuşması geçmişini inceleyerek temsilciye fısıldanac
         print(f"Summary generation error: {e}")
         return "Aktarılan Arama"
 
-async def transfer_to_mobile_with_whisper(call_id: str, gsm_number: str) -> bool:
-    from backend.services.ami_manager import active_channels, call_id_to_asterisk_id, get_ami_manager
-    from backend.main import add_system_log
-    import edge_tts
+async def _synthesize_whisper_summary_wav(call_id: str, summary_text: str) -> str:
+    """Synthesizes an 8kHz mono WAV whisper briefing directly on host (no Docker hardcode)."""
     import asyncio
-    
-    ast_id = call_id_to_asterisk_id.get(call_id, call_id)
-    customer_channel = active_channels.get(ast_id)
-    if not customer_channel:
-        print(f"[Mobile Transfer] Customer channel not found for {call_id}")
-        return False
-        
-    summary_text = await generate_call_summary(call_id)
-    print(f"[Mobile Transfer] Generated Summary: '{summary_text}'")
-    add_system_log("MOBILE_TRANSFER", "INFO", f"Arama mobil temsilciye yönlendiriliyor: {gsm_number} (Özet: {summary_text})")
-    
+    import edge_tts
+
+    ast_mon_dir = "/var/spool/asterisk/monitor"
     proj_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    mp3_path = os.path.join(proj_root, "recordings", f"summary_{call_id}.mp3")
-    
+    target_dir = ast_mon_dir if os.path.isdir(ast_mon_dir) and os.access(ast_mon_dir, os.W_OK) else os.path.join(proj_root, "recordings")
+    os.makedirs(target_dir, exist_ok=True)
+    mp3_path = os.path.join(target_dir, f"summary_{call_id}.mp3")
+    wav_path = os.path.join(target_dir, f"summary_{call_id}.wav")
+
     try:
         communicate = edge_tts.Communicate(summary_text, "tr-TR-AhmetNeural")
         await communicate.save(mp3_path)
-        
-        # Convert MP3 to 8000Hz mono WAV using sox in Docker Asterisk
-        cmd = [
-            "docker", "exec", "ai_pbx_asterisk",
-            "sox", f"/var/spool/asterisk/monitor/summary_{call_id}.mp3",
-            "-r", "8000", "-c", "1",
-            f"/var/spool/asterisk/monitor/summary_{call_id}.wav"
-        ]
-        proc = await asyncio.create_subprocess_exec(*cmd)
-        await proc.wait()
+        sox_bin = shutil.which("sox")
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if sox_bin:
+            proc = await asyncio.create_subprocess_exec(
+                sox_bin, mp3_path, "-r", "8000", "-c", "1", wav_path,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            )
+            await proc.wait()
+        elif ffmpeg_bin:
+            proc = await asyncio.create_subprocess_exec(
+                ffmpeg_bin, "-y", "-i", mp3_path, "-ar", "8000", "-ac", "1", "-acodec", "pcm_s16le", wav_path,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            )
+            await proc.wait()
+        try:
+            if os.path.isfile(mp3_path):
+                os.remove(mp3_path)
+        except Exception:
+            pass
     except Exception as e:
-        print(f"[Mobile Transfer] Audio creation/conversion error: {e}")
-        
+        print(f"[Whisper Briefing TTS Warning]: {e}")
+    return wav_path
+
+
+async def warm_transfer_with_whisper_briefing(
+    call_id: str,
+    target_extension: str,
+    is_mobile: bool = False,
+) -> bool:
+    """
+    Warm Transfer with AI-Whispered Briefing:
+    Synthesizes a concise AI call summary WAV, dials the target extension or GSM mobile,
+    whispers the briefing to the human agent upon answer, and bridges the customer channel.
+    """
+    from backend.services.ami_manager import active_channels, call_id_to_asterisk_id, get_ami_manager
+    from backend.main import add_system_log
+
+    ast_id = call_id_to_asterisk_id.get(call_id, call_id)
+    customer_channel = active_channels.get(ast_id)
+    if not customer_channel:
+        print(f"[Warm Transfer] Customer channel not found for {call_id}")
+        return False
+
+    summary_text = await generate_call_summary(call_id)
+    print(f"[Warm Transfer] Generated Whisper Summary -> '{summary_text}' (target={target_extension}, mobile={is_mobile})")
+    add_system_log("WARM_TRANSFER", "INFO", f"AI Fısıltılı Sıcak Aktarım ({target_extension}): {summary_text}")
+
+    await _synthesize_whisper_summary_wav(call_id, summary_text)
+
     manager = await get_ami_manager()
     if not manager:
-        print("[Mobile Transfer] AMI not connected")
+        print("[Warm Transfer] AMI not connected")
         return False
-        
+
+    clean_tgt = str(target_extension or "").strip()
+    channel_str = f"PJSIP/Operator_Trunk/sip:{clean_tgt}" if is_mobile else f"Local/{clean_tgt}@queue_agent_ring/n"
     action = {
-        'Action': 'Originate',
-        'Channel': f'PJSIP/Operator_Trunk/sip:{gsm_number}',
-        'Context': 'mobile_transfer_context',
-        'Exten': 's',
-        'Priority': '1',
-        'Variable': f'CALL_UUID={call_id},CUSTOMER_CHANNEL={customer_channel}',
-        'Async': 'true'
+        "Action": "Originate",
+        "Channel": channel_str,
+        "Context": "mobile_transfer_context",
+        "Exten": "s",
+        "Priority": "1",
+        "CallerID": f"AI Aktarım <{clean_tgt}>",
+        "Variable": f"CALL_UUID={call_id},CUSTOMER_CHANNEL={customer_channel}",
+        "Timeout": "25000",
+        "Async": "true",
     }
     try:
         await manager.send_action(action)
-        print(f"[Mobile Transfer] Originated whisper call to GSM: {gsm_number}")
+        print(f"[Warm Transfer] Originated whisper call to {channel_str}")
         return True
     except Exception as e:
-        print(f"[Mobile Transfer] Originate call error: {e}")
+        print(f"[Warm Transfer] Originate call error: {e}")
         return False
+
+
+async def transfer_to_mobile_with_whisper(call_id: str, gsm_number: str) -> bool:
+    return await warm_transfer_with_whisper_briefing(call_id, gsm_number, is_mobile=True)
 
 async def execute_transfer_to_human(call_id: str) -> dict:
     """Triggers AMI redirection to human queue."""

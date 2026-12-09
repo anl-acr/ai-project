@@ -65,7 +65,9 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
     outbound_trunk_id: 1,
     allowed_days: ["monday", "tuesday", "wednesday", "thursday", "friday"],
     allowed_hours_start: "09:00",
-    allowed_hours_end: "18:00"
+    allowed_hours_end: "18:00",
+    amd_enabled: false,
+    amd_voicemail_drop_text: ""
   });
 
   // Manual list upload input
@@ -137,7 +139,9 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       outbound_trunk_id: trunks[0]?.id || 1,
       allowed_days: ["monday", "tuesday", "wednesday", "thursday", "friday"],
       allowed_hours_start: "09:00",
-      allowed_hours_end: "18:00"
+      allowed_hours_end: "18:00",
+      amd_enabled: false,
+      amd_voicemail_drop_text: ""
     });
     setShowCampaignModal(true);
   };
@@ -158,7 +162,9 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
       outbound_trunk_id: c.outbound_trunk_id || 1,
       allowed_days: c.allowed_days || ["monday", "tuesday", "wednesday", "thursday", "friday"],
       allowed_hours_start: c.allowed_hours_start || "09:00",
-      allowed_hours_end: c.allowed_hours_end || "18:00"
+      allowed_hours_end: c.allowed_hours_end || "18:00",
+      amd_enabled: Boolean(c.amd_enabled),
+      amd_voicemail_drop_text: c.amd_voicemail_drop_text || ""
     });
     setShowCampaignModal(true);
   };
@@ -684,6 +690,32 @@ export default function DialerSettings({ backendHost = "localhost:8000" }) {
                     className={`px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 ${ring}`}
                   />
                 </div>
+              </div>
+
+              {/* AMD (Answering Machine Detection) & Voicemail Drop */}
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Telesekreter Algılama (AMD) & Sesli Mesaj Bırakma</div>
+                    <div className="text-[10px] text-slate-500">Karşı taraf telesekreterse AI çağrısı açılmaz; opsiyonel mesaj bırakılıp kapatılır.</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFormCampaign(prev => ({ ...prev, amd_enabled: !prev.amd_enabled }))}
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${formCampaign.amd_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                  >
+                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${formCampaign.amd_enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                  </button>
+                </div>
+                {formCampaign.amd_enabled && (
+                  <input
+                    type="text"
+                    placeholder="Telesekretere bırakılacak mesaj (boş bırakılırsa sessizce kapatılır)..."
+                    value={formCampaign.amd_voicemail_drop_text || ""}
+                    onChange={(e) => setFormCampaign(prev => ({ ...prev, amd_voicemail_drop_text: e.target.value }))}
+                    className={`w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:ring-2 ${ring}`}
+                  />
+                )}
               </div>
 
               <div className="flex gap-3 justify-end pt-3 border-t border-slate-100 dark:border-slate-800">

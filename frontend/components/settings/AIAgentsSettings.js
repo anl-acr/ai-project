@@ -146,6 +146,27 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   const [crmTesting, setCrmTesting] = useState(false);
   const [crmTestResult, setCrmTestResult] = useState(null);
 
+  // Bölüm B-2 Competitive AI Voice Features (All Toggleable On/Off)
+  const [inboundDenoiseEnabled, setInboundDenoiseEnabled] = useState(false);
+  const [dtmfToolsEnabled, setDtmfToolsEnabled] = useState(false);
+  const [warmTransferWhisperEnabled, setWarmTransferWhisperEnabled] = useState(false);
+  const [toolFillerEnabled, setToolFillerEnabled] = useState(false);
+  const [toolFillerText, setToolFillerText] = useState("Bir saniye lütfen, hemen kontrol ediyorum...");
+  const [pronunciationDictEnabled, setPronunciationDictEnabled] = useState(false);
+  const [pronunciationRulesText, setPronunciationRulesText] = useState("");
+  const [crossCallMemoryEnabled, setCrossCallMemoryEnabled] = useState(false);
+  const [bargeInMinWords, setBargeInMinWords] = useState(1);
+  const [structuredExtractionEnabled, setStructuredExtractionEnabled] = useState(false);
+  const [extractionSchemaText, setExtractionSchemaText] = useState("");
+  const [mcpEnabled, setMcpEnabled] = useState(false);
+  const [mcpServerUrl, setMcpServerUrl] = useState("");
+  const [mcpServerToken, setMcpServerToken] = useState("");
+  const [mcpTestResult, setMcpTestResult] = useState(null);
+  const [mcpTesting, setMcpTesting] = useState(false);
+  const [agentVersions, setAgentVersions] = useState([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [rollbackMsg, setRollbackMsg] = useState("");
+
   // TTS & Ambient Noise Testing Studio States
   const [testText, setTestText] = useState("Merhaba, ben yapay zeka temsilciniz. Size nasıl yardımcı olabilirim?");
   const [ttsLoading, setTtsLoading] = useState(false);
@@ -574,6 +595,25 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
     setCrmPostCallWebhookUrl("");
     setCrmTestResult(null);
 
+    // Bölüm B-2 defaults (all off by default so admin chooses what to enable)
+    setInboundDenoiseEnabled(false);
+    setDtmfToolsEnabled(false);
+    setWarmTransferWhisperEnabled(false);
+    setToolFillerEnabled(false);
+    setToolFillerText("Bir saniye lütfen, hemen kontrol ediyorum...");
+    setPronunciationDictEnabled(false);
+    setPronunciationRulesText("");
+    setCrossCallMemoryEnabled(false);
+    setBargeInMinWords(1);
+    setStructuredExtractionEnabled(false);
+    setExtractionSchemaText("");
+    setMcpEnabled(false);
+    setMcpServerUrl("");
+    setMcpServerToken("");
+    setMcpTestResult(null);
+    setAgentVersions([]);
+    setRollbackMsg("");
+
     setTestText("Merhaba, ben yeni yapay zeka temsilciniz. Size nasıl yardımcı olabilirim?");
     setEditTab("general_prompt");
     setViewMode("edit");
@@ -661,6 +701,43 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
     setCrmPostCallWebhookUrl(agent.crm_post_call_webhook_url || "");
     setCrmTestResult(null);
 
+    // Bölüm B-2 competitive features
+    setInboundDenoiseEnabled(Boolean(agent.inbound_denoise_enabled));
+    setDtmfToolsEnabled(Boolean(agent.dtmf_tools_enabled));
+    setWarmTransferWhisperEnabled(Boolean(agent.warm_transfer_whisper_enabled));
+    setToolFillerEnabled(Boolean(agent.tool_filler_enabled));
+    setToolFillerText(agent.tool_filler_text || "Bir saniye lütfen, hemen kontrol ediyorum...");
+    setPronunciationDictEnabled(Boolean(agent.pronunciation_dict_enabled));
+    if (Array.isArray(agent.pronunciation_rules)) {
+      setPronunciationRulesText(agent.pronunciation_rules.map(r => `${r.word}=${r.pronunciation}`).join("\n"));
+    } else {
+      setPronunciationRulesText(String(agent.pronunciation_rules || ""));
+    }
+    setCrossCallMemoryEnabled(Boolean(agent.cross_call_memory_enabled));
+    setBargeInMinWords(Number(agent.barge_in_min_words || 1));
+    setStructuredExtractionEnabled(Boolean(agent.structured_extraction_enabled));
+    if (Array.isArray(agent.extraction_schema)) {
+      setExtractionSchemaText(JSON.stringify(agent.extraction_schema, null, 2));
+    } else {
+      setExtractionSchemaText(String(agent.extraction_schema || ""));
+    }
+    setMcpEnabled(Boolean(agent.mcp_enabled));
+    const firstMcp = Array.isArray(agent.mcp_servers) && agent.mcp_servers[0] ? agent.mcp_servers[0] : {};
+    setMcpServerUrl(firstMcp.url || "");
+    setMcpServerToken(firstMcp.auth_token || "");
+    setMcpTestResult(null);
+    setRollbackMsg("");
+    if (agent.id) {
+      setVersionsLoading(true);
+      tenantFetch(`${API_BASE}/api/settings/ai-agents/${encodeURIComponent(agent.id)}/versions`)
+        .then(r => r.ok ? r.json() : { versions: [] })
+        .then(d => setAgentVersions(Array.isArray(d.versions) ? d.versions : []))
+        .catch(() => setAgentVersions([]))
+        .finally(() => setVersionsLoading(false));
+    } else {
+      setAgentVersions([]);
+    }
+
     setTestText(agent.greeting_prompt || `Merhaba, ben yapay zeka temsilciniz ${agent.name}. Size nasıl yardımcı olabilirim?`);
     setEditTab("general_prompt");
     setViewMode("edit");
@@ -743,7 +820,39 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
       crm_auth_token: crmAuthToken || "",
       crm_request_body_template: crmRequestBodyTemplate || "",
       crm_prompt_mapping: crmPromptMapping || "",
-      crm_post_call_webhook_url: crmPostCallWebhookUrl.trim()
+      crm_post_call_webhook_url: crmPostCallWebhookUrl.trim(),
+      inbound_denoise_enabled: inboundDenoiseEnabled,
+      dtmf_tools_enabled: dtmfToolsEnabled,
+      warm_transfer_whisper_enabled: warmTransferWhisperEnabled,
+      tool_filler_enabled: toolFillerEnabled,
+      tool_filler_text: toolFillerText.trim() || "Bir saniye lütfen, hemen kontrol ediyorum...",
+      pronunciation_dict_enabled: pronunciationDictEnabled,
+      pronunciation_rules: pronunciationRulesText
+        .split("\n")
+        .map(l => l.trim())
+        .filter(l => l.includes("=") || l.includes(":"))
+        .map(l => {
+          const sep = l.includes("=") ? "=" : ":";
+          const [w, ...rest] = l.split(sep);
+          return { word: w.trim(), pronunciation: rest.join(sep).trim() };
+        })
+        .filter(r => r.word && r.pronunciation),
+      cross_call_memory_enabled: crossCallMemoryEnabled,
+      barge_in_min_words: Math.max(1, parseInt(bargeInMinWords) || 1),
+      structured_extraction_enabled: structuredExtractionEnabled,
+      extraction_schema: (() => {
+        const raw = extractionSchemaText.trim();
+        if (!raw) return [];
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        } catch {}
+        return raw.split(/[,\n]+/).map(k => k.trim()).filter(Boolean).map(k => ({ key: k, type: "string", description: k }));
+      })(),
+      mcp_enabled: mcpEnabled,
+      mcp_servers: mcpServerUrl.trim()
+        ? [{ name: "Birincil MCP Sunucusu", url: mcpServerUrl.trim(), auth_token: mcpServerToken.trim(), enabled: true }]
+        : []
     };
 
     try {
@@ -1144,6 +1253,11 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
       id: "crm_integration",
       label: "Müşteri CRM Entegrasyonu",
       icon: Database
+    },
+    {
+      id: "advanced_pro",
+      label: "Gelişmiş AI, MCP & Sürümler",
+      icon: Sparkles
     }
   ];
 
@@ -2704,6 +2818,252 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
                   className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
                 />
               </div>
+            </div>
+          )}
+
+          {editTab === "advanced_pro" && (
+            <div className="space-y-5 animate-in fade-in duration-150">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Gelişmiş Sesli AI Özellikleri, MCP & Sürüm Yönetimi</h3>
+                <p className="text-xs text-slate-500 mt-1">Tüm profesyonel özellikleri bu temsilci için ayrı ayrı açıp kapatabilirsiniz.</p>
+              </div>
+
+              {/* Toggle Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[
+                  {
+                    label: "Sunucu Taraflı Ses Gürültü Filtresi (Denoise)",
+                    desc: "8kHz gelen telefoni sesinde yüksek geçiren filtre ve adaptif gürültü kapısı uygular.",
+                    val: inboundDenoiseEnabled,
+                    set: setInboundDenoiseEnabled
+                  },
+                  {
+                    label: "Görüşme İçi DTMF Tuşlama & Gönderim",
+                    desc: "Müşterinin telefon tuşlarını (TC/Müşteri No) okur ve gerekirse IVR'a tuş gönderir.",
+                    val: dtmfToolsEnabled,
+                    set: setDtmfToolsEnabled
+                  },
+                  {
+                    label: "AI Fısıltılı Sıcak Aktarım (Warm Transfer)",
+                    desc: "Temsilciye aktarmadan önce çağrı özetini temsilciye sesli fısıldar, sonra bağlar.",
+                    val: warmTransferWhisperEnabled,
+                    set: setWarmTransferWhisperEnabled
+                  },
+                  {
+                    label: "Çağrılar Arası Müşteri Hafızası",
+                    desc: "Aynı numara tekrar aradığında son 3 görüşme özetini AI bağlamına otomatik ekler.",
+                    val: crossCallMemoryEnabled,
+                    set: setCrossCallMemoryEnabled
+                  },
+                  {
+                    label: "Araç Bekleme Dolgu Cümlesi (Tool Filler)",
+                    desc: "CRM/API/MCP sorgusu çalışırken müşteriye bekleme cümlesi söyleyerek sessizliği önler.",
+                    val: toolFillerEnabled,
+                    set: setToolFillerEnabled
+                  },
+                  {
+                    label: "Telaffuz Sözlüğü (Özel Okunuş)",
+                    desc: "Marka adları, kısaltmalar ve teknik terimlerin TTS okunuşunu özelleştirir.",
+                    val: pronunciationDictEnabled,
+                    set: setPronunciationDictEnabled
+                  },
+                  {
+                    label: "Çağrı Sonu Yapılandırılmış JSON Veri Çıkarma",
+                    desc: "Görüşmeden tanımlı alanları (ör. poliçe no, şikayet türü) JSON olarak çıkarır ve CRM'e yollar.",
+                    val: structuredExtractionEnabled,
+                    set: setStructuredExtractionEnabled
+                  },
+                  {
+                    label: "Harici MCP (Model Context Protocol) Araçları",
+                    desc: "Kurumsal MCP JSON-RPC sunucularındaki canlı araçları otomatik keşfeder ve çağırır.",
+                    val: mcpEnabled,
+                    set: setMcpEnabled
+                  }
+                ].map((item, idx) => (
+                  <div key={idx} className={`p-3.5 rounded-2xl border ${item.val ? borderLight : "border-slate-200/80 dark:border-slate-800"} bg-slate-50/50 dark:bg-slate-950/30 flex items-center justify-between gap-3`}>
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">{item.label}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => item.set(v => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${item.val ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                    >
+                      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${item.val ? "translate-x-5" : "translate-x-0.5"}`} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Smart Word-Count Barge-In & Filler Text */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+                  <label className="block text-xs font-extrabold text-slate-800 dark:text-white">
+                    Akıllı Söz Kesme Minimum Kelime Sayısı
+                  </label>
+                  <p className="text-[11px] text-slate-400">
+                    1 = anında kes; 2 veya 3 seçilirse &quot;hıhı / evet&quot; gibi kısa onaylarda AI sözü kesilmez.
+                  </p>
+                  <input
+                    type="number"
+                    min={1}
+                    max={6}
+                    value={bargeInMinWords}
+                    onChange={(e) => setBargeInMinWords(parseInt(e.target.value) || 1)}
+                    className="w-28 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold"
+                  />
+                </div>
+                {toolFillerEnabled && (
+                  <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+                    <label className="block text-xs font-extrabold text-slate-800 dark:text-white">
+                      Araç Çalışırken Söylenecek Dolgu Cümlesi
+                    </label>
+                    <input
+                      type="text"
+                      value={toolFillerText}
+                      onChange={(e) => setToolFillerText(e.target.value)}
+                      placeholder="Bir saniye lütfen, hemen kontrol ediyorum..."
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {pronunciationDictEnabled && (
+                <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+                  <label className="block text-xs font-extrabold text-slate-800 dark:text-white">
+                    Telaffuz Kuralları (Her satıra: kelime=okunuş)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={pronunciationRulesText}
+                    onChange={(e) => setPronunciationRulesText(e.target.value)}
+                    placeholder={"Nornia=Norniya\nKVKK=Ka Ve Ka Ka\nPBX=Pi Bi Eks"}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                  />
+                </div>
+              )}
+
+              {structuredExtractionEnabled && (
+                <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+                  <label className="block text-xs font-extrabold text-slate-800 dark:text-white">
+                    Çıkarılacak Alanlar Şeması (JSON dizi veya virgülle ayrılmış alan adları)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={extractionSchemaText}
+                    onChange={(e) => setExtractionSchemaText(e.target.value)}
+                    placeholder={'[{"key":"musteri_adi","type":"string","description":"Müşteri adı"},{"key":"talep_turu","type":"string","description":"Talep kategorisi"}]'}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                  />
+                </div>
+              )}
+
+              {mcpEnabled && (
+                <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-extrabold text-slate-800 dark:text-white">MCP Sunucu Bağlantısı (HTTP JSON-RPC 2.0)</label>
+                    <button
+                      type="button"
+                      disabled={mcpTesting || !mcpServerUrl.trim()}
+                      onClick={async () => {
+                        setMcpTesting(true);
+                        setMcpTestResult(null);
+                        try {
+                          const r = await tenantFetch(`${API_BASE}/api/settings/ai-agents/${encodeURIComponent(agentId || "test")}/mcp-test`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ mcp_servers: [{ name: "Test MCP", url: mcpServerUrl.trim(), auth_token: mcpServerToken.trim(), enabled: true }] })
+                          });
+                          setMcpTestResult(await r.json());
+                        } catch (e) {
+                          setMcpTestResult({ status: "error", tool_count: 0, tools: [] });
+                        } finally {
+                          setMcpTesting(false);
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold text-white ${bg} ${hover} disabled:opacity-50`}
+                    >
+                      {mcpTesting ? "Test Ediliyor..." : "MCP Araçlarını Keşfet"}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <input
+                      type="url"
+                      placeholder="https://mcp.sirketiniz.com/rpc"
+                      value={mcpServerUrl}
+                      onChange={(e) => setMcpServerUrl(e.target.value)}
+                      className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                    />
+                    <input
+                      type="password"
+                      placeholder="Bearer Token / API Key (Opsiyonel)"
+                      value={mcpServerToken}
+                      onChange={(e) => setMcpServerToken(e.target.value)}
+                      className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                    />
+                  </div>
+                  {mcpTestResult && (
+                    <div className="text-[11px] p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                      Keşfedilen Araç Sayısı: <strong>{mcpTestResult.tool_count || 0}</strong>
+                      {Array.isArray(mcpTestResult.tools) && mcpTestResult.tools.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {mcpTestResult.tools.map((t, i) => (
+                            <span key={i} className={`px-2 py-0.5 rounded-lg ${lightBg} ${text} font-mono text-[10px]`}>{t.mcp_tool_name}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Prompt / Scenario Versioning & One-Click Rollback */}
+              {agentId && (
+                <div className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-white">Prompt & Senaryo Sürüm Geçmişi</span>
+                    {rollbackMsg && <span className={`text-[11px] font-bold ${text}`}>{rollbackMsg}</span>}
+                  </div>
+                  {versionsLoading ? (
+                    <div className="text-xs text-slate-400">Sürümler yükleniyor...</div>
+                  ) : agentVersions.length === 0 ? (
+                    <div className="text-xs text-slate-400">Henüz kayıtlı sürüm yok. Temsilciyi kaydettiğinizde sürümler otomatik oluşturulur.</div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                      {agentVersions.slice(0, 10).map((v) => (
+                        <div key={v.version} className="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                          <div>
+                            <span className="font-extrabold">v{v.version}</span>
+                            <span className="mx-2 text-slate-400">•</span>
+                            <span className="text-slate-600 dark:text-slate-300">{v.note}</span>
+                            <span className="ml-2 text-[10px] text-slate-400">{String(v.created_at || "").slice(0, 16).replace("T", " ")}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const r = await tenantFetch(`${API_BASE}/api/settings/ai-agents/${encodeURIComponent(agentId)}/rollback`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ version: v.version })
+                              });
+                              if (r.ok) {
+                                const d = await r.json();
+                                setRollbackMsg(`v${v.version} geri yüklendi!`);
+                                if (d.agent) handleEditAgent(d.agent);
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${borderLight} ${text} hover:opacity-80`}
+                          >
+                            Geri Yükle
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

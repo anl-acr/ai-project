@@ -117,6 +117,9 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
 
   // Test Simulator Panel state
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [personaTestModalOpen, setPersonaTestModalOpen] = useState(false);
+  const [personaTestLoading, setPersonaTestLoading] = useState(false);
+  const [personaTestReport, setPersonaTestReport] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const [simulating, setSimulating] = useState(false);
@@ -612,41 +615,77 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   };
 
   const handleSendChatMessage = async () => {
-    if (!chatInput.trim()) return;
+    if (!chatInput.trim() || simulating) return;
 
     const userText = chatInput.trim();
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const prevMsgs = [...chatMessages];
     setChatInput("");
-    setChatMessages(prev => [...prev, { sender: "user", text: userText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
+    setChatMessages(prev => [...prev, { sender: "user", text: userText, timestamp: nowTime }]);
     setSimulating(true);
 
-    setTimeout(() => {
-      let responseText = "Anladım, talebinizi kaydediyorum.";
-      const lower = userText.toLowerCase();
-
-      if (lower.includes("fiyat") || lower.includes("ücret") || lower.includes("indirim")) {
-        const dialogueNode = nodes.find(n => n.type === "dialogue");
-        responseText = dialogueNode?.data?.script || "Fiyatlandırma paketlerimiz aylık 250 TL'den başlamaktadır.";
-      } else if (lower.includes("görüşmek") || lower.includes("bağla") || lower.includes("bey") || lower.includes("hanım") || lower.includes("akar") || lower.includes("yılmaz") || lower.includes("anıl")) {
-        const dirNode = nodes.find(n => n.type === "directory_lookup");
-        if (dirNode) {
-          responseText = `${dirNode.data?.announcement || "Sizi aradığınız kişiye yönlendiriyorum..."} [AKSIYON: İsimle eşleştirilen dahili telefon çalıyor...]`;
-        } else {
-          const transferNode = nodes.find(n => n.type === "transfer");
-          const tTarget = transferNode?.data?.target_name || transferNode?.data?.target || "Temsilci";
-          responseText = transferNode?.data?.announcement || `[AKSIYON: ${tTarget} birimine aktarılıyor...]`;
-        }
-      } else if (lower.includes("temsilci") || lower.includes("insan")) {
-        const transferNode = nodes.find(n => n.type === "transfer");
-        const tTarget = transferNode?.data?.target_name || transferNode?.data?.target || "Temsilci";
-        responseText = transferNode?.data?.announcement || `[AKSIYON: ${tTarget} birimine aktarılıyor...]`;
-      } else if (lower.includes("hayır") || lower.includes("kapat") || lower.includes("görüşürüz")) {
-        const hangupNode = nodes.find(n => n.type === "hangup");
-        responseText = hangupNode?.data?.farewell || "[AKSIYON: Çağrı sonlandırıldı. İyi günler!]";
+    try {
+      const targetId = selectedAgentId || (agents[0]?.id);
+      const res = await fetch(`${API_BASE}/api/settings/ai-agents/${encodeURIComponent(targetId || "default")}/simulate-turn`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userText,
+          history: prevMsgs.map(m => ({ sender: m.sender, text: m.text })),
+          scenario_flow: { nodes, connections }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const actSuffix = Array.isArray(data.actions_detected) && data.actions_detected.length > 0
+          ? ` ${data.actions_detected.join(" ")}`
+          : "";
+        const latTag = data.latency_ms ? ` (${data.latency_ms} ms)` : "";
+        setChatMessages(prev => [...prev, {
+          sender: "ai",
+          text: `${data.reply || "Yanıt alınamadı."}${actSuffix}${latTag}`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }]);
+      } else {
+        setChatMessages(prev => [...prev, {
+          sender: "ai",
+          text: "LLM simülasyon sunucusundan yanıt alınamadı. Lütfen API anahtarınızı kontrol edin.",
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }]);
       }
-
-      setChatMessages(prev => [...prev, { sender: "ai", text: responseText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
+    } catch (err) {
+      setChatMessages(prev => [...prev, {
+        sender: "ai",
+        text: `Simülasyon bağlantı hatası: ${err.message}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }]);
+    } finally {
       setSimulating(false);
-    }, 800);
+    }
+  };
+
+  const handleRunPersonaTestSuite = async () => {
+    const targetId = selectedAgentId || (agents[0]?.id);
+    if (!targetId) return;
+    setPersonaTestModalOpen(true);
+    setPersonaTestLoading(true);
+    setPersonaTestReport(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/settings/ai-agents/${encodeURIComponent(targetId)}/simulate-personas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      if (res.ok) {
+        setPersonaTestReport(await res.json());
+      } else {
+        setPersonaTestReport({ error: "Persona testi çalıştırılamadı." });
+      }
+    } catch (e) {
+      setPersonaTestReport({ error: e.message });
+    } finally {
+      setPersonaTestLoading(false);
+    }
   };
 
   // Filter Users / Queues for Target Selection
@@ -729,7 +768,16 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors shadow-sm"
           >
             <Play size={14} />
-            <span>Senaryoyu Test Et</span>
+            <span>Canlı LLM Test</span>
+          </button>
+
+          <button
+            onClick={handleRunPersonaTestSuite}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border ${borderLight} ${lightBg} ${text} hover:opacity-85 transition-all shadow-sm`}
+            title="Otomatik AI-to-AI Çoklu Müşteri Persona Test Paketi"
+          >
+            <ShieldCheck size={14} />
+            <span>Persona Testi</span>
           </button>
 
           <button
@@ -1148,6 +1196,66 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
       </div>
 
       {/* Edit Node Modal Drawer */}
+      {personaTestModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-extrabold flex items-center gap-2">
+                <ShieldCheck size={16} className={text} />
+                Otomatik AI-to-AI Persona Test Paketi
+              </h3>
+              <button onClick={() => setPersonaTestModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+                <X size={16} />
+              </button>
+            </div>
+            {personaTestLoading ? (
+              <div className="py-10 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
+                <RefreshCw size={22} className={`animate-spin ${text}`} />
+                <span>4 farklı müşteri personasıyla canlı LLM testi çalıştırılıyor...</span>
+              </div>
+            ) : personaTestReport?.error ? (
+              <div className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{personaTestReport.error}</div>
+            ) : personaTestReport ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-bold">BAŞARI ORANI</div>
+                    <div className="text-lg font-black">{personaTestReport.pass_rate}%</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-bold">GEÇEN TEST</div>
+                    <div className="text-lg font-black">{personaTestReport.passed}/{personaTestReport.total}</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-bold">ORT. GECİKME</div>
+                    <div className="text-lg font-black">{personaTestReport.avg_latency_ms} ms</div>
+                  </div>
+                </div>
+                {(personaTestReport.results || []).map((r, i) => (
+                  <div key={i} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold">{r.persona_name}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.passed ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
+                        {r.passed ? "BAŞARILI" : "UYARI / BAŞARISIZ"}
+                      </span>
+                    </div>
+                    {(r.turns || []).map((t, j) => (
+                      <div key={j} className="text-[11px] bg-slate-50 dark:bg-slate-950 p-2 rounded-lg space-y-0.5">
+                        <div><strong>Müşteri:</strong> {t.user}</div>
+                        <div><strong>AI ({t.latency_ms}ms):</strong> {t.ai}</div>
+                      </div>
+                    ))}
+                    {Array.isArray(r.notes) && r.notes.length > 0 && (
+                      <div className="text-[10px] text-amber-600 font-semibold">{r.notes.join(" | ")}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {isEditModalOpen && editingNode && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 text-slate-900 dark:text-white max-h-[90vh] overflow-y-auto">

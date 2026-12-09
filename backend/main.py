@@ -1781,6 +1781,20 @@ class AIAgentSchema(BaseModel):
     crm_request_body_template: Optional[str] = ""
     crm_prompt_mapping: Optional[str] = ""
     crm_post_call_webhook_url: Optional[str] = ""
+    # Bölüm B-2 Competitive AI Voice Agent Features (All Toggleable On/Off)
+    inbound_denoise_enabled: Optional[bool] = False
+    dtmf_tools_enabled: Optional[bool] = False
+    warm_transfer_whisper_enabled: Optional[bool] = False
+    tool_filler_enabled: Optional[bool] = False
+    tool_filler_text: Optional[str] = "Bir saniye lütfen, hemen kontrol ediyorum..."
+    pronunciation_dict_enabled: Optional[bool] = False
+    pronunciation_rules: Optional[Any] = None
+    cross_call_memory_enabled: Optional[bool] = False
+    barge_in_min_words: Optional[int] = 1
+    structured_extraction_enabled: Optional[bool] = False
+    extraction_schema: Optional[Any] = None
+    mcp_enabled: Optional[bool] = False
+    mcp_servers: Optional[List[Dict[str, Any]]] = None
 
 
 import json
@@ -9000,6 +9014,22 @@ same => n,Playback(/var/spool/asterisk/monitor/summary_${{CALL_UUID}})
 same => n,Bridge(${{CUSTOMER_CHANNEL}})
 same => n,Hangup()
 
+[nornia_outbound_ai_dialer]
+; Dış Arama AI Kampanya + Opsiyonel AMD (Telesekreter Algılama & Mesaj Bırakma)
+exten => s,1,NoOp(Outbound AI Dialer Basladi: UUID=${{CALL_UUID}}, AMD=${{AMD_ENABLED}}, Agent=${{AI_AGENT_ID}})
+same => n,Answer()
+same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,b)
+same => n,GotoIf($["${{AMD_ENABLED}}" != "1"]?dialer_connect_ai)
+same => n,AMD(2500,1500,800,5000,100,50,3,256)
+same => n,NoOp(AMD Sonucu: Status=${{AMDSTATUS}}, Cause=${{AMDCAUSE}})
+same => n,GotoIf($["${{AMDSTATUS}}" != "MACHINE"]?dialer_connect_ai)
+same => n,WaitForSilence(1500,1,10)
+same => n,GotoIf($["${{AMD_VM_AUDIO}}" = ""]?dialer_amd_hangup)
+same => n,Playback(${{AMD_VM_AUDIO}})
+same => n(dialer_amd_hangup),Hangup()
+same => n(dialer_connect_ai),AudioSocket(${{CALL_UUID}},{audiosocket_host})
+same => n,Hangup()
+
 [hotdesk_cid_sub]
 exten => s,1,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
 same => n,Set(TIMEOUT(absolute)=7200)
@@ -13095,49 +13125,163 @@ _ACTIVE_DIALER_TASKS: Dict[str, asyncio.Task] = {}
 
 
 async def _run_dialer_campaign_loop(campaign_id: str, tenant_id: str):
-    """Real Asterisk AMI Originate outbound campaign pacing worker."""
+    """
+    Production Asterisk AMI Originate outbound campaign pacing worker:
+    - Enforces allowed_days & allowed_hours schedule (TR UTC+3)
+    - Checks DNC blacklist before dialing each lead
+    - Honors outbound_trunk_id, max_retries, and concurrency limit
+    - Supports route_destination_type == 'ai' (injects per-lead CSV variables into AI prompt via route override)
+    - Supports toggleable AMD (Answering Machine Detection) + Voicemail Drop WAV synthesis
+    """
+    import uuid as _uuid_dl
+    tr_tz = datetime.timezone(datetime.timedelta(hours=3))
     try:
         while True:
             campaigns = settings_db.get("dialer_campaigns", [])
             camp = next((c for c in campaigns if str(c.get("id")) == str(campaign_id)), None)
             if not camp or camp.get("status") != "running":
                 break
+
+            # 1. Schedule check (allowed_days & allowed_hours)
+            now_tr = datetime.datetime.now(tr_tz)
+            allowed_days = camp.get("allowed_days") or []
+            if isinstance(allowed_days, list) and allowed_days:
+                day_map = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+                day_full = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+                d_idx = now_tr.weekday()
+                norm_days = {str(d).strip().lower() for d in allowed_days}
+                if day_map[d_idx] not in norm_days and day_full[d_idx] not in norm_days and str(d_idx) not in norm_days:
+                    await asyncio.sleep(30)
+                    continue
+            allowed_hrs = str(camp.get("allowed_hours") or "").strip()
+            if "-" in allowed_hrs:
+                try:
+                    h_start, h_end = [p.strip() for p in allowed_hrs.split("-", 1)]
+                    cur_hm = now_tr.strftime("%H:%M")
+                    if h_start and h_end and not (h_start <= cur_hm <= h_end):
+                        await asyncio.sleep(30)
+                        continue
+                except Exception:
+                    pass
+
             records = camp.get("records") or []
-            pending = [r for r in records if str(r.get("status") or "").lower() in ("pending", "retry")]
+            max_retries = max(1, int(camp.get("max_retries") or 3))
+            pending = [
+                r for r in records
+                if str(r.get("status") or "").lower() in ("pending", "retry")
+                and int(r.get("retries") or 0) < max_retries
+            ]
             if not pending:
                 camp["status"] = "completed"
                 save_settings(settings_db)
                 break
 
+            # Resolve configured outbound trunk name (fallback Operator_Trunk)
+            trunk_ep = "Operator_Trunk"
+            out_tr_id = str(camp.get("outbound_trunk_id") or "").strip()
+            if out_tr_id:
+                for t in (settings_db.get("trunks") or []):
+                    if isinstance(t, dict) and (str(t.get("id") or "") == out_tr_id or str(t.get("trunk_name") or "") == out_tr_id):
+                        trunk_ep = _sanitize_trunk_name(t.get("trunk_name") or t.get("name") or "Operator_Trunk")
+                        break
+
+            route_type = str(camp.get("route_destination_type") or "queue").strip().lower()
+            route_target = str(camp.get("route_destination_target") or camp.get("ai_agent_id") or camp.get("agent_extension") or camp.get("queue_extension") or "1000").strip()
+            amd_enabled = bool(camp.get("amd_enabled", False))
+            amd_vm_text = str(camp.get("amd_voicemail_drop_text") or "").strip()
+            amd_vm_audio_stem = ""
+            if amd_enabled and amd_vm_text:
+                try:
+                    from backend.services.tool_executor import _synthesize_whisper_summary_wav
+                    vm_wav = await _synthesize_whisper_summary_wav(f"amd_{campaign_id}", amd_vm_text)
+                    if vm_wav and os.path.isfile(vm_wav):
+                        amd_vm_audio_stem = vm_wav[:-4] if vm_wav.endswith(".wav") else vm_wav
+                except Exception:
+                    pass
+
             max_ch = max(1, int(camp.get("concurrent_calls") or 1))
             batch = pending[:max_ch]
-            ami = get_ami_manager()
+            ami = await get_ami_manager()
             for rec in batch:
                 phone = re.sub(r"[^\d+]", "", str(rec.get("phone") or ""))
                 if not phone:
                     rec["status"] = "Failed"
                     continue
+                # 2. DNC / Blacklist check
+                try:
+                    is_bl, bl_reason = await is_phone_or_value_blacklisted(phone)
+                    if is_bl:
+                        rec["status"] = "DNC_Blocked"
+                        rec["error"] = str(bl_reason or "Kara liste / DNC")
+                        continue
+                except Exception:
+                    pass
+
                 rec["status"] = "Dialing"
                 rec["retries"] = int(rec.get("retries") or 0) + 1
                 rec["last_call"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 try:
-                    ext_target = str(camp.get("agent_extension") or camp.get("queue_extension") or "1000").strip()
                     if ami and getattr(ami, "connected", False):
-                        await ami.send_action({
-                            "Action": "Originate",
-                            "Channel": f"PJSIP/{phone}@Operator_Trunk",
-                            "Context": "webrtc_agents",
-                            "Exten": ext_target,
-                            "Priority": "1",
-                            "CallerID": f"Nornia Dialer <{phone}>",
-                            "Timeout": "30000",
-                            "Async": "true",
-                        })
+                        if route_type in ("ai", "ai_agent"):
+                            call_uuid = str(_uuid_dl.uuid4())
+                            lead_vars = {
+                                k: v for k, v in rec.items()
+                                if k not in ("status", "retries", "last_call", "error", "id") and str(v or "").strip()
+                            }
+                            if isinstance(rec.get("variables"), dict):
+                                lead_vars.update(rec["variables"])
+                            try:
+                                from backend.audiosocket_server import set_audiosocket_route_override
+                                set_audiosocket_route_override(
+                                    call_uuid,
+                                    "ai",
+                                    route_target,
+                                    extra={"lead_variables": lead_vars, "campaign_id": str(campaign_id), "tenant_id": tenant_id},
+                                )
+                            except Exception:
+                                pass
+                            try:
+                                async with AsyncSessionLocal() as _dl_sess:
+                                    _dl_sess.add(Call(
+                                        id=call_uuid,
+                                        tenant_id=tenant_id,
+                                        caller_number=phone,
+                                        callee_number=f"ai:{route_target}",
+                                        status="in_progress",
+                                        trunk_name=trunk_ep,
+                                    ))
+                                    await _dl_sess.commit()
+                            except Exception:
+                                pass
+                            var_str = f"CALL_UUID={call_uuid},AI_AGENT_ID={route_target},AMD_ENABLED={'1' if amd_enabled else '0'},AMD_VM_AUDIO={amd_vm_audio_stem}"
+                            await ami.send_action({
+                                "Action": "Originate",
+                                "Channel": f"PJSIP/{phone}@{trunk_ep}",
+                                "Context": "nornia_outbound_ai_dialer",
+                                "Exten": "s",
+                                "Priority": "1",
+                                "CallerID": f"{camp.get('name') or 'Nornia AI'} <{phone}>",
+                                "Variable": var_str,
+                                "Timeout": "35000",
+                                "Async": "true",
+                            })
+                        else:
+                            ext_target = route_target or "1000"
+                            await ami.send_action({
+                                "Action": "Originate",
+                                "Channel": f"PJSIP/{phone}@{trunk_ep}",
+                                "Context": "webrtc_agents",
+                                "Exten": ext_target,
+                                "Priority": "1",
+                                "CallerID": f"Nornia Dialer <{phone}>",
+                                "Timeout": "30000",
+                                "Async": "true",
+                            })
                         rec["status"] = "Initiated"
                     else:
                         rec["status"] = "AMI_Offline"
                 except Exception as dial_err:
-                    rec["status"] = "Failed"
+                    rec["status"] = "Retry" if int(rec.get("retries") or 0) < max_retries else "Failed"
                     rec["error"] = str(dial_err)[:120]
             save_settings(settings_db)
             await asyncio.sleep(max(3, int(camp.get("pacing_interval_sec") or 8)))
@@ -29307,6 +29451,16 @@ async def save_ai_agent(payload: AIAgentSchema, user_info: dict = Depends(get_us
         check_tenant_quota_limit(target_tenant, "agents", tenant_agents_count)
         agents.append(data)
     settings_db["ai_agents"] = agents
+    try:
+        from backend.services.ai_voice_enhancements import save_ai_agent_version_snapshot
+        save_ai_agent_version_snapshot(
+            settings_db,
+            data,
+            note="AI Temsilci Ayarları Güncellendi" if exists else "Yeni AI Temsilci Oluşturuldu",
+            author=str(user_info.get("user_id") or "Yönetici"),
+        )
+    except Exception:
+        pass
     save_settings(settings_db)
     return {"status": "success", "message": f"'{payload.name}' başarıyla kaydedildi."}
 
@@ -29407,8 +29561,161 @@ async def save_ai_agent_scenario(agent_id: str, payload: dict):
     if compiled_inst:
         agents[found_idx]["compiled_scenario_instruction"] = compiled_inst
     settings_db["ai_agents"] = agents
+    try:
+        from backend.services.ai_voice_enhancements import save_ai_agent_version_snapshot
+        save_ai_agent_version_snapshot(settings_db, agents[found_idx], note="Görsel Senaryo Akışı Güncellendi")
+    except Exception:
+        pass
     save_settings(settings_db)
     return {"status": "success", "message": "Senaryo ve davranış akışı başarıyla kaydedildi ve yayınlandı."}
+
+
+@app.get("/api/settings/ai-agents/{agent_id}/versions")
+async def get_ai_agent_versions(agent_id: str, user_info: dict = Depends(get_user_info)):
+    all_v = settings_db.get("ai_agent_versions") or {}
+    v_list = all_v.get(str(agent_id)) or []
+    return {"agent_id": agent_id, "versions": v_list}
+
+
+@app.post("/api/settings/ai-agents/{agent_id}/rollback")
+async def rollback_ai_agent_version(agent_id: str, payload: dict = Body(...), user_info: dict = Depends(get_user_info)):
+    target_ver = int(payload.get("version") or 0)
+    all_v = settings_db.get("ai_agent_versions") or {}
+    v_list = all_v.get(str(agent_id)) or []
+    snap_entry = next((v for v in v_list if int(v.get("version") or 0) == target_ver), None)
+    if not snap_entry or not isinstance(snap_entry.get("snapshot"), dict):
+        raise HTTPException(status_code=404, detail=f"Sürüm v{target_ver} bulunamadı.")
+
+    agents = settings_db.get("ai_agents", [])
+    idx = next((i for i, a in enumerate(agents) if str(a.get("id")) == str(agent_id)), None)
+    if idx is None:
+        raise HTTPException(status_code=404, detail="AI Temsilcisi bulunamadı.")
+
+    from backend.services.ai_voice_enhancements import save_ai_agent_version_snapshot
+    save_ai_agent_version_snapshot(
+        settings_db,
+        agents[idx],
+        note=f"v{target_ver} geri yükleme öncesi otomatik yedek",
+        author=str(user_info.get("user_id") or "Yönetici"),
+    )
+    snap = snap_entry["snapshot"]
+    for k, val in snap.items():
+        if val is not None:
+            agents[idx][k] = val
+    settings_db["ai_agents"] = agents
+    save_settings(settings_db)
+    return {"status": "success", "message": f"Sürüm v{target_ver} başarıyla geri yüklendi.", "agent": agents[idx]}
+
+
+@app.post("/api/settings/ai-agents/{agent_id}/simulate-turn")
+async def simulate_ai_agent_turn_endpoint(agent_id: str, payload: dict = Body(...), user_info: dict = Depends(get_user_info)):
+    agents = settings_db.get("ai_agents", [])
+    agent = next((a for a in agents if str(a.get("id")) == str(agent_id)), None)
+    if not agent:
+        raise HTTPException(status_code=404, detail="AI Temsilcisi bulunamadı.")
+    user_msg = str(payload.get("message") or "").strip()
+    if not user_msg:
+        raise HTTPException(status_code=400, detail="Simülasyon mesajı boş olamaz.")
+    history = payload.get("history") if isinstance(payload.get("history"), list) else []
+    scenario_override = payload.get("scenario_flow") if isinstance(payload.get("scenario_flow"), dict) else None
+    tid = str(user_info.get("tenant_id") or agent.get("tenant_id") or "tenant-default")
+    from backend.services.ai_voice_enhancements import simulate_ai_agent_turn
+    return await simulate_ai_agent_turn(agent, history, user_msg, scenario_flow_override=scenario_override, tenant_id=tid)
+
+
+@app.post("/api/settings/ai-agents/{agent_id}/simulate-personas")
+async def simulate_ai_agent_personas_endpoint(agent_id: str, payload: Optional[dict] = Body(default=None), user_info: dict = Depends(get_user_info)):
+    agents = settings_db.get("ai_agents", [])
+    agent = next((a for a in agents if str(a.get("id")) == str(agent_id)), None)
+    if not agent:
+        raise HTTPException(status_code=404, detail="AI Temsilcisi bulunamadı.")
+    custom_personas = (payload or {}).get("personas") if isinstance(payload, dict) else None
+    tid = str(user_info.get("tenant_id") or agent.get("tenant_id") or "tenant-default")
+    from backend.services.ai_voice_enhancements import run_ai_persona_test_suite
+    return await run_ai_persona_test_suite(agent, personas=custom_personas, tenant_id=tid)
+
+
+@app.post("/api/settings/ai-agents/{agent_id}/mcp-test")
+async def test_ai_agent_mcp_servers(agent_id: str, payload: Optional[dict] = Body(default=None), user_info: dict = Depends(get_user_info)):
+    servers = (payload or {}).get("mcp_servers") if isinstance(payload, dict) else None
+    if servers is None:
+        agents = settings_db.get("ai_agents", [])
+        ag = next((a for a in agents if str(a.get("id")) == str(agent_id)), None)
+        servers = (ag or {}).get("mcp_servers") or []
+    from backend.services.mcp_client_service import discover_mcp_tools
+    tools = await discover_mcp_tools(servers, force_refresh=True)
+    return {
+        "status": "success",
+        "tool_count": len(tools),
+        "tools": [{"name": t.get("name"), "mcp_tool_name": t.get("mcp_tool_name"), "description": t.get("description"), "server": t.get("_server_name")} for t in tools],
+    }
+
+
+@app.get("/api/settings/ai-budget-guard")
+async def get_ai_budget_guard(user_info: dict = Depends(get_user_info)):
+    b = settings_db.get("api_budget") or {}
+    return {
+        "budget_hard_stop_enabled": bool(b.get("budget_hard_stop_enabled", False)),
+        "monthly_limit_usd": float(b.get("monthly_limit_usd") or 0.0),
+        "current_month_spent_usd": float(b.get("current_month_spent_usd") or 0.0),
+        "spent_month": str(b.get("spent_month") or datetime.datetime.utcnow().strftime("%Y-%m")),
+    }
+
+
+@app.post("/api/settings/ai-budget-guard")
+async def save_ai_budget_guard(payload: dict = Body(...), user_info: dict = Depends(get_user_info)):
+    b = settings_db.setdefault("api_budget", {})
+    if not isinstance(b, dict):
+        b = {}
+        settings_db["api_budget"] = b
+    b["budget_hard_stop_enabled"] = bool(payload.get("budget_hard_stop_enabled", False))
+    b["monthly_limit_usd"] = max(0.0, float(payload.get("monthly_limit_usd") or 0.0))
+    if payload.get("reset_month_spent"):
+        b["current_month_spent_usd"] = 0.0
+        b["spent_month"] = datetime.datetime.utcnow().strftime("%Y-%m")
+    save_settings(settings_db)
+    return {"status": "success", "message": "AI bütçe koruma ayarları kaydedildi.", **b}
+
+
+@app.get("/api/rag/auto-recrawl")
+async def get_kb_auto_recrawl(user_info: dict = Depends(get_user_info)):
+    cfg = settings_db.get("kb_auto_recrawl") or {}
+    return {
+        "enabled": bool(cfg.get("enabled", False)),
+        "interval_hours": max(1, int(cfg.get("interval_hours") or 24)),
+        "urls": list(cfg.get("urls") or []),
+        "last_run_at": cfg.get("last_run_at"),
+    }
+
+
+@app.post("/api/rag/auto-recrawl")
+async def save_kb_auto_recrawl(payload: dict = Body(...), user_info: dict = Depends(get_user_info)):
+    urls_clean = [str(u).strip() for u in (payload.get("urls") or []) if str(u or "").strip().startswith(("http://", "https://"))]
+    cfg = {
+        "enabled": bool(payload.get("enabled", False)),
+        "interval_hours": max(1, min(720, int(payload.get("interval_hours") or 24))),
+        "urls": sorted(set(urls_clean)),
+        "last_run_at": (settings_db.get("kb_auto_recrawl") or {}).get("last_run_at"),
+    }
+    settings_db["kb_auto_recrawl"] = cfg
+    save_settings(settings_db)
+    if payload.get("run_now") and cfg["urls"]:
+        target_tid = str(user_info.get("tenant_id") or "tenant-default")
+        async def _recrawl_now():
+            for u_item in cfg["urls"]:
+                try:
+                    await delete_indexed_source(u_item, tenant_id=target_tid)
+                except Exception:
+                    pass
+                try:
+                    await index_website_url(u_item, tenant_id=target_tid)
+                except Exception as _re_e:
+                    print(f"[KB Auto Re-Crawl Warning] {u_item}: {_re_e}")
+            cfg["last_run_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+            settings_db["kb_auto_recrawl"] = cfg
+            save_settings(settings_db)
+        asyncio.create_task(_recrawl_now())
+    return {"status": "success", "message": "Bilgi Bankası otomatik yeniden tarama ayarları kaydedildi.", **cfg}
 
 def parse_scenario_semantically(user_prompt: str) -> dict:
     """Parses natural Turkish prompt into exact flowchart nodes and connections."""
@@ -51345,6 +51652,11 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS omnichannel_max_chats_per_agent INTEGER;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS silence_percent DOUBLE PRECISION;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS interruption_count INTEGER;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS ai_latency_ms INTEGER;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS ai_latency_p95_ms INTEGER;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS ai_tokens_used INTEGER;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS ai_cost_usd DOUBLE PRECISION;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS extracted_data JSONB;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS auto_answer_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS auto_answer_delay_sec INTEGER DEFAULT 1;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS call_script_enabled BOOLEAN DEFAULT FALSE;",
@@ -51701,6 +52013,45 @@ async def startup_event():
         
     asyncio.create_task(start_ami_listener())
     asyncio.create_task(asterisk_sip_ips_guard_loop())
+
+    async def kb_auto_recrawl_background_loop():
+        while True:
+            try:
+                await asyncio.sleep(300)
+                cfg = settings_db.get("kb_auto_recrawl") or {}
+                if not isinstance(cfg, dict) or not cfg.get("enabled"):
+                    continue
+                urls = list(cfg.get("urls") or [])
+                if not urls:
+                    continue
+                interval_h = max(1, int(cfg.get("interval_hours") or 24))
+                last_s = cfg.get("last_run_at")
+                due = True
+                if last_s:
+                    try:
+                        last_dt = datetime.datetime.fromisoformat(str(last_s).replace("Z", "+00:00")).replace(tzinfo=None)
+                        due = (datetime.datetime.utcnow() - last_dt).total_seconds() >= interval_h * 3600
+                    except Exception:
+                        due = True
+                if due:
+                    for u_item in urls:
+                        try:
+                            await delete_indexed_source(u_item, tenant_id="tenant-default")
+                        except Exception:
+                            pass
+                        try:
+                            await index_website_url(u_item, tenant_id="tenant-default")
+                        except Exception as _re_err:
+                            print(f"[KB Auto Re-Crawl Loop Warning] {u_item}: {_re_err}")
+                    cfg["last_run_at"] = datetime.datetime.utcnow().isoformat() + "Z"
+                    settings_db["kb_auto_recrawl"] = cfg
+                    save_settings(settings_db)
+            except asyncio.CancelledError:
+                break
+            except Exception as _kb_bg_e:
+                print(f"[KB Auto Re-Crawl Loop Error]: {_kb_bg_e}")
+
+    asyncio.create_task(kb_auto_recrawl_background_loop())
 
     async def hotdesk_midnight_cleanup_loop():
         from backend.services.pbx_enterprise_features import cleanup_expired_midnight_hotdesk_sessions

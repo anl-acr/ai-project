@@ -187,7 +187,48 @@ export default function KnowledgeBase({
   const [deleteTargetName, setDeleteTargetName] = useState(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
+  // Scheduled Auto Re-Crawl states
+  const [recrawlEnabled, setRecrawlEnabled] = useState(false);
+  const [recrawlIntervalHours, setRecrawlIntervalHours] = useState(24);
+  const [recrawlUrlsText, setRecrawlUrlsText] = useState("");
+  const [recrawlLastRun, setRecrawlLastRun] = useState(null);
+  const [recrawlSaving, setRecrawlSaving] = useState(false);
+
   const API_BASE = getApiBaseUrl(backendHost);
+
+  useEffect(() => {
+    tenantFetch(`${API_BASE}/api/rag/auto-recrawl`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d) return;
+        setRecrawlEnabled(Boolean(d.enabled));
+        setRecrawlIntervalHours(Number(d.interval_hours || 24));
+        setRecrawlUrlsText(Array.isArray(d.urls) ? d.urls.join("\n") : "");
+        setRecrawlLastRun(d.last_run_at || null);
+      })
+      .catch(() => {});
+  }, [backendHost]);
+
+  const handleSaveRecrawl = async (runNow = false) => {
+    setRecrawlSaving(true);
+    try {
+      const urls = recrawlUrlsText.split("\n").map(u => u.trim()).filter(Boolean);
+      const res = await tenantFetch(`${API_BASE}/api/rag/auto-recrawl`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: recrawlEnabled, interval_hours: Number(recrawlIntervalHours) || 24, urls, run_now: runNow })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setRecrawlLastRun(d.last_run_at || recrawlLastRun);
+        setStatus({ type: "success", message: runNow ? "Otomatik tarama ayarları kaydedildi ve tarama arka planda başlatıldı." : "Otomatik yeniden tarama ayarları kaydedildi." });
+      }
+    } catch {
+      setStatus({ type: "error", message: "Otomatik tarama ayarları kaydedilemedi." });
+    } finally {
+      setRecrawlSaving(false);
+    }
+  };
 
   // Auto-dismiss status banner after 6s
   useEffect(() => {
@@ -1032,6 +1073,62 @@ export default function KnowledgeBase({
                       <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
                         SSL sertifikası farklı olan dahili ve harici kurumsal sayfalar güvenli şekilde desteklenir.
                       </p>
+
+                      {/* Scheduled Auto Re-Crawl Toggle */}
+                      <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">Zamanlanmış Otomatik Yeniden Tarama</div>
+                            <div className="text-[10px] text-slate-400">Belirlenen URL&apos;leri periyodik olarak yeniler.</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setRecrawlEnabled(v => !v)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 rounded-full transition-colors ${recrawlEnabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}
+                          >
+                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${recrawlEnabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                          </button>
+                        </div>
+                        {recrawlEnabled && (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-bold text-slate-500">Periyot (Saat):</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={720}
+                                value={recrawlIntervalHours}
+                                onChange={(e) => setRecrawlIntervalHours(parseInt(e.target.value) || 24)}
+                                className="w-20 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold"
+                              />
+                              <button
+                                type="button"
+                                disabled={recrawlSaving}
+                                onClick={() => handleSaveRecrawl(false)}
+                                className={`px-3 py-1 rounded-lg text-[11px] font-bold text-white ${bg} ${hover} disabled:opacity-50`}
+                              >
+                                Kaydet
+                              </button>
+                              <button
+                                type="button"
+                                disabled={recrawlSaving}
+                                onClick={() => handleSaveRecrawl(true)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${borderLight} ${text}`}
+                              >
+                                Şimdi Tara
+                              </button>
+                            </div>
+                            <textarea
+                              rows={2}
+                              value={recrawlUrlsText}
+                              onChange={(e) => setRecrawlUrlsText(e.target.value)}
+                              placeholder="https://sirketiniz.com/sss (her satıra bir URL)"
+                              className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px] font-mono"
+                            />
+                            {recrawlLastRun && <div className="text-[10px] text-slate-400">Son tarama: {String(recrawlLastRun).slice(0, 16).replace("T", " ")}</div>}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {/* PDF Upload Card */}

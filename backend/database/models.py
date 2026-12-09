@@ -71,6 +71,11 @@ class Call(Base):
     acoustic_metrics = Column(JSON, nullable=True)
     silence_percent = Column(Float, nullable=True)
     interruption_count = Column(Integer, nullable=True)
+    ai_latency_ms = Column(Integer, nullable=True)
+    ai_latency_p95_ms = Column(Integer, nullable=True)
+    ai_tokens_used = Column(Integer, nullable=True)
+    ai_cost_usd = Column(Float, nullable=True)
+    extracted_data = Column(JSON, nullable=True)
 
     transcripts = relationship("Transcript", back_populates="call", cascade="all, delete-orphan")
     appointments = relationship("Appointment", back_populates="call")
