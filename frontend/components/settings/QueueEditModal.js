@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { X, Settings, Volume2, Users, ChevronRight, ChevronLeft, Check, Search, PhoneCall, Music, AlertCircle, AlertTriangle, PhoneForwarded, Bot, Shield, Clock, Shuffle, Repeat, BarChart2, HelpCircle, Star, Plus, Trash2, Play, Square, Sparkles, RefreshCw, LogOut, Calendar } from "lucide-react";
+import { X, Settings, Volume2, Users, ChevronRight, ChevronLeft, Check, Search, PhoneCall, Music, AlertCircle, AlertTriangle, PhoneForwarded, Bot, Shield, Clock, Shuffle, Repeat, BarChart2, HelpCircle, Star, Plus, Trash2, Play, Square, Sparkles, RefreshCw, LogOut, Calendar, FileText, BellRing, MessageSquare } from "lucide-react";
 import { createPortal } from "react-dom";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
@@ -164,6 +164,18 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     short_abandon_threshold_sec: 10,
     short_abandon_exclude_callback: true,
 
+    // Per-Queue Agent Call Script (Temsilci Konuşma Metni)
+    call_script_enabled: false,
+    call_script_text: "",
+
+    // Per-Queue Wallboard Proactive Threshold Alerts
+    wallboard_alert_enabled: false,
+    wallboard_alert_channels: "both",
+    wallboard_alert_min_sla_pct: 80,
+    wallboard_alert_max_waiting: 5,
+    wallboard_alert_max_wait_sec: 60,
+    wallboard_alert_cooldown_min: 15,
+
     // Per-Queue Smart Callback (Otomatik Geri Arama)
     smart_callback_enabled: false,
     smart_callback_max_wait_seconds: 60,
@@ -176,7 +188,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
 
     // Per-Queue Post-Call Satisfaction Survey (Memnuniyet Anketi)
     survey_enabled: false,
+    survey_channel: "dtmf",
     survey_scale: "1-5",
+    survey_whatsapp_message: "",
     survey_question_announcement: "",
     survey_thank_you_announcement: "",
     survey_thank_you_text: "Değerlendirmeniz için teşekkür eder, iyi günler dileriz.",
@@ -475,6 +489,16 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           short_abandon_enabled: Boolean(queueData.short_abandon_enabled),
           short_abandon_threshold_sec: Number(queueData.short_abandon_threshold_sec) >= 1 ? Number(queueData.short_abandon_threshold_sec) : 10,
           short_abandon_exclude_callback: queueData.short_abandon_exclude_callback !== false,
+          call_script_enabled: Boolean(queueData.call_script_enabled),
+          call_script_text: String(queueData.call_script_text || ""),
+          survey_channel: queueData.survey_channel || "dtmf",
+          survey_whatsapp_message: String(queueData.survey_whatsapp_message || ""),
+          wallboard_alert_enabled: Boolean(queueData.wallboard_alert_enabled),
+          wallboard_alert_channels: queueData.wallboard_alert_channels || "both",
+          wallboard_alert_min_sla_pct: queueData.wallboard_alert_min_sla_pct !== undefined && queueData.wallboard_alert_min_sla_pct !== null ? Number(queueData.wallboard_alert_min_sla_pct) : 80,
+          wallboard_alert_max_waiting: queueData.wallboard_alert_max_waiting !== undefined && queueData.wallboard_alert_max_waiting !== null ? Number(queueData.wallboard_alert_max_waiting) : 5,
+          wallboard_alert_max_wait_sec: queueData.wallboard_alert_max_wait_sec !== undefined && queueData.wallboard_alert_max_wait_sec !== null ? Number(queueData.wallboard_alert_max_wait_sec) : 60,
+          wallboard_alert_cooldown_min: Number(queueData.wallboard_alert_cooldown_min) >= 1 ? Number(queueData.wallboard_alert_cooldown_min) : 15,
           disposition_codes: Array.isArray(queueData.disposition_codes) && queueData.disposition_codes.length > 0
             ? queueData.disposition_codes
             : DEFAULT_DISPOSITION_CODES
@@ -519,6 +543,14 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           short_abandon_enabled: false,
           short_abandon_threshold_sec: 10,
           short_abandon_exclude_callback: true,
+          call_script_enabled: false,
+          call_script_text: "",
+          wallboard_alert_enabled: false,
+          wallboard_alert_channels: "both",
+          wallboard_alert_min_sla_pct: 80,
+          wallboard_alert_max_waiting: 5,
+          wallboard_alert_max_wait_sec: 60,
+          wallboard_alert_cooldown_min: 15,
           smart_callback_enabled: false,
           smart_callback_max_wait_seconds: 60,
           smart_callback_queue_threshold: 3,
@@ -528,7 +560,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           smart_callback_outbound_trunk_id: 1,
           smart_callback_missed_call_auto: true,
           survey_enabled: false,
+          survey_channel: "dtmf",
           survey_scale: "1-5",
+          survey_whatsapp_message: "",
           survey_question_announcement: "",
           survey_thank_you_announcement: "",
           survey_thank_you_text: "Değerlendirmeniz için teşekkür eder, iyi günler dileriz.",
@@ -627,6 +661,16 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           short_abandon_enabled: Boolean(formData.short_abandon_enabled),
           short_abandon_threshold_sec: Math.max(1, Math.min(120, parseInt(formData.short_abandon_threshold_sec, 10) || 10)),
           short_abandon_exclude_callback: formData.short_abandon_exclude_callback !== false,
+          call_script_enabled: Boolean(formData.call_script_enabled),
+          call_script_text: String(formData.call_script_text || ""),
+          survey_channel: formData.survey_channel || "dtmf",
+          survey_whatsapp_message: String(formData.survey_whatsapp_message || ""),
+          wallboard_alert_enabled: Boolean(formData.wallboard_alert_enabled),
+          wallboard_alert_channels: formData.wallboard_alert_channels || "both",
+          wallboard_alert_min_sla_pct: Math.max(0, Math.min(100, parseInt(formData.wallboard_alert_min_sla_pct, 10) || 0)),
+          wallboard_alert_max_waiting: Math.max(0, Math.min(200, parseInt(formData.wallboard_alert_max_waiting, 10) || 0)),
+          wallboard_alert_max_wait_sec: Math.max(0, Math.min(3600, parseInt(formData.wallboard_alert_max_wait_sec, 10) || 0)),
+          wallboard_alert_cooldown_min: Math.max(1, Math.min(1440, parseInt(formData.wallboard_alert_cooldown_min, 10) || 15)),
           survey_questions: normalizedQuestions,
           survey_question_announcement: firstAnnId,
           queueMembers,
@@ -3078,6 +3122,201 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               </div>
             )}
           </div>
+
+          {/* Temsilci Konuşma Metni (Call Script) */}
+          <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${formData.call_script_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className={`p-2 rounded-xl border ${formData.call_script_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
+                  <FileText size={15} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      Temsilci Konuşma Metni (Call Script)
+                    </span>
+                    {formData.call_script_enabled && (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
+                        Aktif
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Açıkken bu kuyruktan çağrı geldiğinde aşağıdaki metin temsilcinin Web Telefon ekranında otomatik açılır.
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  name="call_script_enabled"
+                  checked={Boolean(formData.call_script_enabled)}
+                  onChange={handleChange}
+                  className="sr-only peer"
+                />
+                <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+              </label>
+            </div>
+
+            {formData.call_script_enabled && (
+              <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mr-1">Değişken Ekle:</span>
+                  {[
+                    { tag: "{musteri_adi}", label: "Müşteri Adı" },
+                    { tag: "{telefon}", label: "Telefon" },
+                    { tag: "{kuyruk}", label: "Kuyruk" },
+                    { tag: "{temsilci}", label: "Temsilci" },
+                    { tag: "{tarih}", label: "Tarih" },
+                    { tag: "{saat}", label: "Saat" }
+                  ].map((v) => (
+                    <button
+                      key={v.tag}
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          call_script_text: `${prev.call_script_text || ""}${prev.call_script_text ? " " : ""}${v.tag}`
+                        }))
+                      }
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border bg-white dark:bg-slate-900 ${borderLight} ${text} hover:opacity-80 transition cursor-pointer`}
+                    >
+                      + {v.label}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  name="call_script_text"
+                  value={formData.call_script_text || ""}
+                  onChange={handleChange}
+                  rows={4}
+                  placeholder="Örn: Merhaba {musteri_adi}, {kuyruk} hattımıza hoş geldiniz. Ben {temsilci}, size nasıl yardımcı olabilirim?"
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} leading-relaxed`}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Wallboard Proaktif Eşik Alarmları (Kuyruk Yöneticisine WhatsApp / E-Posta) */}
+          <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${formData.wallboard_alert_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className={`p-2 rounded-xl border ${formData.wallboard_alert_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
+                  <BellRing size={15} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      Wallboard Proaktif Eşik Alarmları
+                    </span>
+                    {formData.wallboard_alert_enabled && (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
+                        Aktif
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    SLA düştüğünde veya kuyrukta bekleme eşiği aşıldığında bu kuyruğun yöneticilerine (profil GSM &amp; e-posta adreslerine) otomatik bildirim gönderir.
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  name="wallboard_alert_enabled"
+                  checked={Boolean(formData.wallboard_alert_enabled)}
+                  onChange={handleChange}
+                  className="sr-only peer"
+                />
+                <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+              </label>
+            </div>
+
+            {formData.wallboard_alert_enabled && (
+              <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                      Min. SLA Eşiği (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      name="wallboard_alert_min_sla_pct"
+                      value={formData.wallboard_alert_min_sla_pct ?? 80}
+                      onChange={handleChange}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                    />
+                    <span className="text-[9px] text-slate-400">0 = kapalı</span>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                      Maks. Bekleyen Çağrı
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      name="wallboard_alert_max_waiting"
+                      value={formData.wallboard_alert_max_waiting ?? 5}
+                      onChange={handleChange}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                    />
+                    <span className="text-[9px] text-slate-400">0 = kapalı</span>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                      Maks. Bekleme (sn)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={3600}
+                      name="wallboard_alert_max_wait_sec"
+                      value={formData.wallboard_alert_max_wait_sec ?? 60}
+                      onChange={handleChange}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                    />
+                    <span className="text-[9px] text-slate-400">0 = kapalı</span>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                      Tekrar Aralığı (dk)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      name="wallboard_alert_cooldown_min"
+                      value={formData.wallboard_alert_cooldown_min ?? 15}
+                      onChange={handleChange}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                    />
+                    <span className="text-[9px] text-slate-400">Spam koruma</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">Bildirim Kanalı:</span>
+                    <select
+                      name="wallboard_alert_channels"
+                      value={formData.wallboard_alert_channels || "both"}
+                      onChange={handleChange}
+                      className={`px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                    >
+                      <option value="both">WhatsApp + E-Posta</option>
+                      <option value="whatsapp">Sadece WhatsApp</option>
+                      <option value="email">Sadece E-Posta</option>
+                    </select>
+                  </div>
+                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    Alıcılar: &ldquo;Yöneticiler&rdquo; sekmesinde seçili kuyruk yöneticileri ({supervisors.length} kişi)
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -3827,6 +4066,58 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
         <div className={"space-y-5 transition-all duration-300 " + (!isEnabled ? "opacity-45 pointer-events-none select-none" : "")}>
           {/* Anket Parametreleri */}
           <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-4">
+            {/* Anket Gönderim Kanalı (DTMF / WhatsApp / Hibrit) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col">
+                <label
+                  htmlFor="queue-survey-channel"
+                  className="text-[11px] text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider flex items-center gap-1.5 mb-1.5"
+                >
+                  <MessageSquare size={12} className={`${text} shrink-0`} />
+                  <span>Anket Kanalı</span>
+                </label>
+                <select
+                  id="queue-survey-channel"
+                  name="survey_channel"
+                  value={formData.survey_channel || "dtmf"}
+                  onChange={handleChange}
+                  disabled={!isEnabled}
+                  className={"w-full h-[42px] px-3.5 py-2 bg-slate-50/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 " + ring}
+                >
+                  <option value="dtmf">Telefon Tuşlama (DTMF — Varsayılan)</option>
+                  <option value="whatsapp">WhatsApp Mesajı (Görüşme Sonrası Otomatik)</option>
+                  <option value="both">Hibrit (Telefon Tuşlama → Yanıtlamazsa WhatsApp)</option>
+                </select>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  WhatsApp seçildiğinde görüşme bittikten sonra arayanın cep numarasına etkileşimli anket mesajı gönderilir.
+                </p>
+              </div>
+
+              {(formData.survey_channel === "whatsapp" || formData.survey_channel === "both") && (
+                <div className="flex flex-col">
+                  <label
+                    htmlFor="queue-survey-wa-msg"
+                    className="text-[11px] text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider mb-1.5"
+                  >
+                    WhatsApp Anket Mesajı (Opsiyonel)
+                  </label>
+                  <input
+                    id="queue-survey-wa-msg"
+                    type="text"
+                    name="survey_whatsapp_message"
+                    value={formData.survey_whatsapp_message || ""}
+                    onChange={handleChange}
+                    disabled={!isEnabled}
+                    placeholder="Boş bırakılırsa otomatik standart memnuniyet mesajı gönderilir."
+                    className={"w-full h-[42px] px-3.5 py-2 bg-slate-50/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-medium text-slate-800 dark:text-white focus:outline-none focus:ring-2 " + ring}
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Ölçek 1-5 ise puan butonları, 0-10 (NPS) ise 0-10 yanıt istemi eklenir.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-4 sm:gap-y-2 aida-subgrid-row3">
               <div className="flex flex-col aida-subgrid-field">
                 <label
@@ -3845,6 +4136,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
                   className={"w-full h-[42px] px-3.5 py-2 bg-slate-50/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 " + ring}
                 >
                   <option value="1-5">1 - 5 Yıldız (Standart CSAT)</option>
+                  <option value="0-10">0 - 10 Puan (Net Promoter Score — NPS)</option>
                   <option value="1-10">1 - 10 Puan (NPS Ölçeği)</option>
                   <option value="1-2">1 - 2 (Evet / Hayır)</option>
                 </select>

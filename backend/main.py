@@ -33789,6 +33789,41 @@ async def end_call_endpoint(
             except Exception as ex_an:
                 print(f"[End Call Retention/Analyzer Trigger Error]: {ex_an}")
 
+            # Trigger Post-Voice-Call WhatsApp Survey / NPS when queue survey_channel is 'whatsapp' or 'both'
+            if is_queue_call and resolved_status == "completed" and int(db_call.talk_duration or 0) > 0:
+                try:
+                    q_ext_sv = str(callee_s or "").strip()
+                    if (not q_ext_sv or not q_ext_sv.isdigit()) and hangup_src_val.startswith("queue:") and ":" in hangup_src_val:
+                        q_ext_sv = hangup_src_val.split(":", 2)[1].strip()
+                    call_tid_sv = getattr(db_call, "tenant_id", None) or "tenant-default"
+                    matched_q_sv = None
+                    for _qi_sv in (settings_db.get("queues", []) or []):
+                        if isinstance(_qi_sv, dict) and str(_qi_sv.get("extension") or "").strip() == q_ext_sv:
+                            _qt_sv = _qi_sv.get("tenant_id") or "tenant-default"
+                            if _qt_sv == call_tid_sv or (is_default_tenant(call_tid_sv) and is_default_tenant(_qt_sv)):
+                                matched_q_sv = _qi_sv
+                                break
+                    if (
+                        matched_q_sv
+                        and bool(matched_q_sv.get("survey_enabled"))
+                        and str(matched_q_sv.get("survey_channel") or "dtmf").strip().lower() in ("whatsapp", "both")
+                    ):
+                        from backend.services.voice_whatsapp_survey_service import schedule_post_call_whatsapp_survey
+                        _opt_dec_sv = _call_survey_optin_decisions.get(str(call_id).strip())
+                        asyncio.create_task(
+                            schedule_post_call_whatsapp_survey(
+                                call_id=str(call_id),
+                                queue_cfg=matched_q_sv,
+                                caller_number=str(db_call.caller_number or ""),
+                                agent_ext=str(clean_member_ext or ""),
+                                agent_name=str(db_call.agent_name or "Temsilci"),
+                                tenant_id=call_tid_sv,
+                                opt_in_decision=_opt_dec_sv,
+                            )
+                        )
+                except Exception as _ex_wasv:
+                    print(f"[Post-Call WhatsApp Survey Trigger Warning]: {_ex_wasv}")
+
             # Check per-queue Short Abandon Threshold before triggering missed-call autoresponders/notifications
             is_short_abandoned_exclude_notify = False
             if is_queue_call and resolved_status in ["no_answer", "busy", "failed", "cancelled", "missed"]:
@@ -51105,6 +51140,20 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS omnichannel_max_chats_per_agent INTEGER;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS silence_percent DOUBLE PRECISION;",
                 "ALTER TABLE calls ADD COLUMN IF NOT EXISTS interruption_count INTEGER;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS auto_answer_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS auto_answer_delay_sec INTEGER DEFAULT 1;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS call_script_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS call_script_text TEXT DEFAULT '';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_channel VARCHAR DEFAULT 'dtmf';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS survey_whatsapp_message TEXT DEFAULT '';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS wallboard_alert_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS wallboard_alert_channels VARCHAR DEFAULT 'both';",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS wallboard_alert_min_sla_pct INTEGER DEFAULT 80;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS wallboard_alert_max_waiting INTEGER DEFAULT 5;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS wallboard_alert_max_wait_sec INTEGER DEFAULT 60;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS wallboard_alert_cooldown_min INTEGER DEFAULT 15;",
+                "ALTER TABLE queue_survey_responses ADD COLUMN IF NOT EXISTS channel VARCHAR DEFAULT 'dtmf';",
+                "ALTER TABLE queue_survey_responses ADD COLUMN IF NOT EXISTS survey_scale VARCHAR DEFAULT '1-5';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_max_wait_seconds INTEGER DEFAULT 60;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_queue_threshold INTEGER DEFAULT 3;",
@@ -55372,6 +55421,8 @@ async def get_active_call_queue_info(
             "smart_acw_inactivity_sec": 12,
             "smart_acw_max_sec": 90,
             "require_disposition": False,
+            "call_script_enabled": False,
+            "call_script_text": "",
         }
 
     show_flag = bool(matched_q.get("show_queue_name", False))
@@ -55388,6 +55439,92 @@ async def get_active_call_queue_info(
         "smart_acw_inactivity_sec": int(matched_q.get("smart_acw_inactivity_sec") or 12),
         "smart_acw_max_sec": int(matched_q.get("smart_acw_max_sec") or 90),
         "require_disposition": bool(matched_q.get("require_disposition", False)),
+        "call_script_enabled": bool(matched_q.get("call_script_enabled", False)),
+        "call_script_text": str(matched_q.get("call_script_text") or ""),
+    }
+
+
+@app.get("/api/agent/auto-answer")
+async def get_agent_auto_answer_endpoint(
+    user_id: Optional[str] = None,
+    extension: Optional[str] = None,
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Returns the agent's own Auto-Answer preference (enabled + delay_sec)."""
+    eff_uid = str(user_id or user_info.get("user_id") or "").strip()
+    eff_ext = str(extension or user_info.get("extension") or "").strip()
+    u_row = None
+    try:
+        res_u = await db.execute(select(SystemUser))
+        for u in res_u.scalars().all():
+            if (eff_uid and str(u.id) == eff_uid) or (eff_ext and str(u.extension or "").strip() == eff_ext):
+                u_row = u
+                break
+    except Exception:
+        u_row = None
+    if u_row is not None:
+        return {
+            "auto_answer_enabled": bool(getattr(u_row, "auto_answer_enabled", False)),
+            "auto_answer_delay_sec": max(0, min(10, int(getattr(u_row, "auto_answer_delay_sec", 1) or 0))),
+        }
+    for u_d in (settings_db.get("users") or []):
+        if isinstance(u_d, dict) and ((eff_uid and str(u_d.get("id")) == eff_uid) or (eff_ext and str(u_d.get("extension") or "").strip() == eff_ext)):
+            return {
+                "auto_answer_enabled": bool(u_d.get("auto_answer_enabled", False)),
+                "auto_answer_delay_sec": max(0, min(10, int(u_d.get("auto_answer_delay_sec") if u_d.get("auto_answer_delay_sec") is not None else 1))),
+            }
+    return {"auto_answer_enabled": False, "auto_answer_delay_sec": 1}
+
+
+@app.post("/api/agent/auto-answer")
+async def update_agent_auto_answer_endpoint(
+    payload: dict = Body(default={}),
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Allows an agent (or admin) to toggle their own Auto-Answer preference directly from WebPhone."""
+    eff_uid = str(payload.get("user_id") or user_info.get("user_id") or "").strip()
+    eff_ext = str(payload.get("extension") or user_info.get("extension") or "").strip()
+    enabled = bool(payload.get("auto_answer_enabled", False))
+    try:
+        raw_d = payload.get("auto_answer_delay_sec")
+        delay_sec = max(0, min(10, int(raw_d))) if raw_d is not None and str(raw_d).strip() != "" else None
+    except Exception:
+        delay_sec = None
+
+    final_delay = 1
+    try:
+        res_u = await db.execute(select(SystemUser))
+        for u in res_u.scalars().all():
+            if (eff_uid and str(u.id) == eff_uid) or (eff_ext and str(u.extension or "").strip() == eff_ext):
+                u.auto_answer_enabled = enabled
+                if delay_sec is not None:
+                    u.auto_answer_delay_sec = delay_sec
+                final_delay = max(0, min(10, int(getattr(u, "auto_answer_delay_sec", 1) or 0)))
+                await db.commit()
+                break
+    except Exception as _aa_err:
+        print(f"[AutoAnswer DB Update Warning]: {_aa_err}")
+
+    updated_disk = False
+    for u_d in (settings_db.get("users") or []):
+        if isinstance(u_d, dict) and ((eff_uid and str(u_d.get("id")) == eff_uid) or (eff_ext and str(u_d.get("extension") or "").strip() == eff_ext)):
+            u_d["auto_answer_enabled"] = enabled
+            if delay_sec is not None:
+                u_d["auto_answer_delay_sec"] = delay_sec
+                final_delay = delay_sec
+            elif u_d.get("auto_answer_delay_sec") is not None:
+                final_delay = max(0, min(10, int(u_d.get("auto_answer_delay_sec") or 0)))
+            updated_disk = True
+            break
+    if updated_disk:
+        save_settings(settings_db)
+
+    return {
+        "status": "success",
+        "auto_answer_enabled": enabled,
+        "auto_answer_delay_sec": final_delay,
     }
 
 
@@ -55615,6 +55752,10 @@ async def get_queue_survey_config_for_dialplan(
     if not matched_q or not matched_q.get("survey_enabled"):
         return PlainTextResponse("DISABLED")
 
+    # If survey channel is WhatsApp-only, skip Asterisk DTMF prompt (WhatsApp survey dispatches on hangup)
+    if str(matched_q.get("survey_channel") or "dtmf").strip().lower() == "whatsapp":
+        return PlainTextResponse("DISABLED")
+
     # If pre-call opt-in is enabled on this queue, honor opt-in default if no explicit opt_in=1 was recorded
     if matched_q.get("survey_optin_enabled"):
         mem_dec = _call_survey_optin_decisions.get(cid_clean) if cid_clean else None
@@ -55624,7 +55765,7 @@ async def get_queue_survey_config_for_dialplan(
 
     q_ext_resolved = str(matched_q.get("extension") or clean_q or "2000")
     scale = str(matched_q.get("survey_scale") or "1-5")
-    max_digits = 2 if scale == "1-10" else 1
+    max_digits = 2 if scale in ("1-10", "0-10") else 1
     timeout_sec = max(3, min(30, int(matched_q.get("survey_timeout_sec") or 10)))
 
     raw_questions = matched_q.get("survey_questions")
@@ -55888,6 +56029,8 @@ async def get_queue_survey_reports(
                 "caller_number": r.caller_number or "Bilinmeyen",
                 "score": r.score,
                 "max_score": r.max_score or 5,
+                "channel": getattr(r, "channel", None) or "dtmf",
+                "survey_scale": getattr(r, "survey_scale", None) or ("0-10" if (r.max_score or 5) == 10 else "1-5"),
                 "question_answers": q_ans,
                 "status": r.status or "completed",
                 "timestamp": ts_iso,
@@ -56192,6 +56335,32 @@ async def get_queue_survey_reports(
     by_agent_list.sort(key=lambda x: (x["avg_score"], x["completed"]), reverse=True)
 
     q_list_out = [{"extension": k, "name": v["name"]} for k, v in queues_meta.items()]
+
+    # NPS (0-10 / 1-10) & Channel breakdown calculations
+    nps_rows = [
+        r for r in filtered
+        if r.get("status") == "completed"
+        and r.get("score") is not None
+        and (int(r.get("max_score") or 5) == 10 or str(r.get("survey_scale") or "") in ("0-10", "1-10"))
+    ]
+    nps_count = len(nps_rows)
+    if nps_count > 0:
+        nps_promoters = sum(1 for r in nps_rows if int(r["score"]) >= 9)
+        nps_passives = sum(1 for r in nps_rows if 7 <= int(r["score"]) <= 8)
+        nps_detractors = sum(1 for r in nps_rows if int(r["score"]) <= 6)
+        nps_promoters_pct = round((nps_promoters / nps_count) * 100, 1)
+        nps_passives_pct = round((nps_passives / nps_count) * 100, 1)
+        nps_detractors_pct = round((nps_detractors / nps_count) * 100, 1)
+        nps_score = round(nps_promoters_pct - nps_detractors_pct, 1)
+    else:
+        nps_promoters_pct = 0.0
+        nps_passives_pct = 0.0
+        nps_detractors_pct = 0.0
+        nps_score = None
+
+    wa_survey_count = sum(1 for r in filtered if str(r.get("channel") or "dtmf").lower() == "whatsapp")
+    dtmf_survey_count = max(0, len(filtered) - wa_survey_count)
+
     return {
         "summary": {
             "total_surveys": total_count,
@@ -56209,6 +56378,12 @@ async def get_queue_survey_reports(
             "high_satisfaction_rate": csat_pct,
             "low_score_count": low_count,
             "low_score_rate": low_rate_pct,
+            "nps_score": nps_score,
+            "nps_count": nps_count,
+            "nps_promoters_pct": nps_promoters_pct,
+            "nps_passives_pct": nps_passives_pct,
+            "nps_detractors_pct": nps_detractors_pct,
+            "channel_counts": {"dtmf": dtmf_survey_count, "whatsapp": wa_survey_count},
             "distribution": {str(k): v for k, v in dist_counts.items()}
         },
         "score_distribution": score_distribution,
@@ -63618,6 +63793,8 @@ async def on_startup_scheduled_reports_worker():
     try:
         from backend.services.acoustic_shout_service import start_acoustic_shout_monitor
         start_acoustic_shout_monitor()
+        from backend.services.wallboard_alert_service import start_wallboard_alert_monitor
+        start_wallboard_alert_monitor()
     except Exception as e_ac:
         print(f"[AcousticShout Startup Error]: {e_ac}")
     try:

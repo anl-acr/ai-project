@@ -760,6 +760,8 @@ class WebphoneManager {
       queueSmartAcwInactivitySec: l.queueSmartAcwInactivitySec ?? 12,
       queueSmartAcwMaxSec: l.queueSmartAcwMaxSec ?? 90,
       queueRequireDisposition: Boolean(l.queueRequireDisposition),
+      queueCallScriptEnabled: Boolean(l.queueCallScriptEnabled),
+      queueCallScriptText: l.queueCallScriptText || "",
       callStatus: l.callStatus,
       callDuration: l.callDuration,
       isMuted: l.isMuted,
@@ -810,6 +812,8 @@ class WebphoneManager {
       queueSmartAcwInactivitySec: activeLine ? (activeLine.queueSmartAcwInactivitySec ?? 12) : 12,
       queueSmartAcwMaxSec: activeLine ? (activeLine.queueSmartAcwMaxSec ?? 90) : 90,
       queueRequireDisposition: activeLine ? Boolean(activeLine.queueRequireDisposition) : false,
+      queueCallScriptEnabled: activeLine ? Boolean(activeLine.queueCallScriptEnabled) : false,
+      queueCallScriptText: activeLine ? (activeLine.queueCallScriptText || "") : "",
       callDuration: activeLine ? activeLine.callDuration : 0,
       isMuted: activeLine ? activeLine.isMuted : false,
       isOnHold: activeLine ? activeLine.isOnHold : false,
@@ -950,6 +954,82 @@ class WebphoneManager {
       ...(this.state.currentUser || {}),
       ...userObj
     };
+    if (userObj.auto_answer_enabled !== undefined || userObj.auto_answer_delay_sec !== undefined) {
+      const nextEn = userObj.auto_answer_enabled !== undefined ? Boolean(userObj.auto_answer_enabled) : Boolean(this.state.autoAnswerEnabled);
+      const nextDel =
+        userObj.auto_answer_delay_sec !== undefined
+          ? Math.max(0, Math.min(10, Number(userObj.auto_answer_delay_sec) || 0))
+          : (this.state.autoAnswerDelaySec ?? 1);
+      this.setState({ autoAnswerEnabled: nextEn, autoAnswerDelaySec: nextDel });
+    }
+  }
+
+  playAutoAnswerBeep() {
+    if (typeof window === "undefined") return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+      setTimeout(() => {
+        try { ctx.close(); } catch (e) {}
+      }, 260);
+    } catch (e) {}
+  }
+
+  async fetchAutoAnswerConfig() {
+    try {
+      const apiBase = this.getApiBase();
+      const uid = this.state.currentUser?.id || "";
+      const ext = this.state.currentUser?.extension || this.state.webrtcConfig?.agentExtension || "";
+      if (!uid && !ext) return;
+      const qs = new URLSearchParams();
+      if (uid) qs.set("user_id", String(uid));
+      if (ext) qs.set("extension", String(ext));
+      const res = await fetch(`${apiBase}/api/agent/auto-answer?${qs.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const d = await res.json();
+        this.setState({
+          autoAnswerEnabled: Boolean(d.auto_answer_enabled),
+          autoAnswerDelaySec: Math.max(0, Math.min(10, Number(d.auto_answer_delay_sec ?? 1)))
+        });
+      }
+    } catch (e) {}
+  }
+
+  async setAutoAnswerConfig(enabled, delaySec = null) {
+    const nextEn = Boolean(enabled);
+    const nextDel =
+      delaySec !== null && delaySec !== undefined
+        ? Math.max(0, Math.min(10, Number(delaySec) || 0))
+        : (this.state.autoAnswerDelaySec ?? 1);
+    this.setState({ autoAnswerEnabled: nextEn, autoAnswerDelaySec: nextDel });
+    try {
+      const apiBase = this.getApiBase();
+      const uid = this.state.currentUser?.id || "";
+      const ext = this.state.currentUser?.extension || this.state.webrtcConfig?.agentExtension || "";
+      await fetch(`${apiBase}/api/agent/auto-answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: uid || undefined,
+          extension: ext || undefined,
+          auto_answer_enabled: nextEn,
+          auto_answer_delay_sec: nextDel
+        })
+      });
+    } catch (e) {}
   }
 
   async init({ backendHost, currentUser }) {
@@ -984,6 +1064,7 @@ class WebphoneManager {
     this._initInFlight = true;
 
     this.setState({ isLoadingConfig: true, initStartedAt: Date.now() });
+    this.fetchAutoAnswerConfig();
     this.acquireBackgroundWakeLock();
     try {
       const apiBase = this.getApiBase();
@@ -2801,7 +2882,9 @@ class WebphoneManager {
               Number(qMeta.smart_acw_inactivity_sec) >= 5 ? Number(qMeta.smart_acw_inactivity_sec) : 12;
             const resolvedSmartMax =
               Number(qMeta.smart_acw_max_sec) >= 15 ? Number(qMeta.smart_acw_max_sec) : 90;
-            const resolvedReqDisp = Boolean(qMeta.require_disposition);
+            const resolvedReqDisp = Boolean(qData.require_disposition !== undefined ? qData.require_disposition : qMeta.require_disposition);
+            const resolvedScriptEnabled = Boolean(qData.call_script_enabled);
+            const resolvedScriptText = String(qData.call_script_text || "");
             const changed =
               activeLineObj.queueName !== resolvedQ ||
               activeLineObj.isQueueCall !== true ||
@@ -2810,7 +2893,9 @@ class WebphoneManager {
               activeLineObj.queueSmartAcwEnabled !== resolvedSmartEnabled ||
               activeLineObj.queueSmartAcwInactivitySec !== resolvedSmartInact ||
               activeLineObj.queueSmartAcwMaxSec !== resolvedSmartMax ||
-              Boolean(activeLineObj.queueRequireDisposition) !== resolvedReqDisp;
+              Boolean(activeLineObj.queueRequireDisposition) !== resolvedReqDisp ||
+              Boolean(activeLineObj.queueCallScriptEnabled) !== resolvedScriptEnabled ||
+              String(activeLineObj.queueCallScriptText || "") !== resolvedScriptText;
             if (changed) {
               activeLineObj.queueName = resolvedQ;
               activeLineObj.isQueueCall = true;
@@ -2820,6 +2905,8 @@ class WebphoneManager {
               activeLineObj.queueSmartAcwInactivitySec = resolvedSmartInact;
               activeLineObj.queueSmartAcwMaxSec = resolvedSmartMax;
               activeLineObj.queueRequireDisposition = resolvedReqDisp;
+              activeLineObj.queueCallScriptEnabled = resolvedScriptEnabled;
+              activeLineObj.queueCallScriptText = resolvedScriptText;
               this.syncLinesToState();
             }
           }
@@ -2846,10 +2933,20 @@ class WebphoneManager {
           this.answerCall(lineId);
         }, 120);
       } else {
+        const userAutoAnswerOn = Boolean(this.state.autoAnswerEnabled) && !hasInCall;
         if (hasInCall) {
           const activeSpk = localStorage.getItem("selected_speaker") || null;
           const activeSpkLabel = localStorage.getItem("selected_speaker_label") || null;
           playCallWaitingBeep(activeSpk, activeSpkLabel);
+        } else if (userAutoAnswerOn) {
+          this.playAutoAnswerBeep();
+          const delayMs = Math.max(150, Number(this.state.autoAnswerDelaySec ?? 1) * 1000);
+          lineObj.autoAnswerTimer = setTimeout(() => {
+            const curL = this.linesMap.get(lineId);
+            if (curL && curL.callStatus === "Ringing" && this.state.autoAnswerEnabled) {
+              this.answerCall(lineId);
+            }
+          }, delayMs);
         } else {
           const savedRingtone = localStorage.getItem("ringtone") || "classic";
           const drToneMap = {
@@ -2875,6 +2972,10 @@ class WebphoneManager {
       if (!currentLine) return;
 
       if (state === SIP.SessionState.Established) {
+        if (currentLine.autoAnswerTimer) {
+          clearTimeout(currentLine.autoAnswerTimer);
+          currentLine.autoAnswerTimer = null;
+        }
         stopRingtoneSound();
         this.closeLineDesktopNotification(currentLine);
         // Put other active lines on hold when this incoming call is answered
@@ -2900,6 +3001,10 @@ class WebphoneManager {
           direction: "inbound"
         });
       } else if (state === SIP.SessionState.Terminated) {
+        if (currentLine.autoAnswerTimer) {
+          clearTimeout(currentLine.autoAnswerTimer);
+          currentLine.autoAnswerTimer = null;
+        }
         stopRingtoneSound();
         this.closeLineDesktopNotification(currentLine);
         const durSec = currentLine.establishedAt

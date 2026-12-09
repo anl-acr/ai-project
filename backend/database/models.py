@@ -274,6 +274,8 @@ class SystemUser(Base):
     voicemail_to_email = Column(Boolean, default=False)
     recording_active = Column(Boolean, default=True)
     call_waiting = Column(Boolean, default=True)
+    auto_answer_enabled = Column(Boolean, default=False)
+    auto_answer_delay_sec = Column(Integer, default=1)
     missed_call_notify = Column(JSON, default=dict)
     transport = Column(String, default="UDP")
     active_sessions = Column(JSON, default=list)
@@ -381,6 +383,18 @@ class PBXQueue(Base):
     short_abandon_threshold_sec = Column(Integer, default=10)
     short_abandon_exclude_callback = Column(Boolean, default=True)
     omnichannel_max_chats_per_agent = Column(Integer, nullable=True)
+
+    # Per-Queue Agent Call Script (Temsilci Konuşma Metni)
+    call_script_enabled = Column(Boolean, default=False)
+    call_script_text = Column(Text, default="")
+
+    # Per-Queue Wallboard Proactive Threshold Alerts (Kuyruk Yöneticisi Proaktif Eşik Alarmları)
+    wallboard_alert_enabled = Column(Boolean, default=False)
+    wallboard_alert_channels = Column(String, default="both")  # both | whatsapp | email
+    wallboard_alert_min_sla_pct = Column(Integer, default=80)
+    wallboard_alert_max_waiting = Column(Integer, default=5)
+    wallboard_alert_max_wait_sec = Column(Integer, default=60)
+    wallboard_alert_cooldown_min = Column(Integer, default=15)
     
     # All Agents Busy Fallback Routing
     all_busy_routing_enabled = Column(Boolean, default=False)
@@ -409,7 +423,9 @@ class PBXQueue(Base):
 
     # Per-Queue Post-Call Satisfaction Survey (Memnuniyet Anketi)
     survey_enabled = Column(Boolean, default=False)
-    survey_scale = Column(String, default="1-5")
+    survey_channel = Column(String, default="dtmf")  # dtmf | whatsapp | both
+    survey_scale = Column(String, default="1-5")  # 1-5 (CSAT) | 0-10 (NPS)
+    survey_whatsapp_message = Column(Text, default="")
     survey_question_announcement = Column(String, default="")
     survey_thank_you_announcement = Column(String, default="")
     survey_thank_you_text = Column(String, default="")
@@ -493,6 +509,8 @@ class QueueSurveyResponse(Base):
     caller_number = Column(String, nullable=True, index=True)
     score = Column(Integer, nullable=True)
     max_score = Column(Integer, default=5)
+    channel = Column(String, default="dtmf")  # dtmf | whatsapp
+    survey_scale = Column(String, default="1-5")  # 1-5 | 0-10
     question_answers = Column(JSON, default=list)
     status = Column(String, default="completed")  # completed, timeout, invalid
     timestamp = Column(DateTime, default=datetime.datetime.utcnow, index=True)

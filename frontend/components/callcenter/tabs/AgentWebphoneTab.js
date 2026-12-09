@@ -147,6 +147,7 @@ export default function AgentWebphoneTab({
   const [helpNote, setHelpNote] = useState("");
   const [helpBusy, setHelpBusy] = useState(false);
   const [activeHelpRequest, setActiveHelpRequest] = useState(null); // { id, reason } | null
+  const [callScriptExpanded, setCallScriptExpanded] = useState(true);
   const [isDictatingNote, setIsDictatingNote] = useState(false);
   const [aiNoteLoading, setAiNoteLoading] = useState(false);
   const [aiNoteSuggestion, setAiNoteSuggestion] = useState(null);
@@ -1531,7 +1532,28 @@ export default function AgentWebphoneTab({
                       : "Bağlantı / Sistem Kontrolü"}
                   </span>
                 </button>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => webphoneManager.setAutoAnswerConfig(!wpState.autoAnswerEnabled)}
+                    title={
+                      wpState.autoAnswerEnabled
+                        ? `Otomatik Cevaplama AÇIK (${wpState.autoAnswerDelaySec ?? 1} sn) — Kapatmak için tıklayın`
+                        : "Otomatik Cevaplama KAPALI — Gelen çağrıları kulaklıkta otomatik açmak için tıklayın"
+                    }
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wide transition-all cursor-pointer ${
+                      wpState.autoAnswerEnabled
+                        ? `${bg} text-white border-transparent shadow-sm`
+                        : "bg-slate-50 border-slate-200/80 text-slate-400 hover:text-slate-600 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
+                    }`}
+                  >
+                    <PhoneCall size={10} />
+                    <span>
+                      {wpState.autoAnswerEnabled
+                        ? `Oto Cevap (${wpState.autoAnswerDelaySec ?? 1}s)`
+                        : "Oto Cevap"}
+                    </span>
+                  </button>
                   {canNoiseSuppression && (
                     <button
                       type="button"
@@ -2705,6 +2727,34 @@ export default function AgentWebphoneTab({
                     </div>
                   </div>
 
+                  {/* Queue Call Script Preview on Ringing */}
+                  {wpState.queueCallScriptEnabled && String(wpState.queueCallScriptText || "").trim() && (
+                    <div className={`w-full max-w-xl mx-auto p-3.5 rounded-2xl border ${borderLight} ${lightBg} text-left space-y-1.5`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${text}`}>
+                          <FileText size={12} />
+                          Konuşma Metni {wpState.rawQueueName ? `• ${wpState.rawQueueName}` : ""}
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed max-h-28 overflow-y-auto">
+                        {(() => {
+                          const nowD = new Date();
+                          const custLabel = resolvedDisplayName || "Değerli Müşterimiz";
+                          const phoneLabel = maskPhoneNumbers ? maskPhoneLast4(remoteNumber || "", true) : (remoteNumber || "");
+                          const qLabel = wpState.rawQueueName || queueName || "";
+                          const agLabel = currentUser?.full_name || currentUser?.name || currentUser?.extension || "Temsilci";
+                          return String(wpState.queueCallScriptText || "")
+                            .replace(/\{musteri_adi\}/gi, custLabel)
+                            .replace(/\{telefon\}/gi, phoneLabel)
+                            .replace(/\{kuyruk\}/gi, qLabel)
+                            .replace(/\{temsilci\}/gi, agLabel)
+                            .replace(/\{tarih\}/gi, nowD.toLocaleDateString("tr-TR"))
+                            .replace(/\{saat\}/gi, nowD.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }));
+                        })()}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Centered Answer & Reject Buttons */}
                   <div className="flex items-center justify-center gap-4 pt-3 flex-wrap">
                     <button
@@ -2876,6 +2926,47 @@ export default function AgentWebphoneTab({
                     </button>
                   </div>
                 </div>
+
+                {/* Per-Queue Dynamic Call Script Card (Temsilci Konuşma Metni) */}
+                {wpState.queueCallScriptEnabled && String(wpState.queueCallScriptText || "").trim() && (
+                  <div className={`rounded-2xl border ${borderLight} ${lightBg} px-4 py-3 shrink-0 transition-all`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className={`p-1.5 rounded-lg ${bg} text-white`}>
+                          <FileText size={13} />
+                        </div>
+                        <span className={`text-[11px] font-extrabold uppercase tracking-wider ${text}`}>
+                          Temsilci Konuşma Metni {wpState.rawQueueName ? `• ${wpState.rawQueueName}` : ""}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCallScriptExpanded((prev) => !prev)}
+                        className="text-[10px] font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white px-2 py-0.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60 transition cursor-pointer"
+                      >
+                        {callScriptExpanded ? "Gizle" : "Göster"}
+                      </button>
+                    </div>
+                    {callScriptExpanded && (
+                      <div className="mt-2.5 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60 text-xs font-medium text-slate-800 dark:text-slate-100 whitespace-pre-line leading-relaxed max-h-36 overflow-y-auto pr-1">
+                        {(() => {
+                          const nowD = new Date();
+                          const custLabel = resolvedDisplayName || "Değerli Müşterimiz";
+                          const phoneLabel = maskPhoneNumbers ? maskPhoneLast4(remoteNumber || "", true) : (remoteNumber || "");
+                          const qLabel = wpState.rawQueueName || queueName || "";
+                          const agLabel = currentUser?.full_name || currentUser?.name || currentUser?.extension || "Temsilci";
+                          return String(wpState.queueCallScriptText || "")
+                            .replace(/\{musteri_adi\}/gi, custLabel)
+                            .replace(/\{telefon\}/gi, phoneLabel)
+                            .replace(/\{kuyruk\}/gi, qLabel)
+                            .replace(/\{temsilci\}/gi, agLabel)
+                            .replace(/\{tarih\}/gi, nowD.toLocaleDateString("tr-TR"))
+                            .replace(/\{saat\}/gi, nowD.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }));
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Ergonomic Labeled Call Control Strip */}
                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 relative shrink-0">

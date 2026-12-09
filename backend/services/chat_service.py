@@ -99,6 +99,20 @@ async def handle_inbound_chat_message(
                 print(f"[Abuse Shield] Ignored message from blacklisted sender: {sender_info}")
                 return "Görüşmeniz suistimal tespiti nedeniyle sistem tarafından otomatik olarak sonlandırılmıştır."
 
+            # --- POST-VOICE-CALL WHATSAPP SURVEY / NPS REPLY INTERCEPTOR ---
+            try:
+                from backend.services.voice_whatsapp_survey_service import try_handle_voice_whatsapp_survey_reply
+                consumed_voice_survey = await try_handle_voice_whatsapp_survey_reply(
+                    channel=channel,
+                    sender_info=str(sender_info),
+                    text=str(text or ""),
+                )
+                if consumed_voice_survey:
+                    print(f"[VoiceWhatsAppSurvey] Consumed post-call survey reply from {sender_info}: '{text}'")
+                    return None
+            except Exception as exc_vs:
+                print(f"[VoiceWhatsAppSurvey Interceptor Warning]: {exc_vs}")
+
             # --- OMNICHANNEL CSAT SURVEY REPLY / FEEDBACK INTERCEPTOR ---
             try:
                 from backend.services.omnichannel_csat_service import try_handle_omnichannel_csat_reply

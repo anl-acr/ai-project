@@ -474,6 +474,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
   // Feature Fields
   const [recordingActive, setRecordingActive] = useState(true);
   const [callWaiting, setCallWaiting] = useState(true);
+  const [autoAnswerEnabled, setAutoAnswerEnabled] = useState(false);
+  const [autoAnswerDelaySec, setAutoAnswerDelaySec] = useState(1);
   const [missedCallNotify, setMissedCallNotify] = useState({
     enabled: false,
     channels: ["email"],
@@ -2371,7 +2373,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setVoicemailActive(false); setVoicemailAnnouncement(ANNOUNCEMENTS[0]);
     setVoicemailPin(""); setVoicemailToEmail(false);
 
-    setRecordingActive(true); setCallWaiting(true); setTransport("UDP");
+    setRecordingActive(true); setCallWaiting(true); setAutoAnswerEnabled(false); setAutoAnswerDelaySec(1); setTransport("UDP");
     setMissedCallNotify({
       enabled: false,
       channels: ["email"],
@@ -2610,6 +2612,12 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
     setRecordingActive(u.recording_active || false);
     setCallWaiting(u.call_waiting !== false);
+    setAutoAnswerEnabled(Boolean(u.auto_answer_enabled));
+    setAutoAnswerDelaySec(
+      u.auto_answer_delay_sec !== undefined && u.auto_answer_delay_sec !== null
+        ? Math.max(0, Math.min(10, Number(u.auto_answer_delay_sec)))
+        : 1
+    );
     const rawMcn = u.missed_call_notify && typeof u.missed_call_notify === "object" ? u.missed_call_notify : {};
     const mcnCh = Array.isArray(rawMcn.channels) && rawMcn.channels.length > 0 ? rawMcn.channels : ["email"];
     setMissedCallNotify({
@@ -3058,6 +3066,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       voicemail_to_email: voicemailToEmail,
       recording_active: recordingActive,
       call_waiting: callWaiting,
+      auto_answer_enabled: Boolean(autoAnswerEnabled),
+      auto_answer_delay_sec: Math.max(0, Math.min(10, Number(autoAnswerDelaySec) || 0)),
       missed_call_notify: {
         enabled: Boolean(missedCallNotify.enabled),
         channels: Array.isArray(missedCallNotify.channels) && missedCallNotify.channels.length > 0 ? missedCallNotify.channels : ["email"],
@@ -5705,6 +5715,60 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             {callWaiting ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
                                         </button>
                                     </div>
+                                </div>
+
+                                {/* OTOMATİK CEVAPLAMA (AUTO-ANSWER) */}
+                                <div className={`p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border transition-all ${autoAnswerEnabled ? border : "border-slate-100 dark:border-slate-800"}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-start gap-3">
+                                            <div className={`p-2 rounded-lg shrink-0 mt-0.5 ${autoAnswerEnabled ? (lightBg + " " + text) : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                                                <PhoneCall size={18} />
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <h5 className="text-sm font-bold text-slate-800 dark:text-white">Otomatik Cevaplama (Auto-Answer)</h5>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${autoAnswerEnabled ? `${lightBg} ${text} border ${border}` : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                                        {autoAnswerEnabled ? (autoAnswerDelaySec === 0 ? "Aktif • Anında" : `Aktif • ${autoAnswerDelaySec} sn`) : "Pasif"}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                                    Aktifken kullanıcı müsait durumda olduğunda gelen çağrılar kulaklıkta kısa bir bip uyarısıyla belirlenen süre sonunda Web Telefonda otomatik açılır. Kullanıcı bu ayarı kendi Web Telefon ekranından da açıp kapatabilir.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button type="button" onClick={() => setAutoAnswerEnabled(!autoAnswerEnabled)} className="text-slate-400 hover:text-slate-700 transition-colors shrink-0 ml-3">
+                                            {autoAnswerEnabled ? <ToggleRight size={30} className={`${text}`} /> : <ToggleLeft size={30} />}
+                                        </button>
+                                    </div>
+                                    {autoAnswerEnabled && (
+                                        <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                                Otomatik Açılma Gecikmesi:
+                                            </span>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                {[
+                                                    { val: 0, label: "Anında" },
+                                                    { val: 1, label: "1 sn" },
+                                                    { val: 2, label: "2 sn" },
+                                                    { val: 3, label: "3 sn" },
+                                                    { val: 5, label: "5 sn" }
+                                                ].map((opt) => (
+                                                    <button
+                                                        key={opt.val}
+                                                        type="button"
+                                                        onClick={() => setAutoAnswerDelaySec(opt.val)}
+                                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                                                            Number(autoAnswerDelaySec) === opt.val
+                                                                ? `${bg} text-white border-transparent`
+                                                                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400"
+                                                        }`}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* CEVAPSIZ ÇAĞRI BİLDİRİMİ (E-POSTA / WHATSAPP) */}

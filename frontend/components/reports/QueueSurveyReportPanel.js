@@ -1015,7 +1015,23 @@ export default function QueueSurveyReportPanel({ backendHost }) {
               <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 ml-1">
                 <AnimatedMetricText value={`%${summary?.csat_percent || 0} Skor`} />
               </span>
+              {summary?.nps_count > 0 && summary?.nps_score !== null && (
+                <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  NPS: {summary.nps_score > 0 ? `+${summary.nps_score}` : summary.nps_score}
+                </span>
+              )}
             </div>
+            {(summary?.channel_counts?.whatsapp > 0 || summary?.nps_count > 0) && (
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 font-medium">
+                {summary?.channel_counts?.whatsapp > 0 && (
+                  <span>WhatsApp: <strong>{summary.channel_counts.whatsapp}</strong> • DTMF: <strong>{summary.channel_counts.dtmf || 0}</strong></span>
+                )}
+                {summary?.channel_counts?.whatsapp > 0 && summary?.nps_count > 0 && " | "}
+                {summary?.nps_count > 0 && (
+                  <span>Destekçi %{summary.nps_promoters_pct} • Kötüleyici %{summary.nps_detractors_pct}</span>
+                )}
+              </p>
+            )}
           </div>
           <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 text-amber-500">
             <Award size={24} />
