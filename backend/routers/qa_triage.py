@@ -23,7 +23,7 @@ import re
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -687,3 +687,365 @@ async def mark_coaching_note_read(
     note.is_read = True
     await db.commit()
     return {"status": "ok", "id": note_id}
+
+
+# ---------------------------------------------------------------------------
+# 7. Hybrid Manual QA Evaluation, Agent Score Disputes & Blind Calibration
+# ---------------------------------------------------------------------------
+
+async def _ensure_hybrid_qa_tables(db: AsyncSession) -> None:
+    from sqlalchemy import text as sa_text
+    ddls = [
+        """
+        CREATE TABLE IF NOT EXISTS qa_manual_evaluations (
+            id SERIAL PRIMARY KEY,
+            tenant_id VARCHAR DEFAULT 'tenant-default',
+            call_id VARCHAR NOT NULL,
+            agent_name VARCHAR DEFAULT '',
+            agent_ext VARCHAR DEFAULT '',
+            evaluator_name VARCHAR DEFAULT '',
+            ai_score INTEGER,
+            manual_score INTEGER NOT NULL,
+            final_score INTEGER NOT NULL,
+            score_mode VARCHAR DEFAULT 'hybrid',
+            criteria_json TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT (NOW() AT TIME ZONE 'utc')
+        );
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS qa_disputes (
+            id SERIAL PRIMARY KEY,
+            tenant_id VARCHAR DEFAULT 'tenant-default',
+            call_id VARCHAR NOT NULL,
+            agent_name VARCHAR DEFAULT '',
+            agent_ext VARCHAR DEFAULT '',
+            original_score INTEGER,
+            revised_score INTEGER,
+            reason TEXT NOT NULL,
+            status VARCHAR DEFAULT 'open',
+            resolved_by VARCHAR DEFAULT '',
+            resolution_note TEXT DEFAULT '',
+            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT (NOW() AT TIME ZONE 'utc'),
+            resolved_at TIMESTAMP WITHOUT TIME ZONE
+        );
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS qa_calibration_sessions (
+            id SERIAL PRIMARY KEY,
+            tenant_id VARCHAR DEFAULT 'tenant-default',
+            call_id VARCHAR NOT NULL,
+            title VARCHAR NOT NULL,
+            created_by VARCHAR DEFAULT '',
+            is_revealed BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT (NOW() AT TIME ZONE 'utc')
+        );
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS qa_calibration_scores (
+            id SERIAL PRIMARY KEY,
+            session_id INTEGER NOT NULL,
+            evaluator_name VARCHAR NOT NULL,
+            score INTEGER NOT NULL,
+            notes TEXT DEFAULT '',
+            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT (NOW() AT TIME ZONE 'utc')
+        );
+        """,
+    ]
+    for ddl in ddls:
+        await db.execute(sa_text(ddl))
+    await db.commit()
+
+
+@router.get("/hybrid/overview")
+async def get_hybrid_qa_overview(request: Request, db: AsyncSession = Depends(get_db)):
+    """Returns recent calls + QA criteria + manual evaluations + disputes + calibration sessions."""
+    from sqlalchemy import text as sa_text
+    from backend.database.models import QAQuestion
+    import statistics
+
+    ctx = _extract_ctx(request)
+    await _ensure_hybrid_qa_tables(db)
+    t_key = ctx["tenant_key"]
+
+    # 1. QA Criteria
+    res_q = await db.execute(_apply_tenant_filter(select(QAQuestion), QAQuestion, ctx["tenant_id"]))
+    criteria = [
+        {"id": q.id, "question": q.question, "penalty_points": int(getattr(q, "penalty_points", 10) or 10)}
+        for q in res_q.scalars().all()
+        if getattr(q, "is_active", True) is not False
+    ]
+
+    # 2. Recent completed calls for manual evaluation / calibration selection
+    stmt_c = _apply_tenant_filter(
+        select(Call).where(Call.status.in_(["completed", "transferred"])).order_by(desc(Call.start_time)).limit(40),
+        Call,
+        ctx["tenant_id"],
+    )
+    recent_calls = [
+        {
+            "id": c.id,
+            "caller_number": c.caller_number or "",
+            "callee_number": c.callee_number or "",
+            "agent_name": c.agent_name or "Temsilci",
+            "qa_score": c.qa_score,
+            "talk_duration": int(c.talk_duration or 0),
+            "start_time": c.start_time.isoformat() if c.start_time else None,
+            "recording_path": c.recording_path or "",
+        }
+        for c in (await db.execute(stmt_c)).scalars().all()
+    ]
+
+    # 3. Manual Evaluations
+    ev_rows = (
+        await db.execute(
+            sa_text(
+                "SELECT id, call_id, agent_name, agent_ext, evaluator_name, ai_score, manual_score, final_score, score_mode, criteria_json, notes, created_at "
+                "FROM qa_manual_evaluations WHERE tenant_id = :tk ORDER BY id DESC LIMIT 100"
+            ),
+            {"tk": t_key},
+        )
+    ).fetchall()
+    evaluations = []
+    for r in ev_rows:
+        try:
+            c_json = json.loads(r[9]) if r[9] else []
+        except Exception:
+            c_json = []
+        evaluations.append({
+            "id": r[0], "call_id": r[1], "agent_name": r[2], "agent_ext": r[3],
+            "evaluator_name": r[4], "ai_score": r[5], "manual_score": r[6],
+            "final_score": r[7], "score_mode": r[8], "criteria": c_json,
+            "notes": r[10] or "", "created_at": r[11].isoformat() if r[11] else None,
+        })
+
+    # 4. Disputes
+    disp_rows = (
+        await db.execute(
+            sa_text(
+                "SELECT id, call_id, agent_name, agent_ext, original_score, revised_score, reason, status, resolved_by, resolution_note, created_at, resolved_at "
+                "FROM qa_disputes WHERE tenant_id = :tk ORDER BY id DESC LIMIT 100"
+            ),
+            {"tk": t_key},
+        )
+    ).fetchall()
+    disputes = [
+        {
+            "id": r[0], "call_id": r[1], "agent_name": r[2], "agent_ext": r[3],
+            "original_score": r[4], "revised_score": r[5], "reason": r[6],
+            "status": r[7], "resolved_by": r[8] or "", "resolution_note": r[9] or "",
+            "created_at": r[10].isoformat() if r[10] else None,
+            "resolved_at": r[11].isoformat() if r[11] else None,
+        }
+        for r in disp_rows
+    ]
+
+    # 5. Calibration Sessions + Inter-Rater Agreement stats
+    cal_rows = (
+        await db.execute(
+            sa_text(
+                "SELECT id, call_id, title, created_by, is_revealed, created_at "
+                "FROM qa_calibration_sessions WHERE tenant_id = :tk ORDER BY id DESC LIMIT 50"
+            ),
+            {"tk": t_key},
+        )
+    ).fetchall()
+    calibrations = []
+    for cr in cal_rows:
+        sc_rows = (
+            await db.execute(
+                sa_text("SELECT id, evaluator_name, score, notes, created_at FROM qa_calibration_scores WHERE session_id = :sid ORDER BY id ASC"),
+                {"sid": cr[0]},
+            )
+        ).fetchall()
+        scores_list = [
+            {"id": s[0], "evaluator_name": s[1], "score": int(s[2]), "notes": s[3] or "", "created_at": s[4].isoformat() if s[4] else None}
+            for s in sc_rows
+        ]
+        vals = [s["score"] for s in scores_list]
+        avg_s = round(sum(vals) / len(vals), 1) if vals else 0.0
+        spread = (max(vals) - min(vals)) if len(vals) >= 2 else 0
+        stdev = round(statistics.pstdev(vals), 1) if len(vals) >= 2 else 0.0
+        agreement_pct = round(max(0.0, 100.0 - (spread * 2.5)), 1) if len(vals) >= 2 else (100.0 if len(vals) == 1 else 0.0)
+        calibrations.append({
+            "id": cr[0], "call_id": cr[1], "title": cr[2], "created_by": cr[3],
+            "is_revealed": bool(cr[4]), "created_at": cr[5].isoformat() if cr[5] else None,
+            "evaluator_count": len(scores_list),
+            "avg_score": avg_s, "spread": spread, "stdev": stdev, "agreement_pct": agreement_pct,
+            "scores": scores_list,
+        })
+
+    return {
+        "criteria": criteria,
+        "recent_calls": recent_calls,
+        "evaluations": evaluations,
+        "disputes": disputes,
+        "open_disputes_count": sum(1 for d in disputes if d["status"] == "open"),
+        "calibrations": calibrations,
+    }
+
+
+@router.post("/manual-evaluations")
+async def create_manual_qa_evaluation(request: Request, payload: dict = Body(default={}), db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import text as sa_text
+
+    ctx = _extract_ctx(request)
+    await _ensure_hybrid_qa_tables(db)
+    call_id = str(payload.get("call_id") or "").strip()
+    if not call_id:
+        raise HTTPException(status_code=400, detail="call_id zorunludur.")
+    manual_score = max(0, min(100, int(payload.get("manual_score") if payload.get("manual_score") is not None else 100)))
+    score_mode = str(payload.get("score_mode") or "hybrid").strip().lower()
+    if score_mode not in ("hybrid", "manual_override"):
+        score_mode = "hybrid"
+    notes = str(payload.get("notes") or "").strip()
+    criteria_items = payload.get("criteria") if isinstance(payload.get("criteria"), list) else []
+
+    db_call = await db.get(Call, call_id)
+    ai_score = getattr(db_call, "qa_score", None) if db_call else payload.get("ai_score")
+    agent_name = str(payload.get("agent_name") or (getattr(db_call, "agent_name", None) if db_call else "") or "Temsilci")
+    agent_ext = str(payload.get("agent_ext") or "")
+
+    if score_mode == "manual_override" or ai_score is None:
+        final_score = manual_score
+    else:
+        final_score = int(round((int(ai_score) + manual_score) / 2.0))
+
+    await db.execute(
+        sa_text(
+            "INSERT INTO qa_manual_evaluations (tenant_id, call_id, agent_name, agent_ext, evaluator_name, ai_score, manual_score, final_score, score_mode, criteria_json, notes) "
+            "VALUES (:tk, :cid, :aname, :aext, :ev, :ais, :ms, :fs, :sm, :cj, :notes)"
+        ),
+        {
+            "tk": ctx["tenant_key"], "cid": call_id, "aname": agent_name, "aext": agent_ext,
+            "ev": ctx["user_name"], "ais": int(ai_score) if ai_score is not None else None,
+            "ms": manual_score, "fs": final_score, "sm": score_mode,
+            "cj": json.dumps(criteria_items, ensure_ascii=False), "notes": notes,
+        },
+    )
+    if db_call:
+        db_call.qa_score = final_score
+    await db.commit()
+    return {"status": "ok", "final_score": final_score, "ai_score": ai_score, "manual_score": manual_score}
+
+
+@router.post("/disputes")
+async def create_qa_dispute(request: Request, payload: dict = Body(default={}), db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import text as sa_text
+
+    ctx = _extract_ctx(request)
+    await _ensure_hybrid_qa_tables(db)
+    call_id = str(payload.get("call_id") or "").strip()
+    reason = str(payload.get("reason") or "").strip()
+    if not call_id or not reason:
+        raise HTTPException(status_code=400, detail="Çağrı ID ve itiraz gerekçesi zorunludur.")
+
+    db_call = await db.get(Call, call_id)
+    orig_score = getattr(db_call, "qa_score", None) if db_call else payload.get("original_score")
+    agent_name = str(payload.get("agent_name") or (getattr(db_call, "agent_name", None) if db_call else "") or ctx["user_name"])
+    agent_ext = str(payload.get("agent_ext") or ctx["extension"] or "")
+
+    await db.execute(
+        sa_text(
+            "INSERT INTO qa_disputes (tenant_id, call_id, agent_name, agent_ext, original_score, reason, status) "
+            "VALUES (:tk, :cid, :aname, :aext, :os, :rsn, 'open')"
+        ),
+        {
+            "tk": ctx["tenant_key"], "cid": call_id, "aname": agent_name, "aext": agent_ext,
+            "os": int(orig_score) if orig_score is not None else None, "rsn": reason,
+        },
+    )
+    await db.commit()
+    return {"status": "ok"}
+
+
+@router.post("/disputes/{dispute_id}/resolve")
+async def resolve_qa_dispute(dispute_id: int, request: Request, payload: dict = Body(default={}), db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import text as sa_text
+
+    ctx = _extract_ctx(request)
+    await _ensure_hybrid_qa_tables(db)
+    decision = str(payload.get("decision") or "approved").strip().lower()
+    if decision not in ("approved", "rejected"):
+        raise HTTPException(status_code=400, detail="Geçersiz karar (approved | rejected).")
+    res_note = str(payload.get("resolution_note") or "").strip()
+    revised = payload.get("revised_score")
+    rev_int = max(0, min(100, int(revised))) if (decision == "approved" and revised is not None and str(revised).strip() != "") else None
+
+    row = (
+        await db.execute(sa_text("SELECT call_id FROM qa_disputes WHERE id = :did"), {"did": dispute_id})
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="İtiraz kaydı bulunamadı.")
+    call_id = row[0]
+
+    await db.execute(
+        sa_text(
+            "UPDATE qa_disputes SET status = :st, revised_score = :rev, resolved_by = :rb, resolution_note = :rn, resolved_at = NOW() AT TIME ZONE 'utc' "
+            "WHERE id = :did"
+        ),
+        {"st": decision, "rev": rev_int, "rb": ctx["user_name"], "rn": res_note, "did": dispute_id},
+    )
+    if decision == "approved" and rev_int is not None and call_id:
+        db_call = await db.get(Call, str(call_id))
+        if db_call:
+            db_call.qa_score = rev_int
+        res_tc = await db.execute(select(QATriageCase).where(QATriageCase.call_id == str(call_id)))
+        tc_row = res_tc.scalars().first()
+        if tc_row:
+            tc_row.qa_score = rev_int
+    await db.commit()
+    return {"status": "ok", "decision": decision, "revised_score": rev_int}
+
+
+@router.post("/calibrations")
+async def create_qa_calibration_session(request: Request, payload: dict = Body(default={}), db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import text as sa_text
+
+    ctx = _extract_ctx(request)
+    await _ensure_hybrid_qa_tables(db)
+    call_id = str(payload.get("call_id") or "").strip()
+    title = str(payload.get("title") or "").strip() or f"Kalibrasyon ({call_id[:8]})"
+    if not call_id:
+        raise HTTPException(status_code=400, detail="call_id zorunludur.")
+
+    await db.execute(
+        sa_text(
+            "INSERT INTO qa_calibration_sessions (tenant_id, call_id, title, created_by, is_revealed) "
+            "VALUES (:tk, :cid, :ttl, :cb, FALSE)"
+        ),
+        {"tk": ctx["tenant_key"], "cid": call_id, "ttl": title, "cb": ctx["user_name"]},
+    )
+    await db.commit()
+    return {"status": "ok"}
+
+
+@router.post("/calibrations/{session_id}/score")
+async def submit_qa_calibration_score(session_id: int, request: Request, payload: dict = Body(default={}), db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import text as sa_text
+
+    ctx = _extract_ctx(request)
+    await _ensure_hybrid_qa_tables(db)
+    score = max(0, min(100, int(payload.get("score") if payload.get("score") is not None else 80)))
+    evaluator = str(payload.get("evaluator_name") or ctx["user_name"] or "Değerlendirici").strip()
+    notes = str(payload.get("notes") or "").strip()
+
+    await db.execute(
+        sa_text(
+            "INSERT INTO qa_calibration_scores (session_id, evaluator_name, score, notes) "
+            "VALUES (:sid, :ev, :sc, :nt)"
+        ),
+        {"sid": session_id, "ev": evaluator, "sc": score, "nt": notes},
+    )
+    await db.commit()
+    return {"status": "ok"}
+
+
+@router.post("/calibrations/{session_id}/reveal")
+async def reveal_qa_calibration_session(session_id: int, db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import text as sa_text
+
+    await _ensure_hybrid_qa_tables(db)
+    await db.execute(sa_text("UPDATE qa_calibration_sessions SET is_revealed = TRUE WHERE id = :sid"), {"sid": session_id})
+    await db.commit()
+    return {"status": "ok"}

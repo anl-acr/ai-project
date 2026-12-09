@@ -248,3 +248,111 @@ def evaluate_daily_shift_adherence(
         "over_break_minutes": over_break_min,
         "adherence_pct": adherence_pct,
     }
+
+
+SHRINKAGE_CATEGORIES = {
+    "izin": "Yıllık / Günlük İzin",
+    "rapor": "Sağlık Raporu",
+    "egitim": "Eğitim / Koçluk",
+    "toplanti": "Toplantı / Brifing",
+    "teknik": "Teknik Arıza / Sistem",
+    "diger": "Diğer Fire",
+}
+
+
+async def ensure_wfm_shrinkage_table_async(db_session) -> None:
+    """Safely creates wfm_shrinkage_entries table for planned/unplanned absence & shrinkage tracking."""
+    ddl_statements = [
+        """
+        CREATE TABLE IF NOT EXISTS wfm_shrinkage_entries (
+            id SERIAL PRIMARY KEY,
+            tenant_id VARCHAR DEFAULT 'tenant-default',
+            extension VARCHAR,
+            agent_name VARCHAR,
+            entry_date VARCHAR NOT NULL,
+            category VARCHAR DEFAULT 'izin',
+            hours DOUBLE PRECISION DEFAULT 8.0,
+            note TEXT DEFAULT '',
+            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT (NOW() AT TIME ZONE 'utc')
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS ix_wfm_shrinkage_tenant_date ON wfm_shrinkage_entries (tenant_id, entry_date DESC);",
+    ]
+    for stmt in ddl_statements:
+        await db_session.execute(text(stmt))
+    await db_session.commit()
+
+
+def erlang_c_required_agents(
+    calls_per_hour: float,
+    aht_seconds: float,
+    target_sla_pct: float = 85.0,
+    target_answer_sec: float = 20.0,
+    shrinkage_pct: float = 30.0,
+) -> Dict[str, Any]:
+    """
+    Exact log-safe Erlang-C staffing calculator for call center capacity planning.
+    Returns net agents needed, scheduled agents (including shrinkage), predicted SLA %,
+    predicted ASA (sec), and predicted Occupancy %.
+    """
+    import math
+
+    cph = max(0.0, float(calls_per_hour or 0.0))
+    aht = max(10.0, float(aht_seconds or 180.0))
+    sla_goal = max(0.05, min(0.995, float(target_sla_pct or 85.0) / 100.0))
+    t_ans = max(1.0, float(target_answer_sec or 20.0))
+    shrink = max(0.0, min(0.75, float(shrinkage_pct or 30.0) / 100.0))
+
+    if cph <= 0.01:
+        return {
+            "erlang_load": 0.0,
+            "net_agents": 0,
+            "scheduled_agents": 0,
+            "predicted_sla_pct": 100.0,
+            "predicted_asa_sec": 0.0,
+            "predicted_occupancy_pct": 0.0,
+        }
+
+    traffic_a = (cph * aht) / 3600.0
+    min_n = max(1, int(math.floor(traffic_a)) + 1)
+    max_n = min(500, min_n + 200)
+
+    def _calc_pw(n_ag: int, a_val: float) -> float:
+        if n_ag <= a_val:
+            return 1.0
+        # Numerically stable Erlang-C using iterative ratio against A^N / N!
+        # Let x_k = (A^k / k!) / (A^N / N!). Starting from k=N: x_N = 1, x_{k-1} = x_k * (k / A)
+        sum_rel = 0.0
+        term = 1.0
+        for k in range(n_ag, 0, -1):
+            term = term * (k / a_val)
+            sum_rel += term
+            if term > 1e12:
+                return 0.0
+        tail = n_ag / (n_ag - a_val)
+        return tail / (sum_rel + tail)
+
+    chosen_n = min_n
+    chosen_sl = 1.0
+    chosen_asa = 0.0
+    for n_try in range(min_n, max_n + 1):
+        pw = _calc_pw(n_try, traffic_a)
+        exponent = -(n_try - traffic_a) * (t_ans / aht)
+        sl = 1.0 - pw * math.exp(max(-700.0, exponent))
+        asa = (pw * aht) / max(0.0001, (n_try - traffic_a))
+        chosen_n = n_try
+        chosen_sl = sl
+        chosen_asa = asa
+        if sl >= sla_goal:
+            break
+
+    sched_n = int(math.ceil(chosen_n / max(0.25, 1.0 - shrink)))
+    occ_pct = round(min(100.0, (traffic_a / max(1, chosen_n)) * 100.0), 1)
+    return {
+        "erlang_load": round(traffic_a, 2),
+        "net_agents": int(chosen_n),
+        "scheduled_agents": int(sched_n),
+        "predicted_sla_pct": round(max(0.0, min(100.0, chosen_sl * 100.0)), 1),
+        "predicted_asa_sec": round(max(0.0, chosen_asa), 1),
+        "predicted_occupancy_pct": occ_pct,
+    }

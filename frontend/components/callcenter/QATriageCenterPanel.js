@@ -31,6 +31,7 @@ import {
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
 import { SupervisorBroadcastModal } from "../supervisor/SupervisorModals";
+import QAHybridCalibrationPanel from "./QAHybridCalibrationPanel";
 
 function formatSec(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -637,6 +638,7 @@ export default function QATriageCenterPanel({
           {[
             { id: "inbox", label: "Triyaj Kuyruğu", icon: ShieldAlert, badge: pendingTotal },
             { id: "radar", label: "Anomali & Kök Neden Radarı", icon: TrendingUp, badge: spikes.length },
+            { id: "hybrid", label: "Manuel QA, İtiraz & Kalibrasyon", icon: Award, badge: 0 },
           ].map((tab) => {
             const Icon = tab.icon;
             const isAct = activeSubTab === tab.id;
@@ -1215,6 +1217,15 @@ export default function QATriageCenterPanel({
             </div>
           </div>
         </div>
+      )}
+
+      {activeSubTab === "hybrid" && (
+        <QAHybridCalibrationPanel
+          apiBase={API_BASE}
+          buildHeaders={buildHeaders}
+          currentUser={currentUser}
+          canWrite={canWrite}
+        />
       )}
 
       {/* ===================================================================== */}

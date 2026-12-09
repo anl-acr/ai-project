@@ -29,7 +29,15 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
     omnichannel_target_queue: "",
     omnichannel_max_concurrent_chats: 1,
     omnichannel_idle_timeout_sec: 180,
-    omnichannel_pause_voice_at_limit: true
+    omnichannel_pause_voice_at_limit: true,
+    omnichannel_channel_weights: {
+      whatsapp: 1.0,
+      webchat: 1.0,
+      instagram: 1.0,
+      facebook: 1.0,
+      telegram: 1.0,
+      email: 0.5
+    }
   });
   
   const [queuesList, setQueuesList] = useState([]);
@@ -963,6 +971,56 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
                     </p>
                   </div>
                 </label>
+
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div>
+                    <div className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                      Kanal Bazlı Kapasite Ağırlıkları (Chat ACD Weighting)
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Örneğin Maks. Kapasite = 3 ve WhatsApp = 1.0, E-Posta = 0.5 iken bir temsilci aynı anda 2 WhatsApp + 2 E-Posta (toplam 3.0 ağırlık) alabilir; yeni sohbetler en az yüklü temsilciye otomatik dağıtılır.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {[
+                      { key: "whatsapp", label: "WhatsApp", defVal: 1.0 },
+                      { key: "webchat", label: "WebChat", defVal: 1.0 },
+                      { key: "instagram", label: "Instagram DM", defVal: 1.0 },
+                      { key: "facebook", label: "Facebook", defVal: 1.0 },
+                      { key: "telegram", label: "Telegram", defVal: 1.0 },
+                      { key: "email", label: "E-Posta", defVal: 0.5 }
+                    ].map((chItem) => {
+                      const curVal =
+                        channels.omnichannel_channel_weights &&
+                        channels.omnichannel_channel_weights[chItem.key] !== undefined
+                          ? channels.omnichannel_channel_weights[chItem.key]
+                          : chItem.defVal;
+                      return (
+                        <div key={chItem.key} className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">{chItem.label}</span>
+                          <input
+                            type="number"
+                            step="0.25"
+                            min="0.25"
+                            max="5"
+                            value={curVal}
+                            onChange={(e) => {
+                              const nv = Math.max(0.25, Math.min(5, parseFloat(e.target.value) || chItem.defVal));
+                              setChannels((prev) => ({
+                                ...prev,
+                                omnichannel_channel_weights: {
+                                  ...(prev.omnichannel_channel_weights || {}),
+                                  [chItem.key]: nv
+                                }
+                              }));
+                            }}
+                            className={`w-16 px-2 py-1 text-center text-xs font-extrabold rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white focus:outline-none focus:ring-1 ${ring}`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">

@@ -148,6 +148,8 @@ export default function AgentWebphoneTab({
   const [helpBusy, setHelpBusy] = useState(false);
   const [activeHelpRequest, setActiveHelpRequest] = useState(null); // { id, reason } | null
   const [callScriptExpanded, setCallScriptExpanded] = useState(true);
+  const [crmIframeWide, setCrmIframeWide] = useState(false);
+  const [crmIframeReloadKey, setCrmIframeReloadKey] = useState(0);
   const [isDictatingNote, setIsDictatingNote] = useState(false);
   const [aiNoteLoading, setAiNoteLoading] = useState(false);
   const [aiNoteSuggestion, setAiNoteSuggestion] = useState(null);
@@ -2718,10 +2720,12 @@ export default function AgentWebphoneTab({
                           type="button"
                           onClick={() => webphoneManager.triggerCtiScreenPop(null, "manual", true)}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl ${bg} ${hover} text-white text-xs font-bold shadow-sm transition-all cursor-pointer`}
-                          title="Müşteri CRM ekranını yeni sekmede aç"
+                          title={userCtiConfig.open_mode === "iframe" ? "Müşteri CRM ekranını gömülü panelde aç" : "Müşteri CRM ekranını yeni sekmede aç"}
                         >
                           <ExternalLink size={13} />
-                          {userCtiConfig.crm_name ? `${userCtiConfig.crm_name} Aç (2. Sekme)` : "Müşteri CRM Aç (2. Sekme)"}
+                          {userCtiConfig.crm_name
+                            ? `${userCtiConfig.crm_name} Aç (${userCtiConfig.open_mode === "iframe" ? "Gömülü" : "2. Sekme"})`
+                            : `Müşteri CRM Aç (${userCtiConfig.open_mode === "iframe" ? "Gömülü" : "2. Sekme"})`}
                         </button>
                       )}
                     </div>
@@ -2895,10 +2899,12 @@ export default function AgentWebphoneTab({
                             type="button"
                             onClick={() => webphoneManager.triggerCtiScreenPop(null, "manual", true)}
                             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg ${bg} ${hover} text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer`}
-                            title="Müşteri CRM ekranını yeni sekmede aç"
+                            title={userCtiConfig.open_mode === "iframe" ? "Müşteri CRM ekranını gömülü panelde aç" : "Müşteri CRM ekranını yeni sekmede aç"}
                           >
                             <ExternalLink size={13} />
-                            {userCtiConfig.crm_name ? `${userCtiConfig.crm_name} Aç (2. Sekme)` : "Müşteri CRM Aç (2. Sekme)"}
+                            {userCtiConfig.crm_name
+                              ? `${userCtiConfig.crm_name} Aç (${userCtiConfig.open_mode === "iframe" ? "Gömülü" : "2. Sekme"})`
+                              : `Müşteri CRM Aç (${userCtiConfig.open_mode === "iframe" ? "Gömülü" : "2. Sekme"})`}
                           </button>
                         )}
                       </div>
@@ -4195,6 +4201,90 @@ export default function AgentWebphoneTab({
                 {savingContact ? "Kaydediliyor..." : "Kaydet"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Embedded CTI CRM Iframe Docked Side Panel (Non-Blocking) */}
+      {wpState.embeddedCrmIframe?.open && wpState.embeddedCrmIframe?.url && (
+        <div
+          className={`fixed top-16 right-4 bottom-4 z-40 flex flex-col bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-2xl overflow-hidden transition-all duration-200 ${
+            crmIframeWide ? "w-[min(92vw,960px)]" : "w-[min(90vw,540px)]"
+          }`}
+        >
+          <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-slate-950/60 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`p-1.5 rounded-xl ${bg} text-white shrink-0`}>
+                <Database size={14} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                    {wpState.embeddedCrmIframe.crmName || "Müşteri CRM"}
+                  </span>
+                  {wpState.embeddedCrmIframe.caller && (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${lightBg} ${text} border ${borderLight}`}>
+                      {maskPhoneNumbers ? maskPhoneLast4(wpState.embeddedCrmIframe.caller, true) : wpState.embeddedCrmIframe.caller}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 truncate">{wpState.embeddedCrmIframe.url}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCrmIframeReloadKey((k) => k + 1)}
+                title="CRM Sayfasını Yenile"
+                className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center transition cursor-pointer"
+              >
+                <RefreshCw size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCrmIframeWide((w) => !w)}
+                title={crmIframeWide ? "Paneli Daralt" : "Paneli Genişlet"}
+                className="px-2 h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
+              >
+                {crmIframeWide ? "Daralt" : "Genişlet"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetUrl = wpState.embeddedCrmIframe?.url;
+                  if (targetUrl && typeof window !== "undefined") {
+                    if (window.aidaDesktop && typeof window.aidaDesktop.openExternalUrl === "function") {
+                      window.aidaDesktop.openExternalUrl(targetUrl);
+                    } else {
+                      window.open(targetUrl, "_blank", "noopener,noreferrer");
+                    }
+                  }
+                }}
+                title="Site iframe içinde açılmıyorsa yeni sekmede aç"
+                className={`px-2.5 h-7 rounded-lg ${bg} ${hover} text-white text-[10px] font-extrabold flex items-center gap-1 transition cursor-pointer`}
+              >
+                <ExternalLink size={11} />
+                <span>Yeni Sekme</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => webphoneManager.closeEmbeddedCrmIframe()}
+                title="Gömülü CRM Panelini Kapat"
+                className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-600 flex items-center justify-center transition cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+          <iframe
+            key={`${wpState.embeddedCrmIframe.openedAt}_${crmIframeReloadKey}`}
+            src={wpState.embeddedCrmIframe.url}
+            title={wpState.embeddedCrmIframe.crmName || "Gömülü CRM"}
+            className="w-full flex-1 border-0 bg-white"
+            sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+          />
+          <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 flex items-center justify-between">
+            <span>Bazı bulut CRM&apos;ler güvenlik başlığı nedeniyle iframe engelleyebilir; bu durumda &ldquo;Yeni Sekme&rdquo; butonunu kullanabilirsiniz.</span>
           </div>
         </div>
       )}

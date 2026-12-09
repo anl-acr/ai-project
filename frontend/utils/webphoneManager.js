@@ -3094,6 +3094,10 @@ class WebphoneManager {
     this.ctiPermissionAllowed = allowed !== false;
   }
 
+  closeEmbeddedCrmIframe() {
+    this.setState({ embeddedCrmIframe: null });
+  }
+
   triggerCtiScreenPop(lineObj, phase = "on_ring", forceOpen = false) {
     if (typeof window === "undefined") return false;
     if (this.ctiPermissionAllowed === false) return false;
@@ -3115,6 +3119,26 @@ class WebphoneManager {
       const shouldOpenNow =
         triggerMode === phase || (phase === "on_answer" && targetLine?.ctiPopupBlockedOnRing);
       if (!shouldOpenNow) return false;
+    }
+
+    // Embedded CRM Iframe mode inside Agent Desktop / WebPhone
+    if (cfg.open_mode === "iframe" && /^https?:\/\//i.test(url)) {
+      const iframePayload = {
+        open: true,
+        url,
+        crmName: String(cfg.crm_name || "Müşteri CRM").trim(),
+        caller: String(targetLine?.remoteNumber || this.state.remoteNumber || "").trim(),
+        openedAt: Date.now()
+      };
+      this.setState({ embeddedCrmIframe: iframePayload });
+      if (targetLine) {
+        targetLine.ctiScreenPopOpened = true;
+        targetLine.ctiPopupBlockedOnRing = false;
+      }
+      try {
+        window.dispatchEvent(new CustomEvent("OPEN_EMBEDDED_CRM_IFRAME", { detail: iframePayload }));
+      } catch (e) {}
+      return true;
     }
 
     // Inside Runa Desktop (Electron), open CTI CRM URL directly in the user's default browser (Chrome/Edge/Safari)

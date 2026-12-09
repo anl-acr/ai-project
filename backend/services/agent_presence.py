@@ -98,6 +98,38 @@ def format_omnichannel_busy_label(channel: str) -> str:
     return CHANNEL_BUSY_LABELS_TR.get(ch_l, f"{ch_l.capitalize()} Yazışmasında")
 
 
+DEFAULT_OMNICHANNEL_WEIGHTS = {
+    "whatsapp": 1.0,
+    "webchat": 1.0,
+    "instagram": 1.0,
+    "facebook": 1.0,
+    "telegram": 1.0,
+    "email": 0.5,
+    "mail": 0.5,
+}
+
+
+def _get_omnichannel_channel_weights() -> dict:
+    """Returns per-channel capacity weight map (e.g. whatsapp=1.0, email=0.5)."""
+    weights = dict(DEFAULT_OMNICHANNEL_WEIGHTS)
+    try:
+        from backend.main import settings_db
+        ch_cfg = (settings_db.get("channels") or {}) if isinstance(settings_db, dict) else {}
+        raw_w = ch_cfg.get("omnichannel_channel_weights")
+        if isinstance(raw_w, dict):
+            for k, v in raw_w.items():
+                try:
+                    fv = max(0.1, min(10.0, float(v)))
+                    weights[str(k).strip().lower()] = round(fv, 2)
+                except Exception:
+                    continue
+        if "email" in weights and "mail" not in (raw_w or {}):
+            weights["mail"] = weights["email"]
+    except Exception:
+        pass
+    return weights
+
+
 def _get_omnichannel_blending_config(extension: str = "") -> tuple[int, int, bool]:
     """
     Returns (max_concurrent_chats, idle_timeout_sec, pause_voice_at_limit).
@@ -310,12 +342,16 @@ def get_agent_omnichannel_busy_info(extension: str = None, user_id: str = None, 
     valid_sessions.sort(key=lambda x: x["last_activity_utc"], reverse=True)
     primary = valid_sessions[0]
     ch_name = str(primary.get("channel") or "whatsapp").lower()
-    is_busy = len(valid_sessions) >= max_chats
+    ch_weights = _get_omnichannel_channel_weights()
+    active_weight = round(sum(float(ch_weights.get(str(s.get("channel") or "whatsapp").lower(), 1.0)) for s in valid_sessions), 2)
+    is_busy = active_weight >= float(max_chats)
     return {
         "is_busy": is_busy,
         "pause_voice_at_limit": pause_voice_at_limit,
         "max_concurrent_chats": max_chats,
         "active_count": len(valid_sessions),
+        "active_weight": active_weight,
+        "channel_weights": ch_weights,
         "channel": ch_name,
         "label": format_omnichannel_busy_label(ch_name),
         "sender_info": primary.get("sender_info") or "",
@@ -634,9 +670,14 @@ def _select_best_available_agent_from_queue_data(
         if get_live_user_call_state(ext_s, is_sip_reg) in ("busy", "ringing"):
             return (False, 0)
 
-        # 4. Check Omnichannel busy capacity
+        # 4. Check Omnichannel weighted capacity for incoming channel
         om_info = get_agent_omnichannel_busy_info(extension=ext_s, user_id=uid_s)
         if om_info.get("is_busy"):
+            return (False, 0)
+        in_w = float((om_info.get("channel_weights") or DEFAULT_OMNICHANNEL_WEIGHTS).get(str(channel or "whatsapp").strip().lower(), 1.0))
+        cur_w = float(om_info.get("active_weight") or 0.0)
+        cap_w = float(om_info.get("max_concurrent_chats") or 1.0)
+        if cur_w > 0.0 and (cur_w + in_w) > (cap_w + 1e-6):
             return (False, 0)
 
         # 5. Check Online / Logged-in presence
@@ -671,7 +712,8 @@ def _select_best_available_agent_from_queue_data(
         if ok:
             u_obj = users_by_ext.get(m_ext) or {}
             f_name = str(u_obj.get("full_name") or u_obj.get("name") or f"Dahili {m_ext}").strip()
-            om_cnt = int(get_agent_omnichannel_busy_info(extension=m_ext).get("active_count") or 0)
+            om_bi = get_agent_omnichannel_busy_info(extension=m_ext)
+            om_cnt = float(om_bi.get("active_weight") if om_bi.get("active_weight") is not None else (om_bi.get("active_count") or 0))
             last_dt = _last_omnichannel_assigned_at.get(m_ext, datetime.datetime.min)
             tot_cnt = _omnichannel_assigned_count.get(m_ext, 0)
             candidates.append({

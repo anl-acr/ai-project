@@ -8661,7 +8661,13 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             >
                                                 <option value="new_tab">Her Çağrıda Yeni Sekme Aç (_blank)</option>
                                                 <option value="reuse_tab">Mevcut CRM Sekmesini Yenile (Tek Sekme)</option>
+                                                <option value="iframe">Web Telefon / Masaüstü İçi Gömülü Panel (Iframe)</option>
                                             </select>
+                                            {ctiConfig.open_mode === "iframe" && (
+                                                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                                                    CRM sayfası temsilci Web Telefon ekranının yanında gömülü panelde açılır; X-Frame-Options kısıtı olan siteler için tek tıkla &ldquo;Yeni Sekmede Aç&rdquo; butonu her zaman hazırdır.
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
                                 </div>

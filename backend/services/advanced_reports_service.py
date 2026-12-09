@@ -768,6 +768,10 @@ async def report_breaks_attendance(
         occupancy_pct = round((handling_sec / max(1, net_available_sec)) * 100.0, 1) if net_available_sec > 0 else 0.0
         occupancy_pct = min(100.0, occupancy_pct)
 
+        # True industry-standard Utilization = (Talk + Hold + ACW) / Total Paid/Logged-in Session Time (incl. breaks)
+        utilization_pct = round((handling_sec / max(1, effective_session_sec)) * 100.0, 1) if effective_session_sec > 0 else 0.0
+        utilization_pct = min(100.0, utilization_pct)
+
         total_break_sec_all += ag["total_break_seconds"]
         total_talk_sec_all += ag["talk_seconds"]
         total_hold_sec_all += ag["hold_seconds"]
@@ -831,6 +835,7 @@ async def report_breaks_attendance(
                 "total_break_seconds": ag["total_break_seconds"],
                 "net_work_seconds": net_available_sec,
                 "occupancy_pct": occupancy_pct,
+                "utilization_pct": utilization_pct,
                 "aht_seconds": round(handling_sec / max(1, ag["answered_calls"]), 1) if ag["answered_calls"] > 0 else 0.0,
                 "asa_seconds": asa_sec_ag,
                 "break_summary": top_breaks_str or "-",
@@ -860,6 +865,9 @@ async def report_breaks_attendance(
             "total_disconnects": total_disconnects_all,
             "avg_occupancy_pct": round(
                 sum(r["occupancy_pct"] for r in active_rows) / max(1, len(active_rows)), 1
+            ),
+            "avg_utilization_pct": round(
+                sum(r["utilization_pct"] for r in active_rows) / max(1, len(active_rows)), 1
             ),
             "avg_adherence_pct": round(
                 sum(r["adherence_pct"] for r in active_rows) / max(1, len(active_rows)), 1
@@ -920,6 +928,7 @@ async def report_agent_kpi_metrics(
             "break_seconds": row.get("total_break_seconds", 0),
             "session_seconds": row.get("session_seconds", 0),
             "occupancy_pct": row.get("occupancy_pct", 0.0),
+            "utilization_pct": row.get("utilization_pct", 0.0),
             "adherence_pct": row.get("adherence_pct", 0.0),
             "planned_shift": row.get("planned_shift", ""),
             "late_login_minutes": row.get("late_login_minutes", 0),
@@ -933,6 +942,276 @@ async def report_agent_kpi_metrics(
         "summary": data.get("summary", {}),
         "by_extension": by_ext,
         "by_name": by_name,
+    }
+
+
+# ============================================================================
+# 1b. WFM SHRINKAGE (İZİN / RAPOR / EĞİTİM) & ERLANG-C KAPASİTE TAHMİNİ
+# ============================================================================
+@advanced_reports_router.get("/api/wfm/shrinkage")
+async def list_wfm_shrinkage_entries(
+    request: Request,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+):
+    from backend.services.wfm_shift_service import ensure_wfm_shrinkage_table_async, SHRINKAGE_CATEGORIES
+    from sqlalchemy import text as sa_text
+
+    tenant_id = _extract_tenant_id(request)
+    eff_tid = "tenant-default" if _is_default_tenant(tenant_id) else tenant_id
+    async with AsyncSessionLocal() as db:
+        await ensure_wfm_shrinkage_table_async(db)
+        sql = "SELECT id, tenant_id, extension, agent_name, entry_date, category, hours, note, created_at FROM wfm_shrinkage_entries WHERE 1=1"
+        params: Dict[str, Any] = {}
+        if not _is_global_tenant(tenant_id):
+            if _is_default_tenant(tenant_id):
+                sql += " AND (tenant_id = 'tenant-default' OR tenant_id = 'default' OR tenant_id IS NULL OR tenant_id = '')"
+            else:
+                sql += " AND tenant_id = :tid"
+                params["tid"] = eff_tid
+        if start_date:
+            sql += " AND entry_date >= :sdate"
+            params["sdate"] = str(start_date)[:10]
+        if end_date:
+            sql += " AND entry_date <= :edate"
+            params["edate"] = str(end_date)[:10]
+        sql += " ORDER BY entry_date DESC, id DESC LIMIT 300"
+        rows = (await db.execute(sa_text(sql), params)).fetchall()
+
+    items = []
+    by_cat: Dict[str, float] = {}
+    total_hours = 0.0
+    for r in rows:
+        hrs = float(r[6] or 0.0)
+        cat = str(r[5] or "diger")
+        total_hours += hrs
+        by_cat[cat] = round(by_cat.get(cat, 0.0) + hrs, 2)
+        items.append({
+            "id": r[0],
+            "extension": r[2] or "",
+            "agent_name": r[3] or f"Dahili {r[2] or '-'}",
+            "entry_date": r[4] or "",
+            "category": cat,
+            "category_label": SHRINKAGE_CATEGORIES.get(cat, cat),
+            "hours": round(hrs, 2),
+            "note": r[7] or "",
+            "created_at": r[8].isoformat() if r[8] else None,
+        })
+    return {
+        "items": items,
+        "total_hours": round(total_hours, 2),
+        "by_category": [{"category": k, "label": SHRINKAGE_CATEGORIES.get(k, k), "hours": v} for k, v in by_cat.items()],
+        "categories": SHRINKAGE_CATEGORIES,
+    }
+
+
+@advanced_reports_router.post("/api/wfm/shrinkage")
+async def create_wfm_shrinkage_entry(request: Request, payload: dict = Body(default={})):
+    from backend.services.wfm_shift_service import ensure_wfm_shrinkage_table_async, SHRINKAGE_CATEGORIES
+    from sqlalchemy import text as sa_text
+
+    tenant_id = _extract_tenant_id(request)
+    eff_tid = "tenant-default" if _is_default_tenant(tenant_id) else tenant_id
+    ext = str(payload.get("extension") or "").strip()
+    agent_name = str(payload.get("agent_name") or "").strip()
+    entry_date = str(payload.get("entry_date") or datetime.datetime.utcnow().strftime("%Y-%m-%d"))[:10]
+    category = str(payload.get("category") or "izin").strip().lower()
+    if category not in SHRINKAGE_CATEGORIES:
+        category = "diger"
+    try:
+        hours = round(max(0.25, min(24.0, float(payload.get("hours") or 8.0))), 2)
+    except Exception:
+        hours = 8.0
+    note = str(payload.get("note") or "").strip()[:300]
+
+    async with AsyncSessionLocal() as db:
+        await ensure_wfm_shrinkage_table_async(db)
+        if ext and not agent_name:
+            res_u = await db.execute(select(SystemUser).where(SystemUser.extension == ext))
+            u_row = res_u.scalars().first()
+            if u_row:
+                agent_name = u_row.full_name or f"Dahili {ext}"
+        await db.execute(
+            sa_text(
+                "INSERT INTO wfm_shrinkage_entries (tenant_id, extension, agent_name, entry_date, category, hours, note) "
+                "VALUES (:tid, :ext, :aname, :edate, :cat, :hrs, :note)"
+            ),
+            {
+                "tid": eff_tid,
+                "ext": ext,
+                "aname": agent_name or (f"Dahili {ext}" if ext else "Genel / Ekip"),
+                "edate": entry_date,
+                "cat": category,
+                "hrs": hours,
+                "note": note,
+            },
+        )
+        await db.commit()
+    return {"status": "success"}
+
+
+@advanced_reports_router.delete("/api/wfm/shrinkage/{entry_id}")
+async def delete_wfm_shrinkage_entry(entry_id: int, request: Request):
+    from backend.services.wfm_shift_service import ensure_wfm_shrinkage_table_async
+    from sqlalchemy import text as sa_text
+
+    async with AsyncSessionLocal() as db:
+        await ensure_wfm_shrinkage_table_async(db)
+        await db.execute(sa_text("DELETE FROM wfm_shrinkage_entries WHERE id = :eid"), {"eid": int(entry_id)})
+        await db.commit()
+    return {"status": "success"}
+
+
+@advanced_reports_router.get("/api/reports/enterprise/wfm-erlang-forecast")
+async def report_wfm_erlang_forecast(
+    request: Request,
+    lookback_days: int = 28,
+    target_sla_pct: float = 85.0,
+    sla_seconds: int = 20,
+    shrinkage_pct: float = 30.0,
+    day_filter: str = "weekday",  # all | weekday | weekend
+    queue_extension: str = "all",
+):
+    """
+    Computes 24-hour Erlang-C staffing forecast from real historical call volume and AHT,
+    incorporating WFM Shrinkage entries and break ratios.
+    """
+    from backend.services.wfm_shift_service import erlang_c_required_agents, ensure_wfm_shrinkage_table_async
+    from sqlalchemy import text as sa_text
+
+    tenant_id = _extract_tenant_id(request)
+    lb_days = max(7, min(90, int(lookback_days or 28)))
+    now_utc = datetime.datetime.utcnow()
+    since_utc = now_utc - datetime.timedelta(days=lb_days)
+    since_date_tr = (since_utc + datetime.timedelta(hours=3)).strftime("%Y-%m-%d")
+
+    async with AsyncSessionLocal() as db:
+        await ensure_wfm_shrinkage_table_async(db)
+        stmt_c = _apply_tenant_clause(
+            select(Call).where(Call.start_time >= since_utc),
+            Call,
+            tenant_id,
+        )
+        calls = (await db.execute(stmt_c)).scalars().all()
+        stmt_u = _apply_tenant_clause(select(SystemUser), SystemUser, tenant_id)
+        users = (await db.execute(stmt_u)).scalars().all()
+
+        # Measure real shrinkage hours logged in lookback window
+        eff_tid = "tenant-default" if _is_default_tenant(tenant_id) else tenant_id
+        s_sql = "SELECT COALESCE(SUM(hours), 0) FROM wfm_shrinkage_entries WHERE entry_date >= :sdate"
+        s_params: Dict[str, Any] = {"sdate": since_date_tr}
+        if not _is_global_tenant(tenant_id):
+            if _is_default_tenant(tenant_id):
+                s_sql += " AND (tenant_id = 'tenant-default' OR tenant_id = 'default' OR tenant_id IS NULL OR tenant_id = '')"
+            else:
+                s_sql += " AND tenant_id = :tid"
+                s_params["tid"] = eff_tid
+        shrink_logged_hours = float((await db.execute(sa_text(s_sql), s_params)).scalar() or 0.0)
+
+    q_filter = str(queue_extension or "all").strip()
+    df_l = str(day_filter or "weekday").strip().lower()
+
+    # Count distinct qualifying calendar days in lookback window
+    qualifying_days = 0
+    for d_off in range(lb_days):
+        d_tr = (now_utc + datetime.timedelta(hours=3) - datetime.timedelta(days=d_off))
+        wd = d_tr.weekday()
+        if df_l == "weekday" and wd >= 5:
+            continue
+        if df_l == "weekend" and wd < 5:
+            continue
+        qualifying_days += 1
+    qualifying_days = max(1, qualifying_days)
+
+    hourly_counts = {h: 0 for h in range(24)}
+    hourly_aht_sum = {h: 0.0 for h in range(24)}
+    hourly_aht_cnt = {h: 0 for h in range(24)}
+    global_aht_sum = 0.0
+    global_aht_cnt = 0
+    sample_calls = 0
+
+    for c in calls:
+        if not c.start_time:
+            continue
+        # Only inbound / queue external calls drive inbound staffing
+        caller_s = str(c.caller_number or "").strip()
+        if caller_s.isdigit() and len(caller_s) <= 6:
+            continue
+        if q_filter and q_filter.lower() != "all":
+            c_callee = str(c.callee_number or "").strip()
+            c_hsrc = str(c.hangup_source or "").strip()
+            if not (c_callee == q_filter or c_hsrc.startswith(f"queue:{q_filter}")):
+                continue
+        dt_tr = c.start_time.replace(tzinfo=None) + datetime.timedelta(hours=3)
+        wd = dt_tr.weekday()
+        if df_l == "weekday" and wd >= 5:
+            continue
+        if df_l == "weekend" and wd < 5:
+            continue
+        hr = dt_tr.hour
+        hourly_counts[hr] += 1
+        sample_calls += 1
+        if _is_answered_call(c):
+            talk_s = _call_talk_sec(c)
+            if talk_s > 0:
+                # Include ~15s average ACW in AHT
+                aht_s = talk_s + 15.0
+                hourly_aht_sum[hr] += aht_s
+                hourly_aht_cnt[hr] += 1
+                global_aht_sum += aht_s
+                global_aht_cnt += 1
+
+    fallback_aht = round(global_aht_sum / max(1, global_aht_cnt), 1) if global_aht_cnt > 0 else 180.0
+    active_agent_count = max(1, sum(1 for u in users if getattr(u, "is_active", True) is not False and str(getattr(u, "role", "")).lower() != "admin"))
+    planned_team_hours = active_agent_count * qualifying_days * 8.0
+    measured_shrink_pct = round(min(70.0, (shrink_logged_hours / max(1.0, planned_team_hours)) * 100.0), 1) if shrink_logged_hours > 0 else 0.0
+
+    hourly_rows = []
+    peak_row = None
+    for h in range(24):
+        avg_calls = round(hourly_counts[h] / qualifying_days, 2)
+        avg_aht = round(hourly_aht_sum[h] / hourly_aht_cnt[h], 1) if hourly_aht_cnt[h] > 0 else fallback_aht
+        ec = erlang_c_required_agents(
+            calls_per_hour=avg_calls,
+            aht_seconds=avg_aht,
+            target_sla_pct=target_sla_pct,
+            target_answer_sec=sla_seconds,
+            shrinkage_pct=shrinkage_pct,
+        )
+        row_obj = {
+            "hour": f"{h:02d}:00",
+            "hour_num": h,
+            "avg_calls": avg_calls,
+            "total_calls_in_window": hourly_counts[h],
+            "avg_aht_sec": avg_aht,
+            "erlang_load": ec["erlang_load"],
+            "net_agents_needed": ec["net_agents"],
+            "scheduled_agents_needed": ec["scheduled_agents"],
+            "predicted_sla_pct": ec["predicted_sla_pct"],
+            "predicted_asa_sec": ec["predicted_asa_sec"],
+            "predicted_occupancy_pct": ec["predicted_occupancy_pct"],
+        }
+        hourly_rows.append(row_obj)
+        if peak_row is None or row_obj["avg_calls"] > peak_row["avg_calls"]:
+            peak_row = row_obj
+
+    return {
+        "summary": {
+            "lookback_days": lb_days,
+            "qualifying_days": qualifying_days,
+            "sample_calls": sample_calls,
+            "avg_aht_sec": fallback_aht,
+            "target_sla_pct": target_sla_pct,
+            "sla_seconds": sla_seconds,
+            "shrinkage_pct": shrinkage_pct,
+            "measured_shrinkage_pct": measured_shrink_pct,
+            "logged_shrinkage_hours": round(shrink_logged_hours, 2),
+            "peak_hour": peak_row["hour"] if peak_row else "-",
+            "peak_calls": peak_row["avg_calls"] if peak_row else 0,
+            "peak_net_agents": peak_row["net_agents_needed"] if peak_row else 0,
+            "peak_scheduled_agents": peak_row["scheduled_agents_needed"] if peak_row else 0,
+        },
+        "hourly_forecast": hourly_rows,
     }
 
 
@@ -2040,19 +2319,64 @@ async def report_repeat_callers(
     start_time: Optional[str] = "00:00",
     end_time: Optional[str] = "23:59",
     min_calls: int = 2,
+    fcr_window_days: int = 7,
 ):
     tenant_id = _extract_tenant_id(request)
     start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
     min_cnt = max(2, int(min_calls or 2))
+    fcr_days = max(1, min(60, int(fcr_window_days or 7)))
+    forward_end_utc = end_utc + datetime.timedelta(days=fcr_days)
 
     async with AsyncSessionLocal() as db:
         stmt_calls = _apply_tenant_clause(
-            select(Call).where(Call.start_time >= start_utc, Call.start_time <= end_utc).order_by(Call.start_time.asc()),
+            select(Call).where(Call.start_time >= start_utc, Call.start_time <= forward_end_utc).order_by(Call.start_time.asc()),
             Call,
             tenant_id,
         )
-        calls = (await db.execute(stmt_calls)).scalars().all()
+        all_window_calls = (await db.execute(stmt_calls)).scalars().all()
         contacts = (await db.execute(select(Contact))).scalars().all()
+
+    calls = [c for c in all_window_calls if c.start_time and c.start_time <= end_utc]
+    # Build per-caller timestamp index across the full forward window for true rolling FCR
+    caller_timestamps_all: Dict[str, List[datetime.datetime]] = {}
+    for c_all in all_window_calls:
+        c_s = str(c_all.caller_number or "").strip()
+        l10_all = _last10(c_s)
+        if len(l10_all) >= 7 and not (c_s.isdigit() and len(c_s) <= 6) and c_all.start_time:
+            caller_timestamps_all.setdefault(l10_all, []).append(c_all.start_time)
+
+    _UNRESOLVED_DISP_PATTERNS = (
+        "tekrar ara", "geri ara", "callback", "çözülmedi", "cozulmedi",
+        "beklemede", "takip", "şikayet", "sikayet", "iptal", "devam", "aktar"
+    )
+    fcr_eval_total = 0
+    fcr_resolved_cnt = 0
+    fcr_repeat_win_cnt = 0
+    fcr_disp_unres_cnt = 0
+    for c_in in calls:
+        c_s = str(c_in.caller_number or "").strip()
+        l10_in = _last10(c_s)
+        if len(l10_in) < 7 or (c_s.isdigit() and len(c_s) <= 6):
+            continue
+        if not _is_answered_call(c_in) or not c_in.start_time:
+            continue
+        fcr_eval_total += 1
+        disp_l = str(getattr(c_in, "agent_topic", "") or "").strip().lower()
+        disp_unresolved = any(p in disp_l for p in _UNRESOLVED_DISP_PATTERNS)
+        win_limit = c_in.start_time + datetime.timedelta(days=fcr_days)
+        ts_list = caller_timestamps_all.get(l10_in) or []
+        repeated_within_win = any(
+            (t > c_in.start_time + datetime.timedelta(seconds=60)) and (t <= win_limit)
+            for t in ts_list
+        )
+        if disp_unresolved:
+            fcr_disp_unres_cnt += 1
+        if repeated_within_win:
+            fcr_repeat_win_cnt += 1
+        if not disp_unresolved and not repeated_within_win:
+            fcr_resolved_cnt += 1
+
+    true_fcr_pct = round((fcr_resolved_cnt / max(1, fcr_eval_total)) * 100.0, 1) if fcr_eval_total > 0 else 0.0
 
     contact_by_l10 = {}
     for ct in contacts:
@@ -2148,6 +2472,12 @@ async def report_repeat_callers(
             "repeat_rate_pct": round((len(rows) / max(1, len(grouped))) * 100.0, 1) if grouped else 0.0,
             "critical_repeat_count": critical_count,
             "unresolved_repeat_count": unresolved_count,
+            "true_fcr_pct": true_fcr_pct,
+            "fcr_window_days": fcr_days,
+            "fcr_resolved_calls": fcr_resolved_cnt,
+            "fcr_total_evaluated_calls": fcr_eval_total,
+            "fcr_repeat_within_window_count": fcr_repeat_win_cnt,
+            "fcr_disposition_unresolved_count": fcr_disp_unres_cnt,
             "total_repeat_calls": sum(r["call_count"] for r in rows),
         },
         "items": rows[:300],

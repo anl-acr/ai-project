@@ -11128,6 +11128,15 @@ async def save_channel_settings(payload: ChannelSettingsSchema, request: Request
         merged["omnichannel_pause_voice_at_limit"] = bool(merged.get("omnichannel_pause_voice_at_limit"))
     else:
         merged["omnichannel_pause_voice_at_limit"] = True
+    raw_cw = merged.get("omnichannel_channel_weights")
+    if isinstance(raw_cw, dict):
+        norm_cw = {}
+        for ck, cv in raw_cw.items():
+            try:
+                norm_cw[str(ck).strip().lower()] = round(max(0.1, min(10.0, float(cv))), 2)
+            except Exception:
+                continue
+        merged["omnichannel_channel_weights"] = norm_cw
     settings_db["tenant_channels"][target_tenant] = merged
     if is_default_tenant(target_tenant):
         settings_db["channels"] = merged

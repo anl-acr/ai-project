@@ -45,6 +45,7 @@ import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import WfmShiftPlannerCard from "./WfmShiftPlannerCard";
+import WfmForecastPanel from "./WfmForecastPanel";
 import {
   AnimatedMetricText,
   PanelShimmerSkeleton,
@@ -396,6 +397,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   const [slaSeconds, setSlaSeconds] = useState(20);
   const [shortAbandonSeconds, setShortAbandonSeconds] = useState(0);
   const [minRepeatCalls, setMinRepeatCalls] = useState(2);
+  const [fcrWindowDays, setFcrWindowDays] = useState(7);
   const [minuteRateTl, setMinuteRateTl] = useState(0.85);
   const [activeSubView, setActiveSubView] = useState("primary");
   const [showCharts, setShowCharts] = useState(false);
@@ -765,6 +767,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         }
       } else if (reportType === "repeat-callers") {
         params.set("min_calls", String(minRepeatCalls));
+        params.set("fcr_window_days", String(fcrWindowDays));
       } else if (reportType === "forwarding-gsm") {
         params.set("minute_rate_tl", String(minuteRateTl));
       }
@@ -794,6 +797,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     slaSeconds,
     shortAbandonSeconds,
     minRepeatCalls,
+    fcrWindowDays,
     minuteRateTl
   ]);
 
@@ -824,6 +828,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         "Limit Aşımı": a.overlimit_count,
         "Toplam Mola (dk)": Math.round((a.total_break_seconds || 0) / 60),
         "Doluluk (Occupancy %)": a.occupancy_pct,
+        "Verimlilik (Utilization %)": a.utilization_pct ?? 0,
         "Mola Dağılımı": a.break_summary
       }));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(agentSheet), "Temsilci Puantaj WFM");
@@ -1333,19 +1338,36 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               )}
 
               {reportType === "repeat-callers" && (
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                    Minimum Tekrar Arama Sayısı
-                  </label>
-                  <select
-                    value={minRepeatCalls}
-                    onChange={(e) => setMinRepeatCalls(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
-                  >
-                    <option value={2}>2 ve üzeri arayanlar (2+)</option>
-                    <option value={3}>3 ve üzeri arayanlar (3+)</option>
-                    <option value={5}>5 ve üzeri kronik arayanlar (5+)</option>
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Minimum Tekrar Arama Sayısı
+                    </label>
+                    <select
+                      value={minRepeatCalls}
+                      onChange={(e) => setMinRepeatCalls(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
+                    >
+                      <option value={2}>2 ve üzeri arayanlar (2+)</option>
+                      <option value={3}>3 ve üzeri arayanlar (3+)</option>
+                      <option value={5}>5 ve üzeri kronik arayanlar (5+)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Gerçek FCR Penceresi (Gün)
+                    </label>
+                    <select
+                      value={fcrWindowDays}
+                      onChange={(e) => setFcrWindowDays(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
+                    >
+                      <option value={3}>3 Gün İçinde Tekrar</option>
+                      <option value={7}>7 Gün İçinde Tekrar (Standart)</option>
+                      <option value={14}>14 Gün İçinde Tekrar</option>
+                      <option value={30}>30 Gün İçinde Tekrar</option>
+                    </select>
+                  </div>
                 </div>
               )}
 
@@ -1529,7 +1551,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               <div className="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
                 <KpiCard label="Aktif Temsilci" value={`${summary.active_agents || 0} / ${summary.total_agents || 0}`} sub={`Oturum: ${formatDuration(summary.total_session_seconds || 0)}`} icon={Users} theme={{ lightBg, lightText }} />
                 <KpiCard label="Vardiya Uyumu (Adherence)" value={`%${summary.avg_adherence_pct ?? 0}`} sub="Planlı vardiya uyumu" icon={CheckCircle2} alert={(summary.avg_adherence_pct ?? 100) < 85 && (summary.active_agents || 0) > 0} theme={{ lightBg, lightText }} />
-                <KpiCard label="Ortalama Doluluk (Occupancy)" value={`%${summary.avg_occupancy_pct || 0}`} sub={`Hazır: ${formatDuration(summary.total_ready_seconds || 0)}`} icon={Activity} theme={{ lightBg, lightText }} />
+                <KpiCard label="Doluluk / Verimlilik" value={`%${summary.avg_occupancy_pct || 0} / %${summary.avg_utilization_pct || 0}`} sub={`Occupancy • Utilization (Mesai)`} icon={Activity} theme={{ lightBg, lightText }} />
                 <KpiCard label="Geç Giriş / Erken Çıkış" value={`${summary.total_late_minutes || 0} / ${summary.total_early_minutes || 0} dk`} sub="Vardiya sapma toplamı" icon={Clock} alert={(summary.total_late_minutes || 0) + (summary.total_early_minutes || 0) > 0} theme={{ lightBg, lightText }} />
                 <KpiCard label="Toplam Mola & Aşım" value={formatDuration(summary.total_break_seconds || 0)} sub={`${summary.total_breaks_count || 0} mola • ${summary.overlimit_count || 0} aşım`} icon={Coffee} alert={summary.overlimit_count > 0} theme={{ lightBg, lightText }} />
                 <KpiCard label="Oturum Kesintisi & ACW" value={`${summary.total_disconnects || 0} Kesinti`} sub={`Toplam ACW: ${formatDuration(summary.total_acw_seconds || 0)}`} icon={AlertTriangle} alert={(summary.total_disconnects || 0) > 0} theme={{ lightBg, lightText }} />
@@ -1567,12 +1589,15 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                 <SubTabButton active={activeSubView === "shifts"} onClick={() => setActiveSubView("shifts")} bg={bg}>
                   Vardiya Planı (WFM) Ayarları
                 </SubTabButton>
+                <SubTabButton active={activeSubView === "wfm-forecast"} onClick={() => setActiveSubView("wfm-forecast")} bg={bg}>
+                  Shrinkage &amp; Erlang-C Tahmini
+                </SubTabButton>
               </div>
 
               {activeSubView === "primary" ? (
                 <DataTable
                   ariaLabel="Temsilci Puantaj ve Vardiya Uyumu Tablosu"
-                  headers={["Temsilci", "Planlı Vardiya", "İlk Giriş", "Son Çıkış", "Oturum Süresi", "Geç / Erken", "Kesinti", "Hazır Süre", "Mola (Top.)", "ACW", "Occupancy", "Adherence %", "Mola Dağılımı"]}
+                  headers={["Temsilci", "Planlı Vardiya", "İlk Giriş", "Son Çıkış", "Oturum Süresi", "Geç / Erken", "Kesinti", "Hazır Süre", "Mola (Top.)", "ACW", "Occupancy", "Utilization", "Adherence %", "Mola Dağılımı"]}
                   rows={(data?.agents || []).filter((r) => matchSearch(r, ["extension", "agent_name", "break_summary", "planned_shift"]))}
                   renderRow={(r) => (
                     <tr key={r.extension} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
@@ -1621,6 +1646,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDuration(r.acw_seconds || 0)}</td>
                       <td className="px-4 py-3">
                         <span className={`font-bold ${text}`}>%{r.occupancy_pct}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="font-bold text-slate-700 dark:text-slate-200">%{r.utilization_pct ?? 0}</span>
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -1691,6 +1719,12 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                   apiBase={API_BASE}
                   tenantFetch={tenantFetch}
                   onSaved={() => fetchReport()}
+                />
+              ) : activeSubView === "wfm-forecast" ? (
+                <WfmForecastPanel
+                  apiBase={API_BASE}
+                  tenantFetch={tenantFetch}
+                  agents={data?.agents || []}
                 />
               ) : (
                 <DataTable
@@ -2337,11 +2371,19 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           {/* ============================================================== */}
           {reportType === "repeat-callers" && (
             <div className="space-y-5">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <KpiCard
+                  label={`Gerçek FCR (${summary.fcr_window_days || fcrWindowDays} Gün)`}
+                  value={`%${summary.true_fcr_pct ?? 0}`}
+                  sub={`${summary.fcr_resolved_calls || 0} / ${summary.fcr_total_evaluated_calls || 0} ilk çağrıda çözüldü`}
+                  icon={CheckCircle2}
+                  alert={(summary.true_fcr_pct ?? 100) < 70 && (summary.fcr_total_evaluated_calls || 0) > 0}
+                  theme={{ lightBg, lightText }}
+                />
                 <KpiCard label="Tekil Dış Arayan" value={summary.unique_external_callers || 0} sub="Farklı telefon numarası" icon={Users} theme={{ lightBg, lightText }} />
                 <KpiCard label={`Tekrar Arayan (${minRepeatCalls}+)`} value={`${summary.repeat_callers_count || 0} (%${summary.repeat_rate_pct || 0})`} sub={`Toplam ${summary.total_repeat_calls || 0} çağrı üretti`} icon={Repeat} theme={{ lightBg, lightText }} />
-                <KpiCard label="Kronik Arayan (5+ Çağrı)" value={summary.critical_repeat_count || 0} sub="Yüksek memnuniyetsizlik riski" icon={AlertTriangle} alert={summary.critical_repeat_count > 0} theme={{ lightBg, lightText }} />
-                <KpiCard label="Son Çağrısı Cevapsız" value={summary.unresolved_repeat_count || 0} sub="Acil geri dönüş önerilir" icon={PhoneMissed} alert={summary.unresolved_repeat_count > 0} theme={{ lightBg, lightText }} />
+                <KpiCard label="Kronik Arayan (5+ Çağrı)" value={summary.critical_repeat_count || 0} sub={`Pencere içi tekrar: ${summary.fcr_repeat_within_window_count || 0}`} icon={AlertTriangle} alert={summary.critical_repeat_count > 0} theme={{ lightBg, lightText }} />
+                <KpiCard label="Sonuç Kodu Çözülmedi" value={summary.fcr_disposition_unresolved_count || 0} sub={`Son çağrısı cevapsız: ${summary.unresolved_repeat_count || 0}`} icon={PhoneMissed} alert={(summary.fcr_disposition_unresolved_count || 0) > 0 || summary.unresolved_repeat_count > 0} theme={{ lightBg, lightText }} />
               </div>
 
               <DataTable
