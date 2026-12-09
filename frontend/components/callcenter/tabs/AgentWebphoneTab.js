@@ -1508,15 +1508,15 @@ export default function AgentWebphoneTab({
 
             {/* Digital Number Screen with Backspace */}
             <div className="w-full">
-              <div className="flex items-center justify-between mb-2 px-1">
+              <div className="flex items-center justify-between gap-2 mb-2 px-1">
                 <button
                   type="button"
                   onClick={() => webphoneManager.openDiagnosticsModal()}
                   title="Web Telefon Sistem Kontrolü & Sorun Giderme Ekranını Aç"
-                  className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-w-0 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition cursor-pointer"
                 >
                   <span
-                    className={`h-2 w-2 rounded-full ${
+                    className={`h-2 w-2 rounded-full shrink-0 ${
                       callStatus !== "Idle"
                         ? "bg-emerald-500 animate-pulse"
                         : isRegistered && (!wpState.healthReport || wpState.healthReport.criticalCount === 0)
@@ -1524,7 +1524,7 @@ export default function AgentWebphoneTab({
                         : "bg-rose-500 animate-ping"
                     }`}
                   />
-                  <span>
+                  <span className="truncate whitespace-nowrap">
                     {isConferenceActive
                       ? `Konferans (${lines.length} Hat)`
                       : callStatus === "InCall"
@@ -1538,34 +1538,35 @@ export default function AgentWebphoneTab({
                       : "Bağlantı / Sistem Kontrolü"}
                   </span>
                 </button>
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => webphoneManager.setAutoAnswerConfig(!wpState.autoAnswerEnabled)}
+                    aria-label={
+                      wpState.autoAnswerEnabled
+                        ? `Otomatik Cevaplama Açık (${wpState.autoAnswerDelaySec ?? 1} sn)`
+                        : "Otomatik Cevaplama Kapalı"
+                    }
                     title={
                       wpState.autoAnswerEnabled
                         ? `Otomatik Cevaplama AÇIK (${wpState.autoAnswerDelaySec ?? 1} sn) — Kapatmak için tıklayın`
                         : "Otomatik Cevaplama KAPALI — Gelen çağrıları kulaklıkta otomatik açmak için tıklayın"
                     }
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wide transition-all cursor-pointer ${
+                    className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
                       wpState.autoAnswerEnabled
                         ? `${bg} text-white border-transparent shadow-sm`
                         : "bg-slate-50 border-slate-200/80 text-slate-400 hover:text-slate-600 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
                     }`}
                   >
-                    <PhoneCall size={10} />
-                    <span>
-                      {wpState.autoAnswerEnabled
-                        ? `Oto Cevap (${wpState.autoAnswerDelaySec ?? 1}s)`
-                        : "Oto Cevap"}
-                    </span>
+                    <PhoneCall size={13} />
                   </button>
                   {canNoiseSuppression && (
                     <button
                       type="button"
                       onClick={cycleNoiseMode}
+                      aria-label={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)}`}
                       title={`Gürültü Engelleme: ${getNoiseModeLabel(noiseSuppressionMode)} (Değiştirmek için tıklayın)`}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wide transition-all ${
+                      className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
                         noiseSuppressionMode === "ai_ultra" || noiseSuppressionMode === "ai"
                           ? `${lightBg} ${text} ${borderLight}`
                           : noiseSuppressionMode === "standard"
@@ -1573,23 +1574,14 @@ export default function AgentWebphoneTab({
                           : "bg-slate-50 border-slate-200/70 text-slate-400 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-500"
                       }`}
                     >
-                      <Sparkles size={10} />
-                      <span>
-                        {noiseSuppressionMode === "ai_ultra"
-                          ? "AI Ultra"
-                          : noiseSuppressionMode === "ai"
-                          ? "AI Ses"
-                          : noiseSuppressionMode === "standard"
-                          ? "Standart"
-                          : "Ham Ses"}
-                      </span>
+                      <Sparkles size={13} />
                     </button>
                   )}
                   {dialNumber && (
                     <button
                       type="button"
                       onClick={() => setDialNumber("")}
-                      className="text-[10px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                      className="text-[10px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors whitespace-nowrap shrink-0"
                     >
                       Temizle
                     </button>
