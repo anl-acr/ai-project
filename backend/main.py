@@ -29638,8 +29638,13 @@ def check_and_update_tenant_expiration(tenants):
 
 
 def get_tenant_concurrent_call_info(tenant_id: str = "tenant-default", current_settings: dict = None, exclude_call_id: str = None, exclude_asterisk_id: str = None) -> dict:
-    """Computes total active concurrent call channels across AI Agents, Outbound Dialer, and Real Users (inbound & outbound) against the tenant's licensed max_concurrent_calls and tolerance_concurrent_calls."""
-    from backend.services.ami_manager import active_channels, call_id_to_asterisk_id
+    """Computes total active simultaneous calls (unique Linkedid / 3CX-Yeastar SC standard) across AI Agents, Outbound Dialer, and Real Users against the tenant's licensed max_concurrent_calls and tolerance_concurrent_calls."""
+    from backend.services.ami_manager import (
+        active_channels,
+        call_id_to_asterisk_id,
+        uniqueid_to_linkedid,
+        channel_states,
+    )
     from backend.services.license_service import evaluate_tenant_effective_license, get_plan_limits
     if current_settings is None:
         current_settings = load_settings()
@@ -29674,22 +29679,41 @@ def get_tenant_concurrent_call_info(tenant_id: str = "tenant-default", current_s
     tolerance_calls = max(0, int(raw_tol or 0))
     effective_max_calls = max_calls + tolerance_calls
 
-    # 1. Active voice calls (AI Agent + Real User Inbound/Outbound)
+    # 1. Active simultaneous voice calls (deduplicated by Asterisk Linkedid so 1 bridged call = 1 SC, not 2 PJSIP legs)
     active_voice_count = 0
+    active_pjsip_legs = 0
     if active_channels:
         excluded_ast_ids = set()
+        excluded_linkedids = set()
         if exclude_asterisk_id:
-            excluded_ast_ids.add(str(exclude_asterisk_id))
+            ex_ast = str(exclude_asterisk_id).strip()
+            excluded_ast_ids.add(ex_ast)
+            ex_lid = str((channel_states.get(ex_ast) or {}).get("linkedid") or uniqueid_to_linkedid.get(ex_ast) or "").strip()
+            if ex_lid:
+                excluded_linkedids.add(ex_lid)
         if exclude_call_id:
-            excluded_ast_ids.add(str(exclude_call_id))
+            ex_cid = str(exclude_call_id).strip()
+            excluded_ast_ids.add(ex_cid)
             mapped_ast = call_id_to_asterisk_id.get(exclude_call_id)
             if mapped_ast:
-                excluded_ast_ids.add(str(mapped_ast))
-        for ch_id, ch_name in active_channels.items():
-            if str(ch_id) not in excluded_ast_ids:
-                if str(ch_name or "").strip().lower().startswith("local/"):
-                    continue
-                active_voice_count += 1
+                m_str = str(mapped_ast).strip()
+                excluded_ast_ids.add(m_str)
+                m_lid = str((channel_states.get(m_str) or {}).get("linkedid") or uniqueid_to_linkedid.get(m_str) or "").strip()
+                if m_lid:
+                    excluded_linkedids.add(m_lid)
+
+        active_call_keys = set()
+        for ch_id, ch_name in list(active_channels.items()):
+            ch_id_s = str(ch_id).strip()
+            if str(ch_name or "").strip().lower().startswith("local/"):
+                continue
+            ch_info = channel_states.get(ch_id) or channel_states.get(ch_id_s) or {}
+            lid = str(ch_info.get("linkedid") or uniqueid_to_linkedid.get(ch_id_s) or ch_id_s).strip()
+            if ch_id_s in excluded_ast_ids or (lid and lid in excluded_linkedids):
+                continue
+            active_pjsip_legs += 1
+            active_call_keys.add(lid or ch_id_s)
+        active_voice_count = len(active_call_keys)
 
     # 2. Active Outbound Dialer channels
     dialer_channels = 0
@@ -29708,7 +29732,9 @@ def get_tenant_concurrent_call_info(tenant_id: str = "tenant-default", current_s
         "effective_max_concurrent_calls": effective_max_calls,
         "used_concurrent_calls": used_total,
         "active_voice_calls": active_voice_count,
+        "active_pjsip_legs": active_pjsip_legs,
         "active_dialer_calls": dialer_channels,
+        "counting_mode": "simultaneous_calls",
         "available_channels": max(0, max_calls - used_total),
         "effective_available_channels": max(0, effective_max_calls - used_total),
         "in_tolerance_mode": used_total >= max_calls and tolerance_calls > 0

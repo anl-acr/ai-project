@@ -85,6 +85,22 @@ const PLAN_PRESETS = {
   }
 };
 
+function recommendConcurrentCalls(userCount, planTier = "starter") {
+  const users = Math.max(1, parseInt(userCount, 10) || 1);
+  const tier = String(planTier || "starter").toLowerCase();
+  const TIER_PROFILES = {
+    starter: { ratio: 0.2, minCalls: 4, ratioLabel: "%20", reason: "Kurumsal IP Santral (5 aboneye 1 eş zamanlı görüşme)" },
+    trial: { ratio: 0.25, minCalls: 4, ratioLabel: "%25", reason: "Deneme Paketi (karma ofis + AI test trafiği)" },
+    professional: { ratio: 0.35, minCalls: 6, ratioLabel: "%35", reason: "Çağrı Merkezi (ACD kuyruk + temsilciler + dialer)" },
+    enterprise: { ratio: 0.45, minCalls: 8, ratioLabel: "%45", reason: "AI Sesli Asistan + Çağrı Merkezi" },
+    unlimited: { ratio: 0.5, minCalls: 32, ratioLabel: "%50", reason: "Yüksek Kapasiteli / Limitsiz Kurumsal Trafik" }
+  };
+  const p = TIER_PROFILES[tier] || TIER_PROFILES.starter;
+  const recommendedCalls = Math.ceil(Math.max(p.minCalls, users * p.ratio) / 2) * 2;
+  const recommendedTolerance = Math.max(2, Math.ceil((recommendedCalls * 0.2) / 2) * 2);
+  return { users, tier, recommendedCalls, recommendedTolerance, ratioLabel: p.ratioLabel, reason: p.reason };
+}
+
 export default function TenantManagementPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const [tenants, setTenants] = useState([]);
@@ -1003,6 +1019,39 @@ export default function TenantManagementPanel({ backendHost }) {
                     🔒 Merkezi Lisans Kilitli (Salt-Okunur)
                   </span>
                 </div>
+
+                {/* Akıllı Eş Zamanlı Çağrı Kapasite Referansı (SC / Benzersiz Görüşme Bazlı) */}
+                {(() => {
+                  const rec = recommendConcurrentCalls(maxUsers, planTier);
+                  const curCalls = Number(maxConcurrentCalls || 0);
+                  const isAdequate = curCalls >= rec.recommendedCalls;
+                  return (
+                    <div className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 ${lightBg} ${borderLight}`}>
+                      <div className="space-y-0.5 min-w-0">
+                        <div className={`flex items-center gap-1.5 text-[11px] font-extrabold ${text}`}>
+                          <Zap size={13} className="shrink-0" />
+                          <span>
+                            Akıllı Kapasite Önerisi ({rec.users} Abone • {rec.ratioLabel}):{" "}
+                            <span className="font-mono">{rec.recommendedCalls} Eş Zamanlı Çağrı</span>{" "}
+                            <span className="font-mono opacity-85">(+{rec.recommendedTolerance} Tolerans)</span>
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">
+                          {rec.reason} • 1 eş zamanlı çağrı = 1 benzersiz görüşme (SC)
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border shrink-0 ${
+                          isAdequate
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                            : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                        }`}
+                      >
+                        {isAdequate ? `Mevcut (${curCalls} SC) Yeterli` : `Mevcut (${curCalls} SC) • Öneri: ${rec.recommendedCalls} SC`}
+                      </span>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   {renderQuotaCard("Eş Zamanlı Çağrı Kanalı (AI+Dialer+User)", "max_concurrent_calls", maxConcurrentCalls, null, "Kanal", "blue")}

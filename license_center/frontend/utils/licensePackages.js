@@ -431,3 +431,61 @@ export function computeDatePlusDaysISO(days = 30) {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+
+/**
+ * Benzersiz eş zamanlı görüşme (Simultaneous Calls / Linkedid) standardına göre
+ * abone adeti ve paket türüne bağlı akıllı eş zamanlı çağrı + tolerans önerisi hesaplar.
+ * (1 dış/iç görüşme = 1 SC; 3CX / Yeastar / Grandstream standardı)
+ */
+export function recommendConcurrentCalls(userCount, planTier = "starter") {
+  const users = Math.max(1, parseInt(userCount, 10) || 1);
+  const tier = String(planTier || "starter").toLowerCase();
+
+  const TIER_PROFILES = {
+    starter: {
+      ratio: 0.2,
+      minCalls: 4,
+      ratioLabel: "%20",
+      reason: "Kurumsal IP Santral (5 aboneye 1 eş zamanlı görüşme)"
+    },
+    trial: {
+      ratio: 0.25,
+      minCalls: 4,
+      ratioLabel: "%25",
+      reason: "Deneme Paketi (karma ofis + AI test trafiği)"
+    },
+    professional: {
+      ratio: 0.35,
+      minCalls: 6,
+      ratioLabel: "%35",
+      reason: "Çağrı Merkezi (ACD kuyruk bekleme + aktif temsilciler + dialer)"
+    },
+    enterprise: {
+      ratio: 0.45,
+      minCalls: 8,
+      ratioLabel: "%45",
+      reason: "AI Sesli Asistan + Çağrı Merkezi (otonom karşılama + kuyruk + dialer)"
+    },
+    unlimited: {
+      ratio: 0.5,
+      minCalls: 32,
+      ratioLabel: "%50",
+      reason: "Yüksek Kapasiteli / Limitsiz Kurumsal Trafik"
+    }
+  };
+
+  const profile = TIER_PROFILES[tier] || TIER_PROFILES.starter;
+  const rawCalls = Math.max(profile.minCalls, users * profile.ratio);
+  const recommendedCalls = Math.ceil(rawCalls / 2) * 2;
+  const recommendedTolerance = Math.max(2, Math.ceil((recommendedCalls * 0.2) / 2) * 2);
+
+  return {
+    users,
+    tier,
+    recommendedCalls,
+    recommendedTolerance,
+    totalWithTolerance: recommendedCalls + recommendedTolerance,
+    ratioLabel: profile.ratioLabel,
+    reason: profile.reason
+  };
+}

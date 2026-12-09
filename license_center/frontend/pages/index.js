@@ -70,7 +70,8 @@ import {
   PACKAGE_TIER_ORDER,
   mergePackageTemplates,
   computeDatePlusDaysISO,
-  serializeAllowedFeaturesWithOptOuts
+  serializeAllowedFeaturesWithOptOuts,
+  recommendConcurrentCalls
 } from "../utils/licensePackages";
 
 const API_BASE = "";
@@ -326,8 +327,9 @@ export default function MasterDashboard() {
   const [hardwareId, setHardwareId] = useState("");
   const [expiryDate, setExpiryDate] = useState("2027-12-31");
   const [planTier, setPlanTier] = useState("professional");
-  const [newMaxConcurrentCalls, setNewMaxConcurrentCalls] = useState(4);
-  const [newToleranceConcurrentCalls, setNewToleranceConcurrentCalls] = useState(0);
+  const [newMaxUsers, setNewMaxUsers] = useState(50);
+  const [newMaxConcurrentCalls, setNewMaxConcurrentCalls] = useState(18);
+  const [newToleranceConcurrentCalls, setNewToleranceConcurrentCalls] = useState(4);
   const [newAllowedStt, setNewAllowedStt] = useState(["google", "deepgram", "openai", "elevenlabs"]);
   const [newAllowedTts, setNewAllowedTts] = useState(["google", "elevenlabs", "openai"]);
   const [newAllowedLlm, setNewAllowedLlm] = useState(["google", "elevenlabs", "openai", "anthropic", "groq"]);
@@ -908,6 +910,9 @@ export default function MasterDashboard() {
     setNewAllowedStt(Array.isArray(tpl.allowed_stt_providers) ? [...tpl.allowed_stt_providers] : []);
     setNewAllowedTts(Array.isArray(tpl.allowed_tts_providers) ? [...tpl.allowed_tts_providers] : []);
     setNewAllowedLlm(Array.isArray(tpl.allowed_llm_providers) ? [...tpl.allowed_llm_providers] : []);
+    const rec = recommendConcurrentCalls(newMaxUsers, nextTier);
+    setNewMaxConcurrentCalls(rec.recommendedCalls);
+    setNewToleranceConcurrentCalls(rec.recommendedTolerance);
     if (tpl.auto_expiry_days) {
       setExpiryDate(computeDatePlusDaysISO(tpl.auto_expiry_days));
     } else if (tpl.auto_unlimited) {
@@ -947,6 +952,7 @@ export default function MasterDashboard() {
           custom_quotas: {
             plan_tier: planTier,
             is_unlimited: Boolean(tpl.auto_unlimited),
+            max_users: parseInt(newMaxUsers, 10) || 50,
             max_concurrent_calls: parseInt(newMaxConcurrentCalls, 10) || 4,
             tolerance_concurrent_calls: Math.max(0, parseInt(newToleranceConcurrentCalls, 10) || 0),
             allowed_stt_providers: newAllowedStt,
@@ -964,8 +970,9 @@ export default function MasterDashboard() {
         setCompanyName("");
         setTenantCode("");
         setHardwareId("");
-        setNewMaxConcurrentCalls(4);
-        setNewToleranceConcurrentCalls(0);
+        setNewMaxUsers(50);
+        setNewMaxConcurrentCalls(18);
+        setNewToleranceConcurrentCalls(4);
         fetchData();
       }
     } catch (e) {
@@ -2995,54 +3002,7 @@ export default function MasterDashboard() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1">Sunucu Donanım ID (Opsiyonel / UNBOUND)</label>
-                  <input
-                    type="text"
-                    value={hardwareId}
-                    onChange={(e) => setHardwareId(e.target.value)}
-                    placeholder="Örn: HW-361B-F973"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl focus:outline-none focus:border-rose-500 font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-blue-600 dark:text-blue-400 font-extrabold mb-1">Eş Zamanlı Çağrı Kanalı (AI+Dialer+User)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newMaxConcurrentCalls}
-                    onChange={(e) => setNewMaxConcurrentCalls(parseInt(e.target.value, 10) || 1)}
-                    className="w-full px-3.5 py-2.5 bg-blue-50/50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-2xl focus:outline-none focus:border-blue-500 font-mono font-extrabold text-slate-900 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-amber-600 dark:text-amber-400 font-extrabold mb-1" title="0 girilirse limit dolunca durur. 1 veya üstü girilirse +N tolerans kanalı devreye girer ve bildirim gönderir.">
-                    Tolerans Eş Zamanlı Çağrı (+Kanal)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newToleranceConcurrentCalls}
-                    onChange={(e) => setNewToleranceConcurrentCalls(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                    className="w-full px-3.5 py-2.5 bg-amber-50/50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-2xl focus:outline-none focus:border-amber-500 font-mono font-extrabold text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1">Lisans Bitiş Tarihi</label>
-                  <input
-                    type="date"
-                    value={expiryDate}
-                    onChange={(e) => setExpiryDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl focus:outline-none focus:border-rose-500 font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
-
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 mb-1">Paket Türü (Özellik Şablonu)</label>
                   <select
@@ -3059,6 +3019,115 @@ export default function MasterDashboard() {
                       );
                     })}
                   </select>
+                </div>
+
+                <div>
+                  <label className="block text-indigo-600 dark:text-indigo-400 font-extrabold mb-1">Abone / Kullanıcı Adeti</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={newMaxUsers}
+                    onChange={(e) => {
+                      const v = Math.max(1, parseInt(e.target.value, 10) || 1);
+                      setNewMaxUsers(v);
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-2xl focus:outline-none focus:border-indigo-500 font-mono font-extrabold text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Akıllı Eş Zamanlı Çağrı Kapasite Önerisi */}
+              {(() => {
+                const rec = recommendConcurrentCalls(newMaxUsers, planTier);
+                const isApplied =
+                  Number(newMaxConcurrentCalls) === rec.recommendedCalls &&
+                  Number(newToleranceConcurrentCalls) === rec.recommendedTolerance;
+                return (
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-r from-sky-50 via-indigo-50/60 to-emerald-50/50 dark:from-sky-950/30 dark:via-indigo-950/25 dark:to-emerald-950/25 border border-sky-200/80 dark:border-sky-800/60 flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-sky-900 dark:text-sky-200">
+                        <Sparkles size={14} className="text-sky-600 dark:text-sky-400 shrink-0" />
+                        <span>
+                          Akıllı Kapasite Önerisi ({rec.users} Abone • {rec.ratioLabel}):{" "}
+                          <span className="font-mono text-indigo-700 dark:text-indigo-300">
+                            {rec.recommendedCalls} Eş Zamanlı Çağrı
+                          </span>{" "}
+                          <span className="font-mono text-amber-700 dark:text-amber-300">
+                            (+{rec.recommendedTolerance} Tolerans)
+                          </span>
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">
+                        {rec.reason} • Benzersiz görüşme (SC) bazlı hesaplama
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewMaxConcurrentCalls(rec.recommendedCalls);
+                        setNewToleranceConcurrentCalls(rec.recommendedTolerance);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                        isApplied
+                          ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                          : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+                      }`}
+                    >
+                      {isApplied ? <Check size={13} /> : <Zap size={13} />}
+                      <span>{isApplied ? "Öneri Uygulandı" : "Öneriyi Uygula"}</span>
+                    </button>
+                  </div>
+                );
+              })()}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-400 mb-1">Sunucu Donanım ID (Opsiyonel / UNBOUND)</label>
+                  <input
+                    type="text"
+                    value={hardwareId}
+                    onChange={(e) => setHardwareId(e.target.value)}
+                    placeholder="Örn: HW-361B-F973"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl focus:outline-none focus:border-rose-500 font-mono text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-blue-600 dark:text-blue-400 font-extrabold mb-1" title="Benzersiz eş zamanlı görüşme sayısı (1 dış/iç arama = 1 SC)">
+                    Eş Zamanlı Çağrı (SC)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={newMaxConcurrentCalls}
+                    onChange={(e) => setNewMaxConcurrentCalls(parseInt(e.target.value, 10) || 1)}
+                    className="w-full px-3.5 py-2.5 bg-blue-50/50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-2xl focus:outline-none focus:border-blue-500 font-mono font-extrabold text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-amber-600 dark:text-amber-400 font-extrabold mb-1" title="0 girilirse limit dolunca durur. 1 veya üstü girilirse +N tolerans kanalı devreye girer ve bildirim gönderir.">
+                    Tolerans Çağrı (+SC)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newToleranceConcurrentCalls}
+                    onChange={(e) => setNewToleranceConcurrentCalls(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                    className="w-full px-3.5 py-2.5 bg-amber-50/50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-2xl focus:outline-none focus:border-amber-500 font-mono font-extrabold text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3">
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-400 mb-1">Lisans Bitiş Tarihi</label>
+                  <input
+                    type="date"
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl focus:outline-none focus:border-rose-500 font-mono text-slate-900 dark:text-white"
+                  />
                 </div>
               </div>
 
@@ -3438,10 +3507,24 @@ export default function MasterDashboard() {
                           </select>
                         </div>
 
+                        {/* Abone Adeti (Kullanıcı Kotası) */}
+                        <div>
+                          <label className="block text-indigo-600 dark:text-indigo-400 font-extrabold mb-1.5">
+                            Abone / Kullanıcı Adeti
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={maxUsersVal}
+                            onChange={(e) => handleQuotaChange("max_users", e.target.value)}
+                            className="w-full px-3.5 py-2.5 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-300 dark:border-indigo-800 rounded-xl focus:outline-none focus:border-indigo-500 font-mono font-extrabold text-slate-900 dark:text-white text-xs"
+                          />
+                        </div>
+
                         {/* Eş Zamanlı Çağrı Kanalı */}
                         <div>
-                          <label className="block text-blue-600 dark:text-blue-400 font-extrabold mb-1.5" title="AI Agent + Otomatik Arama (Dialer) + Kullanıcı Gelen/Giden Çağrı Kanalı">
-                            Eş Zamanlı Çağrı Kanalı
+                          <label className="block text-blue-600 dark:text-blue-400 font-extrabold mb-1.5" title="Benzersiz eş zamanlı görüşme sayısı (1 dış/iç arama = 1 SC)">
+                            Eş Zamanlı Çağrı (SC)
                           </label>
                           <input
                             type="number"
@@ -3454,8 +3537,8 @@ export default function MasterDashboard() {
 
                         {/* Tolerans Çağrı Kanalı */}
                         <div>
-                          <label className="block text-amber-600 dark:text-amber-400 font-extrabold mb-1.5" title="0 girilirse ana limit dolduğunda çağrı durdurulur. 1 veya üstü girilirse çağrı kesilmez, +N tolerans kanalı devreye girer.">
-                            Tolerans Çağrı Kanalı
+                          <label className="block text-amber-600 dark:text-amber-400 font-extrabold mb-1.5" title="0 girilirse ana limit dolduğunda çağrı durdurulur. 1 veya üstü girilirse çağrı kesilmez, +N tolerans çağrısı devreye girer.">
+                            Tolerans Çağrı (+SC)
                           </label>
                           <input
                             type="number"
@@ -3465,6 +3548,49 @@ export default function MasterDashboard() {
                             className="w-full px-3.5 py-2.5 bg-amber-50/60 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-xl focus:outline-none focus:border-amber-500 font-mono font-extrabold text-slate-900 dark:text-white text-xs"
                           />
                         </div>
+
+                        {/* Akıllı Kapasite Önerisi Bandı (Tab 1) */}
+                        {(() => {
+                          const rec = recommendConcurrentCalls(maxUsersVal, genPlanTier);
+                          const curTol = Number(genCustomQuotas.tolerance_concurrent_calls ?? 0);
+                          const isApplied = Number(maxCallsVal) === rec.recommendedCalls && curTol === rec.recommendedTolerance;
+                          return (
+                            <div className="md:col-span-2 p-3.5 rounded-2xl bg-gradient-to-r from-sky-50 via-indigo-50/60 to-emerald-50/50 dark:from-sky-950/30 dark:via-indigo-950/25 dark:to-emerald-950/25 border border-sky-200/80 dark:border-sky-800/60 flex flex-wrap items-center justify-between gap-3">
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-sky-900 dark:text-sky-200">
+                                  <Sparkles size={14} className="text-sky-600 dark:text-sky-400 shrink-0" />
+                                  <span>
+                                    Akıllı Öneri ({rec.users} Abone • {activeTpl.shortName || genPlanTier} • {rec.ratioLabel}):{" "}
+                                    <span className="font-mono text-indigo-700 dark:text-indigo-300">
+                                      {rec.recommendedCalls} Eş Zamanlı Çağrı
+                                    </span>{" "}
+                                    <span className="font-mono text-amber-700 dark:text-amber-300">
+                                      (+{rec.recommendedTolerance} Tolerans)
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">
+                                  {rec.reason} • Benzersiz görüşme (SC) standardı
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleQuotaChange("max_concurrent_calls", rec.recommendedCalls);
+                                  handleQuotaChange("tolerance_concurrent_calls", rec.recommendedTolerance);
+                                }}
+                                className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                                  isApplied
+                                    ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                                    : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+                                }`}
+                              >
+                                {isApplied ? <Check size={13} /> : <Zap size={13} />}
+                                <span>{isApplied ? "Öneri Uygulandı" : "Öneriyi Uygula"}</span>
+                              </button>
+                            </div>
+                          );
+                        })()}
 
                         {/* Lisans Bitiş Tarihi */}
                         <div>
@@ -3916,6 +4042,49 @@ export default function MasterDashboard() {
                           Bu sayılar müşteriye özeldir ve paket şablonu değiştiğinde ezilmez.
                         </p>
                       </div>
+
+                      {/* Akıllı Eş Zamanlı Çağrı Önerisi (Tab 5) */}
+                      {(() => {
+                        const rec = recommendConcurrentCalls(maxUsersVal, genPlanTier);
+                        const curTol = Number(genCustomQuotas.tolerance_concurrent_calls ?? 0);
+                        const isApplied = Number(maxCallsVal) === rec.recommendedCalls && curTol === rec.recommendedTolerance;
+                        return (
+                          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-sky-50 via-indigo-50/60 to-emerald-50/50 dark:from-sky-950/30 dark:via-indigo-950/25 dark:to-emerald-950/25 border border-sky-200/80 dark:border-sky-800/60 flex flex-wrap items-center justify-between gap-3">
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="flex items-center gap-1.5 text-xs font-extrabold text-sky-900 dark:text-sky-200">
+                                <Sparkles size={14} className="text-sky-600 dark:text-sky-400 shrink-0" />
+                                <span>
+                                  {rec.users} Abone • {activeTpl.shortName || genPlanTier} için önerilen:{" "}
+                                  <span className="font-mono text-indigo-700 dark:text-indigo-300">
+                                    {rec.recommendedCalls} Eş Zamanlı Çağrı
+                                  </span>{" "}
+                                  <span className="font-mono text-amber-700 dark:text-amber-300">
+                                    (+{rec.recommendedTolerance} Tolerans)
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">
+                                {rec.reason} ({rec.ratioLabel}) • 1 eş zamanlı çağrı = 1 benzersiz görüşme (SC)
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleQuotaChange("max_concurrent_calls", rec.recommendedCalls);
+                                handleQuotaChange("tolerance_concurrent_calls", rec.recommendedTolerance);
+                              }}
+                              className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                                isApplied
+                                  ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                                  : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+                              }`}
+                            >
+                              {isApplied ? <Check size={13} /> : <Zap size={13} />}
+                              <span>{isApplied ? "Öneri Uygulandı" : "Öneriyi Uygula"}</span>
+                            </button>
+                          </div>
+                        );
+                      })()}
 
                       <div className="space-y-2.5">
                         <div className="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
