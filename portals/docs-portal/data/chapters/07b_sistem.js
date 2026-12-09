@@ -12,7 +12,7 @@ export const CHAPTERS_YONETIM_B = [
     badge: "Meta Cloud API • CRM Market • API Key & Scope • SMTP",
     readMinutes: 13,
     summary:
-      "Santralin dış dünyayla tüm yazılı ve programatik entegrasyonlarını yöneten 6 kritik ayar ekranıdır: Çoklu Hat WhatsApp Business / Telegram / Instagram / Facebook / IMAP-SMTP Kanal Entegrasyonları, Hazır CRM Entegrasyon Marketi (Zoho, HubSpot, Salesforce, Bitrix24), Hızlı Cevaplar, AI için Evrensel API Sihirbazı, Kurumsal Dış REST API & Token Yönetimi ve E-Posta Bildirimleri.",
+      "WhatsApp, Telegram, Instagram, Facebook ve e-posta kanalları, hazır CRM bağlantıları, hızlı cevaplar, webhook sihirbazı, dış REST API anahtarları ve e-posta bildirimlerini yönetir.",
     screenshots: [
       {
         src: "/screenshots/43-settings-api-management.jpg",
@@ -60,7 +60,7 @@ Webhook Fields: messages`
     badge: "WhatsApp Buton • Telegram Inline • Meta Quick Reply • AI vs İnsan",
     readMinutes: 9,
     summary:
-      "WhatsApp, Telegram, Instagram DM, Facebook Messenger ve E-Posta kanallarındaki sohbetler çözüldü olarak kapatıldığında müşteriye kanalın kendi etkileşimli butonlarıyla (ücretsiz 24 saatlik müşteri hizmet penceresi içinde) otomatik memnuniyet anketi gönderir; düşük puanlarda takip sorusu ile süpervizöre anlık alarm üretir ve AI vs. İnsan Temsilci CSAT karnesi sunar.",
+      "Yazılı kanallardaki sohbetler kapatıldığında müşteriye otomatik memnuniyet anketi gönderir; düşük puanlarda süpervizöre uyarı düşürür ve bot ile temsilci puanlarını karşılaştırır.",
     screenshots: [],
     fieldTable: [
       { field: "Omnichannel CSAT Motoru & Kapanışta Tetikleme", type: "Toggle (enabled / trigger_on_close)", defaultVal: "Aktif", required: false, description: "Ortak Gelen Kutusu'nda bir sohbet 'Çözüldü / Kapat' yapıldığında anketi otomatik gönderir." },
@@ -104,7 +104,7 @@ GET  /api/omnichannel/csat/rate/{survey_id}?score=5  # E-posta tek tık puanlama
     badge: "Check-In/Out • *71-*74 • AI *55 Uyandırma • ElektraWeb • FIAS OPERA",
     readMinutes: 14,
     summary:
-      "Oteller, tatil köyleri ve hastaneler için eksiksiz Otel Santrali ve PMS (Property Management System) köprü modülüdür. Bağımsız çalışabildiği gibi ElektraWeb REST API, Oracle OPERA / Protel / Fidelio FIAS (TCP/IP) ve Open PMS API ile çift yönlü haberleşerek Check-In/Check-Out dış arama kilidi, kat hizmetleri (*71–*74), 6 dilde kişiselleştirilmiş AI uyandırma (*55), oda-arası arama kısıtlama ve çağrı ücretlendirme (Folio) süreçlerini otomatikleştirir.",
+      "Otel ve hastaneler için Check-In/Check-Out hat açma-kapama, *78 kat hizmetleri, çok dilli uyandırma (*55), oda arası kısıtlama ve PMS (ElektraWeb, OPERA, Fidelio) entegrasyonunu yönetir.",
     screenshots: [],
     fieldTable: [
       { field: "Sekme 1: Oda Panosu (Check-In / Check-Out)", type: "Oda Kartları + Tek Tık İşlem", defaultVal: "Boş Oda = Dış Arama Kilitli", required: true, description: "Check-In ile odanın dış araması açılır ve misafir adı CallerID'ye yazılır. Check-Out ile dış arama kilitlenir (112 ve Resepsiyon hariç), uyandırmalar ve sesli mesajlar (voicemail) silinir, DND sıfırlanır, oda Kirli işaretlenir ve Folio hesabı çıkarılır." },
@@ -174,7 +174,7 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     badge: "NTP • Yedek • Snapshot • NAS/SFTP • UAT • Hata Merkezi",
     readMinutes: 10,
     summary:
-      "Santralin uzun ömürlü, KVKK uyumlu ve felaket kurtarma (Disaster Recovery) garantili çalışması için gereken 5 bakım modülüdür: Tarih/Saat/NTP, Sistem Yedekleme & Geri Yükleme, Anlık Geri Yükleme Noktaları (Restore Points), Kayıt & Saklama Sistemi (Yerel / NFS / Windows SMB / SFTP + otomatik saklama süresi imhası) ve Sistem Versiyonu & Güncelleme Günlüğü.",
+      "Tarih/saat (NTP), tam sistem yedekleme ve geri yükleme, anlık geri yükleme noktaları, ses kayıt saklama alanları (Yerel/NFS/SMB/SFTP) ve sürüm günlüğünü içerir.",
     screenshots: [
       {
         src: "/screenshots/44-settings-retention.jpg",
@@ -221,7 +221,7 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     badge: "Donanım Telemetri • Servis Sağlığı • Uptime",
     readMinutes: 6,
     summary:
-      "Santral sunucusunun canlı donanım kaynaklarını (CPU yükü, RAM kullanımı, SSD disk doluluğu, ağ trafiği), tüm kritik servislerin durumunu (Asterisk 20, PostgreSQL 16, FastAPI Backend, AudioSocket AI Motoru, Nornia Connect Tüneli, Nginx) ve sistem çalışma süresini (Uptime) tek ekranda izlediğiniz operasyonel sağlık panosudur.",
+      "Sunucunun CPU, RAM, disk ve ağ kullanımını; Asterisk, PostgreSQL, Backend, AudioSocket, Nornia Connect ve Nginx servislerinin çalışma durumunu canlı gösterir.",
     screenshots: [
       {
         src: "/screenshots/01-system-status.jpg",
@@ -263,7 +263,7 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     badge: "Kim / Ne Zaman / Hangi IP • Denetim İzi",
     readMinutes: 6,
     summary:
-      "Santralde gerçekleşen tüm yönetici değişikliklerini (kullanıcı ekleme/silme, kural değiştirme, yetki güncelleme, lisans işlemi), başarılı/başarısız giriş denemelerini, webhook/entegrasyon hatalarını ve sistem olaylarını kullanıcı adı, gerçek istemci IP adresi ve zaman damgasıyla kronolojik olarak kaydeden kurumsal denetim günlüğüdür.",
+      "Yönetici değişikliklerini, giriş denemelerini, entegrasyon hatalarını ve kritik sistem olaylarını kullanıcı adı, IP adresi ve saat bilgisiyle kayıt altında tutar.",
     screenshots: [
       {
         src: "/screenshots/45-event-logs.jpg",
@@ -301,7 +301,7 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     badge: "Ping • Traceroute • SIP Capture • Web sngrep",
     readMinutes: 10,
     summary:
-      "SSH açmadan doğrudan web arayüzünden operatör SBC sunucularına Ping (RTT, Jitter & Paket Kaybı) ve Traceroute (Ağ Rotası & Hop Analizi) çalıştırmanızı, SIP Capture Yakalama ile ham SIP/SDP paketlerini filtreleyip sunucuya `.pcap` olarak arşivlemenizi ve dahili Web sngrep merdiven (ladder) diyagramıyla çağrı sinyalizasyonunu satır satır incelemenizi sağlayan 4 sekmeli VoIP tanılama merkezidir.",
+      "SSH açmadan web arayüzünden Ping, Traceroute, ham SIP paket yakalama (.pcap) ve Web sngrep çağrı akış diyagramıyla ses/bağlantı sorunlarını incelemenizi sağlar.",
     screenshots: [
       {
         src: "/screenshots/tabs/troubleshooting/04-sngrep.jpg",
@@ -354,7 +354,7 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     badge: "Fail2Ban • Brute-Force • IP Whitelist • Anti-Fraud",
     readMinutes: 9,
     summary:
-      "Santralinizi internetten gelebilecek SIP şifre kırma (brute-force), yetkisiz uluslararası arama (toll-fraud), SIP tarayıcı botlar (sipvicious/friendly-scanner) ve API saldırılarına karşı 7/24 koruyan; engellenen IP adreslerini yönetip beyaz liste (Whitelist) tanımladığınız kurumsal siber güvenlik merkezidir.",
+      "SIP şifre denemelerine, yetkisiz dış arama girişimlerine, ülke bazlı erişim kurallarına ve API saldırılarına karşı korumayı ve IP kara/beyaz listelerini yönetir.",
     screenshots: [
       {
         src: "/screenshots/47-security.jpg",

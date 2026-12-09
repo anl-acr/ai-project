@@ -12,7 +12,7 @@ export const CHAPTERS_BASLANGIC = [
     badge: "ISO • Hesaplayıcı • Script",
     readMinutes: 14,
     summary:
-      "Nornia Enterprise AI PBX'i ister tam çevrimdışı (Air-Gapped) Nornia ISO imajıyla ister temiz bir Ubuntu 24.04 LTS sunucusu üzerine tek komutluk çevrimiçi kurulum betiğiyle kurma rehberidir. Sunucu kaynak hesaplayıcısı, ISO indirme bağlantısı, SHA-256 doğrulama ve servis sağlık kontrollerini tek sayfada toplar.",
+      "Nornia'yı çevrimdışı ISO imajıyla veya temiz bir Ubuntu 24.04 sunucu üzerinde tek komutla kurabilirsiniz. Kaynak hesaplayıcı, ISO indirme bağlantısı ve kurulum sonrası kontroller bu sayfada yer alır.",
     showIsoDownload: true,
     isoMeta: {
       version: "v3.10.11",
@@ -143,7 +143,7 @@ curl -sk https://127.0.0.1/api/version`
     badge: "Sihirbaz • 6 Adım",
     readMinutes: 8,
     summary:
-      "ISO veya çevrimiçi kurulum betiği tamamlandıktan sonra tarayıcıda açılan 6 adımlı İlk Kurulum Sihirbazı (/setup) üzerinden statik LAN IP, NAT, donanım kilidi (HW-ID) lisansı, Nornia Connect alt alan adı, numara planı ve yönetici hesabını adım adım yapılandırma rehberidir.",
+      "Kurulum bittikten sonra tarayıcıda açılan ilk ayar sihirbazında statik IP, NAT, lisans, Nornia Connect alanı, numara planı ve yönetici hesabını sırayla tanımlayabilirsiniz.",
     prerequisites: [
       "Bölüm 01 (Kurulum Dokümanı) adımlarıyla Nornia ISO veya Ubuntu 24.04 çevrimiçi kurulumu tamamlanmış ve sunucu yerel ağdan IP almış olmalıdır.",
       "Merkez Lisans Paneli'nden (panel.nornia.com.tr) bu sunucunun HW-ID'si için üretilmiş imzalı AIDA-... lisans anahtarı hazır olmalıdır.",
@@ -222,7 +222,7 @@ curl -sk https://127.0.0.1/api/version`
     badge: "Masaüstü • Mobil • RUNA",
     readMinutes: 15,
     summary:
-      "Nornia santral için geliştirilen RUNA Masaüstü (Windows & macOS Electron) ve RUNA Mobil (iOS SwiftUI & Android Kotlin) uygulamalarının kurulum paketlerini, Magic Link / QR kod ile şifresiz eşleştirmeyi ve her iki uygulamadaki tüm ekranların (Giriş, 2FA, Ana Çağrı Paneli, Gelen/Aktif Çağrı, 3 Bağımsız Ses Donanımı, Sistem Tepsisi, Alt Navigasyon, Sohbet, Hızlı Durum Çekmecesi ve Kesinti Kurtarma) en ince ayrıntısına kadar kullanımını kapsar.",
+      "Windows, macOS, iOS ve Android için RUNA uygulamalarının indirme bağlantıları, QR kodla giriş ve günlük arama/ses ayarlarını bu rehberde bulabilirsiniz.",
     prerequisites: [
       "Kullanıcı kartında veya profil ayarlarında ilgili kullanıcı için Masaüstü (`desktop_enabled`) ve/veya Mobil (`mobile_enabled`) uygulama giriş yetkisi aktif olmalıdır.",
       "Kurulum dosyaları (`.exe`, Apple Silicon `.dmg`, Intel `.dmg`, `.ipa`, `.apk`) ve kişisel Kolay Giriş Linki / QR Kodu santral arayüzündeki 'Avatar → Uygulamalar & İndir' ekranından alınır.",
@@ -312,7 +312,7 @@ curl -sk https://127.0.0.1/api/version`
     badge: "Avatar • 11 Kişisel Sekme • Rol Bazlı Sekme Kontrolü",
     readMinutes: 14,
     summary:
-      "Nornia arayüzünün üst çubuğundaki Global Arama & Sesli Komut (Ctrl+K), dil/tema/bildirim kontrolleri, sağ üst Avatar açılır menüsündeki hızlı profil değiştirme (Müsait / Dışarıda / Toplantı / Diğer) ve her temsilcinin yöneticiye ihtiyaç duymadan kendi hesabını özelleştirebildiği 11 sekmeli 'Temsilci Profil Ayarları' penceresini eksiksiz açıklar.",
+      "Üst bardaki arama çubuğu, tema ve bildirim ayarları ile temsilcilerin kendi profil, yönlendirme ve şifre tercihlerini yönettiği kişisel ayar ekranlarını anlatır.",
     prerequisites: [
       "Herhangi bir yetki rolüyle (Temsilci, Süpervizör veya Admin) Nornia web veya RUNA masaüstü uygulamasına giriş yapılmış olmalıdır.",
       "Donanım ses testi ve AI Gürültü Engelleme için tarayıcı mikrofon izni verilmiş olmalıdır."

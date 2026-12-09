@@ -12,7 +12,7 @@ export const CHAPTERS_YONETIM_A = [
     badge: "Asterisk AMI • PJSIP NAT • Özellik Kodları",
     readMinutes: 11,
     summary:
-      "Nornia ile Asterisk çekirdeği arasındaki AMI (5038) bağlantısını, PJSIP Dinamik NAT & Dış IP enjeksiyonunu (external_signaling_address / external_media_address / local_net), santral genelindeki dahili/kuyruk/konferans numara aralıklarını ve tüm *XX özellik kodlarını (Feature Codes) yapılandırdığınız temel çekirdek ayarlarıdır.",
+      "Asterisk bağlantısı (AMI), NAT ve dış IP ayarları, dahili/kuyruk numara aralıkları ve santral genelindeki *XX özellik kodlarını buradan düzenlersiniz.",
     screenshots: [
       {
         src: "/screenshots/37-settings-pbx.jpg",
@@ -54,7 +54,7 @@ export const CHAPTERS_YONETIM_A = [
     badge: "Alert-Info • Bellcore • Yealink / Fanvil / Grandstream / Cisco • WebPhone & Runa",
     readMinutes: 9,
     summary:
-      "Çalışanların ekrana bile bakmadan gelen çağrının ofis içi dahili, dış hat, VIP müşteri, ACD kuyruk/çalma grubu veya acil hat olup olmadığını yalnızca zil sesinden ayırt etmesini sağlayan merkezi Distinctive Ringtone (SIP Alert-Info) yönetim ekranıdır. Fiziksel IP masa telefonları (Yealink, Fanvil, Grandstream, Cisco SIP), WebPhone ve Runa Masaüstü/Mobil uygulamalarıyla uçtan uca senkron çalışır.",
+      "İç arama, dış hat, VIP müşteri, kuyruk veya acil çağrılar için farklı zil sesleri (Alert-Info) tanımlayarak aramanın türünü ekrana bakmadan anlamanızı sağlar.",
     screenshots: [
       {
         src: "/screenshots/distinctive-ring/01-zil-profilleri.jpg",
@@ -114,7 +114,7 @@ export const CHAPTERS_YONETIM_A = [
     badge: "Sıfır-Port Tünel • Netplan Rollback • WireGuard • Web SSH",
     readMinutes: 12,
     summary:
-      "Linux sunucunun ağ kartlarını (IPv4/CIDR, Gateway, statik MPLS/SIP rotaları, DNS/hosts) otomatik 60 sn geri alma (rollback) güvencesiyle yönetmenizi, firewall'da tek port açmadan HTTPS + WebRTC + SIP Edge yayını yapan Nornia Connect (Sıfır-Port Bulut Köprüsü) tünelini kontrol etmenizi ve tarayıcı içinden doğrudan güvenli Web SSH terminaline bağlanmanızı sağlayan altyapı paketidir.",
+      "Sunucunun ağ kartı, rota ve DNS ayarlarını güvenli geri alma korumasıyla yönetebilir; Nornia Connect tünelini izleyip tarayıcıdan Web SSH ile bağlanabilirsiniz.",
     screenshots: [
       {
         src: "/screenshots/38-settings-ras.jpg",
@@ -165,7 +165,7 @@ export const CHAPTERS_YONETIM_A = [
     badge: "Hub & Edge • SRST Failover • Custom CFG • TLS/WSS",
     readMinutes: 10,
     summary:
-      "Birden fazla şehirde veya fabrikada şubesi bulunan kurumlar için Merkez (Hub) ↔ Şube (Edge) dağıtık santral mimarisini (internet kopsa bile yerel aramaların sürdüğü SRST Failover dahil), IP telefon XML/CFG şablon özelleştiricisini ve Let's Encrypt / özel kurumsal SSL sertifika yönetimini anlatır.",
+      "Merkez ve şube santralleri arasındaki federasyon yapısını, internet kesintisinde yerel aramayı sürdüren SRST ayarlarını, telefon şablonlarını ve SSL sertifikalarını anlatır.",
     screenshots: [
       {
         src: "/screenshots/39-settings-federation.jpg",
@@ -205,7 +205,7 @@ export const CHAPTERS_YONETIM_A = [
     badge: "Granüler Yetki • 6698 KVKK • AD/Entra ID SSO",
     readMinutes: 12,
     summary:
-      "Kurumsal organizasyon ve uyumluluk çekirdeğidir: 60+ modül için Görüntüleme/Yazma/Silme (`:read` / `:write` / `:delete` / `:access`) granüler Rol & Yetki matrisi, 6698 sayılı KVKK metni ve değiştirilemez hukuki kullanıcı onay denetimi, Microsoft Active Directory / Azure Entra ID / OpenLDAP / FreeIPA kullanıcı eşitleme, Lokasyon-Departman ağacı ve Mola Tanımlarını içerir.",
+      "Modül bazlı kullanıcı rolleri ve yetkileri, KVKK aydınlatma metni ve onay kayıtları, Active Directory / LDAP kullanıcı eşitleme, departmanlar ve mola tanımlarını kapsar.",
     screenshots: [
       {
         src: "/screenshots/40-settings-roles.jpg",
@@ -256,7 +256,7 @@ export const CHAPTERS_YONETIM_A = [
     badge: "Starter • Pro • Enterprise • Multi-Tenant • HW-ID • HMAC-SHA256",
     readMinutes: 12,
     summary:
-      "Nornia'nın 3 katmanlı modüler lisans paket mimarisini (Starter IP Santral, Professional Çağrı Merkezi & Omnichannel, Enterprise Yapay Zeka & Kurumsal Entegrasyon / Limitsiz), aynı sunucuda %100 veritabanı izolasyonuyla çoklu müşteri (Multi-Tenant) barındırmayı, sabitlenmiş fiziksel NIC parmak izli (HW-XXXX-XXXX) kriptografik HMAC-SHA256 lisans doğrulamasını ve kesintisiz yenileme sürecini yöneten modüldür.",
+      "Starter, Professional ve Enterprise lisans paketlerini, aynı sunucuda birbirinden izole çoklu müşteri (Multi-Tenant) yönetimini ve donanım kilitli lisans yenilemeyi anlatır.",
     screenshots: [
       {
         src: "/screenshots/41-settings-license.jpg",
@@ -322,7 +322,7 @@ export const CHAPTERS_YONETIM_A = [
     badge: "8 AI Ayar Ekranı • Yerel LLM • Biyometri • ROI",
     readMinutes: 12,
     summary:
-      "Nornia'nın tüm yapay zeka motorlarını kontrol eden 8 kurumsal ayar ekranını birleştirir: Yapay Zeka API Sağlayıcıları (Gemini, OpenAI, ElevenLabs, Deepgram, Anthropic, Groq, Ollama), AI Görev & Model Yönlendirme (maliyet optimizasyonu), Çağrı Kalite Kontrol (QA) Kriterleri, Otomatik Dil Algılama, Dinamik Duygu Yönetimi, AI Fısıldama, Biyometrik Ses Analizi (Voiceprint) ve ROI Maliyet Parametreleri.",
+      "Yapay zeka sağlayıcı anahtarlarını, görev bazlı model seçimini, kalite değerlendirme kriterlerini, dil/duygu ayarlarını, ses biyometrisini ve ROI parametrelerini yönetir.",
     screenshots: [
       {
         src: "/screenshots/42-settings-ai-providers.jpg",

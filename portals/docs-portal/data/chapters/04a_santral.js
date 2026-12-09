@@ -12,7 +12,7 @@ export const CHAPTERS_SANTRAL_A = [
     badge: "PJSIP • 3-Seviye Yönlendirme • 2FA • BLF",
     readMinutes: 15,
     summary:
-      "Santraldeki tüm kullanıcı hesaplarını, SIP dahili numaralarını (PJSIP), WebPhone/IP telefon şifrelerini, ses kayıt kurallarını, 3 seviyeli çağrı yönlendirmeyi (Her Zaman / Meşgul / Cevapsız), Çoklu Profilleri (*70), Patron-Sekreter (*74), Hot-Desking (*75/*76), Sesli Posta (Voicemail), IP Telefon BLF tuşlarını ve 2FA güvenlik politikalarını en ince ayrıntısına kadar yönettiğiniz ana abone modülüdür.",
+      "Kullanıcı hesapları, dahili numaralar, telefon şifreleri, ses kaydı, çağrı yönlendirme, sesli posta, BLF tuşları ve 2FA güvenlik ayarlarının tamamını buradan yönetirsiniz.",
     screenshots: [
       {
         src: "/screenshots/11-users.jpg",
@@ -75,7 +75,7 @@ export const CHAPTERS_SANTRAL_A = [
     badge: "WAV/MP3 • AI TTS • MOH",
     readMinutes: 7,
     summary:
-      "Karşılama (IVR), mesai dışı, resmi tatil, KVKK aydınlatma, kuyruk bekleme anonsları ve Bekleme Müziği (Music on Hold — MOH) dosyalarını yüklediğiniz veya metinden stüdyo kalitesinde Yapay Zeka Ses Sentezleme (TTS) ile saniyeler içinde ürettiğiniz ses kütüphanesidir.",
+      "Karşılama, mesai dışı, KVKK, kuyruk bekleme anonsları ve bekleme müziklerini yükleyebilir ya da yazıyı doğrudan doğal Türkçe sese dönüştürebilirsiniz.",
     screenshots: [
       {
         src: "/screenshots/12-announcements.jpg",
@@ -136,7 +136,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     badge: "5 Dağıtım Stratejisi • AI Slot Havuzu (1–100) • Penalty • RONA • CSAT",
     readMinutes: 17,
     summary:
-      "Gelen çağrıları temsilci gruplarına adil, beceri (skill) veya öncelik bazlı dağıtan; çalma stratejisi, bekleme müziği, sıra/bekleme süresi anonsu, RONA (çalıp açmayan temsilciyi otomatik mola/pause'a alma), ACW wrap-up süresi, eşzamanlı mola kotası, otomatik mesai sonu çıkış ve çağrı sonrası DTMF memnuniyet anketi (CSAT) ayarlarını barındıran tam kapsamlı ACD motorudur.",
+      "Gelen çağrıları temsilcilere belirlediğiniz kurallara göre dağıtır; bekleme anonsu, RONA, ACW süresi, kısa bekleyen çağrı eşiği, mola kotası ve çağrı sonrası anket ayarlarını içerir.",
     screenshots: [
       {
         src: "/screenshots/13-acd-queues.jpg",
@@ -237,7 +237,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     badge: "Starter Dahil • Dairesel (Round-Robin) • Eş Zamanlı • Failover",
     readMinutes: 9,
     summary:
-      "Çağrı merkezi kuyruğu (ACD Login/Mola/Wallboard) gerektirmeden ofis içi departman telefonlarını (Satış, Muhasebe, Resepsiyon, Teknik Ofis vb.) tek bir dahili numara altında toplayan hafif ve yüksek performanslı IP Santral grup çaldırma modülüdür. Starter paketine doğrudan dahildir ve Gelen Arama Kuralları ile Görsel Arama Akışlarında (CallFlow) hedef olarak seçilebilir.",
+      "Çağrı merkezi kuyruğu kurmadan Satış, Muhasebe veya Resepsiyon gibi ofis gruplarını tek numara altında toplamanızı ve belirlediğiniz sırada çaldırmanızı sağlar.",
     screenshots: [],
     fieldTable: [
       { field: "Grup Adı & Grup Numarası", type: "Metin + Dahili (600+)", defaultVal: "600, 601...", required: true, description: "İç dahililerden aranabilen veya dış hat / IVR yönlendirmesi yapılabilen benzersiz çalma grubu numarası." },
@@ -276,7 +276,7 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
     badge: "Yealink • Grandstream • Fanvil • Cisco SIP & SCCP (56+ Model) • 2000 Telefon",
     readMinutes: 13,
     summary:
-      "Ofis içi (LAN) ve uzak şube/evden çalışan (WAN — Nornia Connect FQDN) 56+ farklı fiziksel IP masa telefonu modelini (Yealink, Grandstream, Fanvil, Cisco SIP & SCCP) gerçek cihaz görselleriyle eşleştiren, MAC adresi üzerinden sıfır manuel ayar ile saniyeler içinde yapılandıran, yerel TFTP (`tftpd-hpa`) + Cisco `chan_sccp` (CP-7915 24-tuşlu yan modül, CP-7925G Wi-Fi ve LCD Hot-Desking dahil) ile 750–2000 telefon ölçeğinde çalışan merkezi cihaz yönetim modülüdür.",
+      "Yealink, Grandstream, Fanvil ve Cisco masa telefonlarını MAC adresiyle eşleştirip tek tek ayar yapmadan otomatik olarak yapılandırmanızı sağlar.",
     screenshots: [
       {
         src: "/screenshots/14-autoprovision.jpg",
@@ -343,7 +343,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     badge: "Önek • Failover Trunk • PIN • Fraud Koruması",
     readMinutes: 10,
     summary:
-      "Dahililerden dışarıya yapılan aramaların (GSM, şehir içi, şehirler arası, 0850, 444, uluslararası, acil 112) hangi SIP Trunk üzerinden, hangi numara dönüşümüyle (önek silme/ekleme), hangi Arayan Numara (CallerID) ile çıkacağını, yedek hat (Failover) sırasını ve PIN/yetki kısıtlarını belirleyen rota motorudur.",
+      "Dahililerden yapılan dış aramaların hangi hattan, hangi numara dönüşümü ve CallerID ile çıkacağını; yedek hat sırasını ve arama yetkilerini belirler.",
     screenshots: [
       {
         src: "/screenshots/15-outbound-rules.jpg",
@@ -397,7 +397,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     badge: "DID Eşleştirme • Mesai • VIP Yönlendirme",
     readMinutes: 9,
     summary:
-      "Operatörden santrale ulaşan tüm dış hat numaralarının (DID — örn. 0850 / 0212 / 0312) ve isteğe bağlı arayan numara (CID) filtrelerinin hangi Arama Akışına (CallFlow), ACD Kuyruğa, Yapay Zeka Asistanına, Dahili Aboneye veya Anonsa yönlendirileceğini belirleyen giriş kapısıdır.",
+      "Dış hat numaralarınıza (0850, 0212 vb.) gelen çağrıların hangi arama akışına, kuyruğa, yapay zeka asistanına veya dahiliye yönleneceğini tanımlar.",
     screenshots: [
       {
         src: "/screenshots/16-inbound-rules.jpg",
@@ -438,7 +438,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     badge: "*8 Grup Toplama • ** Direkt Çekme • Görsel & Sesli Bip Uyarısı • Runa Bildirimi",
     readMinutes: 9,
     summary:
-      "Aynı departmanda veya fiziksel odada çalışan kullanıcıların, masa başında olmayan çalışma arkadaşlarının çalan telefonunu kendi ahizelerinden tek tuşla (*8 veya BLF tuşu ile) çekip cevaplamalarını sağlayan Asterisk named_call_group / named_pickup_group yönetim ekranıdır. Cisco SIP, Yealink, Fanvil, Grandstream masa telefonları ile WebPhone ve Runa Masaüstü/Mobil uygulamaları için grup bazlı görsel ekran uyarısı, kısa bip sesi ve gecikme süresi (0–30 sn) kurallarını merkezi olarak yönetir.",
+      "Aynı ofis veya departmandaki çalışanların, masa başında olmayan arkadaşlarının çalan telefonunu *8 veya BLF tuşuyla kendi telefonuna çekmesini sağlar.",
     screenshots: [
       {
         src: "/screenshots/17-call-pickup-groups.jpg",
@@ -498,7 +498,7 @@ https://sirketiniz.nornia.com.tr/api/prov/`
     badge: "Yetki Sınıfı • CoS • Toplu Kural",
     readMinutes: 7,
     summary:
-      "Kullanıcıları 'Sadece Dahili', 'Yurtiçi Sabit + GSM', 'Yöneticiler (Uluslararası Açık)' veya 'Şube Grubu' gibi mantıksal sınıflara (Class of Service — CoS) ayırarak dış arama kurallarını, varsayılan çıkış CallerID'sini ve toplu konfigürasyon hedeflerini tek noktadan yönettiğiniz modüldür.",
+      "Kullanıcıları 'Sadece Dahili', 'Yurtiçi' veya 'Yöneticiler' gibi gruplara ayırarak dış arama yetkilerini ve varsayılan çıkış numarasını topluca yönetmenizi sağlar.",
     screenshots: [
       {
         src: "/screenshots/18-subscriber-groups.jpg",

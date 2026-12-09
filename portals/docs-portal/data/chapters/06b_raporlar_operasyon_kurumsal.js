@@ -13,7 +13,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 23/48 • SIP Hata Teşhisi",
     readMinutes: 6,
     summary:
-      "Yanlış çevrilen numaraları, giden arama kuralı/yetkisi bulunmayan çıkış denemelerini, DID kuralı eşleşmeyen gelen aramaları ve operatör red (CONGESTION/CHANUNAVAIL) hatalarını anlaşılır Türkçe nedenleriyle listeler.",
+      "Yanlış çevrilen numaraları, yetkisiz çıkış denemelerini, kuralı eşleşmeyen gelen aramaları ve operatör kaynaklı red hatalarını anlaşılır nedenleriyle listeler.",
     screenshots: [
       { src: "/screenshots/reports/rapor-hatali-cagri.jpg", caption: "Hatalı & Eşleşmeyen Çağrı — Başarısız arama denemeleri ve Türkçe kök neden teşhisi", routeHint: "Çağrı Raporları & Analiz → Hatalı & Eşleşmeyen Çağrı" }
     ],
@@ -50,7 +50,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 24/48 • CallFlow • DTMF Analizi",
     readMinutes: 6,
     summary:
-      "Müşterilerin Görsel Arama Akışı (CallFlow) IVR menüsünde hangi tuşlara (1, 2, 3...) ne oranda bastığını ve menüde ilerlemeden tam hangi düğümde/saniyede telefonu kapattığını (IVR Drop) ölçer.",
+      "Arayanların IVR menüsünde hangi tuşları seçtiğini ve menüyü tamamlamadan tam hangi adımda veya saniyede telefonu kapattığını gösterir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-ivr-terk.jpg", caption: "IVR Terk Oranı — CallFlow düğüm bazlı terk yüzdeleri ve DTMF tuşlama dağılımı", routeHint: "Çağrı Raporları & Analiz → IVR Terk Oranı" }
     ],
@@ -87,7 +87,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 25/48 • Kör/Danışmalı • Hold sn",
     readMinutes: 6,
     summary:
-      "Görüşme sırasında hangi temsilcilerin çağrıyı en sık başka dahiliye/kuyruğa aktardığını (Kör & Danışmalı Transfer) ve müşteriyi bekleme müziğinde (Hold) ortalama kaç saniye beklettiğini ölçer.",
+      "Hangi temsilcilerin çağrıları daha sık aktardığını ve müşteriyi bekleme müziğinde ortalama ne kadar beklettiğini raporlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-aktarma-bekletme.jpg", caption: "Aktarma & Bekletme — Temsilci bazlı transfer adedi, aktarım matrisi ve ortalama Hold süresi", routeHint: "Çağrı Raporları & Analiz → Aktarma & Bekletme" }
     ],
@@ -124,7 +124,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 26/48 • A/B Kıyas • FCR & CSAT",
     readMinutes: 6,
     summary:
-      "Yapay zeka asistanları ile insan temsilcileri veya iki farklı AI senaryosunu/kuyruğunu (Grup A vs. Grup B) ortalama görüşme süresi (AHT), çözüm oranı (FCR), duygu skoru ve kalite puanı (QA) ekseninde yan yana kıyaslar.",
+      "Yapay zeka asistanları ile insan temsilcileri ya da iki farklı kuyruğu/senaryoyu konuşma süresi, çözüm oranı ve kalite puanı açısından karşılaştırır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-verimlilik-ab.jpg", caption: "Verimlilik Karşılaştırması (A/B) — AI vs. İnsan veya farklı kuyruk/senaryo performans kıyası", routeHint: "Çağrı Raporları & Analiz → Verimlilik Karşılaştırması" }
     ],
@@ -161,7 +161,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 27/48 • AI Kök Neden • Şikayet Kümesi",
     readMinutes: 6,
     summary:
-      "Negatif duygu, yüksek tekrar arama ve uzun görüşmelerden yola çıkarak müşterileri en çok yoran operasyonel darboğazları (örn. kargo gecikmesi, fatura hatası, uzun bekleme, eksik bilgilendirme) yapay zeka ile kümeleyip öncelik sırasıyla sunar.",
+      "Olumsuz duygu, uzun görüşme ve tekrar aramalardan yola çıkarak müşterilerin en çok takıldığı sorun başlıklarını öncelik sırasıyla listeler.",
     screenshots: [
       { src: "/screenshots/reports/rapor-musteri-cile-noktalari.jpg", caption: "Müşteri Çile Noktaları — Tekrarlayan şikayet kümeleri, etki skoru ve iyileştirme önerileri", routeHint: "Çağrı Raporları & Analiz → Müşteri Çile Noktaları" }
     ],
@@ -198,7 +198,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 28/48 • KVKK • Zorunlu Cümleler",
     readMinutes: 6,
     summary:
-      "Temsilcilerin ve AI asistanların görüşmelerde söylemek zorunda olduğu kurumsal selamlama, KVKK aydınlatma metni, kimlik teyidi veya yasal satış/tahsilat uyarılarına yüzde kaç oranında sadık kaldığını denetler.",
+      "Görüşmelerde kullanılması gereken karşılama, KVKK metni, kimlik doğrulama veya yasal bilgilendirme adımlarına ne oranda uyulduğunu ölçer.",
     screenshots: [
       { src: "/screenshots/reports/rapor-senaryo-sadakati.jpg", caption: "Senaryo Sadakati — Zorunlu ifade uyum yüzdesi ve eksik bırakılan çağrıların denetim listesi", routeHint: "Çağrı Raporları & Analiz → Senaryo Sadakati Raporu" }
     ],
@@ -235,7 +235,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 29/48 • Dead-Air • Talk-Over",
     readMinutes: 6,
     summary:
-      "Çift kanallı ses kayıtlarını akustik olarak analiz ederek görüşmelerdeki uzun garip sessizlikleri (Dead-Air sn) ve temsilcinin müşterinin sözünü kesme (Talk-Over / Over-Talk %) oranını ölçer.",
+      "Ses kayıtlarını analiz ederek görüşmelerdeki uzun sessizlik sürelerini ve temsilcinin müşterinin sözünü kesme oranını raporlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-sessizlik-soz-kesme.jpg", caption: "Sessizlik & Söz Kesme — Ortalama Dead-Air süresi, Talk-Over oranı ve temsilci iletişim kalitesi", routeHint: "Çağrı Raporları & Analiz → Sessizlik & Söz Kesme" }
     ],
@@ -272,7 +272,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 30/48 • Yönetim Özeti • PDF/Mail",
     readMinutes: 6,
     summary:
-      "Yönetim kurulu ve genel müdürler için tüm telefon, omnichannel, yapay zeka ROI, müşteri memnuniyeti (CSAT), SLA ve en kritik 3 operasyonel risk/fırsatı tek bir yönetici özetinde birleştiren üst düzey rapordur.",
+      "Üst yönetim için telefon, yazılı kanallar, müşteri memnuniyeti, SLA, yapay zeka tasarrufu ve öne çıkan riskleri tek özette birleştirir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-ceo-ozeti.jpg", caption: "CEO Özet Raporu — Tek sayfa stratejik KPI'lar, AI tasarruf özeti, duygu/QA karnesi ve yönetici aksiyonları", routeHint: "Çağrı Raporları & Analiz → CEO Özet Raporu" }
     ],
@@ -309,7 +309,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 31/48 • WFM Vardiya • İK Puantaj",
     readMinutes: 9,
     summary:
-      "İK ve çağrı merkezi yöneticileri için her temsilcinin ilk giriş (Login), son çıkış (Logout), net çalışma süresi, mola türlerine göre (Yemek, İhtiyaç, Eğitim, Toplantı, RONA) kullandığı dakikaları ve WFM Vardiya Planına göre geç kalma/erken çıkma/mola aşımı sapmalarını raporlar.",
+      "Temsilcilerin ilk giriş, son çıkış, net çalışma süresi, mola dağılımı ve vardiya planına göre geç kalma/erken çıkma sapmalarını çıkarır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-mola-puantaj.jpg", caption: "Mola & Puantaj Raporu — Giriş/Çıkış saatleri, mola türleri kırılımı, WFM vardiya uyumu ve Excel dışa aktarım", routeHint: "Çağrı Raporları & Analiz → Mola & Puantaj Raporu" }
     ],
@@ -347,7 +347,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 32/48 • FRT • Çözüm Süresi",
     readMinutes: 7,
     summary:
-      "WhatsApp, Telegram, Instagram DM, Facebook Messenger ve kurumsal E-Posta kanallarından gelen tüm yazılı oturumların sayısını, İlk Yanıt Süresini (FRT), Ortalama Çözüm Süresini, AI otonom kapatma oranını ve temsilci bazlı mesaj iş yükünü ölçer.",
+      "WhatsApp, Telegram, Instagram, Facebook ve e-posta yazışmalarının sayısını, ilk yanıt ve çözüm sürelerini, bot kapatma oranını ve ekip yükünü ölçer.",
     screenshots: [
       { src: "/screenshots/reports/rapor-omnichannel-sla.jpg", caption: "Omnichannel Kanal & SLA — Kanal kırılımlı sohbet hacmi, İlk Yanıt Süresi (FRT), AI vs. İnsan çözümü", routeHint: "Çağrı Raporları & Analiz → Omnichannel Kanal & SLA" }
     ],
@@ -385,7 +385,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 33/48 • Dönüşüm • Etiketleme",
     readMinutes: 6,
     summary:
-      "Görüşme sonlarında temsilcilerin seçtiği veya AI Not Asistanının atadığı standart sonuç kodlarının (Satış Tamamlandı, Teklif İletildi, Bilgi Verildi, Geri Aranacak, İptal/Şikayet vb.) kuyruk ve temsilci bazlı dağılımını raporlar.",
+      "Görüşme sonlarında seçilen veya yapay zekanın atadığı sonuç kodlarının (satış, teklif, şikayet, geri aranacak vb.) kuyruk ve temsilci dağılımını gösterir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-sonuc-kodlari.jpg", caption: "Çağrı Sonuç Kodları — Sonuç etiketi dağılımı, satış dönüşüm oranları ve temsilci kırılımı", routeHint: "Çağrı Raporları & Analiz → Çağrı Sonuç Kodları" }
     ],
@@ -422,7 +422,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 34/48 • Dialer • Smart Callback",
     readMinutes: 6,
     summary:
-      "Otomatik Dış Arama (Dialer) kampanyalarının ulaşma, cevaplama, meşgul, cevapsız ve AI/temsilci dönüşüm oranları ile kuyruk bazlı Akıllı Geri Arama (Smart Callback) başarı istatistiklerini bir arada raporlar.",
+      "Otomatik dış arama kampanyalarının ulaşma ve dönüşüm oranlarını, kuyruk bazlı akıllı geri arama sonuçlarıyla birlikte raporlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-kampanya-geri-arama.jpg", caption: "Kampanya & Geri Arama — Dialer ilerleme/ulaşma oranları ve Smart Callback geri dönüş performansı", routeHint: "Çağrı Raporları & Analiz → Kampanya & Geri Arama" }
     ],
@@ -459,7 +459,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 35/48 • 80/20 SLA • Hız Kovaları",
     readMinutes: 7,
     summary:
-      "Çağrı merkezi endüstri standardı olan Servis Seviyesi (SLA — örn. çağrıların %80'ini 20 saniye içinde yanıtlama) performansını 0–10s, 10–20s, 20–30s, 30–60s ve 60s+ hız kovalarına bölerek kuyruk bazında ölçer.",
+      "Çağrıların belirlenen saniye hedefi içinde ne oranda yanıtlandığını 0–10s, 10–20s, 20–30s, 30–60s ve 60s+ dilimlerine ayırarak ölçer.",
     screenshots: [
       { src: "/screenshots/reports/rapor-kuyruk-sla.jpg", caption: "Kuyruk SLA & Hız Dilimleri — Saniye kovalarına göre cevaplanma/terk dağılımı ve SLA % uyumu", routeHint: "Çağrı Raporları & Analiz → Kuyruk SLA & Hız Dilimleri" }
     ],
@@ -496,7 +496,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 36/48 • Çözümsüzlük & VIP Takibi",
     readMinutes: 6,
     summary:
-      "Belirli bir zaman diliminde şirketinizi 2, 3 veya daha fazla kez arayan telefon numaralarını toplam arama adedi, son konuştuğu temsilci ve toplam süre bilgileriyle sıralayarak çözülememiş kronik müşteri sorunlarını veya spam arayanları tespit eder.",
+      "Seçilen dönemde birden fazla kez arayan numaraları arama sayısı ve son görüştüğü temsilciyle listeler; çözülemeyen sorunları görmenizi kolaylaştırır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-tekrar-arayanlar.jpg", caption: "Tekrar Eden Arayanlar — En sık arayan numaralar, tekrar sayısı ve son görüşme detayları", routeHint: "Çağrı Raporları & Analiz → Tekrar Eden Arayanlar" }
     ],
@@ -533,7 +533,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 37/48 • Departman • *8 Pickup",
     readMinutes: 6,
     summary:
-      "Kullanıcıların bağlı olduğu Departman ve Lokasyon bazında çağrı hacmi/cevaplama performansını ve Çağrı Toplama Grubu (*8 / BLF Directed Pickup) kullanılarak arkadaşının çalan telefonunu kimin kaç kez çekip kurtardığını raporlar.",
+      "Departman ve lokasyon bazlı çağrı performansını, ayrıca Çağrı Toplama (*8 / BLF) ile hangi kullanıcının arkadaşının çağrısını kaç kez yanıtladığını gösterir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-departman-toplama.jpg", caption: "Departman & Çağrı Toplama — Departman/lokasyon kırılımı ve *8 çağrı toplama başarı istatistikleri", routeHint: "Çağrı Raporları & Analiz → Departman & Çağrı Toplama" }
     ],
@@ -570,7 +570,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 38/48 • MOS 1.0–4.5 • RTCP",
     readMinutes: 7,
     summary:
-      "Asterisk RTCP ses kalitesi metriklerinden hesaplanan MOS (Mean Opinion Score 1.0–4.5), RTT gecikme (ms), Jitter (ms) ve Paket Kaybı (%) değerlerini çağrı, dahili ve dış hat bazında raporlayarak 'ses kesik kesik geliyor' şikayetlerinin ağ kaynağını bilimsel olarak kanıtlar.",
+      "Görüşmelerin MOS ses kalitesi puanını, gecikme (RTT), jitter ve paket kaybı değerlerini raporlayarak ses sorunlarının kaynağını bulmanıza yardımcı olur.",
     screenshots: [
       { src: "/screenshots/reports/rapor-voip-kalite-mos.jpg", caption: "VoIP & Ses Kalitesi (MOS) — Ortalama MOS puanı, Jitter, RTT, paket kaybı ve sorunlu çağrı listesi", routeHint: "Çağrı Raporları & Analiz → VoIP & Ses Kalitesi (MOS)" }
     ],
@@ -607,7 +607,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 39/48 • GSM Maliyeti • Follow-Me",
     readMinutes: 6,
     summary:
-      "Her Zaman, Meşgulde, Cevapsız veya Beni Takip Et (Follow Me) kurallarıyla cep telefonlarına (GSM) ve dış numaralara yönlendirilen çağrıların abone bazlı adedini ve toplam dakikasını raporlayarak GSM yönlendirme maliyetini kontrol altında tutar.",
+      "Cep telefonlarına ve dış numaralara yönlendirilen çağrıların kullanıcı bazlı adet ve dakika toplamlarını çıkararak yönlendirme maliyetini takip etmenizi sağlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-yonlendirme-gsm.jpg", caption: "Yönlendirme (Follow-Me / GSM) — Abone bazlı cep telefonuna yönlenen çağrı adedi ve toplam GSM dakikası", routeHint: "Çağrı Raporları & Analiz → Yönlendirme (Follow-Me / GSM)" }
     ],
@@ -644,7 +644,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 40/48 • ChanSpy • Değiştirilemez Log",
     readMinutes: 6,
     summary:
-      "KVKK ve kurumsal iç denetim gereği; hangi süpervizörün, hangi tarihte, hangi temsilcinin görüşmesine hangi modda (Sessiz Dinle / Fısılda-Sufle / Araya Gir-Barge / Zorla Logout / Mola Müdahalesi) bağlandığını değiştirilemez denetim kaydı olarak raporlar.",
+      "Hangi süpervizörün ne zaman, hangi görüşmeye dinleme, fısıldama, araya girme veya mola müdahalesi yaptığını kayıt altına alır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-supervizor-denetim.jpg", caption: "Süpervizör Dinleme & Müdahale — ChanSpy Listen/Whisper/Barge ve canlı durum müdahale denetim tablosu", routeHint: "Çağrı Raporları & Analiz → Süpervizör Dinleme & Müdahale" }
     ],
@@ -681,7 +681,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 41/48 • Kara Liste • Suistimal",
     readMinutes: 6,
     summary:
-      "Kara Liste (Numara/E-Posta) tarafından girişte kesilen spam aramaları, AI konuşmalarında tespit edilen yasaklı kelime/küfür ihlallerini ve Güvenlik Kalkanı tarafından engellenen Toll-Fraud / SIP saldırı girişimlerini tek raporda toplar.",
+      "Kara listeyle engellenen aramaları, konuşmalardaki yasaklı kelime ihlallerini ve güvenlik kalkanının durdurduğu saldırı denemelerini tek listede toplar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-engellenen-ihlal.jpg", caption: "Engellenen Çağrı & İhlal — Kara liste redleri, yasaklı kelime tespitleri ve güvenlik ihlal kayıtları", routeHint: "Çağrı Raporları & Analiz → Engellenen Çağrı & İhlal" }
     ],
@@ -718,7 +718,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 42/48 • Randevu • RAG Bilgi Açığı",
     readMinutes: 7,
     summary:
-      "Yapay zeka sesli ve yazılı asistanlarının oluşturduğu randevuların onay/tamamlanma dönüşüm oranlarını ve müşterilerin sorduğu ancak Bilgi Bankası (RAG) dokümanlarında yanıtı bulunamayan 'Bilgi Açığı (Unanswered Questions)' konularını listeler.",
+      "Asistanların aldığı randevuların tamamlanma oranlarını ve bilgi bankasında karşılığı bulunamadığı için yanıtlanamayan müşteri sorularını listeler.",
     screenshots: [
       { src: "/screenshots/reports/rapor-ai-randevu-rag.jpg", caption: "AI Randevu & Bilgi Bankası — AI randevu dönüşüm metrikleri ve RAG dokümanlarında eksik kalan müşteri soruları", routeHint: "Çağrı Raporları & Analiz → AI Randevu & Bilgi Bankası" }
     ],
@@ -755,7 +755,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 43/48 • Okunmamış • WAV Dinleme",
     readMinutes: 6,
     summary:
-      "Mesai dışında veya cevapsız anlarda tüm dahililere ve kuyruklara bırakılan sesli mesajları (Voicemail), dinlenmiş/dinlenmemiş durumuyla birlikte merkezden izleyip doğrudan tarayıcıdan dinlemenizi ve geri dönüş denetimi yapmanızı sağlar.",
+      "Dahililere ve kuyruklara bırakılan tüm sesli mesajları dinlenmiş/dinlenmemiş durumuyla gösterir; tarayıcıdan dinleyip geri dönüşleri takip edebilirsiniz.",
     screenshots: [
       { src: "/screenshots/reports/rapor-sesli-posta.jpg", caption: "Sesli Posta Raporu — Tüm dahililere bırakılan sesli mesajlar, okunma durumu ve merkezi WAV oynatıcı", routeHint: "Çağrı Raporları & Analiz → Sesli Posta" }
     ],
@@ -792,7 +792,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 44/48 • ConfBridge • Ses Kaydı",
     readMinutes: 6,
     summary:
-      "Santralde kurulu ConfBridge sesli toplantı odalarının (3000+) aylık toplantı adedini, toplam konuşma dakikasını, her oturumdaki eşzamanlı katılımcı listesini (dahili/harici) ve toplantı ses kayıtlarını raporlar.",
+      "Konferans odalarında yapılan toplantı sayılarını, sürelerini, katılımcı listelerini ve varsa ses kayıtlarını raporlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-konferans-kullanim.jpg", caption: "Konferans Odası Kullanımı — Oda bazlı toplantı sayısı, katılımcı detayı, süre ve ses kaydı", routeHint: "Çağrı Raporları & Analiz → Konferans Odası Kullanımı" }
     ],
@@ -829,7 +829,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 45/48 • Starter Dahil • Grup & Üye Analizi",
     readMinutes: 6,
     summary:
-      "Starter paketinden itibaren tüm paketlerde bulunan bu rapor; Santral → Çalma Grupları (Ring Groups) üzerinden geçen çağrıların grup bazlı gelen, cevaplanan, cevapsız adetlerini, cevaplama oranını, ortalama çalma/konuşma sürelerini ve üye bazlı yanıt dağılımını sağ üstteki standart 'Detaylı Filtreleme' penceresiyle analiz eder.",
+      "Çalma gruplarına gelen çağrıların cevaplanan/cevapsız sayılarını, ortalama çalma sürelerini ve grup üyeleri arasındaki yanıt dağılımını gösterir.",
     screenshots: [],
     fieldTable: [
       { field: "Grup KPI Kartları (Toplam, Cevaplanan, Cevapsız, Cevaplama Oranı)", type: "Özet Kartlar", defaultVal: "Dönem Bazlı", required: false, description: "Seçilen tarih aralığı ve çalma grubundaki genel karşılama performansını tek bakışta verir." },
@@ -865,7 +865,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 46/48 • Starter Dahil • 2 Sekme • Detay Popup",
     readMinutes: 7,
     summary:
-      "Starter IP Santral paketine özel geliştirilen bu iki sekmeli rapor; (1) 'Abone Çağrı Adetleri' sekmesinde her dahilinin gelen, giden, dahili çağrı adetlerini ve konuşma sürelerini (çağrı almayan sistem yöneticisi/admin hesabı otomatik hariç tutularak) özetler; (2) 'Pasif Dahililer & Cihaz Durumu' sekmesinde seçilen dönemde hiç kayıt olmamış veya hiç çağrı almamış atıl dahilileri tespit eder.",
+      "Her dahilinin gelen, giden ve dahili çağrı toplamlarını özetler; ayrıca seçilen dönemde hiç kayıt olmamış veya hiç arama almamış pasif dahilileri ayırır.",
     screenshots: [],
     fieldTable: [
       { field: "Sekme 1: Abone Çağrı Adetleri", type: "Gelen (Cvp/Cvpsız) • Giden • Dahili • Toplam Süre", defaultVal: "Admin Hariç", required: false, description: "Her sayısal abone için gelen/giden/dahili çağrı kırılımı, cevaplama oranı ve toplam konuşma dakikasını listeler." },
@@ -903,7 +903,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 47/48 • Starter Dahil • 48 Saat Otomatik Geri Dönüş",
     readMinutes: 6,
     summary:
-      "Starter IP Santral paketinde ACD kuyruğu olmaksızın doğrudan dahililere veya çalma gruplarına düşüp cevapsız kalan tüm harici/dahili aramaları listeler; arayan müşteriye sonraki 48 saat içinde geri dönüş yapılıp yapılmadığını (Geri Arandı / Bekliyor) CDR kayıtlarından otomatik eşleştirerek gösterir.",
+      "Kuyruk kullanmadan doğrudan dahililere veya çalma gruplarına düşüp cevapsız kalan aramaları listeler ve 48 saat içinde geri dönüş yapılıp yapılmadığını eşleştirir.",
     screenshots: [],
     fieldTable: [
       { field: "Toplam Direkt Cevapsız / Geri Dönülen / Bekleyen", type: "KPI Kartları & %", defaultVal: "48 Saat Penceresi", required: false, description: "Kuyruk dışı cevapsız aramalarda müşteriye dönüş oranını ve henüz aranmamış kritik kayıtları gösterir." },
@@ -939,7 +939,7 @@ export const CHAPTERS_RAPORLAR_B = [
     badge: "Rapor 48/48 • CDR Oturum Listesi • Büyüteç Detay & Top-5 En'ler",
     readMinutes: 7,
     summary:
-      "Acil Durum Bildirim Merkezi üzerinden tetiklenen her bir bildirimi ayrı bir çağrı oturumu olarak CDR tarzı tabloda listeleyen; satır bazlı büyüteç detay penceresiyle kimin kaçıncı aramada açtığını (1. aramada açtı / 2. aramada açtı), açmayanları ve yapılan DTMF tuşlamalarını gösteren; ayrıca GSM ve dahili bazlı En Çok Çağrıyı Açanlar, En Çok Çağrıyı Açmayanlar ve En Hızlı Yanıt Verenler (Top-5 En'ler) sıralamalarını sunan kurumsal acil bildirim raporudur.",
+      "Tetiklenen acil bildirimlerin çağrı detaylarını, kimin kaçıncı aramada açtığını, tuşlama onaylarını ve en hızlı/en çok yanıt veren kişi sıralamalarını sunar.",
     screenshots: [
       {
         src: "/screenshots/emergency-alerts/09-report-main.jpg",

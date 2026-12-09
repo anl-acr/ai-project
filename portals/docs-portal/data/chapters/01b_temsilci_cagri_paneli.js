@@ -29,7 +29,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
       "cagri-paneli-masa-telefonum"
     ],
     summary:
-      "Standart şirket çalışanları ve çağrı merkezi temsilcilerinin eğitiminde kullanılmak üzere hazırlanmış tek parça eğitim dokümanıdır. Profil & Avatar Ayarları (Üst Çubuk, Global Arama Ctrl+K, 11 Kişisel Sekme), Oturum & Mola Yönetimi ve Temsilci Çağrı Paneli'ndeki 10 sekmenin (Pano, Web Telefon & Aktif Çağrı, Temsilciler BLF, Hızlı Arama, Kayıp Çağrı, Rehber, Çağrı Geçmişi, Sesli Posta, Sohbet ve Masa Telefonum) tamamını tek sayfa ve tek indirilebilir kurumsal PDF halinde sunar.",
+      "Çağrı merkezi temsilcileri ve ofis çalışanları için hazırlanmış tek parça kullanım rehberi. Profil ayarları, oturum/mola kullanımı ve çağrı panelindeki tüm sekmeleri tek PDF olarak indirilebilir.",
     prerequisites: [
       "Bu kılavuz yeni işe başlayan tüm temsilciler ve standart santral kullanıcılarına tek PDF dosyası olarak dağıtılabilir.",
       "İçindeki 12 bölümün her biri gerçek canlı santral ekran görüntüleri, tüm aktif görüşme/transfer/konferans ekranları ve adım adım kullanım yönergeleriyle eksiksiz birleştirilmiştir."
@@ -54,7 +54,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 1/11 • Login • Mola & Onay",
     readMinutes: 9,
     summary:
-      "Çağrı merkezi temsilcilerinin ve tüm şirket çalışanlarının gün boyu kullandığı 10 sekmeli çalışma alanının ana giriş rehberidir. Sol alttaki 'Temsilci Oturumu' kartından kuyruk oturumu açma (Sistem Girişi Yap), Müsait / Mola geçişleri, canlı mola kronometresi, Kuyruk Maksimum Eşzamanlı Mola engeli ve Süpervizör Mola Onay Talebi akışını ayrıntılı olarak anlatır.",
+      "Temsilcilerin gün boyu kullandığı çalışma ekranına giriş rehberi. Kuyruk oturumu açma, müsait/mola geçişleri, mola sayacı ve süpervizör mola onayı adımlarını açıklar.",
     prerequisites: [
       "Kullanıcı hesabınıza bir dahili numara atanmış ve rolünüzde 'call_panel:access' yetkisi aktif olmalıdır.",
       "Tarayıcıda mikrofon izni verilmiş ve Web Telefon sekmesindeki 'WEB TELEFON HAZIR' durumunun (veya başka bir ekrandayken sağ alttaki 'Web Telefon (Dahili)' kısayolunun) yeşil (Çevrimiçi) olduğu doğrulanmış olmalıdır."
@@ -133,7 +133,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 2/11 • 00:00 Sıfırlama",
     readMinutes: 5,
     summary:
-      "Temsilcinin o günkü kişisel gelen, giden ve cevapsız çağrı adetlerini, çağrı yön dağılım grafiğini, mola türlerine göre kullandığı toplam dakikaları ve gün içi mola hareketlerinin saatlik dökümünü gösteren kişisel performans kokpitidir.",
+      "Temsilcinin gün içindeki gelen, giden ve cevapsız çağrı sayılarını, yön dağılımını ve kullandığı mola sürelerini saatlik olarak takip ettiği kişisel özet ekranı.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/01-pano.jpg",
@@ -187,7 +187,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 3/11 • Gelen • Aktif • Ses İzi • Dinamik ACW",
     readMinutes: 18,
     summary:
-      "Temsilcinin tüm telefon görüşmelerini yönettiği ana merkezdir. Bu sayfa; boşta arama ekranından başlayarak Tam Genişlik Odaklı Gelen/Aktif Çağrı tasarımını, kompakt açılır Tuşlar (duyulabilir DTMF) penceresini, Sessiz / Beklet / AI Gürültü / *9 KVKK Kayıt Duraklatma / *11 Call Flip, tema uyumlu Kör & Danışmalı Transfer ve 3'lü Konferans, Çift Hat, tek tıkla Çeviri ↔ Not alan değişimini, 3 saniyelik canlı akustik Biyometrik Ses İzi Kayıt & Doğrulama (EMB_V1) modülünü, Müşteri 360° (Alt+C) ve Dinamik / Akıllı ACW (not yazarken ve sesle dikte ederken çağrı tutma koruması) ekranlarını adım adım açıklar.",
+      "Tarayıcı üzerinden arama yapma, çağrı karşılama, bekletme, aktarma, 3'lü konferans, DTMF tuşlama, canlı çeviri, ses biyometrisi ve görüşme sonrası not (ACW) kullanımını anlatır.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/02-webphone.jpg",
@@ -341,7 +341,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 4/11 • Canlı BLF • 4 Yetki",
     readMinutes: 6,
     summary:
-      "Aynı kuyrukta veya şirkette çalışan tüm ekip arkadaşlarınızın anlık Müsait, Görüşmede, Molada veya Çevrimdışı durumlarını canlı olarak görmenizi, tek tıkla dahili arama başlatmanızı, elinizdeki aktif çağrıyı müsait arkadaşınıza aktarmanızı veya iç sohbet açmanızı sağlar.",
+      "Aynı kuyrukta veya şirkette çalışan ekip arkadaşlarınızın anlık müsait, görüşmede veya molada olduğunu görüp tek tıkla arayabileceğiniz, çağrı aktarabileceğiniz ekip ekranı.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/03-temsilciler.jpg",
@@ -384,7 +384,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 5/11 • Speed Dial • Tek Tık",
     readMinutes: 5,
     summary:
-      "Sık aranan tedarikçi, kargo şubesi, teknik servis, banka veya kurum içi önemli numaraları kısa kodlu kartlar halinde listeleyen ve tek tıkla arama başlatmanızı sağlayan hızlı arama panosudur.",
+      "Tedarikçi, şube, kargo veya teknik servis gibi sık aranan numaraları kısa kodlu kartlar halinde görüp tek tıkla arayabileceğiniz liste.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/04-hizli-arama.jpg",
@@ -437,7 +437,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 6/11 • Claim Kilidi • Callback",
     readMinutes: 7,
     summary:
-      "Hem doğrudan dahilinize hem üyesi olduğunuz kuyruklara düşüp cevapsız kalan çağrıları takip ettiğiniz, 'Üzerime Al (Claim)' kilidi ile aynı müşteriyi iki temsilcinin birden aramasını önlediğiniz ve ileri saatli 'Geri Arama Hatırlatıcıları' planladığınız sekmedir.",
+      "Dahilinize veya kuyruğunuza düşüp cevapsız kalan aramaları takip edebileceğiniz, 'Üzerime Al' ile çakışmadan geri dönebileceğiniz ve hatırlatıcı kurabileceğiniz sekme.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/05-kayip-cagri.jpg",
@@ -493,7 +493,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 7/11 • Favoriler • 360° Kart",
     readMinutes: 5,
     summary:
-      "Tüm kurum içi dahilileri ve kurumsal müşteri rehberini tek ekranda aramanızı, sık iletişim kurduğunuz kişileri yıldızlayarak 'Favoriler' sekmesine almanızı, tek tıkla arama/transfer başlatmanızı ve Müşteri 360° zaman tünelini açmanızı sağlar.",
+      "Şirket içi dahilileri ve kayıtlı müşterileri tek ekranda arayın, sık görüştüğünüz kişileri favorilere ekleyin ve geçmiş görüşmelerine hızla ulaşın.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/06-rehber.jpg",
@@ -535,7 +535,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 8/11 • Kişisel CDR • Transkript",
     readMinutes: 6,
     summary:
-      "Temsilcinin yalnızca kendi gerçekleştirdiği gelen, giden, dahili ve doğrudan yanıtsız çağrıların tam geçmişini listeler. Rol yetkisine bağlı olarak satır içi ses kaydı dinleme, konuşma dökümü (transkript) okuma ve tek tıkla tekrar arama imkanı verir.",
+      "Kendi yaptığınız ve aldığınız tüm aramaların listesini sunar. Yetkinize göre ses kaydı dinleyebilir, görüşme dökümünü okuyabilir ve tek tıkla geri arayabilirsiniz.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/07-cagri-gecmisi.jpg",
@@ -590,7 +590,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 9/11 • Görsel Voicemail • .WAV",
     readMinutes: 5,
     summary:
-      "Telefondan *97 çevirip sesli menü dinlemek zorunda kalmadan dahilinize bırakılan tüm sesli mesajları görsel liste halinde gösteren, tek tıkla tarayıcıdan dinlemenizi, .WAV olarak indirmenizi ve arayan müşteriyi hemen geri aramanızı sağlayan sekmedir.",
+      "Telefon menüsü dinlemeden dahilinize bırakılan sesli mesajları ekrandan görüp dinleyebilir, dosya olarak indirebilir ve arayan kişiye doğrudan geri dönebilirsiniz.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/08-sesli-posta.jpg",
@@ -632,7 +632,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 10/11 • AI Devral • İç Sohbet",
     readMinutes: 7,
     summary:
-      "Temsilcinin Çağrı Paneli'nden hiç ayrılmadan hem kendisine/kuyruğuna düşen WhatsApp, Telegram, Instagram, Facebook ve E-Posta müşteri yazışmalarını yanıtladığı hem de ekip arkadaşlarıyla anlık iç mesajlaşma (okundu bilgili) yaptığı birleşik sohbet merkezidir.",
+      "Çağrı ekranından çıkmadan hem WhatsApp, Telegram, Instagram, Facebook ve e-posta müşteri mesajlarını yanıtlayın hem de ekip arkadaşlarınızla yazışın.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/09-sohbet.jpg",
@@ -675,7 +675,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
     badge: "Temsilci Rehberi 11/11 • Gerçek Cihaz Fotoğrafı • Canlı LCD • Check-Sync",
     readMinutes: 10,
     summary:
-      "Masasında fiziksel Yealink, Grandstream, Fanvil veya Cisco IP telefon bulunan kullanıcıların BT ekibine ihtiyaç duymadan, oto provizyondaki 56 modelin tamamını kapsayan gerçek ön cephe cihaz fotoğrafı ve canlı LCD ekran simülatörü üzerinde BLF/Hızlı Arama tuşlarını, genişleme modüllerini (Sidecar), zil sesini ve ekran ayarlarını tasarlayıp tek tıkla telefona gönderdiği kişisel tasarım stüdyosudur.",
+      "Masanızdaki Yealink, Grandstream, Fanvil veya Cisco telefonun BLF ve hızlı arama tuşlarını, zil sesini ve ekran ayarlarını görsel önizleme üzerinden kendiniz düzenleyip telefona gönderebilirsiniz.",
     screenshots: [
       {
         src: "/screenshots/tabs/call-panel/deep/deskphone-visual-simulator.jpg",

@@ -171,7 +171,7 @@ export default function DocsShell({ activeChapter = null, children }) {
                 </span>
               </div>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold hidden sm:block">
-                Akıllı İletişim Platformu — Detaylı Kurulum &amp; Kullanım Kılavuzu
+                Kurulum ve Kullanım Kılavuzu
               </p>
             </div>
           </Link>
@@ -184,7 +184,7 @@ export default function DocsShell({ activeChapter = null, children }) {
           className="hidden md:flex items-center gap-2.5 w-72 lg:w-80 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400 transition cursor-pointer"
         >
           <Search size={14} />
-          <span className="flex-1 text-left">Menü, parametre, *kod veya hata ara...</span>
+          <span className="flex-1 text-left">Konu, ayar, *kod veya hata ara...</span>
           <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-bold">
             ⌘K
           </kbd>
@@ -238,7 +238,7 @@ export default function DocsShell({ activeChapter = null, children }) {
             }`}
           >
             <Home size={14} />
-            <span>Tüm Kılavuz Dizini ({MANUAL_CHAPTERS.length} Sayfa)</span>
+            <span>Kılavuz Ana Sayfası</span>
           </Link>
 
           <div className="space-y-3">
@@ -497,7 +497,7 @@ export default function DocsShell({ activeChapter = null, children }) {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={`${MANUAL_CHAPTERS.length} kılavuz sayfasında ara (örn. RONA, *11, Netplan, VLAN, BLF, WhatsApp, MOS, Profil, KVKK)...`}
+                placeholder="Kılavuzda ara (örn. kurulum, *78, BLF, WhatsApp, MOS, KVKK)..."
                 className="flex-1 bg-transparent outline-none text-sm"
               />
               <button

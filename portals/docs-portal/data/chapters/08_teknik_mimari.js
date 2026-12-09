@@ -12,7 +12,7 @@ export const CHAPTERS_TEKNIK_MIMARI = [
     badge: "Teknik Mimari • Çekirdek",
     readMinutes: 14,
     summary:
-      "Nornia Enterprise AI PBX sunucusunda çalışan tüm işletim sistemi, PM2, veritabanı, telekom ve ağ servislerinin görevlerini, hangi port ve protokollerden haberleştiklerini, kritik dizin/dosya yollarını ve canlı sağlık doğrulama komutlarını uçtan uca anlatır.",
+      "Sunucuda çalışan tüm servislerin görevlerini, kullandıkları port ve protokolleri, önemli dosya yollarını ve sağlık kontrol komutlarını teknik ekipler için özetler.",
     architectureDiagram: "core",
     prerequisites: [
       "Nornia Enterprise AI PBX, Ubuntu 24.04 LTS (amd64) işletim sistemi üzerinde `/opt/ai-project` dizininde tek sunuculu tümleşik mimari veya yüksek erişilebilirlikli çoklu düğüm olarak çalışır.",
@@ -201,7 +201,7 @@ systemctl restart asterisk nginx`
     badge: "VoIP • PJSIP • WebRTC",
     readMinutes: 13,
     summary:
-      "Bir telefon çağrısının SIP operatörden veya tarayıcı WebRTC telefonundan başlayıp sonlanana kadar Asterisk PJSIP, FastAPI CallFlow motoru, AMI olay yöneticisi ve RTP medya katmanlarında tam olarak nasıl işlendiğini adım adım açıklar.",
+      "Bir aramanın operatörden veya Web Telefon'dan başlayıp kapanana kadar Asterisk, FastAPI CallFlow, AMI ve RTP katmanlarından nasıl geçtiğini adım adım gösterir.",
     prerequisites: [
       "Asterisk PJSIP taşıyıcıları (`transport-udp` 5060, `transport-tcp` 5060, `transport-tls` 5061, `transport-cisco-tcp` 5160, `transport-wss` 8089) `pjsip_custom.conf` içinde tanımlıdır.",
       "NAT arkasındaki sunucularda `external_signaling_address`, `external_media_address` ve `local_net` değerleri Nornia NAT ayarlarından tüm transport bloklarına dinamik olarak enjekte edilir."
@@ -326,7 +326,7 @@ asterisk -rx "queue show"`
     badge: "AudioSocket • RAG • Live Translate",
     readMinutes: 14,
     summary:
-      "Nornia'nın telefon hattı üzerinden milisaniye gecikmeyle konuşan AI Sesli Asistan motorunu (AudioSocket TCP :9092), RAG vektör bilgi bankasını (pgvector), asenkron araç yürütücüsünü ve Temsilci Çağrı Paneli'ndeki 6 dilli AI Real-Time Çağrı Çevirisi (Simultane Tercüman) mimarisini teknik ayrıntılarıyla açıklar.",
+      "AudioSocket (TCP 9092) sesli asistan bağlantısını, vektör bilgi bankasını, canlı araç çağrılarını ve 6 dilli gerçek zamanlı çağrı çevirisi mimarisini anlatır.",
     prerequisites: [
       "Asterisk içinde `app_audiosocket.so` modülü yüklü ve aktif olmalıdır (`asterisk -rx 'module show like audiosocket'`).",
       "Bulut AI sağlayıcısı (Gemini API / OpenAI API) veya kurum içi yerel GPU sunucusu (Ollama + Whisper + TTS) **Yapay Zeka Sağlayıcıları** ekranından tanımlanmış olmalıdır."
@@ -436,7 +436,7 @@ PM2_HOME=/root/.pm2 pm2 logs aida-backend --lines 50 | grep -E "AudioSocket|TOOL
     badge: "Zero-Port • WireGuard • SSL",
     readMinutes: 12,
     summary:
-      "Kurum içi santrallerin güvenlik duvarında tek bir gelen port açmadan `https://<firma>.nornia.com.tr` üzerinden dünyaya nasıl açıldığını, WireGuard SIP Edge tünelini, TURN ses rölesini ve Merkez Lisans/Connect Hub'ın çalışma mantığını açıklar.",
+      "Santralin güvenlik duvarında port açmadan dış dünyaya nasıl bağlandığını, WireGuard SIP Edge tünelini, TURN medya rölesini ve merkez hub yapısını açıklar.",
     architectureDiagram: "tunnel",
     prerequisites: [
       "Kurum içi santralin yalnızca dışa doğru (outbound) HTTPS (443) ve opsiyonel WireGuard UDP erişimi olması yeterlidir; statik IP veya gelen port yönlendirmesi gerekmez.",
@@ -537,7 +537,7 @@ curl -I --connect-timeout 5 https://connect.nornia.com.tr`
     badge: "PostgreSQL • Multi-Tenant • Güvenlik",
     readMinutes: 13,
     summary:
-      "PostgreSQL 16 (port 5444) veri şemasını, sıkı çoklu kiracı (Multi-Tenant) izolasyon mekanizmasını, Omnichannel (WhatsApp/Instagram/Telegram/E-posta) mesajlaşma işçilerini ve Nornia'nın donanım kilitli lisanslama + çok katmanlı güvenlik mimarisini açıklar.",
+      "PostgreSQL 16 veri yapısını, çoklu müşteri (Multi-Tenant) izolasyonunu, mesajlaşma servislerini, donanım kilitli lisansı ve güvenlik katmanlarını anlatır.",
     prerequisites: [
       "PostgreSQL 16 `127.0.0.1:5444` portunda `ai_pbx` veritabanı ve `pgvector` eklentisiyle çalışır.",
       "Bağlantı dizesi `/opt/ai-project/backend/.env` içinde (`chmod 600`) saklanır."
@@ -668,7 +668,7 @@ sudo -u postgres pg_dump -p 5444 -Fc ai_pbx > /opt/ai-project/backups/ai_pbx_$(d
     badge: "Geliştirici SDK • v1.0",
     readMinutes: 15,
     summary:
-      "Nornia santralinin arama, cevaplama, aktarma, bekletme ve gelen çağrı yakalama (CRM Screen Pop) yeteneklerini kendi Web CRM, Electron Desktop, C#/.NET veya Flutter / React Native mobil uygulamanızın içine 5 dakikada kopyala-yapıştırla gömmek için sıfırdan adım adım geliştirici kılavuzu.",
+      "Nornia'nın arama, cevaplama, aktarma ve gelen çağrı bildirme özelliklerini kendi web, masaüstü veya mobil uygulamanıza entegre etmeniz için adım adım geliştirici rehberi.",
     prerequisites: [
       "Nornia yönetim panelinden `Yönetim → API Yönetimi` menüsüne girip yeni bir API Anahtarı (`aida_live_...`) oluşturun ve **`sdk:webrtc`** (veya `calls:write`) yetkisini işaretleyin.",
       "Bağlanacağınız dahili numaranın (ör. `1001`) `Santral → Kullanıcılar` altında aktif olduğunu doğrulayın.",

@@ -12,7 +12,7 @@ export const CHAPTERS_OPERASYON = [
     badge: "Varsayılan Açılış • Canlı 4 sn Telemetri",
     readMinutes: 6,
     summary:
-      "Santral yöneticilerinin açılışta tek bakışta lisanslı eş zamanlı çağrı kanalı kullanımını, abone kayıt ve lisans kotasını, SIP Trunk kayıt sağlığını, anlık kanal trafik grafiğini, sunucu kaynaklarını (CPU/RAM/Disk) ve dış IP / gecikme durumunu izlediği gerçek zamanlı PBX operasyon panosudur.",
+      "Eş zamanlı çağrı kullanımı, abone kayıt durumu, dış hat sağlığı, sunucu kaynakları ve dış IP bilgilerini canlı olarak takip ettiğiniz genel durum ekranı.",
     screenshots: [
       {
         src: "/screenshots/00-pbx-dashboard.jpg",
@@ -56,7 +56,7 @@ export const CHAPTERS_OPERASYON = [
     badge: "Canlı KPI • AI Özet",
     readMinutes: 7,
     summary:
-      "Yöneticilerin santralin anlık çağrı hacmini, yapay zeka karşılama oranını, duygu dağılımını, günlük SLA performansını, aktif kriz alarmlarını ve son görüşme transkriptlerini tek bakışta takip ettiği ana komuta merkezidir.",
+      "Anlık çağrı trafiğini, yapay zeka karşılama oranını, duygu dağılımını, günlük SLA durumunu ve son görüşme özetlerini canlı takip ettiğiniz yönetici ekranı.",
     screenshots: [
       {
         src: "/screenshots/02-dashboard.jpg",
@@ -100,7 +100,7 @@ export const CHAPTERS_OPERASYON = [
     badge: "TV Modu • Özelleştirilebilir",
     readMinutes: 7,
     summary:
-      "Çağrı merkezi operasyon katındaki büyük TV ekranları ve süpervizör monitörleri için tasarlanmış, sürükle-bırak widget düzenine sahip tam ekran (Kiosk/TV) canlı performans panosudur.",
+      "Çağrı merkezi TV ekranları ve süpervizör monitörleri için tasarlanmış, bileşenleri sürükle-bırak ile düzenlenebilen tam ekran Wallboard görünümü.",
     screenshots: [
       {
         src: "/screenshots/03-wallboard.jpg",
@@ -158,7 +158,7 @@ export const CHAPTERS_OPERASYON = [
     badge: "ChanSpy • Whisper • Barge",
     readMinutes: 9,
     summary:
-      "Santral üzerindeki tüm aktif (konuşulan, çalan, kuyrukta bekleyen ve AI tarafından yönetilen) çağrıları anlık izleme; süpervizörlerin Sessiz Dinleme (Listen), Temsilciye Fısıldama (Whisper), Araya Girme (Barge-In), Çağrı Aktarma, Sonlandırma ve temsilci mola/oturum müdahalesi yapma ekranıdır.",
+      "Aktif görüşmeleri, çalan ve kuyrukta bekleyen çağrıları anlık izleyin; sessiz dinleme, fısıldama, araya girme, aktarma ve temsilci mola müdahalesi yapın.",
     screenshots: [
       {
         src: "/screenshots/04-realtime-calls.jpg",
@@ -218,7 +218,7 @@ export const CHAPTERS_OPERASYON = [
     badge: "WhatsApp • Web Sohbet • Chatbot • Meta • E-Posta",
     readMinutes: 10,
     summary:
-      "WhatsApp Business Cloud API (çoklu hat desteğiyle), Web Sitesi Canlı Sohbet Widget'ı (Web Sohbet / webchat), Telegram Bot, Instagram Direct, Facebook Messenger ve Kurumsal E-Posta (SMTP/IMAP) mesajlarını tek bir birleşik gelen kutusunda toplayan, Omnichannel Chatbot ↔ İnsan Temsilci devir teslimini ve toplu WhatsApp kampanyalarını yöneten modüldür.",
+      "WhatsApp, web sohbet, Telegram, Instagram, Facebook ve e-posta yazışmalarını tek ekranda yönetir; bot ile temsilci arasındaki devri ve toplu WhatsApp gönderimlerini buradan kontrol edersiniz.",
     screenshots: [
       {
         src: "/screenshots/05-omnichannel.jpg",
@@ -267,7 +267,7 @@ export const CHAPTERS_OPERASYON = [
     badge: "Token • Maliyet • Kota",
     readMinutes: 6,
     summary:
-      "Google Gemini, OpenAI, ElevenLabs, Deepgram, Anthropic ve Groq yapay zeka sağlayıcılarının gerçek zamanlı token/dakika tüketimini, tahmini ABD Doları ($) maliyetini, aylık harcama tavanlarını ve bütçe uyarı eşiklerini yönettiğiniz finansal kontrol merkezidir.",
+      "Gemini, OpenAI, ElevenLabs, Deepgram, Anthropic ve Groq kullanımlarını, tahmini harcama tutarlarını ve aylık bütçe limitlerini takip ettiğiniz ekran.",
     screenshots: [
       {
         src: "/screenshots/06-api-budgets.jpg",

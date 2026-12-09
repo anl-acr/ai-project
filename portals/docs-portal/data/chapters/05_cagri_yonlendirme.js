@@ -12,7 +12,7 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
     badge: "Sürükle-Bırak IVR • Simülatör • Koşullu Dallanma",
     readMinutes: 14,
     summary:
-      "Gelen çağrıların saniye saniye nasıl karşılanacağını kod yazmadan sürükle-bırak düğümlerle (node-based) tasarladığınız kurumsal IVR ve CallFlow motorudur. Mesai saati/resmi tatil kontrolü, sesli anons (kayıtlı veya TTS), tuşlama menüsü (DTMF 0–9), harici API/CRM sorgusu, döngü/hata limiti, AI Sesli Asistan, ACD Kuyruk, Dahili ve Sesli Posta yönlendirmelerini tek tuvalde birleştirir ve canlı çağrı simülatörüyle test imkanı verir.",
+      "Gelen çağrıların nasıl karşılanacağını sürükle-bırak düğümlerle kurguladığınız görsel IVR editörü. Mesai kontrolü, anons, tuşlama menüsü, API sorgusu ve kuyruk yönlendirmelerini tek tuvalde birleştirir.",
     screenshots: [
       {
         src: "/screenshots/26-call-flow.jpg",
@@ -86,7 +86,7 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
     badge: "Haftalık Takvim • Türkiye Resmi Tatilleri • Öğle Arası",
     readMinutes: 7,
     summary:
-      "Şirketinizin haftalık çalışma saatlerini (gün bazlı açılış/kapanış ve öğle arası dahil) ve Türkiye resmi/dini tatil günlerini (1 Ocak, 23 Nisan, 1 Mayıs, 19 Mayıs, 15 Temmuz, 30 Ağustos, 29 Ekim, Ramazan & Kurban Bayramı + özel şirket tatilleri) tanımladığınız merkezi zaman motorudur.",
+      "Şirketinizin haftalık çalışma saatlerini, öğle aralarını, resmi ve dini tatil günlerini tanımlayarak çağrıların mesai içi ve dışı akışlara doğru yönlenmesini sağlar.",
     screenshots: [
       {
         src: "/screenshots/27-work-hours.jpg",
@@ -125,7 +125,7 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
     badge: "AI Dialer • Kuyruk Dialer • CSV • Tekrar Deneme",
     readMinutes: 10,
     summary:
-      "Binlerce müşteriyi randevu teyidi, tahsilat hatırlatma, memnuniyet anketi veya satış kampanyası için otomatik olarak arayan; açılan çağrıları doğrudan Yapay Zeka Sesli Asistana, ACD Kuyruğa veya sesli anonsa bağlayan, eşzamanlı kanal hızı ve tekrar deneme (retry) kontrollü kurumsal dış arama motorudur.",
+      "Randevu hatırlatma, bilgilendirme, anket veya satış aramaları için müşteri listelerini otomatik arar; açılan çağrıları AI asistana, kuyruğa veya anonsa bağlar.",
     screenshots: [
       {
         src: "/screenshots/28-dialer.jpg",
@@ -172,7 +172,7 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
     badge: "AI Otomatik Kayıt • Aylık/Haftalık • Durum Takibi",
     readMinutes: 6,
     summary:
-      "Yapay Zeka Sesli Asistanları, WhatsApp botları ve insan temsilcilerin müşterilerle görüşme sırasında oluşturduğu tüm randevuların aylık/haftalık/liste görünümünde yönetildiği, onay/iptal/hatırlatma durumlarının takip edildiği kurumsal randevu takvimidir.",
+      "Sesli asistanların, WhatsApp botlarının ve temsilcilerin oluşturduğu tüm müşteri randevularını takvim ve liste görünümünde takip edip yönettiğiniz ekran.",
     screenshots: [
       {
         src: "/screenshots/29-calendar.jpg",

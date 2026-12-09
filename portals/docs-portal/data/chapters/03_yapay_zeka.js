@@ -12,7 +12,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     badge: "Doğal Dil • Sesli Dikte • Undo",
     readMinutes: 8,
     summary:
-      "Yöneticilerin karmaşık menülerde dolaşmadan Türkçe doğal dilde yazarak veya mikrofonla konuşarak (sesli dikte) santral yapılandırması yapmasını sağlayan akıllı asistandır. Her değişiklik önce önizleme planı olarak sunulur, otomatik geri yükleme noktası (Snapshot) alınır ve tek tıkla geri alınabilir.",
+      "Menülerde tek tek dolaşmadan Türkçe yazarak veya konuşarak santral ayarı yapmanızı sağlar. Her değişiklikten önce önizleme gösterir ve geri alma noktası oluşturur.",
     screenshots: [
       {
         src: "/screenshots/07-ai-config-assistant.jpg",
@@ -63,7 +63,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     badge: "Gemini Live • AudioSocket • 7 Sekme",
     readMinutes: 14,
     summary:
-      "Gerçek telefon çağrılarını milisaniye gecikmeyle (AudioSocket TCP 9092 + Gemini Multimodal Live / OpenAI Realtime / ElevenLabs) doğal insan sesiyle karşılayan, isimle dahili transferi yapan, randevu alan, CRM sorgulayan ve sürükle-bırak Görsel Senaryo Editörü ile yönetilen Yapay Zeka Sesli Asistanları modülüdür.",
+      "Telefon çağrılarını doğal sesle karşılayan, isimle dahiliye aktaran, randevu oluşturan ve görsel senaryo editörüyle kurgulanan sesli yapay zeka asistanlarını yönetir.",
     screenshots: [
       {
         src: "/screenshots/08-ai-agents.jpg",
@@ -120,7 +120,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     badge: "İstisna Bazlı QA • Anomali Radarı • Gerçek Zamanlı",
     readMinutes: 10,
     summary:
-      "Günde yüz binlerce ve 1 milyon+ çağrı alan yüksek hacimli çağrı merkezleri için geliştirilmiş, istisna bazlı (Management by Exception) otomatik kalite değerlendirme, risk triyaj ve canlı anomali radar merkezidir. Temiz görüşmeleri sıfır AI maliyetiyle eler; yalnızca kritik risk, KVKK/mevzuat ihlali, müşteri kaybı (churn) ve ani şikayet sıçramalarını süpervizörlerin önüne gerçek zamanlı getirir.",
+      "Yüksek hacimli çağrı merkezlerinde sorunsuz görüşmeleri ayıklayıp yalnızca riskli, şikayet içeren veya kural ihlali görülen çağrıları süpervizörlerin önüne getirir.",
     screenshots: [
       {
         src: "/screenshots/qa-triage.jpg",
@@ -167,7 +167,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     badge: "Hibrit AI + Akış • 6 Kanal • Web Widget • Canlı Simülatör",
     readMinutes: 12,
     summary:
-      "WhatsApp, Web Sitesi Canlı Sohbet Widget'ı, Instagram DM, Telegram, Facebook Messenger ve E-Posta kanallarının tamamında 7/24 çalışan hibrit (Butonlu Akış + Gemini/RAG Yapay Zeka) chatbot'lar tasarlamanızı sağlayan görsel stüdyodur. Hiç chatbot deneyimi olmayan yöneticiler dahi 4 hazır kurumsal şablonla tek tıkla veya Türkçe doğal dille saniyeler içinde bot üretip sağ paneldeki Canlı Test Simülatöründe anında deneyebilir.",
+      "WhatsApp, web sohbet, Instagram, Telegram, Facebook ve e-posta için butonlu veya yapay zeka destekli sohbet botları tasarlayıp canlı test edebileceğiniz ekran.",
     screenshots: [
       {
         src: "/screenshots/chatbot/01-studio-flow-simulator.jpg",
@@ -267,7 +267,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     badge: "PDF • Web Crawler • İki Kademeli Hibrit RAG • TTL Önbellek",
     readMinutes: 10,
     summary:
-      "Yapay Zeka Sesli Asistanları ve Omnichannel (WhatsApp/Telegram/E-Posta) botlarının şirketinizin ürün, fiyat, garanti, şube ve prosedür sorularına %100 doğru ve halüsinasyonsuz yanıt vermesini sağlayan kurumsal Bilgi Bankası (Retrieval-Augmented Generation) modülüdür.",
+      "Sesli asistanların ve sohbet botlarının ürün, fiyat, garanti ve şirket prosedürleriyle ilgili sorulara kendi dokümanlarınızdan doğru yanıt vermesini sağlar.",
     screenshots: [
       {
         src: "/screenshots/09-rag-kb.jpg",
@@ -333,7 +333,7 @@ export const CHAPTERS_YAPAY_ZEKA = [
     badge: "Guardrails • Eskalasyon",
     readMinutes: 7,
     summary:
-      "Yapay Zeka asistanlarının ve temsilcilerin tüm sesli/yazılı görüşmelerde uyması gereken kurumsal iş kurallarını, kesinlikle söylenmemesi gereken yasaklı kelimeleri (block_words) ve belirli anahtar kelimeler duyulduğunda tetiklenecek otomatik eskalasyon/transfer aksiyonlarını tanımladığınız politika merkezidir.",
+      "Asistanların ve temsilcilerin görüşmelerde uyması gereken iş kurallarını, yasaklı kelimeleri ve belirli ifadeler geçtiğinde çalışacak yönlendirme aksiyonlarını belirler.",
     screenshots: [
       {
         src: "/screenshots/10-rule-editor.jpg",

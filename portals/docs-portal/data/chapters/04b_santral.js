@@ -12,7 +12,7 @@ export const CHAPTERS_SANTRAL_B = [
     badge: "Toplu İşlem • Önizleme • Undo",
     readMinutes: 8,
     summary:
-      "Yüzlerce kullanıcı, abone grubu, ACD kuyruk veya giden arama kuralı üzerinde tek tek gezinmeden saniyeler içinde toplu özellik güncellemesi (örn. tüm satış ekibinde ses kaydını açma, 1000–1050 aralığının çıkış CallerID'sini değiştirme, toplu yönlendirme atama) yapan ve her işlemde tek tıkla Geri Al (Undo) imkanı sunan güçlü yönetim aracıdır.",
+      "Çok sayıda kullanıcı, kuyruk veya kuralda tek tek gezinmeden toplu ayar değişikliği yapmanızı sağlar; yapılan her işlem tek tıkla geri alınabilir.",
     screenshots: [
       {
         src: "/screenshots/19-bulk-config.jpg",
@@ -56,7 +56,7 @@ export const CHAPTERS_SANTRAL_B = [
     badge: "CallerID Eşleşme • XML IP Telefon Rehberi • CSV",
     readMinutes: 7,
     summary:
-      "Müşteri, tedarikçi ve iş ortağı telefon kayıtlarını merkezi olarak saklayan; gelen çağrılarda ve WhatsApp sohbetlerinde son 10 hane esnek eşleşmeyle arayan adını otomatik gösteren, IP telefonlara XML uzak rehber (Remote Phonebook) sunan ve biyometrik ses imzası (Voiceprint) bağlanabilen kurumsal rehber modülüdür.",
+      "Müşteri ve iş ortağı numaralarını merkezi olarak saklar. Gelen aramalarda ve WhatsApp'ta arayan adını otomatik gösterir, masa telefonlarına uzak rehber olarak aktarılır.",
     screenshots: [
       {
         src: "/screenshots/20-contacts.jpg",
@@ -96,7 +96,7 @@ export const CHAPTERS_SANTRAL_B = [
     badge: "PJSIP • Register/IP-Auth • /30 Policy Routing • Zero-Port Tünel Proxy",
     readMinutes: 15,
     summary:
-      "Türk Telekom, Superonline, Vodafone, Ikon Telekom, NetGSM, Bulutfon ve tüm VoIP operatörlerinin SIP Trunk bağlantılarını (Kullanıcı/Şifre Register veya Sabit IP-Auth), eşzamanlı kanal limitlerini, dakika paketlerini, özel SIP başlıklarını (PAI / RPID / Diversion), çoklu /30 Metro/VLAN hatları için Linux Policy Routing (Table 201+) yapılandırmasını ve CGNAT/firewall arkasındaki santraller için Nornia Connect Tünel (Kamailio SIP Edge) üzerinden 2 katmanlı DID/;line= trunk yönlendirmesini yöneten kritik santral modülüdür.",
+      "VoIP operatörlerinin SIP Trunk bağlantılarını, eş zamanlı kanal limitlerini, dakika paketlerini, özel SIP başlıklarını ve Nornia Connect tünel yönlendirmesini yapılandırır.",
     screenshots: [
       {
         src: "/screenshots/21-trunks.jpg",
@@ -159,7 +159,7 @@ kamcmd htable.dump nornia_line_routes`
     badge: "PIN Korumalı • Moderatör • Ses Kaydı",
     readMinutes: 7,
     summary:
-      "İç dahililerin ve dışarıdan arayan iş ortaklarının aynı anda katılabileceği, katılımcı ve moderatör PIN korumalı, konuşan kişi algılamalı, bekleme müzikli ve otomatik ses kayıtlı kurumsal sesli konferans odalarını (Asterisk ConfBridge) yönettiğiniz modüldür.",
+      "Şirket içi ve dışarıdan katılımcıların birlikte görüşebileceği, PIN korumalı, konuşan göstergeli ve kayıt destekli sesli konferans odalarını yönetir.",
     screenshots: [
       {
         src: "/screenshots/22-conferences.jpg",
@@ -198,7 +198,7 @@ kamcmd htable.dump nornia_line_routes`
     badge: "Eşzamanlı Toplu Arama • Başlatıcı Anonsu • Whitelist & Çift Tetikleme Koruması • DTMF",
     readMinutes: 12,
     summary:
-      "Yangın tahliye, iş güvenliği acil durumu, nöbetçi ekip çağırma veya kritik kurumsal duyuru anlarında tek bir bildirim numarasının (örn. 9000) Web Phone, masa telefonu, dış hat DID yönlendirmesi veya web panelinden tetiklenmesiyle tanımlı tüm dahili ve GSM numaralarını eşzamanlı arayan; tetikleyen kişiye özel onay anonsu (Kayıtlı/TTS) dinletebilen, Yetkili Arayan Kısıtlaması (Whitelist) ve Çift Tetikleme Koruması (Aktif Oturum Kilidi & Cooldown) ile korunan, hedeflere sesli anons (WAV/TTS) okuyup DTMF onay/aksiyon toplayan ve her saniyeyi Canlı Dashboard'da gösteren kurumsal acil bildirim motorudur.",
+      "Acil durum veya kritik duyurularda tek numarayla tanımlı tüm dahili ve cep telefonlarını aynı anda arar, anons dinletir, tuşlama onayı toplar ve sonucu canlı takip eder.",
     screenshots: [
       {
         src: "/screenshots/emergency-alerts/01-live-dashboard.jpg",
@@ -275,7 +275,7 @@ kamcmd htable.dump nornia_line_routes`
     badge: "Kısa Kod • Global / Kişisel",
     readMinutes: 5,
     summary:
-      "Sık aranan tedarikçi, şube, acil destek veya VIP müşteri numaralarına 2–4 haneli kısa arama kodları (örn. *01 → Kargo Merkezi, *02 → Teknik Servis) tanımlayarak tüm WebPhone ve masa telefonlarından tek tuşla aranmasını sağlayan modüldür.",
+      "Sık aranan firma, şube veya destek hatlarına kısa kodlar (*01, *02 gibi) tanımlayarak tüm telefonlardan hızla aranmasını sağlar.",
     screenshots: [
       {
         src: "/screenshots/23-speed-dial.jpg",
@@ -313,7 +313,7 @@ kamcmd htable.dump nornia_line_routes`
     badge: "Spam Koruması • Gelen & Giden Engel",
     readMinutes: 6,
     summary:
-      "İstenmeyen reklam, spam, taciz veya yetkisiz dış aramaları numara veya önek (prefix) bazında engelleyen; gelen çağrıyı sessiz reddetme, meşgul tonu verme veya özel uyarı anonsuyla sonlandırma seçenekleri sunan güvenlik modülüdür.",
+      "İstenmeyen reklam, spam veya yetkisiz numaraları numara ya da önek bazında engeller; meşgul tonu, sessiz reddetme veya özel anonsla çağrıyı kapatır.",
     screenshots: [
       {
         src: "/screenshots/24-blacklist.jpg",
@@ -352,7 +352,7 @@ kamcmd htable.dump nornia_line_routes`
     badge: "Günlük / Haftalık / Aylık • PDF & Excel",
     readMinutes: 6,
     summary:
-      "Yöneticilerin panele girmeden her sabah, her Pazartesi veya her ay başında CDR, Kuyruk SLA, Kaçan Çağrı, Temsilci Performans veya CEO Özet raporlarını otomatik olarak e-posta kutularında (PDF/CSV/Excel ekiyle) almasını sağlayan zamanlayıcı modülüdür.",
+      "CDR, kuyruk, kaçan çağrı veya performans raporlarının belirlediğiniz gün ve saatte PDF/Excel ekiyle otomatik olarak e-posta adreslerinize gönderilmesini sağlar.",
     screenshots: [
       {
         src: "/screenshots/25-scheduled-reports.jpg",

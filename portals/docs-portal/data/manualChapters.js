@@ -28,7 +28,7 @@ const ALL_EDIT_GUIDES = {
 export const MANUAL_META = {
   product: "Nornia IP PBX & AI Suite",
   version: "v3.18.0",
-  updatedAt: "9 Aralık 2026",
+  updatedAt: "10 Aralık 2026",
   totalPages: 118,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"
 };
@@ -37,55 +37,55 @@ export const MANUAL_GROUPS = [
   {
     id: "baslangic",
     title: "Başlangıç & Kurulum",
-    subtitle: "Kurulum dokümanı (ISO indir, kaynak hesaplayıcı, script kurulum), İlk Kurulum Sihirbazı (/setup), Uygulamalar (Masaüstü & Mobil) ve Profil Ayarları",
+    subtitle: "Sunucunun ilk kurulumu, başlangıç sihirbazı, masaüstü/mobil uygulamalar ve kişisel profil ayarları.",
     color: "indigo"
   },
   {
     id: "temsilci-paneli",
-    title: "Temsilci Çağrı Paneli (Kullanıcı Rehberi)",
-    subtitle: "Tüm son kullanıcı & temsilci rehberi: Oturum/Mola, 10 sekmenin tamamı ve gelen/aktif/transfer/konferans/çift hat/ACW çağrı ekranları",
+    title: "Temsilci Çağrı Paneli",
+    subtitle: "Çağrı merkezi temsilcileri ve ofis kullanıcıları için oturum, mola, Web Telefon ve günlük kullanım rehberi.",
     color: "cyan"
   },
   {
     id: "operasyon",
     title: "Operasyon & İzleme",
-    subtitle: "Santral Panosu, AI Pano, Wallboard, Canlı Çağrı Müdahale, Ortak Gelen Kutusu (Omnichannel) ve API Bütçe",
+    subtitle: "Santral sağlığı, anlık çağrı takibi, Wallboard, canlı müdahale, ortak gelen kutusu ve bütçe izleme ekranları.",
     color: "emerald"
   },
   {
     id: "yapay-zeka",
-    title: "Yapay Zeka & Bilgi",
-    subtitle: "AI Konfigürasyon Asistanı, Sesli AI Temsilciler, Omnichannel Chatbot Stüdyosu (Web Widget & 6 Kanal), RAG Bilgi Bankası ve Kurallar",
+    title: "Yapay Zeka & Bilgi Bankası",
+    subtitle: "Sesli asistanlar, kalite triyajı, çok kanallı chatbot stüdyosu, bilgi bankası ve iş kuralları.",
     color: "purple"
   },
   {
     id: "santral",
-    title: "Santral",
-    subtitle: "Kullanıcılar, Anonslar, Çalma Grupları, ACD Kuyruk, Oto Provizyon (Cisco SIP 8961 & SCCP), Acil Durum Bildirim Merkezi, Kurallar, Trunk, Konferans ve tüm PBX modülleri",
+    title: "Santral Yönetimi",
+    subtitle: "Kullanıcılar, dış hatlar, arama kuralları, kuyruklar, çalma grupları, oto provizyon ve acil bildirimler.",
     color: "sky"
   },
   {
     id: "cagri-yonlendirme",
-    title: "Çağrı & Yönlendirme",
-    subtitle: "Görsel Arama Akışları (CallFlow — Dahili Tuşlama & Tuş Bazlı Zaman Dilimi), Mesai/Tatiller, Dış Arama (Dialer) ve Randevu Takvimi",
+    title: "Çağrı Akışı & Yönlendirme",
+    subtitle: "Görsel IVR akışları, mesai ve tatil takvimi, dış arama kampanyaları ve randevu yönetimi.",
     color: "amber"
   },
   {
     id: "raporlar",
-    title: "Çağrı Raporları & Analiz (48 Rapor)",
-    subtitle: "48 ayrı kurumsal rapor: Acil Durum Bildirim & En'ler, Starter IP Santral Raporları (Abone Özeti, Direkt Cevapsız, Çalma Grubu), CDR, Ses Kayıtları, AI Analitik/QA, Puantaj/WFM, SLA ve VoIP MOS",
+    title: "Raporlar & Analiz",
+    subtitle: "Çağrı kayıtları, ses arşivleri, kuyruk ve temsilci performansları, kalite analizleri ve özel rapor tasarımcısı.",
     color: "rose"
   },
   {
     id: "yonetim",
     title: "Yönetim & Sistem Ayarları",
-    subtitle: "Starter/Pro/Enterprise Lisans Paketleri, Santral/NAT & 112 Alarmı, Zil Sesi Profilleri (Alert-Info), Ağ/Nornia Connect, Multi-Site, Roller/KVKK/LDAP, AI/Kanal/CSAT, Otel & PMS, sngrep ve Güvenlik",
+    subtitle: "Ağ, NAT, lisans, roller, KVKK, entegrasyonlar, Otel PMS, yedekleme ve güvenlik yapılandırmaları.",
     color: "slate"
   },
   {
     id: "teknik-mimari",
-    title: "Teknik Mimari & Sistem Dokümantasyonu",
-    subtitle: "Çalışan tüm servisler, port/bağlantı haritası, SIP/WebRTC/AMI çağrı akışı, AudioSocket AI, Canlı Çeviri, Tünel ve PostgreSQL",
+    title: "Teknik Mimari & Geliştirici",
+    subtitle: "Servis ve port haritası, ses/çağrı akışı, AudioSocket, Nornia Connect tüneli, veritabanı ve SDK rehberi.",
     color: "indigo"
   }
 ];

@@ -13,7 +13,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 1/48 • BI Stüdyosu • AI Sorgu",
     readMinutes: 9,
     summary:
-      "Hazır 43 kurumsal raporun ötesinde, SQL yazmadan kendi veri kaynağınızı, sütunlarınızı, gruplamalarınızı, koşul mantığınızı (VE/VEYA) ve grafik tipinizi seçerek veya Türkçe doğal dilde yazarak sınırsız özel rapor tasarlayıp kaydedebileceğiniz ve Zamanlanmış Raporlara bağlayabileceğiniz BI stüdyosudur.",
+      "Hazır 48 raporun dışında, SQL yazmadan kendi sütunlarınızı ve filtrelerinizi seçerek ya da Türkçe tarif ederek özel raporlar oluşturabileceğiniz ekran.",
     screenshots: [
       { src: "/screenshots/reports/ozel-rapor-tasarimcisi.jpg", caption: "Özel Rapor Tasarımcısı — Doğal dil AI rapor üretici, veri kaynağı, sütun/filtre seçici ve canlı önizleme", routeHint: "Çağrı Raporları & Analiz → Özel Rapor Tasarımcısı" }
     ],
@@ -53,7 +53,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 2/48 • Yönetici Özeti",
     readMinutes: 6,
     summary:
-      "Seçilen tarih aralığındaki tüm gelen, giden, dahili, cevaplanan ve cevapsız çağrı hacmini, cevaplama oranını (%), ortalama konuşma süresini, günlük/saatlik trafik trend grafiğini ve en aktif temsilci/kuyruk özetini tek ekranda sunan ana rapor panosudur.",
+      "Seçtiğiniz tarih aralığındaki gelen, giden, dahili, cevaplanan ve cevapsız çağrıları; trafik grafiğini ve en aktif temsilci/kuyruk özetlerini bir arada gösterir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-pano.jpg", caption: "Rapor Panosu — Toplam çağrı KPI kartları, cevaplama oranı, trafik trend grafiği ve özet dağılım", routeHint: "Çağrı Raporları & Analiz → Pano" }
     ],
@@ -92,7 +92,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 3/48 • Transfer Bacakları • Excel/CSV",
     readMinutes: 10,
     summary:
-      "Santralden geçen her bir görüşmenin saniye hassasiyetindeki tam dökümüdür. Arayan/Aranan/DID bilgisi, yön, dahili, kuyruk, çalma ve konuşma süresi, sonuç kodu, duygu etiketi, QA puanı, satır içi ses oynatıcı, transkript/özet/QA/not popup'ları ve genişletilebilir Transfer Zinciri (call_legs) içerir.",
+      "Santralden geçen tüm aramaların ayrıntılı kaydını sunar. Arayan, aranan, süre, kuyruk, sonuç kodu, transfer zinciri, ses oynatıcı ve görüşme dökümüne buradan ulaşabilirsiniz.",
     screenshots: [
       { src: "/screenshots/reports/rapor-cdr.jpg", caption: "Detaylı CDR — Gelişmiş arama/filtreleme, çağrı bacakları (call_legs), satır içi ses/transkript/QA ve CSV/Excel dışa aktarım", routeHint: "Çağrı Raporları & Analiz → CDR" }
     ],
@@ -134,7 +134,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 4/48 • RX/TX Split • 2x Hız • WAV",
     readMinutes: 7,
     summary:
-      "Asterisk MixMonitor tarafından kaydedilen tüm ses dosyalarını görsel dalga formu, müşteri (RX) ve temsilci (TX) ayrı kanal dinleme, 0.75x–2x oynatma hızı ve güvenli WAV indirme kontrolleriyle sunan kurumsal ses kayıt arşividir.",
+      "Kaydedilen tüm görüşmeleri dalga formu görünümüyle dinleyebilir, müşteri ve temsilci sesini ayrı kanallardan kontrol edebilir, hızlandırabilir veya WAV olarak indirebilirsiniz.",
     screenshots: [
       { src: "/screenshots/reports/rapor-ses-kayitlari.jpg", caption: "Ses Kayıtları Arşivi — Dalga formu oynatıcı, hız kontrolü, filtreler ve WAV indirme", routeHint: "Çağrı Raporları & Analiz → Ses Kayıtları" }
     ],
@@ -173,7 +173,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 5/48 • STT • Tam Metin Arama",
     readMinutes: 7,
     summary:
-      "Yapay zeka STT motoru (Gemini / Deepgram / Whisper / Yerel Model) tarafından metne dökülen tüm telefon görüşmelerinde kelime/cümle bazlı tam metin araması yapmanızı, konuşmacı ayrımını (Müşteri / Temsilci / AI) sohbet düzeninde okumanızı ve ilgili saniyeden sesi dinlemenizi sağlar.",
+      "Metne dökülen telefon görüşmeleri içinde kelime veya cümle arayabilir, konuşmayı sohbet düzeninde okuyabilir ve ilgili saniyeden ses kaydını başlatabilirsiniz.",
     screenshots: [
       { src: "/screenshots/reports/rapor-cagri-transkripti.jpg", caption: "Çağrı Transkripti — Konuşmacı ayrımlı tam metin dökümü, anahtar kelime arama ve ses senkronizasyonu", routeHint: "Çağrı Raporları & Analiz → Çağrı Transkripti" }
     ],
@@ -211,7 +211,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 6/48 • AI Sentiment",
     readMinutes: 7,
     summary:
-      "Tamamlanan tüm sesli görüşmeleri yapay zeka ile analiz ederek Pozitif, Nötr ve Negatif duygu dağılımını temsilci, kuyruk ve zaman bazında raporlar; mutsuz müşterileri tek tıkla filtreleyip geri kazanım (win-back) aksiyonu almanızı sağlar.",
+      "Görüşmelerin olumlu, nötr ve olumsuz duygu dağılımını temsilci, kuyruk ve zamana göre gösterir; memnuniyetsiz kalan müşterileri hızla ayıklamanıza yardımcı olur.",
     screenshots: [
       { src: "/screenshots/reports/rapor-duygu-analizi.jpg", caption: "Duygu Analizi — Pozitif/Nötr/Negatif yüzdelik dağılım, temsilci kırılımı ve negatif çağrı inceleme listesi", routeHint: "Çağrı Raporları & Analiz → Duygu Analizi" }
     ],
@@ -249,7 +249,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 7/48 • AI Intent • Özel Kurallar",
     readMinutes: 7,
     summary:
-      "Müşterilerin şirketinizi neden aradığını (Fiyat/Teklif, Teknik Arıza, Kargo/Sipariş, İade/İptal, Randevu, Fatura vb.) yapay zeka ve özel anahtar kelime kurallarıyla otomatik sınıflandırarak hacim yüzdelerini grafikleştiren stratejik iş zekası raporudur.",
+      "Müşterilerin hangi konularda daha sık aradığını (fiyat, arıza, kargo, iade, randevu vb.) otomatik sınıflandırarak çağrı nedenlerinin dağılımını çıkarır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-niyet-raporu.jpg", caption: "Niyet Raporu — Müşteri arama nedenlerinin yüzdesel dağılımı ve özel niyet kuralı yönetimi", routeHint: "Çağrı Raporları & Analiz → Niyet Raporu" }
     ],
@@ -286,7 +286,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 8/48 • 0–100 AI QA • Koçluk",
     readMinutes: 8,
     summary:
-      "Geleneksel çağrı merkezlerinde sadece %1–2 oranında yapılabilen kalite denetimini tüm görüşmelerin %100'üne yayan otomatik AI QA raporudur. Her görüşmeyi tanımladığınız soru havuzuna göre 0–100 arası puanlar, eksik kriterleri ve temsilciye özel koçluk önerilerini sunar.",
+      "Tüm görüşmeleri belirlediğiniz kriterlere göre otomatik puanlar; eksik kalan adımları ve temsilci bazlı gelişim önerilerini listeler.",
     screenshots: [
       { src: "/screenshots/reports/rapor-kalite-degerlendirmeleri.jpg", caption: "Kalite Değerlendirmeleri (QA) — Ortalama kalite puanı, temsilci sıralaması ve kriter bazlı puan kartları", routeHint: "Çağrı Raporları & Analiz → Kalite Değerlendirmeleri" }
     ],
@@ -324,7 +324,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 9/48 • ACW • AI Notlar",
     readMinutes: 6,
     summary:
-      "Temsilcilerin görüşme esnasında veya ACW (Çağrı Sonrası İşlem) aşamasında kaydettiği manuel notlar ile AI Not Asistanının ürettiği yapısal özetleri ve sonuç kodlarını tek listede arayıp dışa aktarmanızı sağlar.",
+      "Temsilcilerin görüşme sırasında veya sonrasında aldığı notlar ile yapay zekanın çıkardığı çağrı özetlerini ve sonuç kodlarını tek listede aramanızı sağlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-temsilci-notlari.jpg", caption: "Temsilci Notları — Görüşme notları, sonuç kodu, müşteri numarası ve dışa aktarım", routeHint: "Çağrı Raporları & Analiz → Temsilci Notları" }
     ],
@@ -361,7 +361,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 10/48 • Temsilci SL • AHT • Prim Karnesi",
     readMinutes: 9,
     summary:
-      "Her bir temsilcinin gelen, giden, dahili ve kaçırdığı çağrı adetlerini, ayarlanabilir eşikli Temsilci Hizmet Seviyesi (SL 5–600 sn) uyum oranını, ortalama cevaplama hızını (ASA), toplam ve ortalama konuşma süresini (AHT), ACW/Hold/Doluluk oranlarını ve ortalama QA puanını yan yana karşılaştıran kurumsal performans ve prim karnesidir.",
+      "Temsilcilerin çağrı adetlerini, hizmet seviyesi uyumunu, cevaplama hızını, ortalama konuşma ve mola/ACW sürelerini ve kalite puanlarını yan yana karşılaştırır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-temsilci-performans.jpg", caption: "Temsilci Performans & KPI — Temsilci bazlı gelen/giden/kaçan çağrı, SL uyumu, ASA, AHT, QA ve karşılaştırma tablosu", routeHint: "Çağrı Raporları & Analiz → Temsilci Performans & KPI" }
     ],
@@ -402,7 +402,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 11/48 • ACD • Terk & Bekleme",
     readMinutes: 7,
     summary:
-      "Her ACD çağrı kuyruğuna (Satış, Destek, Finans vb.) giren toplam çağrı sayısını, cevaplanan ve terk edilen (abandoned) oranlarını, ortalama bekleme süresini (ASA) ve en uzun bekleme zirvesini raporlar.",
+      "Her kuyruğa gelen toplam çağrı sayısını, cevaplanan ve terk edilen oranlarını, ortalama bekleme süresini ve en uzun bekleme anlarını raporlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-kuyruk-bekleme.jpg", caption: "Kuyruk / Bekleme Analitiği — Kuyruk bazlı giren, cevaplanan, terk oranı ve ortalama bekleme süreleri", routeHint: "Çağrı Raporları & Analiz → Kuyruk / Bekleme Analitiği" }
     ],
@@ -439,7 +439,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 12/48 • 1–5 CSAT • Ses Linkli",
     readMinutes: 7,
     summary:
-      "Görüşme sonunda müşterilerin telefon tuşlarıyla (1–5) yanıtladığı çok sorulu memnuniyet anketlerini (CSAT/NPS) kuyruk, temsilci ve soru bazında ortalamalarıyla raporlar; düşük puan (1–2) veren müşterilerin ses kaydına tek tıkla ulaşmanızı sağlar.",
+      "Çağrı sonunda telefon tuşları veya WhatsApp üzerinden alınan müşteri memnuniyet puanlarını kuyruk, temsilci ve soru bazında listeler.",
     screenshots: [
       { src: "/screenshots/reports/rapor-anket-csat.jpg", caption: "Anket Raporları (CSAT) — 1–5 puan dağılımı, soru bazlı ortalama ve temsilci memnuniyet sıralaması", routeHint: "Çağrı Raporları & Analiz → Anket Raporları" }
     ],
@@ -477,7 +477,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 13/48 • Gün × Saat Matris",
     readMinutes: 6,
     summary:
-      "Haftanın günleri (Pazartesi–Pazar) ve günün saatleri (00:00–23:00) ekseninde müşteri duygu skorunu renkli ısı haritası (yeşil→sarı→kırmızı) olarak görselleştirir; gerilimin hangi vardiya dilimlerinde arttığını tek bakışta gösterir.",
+      "Haftanın günleri ve saatlerine göre müşteri memnuniyetinin hangi zaman dilimlerinde düştüğünü renkli ısı haritası üzerinde gösterir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-duygu-isi-haritasi.jpg", caption: "Duygu Durumu Isı Haritası — Gün ve saat kırılımlı renkli memnuniyet matrisi", routeHint: "Çağrı Raporları & Analiz → Duygu Durumu Isı Haritası" }
     ],
@@ -514,7 +514,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 14/48 • Türkçe NLP • Tıkla-Filtrele",
     readMinutes: 6,
     summary:
-      "Tüm çağrı transkriptlerinden Türkçe bağlaç/dolgu kelimelerini (stop-words) temizleyerek müşterilerin en sık telaffuz ettiği ürün, arıza, kampanya ve şikayet kelimelerini etkileşimli kelime bulutu halinde sunar.",
+      "Görüşme dökümlerinde en sık geçen ürün, arıza, şikayet ve kampanya kelimelerini gereksiz bağlaçları temizleyerek kelime bulutu halinde sunar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-kelime-bulutu.jpg", caption: "Kelime Bulutu & Trendler — En sık geçen müşteri ifadeleri ve tek tıkla ilgili çağrıları süzme", routeHint: "Çağrı Raporları & Analiz → Kelime Bulutu & Trendler" }
     ],
@@ -551,7 +551,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 15/48 • 24/48/72s Pencere • FCR %",
     readMinutes: 7,
     summary:
-      "Bir müşterinin aradıktan sonraki 24, 48 veya 72 saat içinde aynı numaradan tekrar arayıp aramadığını otomatik analiz ederek çağrı merkezinin gerçek 'İlk Aramada Çözüm (FCR %)' başarısını temsilci ve kuyruk bazında hesaplar.",
+      "Aynı müşterinin belirli bir süre içinde tekrar arayıp aramadığını inceleyerek ilk aramada çözüm (FCR) oranını temsilci ve kuyruk bazında hesaplar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-fcr.jpg", caption: "İlk Aramada Çözüm (FCR) — FCR yüzdesi, tekrar arama penceresi ve ekip karşılaştırması", routeHint: "Çağrı Raporları & Analiz → İlk Aramada Çözüm (FCR)" }
     ],
@@ -588,7 +588,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 16/48 • Finansal Tasarruf • ROI",
     readMinutes: 7,
     summary:
-      "Yapay zeka sesli asistanların ve yazılı omnichannel AI'ın insan temsilciye devretmeden otonom çözdüğü çağrı ve sohbetlerin şirkete sağladığı net TL / USD tasarrufunu, amortisman süresini ve temsilci iş yükü kazancını hesaplayan finansal yönetim raporudur.",
+      "Yapay zeka asistanlarının temsilciye devretmeden çözdüğü çağrı ve sohbetlerin sağladığı maliyet tasarrufunu ve iş yükü kazancını hesaplar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-ai-insan-roi.jpg", caption: "AI vs. İnsan ROI Paneli — Otonom çözüm adedi, kurtarılan temsilci saati ve net finansal tasarruf", routeHint: "Çağrı Raporları & Analiz → AI vs. İnsan ROI Paneli" }
     ],
@@ -625,7 +625,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 17/48 • Pro (Çağrı Merkezi) • Claim • Geri Dönüş",
     readMinutes: 7,
     summary:
-      "Professional ve Enterprise paketlerine dahil olan bu Çağrı Merkezi raporu; cevapsız kalan veya kuyrukta terk edilen tüm çağrıları, müşterinin daha sonra geri aranıp aranmadığı (Geri Arandı / Bekliyor) ve hangi temsilcinin sahiplendiği (Claim) bilgisiyle birlikte raporlar. Starter IP Santral paketindeki kuyruksuz direkt cevapsız aramalar için 'Direkt Cevapsız Çağrılar & Geri Dönüş Raporu' kullanılır.",
+      "Kuyrukta terk edilen veya cevapsız kalan çağrıları, kimin geri dönüş yaptığını ve hangi aramaların hâlâ beklediğini takip etmenizi sağlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-kacan-cagri.jpg", caption: "Kaçan Çağrı Analizi — Cevapsız çağrılar, geri dönüş durumu, sahiplenen temsilci ve bekleyen liste", routeHint: "Çağrı Raporları & Analiz → Kaçan Çağrı Analizi" }
     ],
@@ -662,7 +662,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 18/48 • Gantt Şeridi • Detay Popup",
     readMinutes: 7,
     summary:
-      "Her temsilcinin gün boyu (00:00–23:59) hangi saniyede sisteme giriş yaptığını, ne kadar Müsait kaldığını, hangi dakikalarda görüşmede, Yemek/İhtiyaç molasında, RONA'da veya Çevrimdışı olduğunu renkli Gantt zaman çizelgesi olarak görselleştirir.",
+      "Temsilcilerin gün içinde saat kaçta giriş yaptığını, ne kadar süre görüşmede, müsait veya molada kaldığını renkli zaman çizelgesinde gösterir.",
     screenshots: [
       { src: "/screenshots/reports/rapor-temsilci-kronolojisi.jpg", caption: "Temsilci Kronolojisi — Renkli gün içi Gantt zaman çizelgesi ve saniye bazlı durum değişimi takibi", routeHint: "Çağrı Raporları & Analiz → Temsilci Kronolojisi" }
     ],
@@ -699,7 +699,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 19/48 • Pro (Çağrı Merkezi) • 00:00–23:59 • WFM",
     readMinutes: 6,
     summary:
-      "Professional ve Enterprise (Çağrı Merkezi) paketlerine dahil olan bu iş gücü planlama (WFM) raporu; çağrı trafiğinin günün hangi saatlerinde ve haftanın hangi günlerinde zirve (peak) yaptığını gelen/giden/cevapsız kırılımıyla grafikleştirir.",
+      "Çağrı trafiğinin haftanın hangi günlerinde ve hangi saat aralıklarında yoğunlaştığını göstererek vardiya planlamasına yardımcı olur.",
     screenshots: [
       { src: "/screenshots/reports/rapor-yogunluk.jpg", caption: "Yoğunluk Raporu — Saatlik ve haftalık çağrı yoğunluğu grafiği ve pik saat tespiti", routeHint: "Çağrı Raporları & Analiz → Yoğunluk Raporu" }
     ],
@@ -736,7 +736,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 20/48 • Eşzamanlı Kanal • Trunk",
     readMinutes: 6,
     summary:
-      "Operatör SIP Trunk hatlarınızda gün içinde ulaşılan maksimum eşzamanlı çağrı kanalı zirvesini (Peak Concurrent Calls), ortalama doluluk oranını ve kanal yetersizliği nedeniyle meşgule düşme riskini ölçer.",
+      "Dış hatlarınızda gün içinde ulaşılan en yüksek eş zamanlı çağrı sayısını, ortalama doluluğu ve kanal yetersizliği riskini izler.",
     screenshots: [
       { src: "/screenshots/reports/rapor-hat-kapasite.jpg", caption: "Hat Kapasite Raporu — Trunk bazlı eşzamanlı kanal zirvesi ve kapasite kullanım grafiği", routeHint: "Çağrı Raporları & Analiz → Hat Kapasite Raporu" }
     ],
@@ -773,7 +773,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 21/48 • Hat Kırılımı • Pazarlama",
     readMinutes: 6,
     summary:
-      "Şirketinizin sahip olduğu her bir dış telefon numarasına (0850, 0212, 0312, 444 veya kampanya hatları) gelen çağrı hacmini, cevaplama oranını, kaçan çağrı adedini ve ortalama konuşma süresini numara bazında karşılaştırır.",
+      "Sahip olduğunuz her bir dış telefon numarasına (0850, 0212, kampanya hatları vb.) gelen çağrı sayısını, cevaplama oranını ve konuşma süresini karşılaştırır.",
     screenshots: [
       { src: "/screenshots/reports/rapor-did.jpg", caption: "DID Raporu — Her şirket hattının gelen çağrı adedi, cevaplama oranı ve kaçan çağrı kıyaslaması", routeHint: "Çağrı Raporları & Analiz → DID Raporu" }
     ],
@@ -810,7 +810,7 @@ export const CHAPTERS_RAPORLAR_A = [
     badge: "Rapor 22/48 • Fatura Dönemi • Kota",
     readMinutes: 6,
     summary:
-      "Dış Hat (SIP Trunk) ayarlarında tanımladığınız aylık dakika paketlerinin (örn. 10.000 dk/ay) fatura yenilenme gününe ve ücretlendirme periyoduna (1 sn / 6 sn / 60 sn) göre canlı tüketimini, kalan dakikayı ve ay sonu aşım riskini takip eder.",
+      "Dış hatlarda tanımlı aylık dakika paketlerinizin fatura dönemine ve ücretlendirme periyoduna göre ne kadar kullanıldığını ve kalan dakikanızı takip eder.",
     screenshots: [
       { src: "/screenshots/reports/rapor-operator-dakika.jpg", caption: "Operatör Dakika & Paket — Aylık dakika kotası, kullanılan/kalan dakika yüzdesi ve fatura yenilenme günü", routeHint: "Çağrı Raporları & Analiz → Operatör Dakika & Paket" }
     ],

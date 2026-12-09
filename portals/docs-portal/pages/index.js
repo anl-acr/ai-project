@@ -9,10 +9,10 @@ export default function DocsIndexPage() {
   return (
     <DocsShell activeChapter={null}>
       <Head>
-        <title>Nornia Doküman — Detaylı Kurulum &amp; Kullanım Kılavuzu</title>
+        <title>Nornia Doküman — Kurulum ve Kullanım Kılavuzu</title>
         <meta
           name="description"
-          content="Nornia Enterprise AI PBX 98 sayfalık menü, Temsilci Çağrı Paneli ve rapor bazlı kapsamlı kullanım kılavuzu: 257+ canlı ekran görüntüsü, tüm aktif çağrı ekranları, parametre/alt pencere tabloları ve modül bazlı PDF indirme."
+          content="Nornia kurulum, temsilci kullanım rehberi, santral ayarları ve rapor kılavuzları. Güncel ekran görüntüleri, ayar açıklamaları ve modül bazlı PDF dokümanları."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -29,16 +29,16 @@ export default function DocsIndexPage() {
             </div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100/80 dark:bg-white/10 border border-indigo-200/80 dark:border-white/15 text-[11px] font-bold text-indigo-700 dark:text-indigo-200">
               <Sparkles size={13} className="text-amber-500 dark:text-amber-300" />
-              <span>{MANUAL_META.product} • Kurumsal Kullanım Kılavuzu</span>
+              <span>{MANUAL_META.product} • Kullanım Kılavuzu</span>
             </div>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight max-w-3xl text-slate-900 dark:text-white">
-            Santralinizin Her Menüsü İçin En İnce Ayrıntısına Kadar Kullanım Kılavuzu
+            Nornia Kurulum ve Kullanım Kılavuzu
           </h1>
 
           <p className="text-xs sm:text-sm text-slate-600 dark:text-indigo-100/90 leading-relaxed max-w-3xl">
-            Nornia santral arayüzündeki {MANUAL_GROUPS.length} ana menü grubu ve {MANUAL_CHAPTERS.length} ayrı modülün tamamı için gerçek canlı ekran görüntüleri (Temsilci Çağrı Paneli&apos;nin 10 sekmesi ve aktif görüşme/transfer/konferans/ACW ekranları dahil), her form alanının teknik açıklaması, rol yetki kodları (RBAC), adım adım uygulama örnekleri, sorun giderme matrisleri ve tek tıkla indirilebilir kurumsal A4 PDF kılavuzları.
+            Kurulumdan günlük temsilci kullanımına, santral ayarlarından raporlara kadar sistemdeki tüm ekranları adım adım burada bulabilirsiniz. Her bölümde güncel ekran görüntüleri, ayarların ne işe yaradığı, sık karşılaşılan sorunların çözümleri ve indirebileceğiniz PDF kılavuzları yer alır.
           </p>
 
           <div className="flex flex-wrap gap-3 pt-1">
@@ -70,14 +70,14 @@ export default function DocsIndexPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-indigo-50 dark:bg-indigo-500/30 dark:hover:bg-indigo-500/45 border border-indigo-200 dark:border-white/20 text-indigo-700 dark:text-white text-xs font-extrabold transition"
             >
               <FileDown size={14} />
-              <span>Tüm {MANUAL_CHAPTERS.length} Sayfayı Tek PDF İndir</span>
+              <span>Tam Kılavuzu PDF İndir</span>
             </a>
             <a
               href="https://api.nornia.com.tr"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-white text-xs font-bold transition"
             >
               <Code2 size={14} />
-              <span>Geliştirici API Portalı</span>
+              <span>API Dokümantasyonu</span>
             </a>
           </div>
         </section>
@@ -89,9 +89,9 @@ export default function DocsIndexPage() {
               <BookOpen size={18} />
             </div>
             <div>
-              <div className="text-xs font-black">{MANUAL_CHAPTERS.length} Özel Menü Sayfası</div>
+              <div className="text-xs font-black">{MANUAL_CHAPTERS.length} Konu Başlığı</div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {MANUAL_GROUPS.length} grup altında tüm yönetici ekranları, 11 sayfalık Temsilci Rehberi ve 48 ayrı rapor.
+                Kurulum, temsilci rehberi, santral ayarları, yapay zeka ve tüm rapor ekranları tek yerde.
               </p>
             </div>
           </div>
@@ -100,9 +100,9 @@ export default function DocsIndexPage() {
               <FileDown size={18} />
             </div>
             <div>
-              <div className="text-xs font-black">{MANUAL_CHAPTERS.length + 1} Hazır Kurumsal PDF</div>
+              <div className="text-xs font-black">Sayfa veya Tam PDF</div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                İster sadece tek bir menünün PDF&apos;ini, ister tüm santralin tam kullanım kitabını anında indirin.
+                İsterseniz sadece baktığınız bölümü, isterseniz tüm kılavuzu tek PDF olarak indirebilirsiniz.
               </p>
             </div>
           </div>
@@ -111,15 +111,15 @@ export default function DocsIndexPage() {
               <Shield size={18} />
             </div>
             <div>
-              <div className="text-xs font-black">RBAC &amp; Canlı Görseller</div>
+              <div className="text-xs font-black">Güncel Görseller ve Yetkiler</div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Her sayfada gerekli rol yetki kodları, canlı santral ekran görüntüsü ve sorun giderme çözümleri.
+                Her bölümde ekran görüntüleri, gerekli kullanıcı yetkileri ve pratik çözüm notları bulunur.
               </p>
             </div>
           </div>
         </div>
 
-        {/* All 7 Menu Groups Directory */}
+        {/* All Menu Groups Directory */}
         <div className="space-y-8">
           {MANUAL_GROUPS.map((grp, gIdx) => {
             const items = MANUAL_CHAPTERS.filter((c) => c.groupId === grp.id);
@@ -128,7 +128,7 @@ export default function DocsIndexPage() {
                 <div className="flex flex-wrap items-end justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                   <div>
                     <div className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                      GRUP {gIdx + 1} • {items.length} MENÜ SAYFASI
+                      BÖLÜM {gIdx + 1} • {items.length} SAYFA
                     </div>
                     <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
                       {grp.title}
