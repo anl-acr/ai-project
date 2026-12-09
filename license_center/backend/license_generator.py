@@ -83,7 +83,8 @@ def generate_signed_license_key(tenant_code: str, expiry_date_str: str, hw_id: s
     clean_hw = hw_id.strip().upper().replace("-", "").replace("HW", "") or "UNBOUND"
     
     if expiry_date_str.lower() in ["unlimited", "suresiz", "limitsiz"]:
-        base_key = f"AIDA-{clean_code}-UNLIMITED-MASTER"
+        sig = compute_license_signature(tenant_code, "unlimited", clean_hw)
+        base_key = f"AIDA-{clean_code}-UNLIMITED-{clean_hw}-{sig}"
     else:
         sig = compute_license_signature(tenant_code, expiry_date_str, clean_hw)
         base_key = f"AIDA-{clean_code}-{clean_date_digits}-{clean_hw}-{sig}"

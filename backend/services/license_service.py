@@ -162,6 +162,17 @@ def verify_license_key(tenant_code: str, license_key: str) -> dict:
         hw_part = parts[3]
         sig_part = parts[4]
     elif len(parts) == 4 and parts[0] == "AIDA":
+        # Legacy Panel-issued unlimited key format: AIDA-{TENANT_CODE}-UNLIMITED-MASTER
+        if parts[2] in ("UNLIMITED", "SURESIZ", "LIMITSIZ") and parts[3] == "MASTER":
+            clean_req_code = str(tenant_code or "").strip().lower().replace("-", "")
+            clean_key_code = parts[1].strip().lower().replace("-", "")
+            if clean_key_code and (not clean_req_code or clean_key_code == clean_req_code or clean_req_code == "default"):
+                return {
+                    "valid": True,
+                    "expires_at": "unlimited",
+                    "reason": "Süresiz Lisans",
+                    "custom_quotas": custom_quotas,
+                }
         # Legacy 4-part unbound format: AIDA-TENANTCODE-YYYYMMDD-SIG8
         key_tenant_code = parts[1].strip().lower()
         date_part = parts[2]
