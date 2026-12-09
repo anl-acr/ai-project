@@ -197,6 +197,7 @@ const NotificationCenterBell = dynamic(() => import("../components/common/Notifi
 const KeyboardShortcutsModal = dynamic(() => import("../components/common/KeyboardShortcutsModal"), { ssr: false });
 const Customer360Drawer = dynamic(() => import("../components/common/Customer360Drawer"), { ssr: false });
 const WebPhoneDiagnosticsModal = dynamic(() => import("../components/common/WebPhoneDiagnosticsModal"), { ssr: false });
+const WebPhoneAlertButton = dynamic(() => import("../components/common/WebPhoneAlertButton"), { ssr: false });
 const NorniaSystemAssistantModal = dynamic(() => import("../components/common/NorniaSystemAssistantModal"), { ssr: false });
 const KvkkConsentModal = dynamic(() => import("../components/modals/KvkkConsentModal"), { ssr: false });
 const SupervisorBreakApprovalToast = dynamic(() => import("../components/common/SupervisorBreakApprovalToast"), { ssr: false });
@@ -6459,6 +6460,7 @@ export default function Home() {
         >
           {/* Sol Bölge */}
           <div className={`${isHorizontalCallCenterBar ? "shrink-0" : "shrink-0 lg:shrink"} flex items-center justify-start gap-2 min-w-0 relative z-20`}>
+            <WebPhoneAlertButton />
             {(isDesktopMode || (activeTab === "call-center" && (isAgentOnlyUser || isAgentFullScreenMode))) && (
               <div
                 onClick={() => setIsNorniaAssistantOpen(true)}

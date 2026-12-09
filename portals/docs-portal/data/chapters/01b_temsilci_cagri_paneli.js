@@ -292,7 +292,7 @@ export const CHAPTERS_TEMSILCI_PANELI = [
         tabTitle: "Alt Pencere: Web Telefon 6'lı Sistem Kontrolü & Sorun Giderme Ekranı",
         badge: "Web Telefon → Sistem Kontrolü",
         screenshot: { src: "/screenshots/tabs/call-panel/deep/webphone-diagnostics.jpg", caption: "Web Telefon Sistem Kontrolü — İnternet, HTTPS/WebRTC, Mikrofon İzni, Santral WSS/SIP, Web Lock ve Hoparlör 6'lı Tanılama", routeHint: "Web Telefon → 'WEB TELEFON HAZIR' Rozeti" },
-        description: "Web Telefon üstündeki yeşil/kırmızı durum rozetine tıklayıp açabileceğiniz 6 adımlı otomatik sağlık kontrolüdür.",
+        description: "Herhangi bir bağlantı, mikrofon veya donanım sorunu tespit edildiğinde üst barın en solunda temadan bağımsız kırmızı ve kalp atış ritmiyle yanıp sönen ikaz ikonu belirir; tıkladığınızda bu 6 adımlı tanılama penceresi açılır. Sorun giderildiğinde ikaz ikonu ekrandan otomatik olarak kaybolur (dilediğiniz zaman Web Telefon durum rozetinden manuel olarak da açabilirsiniz).",
         fields: [
           { name: "Cihaz Anahtarı (AIDA-DEV-...) & 6 Canlı Kontrol Satırı", type: "İnternet / HTTPS / Mikrofon / WSS-SIP / Web Lock / Hoparlör Testi", defaultVal: "Tekrar Tara + Test Sesi Çal", required: false, effect: "Mikrofon engellendiyse veya tarayıcı sekmeyi uyutuyorsa anında kırmızı uyarı ve tek tıkla çözüm rehberi sunar." }
         ]

@@ -650,17 +650,9 @@ class WebphoneManager {
       nextPatch.memorySaverDetected = false;
     }
 
-    // Auto-open popup when a blocking issue is present for an active agent (and not manually dismissed for the exact same issue signature)
-    if (
-      !isSuperAdminWithoutExt &&
-      curUser &&
-      report.hasBlockingIssue &&
-      options.autoOpenIfCritical !== false &&
-      issueSignature &&
-      this.state.diagnosticsDismissedKey !== issueSignature
-    ) {
-      nextPatch.diagnosticsModalOpen = true;
-    }
+    // Never auto-open the diagnostics modal intrusively over the workspace;
+    // issues are surfaced via the leftmost red heartbeat alert button in the top bar
+    // and open the diagnostics modal only when the user clicks it.
 
     const prevReport = this.state.healthReport;
     const isUnchangedPeriodic =

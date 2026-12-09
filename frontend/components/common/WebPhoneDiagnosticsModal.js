@@ -39,9 +39,9 @@ export default function WebPhoneDiagnosticsModal() {
       webphoneManager.openDiagnosticsModal();
     };
     window.addEventListener("OPEN_WEBPHONE_DIAGNOSTICS", handleOpenEvent);
-    // Run an initial check 2.5s after mount
+    // Run an initial silent check 2.5s after mount (surfaces top-bar alert icon if any issue exists)
     const initTimer = setTimeout(() => {
-      webphoneManager.runDiagnosticsCheck({ reason: "mount_check", autoOpenIfCritical: true });
+      webphoneManager.runDiagnosticsCheck({ reason: "mount_check", autoOpenIfCritical: false });
     }, 2500);
     return () => {
       unsub();
@@ -126,31 +126,9 @@ export default function WebPhoneDiagnosticsModal() {
     !curUser?.extension &&
     !wpState.webrtcConfig?.agentExtension;
 
-  const hasPersistentIssue =
-    !isSuperAdminWithoutExt &&
-    curUser &&
-    report &&
-    report.criticalCount > 0;
-
   return (
     <>
-      {/* Persistent Floating Alert Pill when an issue exists and popup is closed */}
-      {!isOpen && hasPersistentIssue && (
-        <button
-          type="button"
-          onClick={() => webphoneManager.openDiagnosticsModal()}
-          className="fixed bottom-4 left-4 z-[85] flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white shadow-xl border border-rose-400/40 transition-all cursor-pointer animate-bounce"
-          title="Web Telefon sorunlarını görüntülemek ve çözmek için tıklayın"
-        >
-          <AlertTriangle size={16} className="shrink-0" />
-          <div className="flex flex-col text-left leading-tight">
-            <span className="text-[11px] font-extrabold">Web Telefon Uyarısı ({report.criticalCount || 1} Sorun)</span>
-            <span className="text-[9px] text-rose-100 font-semibold">Detay ve çözüm için tıklayın</span>
-          </div>
-        </button>
-      )}
-
-      {/* Main Diagnostics Popup Modal */}
+      {/* Main Diagnostics Popup Modal (opened manually via top-bar leftmost red heartbeat alert icon or diagnostics button) */}
       {isOpen && report && (
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"

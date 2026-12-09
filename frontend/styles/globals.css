@@ -1841,3 +1841,49 @@ html[data-ui-motion="off"] .aida-app-shell[data-fresh-login="true"] .aida-app-to
 html[data-ui-motion="off"] .aida-app-shell[data-fresh-login="true"] .aida-app-main > *:not(.aida-app-topbar) {
   animation: none !important;
 }
+
+/* Theme-independent Red Heartbeat ("lub-dub") WebPhone Alert Icon in Top Bar */
+@keyframes norniaAlertHeartbeat {
+  0% {
+    transform: scale(1);
+    opacity: 0.92;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55);
+  }
+  14% {
+    transform: scale(1.14);
+    opacity: 1;
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.25);
+  }
+  26% {
+    transform: scale(0.98);
+    opacity: 0.84;
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12);
+  }
+  38% {
+    transform: scale(1.11);
+    opacity: 1;
+    box-shadow: 0 0 0 9px rgba(220, 38, 38, 0);
+  }
+  58% {
+    transform: scale(1);
+    opacity: 0.78;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+}
+
+.nornia-alert-heartbeat {
+  animation: norniaAlertHeartbeat 1.45s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  will-change: transform, opacity, box-shadow;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nornia-alert-heartbeat {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.35);
+  }
+}
