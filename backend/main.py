@@ -62354,7 +62354,7 @@ async def get_webrtc_config(request: Request, db: AsyncSession = Depends(get_db)
     try:
         user_info = None
         try:
-            user_info = getattr(request.state, "auth_user", None) or await get_user_info(request)
+            user_info = getattr(request.state, "auth_user", None) or get_user_info(request)
         except Exception:
             pass
             

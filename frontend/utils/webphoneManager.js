@@ -1312,6 +1312,8 @@ class WebphoneManager {
       }
     };
 
+    let lastRegister200OkAt = 0;
+
     if (ua.transport) {
       if (typeof ua.transport.send === "function") {
         const originalSend = ua.transport.send.bind(ua.transport);
@@ -1337,7 +1339,13 @@ class WebphoneManager {
               }
             }
           }
-          if (message.includes("SIP/2.0 200 OK") && message.includes("REGISTER")) {
+          if (
+            myGen === this._uaGeneration &&
+            this.userAgent === ua &&
+            message.includes("SIP/2.0 200 OK") &&
+            message.includes("REGISTER")
+          ) {
+            lastRegister200OkAt = Date.now();
             this._reconnectAttempt = 0;
             if (this.reconnectTimer) {
               clearTimeout(this.reconnectTimer);
@@ -1362,9 +1370,8 @@ class WebphoneManager {
         }
       };
 
-      const myGen = this._uaGeneration;
       ua.transport.onDisconnect = (err) => {
-        if (myGen !== this._uaGeneration || this.ua !== ua) return;
+        if (myGen !== this._uaGeneration || this.userAgent !== ua) return;
         const msg = err ? (err.message || "Bağlantı Kesildi") : "Sunucu WSS bağlantıyı kapattı";
         this.setState({
           error: `Asterisk WSS Bağlantı Hatası (${msg})`,
@@ -1375,31 +1382,36 @@ class WebphoneManager {
       };
     }
 
-    const startGen = this._uaGeneration;
+    const startGen = myGen;
     ua.start()
       .then(() => {
-        if (startGen !== this._uaGeneration || this.ua !== ua) return;
+        if (startGen !== this._uaGeneration || this.userAgent !== ua) return;
         this._reconnectAttempt = 0;
         const registerer = new SIP.Registerer(ua, { expires: 120 });
         this.registerer = registerer;
         registerer.stateChange.addListener((st) => {
-          if (startGen !== this._uaGeneration || this.ua !== ua) return;
+          if (startGen !== this._uaGeneration || this.userAgent !== ua) return;
           if (st === SIP.RegistererState.Registered) {
+            lastRegister200OkAt = Date.now();
             this._reconnectAttempt = 0;
             this.setState({ registered: true, error: "" });
             this.startRegisterNotifyLoop();
             this.runDiagnosticsCheck({ reason: "sip_registered_event", autoOpenIfCritical: false });
           } else if (st === SIP.RegistererState.Unregistered || st === SIP.RegistererState.Terminated) {
-            this.setState({ registered: false });
-            if (startGen === this._uaGeneration && this.ua === ua) {
-              this.scheduleReconnect(config, false);
+            // Respect intercepted Asterisk 200 OK REGISTER responses (SIP.js may reject strict Contact matching)
+            const recentlyConfirmedBy200Ok = lastRegister200OkAt > 0 && Date.now() - lastRegister200OkAt < 30000;
+            if (!recentlyConfirmedBy200Ok) {
+              this.setState({ registered: false });
+              if (startGen === this._uaGeneration && this.userAgent === ua) {
+                this.scheduleReconnect(config, false);
+              }
             }
           }
         });
         return registerer.register();
       })
       .catch((err) => {
-        if (startGen !== this._uaGeneration || this.ua !== ua) return;
+        if (startGen !== this._uaGeneration || this.userAgent !== ua) return;
         console.error("[WebphoneManager] Start/Register error:", err);
         this.setState({
           error: `WebRTC Bağlantı Hatası: ${err.message || "Sunucu Yanıt Vermedi"}`,
@@ -1505,14 +1517,18 @@ class WebphoneManager {
       .then((d) => {
         this._lastPresenceSyncAt = Date.now();
         if (d?.client_disabled) {
+          this._uaGeneration = (this._uaGeneration || 0) + 1;
           if (this.registerer) {
             try {
               this.registerer.unregister().catch(() => {});
             } catch (_) {}
+            this.registerer = null;
           }
           if (this.userAgent) {
+            const oldUa = this.userAgent;
+            this.userAgent = null;
             try {
-              this.userAgent.stop();
+              oldUa.stop();
             } catch (_) {}
           }
           this.setState({
@@ -1527,14 +1543,18 @@ class WebphoneManager {
           return;
         }
         if (d?.device_blocked) {
+          this._uaGeneration = (this._uaGeneration || 0) + 1;
           if (this.registerer) {
             try {
               this.registerer.unregister().catch(() => {});
             } catch (_) {}
+            this.registerer = null;
           }
           if (this.userAgent) {
+            const oldUa = this.userAgent;
+            this.userAgent = null;
             try {
-              this.userAgent.stop();
+              oldUa.stop();
             } catch (_) {}
           }
           this.setState({
