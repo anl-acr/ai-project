@@ -41,7 +41,9 @@ const UAT_MODULES = [
       { id: "UAT-01.5", title: "Parolamı Unuttum Akışı", steps: "Giriş ekranından 'Parolamı Unuttum' deyin, gelen e-postadaki linke tıklayıp yeni şifre belirleyin.", expected: "Sıfırlama bağlantısı sunucunun gerçek adresiyle açılır ve yeni şifreyle giriş yapılabilir." },
       { id: "UAT-01.6", title: "Güvenilen Cihaz Kilidi (Trusted Device)", steps: "Kullanıcıda cihaz kilidini açın ve farklı bir tarayıcı / gizli sekmeden giriş deneyin.", expected: "Yetkisiz cihaz engellenir ve Olay Günlükleri'ne DEVICE_KEY_BLOCKED kaydı düşer." },
       { id: "UAT-01.7", title: "KVKK İlk Giriş Onay Popup'ı", steps: "KVKK ayarlarından onayı aktifleştirip onay vermemiş bir kullanıcıyla giriş yapın.", expected: "Onay ekranı açılır, kabul edilince yasal onay logu kaydedilir ve tekrar sorulmaz." },
-      { id: "UAT-01.8", title: "Çıkış Sonrası Eski Token İptali", steps: "Çıkış Yap (Logout) butonuna basın, tarayıcı Geri tuşuna basın veya eski token ile API deneyin.", expected: "Eski NSESS token sunucuda anında iptal edilir (401 Unauthorized)." }
+      { id: "UAT-01.8", title: "Çıkış Sonrası Eski Token İptali", steps: "Çıkış Yap (Logout) butonuna basın, tarayıcı Geri tuşuna basın veya eski token ile API deneyin.", expected: "Eski NSESS token sunucuda anında iptal edilir (401 Unauthorized)." },
+      { id: "UAT-01.9", title: "Güvenlik Kasası (AES-256-GCM / Argon2id) & API Maskeleme", steps: "Mevcut ve yeni oluşturulan kullanıcı şifreleriyle giriş yapın; AI/Kanal ayarları yanıtlarında kayıtlı API anahtarlarını kontrol edin.", expected: "Şifre doğrulama hatasız çalışır; ayar yanıtlarında ham API anahtarları yerine maskeli (****) değer döner." },
+      { id: "UAT-01.10", title: "Gerçek Geo-IP Ülke Engelleme (HTTP & SIP)", steps: "Güvenlik Kalkanı → Ülke Engeli ekranında IP test aracını (/api/security/geo/test) çalıştırın ve örnek ülke kuralını test edin.", expected: "Ülke tespiti doğru döner; engelli ülke HTTP ve SIP (Fail2Ban) tarafında engellenir, LAN/WireGuard IP'leri beyaz listede kalır." }
     ]
   },
   {
@@ -50,8 +52,10 @@ const UAT_MODULES = [
     tests: [
       { id: "UAT-02.1", title: "Kısıtlı Özel Rol Denetimi", steps: "Sadece Çağrı Paneli, Rehber (Okuma) ve CDR yetkili yeni rol oluşturup bir kullanıcıya atayın.", expected: "Kullanıcı yalnızca izinli sekmeleri görür; ekleme/silme butonları gizlidir." },
       { id: "UAT-02.2", title: "Şef Rolüne Sistem/Log Yetkisi Verme", steps: "Şef (Supervisor) rolüne Olay Günlükleri veya Güvenlik Kalkanı yetkisi verip giriş yapın.", expected: "Ekran call-center'a geri atmadan sorunsuz açılır." },
-      { id: "UAT-02.3", title: "Çoklu Müşteri (Tenant B) İzolasyonu", steps: "Yeni bir test müşterisi (Tenant B) ve 1 kullanıcısını oluşturup onunla giriş yapın.", expected: "Tenant B kullanıcısı Ana Müşteri çağrılarını, rehberini ve sunucu altyapı sekmelerini (SSH, Backup, Rate Limit, RAS) kesinlikle göremez." },
-      { id: "UAT-02.4", title: "Lisans & Kota Sınır Kontrolü", steps: "Tenant kotasından fazla dahili veya eşzamanlı çağrı kanalı tanımlamayı deneyin.", expected: "Net Türkçe uyarı ile limit aşımı engellenir." }
+      { id: "UAT-02.3", title: "Çoklu Müşteri (Tenant B) İzolasyonu", steps: "Yeni bir test müşterisi (Tenant B) ve 1 kullanıcısını oluşturup onunla giriş yapın.", expected: "Tenant B kullanıcısı Ana Müşteri çağrılarını, rehberini, WebSocket akışlarını, telefon yönlendirmelerini ve sunucu altyapı sekmelerini kesinlikle göremez." },
+      { id: "UAT-02.4", title: "Lisans & Kota Sınır Kontrolü", steps: "Tenant kotasından fazla dahili veya eşzamanlı çağrı kanalı tanımlamayı deneyin.", expected: "Net Türkçe uyarı ile limit aşımı engellenir." },
+      { id: "UAT-02.5", title: "İmzalı Süresiz/Süreli Lisans & Donanım Kilidi (HWID)", steps: "Mevcut süresiz anahtarın uyarısız doğrulandığını görün; Panel'den yeni imzalı lisans üretip doğrulayın ve oynanmış anahtar/farklı HWID reddini test edin.", expected: "Geçerli anahtarlar onaylanır; değiştirilmiş imza veya kopyalanmış donanım kimliği anında reddedilir." },
+      { id: "UAT-02.6", title: "Eş Zamanlı Çağrı (Linkedid/SC) & Akıllı Kapasite Önerisi", steps: "Panelde abone sayısı ve paket seçerek önerilen eş zamanlı çağrı hesabını görün; santral panosundaki lisans kotasıyla karşılaştırın.", expected: "Öneri otomatik hesaplanır; santral eş zamanlı çağrıları Linkedid bazlı doğru sayar ve lisans değeriyle uyuşur." }
     ]
   },
   {
@@ -67,7 +71,15 @@ const UAT_MODULES = [
       { id: "UAT-03.7", title: "3'lü Konferans & Konferans Odası", steps: "Konferans odasını 3 farklı cihazdan arayın ve panelden sustur/çıkar deneyin.", expected: "3 taraf birbirini net duyar; yönetici kontrolleri anında etki eder." },
       { id: "UAT-03.8", title: "Çağrı Toplama (*8 / Pickup Grubu)", steps: "Aynı gruptaki bir dahili çalarken diğer dahiliden *8 veya Pickup tuşuna basın.", expected: "Çalan çağrı anında diğer dahiliye çekilir ve ses kurulur." },
       { id: "UAT-03.9", title: "Web Phone Çıkışta Çevrimdışı LED", steps: "Web Phone bağlı kullanıcıyla çıkış yapın ve Kullanıcılar listesine bakın.", expected: "Dahilinin Web Phone LED'i anında çevrimdışı durumuna geçer." },
-      { id: "UAT-03.10", title: "Dış IVR DTMF Tuşlama Testi", steps: "Dışarıdaki bir IVR (operatör/banka) numarasını arayıp 1, 2, # tuşlarına basın.", expected: "Karşı IVR tuşlamaları eksiksiz algılar (RFC2833)." }
+      { id: "UAT-03.10", title: "Dış IVR DTMF Tuşlama Testi", steps: "Dışarıdaki bir IVR (operatör/banka) numarasını arayıp 1, 2, # tuşlarına basın.", expected: "Karşı IVR tuşlamaları eksiksiz algılar (RFC2833)." },
+      { id: "UAT-03.11", title: "Web Telefon İkon Barı & Üst Bar Kalp Atışlı İkaz İkonu", steps: "Web Telefon başlığındaki Oto Cevap & Gürültü Engelleme ikonlarını ve üst barın en solunu kontrol edin.", expected: "Yazılar taşmadan tek satır ikon olarak durur; sorun yoksa kırmızı ikaz ikonu gizlenir, sorun olduğunda kalp atışı ile yanıp sönerek Sistem Kontrolü modalını açar." },
+      { id: "UAT-03.12", title: "Web Telefon Çalarken/Görüşmede Tam Genişlik & Açılır DTMF", steps: "Gelen çağrıda karşılama kartını, aktif görüşmede ise sol tuş takımının gizlenip açılır Tuşlar (DTMF) ve Transfer/Konferans butonlarının görünümünü test edin.", expected: "Ringing ekranı ortalanır, çift tıkta hata vermez; InCall'da tam genişlik açılır, DTMF duyulabilir gider, görüşme bitince tuş alanı temizlenir." },
+      { id: "UAT-03.13", title: "Call Flip (Cihazlar Arası Aktarım)", steps: "Aktif görüşmeyi Web Telefon ile Mobil veya Masaüstü uygulama arasında Call Flip ile devredin.", expected: "Çağrı düşmeden hedef cihaza geçer ve ses kesintisiz devam eder." },
+      { id: "UAT-03.14", title: "Canlı Çevirmen (Tam Yükseklik Geçişi)", steps: "Aktif görüşmede 'Çeviri / Not' butonuna basıp Canlı Çevirmen paneline geçin ve geri dönün.", expected: "Panel altta boşluk bırakmadan tam yükseklikte açılır ve not alanıyla sorunsuz yer değiştirir." },
+      { id: "UAT-03.15", title: "Akustik Ses Biyometrisi (EMB_V1)", steps: "Bir müşteri için ses profili kaydedin (enrollment), ardından yeni çağrıda canlı ses doğrulama penceresini açın.", expected: "Kayıt ve canlı doğrulama hatasız çalışır; mini widget'ta biyometri ve çevirmen butonları yer almaz." },
+      { id: "UAT-03.16", title: "Kullanıcı Bazlı Otomatik Cevaplama (Auto-Answer)", steps: "Kullanıcı özellik sekmesinden veya Web Telefon üst ikonundan Otomatik Cevaplama açıp bu dahiliyi arayın.", expected: "Gelen çağrı belirlenen gecikme süresi (sn) sonunda kulaklıkta otomatik açılır." },
+      { id: "UAT-03.17", title: "SRTP (force_srtp / Trunk) & Farklı Zil Sesi (Distinctive Ring)", steps: "Trunk/PBX SRTP açıp Asterisk senkronlayın; özel çağrı kuralı ile Distinctive Ringing test edin.", expected: "pjsip_custom.conf içinde media_encryption=sdes oluşur; masa telefonuna Alert-Info başlığı doğru gider." },
+      { id: "UAT-03.18", title: "Mobil VoIP Push (APNs / FCM)", steps: "Mobil uygulama arka planda/kapalıyken bu dahiliye gelen çağrı bırakın.", expected: "Mobil cihaza VoIP push bildirimi düşer ve çağrı karşılanabilir." }
     ]
   },
   {
@@ -92,7 +104,8 @@ const UAT_MODULES = [
       { id: "UAT-05.3", title: "3 Seviyeli GSM Yönlendirme (Her Zaman / Meşgul / Cevapsız)", steps: "Dahili çevrimdışıyken veya açmadığında GSM yönlendirmesini aktif edip arayın.", expected: "Belirlenen timeout sonunda çağrı cep telefonuna düşer." },
       { id: "UAT-05.4", title: "Sticky Agent (Son Görüştüğü Temsilci)", steps: "Aynı cep numarasıyla iki kez arayın (ilk görüşme bitince tekrar arayın).", expected: "Son görüştüğü temsilci müsaitse çağrı doğrudan ona düşer." },
       { id: "UAT-05.5", title: "Sesli Posta (Voicemail) & E-Posta İletimi", steps: "Cevapsız çağrıda sesli mesaj bırakın, panelden dinleyin ve e-posta kutunuzu kontrol edin.", expected: "Sesli mesaj kaydı 404 vermeden çalar ve e-posta bildirimi ulaşır." },
-      { id: "UAT-05.6", title: "Kara Liste (Blacklist) Engelleme", steps: "Test cep numaranızı karalisteye ekleyin, santrali arayın, ardından numarayı karalisteden silin.", expected: "Engelli numara anında reddedilir ve güvenlik raporuna işlenir." }
+      { id: "UAT-05.6", title: "Kara Liste (Blacklist) Engelleme", steps: "Test cep numaranızı karalisteye ekleyin, santrali arayın, ardından numarayı karalisteden silin.", expected: "Engelli numara anında reddedilir ve güvenlik raporuna işlenir." },
+      { id: "UAT-05.7", title: "Sesli Mesaj (Voicemail) Otomatik Yazıya Döküm (STT)", steps: "Bir dahiliye sesli mesaj bırakın ve birkaç saniye sonra Sesli Posta ekranını yenileyin.", expected: "Sesli mesaj otomatik yazıya dökülür ve metin dökümü kayıt kartında görünür." }
     ]
   },
   {
@@ -103,7 +116,15 @@ const UAT_MODULES = [
       { id: "UAT-06.2", title: "Mola Başlat/Bitir & Puantaj Raporu", steps: "Temsilciyi 1 dakikalık molaya çıkarın (çağrı gelmediğini görün), sonra molayı bitirin.", expected: "Moladayken çağrı düşmez; süre günlük performans ve Mola/Puantaj raporuna işlenir." },
       { id: "UAT-06.3", title: "Süpervizör Dinle / Fısılda / Araya Gir (ChanSpy)", steps: "Aktif bir çağrıya canlı izleme ekranından ve masa telefonundan Dinle/Fısılda/Araya Gir deneyin.", expected: "Dinle sessizdir, Fısılda'yı müşteri duymaz, Araya Gir'de 3 taraf konuşur." },
       { id: "UAT-06.4", title: "Canlı Çağrı Aktarma & Sonlandırma", steps: "Gerçek Zamanlı Çağrı İzleme ekranından aktif bir çağrıyı sonlandırın.", expected: "Çağrı anında kapanır ve panelden düşer." },
-      { id: "UAT-06.5", title: "Geri Arama (Callback) & Cevapsız Sahiplenme", steps: "Cevapsız bir çağrıyı temsilci panelinden sahiplenip geri arama kaydını tamamlayın.", expected: "Sahiplenme durumu diğer temsilcilere yansır ve tamamlandı olarak kapanır." }
+      { id: "UAT-06.5", title: "Geri Arama (Callback) & Cevapsız Sahiplenme", steps: "Cevapsız bir çağrıyı temsilci panelinden sahiplenip geri arama kaydını tamamlayın.", expected: "Sahiplenme durumu diğer temsilcilere yansır ve tamamlandı olarak kapanır." },
+      { id: "UAT-06.6", title: "Dinamik Kuyruk Giriş/Mola Kapısı & Öncelik Seviyesi (1–10)", steps: "Kuyruktan çıkış yapmış temsilciye direkt çağrı gönderin; mola açıkken kuyruk ayarı kaydedip reload yapın; üye Öncelik Seviyesini (1–10) kontrol edin.", expected: "Çıkış yapmış temsilci direkt çağrı/ACW sonrası otomatik login olmaz; reload sonrası mola durumu korunur." },
+      { id: "UAT-06.7", title: "Kısa Bekleyen Çağrı Eşiği (Short Abandon)", steps: "Kuyrukta varsayılan kapalı geldiğini görün; açıp 10 sn yazın ve kuyruğa 10 sn altında kapatılan bir test çağrısı bırakın.", expected: "10 sn altındaki bu çağrı raporlarda, Wallboard'da, geri arama listesinde ve bildirimlerde kayıp çağrı sayılmaz." },
+      { id: "UAT-06.8", title: "Akıllı ACW, Zorunlu Sonuç Kodlaması & Satır İçi Geri Arama", steps: "Kuyrukta zorunlu kodlama açın; çağrı bitiminde not yazarken/dikte ederken yeni çağrı gelmediğini, kod seçmeden hazır moda geçilemediğini ve aynı ekrandan geri arama planlandığını test edin.", expected: "Not yazma koruması çalışır, sonuç kodu seçilmeden kilidi açmaz ve planlanan geri arama kaydedilir." },
+      { id: "UAT-06.9", title: "Kuyruk Konuşma Metni (Call Script) & CTI Gömülü CRM Iframe", steps: "Kuyrukta konuşma metnini aktif edin; kullanıcı CTI sekmesinden gömülü CRM Iframe açıp URL girin ve bu kuyruktan çağrı alın.", expected: "Kuyruğun konuşma metni Web Telefonda görünür; CRM sayfası Temsilci Masaüstü / Web Telefonda gömülü iframe olarak açılır." },
+      { id: "UAT-06.10", title: "Süpervizör Kokpiti: El Kaldır (SOS), Canlı Dengeleme & Kriz Duyurusu", steps: "Temsilciden El Kaldır (SOS) basın; süpervizörden canlı kuyruk üyesi ekle/çıkar/mola yapın ve üst şeride ekip kriz duyurusu gönderin.", expected: "SOS uyarısı süpervizöre anında düşer, kuyruk değişimi canlı yansır ve duyuru temsilci üst şeridinde akar." },
+      { id: "UAT-06.11", title: "Canlı Ekran İzleme & Otomatik Ekran Görüntüsü / Video Kaydı", steps: "Temsilci ilk girişte tek seferlik ekran onayını versin; süpervizörden tekrar onay istemeden canlı izleme, anlık ekran görüntüsü/video kaydı ve Sistem Ayarları otomatik kayıt aç/kapa ayarlarını test edin.", expected: "Canlı izleme sorunsuz açılır; manuel ve otomatik ekran görüntüsü/video kayıtları rapora işlenir." },
+      { id: "UAT-06.12", title: "Wallboard Proaktif Eşik Alarmları & WhatsApp Çağrı Sonrası Anket (NPS)", steps: "Kuyrukta eşik alarmını açıp yöneticisine WhatsApp/E-posta uyarısını test edin; anket ayarında WhatsApp seçip test çağrısını sonlandırın.", expected: "Eşik aşımında kuyruk yöneticisine bildirim gider; çağrı bitince arayan numaraya WhatsApp anketi iletilir." },
+      { id: "UAT-06.13", title: "Kuyruk AI Slot Havuzu (1–100) & Ağırlıklı Chat ACD / Blending", steps: "Kuyruğa AI asistan eş zamanlı slot sayısı tanımlayın; Omnichannel karıştırma (blending) ve ağırlıklı chat dağıtımını test edin.", expected: "AI slot limitleri Asterisk hint'leriyle çalışır; ses + sohbet eş zamanlı kapasite dengesi korunur." }
     ]
   },
   {
@@ -115,7 +136,12 @@ const UAT_MODULES = [
       { id: "UAT-07.3", title: "İsimle Dahiliye Transfer", steps: "AI görüşmesinde kayıtlı bir personelin adını verip bağlamasını isteyin.", expected: "AI [ACTION: TRANSFER:...] ile çağrıyı ilgili dahiliye yönlendirir." },
       { id: "UAT-07.4", title: "AI Randevu Oluşturma & Müşteri Sorgulama", steps: "AI'dan belirli tarih/saate randevu oluşturmasını isteyin ve Randevu Takvimi'ni kontrol edin.", expected: "Randevu veritabanına hatasız kaydedilir ve Takvim'de görünür." },
       { id: "UAT-07.5", title: "Çağrı Sonu Transkript, Duygu & QA Skoru", steps: "AI görüşmesi bitince Raporlar → Transkript ve QA ekranını kontrol edin.", expected: "Konuşma dökümü, duygu etiketi ve QA değerlendirmesi oluşur." },
-      { id: "UAT-07.6", title: "Canlı Pano WebSocket Otomatik Yeniden Bağlanma", steps: "Canlı Panoda bir çağrı açıkken sunucuda backend yeniden başlatın.", expected: "Bağlantı koptuktan birkaç saniye sonra WebSocket otomatik yeniden bağlanır." }
+      { id: "UAT-07.6", title: "Canlı Pano WebSocket Otomatik Yeniden Bağlanma", steps: "Canlı Panoda bir çağrı açıkken sunucuda backend yeniden başlatın.", expected: "Bağlantı koptuktan birkaç saniye sonra WebSocket otomatik yeniden bağlanır." },
+      { id: "UAT-07.7", title: "İki Katmanlı Hibrit RAG & Zamanlanmış KB Otomatik Tarama", steps: "Bilgi Bankasında web kaynağına zamanlanmış otomatik yeniden tarama (Auto Re-Crawl) açın ve aynı sorguyu iki kez test edin.", expected: "İki katmanlı önbellek ile hızlı yanıt alınır; zamanlanmış tarama ayarı kaydedilip tetiklenir." },
+      { id: "UAT-07.8", title: "Canlı Webhook Araç Çağrısı, CRM Bağlamı & Fısıltılı Sıcak Transfer", steps: "AI görüşmesinde özel API (webhook) aracı tetikleyin, kayıtlı müşteri CRM bilgisinin bağlama düştüğünü ve sıcak transferde temsilciye fısıltı özeti okunduğunu doğrulayın.", expected: "Webhook yanıtı AI tarafından sesli aktarılır; sıcak transferde temsilci önce özeti duyup sonra müşteriyle buluşur." },
+      { id: "UAT-07.9", title: "Çoklu AI Ses Motoru (Gemini Live / ElevenLabs / Deepgram)", steps: "AI Asistan ayarlarından aktif ettiğiniz ses motoruyla test çağrısı yapın.", expected: "Seçili motor (Gemini Live, ElevenLabs ConvAI WS veya Deepgram akışlı LLM→TTS) kesintisiz ses üretir." },
+      { id: "UAT-07.10", title: "LLM Senaryo Simülatörü & AI-to-AI Persona Test Süiti", steps: "Senaryo editöründe canlı LLM simülatörünü çalıştırın ve AI-to-AI otomatik persona testini başlatın.", expected: "Gerçek LLM yanıtlarıyla çok turlu diyalog ve persona puanlaması tamamlanır." },
+      { id: "UAT-07.11", title: "AI Ses B-2 Kurumsal Özellikleri (Aç/Kapa Paketi)", steps: "AI Asistan & Bütçe ayarlarından MCP istemci, Inbound Denoise, Çağrı İçi DTMF, Tool Filler, Telaffuz Sözlüğü, Cross-Call Memory, Smart Barge-In, JSON Çıkarımı, Maliyet Telemetrisi/Sert Bütçe ve Prompt Versiyon/Geri Alma seçeneklerini test edin.", expected: "Tüm aç/kapa anahtarları kaydedilir, telemetri/bütçe sınırı ve prompt geri alma sorunsuz çalışır." }
     ]
   },
   {
@@ -138,7 +164,10 @@ const UAT_MODULES = [
       { id: "UAT-09.2", title: "Kurumsal Raporlar (SLA, Mola, MOS, Voicemail, Konferans)", steps: "Her bir kurumsal rapor ekranını tek tek açıp tarih aralığı değiştirin.", expected: "Hiçbir raporda 500/boş çökme olmadan veriler listelenir." },
       { id: "UAT-09.3", title: "5 Analitik Rapor (A/B, Çile, Sadakat, Sessizlik, CEO)", steps: "Çağrı olmayan bir tarih aralığı seçip 5 rapora bakın, ardından çağrı olan bugünü seçin.", expected: "Boş tarihte sahte %74/4.6 yerine gerçek 0 görünür; dolu tarihte gerçek veriden hesaplanır." },
       { id: "UAT-09.4", title: "Zamanlanmış Rapor 'Şimdi Çalıştır'", steps: "Zamanlanmış Raporlar ekranından bir raporu Şimdi Çalıştır ile tetikleyin.", expected: "Rapor e-posta eki olarak hatasız iletilir." },
-      { id: "UAT-09.5", title: "Olay Günlükleri (Audit) CSV & JSON İndirme", steps: "Olay Günlükleri ekranında CSV ve JSON butonlarına tıklayın.", expected: "Gerçek IP bilgileriyle UTF-8 Türkçe uyumlu CSV ve JSON dosyaları iner." }
+      { id: "UAT-09.5", title: "Olay Günlükleri (Audit) CSV & JSON İndirme", steps: "Olay Günlükleri ekranında CSV ve JSON butonlarına tıklayın.", expected: "Gerçek IP bilgileriyle UTF-8 Türkçe uyumlu CSV ve JSON dosyaları iner." },
+      { id: "UAT-09.6", title: "Tüm Santral (17 PBX), Çağrı Merkezi & AI Raporlarında Grafik Modu", steps: "Santral (CDR + 16 rapor), Çağrı Merkezi ve AI raporlarında Tablo / Grafik modu geçişini tek tek kontrol edin.", expected: "Tüm raporlarda SVG grafikler seçili tema rengiyle hatasız ve taşmadan çizilir." },
+      { id: "UAT-09.7", title: "Acil Durum Raporu Tarih Seçici & PCM Sessizlik/Söz Kesme Analitiği", steps: "Acil Durum Bildirim Raporunda Bugün/Son 7 Gün/Son 30 Gün + takvim filtresini deneyin; çağrı detayında PCM sessizlik ve söz kesme oranlarını kontrol edin.", expected: "Tarih seçici diğer raporlarla birebir aynı çalışır; PCM sessizlik/talk-over verileri görünür." },
+      { id: "UAT-09.8", title: "WFM (Shrinkage / Erlang-C), Utilization & Gerçek FCR Raporları", steps: "WFM vardiya/kapasite planlama ekranını ve performans raporlarındaki Utilization ile gerçek FCR sütunlarını kontrol edin.", expected: "Erlang-C personel hesabı, verimlilik (Utilization) ve tekrar arama bazlı gerçek FCR değerleri doğru hesaplanır." }
     ]
   },
   {
@@ -148,7 +177,8 @@ const UAT_MODULES = [
       { id: "UAT-10.1", title: "Dialer Kampanya Oluşturma & Başlat/Duraklat", steps: "Kendi test numaranızla kampanya açın, Başlat ve ardından Duraklat tuşuna basın.", expected: "Sahte demo kişiler yok; Başlat deyince gerçek AMI çağrısı başlatılır, Duraklat anında keser." },
       { id: "UAT-10.2", title: "Hazır CRM Canlı HTTP Bağlantı Testi", steps: "CRM Entegrasyonlarında Simülasyon Modunu kapatıp bir HTTP URL ile Test Et deyin.", expected: "Gerçek HTTP durum kodu ve ms gecikme ölçümü döner." },
       { id: "UAT-10.3", title: "Kurumsal Dış API Token (X-API-Key)", steps: "Yeni API anahtarı üretin ve GET /api/v1/status çağrısını test edin.", expected: "Geçerli token 200 döner, yetkisiz/geçersiz token 401/403 ile reddedilir." },
-      { id: "UAT-10.4", title: "Evrensel API Canlı Logları", steps: "Evrensel API Sihirbazı ekranındaki canlı log alanını kontrol edin.", expected: "Sahte MNG/tckn logları yok; gerçek API kayıtları görünür." }
+      { id: "UAT-10.4", title: "Evrensel API Canlı Logları", steps: "Evrensel API Sihirbazı ekranındaki canlı log alanını kontrol edin.", expected: "Sahte MNG/tckn logları yok; gerçek API kayıtları görünür." },
+      { id: "UAT-10.5", title: "Giden AI Dialer & Telesekreter Algılama (AMD)", steps: "AI temsilci atanmış giden Dialer kampanyası başlatıp insan açışı ve telesekreter durumunu test edin.", expected: "Çağrı AI asistana bağlanır ve telesekreter algılama (AMD) sonucu rapora işlenir." }
     ]
   },
   {
@@ -166,7 +196,7 @@ const UAT_MODULES = [
     id: "m12",
     title: "12. Otel PMS, Acil Durum & Toplu Konfig",
     tests: [
-      { id: "UAT-12.1", title: "Otel & PMS Temel Akışı", steps: "Test odasına Check-In yapın, kat hizmetleri (*71-*74) veya uyandırma (*55) test edin, Check-Out yapın.", expected: "Oda durumu, folio ve uyandırma akışı sorunsuz çalışır." },
+      { id: "UAT-12.1", title: "Otel & PMS Temel Akışı (*78 Housekeeping & Uyandırma)", steps: "Test odasına Check-In yapın, kat hizmetleri (*78) ve uyandırma (*55 / AMI) test edin, Check-Out yapın.", expected: "Oda durumu, folio, *78 housekeeping (*74 Patron-Sekreter ile çakışmadan) ve uyandırma araması sorunsuz çalışır." },
       { id: "UAT-12.2", title: "Acil Durum Bildirim Merkezi", steps: "Test profili oluşturup test alarmı tetikleyin.", expected: "Hedeflere anons/DTMF araması ve e-posta alarmı gider." },
       { id: "UAT-12.3", title: "Toplu Konfigürasyon Merkezi", steps: "Toplu Konfigürasyon sekmesini açıp 2 test kullanıcısında ayar önizleyin/uygulayın.", expected: "Ekran tam genişlikte düzgün açılır ve toplu güncelleme kaydedilir." }
     ]
@@ -178,7 +208,8 @@ const UAT_MODULES = [
       { id: "UAT-13.1", title: "Gece Modu (Dark Mode) Görsel Kontrolü", steps: "Gece moduna geçip CallFlow, Raporlar, Kullanıcılar, Evrensel API ve Sistem Ayarlarını gezin.", expected: "Kayıp kenarlık, görünmeyen metin veya bozuk kontrast yok." },
       { id: "UAT-13.2", title: "Dinamik Tema Rengi Değişimi", steps: "Profil ayarlarından tema rengini değiştirin (örn. Emerald / Blue) ve panelleri gezin.", expected: "Tüm ana butonlar, aktif sekmeler ve Tenant/Rate Limit/Error Center renkleri anında uyarlanır." },
       { id: "UAT-13.3", title: "Türkçe URL Slug & F5 Koruma", steps: "Farklı rapor ve ayar alt sekmelerinde URL'yi kontrol edip F5 basın.", expected: "URL Türkçe slug gösterir ve yenilemede aynı sekmede kalır." },
-      { id: "UAT-13.4", title: "Profil Modalı 'Vazgeç' Butonu & Dar Ekran", steps: "Profil ayarları modalını açıp Vazgeç butonunu ve dar ekranda tabloları kontrol edin.", expected: "Vazgeç butonu nötr gri/beyaz stildedir; tablolar yatay kayar, taşma yapmaz." }
+      { id: "UAT-13.4", title: "Profil Modalı 'Vazgeç' Butonu & Dar Ekran", steps: "Profil ayarları modalını açıp Vazgeç butonunu ve dar ekranda tabloları kontrol edin.", expected: "Vazgeç butonu nötr gri/beyaz stildedir; tablolar yatay kayar, taşma yapmaz." },
+      { id: "UAT-13.5", title: "Santral Panosu Kotaları, Dış IP, Sol Menü Kartı & Ortalanmış Arama", steps: "Santral Panosu, üst bar Global Search ve sol menü altındaki Sistem Çevrimiçi/Versiyon kartını farklı tema renklerinde (örn. kırmızı) kontrol edin.", expected: "Global Search tam ortalıdır; Sistem Çevrimiçi yazısı her zaman yeşildir; Eş zamanlı çağrı, Abone durumu ve Dış IP alanları doğru dolar." }
     ]
   },
   {
@@ -189,6 +220,23 @@ const UAT_MODULES = [
       { id: "UAT-14.2", title: "Geri Yükleme Noktası", steps: "Geri Yükleme Noktası ekranından anlık kayıt oluşturun.", expected: "Kayıt listede zaman damgasıyla görünür." },
       { id: "UAT-14.3", title: "Sunucu Reboot Sonrası Otomatik Ayağa Kalkma", steps: "Test sunucusuna reboot atın, 60 sn bekleyip tüm servisleri (Panel, Asterisk, Redis, TFTP, Telefon) kontrol edin.", expected: "Elle müdahale olmadan tüm servisler otomatik başlar ve telefon tekrar kayıt olur." },
       { id: "UAT-14.4", title: "Reboot Sonrası Otomatik Preflight QA", steps: "Yukarıdaki 'Hızlı Sağlık Kontrolü' butonuna veya sunucuda preflight_qa.py'ye basın.", expected: "Tüm servisler yeşil (0 FAIL) döner — sistem müşteri teslimine hazırdır!" }
+    ]
+  },
+  {
+    id: "m15",
+    title: "15. AI Kalite Triyaj, Hibrit QA & Kalibrasyon",
+    tests: [
+      { id: "UAT-15.1", title: "AI Kalite Triyaj Merkezi & 3 Katmanlı Akıllı Huni", steps: "Sol menüdeki AI grubundan AI Kalite Triyaj ekranını açın; 2 sekmeyi, sürüklenebilir sütun ayırıcıyı, ortalanmış Filtre modalını ve canlı senkronu test edin.", expected: "Ekran hatasız açılır, iki sütun eşit yükseklikte sürüklenerek boyutlanır ve filtreler anlık uygulanır." },
+      { id: "UAT-15.2", title: "Süpervizör İzleme Yetkisi & Zil (Bell) Triyaj Bildirimleri", steps: "Kısıtlı kuyruk/kullanıcı yetkili süpervizörle Triyaj ekranına girin; çağrı sonrası oluşan triyaj uyarılarını üst bardaki zil menüsünde kontrol edin.", expected: "Yalnızca yetkili kuyruk/kullanıcı kayıtları görünür; uyarılar zil listesine ve portal bildirimlerine düşer." },
+      { id: "UAT-15.3", title: "Hibrit Manuel QA Puanlama, İtiraz (Dispute) & Kalibrasyon", steps: "Bir çağrıya manuel QA puanı verin, temsilci itirazı (dispute) açıp yanıtlayın ve Kalibrasyon ekranını kontrol edin.", expected: "Manuel puanlama, itiraz akışı ve değerlendirici kalibrasyon karşılaştırması sorunsuz kaydedilir." }
+    ]
+  },
+  {
+    id: "m16",
+    title: "16. Web Sitesi, Dokümantasyon & Satış PDF",
+    tests: [
+      { id: "UAT-16.1", title: "Kurumsal Web Sitesi (www.nornia.com.tr)", steps: "www.nornia.com.tr sayfasını açıp yeni özellik listesini ve ekran görsellerini kontrol edin.", expected: "Yeni eklenen özellikler eksiksiz yer alır ve tüm görseller güncel temadadır (eski turuncu tema görseli yok)." },
+      { id: "UAT-16.2", title: "Dokümantasyon Portalı (dokuman.nornia.com.tr) & Satış PDF", steps: "dokuman.nornia.com.tr üzerinde yeni modül sayfalarını, ekran görüntülerini, PDF indirmeyi ve 12 sayfalık Satış Kataloğu PDF'ini kontrol edin.", expected: "Görsellerde Sistem Kontrolü popup'ı görünmez, tüm PDF'ler güncel tema görselleriyle temiz açılır." }
     ]
   }
 ];
@@ -494,7 +542,7 @@ export default function UatQaCenterPanel({ backendHost = "localhost:8000", userP
                 />
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {stats.total} test adımı • 14 modül • Kaldığınız adım otomatik kaydedilir ({saving ? "Kaydediliyor..." : "Senkronize"}).
+                {stats.total} test adımı • {UAT_MODULES.length} modül • Kaldığınız adım otomatik kaydedilir ({saving ? "Kaydediliyor..." : "Senkronize"}).
               </p>
             </div>
           </div>
