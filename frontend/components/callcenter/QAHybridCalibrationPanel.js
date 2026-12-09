@@ -122,12 +122,18 @@ export default function QAHybridCalibrationPanel({ apiBase, buildHeaders, curren
 
   const handleResolveDispute = async (dispId, decision) => {
     const draft = resolveDrafts[dispId] || {};
+    const dispObj = (overview?.disputes || []).find((x) => x.id === dispId);
+    const defaultRevScore = dispObj?.original_score !== undefined && dispObj?.original_score !== null ? Number(dispObj.original_score) : 85;
+    const effScore =
+      decision === "approved"
+        ? (draft.revised_score !== undefined && draft.revised_score !== "" ? Number(draft.revised_score) : defaultRevScore)
+        : null;
     await fetch(`${apiBase}/api/qa-triage/disputes/${dispId}/resolve`, {
       method: "POST",
       headers: { ...buildHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({
         decision,
-        revised_score: decision === "approved" && draft.revised_score !== undefined ? Number(draft.revised_score) : null,
+        revised_score: effScore,
         resolution_note: draft.resolution_note || ""
       })
     });

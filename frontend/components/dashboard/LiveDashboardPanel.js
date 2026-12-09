@@ -171,7 +171,7 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       const protocol = window.location.protocol === "https:" ? "https:" : "http:";
       const tenantId =
-        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
         "tenant-default";
       const headers = {
         "X-Tenant-ID": tenantId,
@@ -369,7 +369,11 @@ export default function LiveDashboardPanel({ backendHost = "localhost:8000" }) {
 
     // Connect WebSocket with automatic exponential-backoff reconnect
     const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${wsProtocol}//${backendHost}/api/ws/transcripts/${selectedCall.id}`;
+    const _wsTid = (typeof window !== "undefined" && localStorage.getItem("active_tenant_id")) || "tenant-default";
+    const _wsTok = (typeof window !== "undefined" && (sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token"))) || "";
+    const _wsQs = new URLSearchParams({ tenant_id: _wsTid });
+    if (_wsTok) _wsQs.set("token", _wsTok);
+    const wsUrl = `${wsProtocol}//${backendHost}/api/ws/transcripts/${selectedCall.id}?${_wsQs.toString()}`;
     let closedByCleanup = false;
     let retryAttempt = 0;
     let reconnectTimer = null;

@@ -330,7 +330,7 @@ export default function AITaskRoutingSettings() {
   const getTenantHeaders = () => {
     const headers = { "Content-Type": "application/json" };
     if (typeof window !== "undefined") {
-      const t = localStorage.getItem("selected_tenant_id") || sessionStorage.getItem("selected_tenant_id");
+      const t = (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id")) || sessionStorage.getItem("selected_tenant_id");
       if (t) headers["X-Tenant-ID"] = t;
     }
     return headers;

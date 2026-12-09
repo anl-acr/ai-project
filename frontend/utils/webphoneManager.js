@@ -1362,36 +1362,44 @@ class WebphoneManager {
         }
       };
 
+      const myGen = this._uaGeneration;
       ua.transport.onDisconnect = (err) => {
-        if (err) {
-          this.setState({
-            error: `Asterisk WSS Bağlantı Hatası (${err.message || "Bağlantı Kesildi"})`,
-            registered: false
-          });
-          this.runDiagnosticsCheck({ reason: "wss_disconnect", autoOpenIfCritical: true });
-          this.scheduleReconnect(config, false);
-        }
+        if (myGen !== this._uaGeneration || this.ua !== ua) return;
+        const msg = err ? (err.message || "Bağlantı Kesildi") : "Sunucu WSS bağlantıyı kapattı";
+        this.setState({
+          error: `Asterisk WSS Bağlantı Hatası (${msg})`,
+          registered: false
+        });
+        this.runDiagnosticsCheck({ reason: "wss_disconnect", autoOpenIfCritical: Boolean(err) });
+        this.scheduleReconnect(config, false);
       };
     }
 
+    const startGen = this._uaGeneration;
     ua.start()
       .then(() => {
+        if (startGen !== this._uaGeneration || this.ua !== ua) return;
         this._reconnectAttempt = 0;
-        this.setState({ registered: true, error: "" });
-        this.startRegisterNotifyLoop();
-        this.runDiagnosticsCheck({ reason: "sip_registered", autoOpenIfCritical: true });
         const registerer = new SIP.Registerer(ua, { expires: 120 });
         this.registerer = registerer;
         registerer.stateChange.addListener((st) => {
+          if (startGen !== this._uaGeneration || this.ua !== ua) return;
           if (st === SIP.RegistererState.Registered) {
             this._reconnectAttempt = 0;
             this.setState({ registered: true, error: "" });
+            this.startRegisterNotifyLoop();
             this.runDiagnosticsCheck({ reason: "sip_registered_event", autoOpenIfCritical: false });
+          } else if (st === SIP.RegistererState.Unregistered || st === SIP.RegistererState.Terminated) {
+            this.setState({ registered: false });
+            if (startGen === this._uaGeneration && this.ua === ua) {
+              this.scheduleReconnect(config, false);
+            }
           }
         });
         return registerer.register();
       })
       .catch((err) => {
+        if (startGen !== this._uaGeneration || this.ua !== ua) return;
         console.error("[WebphoneManager] Start/Register error:", err);
         this.setState({
           error: `WebRTC Bağlantı Hatası: ${err.message || "Sunucu Yanıt Vermedi"}`,
@@ -1900,7 +1908,7 @@ class WebphoneManager {
     const remoteNum = String(line.rawTarget || line.remoteNumber || "").trim();
     const isInbound = line.direction === "inbound";
     const tenantId =
-      (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+      (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
       this.state.currentUser?.tenant_id ||
       "tenant-default";
 
@@ -2875,14 +2883,14 @@ class WebphoneManager {
                 ? Number(qData.acw_time)
                 : null;
             const resolvedSmartEnabled =
-              qMeta.smart_acw_enabled !== undefined && qMeta.smart_acw_enabled !== null
-                ? Boolean(qMeta.smart_acw_enabled)
+              qData.smart_acw_enabled !== undefined && qData.smart_acw_enabled !== null
+                ? Boolean(qData.smart_acw_enabled)
                 : true;
             const resolvedSmartInact =
-              Number(qMeta.smart_acw_inactivity_sec) >= 5 ? Number(qMeta.smart_acw_inactivity_sec) : 12;
+              Number(qData.smart_acw_inactivity_sec) >= 5 ? Number(qData.smart_acw_inactivity_sec) : 12;
             const resolvedSmartMax =
-              Number(qMeta.smart_acw_max_sec) >= 15 ? Number(qMeta.smart_acw_max_sec) : 90;
-            const resolvedReqDisp = Boolean(qData.require_disposition !== undefined ? qData.require_disposition : qMeta.require_disposition);
+              Number(qData.smart_acw_max_sec) >= 15 ? Number(qData.smart_acw_max_sec) : 90;
+            const resolvedReqDisp = Boolean(qData.require_disposition);
             const resolvedScriptEnabled = Boolean(qData.call_script_enabled);
             const resolvedScriptText = String(qData.call_script_text || "");
             const changed =
@@ -4609,7 +4617,7 @@ class WebphoneManager {
       myExt ||
       "1000";
     const tenantId =
-      (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+      (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
       this.state.currentUser?.tenant_id ||
       "tenant-default";
     const clientDevice = this.getCurrentClientDevice();

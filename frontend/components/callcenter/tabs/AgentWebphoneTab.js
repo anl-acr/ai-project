@@ -395,7 +395,7 @@ export default function AgentWebphoneTab({
             smartHold: hasSmartHold,
             smartMode: smartModeVal,
             smartMaxRemaining: smartMaxRem,
-            requireDisposition: Boolean(reqDispVal || wpState?.queueRequireDisposition),
+            requireDisposition: Boolean(reqDispVal || snap.queueRequireDisposition || prev.requireDisposition),
             awaitingDisposition: awaitingDispVal,
             overtimeSec: overtimeVal,
             callId: prev.callId || snap.callId || activeCallIdRef.current || null,
@@ -452,6 +452,9 @@ export default function AgentWebphoneTab({
           return prev;
         }
         if (prev.remaining <= 1) {
+          if (prev.requireDisposition || prev.awaitingDisposition) {
+            return { ...prev, remaining: 0, awaitingDisposition: true, overtimeSec: Number(prev.overtimeSec || 0) + 1 };
+          }
           clearInterval(timer);
           if (typeof window !== "undefined") {
             setTimeout(() => {
@@ -677,7 +680,7 @@ export default function AgentWebphoneTab({
         setAcwWrapUp({
           active: true,
           remaining: wrapSecs,
-          requireDisposition: Boolean(wpState?.queueRequireDisposition),
+          requireDisposition: Boolean(snap.queueRequireDisposition || wpState?.queueRequireDisposition),
           callId: endedCallId,
           remoteNumber: snap.remoteNumber || "",
           displayName: snap.displayName || "",
@@ -880,7 +883,7 @@ export default function AgentWebphoneTab({
         try {
           const proto = window.location.protocol;
           const tenantId =
-            (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+            (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
             currentUser?.tenant_id ||
             "tenant-default";
           fetch(`${proto}//${backendHost}/api/workspace/help-request/${encodeURIComponent(reqIdToClose)}/resolve`, {
@@ -911,7 +914,7 @@ export default function AgentWebphoneTab({
       try {
         const proto = window.location.protocol;
         const tenantId =
-          (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+          (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
           currentUser?.tenant_id ||
           "tenant-default";
         const res = await fetch(`${proto}//${backendHost}/api/settings/voice-biometrics`, {
@@ -938,7 +941,7 @@ export default function AgentWebphoneTab({
     try {
       const proto = window.location.protocol;
       const tenantId =
-        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
         currentUser?.tenant_id ||
         "tenant-default";
       const res = await fetch(
@@ -1012,7 +1015,7 @@ export default function AgentWebphoneTab({
 
       const proto = window.location.protocol;
       const tenantId =
-        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
         currentUser?.tenant_id ||
         "tenant-default";
 
@@ -1162,7 +1165,7 @@ export default function AgentWebphoneTab({
     try {
       const proto = window.location.protocol;
       const tenantId =
-        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
         currentUser?.tenant_id ||
         "tenant-default";
       const scheduledIso = new Date(acwCallbackAt).toISOString();
@@ -1215,7 +1218,7 @@ export default function AgentWebphoneTab({
     try {
       const proto = window.location.protocol;
       const tenantId =
-        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
         currentUser?.tenant_id ||
         "tenant-default";
       const res = await fetch(`${proto}//${backendHost}/api/workspace/help-request`, {
@@ -1258,7 +1261,7 @@ export default function AgentWebphoneTab({
     try {
       const proto = window.location.protocol;
       const tenantId =
-        (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) ||
+        (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) ||
         currentUser?.tenant_id ||
         "tenant-default";
       await fetch(`${proto}//${backendHost}/api/workspace/help-request/${encodeURIComponent(idToCancel)}/resolve`, {
@@ -1420,11 +1423,12 @@ export default function AgentWebphoneTab({
         isQueueCall: Boolean(isQueueCall || queueName || rawQueueName),
         rawQueueName: rawQueueName || queueName || "",
         queueAcwTime: queueAcwTime ?? null,
+        queueRequireDisposition: Boolean(wpState?.queueRequireDisposition),
         duration: callDuration || 0,
         isInternal: resolvedIsInternal
       };
     }
-  }, [callStatus, activeCallId, activePhoneNum, resolvedDisplayName, queueName, isQueueCall, rawQueueName, queueAcwTime, callDuration, resolvedIsInternal]);
+  }, [callStatus, activeCallId, activePhoneNum, resolvedDisplayName, queueName, isQueueCall, rawQueueName, queueAcwTime, wpState?.queueRequireDisposition, callDuration, resolvedIsInternal]);
 
   const inCallLinesCount = lines.filter((l) => l.callStatus === "InCall").length;
   const hasMultipleLines = lines.length >= 2;

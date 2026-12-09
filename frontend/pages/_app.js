@@ -6,6 +6,67 @@ import { ErrorBoundary } from '../components/ErrorBoundary'
 import SystemInfoHintManager from '../components/common/SystemInfoHintManager'
 import { installGlobalFrontendErrorListeners } from '../utils/errorReporter'
 
+// Install global fetch interceptor synchronously at module load so mount-time child useEffect fetches
+// ALWAYS carry Authorization, X-Tenant-ID, X-User-ID, X-Client-IP, and credentials: 'include'
+let _cachedClientIpGlobal = '';
+if (typeof window !== 'undefined' && !window.__NORNIA_FETCH_PATCHED__) {
+  window.__NORNIA_FETCH_PATCHED__ = true;
+  _cachedClientIpGlobal = localStorage.getItem('client_public_ip') || '';
+  const originalFetch = window.fetch.bind(window);
+  window.__NORNIA_RAW_FETCH__ = originalFetch;
+
+  window.fetch = async (...args) => {
+    let [resource, config] = args;
+    const urlStr = typeof resource === 'string' ? resource : (resource?.url || '');
+    const isApiCall =
+      Boolean(urlStr) &&
+      !urlStr.includes('ipify.org') &&
+      (urlStr.includes('/api/') || urlStr.includes('/settings/'));
+
+    if (isApiCall) {
+      config = config ? { ...config } : {};
+      if (!config.credentials) {
+        config.credentials = 'include';
+      }
+      const userId = sessionStorage.getItem('current_user_id') || localStorage.getItem('current_user_id') || 'System';
+      const activeTenantId = localStorage.getItem('active_tenant_id') || 'tenant-default';
+      const clientIp = _cachedClientIpGlobal || localStorage.getItem('client_public_ip') || '';
+      const authToken = sessionStorage.getItem('nornia_auth_token') || localStorage.getItem('nornia_auth_token') || '';
+      const headers = new Headers(config.headers || {});
+      if (authToken && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${authToken}`);
+      }
+      if (!headers.has('X-User-ID') || headers.get('X-User-ID') === 'System') {
+        headers.set('X-User-ID', String(userId));
+      }
+      if (!headers.has('X-Tenant-ID')) {
+        headers.set('X-Tenant-ID', activeTenantId);
+      }
+      if (clientIp && !headers.has('X-Client-IP')) {
+        headers.set('X-Client-IP', clientIp);
+      }
+      config.headers = headers;
+      args = [resource, config];
+    }
+
+    const response = await originalFetch(...args);
+
+    if (
+      isApiCall &&
+      response.ok &&
+      urlStr.includes('/api/settings/') &&
+      !urlStr.includes('/api/settings/apply')
+    ) {
+      const method = String(config?.method || (typeof resource === 'object' && resource?.method) || 'GET').toUpperCase();
+      if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
+        window.dispatchEvent(new CustomEvent('AIDA_SETTINGS_MUTATED'));
+      }
+    }
+
+    return response;
+  };
+}
+
 function MyApp({ Component, pageProps }) {
   useEffect(() => {
     const savedColor = localStorage.getItem('theme_primary_color');
@@ -14,10 +75,7 @@ function MyApp({ Component, pageProps }) {
     }
     applyDocumentUiTemplate(readDocumentUiTemplate());
 
-    // Resolve client's real public IP so backend audit logs & presence never show 127.0.0.1 behind local proxies
-    let cachedClientIp = localStorage.getItem('client_public_ip') || '';
-    const originalFetch = window.fetch;
-    window.__NORNIA_RAW_FETCH__ = originalFetch;
+    const rawFetch = window.__NORNIA_RAW_FETCH__ || window.fetch;
     const uninstallErrorListeners = installGlobalFrontendErrorListeners();
 
     const refreshPublicIp = async () => {
@@ -27,12 +85,12 @@ function MyApp({ Component, pageProps }) {
       ];
       for (const url of endpoints) {
         try {
-          const res = await originalFetch(url, { cache: 'no-store' });
+          const res = await rawFetch(url, { cache: 'no-store' });
           if (res.ok) {
             const data = await res.json();
             if (data && data.ip && data.ip !== '127.0.0.1') {
-              cachedClientIp = String(data.ip).trim();
-              localStorage.setItem('client_public_ip', cachedClientIp);
+              _cachedClientIpGlobal = String(data.ip).trim();
+              localStorage.setItem('client_public_ip', _cachedClientIpGlobal);
               break;
             }
           }
@@ -41,61 +99,7 @@ function MyApp({ Component, pageProps }) {
     };
     refreshPublicIp();
 
-    // Single unified global fetch interceptor: appends X-User-ID, X-Tenant-ID, and X-Client-IP
-    // to backend API calls and notifies settings mutation listeners without stacked wrappers
-    window.fetch = async (...args) => {
-      let [resource, config] = args;
-      const urlStr = typeof resource === 'string' ? resource : (resource?.url || '');
-      const isApiCall =
-        Boolean(urlStr) &&
-        !urlStr.includes('ipify.org') &&
-        (urlStr.includes('/api/') || urlStr.includes('/settings/'));
-
-      if (isApiCall) {
-        config = config ? { ...config } : {};
-        if (!config.credentials) {
-          config.credentials = 'include';
-        }
-        const userId = sessionStorage.getItem('current_user_id') || localStorage.getItem('current_user_id') || 'System';
-        const activeTenantId = localStorage.getItem('active_tenant_id') || 'tenant-default';
-        const clientIp = cachedClientIp || localStorage.getItem('client_public_ip') || '';
-        const authToken = sessionStorage.getItem('nornia_auth_token') || localStorage.getItem('nornia_auth_token') || '';
-        const headers = new Headers(config.headers || {});
-        if (authToken && !headers.has('Authorization')) {
-          headers.set('Authorization', `Bearer ${authToken}`);
-        }
-        if (!headers.has('X-User-ID') || headers.get('X-User-ID') === 'System') {
-          headers.set('X-User-ID', String(userId));
-        }
-        if (!headers.has('X-Tenant-ID')) {
-          headers.set('X-Tenant-ID', activeTenantId);
-        }
-        if (clientIp && !headers.has('X-Client-IP')) {
-          headers.set('X-Client-IP', clientIp);
-        }
-        config.headers = headers;
-        args = [resource, config];
-      }
-
-      const response = await originalFetch(...args);
-
-      if (
-        isApiCall &&
-        response.ok &&
-        urlStr.includes('/api/settings/') &&
-        !urlStr.includes('/api/settings/apply')
-      ) {
-        const method = String(config?.method || (typeof resource === 'object' && resource?.method) || 'GET').toUpperCase();
-        if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
-          window.dispatchEvent(new CustomEvent('AIDA_SETTINGS_MUTATED'));
-        }
-      }
-
-      return response;
-    };
-
     return () => {
-      window.fetch = originalFetch;
       if (typeof uninstallErrorListeners === 'function') uninstallErrorListeners();
     };
   }, []);

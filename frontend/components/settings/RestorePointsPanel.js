@@ -98,7 +98,7 @@ export default function RestorePointsPanel({ backendHost = "localhost:8000" }) {
       "admin";
     const tenantId =
       (typeof window !== "undefined" &&
-        (localStorage.getItem("selected_tenant_id") ||
+        ((localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id")) ||
           localStorage.getItem("current_tenant_id") ||
           sessionStorage.getItem("current_tenant_id"))) ||
       "tenant-default";

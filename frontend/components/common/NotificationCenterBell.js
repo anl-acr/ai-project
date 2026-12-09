@@ -56,7 +56,7 @@ export default function NotificationCenterBell({
         (sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id"))) ||
       "admin";
     const tenantId =
-      (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) || "tenant-default";
+      (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) || "tenant-default";
     return `aida_dismissed_notifs_${tenantId}_${uid}`;
   }, [currentUser]);
 
@@ -110,7 +110,7 @@ export default function NotificationCenterBell({
         (sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id"))) ||
       "admin";
     const tenantId =
-      (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) || "tenant-default";
+      (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) || "tenant-default";
     return {
       "Content-Type": "application/json",
       "X-User-ID": String(uid),

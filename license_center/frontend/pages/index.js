@@ -867,11 +867,12 @@ export default function MasterDashboard() {
   };
 
   useEffect(() => {
+    if (!currentUser) return;
     fetchData();
     fetchPackageTemplates();
     const interval = setInterval(fetchData, 15000); // Auto-refresh fleet every 15s
     return () => clearInterval(interval);
-  }, []);
+  }, [currentUser]);
 
   const fetchData = async () => {
     try {
@@ -983,8 +984,8 @@ export default function MasterDashboard() {
   const handleToggleSuspend = async (client) => {
     const newStatus = client.status === "suspended" ? "active" : "suspended";
     try {
-      const res = await fetch(`${API_BASE}/api/v1/clients/${client.id}/status`, {
-        method: "POST",
+      const res = await fetch(`${API_BASE}/api/v1/clients/${client.id}`, {
+        method: "PUT",
         headers: { 
           "Content-Type": "application/json",
           "X-User-Name": currentUser?.username || "admin"
@@ -993,6 +994,8 @@ export default function MasterDashboard() {
       });
       if (res.ok) {
         fetchData();
+      } else {
+        console.error("Status toggle failed:", res.status);
       }
     } catch (e) {
       console.error("Status toggle error:", e);

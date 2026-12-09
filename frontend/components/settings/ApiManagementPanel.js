@@ -76,7 +76,7 @@ export default function ApiManagementPanel({ backendHost = "localhost:8000" }) {
     "X-Tenant-ID":
       (typeof window !== "undefined" &&
         (localStorage.getItem("active_tenant_id") ||
-          localStorage.getItem("selected_tenant_id"))) ||
+          (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id")))) ||
       "tenant-default"
   });
 

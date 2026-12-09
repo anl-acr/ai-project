@@ -128,7 +128,7 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
   const getRequestHeaders = () => {
     const tenantId =
       (typeof window !== "undefined" &&
-        (localStorage.getItem("selected_tenant_id") ||
+        ((localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id")) ||
           sessionStorage.getItem("selected_tenant_id"))) ||
       "tenant-default";
     const userId =

@@ -215,7 +215,11 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
     let pingTimer = null;
     let disposed = false;
     const wsProto = protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${wsProto}//${backendHost}/api/sip-debugger/ws`;
+    const _wsTid = (typeof window !== "undefined" && localStorage.getItem("active_tenant_id")) || "tenant-default";
+    const _wsTok = (typeof window !== "undefined" && (sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token"))) || "";
+    const _wsQs = new URLSearchParams({ tenant_id: _wsTid });
+    if (_wsTok) _wsQs.set("token", _wsTok);
+    const wsUrl = `${wsProto}//${backendHost}/api/sip-debugger/ws?${_wsQs.toString()}`;
 
     try {
       ws = new WebSocket(wsUrl);

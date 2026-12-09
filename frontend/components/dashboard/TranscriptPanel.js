@@ -164,7 +164,11 @@ export default function TranscriptPanel({ callId, backendHost = "localhost:8000"
 
     // 4. Connect to FastAPI live WebSocket stream (via /api/ prefix so Nginx proxies to FastAPI)
     const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${wsProtocol}//${backendHost}/api/ws/transcripts/${activeCallId}`;
+    const _wsTid = (typeof window !== "undefined" && localStorage.getItem("active_tenant_id")) || "tenant-default";
+    const _wsTok = (typeof window !== "undefined" && (sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token"))) || "";
+    const _wsQs = new URLSearchParams({ tenant_id: _wsTid });
+    if (_wsTok) _wsQs.set("token", _wsTok);
+    const wsUrl = `${wsProtocol}//${backendHost}/api/ws/transcripts/${activeCallId}?${_wsQs.toString()}`;
     console.log(`[Transcript] WebSocket bağlantısı kuruluyor: ${wsUrl}`);
 
     const ws = new WebSocket(wsUrl);

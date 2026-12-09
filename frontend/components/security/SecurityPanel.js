@@ -133,7 +133,7 @@ export default function SecurityPanel({ backendHost = "localhost:8000" }) {
   const getHeaders = () => ({
     "Content-Type": "application/json",
     "X-User-ID": (typeof window !== "undefined" && (localStorage.getItem("current_user_id") || sessionStorage.getItem("current_user_id"))) || "admin",
-    "X-Tenant-ID": (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) || "tenant-default"
+    "X-Tenant-ID": (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) || "tenant-default"
   });
 
   useEffect(() => {

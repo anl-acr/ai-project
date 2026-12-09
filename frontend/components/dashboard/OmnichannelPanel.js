@@ -492,7 +492,11 @@ export default function OmnichannelPanel({ backendHost = "localhost:8000" }) {
     let reconnectTimeout = null;
 
     const connectWebSocket = () => {
-      const wsUrl = `${WS_BASE}/ws/omnichannel`;
+      const tid = (typeof window !== "undefined" && localStorage.getItem("active_tenant_id")) || "tenant-default";
+      const tok = (typeof window !== "undefined" && (sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token"))) || "";
+      const qs = new URLSearchParams({ tenant_id: tid });
+      if (tok) qs.set("token", tok);
+      const wsUrl = `${WS_BASE}/ws/omnichannel?${qs.toString()}`;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 

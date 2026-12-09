@@ -19,7 +19,7 @@ export default function EmotionManagementSettings({ backendHost = "localhost:800
 
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || sessionStorage.getItem("auth_token") : null;
-    const tenantId = typeof window !== "undefined" ? localStorage.getItem("selected_tenant_id") || "tenant-default" : "tenant-default";
+    const tenantId = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id")) || "tenant-default" : "tenant-default";
     const headers = { "X-Tenant-ID": tenantId };
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -47,7 +47,7 @@ export default function EmotionManagementSettings({ backendHost = "localhost:800
 
     try {
       const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || sessionStorage.getItem("auth_token") : null;
-      const tenantId = typeof window !== "undefined" ? localStorage.getItem("selected_tenant_id") || "tenant-default" : "tenant-default";
+      const tenantId = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id")) || "tenant-default" : "tenant-default";
       const headers = { "Content-Type": "application/json", "X-Tenant-ID": tenantId };
       if (token) headers.Authorization = `Bearer ${token}`;
 

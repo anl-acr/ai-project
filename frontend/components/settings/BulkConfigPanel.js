@@ -219,7 +219,7 @@ export default function BulkConfigPanel({
     "X-Tenant-ID":
       (typeof window !== "undefined" &&
         (localStorage.getItem("active_tenant_id") ||
-          localStorage.getItem("selected_tenant_id"))) ||
+          (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id")))) ||
       "tenant-default"
   });
 

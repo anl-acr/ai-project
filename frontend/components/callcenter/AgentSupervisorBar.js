@@ -27,7 +27,7 @@ export default function AgentSupervisorBar({ backendHost = "localhost:8000", cur
         (sessionStorage.getItem("current_user_id") || localStorage.getItem("current_user_id"))) ||
       "";
     const tenantId =
-      (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) || "tenant-default";
+      (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) || "tenant-default";
     return {
       "Content-Type": "application/json",
       "X-User-ID": String(uid),
@@ -49,10 +49,10 @@ export default function AgentSupervisorBar({ backendHost = "localhost:8000", cur
     });
     const unsubScreen = screenShareManager.subscribe(setScreenState);
     const unsubWp = webphoneManager.subscribe((st) => {
-      const activeLine = st?.lines?.find((l) => l.status === "InCall") || null;
+      const activeLine = st?.lines?.find((l) => l.callStatus === "InCall" || l.status === "InCall") || null;
       screenShareManager.configure({
         inCall: Boolean(activeLine),
-        activeCallId: String(activeLine?.callId || activeLine?.id || ""),
+        activeCallId: String(activeLine?.sipCallId || activeLine?.callId || activeLine?.id || ""),
       });
     });
     return () => {

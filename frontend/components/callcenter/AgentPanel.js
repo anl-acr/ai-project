@@ -573,9 +573,11 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
     };
     window.addEventListener("SWITCH_AGENT_PANEL_SUBTAB", handleSwitchSubTab);
     window.addEventListener("OPEN_FULL_WEBPHONE", handleOpenFullWebphone);
+    window.addEventListener("OPEN_EMBEDDED_CRM_IFRAME", handleOpenFullWebphone);
     return () => {
       window.removeEventListener("SWITCH_AGENT_PANEL_SUBTAB", handleSwitchSubTab);
       window.removeEventListener("OPEN_FULL_WEBPHONE", handleOpenFullWebphone);
+      window.removeEventListener("OPEN_EMBEDDED_CRM_IFRAME", handleOpenFullWebphone);
     };
   }, []);
 

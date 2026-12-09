@@ -180,7 +180,12 @@ export default function SipDebuggerPanel({ backendHost = "localhost:8000", embed
     const connectWs = () => {
       if (disposed) return;
       try {
-        ws = new WebSocket(wsUrl);
+        const _wsTid = (typeof window !== "undefined" && localStorage.getItem("active_tenant_id")) || "tenant-default";
+        const _wsTok = (typeof window !== "undefined" && (sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token"))) || "";
+        const _wsQs = new URLSearchParams({ tenant_id: _wsTid });
+        if (_wsTok) _wsQs.set("token", _wsTok);
+        const _effWsUrl = wsUrl.includes("?") ? `${wsUrl}&${_wsQs.toString()}` : `${wsUrl}?${_wsQs.toString()}`;
+        ws = new WebSocket(_effWsUrl);
       } catch (_err) {
         reconnectTimer = setTimeout(connectWs, 3000);
         return;

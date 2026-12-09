@@ -515,7 +515,7 @@ export default function Home() {
     const pollTriageBadge = async () => {
       try {
         const proto = typeof window !== "undefined" ? window.location.protocol : "http:";
-        const tid = (typeof window !== "undefined" && localStorage.getItem("selected_tenant_id")) || "tenant-default";
+        const tid = (typeof window !== "undefined" && (localStorage.getItem("active_tenant_id") || localStorage.getItem("selected_tenant_id"))) || "tenant-default";
         const res = await fetch(`${proto}//${backendHost}/api/qa-triage/telemetry`, {
           headers: {
             "X-Tenant-ID": tid,
