@@ -27,6 +27,15 @@ import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
+import {
+  ReportChartToggleButton,
+  ReportChartGrid,
+  DonutChartCard,
+  VerticalBarTrendCard,
+  HorizontalRankCard,
+  ChartEmptyState,
+  buildDailySeries,
+} from "./ReportChartsKit";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 
 const SCORE_FILTER_OPTIONS = [
@@ -270,6 +279,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
 
   const [loading, setLoading] = useState(true);
   const [isColumnsDropdownOpen, setIsColumnsDropdownOpen] = useState(false);
+  const [showCharts, setShowCharts] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState(() => {
     const initial = {};
@@ -720,7 +730,16 @@ export default function QueueSurveyReportPanel({ backendHost }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <ReportChartToggleButton
+              showCharts={showCharts}
+              onToggle={() => {
+                setShowCharts((prev) => !prev);
+                setIsColumnsDropdownOpen(false);
+              }}
+              titleOff="Anket Raporu Grafik Görünümü"
+            />
             {/* Sütun Seçici (Column Visibility Dropdown) */}
+            {!showCharts && (
             <div className="relative">
               <button
                 type="button"
@@ -763,6 +782,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
                 </>
               )}
             </div>
+            )}
 
             <button
               type="button"
@@ -1211,7 +1231,97 @@ export default function QueueSurveyReportPanel({ backendHost }) {
         </div>
       </div>
 
-      {/* Detaylı Anket Çağrı Kayıtları Tablosu */}
+      {/* Detaylı Anket Çağrı Kayıtları Tablosu OR Grafik Modu */}
+      {showCharts ? (
+        loading ? (
+          <div className="p-12 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl text-center text-sm text-slate-400">
+            Anket verileri yükleniyor...
+          </div>
+        ) : filteredItems.length === 0 && totalCompleted === 0 ? (
+          <ChartEmptyState />
+        ) : (() => {
+          const dailySurvey = buildDailySeries(
+            filteredItems,
+            (it) => it.created_at || it.timestamp,
+            (it) => Number(it.score || 0) >= 4
+          );
+          const byQueueSorted = [...(reportData.by_queue || [])].sort(
+            (a, b) => (Number(b.avg_score) || 0) - (Number(a.avg_score) || 0)
+          );
+          const byAgentSorted = [...(reportData.by_agent || [])].sort(
+            (a, b) => (Number(b.avg_score) || 0) - (Number(a.avg_score) || 0)
+          );
+          return (
+            <ReportChartGrid embedded>
+              <DonutChartCard
+                title="Yıldız Puan Dağılımı (1 – 5)"
+                subtitle="Tamamlanan müşteri anketlerinin puan kırılımı"
+                badge={`CSAT: %${summary?.csat_percent || 0}`}
+                badgeTone="emerald"
+                centerValue={Number(summary?.avg_score || 0).toFixed(2)}
+                centerLabel="Ort. Puan"
+                centerColorClass="text-amber-500"
+                segments={[
+                  { label: "5 Yıldız (Mükemmel)", value: Number(dist["5"] || 0), color: "#10b981", dot: "bg-emerald-500" },
+                  { label: "4 Yıldız (İyi)", value: Number(dist["4"] || 0), color: "#0ea5e9", dot: "bg-sky-500" },
+                  { label: "3 Yıldız (Orta)", value: Number(dist["3"] || 0), color: "#f59e0b", dot: "bg-amber-500" },
+                  { label: "2 Yıldız (Düşük)", value: Number(dist["2"] || 0), color: "#f97316", dot: "bg-orange-500" },
+                  { label: "1 Yıldız (Kritik)", value: Number(dist["1"] || 0), color: "#f43f5e", dot: "bg-rose-500" },
+                ]}
+              />
+              <VerticalBarTrendCard
+                title="Günlük Anket Yanıt & Memnuniyet Trendi"
+                subtitle="Gün bazlı yüksek memnuniyet (4-5) vs. düşük puanlı (1-3) yanıtlar"
+                badge={`${filteredItems.length} Kayıt`}
+                primaryBarClass="bg-emerald-500"
+                secondaryBarClass="bg-rose-500/85"
+                legend={[
+                  { label: "Olumlu (4-5)", dotClass: "bg-emerald-500", textClass: "text-emerald-600 dark:text-emerald-400" },
+                  { label: "Orta/Düşük", dotClass: "bg-rose-500", textClass: "text-rose-500" },
+                ]}
+                items={dailySurvey}
+                formatTooltip={(d) => `${d.label} — Toplam: ${d.total} (Olumlu: ${d.primary}, Diğer: ${d.secondary})`}
+              />
+              <HorizontalRankCard
+                title="Kuyruk Bazlı Ortalama Memnuniyet"
+                subtitle="Kuyrukların 5 üzerinden ortalama anket puanları"
+                badge={`${byQueueSorted.length} Kuyruk`}
+                emptyText="Kuyruk memnuniyet verisi bulunamadı."
+                items={byQueueSorted.slice(0, 8).map((q) => {
+                  const sc = Number(q.avg_score || 0);
+                  return {
+                    key: q.queue_extension,
+                    label: `${q.queue_name} (${q.queue_extension})`,
+                    value: sc,
+                    pctOverride: Math.round((sc / 5) * 100),
+                    barColorClass: sc >= 4 ? "bg-emerald-500" : sc >= 3 ? "bg-amber-500" : "bg-rose-500",
+                    valueText: `${sc.toFixed(2)} / 5`,
+                    subText: `(${q.completed || 0} yanıt • %${q.participation_rate || 0})`,
+                  };
+                })}
+              />
+              <HorizontalRankCard
+                title="Temsilci Memnuniyet Sıralaması (İlk 8)"
+                subtitle="Temsilcilerin 5 üzerinden ortalama müşteri memnuniyeti"
+                badge={`${byAgentSorted.length} Temsilci`}
+                emptyText="Temsilci anket değerlendirmesi bulunamadı."
+                items={byAgentSorted.slice(0, 8).map((ag, i) => {
+                  const sc = Number(ag.avg_score || 0);
+                  return {
+                    key: ag.agent_extension || String(i),
+                    label: `${ag.agent_name || "Temsilci"} (${ag.agent_extension || "-"})`,
+                    value: sc,
+                    pctOverride: Math.round((sc / 5) * 100),
+                    barColorClass: sc >= 4 ? "bg-emerald-500" : sc >= 3 ? "bg-amber-500" : "bg-rose-500",
+                    valueText: `${sc.toFixed(2)} / 5`,
+                    subText: `(${ag.completed || 0} oy • ${ag.low_score_count || 0} kritik)`,
+                  };
+                })}
+              />
+            </ReportChartGrid>
+          );
+        })()
+      ) : (
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm overflow-hidden">
         <div className="p-4 px-5 border-b border-slate-100 dark:border-slate-800/60 flex items-center justify-between">
           <h3 className="text-xs font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
@@ -1326,6 +1436,7 @@ export default function QueueSurveyReportPanel({ backendHost }) {
           </table>
         </div>
       </div>
+      )}
     </div>
   );
 }

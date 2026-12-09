@@ -33,6 +33,14 @@ import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import DictationButton from "../common/DictationButton";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { AnimatedMetricText } from "../../utils/uiMotion";
+import {
+  ReportChartToggleButton,
+  ReportChartGrid,
+  DonutChartCard,
+  VerticalBarTrendCard,
+  HorizontalRankCard,
+  ChartEmptyState,
+} from "./ReportChartsKit";
 
 const EXAMPLE_PROMPTS = [
   {
@@ -200,6 +208,7 @@ export default function CustomReportBuilderPanel({ userPermissions = null, initi
   // Execution result state
   const [running, setRunning] = useState(false);
   const [resultData, setResultData] = useState(null);
+  const [showCharts, setShowCharts] = useState(false);
   const [toast, setToast] = useState(null);
   const [alertPopup, setAlertPopup] = useState(null);
 
@@ -1193,6 +1202,11 @@ export default function CustomReportBuilderPanel({ userPermissions = null, initi
                   </>
                 )}
 
+                <ReportChartToggleButton
+                  showCharts={showCharts}
+                  onToggle={() => setShowCharts((prev) => !prev)}
+                  titleOff="Özel Rapor Grafik Görünümü"
+                />
                 <button
                   type="button"
                   onClick={handleExportExcel}
@@ -1524,7 +1538,105 @@ export default function CustomReportBuilderPanel({ userPermissions = null, initi
             </div>
           )}
 
-          {/* Veri Tablosu */}
+          {/* Veri Tablosu OR Pure-Charts Görünümü */}
+          {showCharts ? (
+            !resultData?.rows || resultData.rows.length === 0 ? (
+              <ChartEmptyState />
+            ) : (() => {
+              const cols = resultData.columns || [];
+              const labelCol = cols[0];
+              const numericCols = cols.slice(1).filter((c) =>
+                resultData.rows.some((r) => !Number.isNaN(Number(String(r[c.key] ?? "").replace(/[^\d.-]/g, ""))))
+              );
+              const primaryMetric = numericCols.find((c) => c.key === chartMetric) || numericCols[0];
+              const secondaryMetric = numericCols.find((c) => c.key !== primaryMetric?.key);
+              const toNum = (v) => {
+                const n = Number(String(v ?? "").replace(/[^\d.-]/g, ""));
+                return Number.isNaN(n) ? 0 : n;
+              };
+              const palette = [
+                { color: "#10b981", dot: "bg-emerald-500" },
+                { color: "#0ea5e9", dot: "bg-sky-500" },
+                { color: "#8b5cf6", dot: "bg-violet-500" },
+                { color: "#f59e0b", dot: "bg-amber-500" },
+                { color: "#f43f5e", dot: "bg-rose-500" },
+                { color: "#6366f1", dot: "bg-indigo-500" },
+                { color: "#14b8a6", dot: "bg-teal-500" },
+              ];
+              const rankedPrimary = primaryMetric
+                ? [...resultData.rows]
+                    .map((r, i) => ({
+                      key: String(r[labelCol?.key] ?? i),
+                      label: String(r[labelCol?.key] ?? `Satır ${i + 1}`),
+                      val: toNum(r[primaryMetric.key]),
+                      raw: r[primaryMetric.key],
+                    }))
+                    .sort((a, b) => b.val - a.val)
+                : [];
+              const totalPrimary = rankedPrimary.reduce((s, x) => s + Math.max(0, x.val), 0);
+
+              return (
+                <ReportChartGrid embedded>
+                  <DonutChartCard
+                    title={`${primaryMetric?.label || "Ana Metrik"} Dağılımı`}
+                    subtitle={`${labelCol?.label || "Kategori"} bazlı oransal pay`}
+                    badge={`${resultData.rows.length} Satır`}
+                    centerValue={Math.round(totalPrimary)}
+                    centerLabel={primaryMetric?.label || "Toplam"}
+                    segments={rankedPrimary.slice(0, 7).map((item, i) => ({
+                      label: item.label,
+                      value: Math.max(0, item.val),
+                      color: palette[i % palette.length].color,
+                      dot: palette[i % palette.length].dot,
+                    }))}
+                  />
+                  <VerticalBarTrendCard
+                    title={`${primaryMetric?.label || "Metrik"} Karşılaştırması`}
+                    subtitle={`İlk ${Math.min(12, rankedPrimary.length)} kayıt sütun grafiği`}
+                    items={rankedPrimary.slice(0, 12).map((item) => ({
+                      key: item.key,
+                      label: item.label.length > 12 ? item.label.slice(0, 11) + "…" : item.label,
+                      total: Math.max(0, item.val),
+                      displayTotal: item.raw,
+                      tooltip: `${item.label} — ${primaryMetric?.label}: ${item.raw}`,
+                    }))}
+                  />
+                  <HorizontalRankCard
+                    title={`En Yüksek ${primaryMetric?.label || "Değer"} Sıralaması`}
+                    subtitle="Büyükten küçüğe ilk 8 kayıt"
+                    items={rankedPrimary.slice(0, 8).map((item) => ({
+                      key: item.key,
+                      label: item.label,
+                      value: Math.max(0, item.val),
+                      valueText: `${item.raw}${primaryMetric?.unit === "%" ? "%" : ""}`,
+                    }))}
+                  />
+                  {secondaryMetric && (
+                    <HorizontalRankCard
+                      title={`${secondaryMetric.label} Karşılaştırması`}
+                      subtitle="İkincil metrik bazlı ilk 8 kayıt"
+                      primaryBarClass="bg-sky-500"
+                      items={[...resultData.rows]
+                        .map((r, i) => ({
+                          key: String(r[labelCol?.key] ?? i),
+                          label: String(r[labelCol?.key] ?? `Satır ${i + 1}`),
+                          val: toNum(r[secondaryMetric.key]),
+                          raw: r[secondaryMetric.key],
+                        }))
+                        .sort((a, b) => b.val - a.val)
+                        .slice(0, 8)
+                        .map((item) => ({
+                          key: item.key,
+                          label: item.label,
+                          value: Math.max(0, item.val),
+                          valueText: `${item.raw}${secondaryMetric?.unit === "%" ? "%" : ""}`,
+                        }))}
+                    />
+                  )}
+                </ReportChartGrid>
+              );
+            })()
+          ) : (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-slate-800 dark:text-white">
@@ -1612,6 +1724,7 @@ export default function CustomReportBuilderPanel({ userPermissions = null, initi
               </table>
             </div>
           </div>
+          )}
         </div>
       </div>
 

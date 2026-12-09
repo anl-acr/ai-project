@@ -68,6 +68,7 @@ import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
 import ReportsPanelPbxCharts from "../reports/ReportsPanelPbxCharts";
+import ReportsPanelCcAiCharts, { REPORTS_PANEL_CC_AI_CHART_MODES } from "../reports/ReportsPanelCcAiCharts";
 import {
   AnimatedNumber,
   AnimatedMetricText,
@@ -7308,7 +7309,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const isTrunkMinutesMode = viewMode === "trunk-minutes";
   const isInvalidCallsMode = viewMode === "invalid-calls";
   const isPbxExtraChartsMode = isAudioMode || isTrunkMode || isDidMode || isTrunkMinutesMode || isInvalidCallsMode || isIvrDropMode || isTransferHoldMode;
-  const supportsChartsToggle = isCdrMode || isPbxExtraChartsMode;
+  const isCcAiChartsMode = REPORTS_PANEL_CC_AI_CHART_MODES.has(viewMode);
+  const supportsChartsToggle = isCdrMode || isPbxExtraChartsMode || isCcAiChartsMode;
   const isFullWidthMode = isCdrMode || isNotesMode || isAudioMode || isTranscriptsMode || isSentimentMode || isQAMode || isPanoMode || isPerfMode || isQueueMode || isSentimentHeatMode || isWordcloudMode || isFcrMode || isRoiMode || isMissedMode || isTimelineMode || isTrafficMode || isTrunkMode || isIvrDropMode || isTransferHoldMode || isEfficiencyMode || isFrictionMode || isComplianceMode || isSilenceMode || isCeoSummaryMode || isIntentMode || isDidMode || isTrunkMinutesMode || isInvalidCallsMode;
 
   useStageRevealObserver(reportsStageRef, `${viewMode}-${showCharts ? "charts" : "table"}-${isLoading ? "loading" : "ready"}`);
@@ -9893,6 +9895,25 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="text-center py-12 text-xs text-slate-400 dark:text-slate-550 font-semibold">
                 Kayıt bulunamadı.
               </div>
+            ) : (showCharts && isCcAiChartsMode) ? (
+              <ReportsPanelCcAiCharts
+                viewMode={viewMode}
+                filteredCalls={filteredCalls}
+                timelineReport={timelineReport}
+                intentRules={intentRules}
+                filterQueueSlaSeconds={filterQueueSlaSeconds}
+                getCallDirection={getCallDirection}
+                getCallStatus={getCallStatus}
+                getCallDurations={getCallDurations}
+                getConversant={getConversant}
+                resolveCallQueueInfo={resolveCallQueueInfo}
+                evaluateCallIntent={evaluateCallIntent}
+                fcrData={isFcrMode ? computeFilteredFcrReport(filteredCalls) : null}
+                missedData={isMissedMode ? computeFilteredMissedReport(filteredCalls) : null}
+                frictionData={isFrictionMode ? computeFilteredFrictionReport(filteredCalls) : null}
+                complianceData={isComplianceMode ? computeFilteredComplianceReport(filteredCalls) : null}
+                silenceData={isSilenceMode ? computeFilteredSilenceReport(filteredCalls) : null}
+              />
             ) : (showCharts && isPbxExtraChartsMode) ? (
               <ReportsPanelPbxCharts
                 viewMode={viewMode}

@@ -20,6 +20,7 @@ import * as XLSX from "../../utils/excelHelper";
 import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
+import DateTimePickerInput from "../common/DateTimePickerInput";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 import {
@@ -863,28 +864,32 @@ export default function RingGroupReportPanel() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    Başlangıç Tarihi
-                  </label>
-                  <input
-                    type="date"
-                    value={draftStart}
-                    onChange={(e) => setDraftStart(e.target.value)}
-                    className={`w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    Bitiş Tarihi
-                  </label>
-                  <input
-                    type="date"
-                    value={draftEnd}
-                    onChange={(e) => setDraftEnd(e.target.value)}
-                    className={`w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
+                <DateTimePickerInput
+                  label="Başlangıç Tarihi"
+                  dateValue={draftStart}
+                  timeValue="00:00"
+                  defaultTime="00:00"
+                  onDateChange={(newDate) => {
+                    setDraftStart(newDate);
+                    if (draftEnd && newDate > draftEnd) setDraftEnd(newDate);
+                  }}
+                  onTimeChange={() => {}}
+                  placeholder="Başlangıç"
+                  allowClear={false}
+                />
+                <DateTimePickerInput
+                  label="Bitiş Tarihi"
+                  dateValue={draftEnd}
+                  timeValue="23:59"
+                  defaultTime="23:59"
+                  onDateChange={(newDate) => {
+                    setDraftEnd(newDate);
+                    if (draftStart && newDate < draftStart) setDraftStart(newDate);
+                  }}
+                  onTimeChange={() => {}}
+                  placeholder="Bitiş"
+                  allowClear={false}
+                />
               </div>
 
               <DualListBox

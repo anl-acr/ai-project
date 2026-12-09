@@ -20,6 +20,7 @@ import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
+import DateTimePickerInput from "../common/DateTimePickerInput";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
 import {
   ReportChartToggleButton,
@@ -760,25 +761,37 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                 })}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-extrabold uppercase text-slate-500">Başlangıç Tarihi</label>
-                  <input
-                    type="date"
-                    value={draftStartDate}
-                    onChange={(e) => setDraftStartDate(e.target.value)}
-                    className={`px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-extrabold uppercase text-slate-500">Bitiş Tarihi</label>
-                  <input
-                    type="date"
-                    value={draftEndDate}
-                    onChange={(e) => setDraftEndDate(e.target.value)}
-                    className={`px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                  />
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/60 dark:bg-slate-950/30 p-3 rounded-2xl border border-slate-100 dark:border-slate-800/60">
+                <DateTimePickerInput
+                  label="Başlangıç Tarihi"
+                  dateValue={draftStartDate}
+                  timeValue="00:00"
+                  defaultTime="00:00"
+                  onDateChange={(newDate) => {
+                    setDraftStartDate(newDate);
+                    if (draftEndDate && newDate > draftEndDate) {
+                      setDraftEndDate(newDate);
+                    }
+                  }}
+                  onTimeChange={() => {}}
+                  placeholder="Başlangıç"
+                  allowClear={false}
+                />
+                <DateTimePickerInput
+                  label="Bitiş Tarihi"
+                  dateValue={draftEndDate}
+                  timeValue="23:59"
+                  defaultTime="23:59"
+                  onDateChange={(newDate) => {
+                    setDraftEndDate(newDate);
+                    if (draftStartDate && newDate < draftStartDate) {
+                      setDraftStartDate(newDate);
+                    }
+                  }}
+                  onTimeChange={() => {}}
+                  placeholder="Bitiş"
+                  allowClear={false}
+                />
               </div>
 
               <div className="flex flex-col gap-1">

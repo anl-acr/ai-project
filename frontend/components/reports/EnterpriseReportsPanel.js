@@ -56,6 +56,7 @@ import TableColumnGearButton from "../common/TableColumnGearButton";
 import TablePagination from "../ui/TablePagination";
 import { ReportChartToggleButton } from "./ReportChartsKit";
 import EnterprisePbxCharts, { ENTERPRISE_PBX_CHART_TYPES } from "./EnterprisePbxCharts";
+import EnterpriseCcAiCharts, { ENTERPRISE_CC_AI_CHART_TYPES } from "./EnterpriseCcAiCharts";
 
 const DualListBox = ({
   title,
@@ -399,6 +400,8 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   const [activeSubView, setActiveSubView] = useState("primary");
   const [showCharts, setShowCharts] = useState(false);
   const supportsPbxCharts = ENTERPRISE_PBX_CHART_TYPES.has(reportType);
+  const supportsCcAiCharts = ENTERPRISE_CC_AI_CHART_TYPES.has(reportType);
+  const supportsAnyCharts = supportsPbxCharts || supportsCcAiCharts;
 
   useEffect(() => {
     setShowCharts(false);
@@ -910,8 +913,8 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Charts Toggle Button (PBX reports) */}
-            {supportsPbxCharts && (
+            {/* Charts Toggle Button (All Enterprise reports) */}
+            {supportsAnyCharts && (
               <ReportChartToggleButton
                 showCharts={showCharts}
                 onToggle={() => setShowCharts((prev) => !prev)}
@@ -920,7 +923,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
             )}
 
             {/* Column Visibility Gear Button */}
-            {(!supportsPbxCharts || !showCharts) && (
+            {(!supportsAnyCharts || !showCharts) && (
               <TableColumnGearButton
                 containerRef={reportStageRef}
                 storageKey={`enterprise_${reportType}_${activeSubView}`}
@@ -1502,6 +1505,14 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           vmCallbackStatus={vmCallbackStatus}
           vmEmailStatus={vmEmailStatus}
           callerFilter={callerFilter}
+        />
+      ) : supportsCcAiCharts && showCharts ? (
+        <EnterpriseCcAiCharts
+          reportType={reportType}
+          data={data}
+          summary={summary}
+          matchSearch={matchSearch}
+          slaSeconds={slaSeconds}
         />
       ) : (
         <>
