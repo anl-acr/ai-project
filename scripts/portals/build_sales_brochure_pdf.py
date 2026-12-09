@@ -547,14 +547,14 @@ def build_html() -> str:
       </div>
 
       <h1 class="cover-h1">
-        Tüm Kurumsal İletişiminiz<br/>
-        <span class="accent">Tek Akıllı Platformda</span>
+        Şirketinizin Tüm İletişimi,<br/>
+        <span class="accent">Tek ve Akıllı Bir Merkezde</span>
       </h1>
 
       <p class="cover-lead">
-        Yapay zeka destekli kurumsal santral, 7/24 Türkçe konuşan sesli asistan,
-        6 dilde canlı çağrı çevirisi, WhatsApp &amp; Instagram ortak gelen kutusu ve
-        44+ yönetici raporuyla müşteri deneyiminizi bir üst seviyeye taşıyın.
+        Kurumsal telefon santrali, 7/24 doğal Türkçe konuşan yapay zeka asistanı,
+        6 dilde canlı çağrı çevirisi, WhatsApp ve sosyal medya ortak gelen kutusu ile
+        48 canlı rapor tek platformda buluşur.
       </p>
 
       <!-- 4 Executive Value Pills -->
@@ -565,15 +565,15 @@ def build_html() -> str:
         </div>
         <div class="card" style="padding: 10px 12px;">
           <div class="kpi-val" style="font-size: 16pt; color: #0369a1;">6 Dil</div>
-          <div class="kpi-lbl">Anlık Çağrı Çevirisi</div>
+          <div class="kpi-lbl">Canlı Çağrı Çevirisi</div>
         </div>
         <div class="card" style="padding: 10px 12px;">
-          <div class="kpi-val" style="font-size: 16pt; color: #047857;">44+</div>
-          <div class="kpi-lbl">Canlı &amp; AI Rapor</div>
+          <div class="kpi-val" style="font-size: 16pt; color: #047857;">48</div>
+          <div class="kpi-lbl">Görsel &amp; AI Rapor</div>
         </div>
         <div class="card" style="padding: 10px 12px;">
-          <div class="kpi-val" style="font-size: 16pt; color: #be123c;">KVKK</div>
-          <div class="kpi-lbl">Tam Veri Güvencesi</div>
+          <div class="kpi-val" style="font-size: 16pt; color: #be123c;">%100</div>
+          <div class="kpi-lbl">KVKK &amp; Veri Hakimiyeti</div>
         </div>
       </div>
 
@@ -613,30 +613,30 @@ def build_html() -> str:
   <div class="prism-bar"></div>
   <div class="content">
     <span class="eyebrow">Yönetici Özeti • İş Değeri</span>
-    <h2 class="sec-title">Neden Kurumlar Nornia&apos;ya Geçiyor?</h2>
+    <h2 class="sec-title">Neden Kurumlar Nornia&apos;yı Tercih Ediyor?</h2>
     <p class="sec-sub">
-      Müşteriler artık telefonda dakikalarca beklemek ya da WhatsApp&apos;tan yazdığı sorunun
-      ertesi güne kalmasını istemiyor. Nornia; telefon santralini, çağrı merkezini, WhatsApp/sosyal
-      medyayı ve yapay zekayı tek çatı altında birleştirerek hem maliyeti düşürür hem satışları artırır.
+      Müşteriler telefonda beklemek ya da WhatsApp&apos;tan yazdığı sorunun ertesi güne kalmasını istemiyor.
+      Nornia; telefon santralini, çağrı merkezini, yazılı mesaj kanallarını ve yapay zekayı tek çatı altında
+      birleştirerek ekibinizin yükünü hafifletir, kaçan fırsatları kazanca dönüştürür.
     </p>
 
     <!-- 4 Big Impact Cards -->
     <div class="grid-4" style="margin-top: 16px;">
       <div class="card indigo">
         <div class="kpi-val">%65</div>
-        <div class="kpi-lbl">Rutin çağrılarda yapay zeka ile anında çözüm ve iş yükü tasarrufu</div>
+        <div class="kpi-lbl">Rutin aramalarda yapay zeka ile anında yanıt ve ekip yükünde tasarruf</div>
       </div>
       <div class="card soft">
-        <div class="kpi-val" style="color: #047857;">%0</div>
-        <div class="kpi-lbl">Cevapsız kalan müşteri — kaçan çağrılara otomatik WhatsApp dönüşü</div>
+        <div class="kpi-val" style="color: #047857;">0 Kayıp</div>
+        <div class="kpi-lbl">Cevapsız kalan her aramaya kurumsal WhatsApp hattınızdan anında dönüş</div>
       </div>
       <div class="card soft">
-        <div class="kpi-val" style="color: #0369a1;">3x</div>
-        <div class="kpi-lbl">Tek ekrandan ses, WhatsApp, Instagram ve e-posta yöneten temsilci hızı</div>
+        <div class="kpi-val" style="color: #0369a1;">6 Kanal</div>
+        <div class="kpi-lbl">Ses, WhatsApp, Web Sohbet, Instagram, Telegram ve E-Posta tek ekranda</div>
       </div>
       <div class="card soft">
         <div class="kpi-val" style="color: #7c3aed;">Aynı Gün</div>
-        <div class="kpi-lbl">Hızlı kurulum, mevcut numara ve masa telefonlarıyla kesintisiz geçiş</div>
+        <div class="kpi-lbl">Mevcut numaralarınız ve masa telefonlarınız değişmeden hızlı geçiş</div>
       </div>
     </div>
 
@@ -677,7 +677,7 @@ def build_html() -> str:
           <tr>
             <td class="feat-col">Yönetici Raporlaması</td>
             <td>Yalnızca kimin kimi aradığını gösteren karmaşık ham listeler.</td>
-            <td class="nornia-cell">44+ görsel rapor: müşteri duygu analizi, çağrı özeti, kalite puanı ve sabah e-posta özeti.</td>
+            <td class="nornia-cell">48 görsel ve grafik destekli rapor: duygu analizi, çağrı özeti, kalite puanı ve sabah e-posta özeti.</td>
           </tr>
           <tr>
             <td class="feat-col">Veri Güvenliği &amp; Sahiplik</td>
@@ -715,9 +715,9 @@ def build_html() -> str:
     <span class="eyebrow">Yapay Zeka Sesli Asistan</span>
     <h2 class="sec-title">Hiç Yorulmayan, 7/24 Doğal Konuşan Dijital Ekip Arkadaşınız</h2>
     <p class="sec-sub">
-      Nornia&apos;nın yapay zeka sesli asistanı robotik tuşlama menülerinin aksine müşterilerinizle
-      gerçek bir insan gibi akıcı Türkçe konuşur, şirketinizin dokümanlarını bilir, randevu oluşturur
-      ve gerektiğinde çağrıyı saniyeler içinde doğru personele aktarır.
+      Robotik tuşlama menüleri yerine müşterilerinizle akıcı Türkçe konuşan, şirketinizin bilgilerini
+      bilen, arayanı geçmiş görüşmelerinden tanıyan ve gerektiğinde çağrıyı özetle birlikte doğru
+      personele aktaran sesli yapay zeka asistanı.
     </p>
 
     <div class="shot-frame" style="margin-top: 14px;">
@@ -731,32 +731,32 @@ def build_html() -> str:
 
     <div class="grid-2" style="margin-top: 14px;">
       <div class="card">
-        <div class="card-title">Kurumsal Bilgi Hafızanızdan Doğru Yanıt</div>
+        <div class="card-title">Şirketinizi Öğrenen Akıllı Bilgi Bankası</div>
         <div class="card-desc">
-          Web sitenizi, fiyat listenizi, hizmet kataloğunuzu veya sık sorulan sorular PDF&apos;inizi
-          sisteme yüklemeniz yeterli. Asistan saniyeler içinde şirketinizi öğrenir ve müşterilere
-          her zaman güncel, tutarlı bilgi verir.
+          Web sitenizi, fiyat listenizi, hizmet kataloğunuzu veya sık sorulan soruları sisteme eklemeniz
+          yeterli. Asistan şirketinizin dilini ve bilgilerini öğrenir; değişen web sayfalarınızı belirli
+          aralıklarla otomatik güncel tutar.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Görüşme Esnasında Canlı İşlem &amp; Randevu</div>
+        <div class="card-title">Sadece Konuşmaz, İşi Tamamlar</div>
         <div class="card-desc">
-          Sadece sohbet etmez — iş yapar. Müşterinin tarih/saat tercihini alır, uygunluğu kontrol
-          eder, randevuyu takvime işler, sipariş durumunu sorgular ve özetini WhatsApp veya e-posta ile iletir.
+          Müşterinin tarih tercihini alıp takvime randevu işler, CRM veya sipariş sisteminizden canlı bilgi
+          sorgular, önceki görüşmeleri hatırlar ve görüşme özetini WhatsApp ya da e-posta ile gönderir.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">İsimle Doğru Personele Akıllı Aktarım</div>
+        <div class="card-title">İsimle Aktarım &amp; Temsilciye Fısıltı Özeti</div>
         <div class="card-desc">
-          Müşteri &ldquo;Muhasebeden Selin Hanım ile görüşmek istiyorum&rdquo; dediğinde dahili numara
-          bilmesine gerek kalmaz; yapay zeka şirket rehberinden kişiyi bulup çağrıyı doğrudan bağlar.
+          Müşteri &ldquo;Muhasebeden Selin Hanım&rsquo;a bağlar mısınız?&rdquo; dediğinde dahili bilmesine gerek
+          kalmaz. Çağrıyı bağlamadan önce temsilciye müşterinin ne istediğini kısaca fısıldar; müşteri derdini tekrar anlatmaz.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">KVKK Onayı &amp; Kurumsal Konuşma Üslubu</div>
+        <div class="card-title">Otomatik Dış Arama &amp; Kurumsal Üslup</div>
         <div class="card-desc">
-          Görüşme başında sesli KVKK aydınlatmasını ve onayını otomatik alır. Markanızın kimliğine göre
-          samimi, satış odaklı veya resmi kurumsal konuşma tonunu tek tıkla belirleyebilirsiniz.
+          Gelen çağrıların yanında randevu teyidi, anket veya hatırlatma için müşterilerinizi otomatik arar;
+          telesekreteri algılar, KVKK onayını sesli alır ve markanıza uygun tonla konuşur.
         </div>
       </div>
     </div>
@@ -878,15 +878,15 @@ def build_html() -> str:
 
     <!-- Business Impact Box -->
     <div class="card dark" style="margin-top: 15px; padding: 15px 18px;">
-      <div class="card-title" style="font-size: 10.8pt;">Hangi İşletmeler İçin Oyun Değiştirici?</div>
+      <div class="card-title" style="font-size: 10.8pt;">Hangi İşletmeler En Çok Fayda Sağlar?</div>
       <div class="grid-2" style="margin-top: 9px; gap: 10px;">
         <div style="font-size: 8.6pt; color: #e2e8f0; line-height: 1.48;">
-          • <strong style="color: #38bdf8;">Sağlık Turizmi &amp; Klinikler:</strong> İngilizce, Almanca, Arapça ve Rusça hasta aramalarında anında güven veren iletişim.<br/>
-          • <strong style="color: #38bdf8;">Oteller &amp; Turizm:</strong> Rezervasyon ve misafir taleplerinde dil engeli olmadan %100 memnuniyet.
+          • <strong style="color: #38bdf8;">Sağlık Turizmi &amp; Klinikler:</strong> İngilizce, Almanca, Arapça ve Rusça hasta aramalarında güven veren, akıcı iletişim.<br/>
+          • <strong style="color: #38bdf8;">Oteller &amp; Turizm:</strong> Rezervasyon ve misafir taleplerinde dil engeli olmadan yüksek memnuniyet.
         </div>
         <div style="font-size: 8.6pt; color: #e2e8f0; line-height: 1.48;">
-          • <strong style="color: #34d399;">İhracat &amp; Lojistik:</strong> Yurt dışı müşteri ve tedarikçi çağrılarında anında net anlaşma.<br/>
-          • <strong style="color: #34d399;">Global E-Ticaret:</strong> Ek personel almadan uluslararası müşteri desteği sunma imkanı.
+          • <strong style="color: #34d399;">İhracat &amp; Lojistik:</strong> Yurt dışı müşteri ve tedarikçi görüşmelerinde yanlış anlama olmadan hızlı çözüm.<br/>
+          • <strong style="color: #34d399;">Uluslararası E-Ticaret:</strong> Her dilde ek personel aramadan küresel müşteri desteği sunma imkanı.
         </div>
       </div>
     </div>
@@ -919,19 +919,19 @@ def build_html() -> str:
 
     <div class="grid-2" style="margin-top: 14px; gap: 12px;">
       <div class="card">
-        <div class="card-title">Görüşme İçi Tüm Profesyonel Kontroller</div>
+        <div class="card-title">Görüşme Sırasında İhtiyacınız Olan Her Şey</div>
         <ul class="feat-list" style="margin-top: 7px;">
-          <li><span class="check">✓</span><span><strong>Kör &amp; Danışmalı Aktarım:</strong> Çağrıyı önce iş arkadaşınızla konuşup sonra aktarın veya tek tıkla yönlendirin.</span></li>
-          <li><span class="check">✓</span><span><strong>Çoklu Konferans &amp; Çift Hat:</strong> Aynı anda iki hattı yönetin, üçüncü kişiyi görüşmeye dahil edin.</span></li>
-          <li><span class="check">✓</span><span><strong>AI Not Çıkar:</strong> Görüşme bitiminde tek tıkla konuşmanın profesyonel özetini ve sonuç kodunu kaydedin.</span></li>
+          <li><span class="check">✓</span><span><strong>Kör &amp; Danışmalı Aktarım, Konferans:</strong> İki hattı aynı anda yönetin, ön görüşme yapıp aktarın veya üçüncü kişiyi ekleyin.</span></li>
+          <li><span class="check">✓</span><span><strong>Otomatik Cevaplama &amp; AI Gürültü Engelleme:</strong> Yoğun çağrıda eller serbest açılış ve ofis gürültüsünü temizleyen net ses.</span></li>
+          <li><span class="check">✓</span><span><strong>Konuşma Metni &amp; AI Not Çıkar:</strong> Çağrı geldiğinde ilgili kuyruğun konuşma rehberi ekranda açılır; bitişte tek tıkla özet alınır.</span></li>
         </ul>
       </div>
       <div class="card">
-        <div class="card-title">360° Müşteri Hafızası &amp; Ekip Yönetimi</div>
+        <div class="card-title">360° Müşteri Görünümü &amp; Gömülü CRM</div>
         <ul class="feat-list" style="margin-top: 7px;">
-          <li><span class="check">✓</span><span><strong>Anında Müşteri Kartı:</strong> Telefon çaldığı anda arayanın geçmiş çağrıları, notları ve CRM bilgisi ekranda açılır.</span></li>
-          <li><span class="check">✓</span><span><strong>Mola &amp; Vardiya Takibi:</strong> Temsilciler yemek/ihtiyaç molalarını tek tıkla seçer, günlük performansını canlı görür.</span></li>
-          <li><span class="check">✓</span><span><strong>Yönetici Koçluğu (Fısıldama):</strong> Süpervizörler görüşmeyi canlı dinleyebilir, müşteriye duyurmadan temsilciye yol gösterebilir.</span></li>
+          <li><span class="check">✓</span><span><strong>Gömülü CRM &amp; Müşteri Kartı:</strong> Telefon çaldığı anda geçmiş görüşmeler ve kendi CRM ekranınız sekme değiştirmeden açılır.</span></li>
+          <li><span class="check">✓</span><span><strong>3 Saniyede Ses Biyometrisi:</strong> Arayan müşterinin kimliğini uzun güvenlik soruları sormadan sesinden doğrulayın.</span></li>
+          <li><span class="check">✓</span><span><strong>Mola, Vardiya &amp; Süpervizör Koçluğu:</strong> Tek tıkla mola takibi, canlı fısıldama koçluğu ve sessiz yardım isteme (SOS) tek ekranda.</span></li>
         </ul>
       </div>
     </div>
@@ -946,18 +946,18 @@ def build_html() -> str:
   <div class="prism-bar"></div>
   <div class="content">
     <span class="eyebrow emerald">Omnichannel • Çok Kanallı İletişim</span>
-    <h2 class="sec-title">WhatsApp, Instagram, Telegram ve E-Posta Tek Gelen Kutusunda</h2>
+    <h2 class="sec-title">WhatsApp, Web Sohbet, Instagram, Telegram ve E-Posta Tek Ekranda</h2>
     <p class="sec-sub">
-      Müşterileriniz size hangi kanaldan ulaşırsa ulaşsın dağınık telefonlar ve unutulan mesajlar
-      tarih olur. Tüm yazılı kanalları kurumsal hafıza altında toplayın; yapay zeka ilk yanıtı anında
-      versin, ihtiyaç duyulduğunda canlı temsilciniz devralsın.
+      Müşterileriniz size hangi kanaldan yazarsa yazsın dağınık telefonlar ve gözden kaçan mesajlar
+      geride kalır. Tüm yazışmaları tek gelen kutusunda toplayın; ilk yanıtı yapay zeka versin,
+      gerektiğinde temsilciniz kaldığı yerden devam etsin.
     </p>
 
     <div class="shot-frame" style="margin-top: 13px;">
       <div class="shot-bar">
         <div class="shot-dots"><span></span><span></span><span></span></div>
-        <span>Ortak Gelen Kutusu — WhatsApp 0850, Instagram DM, Facebook, Telegram &amp; E-Posta</span>
-        <span class="pill-tag green">5 Kanal Tek Ekranda</span>
+        <span>Ortak Gelen Kutusu — WhatsApp 0850, Web Sohbet, Instagram, Facebook, Telegram &amp; E-Posta</span>
+        <span class="pill-tag green">6 Kanal Tek Ekranda</span>
       </div>
       <img src="{shot_omnichannel}" class="shot-img" style="max-height: 92mm; object-fit: cover; object-position: top;" alt="Omnichannel Gelen Kutusu" />
     </div>
@@ -966,31 +966,29 @@ def build_html() -> str:
       <div class="card indigo">
         <div class="card-title">Cevapsız Çağrılara Otomatik WhatsApp Dönüşü</div>
         <div class="card-desc">
-          Yoğunluk veya mesai dışı nedeniyle yanıtlanamayan bir arama olduğunda Nornia arayan müşteriye
-          saniyeler içinde kurumsal WhatsApp hattınızdan nazik bir karşılama mesajı gönderir.
-          Hiçbir satış fırsatı boşa gitmez.
+          Yoğunluk veya mesai dışı nedeniyle açılamayan bir çağrı olduğunda Nornia arayan müşteriye
+          kurumsal WhatsApp hattınızdan nazik bir bilgilendirme mesajı iletir. Kayıp çağrılar yeni satış fırsatına dönüşür.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Çoklu 0850 WhatsApp Hattı &amp; Akıllı Menü</div>
+        <div class="card-title">Çoklu 0850 WhatsApp Hattı &amp; Çağrı Sonrası Anket</div>
         <div class="card-desc">
-          Satış, destek veya farklı şubeleriniz için birden fazla resmi WhatsApp hattını tek panelde
-          yönetin. İlk mesajda <em>Fiyat &amp; Bilgi</em>, <em>Randevu Al</em>, <em>Canlı Temsilci</em>
-          gibi hızlı seçim butonları sunun.
+          Satış, destek veya şubeleriniz için birden fazla resmi WhatsApp hattını tek panelde yönetin.
+          Telefon görüşmesi bittiğinde müşteriye WhatsApp üzerinden tek tıkla memnuniyet anketi (NPS) gönderin.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Toplu Kampanya &amp; Müşteri Bilgilendirme</div>
+        <div class="card-title">Toplu Bilgilendirme &amp; Web Sitesi Canlı Sohbet</div>
         <div class="card-desc">
-          Excel/CSV müşteri listenizi tek tıkla yükleyerek kampanya duyuruları, randevu hatırlatmaları
-          ve özel bilgilendirmeleri kurumsal WhatsApp hattınız üzerinden güvenle ulaştırın.
+          Excel/CSV listenizi yükleyerek randevu hatırlatma ve kampanya duyuruları gönderin; web sitenize
+          ekleyeceğiniz canlı sohbet penceresini de aynı ekip ve aynı yapay zeka ile yönetin.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Yapay Zeka + Canlı Temsilci Uyumlu Devir</div>
+        <div class="card-title">Yapay Zeka ile Temsilci Arasında Kesintisiz Devir</div>
         <div class="card-desc">
-          Mesai dışında veya rutin sorularda yapay zeka yanıt verir; müşteri canlı temsilci istediğinde
-          sohbet tüm geçmişiyle birlikte anında ilgili temsilcinin ekranına aktarılır.
+          Rutin sorularda veya gece saatlerinde chatbot yanıt verir; müşteri canlı temsilci istediğinde
+          tüm konuşma geçmişi eksiksiz biçimde temsilcinizin ekranına düşer.
         </div>
       </div>
     </div>
@@ -1079,7 +1077,7 @@ def build_html() -> str:
           </div>
         </div>
         <p style="margin-top: 11px; font-size: 8.2pt; color: #475569; line-height: 1.45;">
-          E-postayla gönderilen tek tık kolay giriş linkiyle BT desteği beklemeden saniyeler içinde hazır.
+          E-postayla gönderilen tek tık giriş bağlantısıyla BT desteği beklemeden hemen kullanıma hazır.
         </p>
       </div>
     </div>
@@ -1110,69 +1108,69 @@ def build_html() -> str:
 </section>
 
 <!-- ======================================================================
-     SAYFA 8 — 44+ YÖNETİCİ RAPORU & AI ANALİTİK
+     SAYFA 8 — 48 YÖNETİCİ RAPORU & AI ANALİTİK
      ====================================================================== -->
 <section class="page">
   <div class="prism-bar"></div>
   <div class="content">
-    <span class="eyebrow rose">44+ Yönetici Raporu &amp; İş Zekası</span>
+    <span class="eyebrow rose">48 Yönetici Raporu &amp; Grafik Analitik</span>
     <h2 class="sec-title">Tahmin Etmeyin — Her Görüşmeyi Net Verilerle Yönetin</h2>
     <p class="sec-sub">
-      Nornia yalnızca çağrıları kaydetmekle kalmaz; yapay zeka ile her görüşmeyi dinler, metne döker,
-      müşterinin memnuniyet düzeyini ölçer ve yöneticilere her sabah tek bakışta aksiyon alabilecekleri
-      anlaşılır raporlar sunar.
+      Nornia yalnızca çağrıları kaydetmekle kalmaz; yapay zeka ile görüşmeleri metne döker, müşteri
+      memnuniyetini ölçer ve her raporu tek tıkla grafik görünümüne çevirerek yöneticilere her sabah
+      net bir tablo sunar.
     </p>
 
     <div class="shot-frame" style="margin-top: 13px;">
       <div class="shot-bar">
         <div class="shot-dots"><span></span><span></span><span></span></div>
-        <span>Nornia Analitik — Kuyruk SLA, Cevaplama Hızı &amp; Canlı Performans Grafikleri</span>
-        <span class="pill-tag" style="background: #fff1f2; color: #be123c;">Excel &amp; PDF Dışa Aktarım</span>
+        <span>Nornia Analitik — Kuyruk SLA, Grafik Modu &amp; Canlı Performans</span>
+        <span class="pill-tag" style="background: #fff1f2; color: #be123c;">48 Rapor • Grafik Modu • Excel/PDF</span>
       </div>
-      <img src="{shot_reports}" class="shot-img" style="max-height: 92mm; object-fit: cover; object-position: top;" alt="44+ Rapor Ekranı" />
+      <img src="{shot_reports}" class="shot-img" style="max-height: 92mm; object-fit: cover; object-position: top;" alt="48 Rapor Ekranı" />
     </div>
 
     <div class="grid-3" style="margin-top: 14px;">
       <div class="card">
-        <div class="card-title">Yönetici &amp; CEO Özeti</div>
+        <div class="card-title">Yönetici Özeti &amp; Grafik Modu</div>
         <div class="card-desc">
-          Günlük/haftalık kaç çağrı geldi, kaçı yanıtlandı, ortalama bekleme süresi ve ekip
-          verimliliği tek bakışta özetlenir; belirlediğiniz saatte e-postanıza otomatik gönderilir.
+          48 raporun tamamında tablo ve grafik görünümü arasında geçiş yapın. Günlük özet her sabah
+          belirlediğiniz saatte e-postanıza otomatik olarak ulaşsın.
         </div>
       </div>
       <div class="card">
         <div class="card-title">Duygu Analizi &amp; Şikayet Radarı</div>
         <div class="card-desc">
-          Hangi görüşmede müşteri memnun ayrıldı, hangi konuda gerginlik yaşandı, müşterilerin en sık
-          şikayet ettiği noktalar neler — yapay zeka otomatik tespit edip raporlar.
+          Hangi görüşmede müşteri memnun ayrıldı, hangi konuda gerginlik yaşandı, sessizlik veya söz kesme
+          nerede arttı — yapay zeka hepsini açıkça raporlar.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Otomatik Kalite Puanlama (QA)</div>
+        <div class="card-title">Otomatik &amp; Hibrit Kalite (QA)</div>
         <div class="card-desc">
-          Tüm görüşmelerin yalnızca %1&apos;ini değil, %100&apos;ünü kendi kurumsal kalite kriterlerinize
-          göre yapay zeka puanlar; eğitim ihtiyacı olan temsilcileri anında gösterir.
+          Görüşmelerin %100&apos;ünü kriterlerinize göre puanlayın; dilerseniz süpervizör manuel değerlendirme,
+          temsilci itiraz ve kalibrasyon süreçlerini aynı ekranda yürütün.
         </div>
       </div>
       <div class="card soft">
-        <div class="card-title">AI vs İnsan Verimlilik (ROI)</div>
+        <div class="card-title">Vardiya Planlama (WFM) &amp; FCR</div>
         <div class="card-desc">
-          Yapay zeka asistanın kaç saatlik görüşmeyi üstlendiğini ve işletmenize sağladığı net
-          zaman/maliyet kazancını şeffaf grafiklerle görün.
+          Yoğun saatlere göre kaç temsilci gerektiğini hesaplayın; ekip verimliliğini (Utilization) ve ilk
+          aramada çözüm (FCR) oranlarınızı düzenli takip edin.
         </div>
       </div>
       <div class="card soft">
-        <div class="card-title">Kaçan Çağrı &amp; Tekrar Arayanlar</div>
+        <div class="card-title">Kaçan Çağrı &amp; Kısa Bekleme Filtresi</div>
         <div class="card-desc">
-          Cevapsız kalan ve henüz geri dönülmemiş müşterileri kırmızı listede yakalayın; ilk aramada
-          çözüm (FCR) oranınızı düzenli artırın.
+          Cevapsız kalan ve geri dönülmemiş müşterileri kırmızı listede yakalayın; kısa sürede kapatılan
+          aramaları dilerseniz kuyruk bazında kayıp hesabından hariç tutun.
         </div>
       </div>
       <div class="card soft">
-        <div class="card-title">Özel Rapor Tasarımcısı</div>
+        <div class="card-title">Özel Rapor Tasarımcısı &amp; ROI</div>
         <div class="card-desc">
-          Hazır 44+ rapora ek olarak sürükle-bırak arayüzle kendi departmanınıza özel tablolar
-          oluşturup tek tıkla Excel veya PDF indirin.
+          Hazır 48 rapora ek olarak kendi tablolarınızı oluşturun ve yapay zeka asistanlarının işletmenize
+          sağladığı net zaman ve maliyet kazancını izleyin.
         </div>
       </div>
     </div>
@@ -1181,28 +1179,28 @@ def build_html() -> str:
 </section>
 
 <!-- ======================================================================
-     SAYFA 9 — YÜKSEK HACİMLİ AI KALİTE TRİYAJ, EKRAN İZLEME & SÜPERVİZÖR KOKPİTİ
+     SAYFA 9 — AI KALİTE TRİYAJ, EKRAN İZLEME & SÜPERVİZÖR KOKPİTİ
      ====================================================================== -->
 <section class="page">
   <div class="prism-bar"></div>
   <div class="content">
     <span class="eyebrow rose">Yüksek Hacimli Çağrı Merkezi • Süpervizör Kokpiti</span>
-    <h2 class="sec-title">1 Milyon+ Çağrıda AI Kalite Triyaj, Anomali Radarı &amp; Canlı Ekran İzleme</h2>
+    <h2 class="sec-title">Binlerce Çağrı Arasından Kritik Anları Yakalayan Süpervizör Kokpiti</h2>
     <p class="sec-sub">
-      Yüksek hacimli çağrı merkezlerinde süpervizörlerin her çağrıyı dinlemesi mümkün değildir. Nornia,
-      temiz görüşmeleri otomatik eleyip yalnızca kritik riskleri, KVKK ihlallerini ve ani şikayet patlamalarını
-      gerçek zamanlı süpervizörlerin önüne getirir; anında müdahale ve ekran izleme araçlarıyla tam hakimiyet sağlar.
+      Büyük ekiplerde her görüşmeyi tek tek dinlemek mümkün değildir. Nornia, sorunsuz çağrıları
+      otomatik ayırıp yalnızca riskli görüşmeleri, KVKK ihlallerini ve ani şikayet artışlarını
+      süpervizörlerin önüne getirir; canlı ekran izleme ve anlık müdahale araçlarıyla kontrol sizde kalır.
     </p>
 
     <!-- 4 Compact High-Impact Metrics -->
     <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-top: 13px;">
       <div class="card indigo" style="padding: 10px 12px;">
         <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #312e81;">%85–90</div>
-        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Temiz Çağrıda Sıfır Maliyetli Eleme</div>
+        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Sorunsuz Çağrıda Otomatik Eleme</div>
       </div>
       <div class="card soft" style="padding: 10px 12px;">
         <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #be123c;">30 sn</div>
-        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Olay Anına Atlayarak Vaka Kapanışı</div>
+        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Doğrudan Kritik Ana Atlayıp Karar</div>
       </div>
       <div class="card soft" style="padding: 10px 12px;">
         <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #047857;">0 MB</div>
@@ -1210,19 +1208,19 @@ def build_html() -> str:
       </div>
       <div class="card soft" style="padding: 10px 12px;">
         <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16pt; font-weight: 800; color: #0369a1;">3 sn</div>
-        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Canlı Biyometrik Ses İzi Doğrulama</div>
+        <div style="font-size: 7.7pt; color: #475569; font-weight: 600; margin-top: 2px;">Ses İziyle Hızlı Kimlik Doğrulama</div>
       </div>
     </div>
 
     <!-- 2 Primary Operational Pillars -->
     <div class="grid-2" style="margin-top: 13px; gap: 12px;">
       <div class="card" style="padding: 14px;">
-        <div class="pill-tag" style="background: #fff1f2; color: #be123c; margin-bottom: 7px;">İstisna Bazlı Auto-QA</div>
-        <div class="card-title" style="font-size: 10.6pt;">AI Kalite Triyaj &amp; Anomali Merkezi</div>
+        <div class="pill-tag" style="background: #fff1f2; color: #be123c; margin-bottom: 7px;">Akıllı Kalite Triyajı</div>
+        <div class="card-title" style="font-size: 10.6pt;">AI Kalite Triyaj &amp; Anomali Radarı</div>
         <ul class="feat-list" style="margin-top: 8px; gap: 7px;">
-          <li><span class="check">✓</span><span><strong>3 Katmanlı Akıllı Eleme Hunisi:</strong> Akustik bağırma, CİMER/BTK/iptal ifadeleri, KVKK riskleri, kısa kapatma ve tekrar arama sinyallerini %100 çağrıda milisaniyede tarar.</span></li>
-          <li><span class="check">✓</span><span><strong>30 Saniyede Karar Ekranı:</strong> Kaydın tamamını dinlemeden &ldquo;Olay Anına Atla&rdquo; ile ihlal saniyesini dinleyin; tek tıkla <em>Koçluk Gönder</em>, <em>Müşteriyi Kurtar (Geri Ara)</em> veya <em>Yanlış Alarm</em> verin.</span></li>
-          <li><span class="check">✓</span><span><strong>Ani Konu Sıçraması &amp; Temsilci Sapma Radarı:</strong> Beklenmedik arıza/şikayet patlamalarını ve ortalamadan sapan temsilcileri gerçek zamanlı yakalar; süpervizör kuyruk kapsamına tam uyar.</span></li>
+          <li><span class="check">✓</span><span><strong>Otomatik Risk Taraması:</strong> Ses yükselmesi, şikayet ve iptal ifadeleri, KVKK riski ve tekrar aramaları tüm çağrılarda otomatik yakalar.</span></li>
+          <li><span class="check">✓</span><span><strong>Hızlı Karar Ekranı:</strong> Kaydın tamamını dinlemeden doğrudan sorunlu saniyeye atlayın; tek tıkla <em>Koçluk Gönder</em> veya <em>Müşteriyi Geri Ara</em> başlatın.</span></li>
+          <li><span class="check">✓</span><span><strong>Anlık Sıçrama &amp; Yetki Uyumu:</strong> Beklenmedik arıza/şikayet artışlarını anında haber verir; her süpervizör yalnızca kendi sorumlu olduğu ekibi görür.</span></li>
         </ul>
       </div>
 
@@ -1230,9 +1228,9 @@ def build_html() -> str:
         <div class="pill-tag green" style="margin-bottom: 7px;">Canlı Operasyon &amp; Ekran</div>
         <div class="card-title" style="font-size: 10.6pt;">Süpervizör Canlı Müdahale &amp; Ekran İzleme</div>
         <ul class="feat-list" style="margin-top: 8px; gap: 7px;">
-          <li><span class="check">✓</span><span><strong>Canlı Kuyruk Kaydırma:</strong> Yoğunlaşan kuyruklara Wallboard&apos;dan tek tıkla 30 dk / 1 saat / vardiya boyu geçici destek temsilcisi aktarın; süre bitince otomatik geri döner.</span></li>
-          <li><span class="check">✓</span><span><strong>Ekibe Anlık Kriz Duyurusu (Broadcast):</strong> Tüm ekibin veya seçili kuyruğun ekran tepesine sabit uyarı şeridi yayınlayın, &ldquo;Okudum / Anladım&rdquo; onayını kişi bazlı izleyin.</span></li>
-          <li><span class="check">✓</span><span><strong>Canlı Ekran İzleme &amp; Akıllı Kayıt:</strong> Temsilci girişte tek seferlik onay verir; süpervizör tekrar sormadan canlı izler, isterse anlık/otomatik WebP ekran görüntüsü veya düşük FPS video kaydeder.</span></li>
+          <li><span class="check">✓</span><span><strong>Canlı Kuyruk Dengeleme:</strong> Yoğunlaşan kuyruğa tek tıkla geçici destek temsilcisi aktarın; belirlenen süre dolunca eski kuyruğuna döner.</span></li>
+          <li><span class="check">✓</span><span><strong>Ekibe Anlık Duyuru &amp; Eşik Alarmları:</strong> Temsilci ekranlarının tepesine sabit duyuru yayınlayın; kuyruk beklemesi artınca yöneticilere WhatsApp/e-posta uyarısı gitsin.</span></li>
+          <li><span class="check">✓</span><span><strong>Canlı Ekran İzleme &amp; Akıllı Kayıt:</strong> Temsilci girişte tek seferlik onay verir; süpervizör canlı izleyip isterse anlık veya otomatik ekran görüntüsü ve video kaydı alabilir.</span></li>
         </ul>
       </div>
     </div>
@@ -1240,21 +1238,21 @@ def build_html() -> str:
     <!-- 3 Bottom Feature Cards -->
     <div class="grid-3" style="margin-top: 12px; gap: 10px;">
       <div class="card soft" style="padding: 12px;">
-        <div class="card-title">Dinamik ACW, Zorunlu Sonuç Kodu &amp; SOS</div>
+        <div class="card-title">Akıllı ACW, Zorunlu Kodlama &amp; SOS</div>
         <div class="card-desc" style="margin-top: 4px;">
-          Temsilci not yazarken veya dikte ederken yeni çağrı bağlanmaz. Zorunlu sonuç kodu kilidi, ACW içi hızlı geri arama planlama ve müşteri fark etmeden <strong>Sessiz Yardım İste (SOS)</strong> dahildir.
+          Temsilci not yazarken yeni çağrı düşmez. Zorunlu sonuç kodu seçimi, hızlı geri arama planlama ve müşteri fark etmeden <strong>Sessiz Yardım İste (SOS)</strong> standarttır.
         </div>
       </div>
       <div class="card soft" style="padding: 12px;">
-        <div class="card-title">Akustik Bağırma &amp; Ses İzi Biyometrisi</div>
+        <div class="card-title">Gerginlik Alarmı &amp; Ses Biyometrisi</div>
         <div class="card-desc" style="margin-top: 4px;">
-          Müşteri ses yükselttiğinde süpervizöre canlı akustik alarm + tek tıkla Dinle/Sufle/Devral düşer. Canlı konuşmadan 3 saniyede <strong>biyometrik ses izi doğrulaması</strong> yapılır.
+          Görüşmede tansiyon yükseldiğinde süpervizöre anlık uyarı düşer; tek tıkla dinleyip destek verebilirsiniz. 3 saniyelik ses doğrulamasıyla kimlik kontrolü hızlanır.
         </div>
       </div>
       <div class="card soft" style="padding: 12px;">
-        <div class="card-title">Kurumsal Veri Güvenliği Kalkanı</div>
+        <div class="card-title">Ülke Kısıtlama &amp; Veri Güvenliği</div>
         <div class="card-desc" style="margin-top: 4px;">
-          Hassas kimlik ve entegrasyon bilgileri şifreli veri kasasında korunur; güçlü parola güvenliği, tarayıcıda sıfır anahtar sızıntısı ve kurumsal güvenlik başlıkları standarttır.
+          Sadece belirlediğiniz ülkelerden erişime izin verin; tüm parolalar, ses kayıtları ve entegrasyon anahtarları şifreli kasada güvenle korunur.
         </div>
       </div>
     </div>
@@ -1301,8 +1299,8 @@ def build_html() -> str:
       <div class="card soft" style="padding: 11px 13px;">
         <div class="card-title">Çok Şubeli Kurumlar, Oteller &amp; Finans</div>
         <div class="card-desc">
-          Tüm şubelerinizi tek merkezden yönetin; departmanlar arası ücretsiz dahili görüşme,
-          kurumsal yetkilendirme ve tam veri izolasyonu ile regülasyonlara uyun.
+          Tüm şubeleri tek merkezden yönetin; oteller için Check-In/Check-Out hat kontrolü, çok dilli AI uyandırma
+          ve PMS entegrasyonuyla misafir iletişimini otomatikleştirin.
         </div>
       </div>
     </div>
@@ -1359,17 +1357,17 @@ def build_html() -> str:
 </section>
 
 <!-- ======================================================================
-     SAYFA 11 — YÜKSEK ERİŞİLEBİLİRLİK & COĞRAFİ YEDEKLİLİK (SPARK • MIDGARD • ODIN)
+     SAYFA 11 — YÜKSEK ERİŞİLEBİLİRLİK & İŞ SÜREKLİLİĞİ (SPARK • MIDGARD • ODIN)
      ====================================================================== -->
 <section class="page">
   <div class="prism-bar"></div>
   <div class="content">
-    <span class="eyebrow">İş Sürekliliği • Yüksek Erişilebilirlik &amp; Coğrafi Yedeklilik</span>
-    <h2 class="sec-title">Her Ölçekte Sıfır Kesinti: Nornia Spark, Midgard ve Odin</h2>
+    <span class="eyebrow">İş Sürekliliği • Kesintisiz İletişim Mimarileri</span>
+    <h2 class="sec-title">Her Ölçekte Kesintisiz Çalışma: Spark, Midgard ve Odin</h2>
     <p class="sec-sub">
-      Santraliniz bir işletmenin can damarıdır. Nornia; tek sunucuda sıfır kesintili güncelleme sunan
-      konteyner mimarisinden, tüm bir veri merkezinin devre dışı kalmasına karşı koruma sağlayan
-      coğrafi yedekli bulut kümesine kadar üç hazır kurumsal mimari sunar.
+      Telefon ve müşteri iletişimi durduğunda iş de durur. Nornia; güncelleme sırasında bile çağrıları
+      kesmeyen tek sunuculu yapıdan, bir veri merkezinin tamamen devre dışı kalmasına dayanıklı çok
+      lokasyonlu kurumsal mimariye kadar üç hazır süreklilik seçeneği sunar.
     </p>
 
     <!-- 3 Named HA Edition Cards -->
@@ -1377,60 +1375,60 @@ def build_html() -> str:
       <!-- SPARK -->
       <div class="card" style="padding: 13px; display: flex; flex-direction: column; justify-content: space-between;">
         <div>
-          <div class="pill-tag" style="margin-bottom: 6px;">Tek Sunucu HA</div>
+          <div class="pill-tag" style="margin-bottom: 6px;">Tek Sunucu Süreklilik</div>
           <div class="card-title" style="font-size: 11.4pt; color: #0f172a;">Nornia Spark</div>
           <div style="font-size: 7.8pt; color: #475569; margin-top: 2px; font-weight: 600;">
-            Always-Up Docker Yüksek Erişilebilirlik
+            Kesintisiz Güncelleme &amp; İzole Ses Arşivi
           </div>
           <ul class="feat-list" style="margin-top: 9px; gap: 5.5px;">
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>2× Backend + 2× Frontend</strong> Aktif-Aktif HAProxy arkasında.</span></li>
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Sıfır Kesintili Güncelleme:</strong> Canlı oturumlar kopmadan yeni sürüm geçişi.</span></li>
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Çift Disk İzolasyonu:</strong> Disk 1 (NVMe OS/DB/Log) + Disk 2 (Sadece MinIO S3 ses kayıtları).</span></li>
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Air-Gapped ISO:</strong> İnternetsiz sahada tek medyadan otomatik kurulum.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Çift Uygulama Katmanı:</strong> Yoğun saatlerde bile arayüz ve servisler akıcı çalışır.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Kesintisiz Sürüm Geçişi:</strong> Güncelleme yapılırken açık kullanıcı oturumları kapanmaz.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Ayrı Ses Kayıt Diski:</strong> Ses kayıtları sistem diskinden bağımsız saklanır, disk dolsa bile santral durmaz.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Çevrimdışı Kurulum:</strong> İnternet erişimi olmayan kapalı ağlara tek kurulum diskiyle kurulur.</span></li>
           </ul>
         </div>
         <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0; font-size: 7.6pt; color: #334155;">
-          <strong>Min:</strong> 4 vCPU / 8 GB RAM • <strong>Önerilen:</strong> 8 vCPU / 16 GB
+          <strong>Ölçek:</strong> Orta &amp; Büyüyen İşletmeler (Tek Sunucu)
         </div>
       </div>
 
       <!-- MIDGARD -->
       <div class="card indigo" style="padding: 13px; border: 2px solid #4f46e5; display: flex; flex-direction: column; justify-content: space-between;">
         <div>
-          <div class="pill-tag" style="background: #1e1b4b; color: #ffffff; margin-bottom: 6px;">Tam SIP-HA</div>
+          <div class="pill-tag" style="background: #1e1b4b; color: #ffffff; margin-bottom: 6px;">Tam Ses Yedekliliği</div>
           <div class="card-title" style="font-size: 11.4pt; color: #1e1b4b;">Nornia Midgard</div>
           <div style="font-size: 7.8pt; color: #4338ca; margin-top: 2px; font-weight: 600;">
-            Kamailio + RTPEngine + 2× Asterisk
+            Çift Santral Çekirdeği &amp; Otomatik Devralma
           </div>
           <ul class="feat-list" style="margin-top: 9px; gap: 5.5px;">
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span>Nornia Spark&apos;ın tüm uygulama ve arayüz yedekliliği dahildir.</span></li>
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Kamailio SIP/WSS Edge:</strong> 5 saniyede otomatik Asterisk failover.</span></li>
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>RTPEngine Medya Proxy:</strong> WebRTC DTLS-SRTP yükünü hafifletir, NAT sorunlarını çözer.</span></li>
-            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>2× Aktif-Aktif Asterisk</strong> + otomatik AMI failover &amp; Air-Gapped ISO.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span>Nornia Spark&apos;taki tüm uygulama ve arşiv güvencelerini içerir.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>5 Saniyede Otomatik Devralma:</strong> Bir ses sunucusu durursa yedek çekirdek çağrıları otomatik karşılar.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Yüksek Ses Kalitesi:</strong> Uzaktan ve mobilden bağlanan çalışanlarda ses kopması yaşanmaz.</span></li>
+            <li style="font-size: 8pt;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;">✓</span><span><strong>Aktif-Aktif Kapasite:</strong> Yoğun çağrı merkezlerinde yük iki santral arasında dengelenir.</span></li>
           </ul>
         </div>
         <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid #c7d2fe; font-size: 7.6pt; color: #1e1b4b;">
-          <strong>Min:</strong> 6 vCPU / 12 GB RAM • <strong>Önerilen:</strong> 8–12 vCPU / 16–24 GB
+          <strong>Ölçek:</strong> 7/24 Çalışan Çağrı Merkezleri &amp; Klinikler
         </div>
       </div>
 
       <!-- ODIN -->
       <div class="card dark" style="padding: 13px; display: flex; flex-direction: column; justify-content: space-between;">
         <div>
-          <div class="pill-tag" style="background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); margin-bottom: 6px;">Enterprise Geo-DR</div>
+          <div class="pill-tag" style="background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); margin-bottom: 6px;">Coğrafi Yedeklilik</div>
           <div class="card-title" style="font-size: 11.4pt; color: #ffffff;">Nornia Odin</div>
           <div style="font-size: 7.8pt; color: #94a3b8; margin-top: 2px; font-weight: 600;">
-            Çoklu Sunucu &amp; Coğrafi Yedeklilik (%99.99)
+            İki Farklı Veri Merkezi • %99,99 Süreklilik
           </div>
           <ul class="feat-list" style="margin-top: 9px; gap: 5.5px;">
-            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>2 Veri Merkezi + Witness Quorum:</strong> Split-Brain sıfır, tam DC koruması.</span></li>
-            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Çift İçi-DC PostgreSQL Patroni (RPO=0)</strong> + coğrafi replika.</span></li>
-            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Ayrıştırılmış Harici Asterisk Havuzu</strong> &amp; Keepalived Floating VIP.</span></li>
-            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Çift Diskli MinIO Geo-S3</strong> (izole ses arşivi) &amp; Multi-HQ taşra failover.</span></li>
+            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Tam Veri Merkezi Koruması:</strong> Bir lokasyon tamamen kesilse bile ikinci merkez iletişimi sürdürür.</span></li>
+            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Sıfır Veri Kaybı:</strong> Tüm müşteri, çağrı ve kayıt verileri iki merkez arasında eş zamanlı tutulur.</span></li>
+            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Sınırsız Büyüme:</strong> Binlerce eş zamanlı çağrıya göre sunucu havuzu kesintisiz genişletilir.</span></li>
+            <li style="font-size: 8pt; color: #e2e8f0;"><span class="check" style="width:13px;height:13px;font-size:7.5pt;background:#0ea5e9;">✓</span><span><strong>Coğrafi Ses Arşivi:</strong> Yasal kayıtlarınız iki ayrı lokasyonda yedekli olarak saklanır.</span></li>
           </ul>
         </div>
         <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.15); font-size: 7.6pt; color: #cbd5e1;">
-          <strong>Ölçek:</strong> 7–13 Sunucu • 1.000–5.000+ Eşzamanlı Çağrı
+          <strong>Ölçek:</strong> Büyük Kurumlar • 1.000–5.000+ Eş Zamanlı Çağrı
         </div>
       </div>
     </div>
@@ -1440,7 +1438,7 @@ def build_html() -> str:
       <table style="width: 100%; border-collapse: collapse; font-size: 7.9pt;">
         <thead>
           <tr style="background: #0f172a; color: #ffffff; text-align: left;">
-            <th style="padding: 7px 10px; font-weight: 800;">Karşılaştırma Kriteri</th>
+            <th style="padding: 7px 10px; font-weight: 800;">Güvence Alanı</th>
             <th style="padding: 7px 10px; font-weight: 800;">Nornia Spark</th>
             <th style="padding: 7px 10px; font-weight: 800; color: #a5b4fc;">Nornia Midgard</th>
             <th style="padding: 7px 10px; font-weight: 800; color: #7dd3fc;">Nornia Odin</th>
@@ -1448,28 +1446,28 @@ def build_html() -> str:
         </thead>
         <tbody>
           <tr style="background: #ffffff; border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Mimari Topoloji</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Tek Sunucu (8 Konteyner)</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Tek Sunucu (11 Konteyner)</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Çoklu Sunucu • 2+1 Veri Merkezi</td>
+            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Kurulum Yapısı</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Tek Sunucu</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Tek Sunucu (Çift Santral Çekirdeği)</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Çoklu Sunucu • 2 Ayrı Veri Merkezi</td>
           </tr>
           <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">SIP / WebRTC Yedekliliği</td>
-            <td style="padding: 6.5px 10px; color: #334155;">HAProxy WSS + 1× Asterisk</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Kamailio + RTPEngine + 2× Asterisk</td>
-            <td style="padding: 6.5px 10px; color: #334155;">VIP Edge + Harici Asterisk Havuzu</td>
+            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Çağrı Sürekliliği</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Kesintisiz Güncelleme &amp; Web Paneli</td>
+            <td style="padding: 6.5px 10px; color: #334155;">5 Saniyede Otomatik Ses Devralma</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Veri Merkezi Kesintisinde Otomatik Geçiş</td>
           </tr>
           <tr style="background: #ffffff; border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Disk &amp; Ses Kayıt İzolasyonu</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Çift Disk: NVMe (OS/DB/Log) + Disk 2 MinIO S3</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Çift Disk: NVMe (OS/DB/Log) + Disk 2 MinIO S3</td>
-            <td style="padding: 6.5px 10px; color: #334155;">Patroni RPO=0 + Çift Diskli Geo-S3 File Server</td>
+            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Ses Kaydı &amp; Veri Güvencesi</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Sistemden İzole Ayrı Kayıt Diski</td>
+            <td style="padding: 6.5px 10px; color: #334155;">Sistemden İzole Ayrı Kayıt Diski</td>
+            <td style="padding: 6.5px 10px; color: #334155;">İki Merkezde Eş Zamanlı &amp; Sıfır Veri Kaybı</td>
           </tr>
           <tr style="background: #f8fafc;">
-            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Kesinti Koruması &amp; ISO</td>
-            <td style="padding: 6.5px 10px; color: #047857; font-weight: 700;">Uygulama &amp; Güncelleme • ISO Hazır</td>
-            <td style="padding: 6.5px 10px; color: #4338ca; font-weight: 700;">Uygulama + SIP/Ses • ISO Hazır</td>
-            <td style="padding: 6.5px 10px; color: #0369a1; font-weight: 700;">Tam Veri Merkezi &amp; Coğrafi DR • ISO</td>
+            <td style="padding: 6.5px 10px; font-weight: 700; color: #0f172a;">Hedef Kullanım</td>
+            <td style="padding: 6.5px 10px; color: #047857; font-weight: 700;">Kurumsal Ofisler &amp; Şubeler</td>
+            <td style="padding: 6.5px 10px; color: #4338ca; font-weight: 700;">7/24 Çağrı Merkezleri &amp; Hastaneler</td>
+            <td style="padding: 6.5px 10px; color: #0369a1; font-weight: 700;">Holdingler, Bankalar &amp; Kamu</td>
           </tr>
         </tbody>
       </table>
@@ -1478,12 +1476,11 @@ def build_html() -> str:
     <!-- Bottom Highlight -->
     <div class="card" style="margin-top: 12px; background: #eff6ff; border-color: #bfdbfe; padding: 11px 14px;">
       <div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 9.4pt; font-weight: 800; color: #1e3a8a;">
-        Taşra Şube Hayatta Kalma (Multi-HQ) &amp; Derin Sağlık Kontrolü Güvencesi
+        İnternet Kesilse Bile Şubeleriniz İletişimde Kalır
       </div>
       <div style="font-size: 8.2pt; color: #1e40af; margin-top: 3px; line-height: 1.46;">
-        Nornia Odin ile entegre çalışan <strong>Çok-Şubeli Dağıtık Santral</strong> mimarisi sayesinde taşra şubeleriniz,
-        birincil merkez veri merkezi devre dışı kaldığında saniyeler içinde coğrafi yedek merkeze bağlanır; iki merkezle de
-        internet kesilse dahi şube içi ve dış hat çağrılarını yerel olarak kesintisiz sürdürür.
+        Çok-şubeli yapılarda merkezle bağlantı kopsa bile şubeleriniz otomatik olarak yedek merkeze geçer;
+        tüm dış internet kesilse dahi şube içi aramalar ve yerel telefon hatları kesintisiz çalışmaya devam eder.
       </div>
     </div>
   </div>
@@ -1551,16 +1548,16 @@ def build_html() -> str:
           <ul class="feat-list">
             <li><span class="check">✓</span><span>7/24 Doğal Konuşan AI Sesli Asistan &amp; Bilgi Bankası</span></li>
             <li><span class="check">✓</span><span>6 Dilde Çift Yönlü Canlı Çağrı Çevirisi (Simultane)</span></li>
-            <li><span class="check">✓</span><span>Tarayıcı Web Telefonu &amp; Temsilci Çağrı Paneli</span></li>
+            <li><span class="check">✓</span><span>Web Telefon, Gömülü CRM &amp; 3 Saniyede Ses Biyometrisi</span></li>
             <li><span class="check">✓</span><span>Runa Mobil (iOS/Android) &amp; Runa Masaüstü</span></li>
-            <li><span class="check">✓</span><span>Dinamik ACW, Canlı Kuyruk Kaydırma &amp; Ekip Kriz Duyurusu</span></li>
+            <li><span class="check">✓</span><span>Akıllı ACW, Canlı Kuyruk Dengeleme &amp; Ekip Duyurusu</span></li>
           </ul>
           <ul class="feat-list">
-            <li><span class="check">✓</span><span>WhatsApp 0850, Instagram, Telegram &amp; E-Posta</span></li>
-            <li><span class="check">✓</span><span>44+ Yönetici Raporu, Duygu Analizi &amp; Otomatik QA</span></li>
+            <li><span class="check">✓</span><span>WhatsApp 0850, Web Sohbet, Instagram, Telegram &amp; E-Posta</span></li>
+            <li><span class="check">✓</span><span>48 Grafik Destekli Rapor, Duygu Analizi &amp; Hibrit QA</span></li>
             <li><span class="check">✓</span><span>AI Kalite Triyaj, Anomali Radarı &amp; Canlı Ekran İzleme</span></li>
-            <li><span class="check">✓</span><span>Yealink, Cisco, Fanvil, Grandstream Tam Uyum</span></li>
-            <li><span class="check">✓</span><span>KVKK Uyumlu On-Premise veya Yönetilen Bulut</span></li>
+            <li><span class="check">✓</span><span>Yealink, Cisco, Fanvil, Grandstream &amp; Otel PMS Uyumu</span></li>
+            <li><span class="check">✓</span><span>KVKK Uyumlu Kendi Sunucunuzda veya Yönetilen Bulut</span></li>
           </ul>
         </div>
       </div>

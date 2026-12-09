@@ -299,7 +299,7 @@ export default function NorniaHomePage() {
         <title>Nornia — Kurumsal Yapay Zeka Santral ve İletişim Platformu</title>
         <meta
           name="description"
-          content="Nornia ile yapay zeka destekli kurumsal IP santral, 7/24 sesli asistan, 6 dil canlı çağrı çevirisi, WhatsApp/Instagram Omnichannel, Runa Mobil ve 44+ canlı raporu On-Premise veya Bulut'ta yönetin."
+          content="Nornia ile kurumsal IP santral, 7/24 sesli yapay zeka asistanı, 6 dilde canlı çağrı çevirisi, WhatsApp/Instagram ortak gelen kutusu, Runa Mobil ve 48 grafik destekli raporu kendi sunucunuzda veya bulutta yönetin."
         />
         <meta
           name="viewport"
@@ -426,7 +426,7 @@ export default function NorniaHomePage() {
               <div className="mx-auto max-w-3xl text-center">
                 <div className="prism-pill-border inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold text-indigo-950 shadow-sm">
                   <Sparkles className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
-                  <span>Yapay Zeka Doğuşlu Kurumsal Santral • On-Premise &amp; Bulut</span>
+                  <span>Yapay Zeka Destekli Kurumsal Santral • On-Premise &amp; Bulut</span>
                 </div>
 
                 <h1 className="mt-4 sm:mt-5 text-[1.95rem] leading-[1.15] font-extrabold tracking-tight text-slate-950 sm:text-5xl lg:text-[3.35rem] lg:leading-[1.08]">
@@ -434,9 +434,9 @@ export default function NorniaHomePage() {
                 </h1>
 
                 <p className="mx-auto mt-4 sm:mt-5 max-w-2xl text-sm sm:text-lg leading-relaxed text-slate-600">
-                  Asterisk PJSIP gücü, 7/24 Türkçe AI Sesli Asistan, 6 dilde canlı çağrı
-                  çevirisi, Runa Mobil/Masaüstü, WhatsApp/Instagram gelen kutusu ve 44+
-                  canlı raporu tek güvenli mimaride birleştirin.
+                  Kurumsal telefon santrali, 7/24 doğal Türkçe konuşan yapay zeka asistanı,
+                  6 dilde canlı çağrı çevirisi, Runa Mobil ve Masaüstü, çok kanallı gelen
+                  kutusu ve 48 grafik destekli rapor tek platformda buluşur.
                 </p>
 
                 {/* Primary & Secondary CTAs */}

@@ -207,10 +207,10 @@ export default function ApiPortalPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Head>
-        <title>Nornia API — Geliştirici &amp; Kurumsal REST API Dokümantasyonu ({catalog.version})</title>
+        <title>Nornia API — Geliştirici ve Entegrasyon Dokümantasyonu ({catalog.version})</title>
         <meta
           name="description"
-          content="Nornia Enterprise AI PBX Kurumsal Dış REST API v1 ve Platform Entegrasyon API'leri: Click-to-Call, CDR, Webhook, CTI Screen Pop, Dialer, Omnichannel, RAG/AI ve SIP Hata Ayıklama."
+          content="Nornia Kurumsal REST API v1 ve entegrasyon rehberi: Tıkla-Ara, canlı çağrı kontrolü, CDR, Webhook, CTI ve gömülü CRM, Omnichannel, AI ve MCP entegrasyonu."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -256,7 +256,7 @@ export default function ApiPortalPage() {
                 </span>
               </div>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold hidden sm:block">
-                Akıllı İletişim Platformu — Geliştirici &amp; Entegrasyon Portalı
+                Geliştirici &amp; Entegrasyon Portalı
               </p>
             </div>
           </button>
@@ -444,15 +444,15 @@ export default function ApiPortalPage() {
               <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-600 to-slate-900 text-white shadow-xl space-y-4">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-[11px] font-bold">
                   <Sparkles size={13} />
-                  <span>Nornia Enterprise AI PBX — Kurumsal Dış REST API v1</span>
+                  <span>Nornia • Kurumsal REST API v1</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-                  Santralinizi CRM, ERP ve Özel Yazılımlarınıza Dakikalar İçinde Bağlayın
+                  Santralinizi CRM, ERP ve Kendi Yazılımlarınıza Bağlayın
                 </h1>
                 <p className="text-sm text-indigo-100 leading-relaxed max-w-2xl">
-                  Tıkla-Ara (Click-to-Call), canlı çağrı kontrolü (transfer, bekletme, KVKK ses kaydı duraklatma),
-                  CDR &amp; ses kaydı indirme, ACD kuyruk/abone yönetimi, WhatsApp &amp; Yapay Zeka aramaları ve
-                  HMAC-SHA256 imzalı gerçek zamanlı Webhook olayları tek standart REST API altında.
+                  Tıkla-Ara, canlı çağrı kontrolü (aktarma, bekletme, kayıt duraklatma), CDR ve ses kaydı indirme,
+                  kuyruk/kullanıcı yönetimi, WhatsApp ve yapay zeka entegrasyonları ile imzalı Webhook olaylarını
+                  tek standart REST API üzerinden kullanabilirsiniz.
                 </p>
                 <div className="flex flex-wrap gap-2.5 pt-2">
                   <button
@@ -563,7 +563,7 @@ export default function ApiPortalPage() {
               <div>
                 <h1 className="text-2xl font-black">Kimlik Doğrulama &amp; Yetki Kapsamları (Scopes)</h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Tüm Kurumsal Dış API (`/api/v1/...`) istekleri kriptografik API Anahtarı (`aida_live_...`) ile doğrulanır. Anahtarlar santralde <strong>Sistem Ayarları → Kanallar &amp; Entegrasyon → Kurumsal Dış API &amp; Anahtar Yönetimi</strong> ekranından oluşturulur.
+                  Tüm Kurumsal Dış API (<code className="font-mono font-bold">/api/v1/...</code>) istekleri API Anahtarı (<code className="font-mono font-bold">aida_live_...</code>) ile doğrulanır. Anahtarlar santralde <strong>Sistem Ayarları → Kanallar &amp; Entegrasyon → Kurumsal Dış API &amp; Anahtar Yönetimi</strong> ekranından oluşturulur.
                 </p>
               </div>
 
@@ -694,9 +694,9 @@ Authorization: Bearer aida_live_default_9f8e7d6c5b4a3210...`}
           {activeView.type === "intro" && activeView.id === "cti" && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-2xl font-black">CTI Screen Pop &amp; Hazır CRM Entegrasyonu</h1>
+                <h1 className="text-2xl font-black">CTI Screen Pop, Gömülü CRM &amp; AI Araç Entegrasyonu</h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Nornia, temsilciye gelen çağrılarda harici CRM müşteri kartını otomatik açabilir (Screen Pop) ve çağrı öncesi/sonrası Evrensel API Sihirbazı ile ERP/CRM sisteminizden dinamik veri çekip gönderebilir.
+                  Gelen çağrılarda harici CRM ekranını yeni sekmede veya doğrudan Temsilci Masaüstü &amp; Web Telefon içinde gömülü iframe olarak açabilir; Evrensel API Sihirbazı ve MCP (Model Context Protocol) ile yapay zeka asistanlarını kendi sistemlerinize bağlayabilirsiniz.
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
