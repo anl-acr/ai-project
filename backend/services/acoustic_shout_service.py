@@ -818,3 +818,254 @@ def start_acoustic_shout_monitor() -> None:
         _MONITOR_TASK = asyncio.create_task(_acoustic_shout_monitor_loop())
     except Exception as e:
         print(f"[AcousticShout Startup Error]: {e}")
+
+
+def _extract_frame_dbfs_series(
+    pcm_bytes: bytes,
+    sample_rate: int = 8000,
+    bits_per_sample: int = 16,
+    frame_ms: int = 50,
+    channel_index: int = 0,
+    num_channels: int = 1,
+) -> List[float]:
+    """
+    Computes per-frame RMS dBFS series (default 50ms frames) for a single channel
+    from raw 16-bit signed little-endian PCM bytes. Pure Python (zero external deps).
+    """
+    if not pcm_bytes or bits_per_sample != 16 or sample_rate <= 0 or num_channels < 1:
+        return []
+    bytes_per_sample = 2
+    stride = bytes_per_sample * num_channels
+    samples_per_frame = max(1, int(sample_rate * frame_ms / 1000))
+    bytes_per_frame = samples_per_frame * stride
+    total_frames = len(pcm_bytes) // bytes_per_frame
+    if total_frames <= 0:
+        return []
+
+    series: List[float] = []
+    # Subsample slightly on high sample rates (>16kHz) for O(ms) speed without losing RMS accuracy
+    step = 2 if sample_rate >= 32000 else 1
+    for f_idx in range(total_frames):
+        base_off = f_idx * bytes_per_frame
+        chunk = pcm_bytes[base_off : base_off + bytes_per_frame]
+        try:
+            all_samples = struct.unpack(f"<{samples_per_frame * num_channels}h", chunk)
+        except Exception:
+            break
+        if num_channels == 1:
+            ch_samples = all_samples[::step]
+        else:
+            ch_samples = all_samples[channel_index :: num_channels * step]
+        if not ch_samples:
+            series.append(-90.0)
+            continue
+        sq_sum = 0.0
+        for s in ch_samples:
+            sq_sum += s * s
+        rms = math.sqrt(sq_sum / len(ch_samples))
+        if rms < 1.0:
+            series.append(-90.0)
+        else:
+            series.append(20.0 * math.log10(rms / 32768.0))
+    return series
+
+
+def _adaptive_speech_flags(dbfs_series: List[float]) -> List[bool]:
+    """
+    Classifies 50ms frames as speech vs silence using an adaptive noise floor
+    (15th percentile dBFS + 8 dB margin, clamped between -42 dBFS and -26 dBFS).
+    """
+    if not dbfs_series:
+        return []
+    non_zero = sorted(v for v in dbfs_series if v > -85.0)
+    if not non_zero:
+        return [False] * len(dbfs_series)
+    p15 = non_zero[min(len(non_zero) - 1, int(len(non_zero) * 0.15))]
+    p90 = non_zero[min(len(non_zero) - 1, int(len(non_zero) * 0.90))]
+    # If the entire channel is near-silent (e.g. muted mic), treat all frames as silent
+    if p90 < -45.0:
+        return [False] * len(dbfs_series)
+    threshold = max(-42.0, min(-26.0, p15 + 8.0))
+    return [v >= threshold for v in dbfs_series]
+
+
+def _read_wav_pcm_for_metrics(wav_path: str, max_bytes: int = 40 * 1024 * 1024) -> Tuple[bytes, int, int, int]:
+    """Reads up to max_bytes of PCM payload from a WAV file."""
+    with open(wav_path, "rb") as f:
+        header = f.read(512)
+        sr, nch, bps, data_off = _parse_wav_header_info(header)
+        if data_off <= 0 or bps != 16:
+            return b"", sr, nch, bps
+        f.seek(data_off)
+        pcm = f.read(max_bytes)
+    return pcm, sr, nch, bps
+
+
+def _count_dual_channel_metrics(flags_a: List[bool], flags_b: List[bool], frame_ms: int = 50) -> Dict[str, Any]:
+    """
+    Computes silence_percent and interruption_count (talk-over / crosstalk) from two aligned
+    per-frame voice-activity boolean lists.
+    """
+    n = min(len(flags_a), len(flags_b))
+    if n < 10:  # < 0.5s of audio
+        return {}
+
+    fa = flags_a[:n]
+    fb = flags_b[:n]
+
+    # Trim leading/trailing pure silence beyond 10 frames (0.5s) so dial/hangup tail doesn't skew silence %
+    active_any = [fa[i] or fb[i] for i in range(n)]
+    first_act = next((i for i, v in enumerate(active_any) if v), None)
+    if first_act is None:
+        return {
+            "silence_percent": 100.0,
+            "interruption_count": 0,
+            "dead_air_seconds": round((n * frame_ms) / 1000.0, 1),
+            "mode": "dual_channel",
+        }
+    last_act = n - 1 - next((i for i, v in enumerate(reversed(active_any)) if v), 0)
+    start_i = max(0, first_act - 4)
+    end_i = min(n, last_act + 5)
+    span = max(1, end_i - start_i)
+
+    silent_frames = sum(1 for i in range(start_i, end_i) if not active_any[i])
+    silence_pct = round(max(0.0, min(100.0, (silent_frames / span) * 100.0)), 1)
+
+    # Sustained talk-over / crosstalk detection:
+    # Count an interruption when both channels overlap continuously for >= 300ms (6 frames)
+    # after a single-speaker lead-in, with a 1.5s (30 frame) debounce cooldown.
+    min_overlap_frames = max(4, int(300 / frame_ms))
+    cooldown_frames = max(15, int(1500 / frame_ms))
+    interruptions = 0
+    overlap_run = 0
+    last_interrupt_idx = -cooldown_frames
+    prev_solo_speaker = 0  # 1 = A, 2 = B
+
+    for i in range(start_i, end_i):
+        a_on = fa[i]
+        b_on = fb[i]
+        if a_on and not b_on:
+            prev_solo_speaker = 1
+            overlap_run = 0
+        elif b_on and not a_on:
+            prev_solo_speaker = 2
+            overlap_run = 0
+        elif a_on and b_on:
+            overlap_run += 1
+            if (
+                overlap_run == min_overlap_frames
+                and prev_solo_speaker in (1, 2)
+                and (i - last_interrupt_idx) >= cooldown_frames
+            ):
+                interruptions += 1
+                last_interrupt_idx = i
+        else:
+            overlap_run = 0
+
+    return {
+        "silence_percent": silence_pct,
+        "interruption_count": int(interruptions),
+        "dead_air_seconds": round((silent_frames * frame_ms) / 1000.0, 1),
+        "mode": "dual_channel",
+    }
+
+
+def compute_call_silence_and_interruption_metrics(
+    call_id: str,
+    wav_path_hint: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Computes real post-call silence ratio (`silence_percent`) and talk-over/crosstalk count
+    (`interruption_count`) directly from Asterisk MixMonitor / AudioSocket WAV files.
+    Priority:
+      1. Dual split files `{call_id}_rx.wav` + `{call_id}_tx.wav` (exact crosstalk + silence)
+      2. Stereo mixed `{call_id}.wav` (2-channel L/R split -> exact crosstalk + silence)
+      3. Mono `{call_id}.wav` (exact silence_percent, interruption_count=0)
+    """
+    cid = str(call_id or "").strip()
+    if not cid:
+        return None
+
+    search_dirs = [
+        "/var/spool/asterisk/monitor",
+        "recordings",
+        "/opt/ai-project/recordings",
+        os.path.join(os.getcwd(), "recordings"),
+    ]
+    if wav_path_hint:
+        hint_dir = os.path.dirname(str(wav_path_hint))
+        if hint_dir and hint_dir not in search_dirs:
+            search_dirs.insert(0, hint_dir)
+
+    rx_path = None
+    tx_path = None
+    mix_path = wav_path_hint if (wav_path_hint and os.path.isfile(str(wav_path_hint))) else None
+
+    for d in search_dirs:
+        if not rx_path:
+            p = os.path.join(d, f"{cid}_rx.wav")
+            if os.path.isfile(p) and os.path.getsize(p) > 4000:
+                rx_path = p
+        if not tx_path:
+            p = os.path.join(d, f"{cid}_tx.wav")
+            if os.path.isfile(p) and os.path.getsize(p) > 4000:
+                tx_path = p
+        if not mix_path:
+            p = os.path.join(d, f"{cid}.wav")
+            if os.path.isfile(p) and os.path.getsize(p) > 4000:
+                mix_path = p
+
+    # 1. Dual split WAVs (_rx.wav & _tx.wav) -> best accuracy for crosstalk & silence
+    if rx_path and tx_path:
+        try:
+            pcm_rx, sr_rx, nch_rx, bps_rx = _read_wav_pcm_for_metrics(rx_path)
+            pcm_tx, sr_tx, nch_tx, bps_tx = _read_wav_pcm_for_metrics(tx_path)
+            if pcm_rx and pcm_tx:
+                s_rx = _extract_frame_dbfs_series(pcm_rx, sr_rx, bps_rx, frame_ms=50, channel_index=0, num_channels=nch_rx)
+                s_tx = _extract_frame_dbfs_series(pcm_tx, sr_tx, bps_tx, frame_ms=50, channel_index=0, num_channels=nch_tx)
+                res = _count_dual_channel_metrics(_adaptive_speech_flags(s_rx), _adaptive_speech_flags(s_tx), frame_ms=50)
+                if res:
+                    return res
+        except Exception:
+            pass
+
+    # 2. Mixed WAV (stereo -> dual channel, mono -> silence only)
+    if mix_path:
+        try:
+            pcm_m, sr_m, nch_m, bps_m = _read_wav_pcm_for_metrics(mix_path)
+            if not pcm_m:
+                return None
+            if nch_m >= 2:
+                s_0 = _extract_frame_dbfs_series(pcm_m, sr_m, bps_m, frame_ms=50, channel_index=0, num_channels=nch_m)
+                s_1 = _extract_frame_dbfs_series(pcm_m, sr_m, bps_m, frame_ms=50, channel_index=1, num_channels=nch_m)
+                res = _count_dual_channel_metrics(_adaptive_speech_flags(s_0), _adaptive_speech_flags(s_1), frame_ms=50)
+                if res:
+                    return res
+            else:
+                s_mono = _extract_frame_dbfs_series(pcm_m, sr_m, bps_m, frame_ms=50, channel_index=0, num_channels=1)
+                if len(s_mono) < 10:
+                    return None
+                flags = _adaptive_speech_flags(s_mono)
+                first_act = next((i for i, v in enumerate(flags) if v), None)
+                if first_act is None:
+                    return {
+                        "silence_percent": 100.0,
+                        "interruption_count": 0,
+                        "dead_air_seconds": round((len(flags) * 50) / 1000.0, 1),
+                        "mode": "mono",
+                    }
+                last_act = len(flags) - 1 - next((i for i, v in enumerate(reversed(flags)) if v), 0)
+                start_i = max(0, first_act - 4)
+                end_i = min(len(flags), last_act + 5)
+                span = max(1, end_i - start_i)
+                silent_frames = sum(1 for i in range(start_i, end_i) if not flags[i])
+                return {
+                    "silence_percent": round(max(0.0, min(100.0, (silent_frames / span) * 100.0)), 1),
+                    "interruption_count": 0,
+                    "dead_air_seconds": round((silent_frames * 50) / 1000.0, 1),
+                    "mode": "mono",
+                }
+        except Exception:
+            pass
+
+    return None

@@ -53,11 +53,15 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
   const smartAcwBackendModeRef = useRef("");
   const [selectedDisposition, setSelectedDisposition] = useState("");
   const [dispositionSaved, setDispositionSaved] = useState(false);
+  const [acwAwaitingDisposition, setAcwAwaitingDisposition] = useState(false);
   const [lastEndedCallId, setLastEndedCallId] = useState(null);
   const prevCallStatusRef = useRef("Idle");
   const lastInCallQueueRef = useRef({ isQueueCall: false, queueName: "", queueAcwTime: null });
   const acwActiveRef = useRef(false);
   const preAcwStateRef = useRef(null);
+  const requireDispositionRef = useRef(false);
+  const dispositionSavedRef = useRef(false);
+  const acwOvertimeSecRef = useRef(0);
 
   const effectiveUserId = currentUser?.id || agentState?.user_id;
   const API_BASE = `${window.location.protocol}//${backendHost}`;
@@ -265,9 +269,17 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
           if (effectiveAcw <= 0 && effSmartEnabled && hasLiveNoteWork) {
             effectiveAcw = effSmartInact;
           }
+          // Mandatory disposition enforcement: even when queue acw_time is 0, enter ACW so agent cannot skip disposition
+          if (effectiveAcw <= 0 && effReqDisp) {
+            effectiveAcw = 10;
+          }
 
           if (effectiveAcw > 0) {
             acwActiveRef.current = true;
+            requireDispositionRef.current = effReqDisp;
+            dispositionSavedRef.current = false;
+            acwOvertimeSecRef.current = 0;
+            setAcwAwaitingDisposition(false);
             smartAcwExtendedSecRef.current = 0;
             smartAcwBackendModeRef.current = "";
             setSmartAcwHold({ active: false, mode: "", maxRemaining: effSmartMax });
@@ -391,7 +403,46 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
         const maxRem = Math.max(0, cfg.maxSec - smartAcwExtendedSecRef.current);
         setSmartAcwHold({ active: false, mode: "", maxRemaining: maxRem });
         if (prev <= 1) {
+          // Mandatory Disposition Guard: NEVER auto-exit ACW on timeout until disposition is saved
+          if (requireDispositionRef.current && !dispositionSavedRef.current) {
+            acwOvertimeSecRef.current += 1;
+            setAcwAwaitingDisposition(true);
+            if (smartAcwBackendModeRef.current !== "awaiting_disposition") {
+              smartAcwBackendModeRef.current = "awaiting_disposition";
+              updateStateOnBackend(
+                {
+                  is_logged_in: true,
+                  status: "acw",
+                  current_break: {
+                    reason: "awaiting_disposition",
+                    label: "Sonuç Kodu Bekleniyor"
+                  },
+                  user_id: currentUser?.id || agentState?.user_id,
+                  extension: currentUser?.extension || agentState?.extension
+                },
+                { silent: true }
+              );
+            }
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("AGENT_ACW_STATE", {
+                  detail: {
+                    active: true,
+                    remaining: 0,
+                    smartHold: false,
+                    smartMode: "",
+                    smartMaxRemaining: maxRem,
+                    requireDisposition: true,
+                    awaitingDisposition: true,
+                    overtimeSec: acwOvertimeSecRef.current
+                  }
+                })
+              );
+            }
+            return 0;
+          }
           clearInterval(timer);
+          setAcwAwaitingDisposition(false);
           setTimeout(() => {
             finishAcwSession();
           }, 0);
@@ -406,7 +457,10 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
                 remaining: nextVal,
                 smartHold: false,
                 smartMode: "",
-                smartMaxRemaining: maxRem
+                smartMaxRemaining: maxRem,
+                requireDisposition: requireDispositionRef.current,
+                awaitingDisposition: false,
+                overtimeSec: 0
               }
             })
           );
@@ -418,8 +472,15 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
   }, [agentState?.status]);
 
   useEffect(() => {
-    const onFinishAcw = () => {
+    const onFinishAcw = (e) => {
       if (acwActiveRef.current || agentState?.status === "acw") {
+        if (requireDispositionRef.current && !dispositionSavedRef.current && !e?.detail?.force) {
+          setAcwAwaitingDisposition(true);
+          return;
+        }
+        requireDispositionRef.current = false;
+        acwOvertimeSecRef.current = 0;
+        setAcwAwaitingDisposition(false);
         finishAcwSession();
       }
     };
@@ -427,6 +488,13 @@ export default function AgentSessionCard({ backendHost = "localhost:8000", curre
       if (e?.detail?.code) {
         setSelectedDisposition(e.detail.code);
         setDispositionSaved(true);
+        dispositionSavedRef.current = true;
+        setAcwAwaitingDisposition(false);
+        // If ACW timer had already expired waiting for mandatory disposition, give a 3s grace window to finish cleanly
+        if (acwActiveRef.current && acwOvertimeSecRef.current > 0) {
+          acwOvertimeSecRef.current = 0;
+          setAcwRemaining((prev) => (prev <= 0 ? 3 : prev));
+        }
       }
     };
     const onNoteActivity = (e) => {

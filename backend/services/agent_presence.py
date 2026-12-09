@@ -98,20 +98,61 @@ def format_omnichannel_busy_label(channel: str) -> str:
     return CHANNEL_BUSY_LABELS_TR.get(ch_l, f"{ch_l.capitalize()} Yazışmasında")
 
 
-def _get_omnichannel_blending_config() -> tuple[int, int]:
-    """Returns (max_concurrent_chats, idle_timeout_sec) from settings_db['channels']."""
+def _get_omnichannel_blending_config(extension: str = "") -> tuple[int, int, bool]:
+    """
+    Returns (max_concurrent_chats, idle_timeout_sec, pause_voice_at_limit).
+    Reads global settings_db['channels'] and applies any per-queue
+    `omnichannel_max_chats_per_agent` override for queues the extension belongs to.
+    """
     max_chats = 1
     idle_sec = 180  # 3 minutes default auto-release when customer stops replying
+    pause_voice = True
     try:
         from backend.main import settings_db
         ch_cfg = (settings_db.get("channels") or {}) if isinstance(settings_db, dict) else {}
         if ch_cfg.get("omnichannel_max_concurrent_chats") is not None:
-            max_chats = max(1, int(ch_cfg.get("omnichannel_max_concurrent_chats") or 1))
+            max_chats = max(1, min(25, int(ch_cfg.get("omnichannel_max_concurrent_chats") or 1)))
         if ch_cfg.get("omnichannel_idle_timeout_sec") is not None:
-            idle_sec = max(30, int(ch_cfg.get("omnichannel_idle_timeout_sec") or 180))
+            idle_sec = max(30, min(1800, int(ch_cfg.get("omnichannel_idle_timeout_sec") or 180)))
+        if ch_cfg.get("omnichannel_pause_voice_at_limit") is not None:
+            pause_voice = bool(ch_cfg.get("omnichannel_pause_voice_at_limit"))
+
+        ext_s = str(extension or "").strip()
+        if ext_s and isinstance(settings_db, dict):
+            q_caps = []
+            for q in (settings_db.get("queues") or []):
+                if not isinstance(q, dict) or q.get("is_active") is False:
+                    continue
+                raw_cap = q.get("omnichannel_max_chats_per_agent")
+                if raw_cap is None or str(raw_cap).strip() == "":
+                    continue
+                try:
+                    cap_i = max(1, min(25, int(raw_cap)))
+                except Exception:
+                    continue
+                members = q.get("queueMembers") or q.get("members") or []
+                if isinstance(members, str):
+                    try:
+                        import json as _json
+                        members = _json.loads(members)
+                    except Exception:
+                        members = []
+                is_mem = False
+                for m in (members if isinstance(members, list) else []):
+                    if isinstance(m, dict):
+                        if str(m.get("extension") or "").strip() == ext_s or str(m.get("user_id") or "").strip() == ext_s:
+                            is_mem = True
+                            break
+                    elif str(m or "").strip() == ext_s:
+                        is_mem = True
+                        break
+                if is_mem:
+                    q_caps.append(cap_i)
+            if q_caps:
+                max_chats = max(q_caps)
     except Exception:
         pass
-    return max_chats, idle_sec
+    return max_chats, idle_sec, pause_voice
 
 
 def resolve_agent_identity_for_omnichannel(identifier: str = "", user_id: str = "", extension: str = "") -> tuple[str, str, str]:
@@ -191,7 +232,6 @@ def get_agent_omnichannel_busy_info(extension: str = None, user_id: str = None, 
     Automatically prunes sessions that have been idle for longer than `idle_timeout_sec` (default 180s)
     so an abandoned customer chat never locks the agent out of voice calls forever.
     """
-    max_chats, idle_timeout_sec = _get_omnichannel_blending_config()
     ext_s = str(extension or "").strip()
     if not ext_s and (user_id or agent_name):
         ext_s, _, _ = resolve_agent_identity_for_omnichannel(
@@ -199,6 +239,7 @@ def get_agent_omnichannel_busy_info(extension: str = None, user_id: str = None, 
             user_id=str(user_id or ""),
             extension="",
         )
+    max_chats, idle_timeout_sec, pause_voice_at_limit = _get_omnichannel_blending_config(ext_s)
 
     if not ext_s:
         return {
@@ -272,6 +313,8 @@ def get_agent_omnichannel_busy_info(extension: str = None, user_id: str = None, 
     is_busy = len(valid_sessions) >= max_chats
     return {
         "is_busy": is_busy,
+        "pause_voice_at_limit": pause_voice_at_limit,
+        "max_concurrent_chats": max_chats,
         "active_count": len(valid_sessions),
         "channel": ch_name,
         "label": format_omnichannel_busy_label(ch_name),
@@ -337,7 +380,7 @@ async def mark_agent_omnichannel_activity(
     }
 
     info = get_agent_omnichannel_busy_info(extension=ext_s)
-    if info.get("is_busy"):
+    if info.get("is_busy") and info.get("pause_voice_at_limit", True):
         _omnichannel_paused_extensions.add(ext_s)
         await sync_asterisk_queue_pause(ext_s, True, reason=f"Omnichannel:{ch_clean}")
     return info

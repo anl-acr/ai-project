@@ -26,7 +26,10 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
     email_imap_host: "imap.gmail.com",
     email_imap_port: "993",
     email_target_queue: "",
-    omnichannel_target_queue: ""
+    omnichannel_target_queue: "",
+    omnichannel_max_concurrent_chats: 1,
+    omnichannel_idle_timeout_sec: 180,
+    omnichannel_pause_voice_at_limit: true
   });
   
   const [queuesList, setQueuesList] = useState([]);
@@ -336,6 +339,13 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
               className={`pb-2 transition ${activeTab === "email" ? "text-emerald-600 dark:text-emerald-400 border-b-2 border-emerald-500 dark:border-emerald-400" : "text-slate-400 dark:text-slate-500 hover:text-slate-800 dark:hover:text-white"}`}
             >
               E-Posta (SMTP/IMAP)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("blending")}
+              className={`pb-2 transition ${activeTab === "blending" ? text + " border-b-2 " + border : "text-slate-400 dark:text-slate-500 hover:text-slate-800 dark:hover:text-white"}`}
+            >
+              Sohbet Kapasitesi & Blending
             </button>
           </div>
 
@@ -841,6 +851,137 @@ export default function ChannelSettings({ backendHost = "localhost:8000" }) {
                     <span>{emailTestStatus.text}</span>
                   </div>
                 )}
+              </div>
+            )}
+
+            {activeTab === "blending" && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h4 className="font-bold text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                    <Layers size={14} className={text} /> Omnichannel Eşzamanlı Sohbet Limiti & Ses/Sohbet Blending
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Temsilcilerin aynı anda kaç yazılı sohbet (WhatsApp, Telegram, Instagram, WebChat, E-Posta) alabileceğini ve limit dolduğunda sesli kuyruk çağrılarının otomatik duraklatılmasını yönetin.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-col gap-2">
+                    <label className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+                      Temsilci Başı Maks. Eşzamanlı Sohbet
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={25}
+                        name="omnichannel_max_concurrent_chats"
+                        value={channels.omnichannel_max_concurrent_chats ?? 1}
+                        onChange={(e) => {
+                          const v = Math.max(1, Math.min(25, Number(e.target.value) || 1));
+                          setChannels((prev) => ({ ...prev, omnichannel_max_concurrent_chats: v }));
+                        }}
+                        className={`w-24 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 5].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setChannels((prev) => ({ ...prev, omnichannel_max_concurrent_chats: preset }))}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                              Number(channels.omnichannel_max_concurrent_chats ?? 1) === preset
+                                ? `${bg} text-white border-transparent`
+                                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400"
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                      Kuyruk bazlı Toplu Ayarlarda tanımlı özel limit varsa o kuyruk üyeleri için öncelikli uygulanır.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-col gap-2">
+                    <label className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+                      Hareketsizlik Otomatik Serbest Bırakma (sn)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={30}
+                        max={1800}
+                        name="omnichannel_idle_timeout_sec"
+                        value={channels.omnichannel_idle_timeout_sec ?? 180}
+                        onChange={(e) => {
+                          const v = Math.max(30, Math.min(1800, Number(e.target.value) || 180));
+                          setChannels((prev) => ({ ...prev, omnichannel_idle_timeout_sec: v }));
+                        }}
+                        className={`w-24 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                      />
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {[60, 180, 300, 600].map((secPreset) => (
+                          <button
+                            key={secPreset}
+                            type="button"
+                            onClick={() => setChannels((prev) => ({ ...prev, omnichannel_idle_timeout_sec: secPreset }))}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                              Number(channels.omnichannel_idle_timeout_sec ?? 180) === secPreset
+                                ? `${bg} text-white border-transparent`
+                                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400"
+                            }`}
+                          >
+                            {secPreset / 60} dk
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                      Müşteri bu süre boyunca yazmazsa sohbet slotu boşaltılır ve temsilci yeniden sesli çağrı alabilir.
+                    </p>
+                  </div>
+                </div>
+
+                <label className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${channels.omnichannel_pause_voice_at_limit !== false ? `${lightBg} ${borderLight}` : "bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800"}`}>
+                  <input
+                    type="checkbox"
+                    name="omnichannel_pause_voice_at_limit"
+                    checked={channels.omnichannel_pause_voice_at_limit !== false}
+                    onChange={handleChange}
+                    className="mt-0.5 rounded"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                      <PhoneCall size={13} className={text} />
+                      Sohbet Limiti Dolunca Sesli Kuyruk Çağrılarını Otomatik Duraklat (Voice Blending)
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Açıkken, temsilcinin aktif sohbet sayısı limite ulaştığında Asterisk sesli kuyrukları otomatik duraklatılır; sohbet kapanınca veya süre dolunca tekrar açılır.
+                    </p>
+                  </div>
+                </label>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">
+                    Varsayılan Omnichannel Dağıtım Kuyruğu
+                  </label>
+                  <select
+                    name="omnichannel_target_queue"
+                    value={channels.omnichannel_target_queue || ""}
+                    onChange={handleChange}
+                    className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-semibold focus:outline-none"
+                  >
+                    <option value="">🤖 Otomatik (AI Konu Analizi / İlk Aktif Kuyruk)</option>
+                    {queuesList.map((q) => (
+                      <option key={q.id || q.extension} value={q.extension || q.name}>
+                        📞 {q.name} ({q.extension})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             )}
 

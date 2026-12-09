@@ -2352,6 +2352,7 @@ same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(__CUR_Q_EXT=${ARG1})
 same => n,Set(FALLBACK_HANDLED=0)
 same => n(q_eval_entry),Set(__Q_FB_DEPTH=$[${IF($["${Q_FB_DEPTH}"=""]?0:${Q_FB_DEPTH})} + 1])
+same => n,Set(Q_JOIN_ANN_PLAYED=0)
 same => n,GotoIf($[${Q_FB_DEPTH} > 5]?q_ret)
 same => n,GotoIf($["${Q_CHAIN}" != "" & ${REGEX("\\|${CUR_Q_EXT}\\|" ${Q_CHAIN})} = 1]?q_ret)
 same => n,Set(__Q_CHAIN=${IF($["${Q_CHAIN}"=""]?|${CUR_Q_EXT}|:${Q_CHAIN}${CUR_Q_EXT}|)})
@@ -2364,7 +2365,11 @@ same => n,Set(Q_ACT_TYPE=${CUT(Q_PRE_RES,|,3)})
 same => n,Set(Q_ACT_TARGET=${CUT(Q_PRE_RES,|,4)})
 same => n,Set(Q_MAX_WAIT=${CUT(Q_PRE_RES,|,5)})
 same => n,GotoIf($["${Q_MODE}" = "FALLBACK"]?q_exec_fallback)
-same => n(q_do_queue),Set(Q_DISP_NAME=${CURL(http://127.0.0.1:8000/api/queues/resolve_display_name?queue_ext=${URIENCODE(${CUR_Q_EXT})}&call_id=${CALL_UUID}&caller=${URIENCODE(${CALLERID(num)})})})
+same => n(q_do_queue),GotoIf($["${Q_ANN_WAV}" = "" | "${Q_JOIN_ANN_PLAYED}" = "1"]?q_after_join_ann)
+same => n,Set(Q_JOIN_ANN_PLAYED=1)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${Q_ANN_WAV})
+same => n(q_after_join_ann),Set(Q_DISP_NAME=${CURL(http://127.0.0.1:8000/api/queues/resolve_display_name?queue_ext=${URIENCODE(${CUR_Q_EXT})}&call_id=${CALL_UUID}&caller=${URIENCODE(${CALLERID(num)})})})
 same => n,Set(ORIG_CID_LABEL=${IF($["${ORIG_CID_LABEL}" != ""]?${ORIG_CID_LABEL}:${IF($["${CALLERID(name)}" != "" & "${CALLERID(name)}" != "${CALLERID(num)}"]?${CALLERID(name)}:${CALLERID(num)})})})
 same => n,Set(VIP_Q_RES=${CURL(http://127.0.0.1:8000/api/contacts/resolve_vip?caller=${URIENCODE(${CALLERID(num)})})})
 same => n,GotoIf($["${CUT(VIP_Q_RES,:,1)}" != "VIP"]?q_after_vip)
@@ -2486,6 +2491,61 @@ same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
 same => n(done_qsub_h),NoOp(Kuyruk Hangup tamamlandi)
+
+[queue_ivr_breakout_sub]
+exten => s,1,NoOp(Kuyruk Ici IVR Breakout: Kuyruk=${ARG1}, Tus=${ARG2}, CallID=${CALL_UUID})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(BRK_RES=${CURL(http://127.0.0.1:8000/api/queues/resolve_ivr_route?queue_ext=${URIENCODE(${ARG1})}&digit=${URIENCODE(${ARG2})}&call_id=${URIENCODE(${CALL_UUID})}&caller=${URIENCODE(${CALLERID(num)})})})
+same => n,Set(BRK_MODE=${CUT(BRK_RES,|,1)})
+same => n,Set(BRK_ANN=${CUT(BRK_RES,|,2)})
+same => n,Set(BRK_ACT=${CUT(BRK_RES,|,3)})
+same => n,Set(BRK_TGT=${CUT(BRK_RES,|,4)})
+same => n,GotoIf($["${BRK_ANN}" = ""]?brk_dispatch)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${BRK_ANN})
+same => n(brk_dispatch),GotoIf($["${BRK_ACT}" = "CONTINUE_QUEUE"]?brk_requeue)
+same => n,GotoIf($["${BRK_ACT}" = "QUEUE"]?brk_queue)
+same => n,GotoIf($["${BRK_ACT}" = "USER"]?brk_user)
+same => n,GotoIf($["${BRK_ACT}" = "RINGGROUP"]?brk_rg)
+same => n,GotoIf($["${BRK_ACT}" = "VOICEMAIL"]?brk_vm)
+same => n,GotoIf($["${BRK_ACT}" = "GSM"]?brk_gsm)
+same => n,GotoIf($["${BRK_ACT}" = "AUDIOSOCKET"]?brk_ai)
+same => n,Return()
+same => n(brk_requeue),Gosub(queue_router_sub,s,1(${IF($["${BRK_TGT}" != ""]?${BRK_TGT}:${ARG1})}))
+same => n,Return()
+same => n(brk_queue),GotoIf($["${BRK_TGT}" = ""]?brk_done)
+same => n,Set(__Q_CHAIN=)
+same => n,Gosub(queue_router_sub,s,1(${BRK_TGT}))
+same => n,Return()
+same => n(brk_rg),GotoIf($["${BRK_TGT}" = ""]?brk_done)
+same => n,Gosub(ring_group_router_sub,s,1(${BRK_TGT}))
+same => n,Return()
+same => n(brk_vm),Gosub(voicemail_record_sub,s,1(${IF($["${BRK_TGT}" != ""]?${BRK_TGT}:${ARG1})}))
+same => n,Return()
+same => n(brk_user),GotoIf($["${BRK_TGT}" = ""]?brk_done)
+same => n,Set(BRK_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${URIENCODE(${BRK_TGT})}&format=list)})
+same => n,GotoIf($["${BRK_EP_LIST}" != "" & "${BRK_EP_LIST}" != "NONE"]?brk_build_ep)
+same => n,Set(BRK_EP_LIST=${BRK_TGT})
+same => n(brk_build_ep),Gosub(build_multi_pjsip_dial_sub,s,1(${BRK_EP_LIST}))
+same => n,Set(BRK_DIAL_STR=${IF($["${MULTI_DIAL_STR}" != ""]?${MULTI_DIAL_STR}:PJSIP/${BRK_TGT})})
+same => n,Dial(${BRK_DIAL_STR},30,tTg)
+same => n,Return()
+same => n(brk_gsm),GotoIf($["${BRK_TGT}" = ""]?brk_done)
+same => n,Gosub(outbound_failover_dial_sub,s,1(${BRK_TGT},${BRK_TGT},45,0))
+same => n,Return()
+same => n(brk_ai),Answer()
+same => n,AudioSocket(${CALL_UUID},127.0.0.1:9092)
+same => n,Hangup()
+same => n(brk_done),Return()
+
+exten => h,1,NoOp(Kuyruk IVR Breakout Hangup: CallID=${CALL_UUID})
+same => n,StopMixMonitor()
+same => n,GotoIf($["${CALL_UUID}" = ""]?done_brk_h)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
+same => n(done_brk_h),NoOp(Kuyruk IVR Breakout Hangup tamamlandi)
 
 [ring_group_router_sub]
 exten => s,1,NoOp(Calma Grubu Yonlendirme Motoru Basladi: Grup=${ARG1}, CallID=${CALL_UUID}, RGChain=${RG_CHAIN}, RGDepth=${RG_DEPTH})
@@ -3990,6 +4050,44 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
 
     ext_content = ext_content.replace("__AI_QUEUE_HINTS_BLOCK__", ai_queue_hints_sync_str)
 
+    # Append per-queue In-Queue IVR Breakout contexts (0-9, *, #) for active queues with configured digits
+    try:
+        _sync_brk_blocks = []
+        for _qb_s in (queues_list if "queues_list" in locals() else (settings.get("queues", []) or [])):
+            if not isinstance(_qb_s, dict) or _qb_s.get("is_active") is False or not bool(_qb_s.get("periodic_announcement_enabled")):
+                continue
+            _qk_bs = str(_qb_s.get("extension") or _qb_s.get("id") or "").strip()
+            if not _qk_bs:
+                continue
+            _ivr_rs = _qb_s.get("ivr_routes")
+            if isinstance(_ivr_rs, str):
+                try:
+                    _ivr_rs = json.loads(_ivr_rs)
+                except Exception:
+                    _ivr_rs = {}
+            if not isinstance(_ivr_rs, dict):
+                continue
+            _vdigs_s = [
+                str(_dk).strip()
+                for _dk, _dv in _ivr_rs.items()
+                if str(_dk).strip() in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#")
+                and isinstance(_dv, dict)
+                and str(_dv.get("type") or "").strip() != ""
+                and str(_dv.get("target") or "").strip() != ""
+            ]
+            if _vdigs_s:
+                _qt_bs = (re.sub(r"[^a-zA-Z0-9]", "", _qk_bs).lower()[:12] or "x")
+                _blines = [f"\n[queue_ivr_breakout_{_qt_bs}]"]
+                for _ds in sorted(_vdigs_s):
+                    _blines.append(f"exten => {_ds},1,NoOp(Kuyruk Ici IVR Breakout: Kuyruk={_qk_bs}, Tus={_ds})")
+                    _blines.append(f"same => n,Gosub(queue_ivr_breakout_sub,s,1({_qk_bs},{_ds}))")
+                    _blines.append("same => n,Hangup()")
+                _sync_brk_blocks.append("\n".join(_blines) + "\n")
+        if _sync_brk_blocks:
+            ext_content += "\n; ==========================================\n; KUYRUK ICI IVR BREAKOUT BAGLAMLARI\n; ==========================================\n" + "".join(_sync_brk_blocks)
+    except Exception as _e_sbrk:
+        print(f"[Sync Script] Queue IVR breakout context warning: {_e_sbrk}")
+
     _ha_api_url = (os.getenv("NORNIA_API_INTERNAL_URL") or "").strip().rstrip("/")
     if _ha_api_url and _ha_api_url != "http://127.0.0.1:8000":
         ext_content = ext_content.replace("http://127.0.0.1:8000", _ha_api_url)
@@ -4121,13 +4219,59 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
             if q.get("is_active") is False:
                 continue
             qk = str(q.get("extension") or q.get("id") or q.get("name", "queue_temp")).strip()
+            try:
+                _rt_s = q.get("ring_time")
+                _to_s = int(_rt_s) if (_rt_s is not None and str(_rt_s).strip() != "" and int(_rt_s) > 0) else int(q.get("timeout") or 15)
+            except Exception:
+                _to_s = 15
+            _to_s = max(5, min(300, _to_s))
+            try:
+                _retry_s = max(1, min(60, int(q.get("retry") or 5)))
+            except Exception:
+                _retry_s = 5
+            try:
+                _acw_s = q.get("acw_time")
+                _wrap_s = int(_acw_s) if (_acw_s is not None and str(_acw_s).strip() != "") else int(q.get("wrapuptime") or 0)
+            except Exception:
+                _wrap_s = 0
+            _wrap_s = max(0, min(600, _wrap_s))
+            try:
+                _maxlen_s = max(0, min(500, int(q.get("max_calls") or 0)))
+            except Exception:
+                _maxlen_s = 0
+            _moh_s = re.sub(r"[^a-zA-Z0-9_\-]", "", str(q.get("hold_music_class") or "default").strip()) or "default"
+
             q_body = (
-                f"strategy={q.get('strategy', 'ringall')}\n"
-                f"timeout={q.get('timeout', 15)}\n"
-                f"retry={q.get('retry', 5)}\n"
-                f"wrapuptime={q.get('wrapuptime', 0)}\n"
-                "autopause=no\nmaxlen=0\njoinempty=yes\nleavewhenempty=no\n"
+                f"strategy={q.get('strategy') or 'ringall'}\n"
+                f"timeout={_to_s}\n"
+                f"retry={_retry_s}\n"
+                f"wrapuptime={_wrap_s}\n"
+                f"musicclass={_moh_s}\n"
+                "ringinuse=no\n"
+                f"autopause=no\nmaxlen={_maxlen_s}\njoinempty=yes\nleavewhenempty=no\n"
             )
+            _pos_s = bool(q.get("position_announcement_enabled"))
+            _ewt_s = bool(q.get("estimated_hold_time_enabled"))
+            if _pos_s or _ewt_s:
+                _ann_ints = []
+                if _pos_s:
+                    try:
+                        _ann_ints.append(max(15, min(600, int(q.get("position_announcement_interval") or 60))))
+                    except Exception:
+                        _ann_ints.append(60)
+                if _ewt_s:
+                    try:
+                        _ann_ints.append(max(15, min(600, int(q.get("estimated_hold_time_interval") or 60))))
+                    except Exception:
+                        _ann_ints.append(60)
+                _ann_freq_s = min(_ann_ints) if _ann_ints else 60
+                q_body += f"announce-position={'yes' if _pos_s else 'no'}\n"
+                q_body += f"announce-holdtime={'yes' if _ewt_s else 'no'}\n"
+                q_body += f"announce-frequency={_ann_freq_s}\n"
+                q_body += "min-announce-frequency=15\n"
+            else:
+                q_body += "announce-position=no\nannounce-holdtime=no\nannounce-frequency=0\n"
+
             if bool(q.get("periodic_announcement_enabled")) and q.get("periodic_announcement"):
                 p_wav = _resolve_ann_wav_sync(q.get("periodic_announcement"))
                 if p_wav:
@@ -4138,6 +4282,22 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                     q_body += f"periodic-announce=/var/spool/asterisk/monitor/{p_wav}\n"
                     q_body += f"periodic-announce-frequency={p_freq}\n"
                     q_body += "relative-periodic-announce=yes\n"
+
+            _q_tok_s_pre = (re.sub(r"[^a-zA-Z0-9]", "", qk).lower()[:12] or "x")
+            _raw_ivr_s = q.get("ivr_routes")
+            if isinstance(_raw_ivr_s, str):
+                try:
+                    _raw_ivr_s = json.loads(_raw_ivr_s)
+                except Exception:
+                    _raw_ivr_s = {}
+            if bool(q.get("periodic_announcement_enabled")) and isinstance(_raw_ivr_s, dict) and any(
+                str(_dk).strip() in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#")
+                and isinstance(_dv, dict)
+                and str(_dv.get("type") or "").strip() != ""
+                and str(_dv.get("target") or "").strip() != ""
+                for _dk, _dv in _raw_ivr_s.items()
+            ):
+                q_body += f"context=queue_ivr_breakout_{_q_tok_s_pre}\n"
             members = q.get("queueMembers") or q.get("members") or []
             if isinstance(members, str):
                 try:

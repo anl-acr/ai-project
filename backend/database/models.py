@@ -69,6 +69,8 @@ class Call(Base):
     callflow_trace = Column(Text, nullable=True)
     transfer_details = Column(JSON, nullable=True)
     acoustic_metrics = Column(JSON, nullable=True)
+    silence_percent = Column(Float, nullable=True)
+    interruption_count = Column(Integer, nullable=True)
 
     transcripts = relationship("Transcript", back_populates="call", cascade="all, delete-orphan")
     appointments = relationship("Appointment", back_populates="call")
@@ -378,6 +380,7 @@ class PBXQueue(Base):
     short_abandon_enabled = Column(Boolean, default=False)
     short_abandon_threshold_sec = Column(Integer, default=10)
     short_abandon_exclude_callback = Column(Boolean, default=True)
+    omnichannel_max_chats_per_agent = Column(Integer, nullable=True)
     
     # All Agents Busy Fallback Routing
     all_busy_routing_enabled = Column(Boolean, default=False)

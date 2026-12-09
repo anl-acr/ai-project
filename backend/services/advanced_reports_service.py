@@ -4362,12 +4362,23 @@ async def _build_scheduled_report_bundle(
                 f"Senaryoya Uyumlu (QA &ge; 70): <b>{comp_ok}</b> / <b>{len(qa_vals)}</b> denetlenen",
             )
         elif code == "reports_silence":
-            short_ans = sum(1 for c in ans_calls if 0 < _call_talk_sec(c) <= 5)
-            _add_module_row(
-                code,
-                f"Çok Kısa / Sessiz Kapanan Görüşme (<=5 sn): {short_ans} adet",
-                f"Çok Kısa / Sessiz Kapanan (&le;5 sn): <b>{short_ans}</b> adet",
-            )
+            measured_si = [c for c in ans_calls if getattr(c, "silence_percent", None) is not None]
+            if measured_si:
+                avg_si_pct = round(sum(float(getattr(c, "silence_percent", 0) or 0) for c in measured_si) / len(measured_si), 1)
+                high_si_cnt = sum(1 for c in measured_si if float(getattr(c, "silence_percent", 0) or 0) > 20.0)
+                high_int_cnt = sum(1 for c in measured_si if int(getattr(c, "interruption_count", 0) or 0) > 3)
+                _add_module_row(
+                    code,
+                    f"Ort. Sessizlik: %{avg_si_pct} | Yüksek Sessizlik (>%20): {high_si_cnt} | Sık Söz Kesme (>3): {high_int_cnt} ({len(measured_si)} analiz)",
+                    f"Ort. Sessizlik: <b>%{avg_si_pct}</b> | Yüksek Sessizlik (&gt;%20): <b>{high_si_cnt}</b> | Sık Söz Kesme (&gt;3): <b>{high_int_cnt}</b>",
+                )
+            else:
+                short_ans = sum(1 for c in ans_calls if 0 < _call_talk_sec(c) <= 5)
+                _add_module_row(
+                    code,
+                    f"Çok Kısa / Sessiz Kapanan Görüşme (<=5 sn): {short_ans} adet",
+                    f"Çok Kısa / Sessiz Kapanan (&le;5 sn): <b>{short_ans}</b> adet",
+                )
         elif code == "reports_ceo_summary":
             _add_module_row(
                 code,

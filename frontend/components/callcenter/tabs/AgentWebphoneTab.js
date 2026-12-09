@@ -360,7 +360,12 @@ export default function AgentWebphoneTab({
         e?.detail?.smartMaxRemaining !== undefined ? Number(e.detail.smartMaxRemaining) : null;
       const reqDispVal =
         e?.detail?.requireDisposition !== undefined ? Boolean(e.detail.requireDisposition) : undefined;
-      if (isAct && rem > 0) {
+      const awaitingDispVal = Boolean(e?.detail?.awaitingDisposition);
+      const overtimeVal = Number(e?.detail?.overtimeSec || 0);
+      if (awaitingDispVal) {
+        setDispositionRequiredWarn(true);
+      }
+      if (isAct && (rem > 0 || awaitingDispVal)) {
         if (e?.detail?.isQueueCall === false) return;
         setAcwWrapUp((prev) => {
           if (prev.active) {
@@ -370,7 +375,9 @@ export default function AgentWebphoneTab({
               smartHold: hasSmartHold,
               smartMode: smartModeVal,
               smartMaxRemaining: smartMaxRem !== null ? smartMaxRem : prev.smartMaxRemaining,
-              requireDisposition: reqDispVal !== undefined ? reqDispVal : prev.requireDisposition
+              requireDisposition: reqDispVal !== undefined ? reqDispVal : prev.requireDisposition,
+              awaitingDisposition: awaitingDispVal,
+              overtimeSec: overtimeVal
             };
           }
           const snap = lastActiveCallSnapshotRef.current || {};
@@ -386,6 +393,8 @@ export default function AgentWebphoneTab({
             smartMode: smartModeVal,
             smartMaxRemaining: smartMaxRem,
             requireDisposition: Boolean(reqDispVal || wpState?.queueRequireDisposition),
+            awaitingDisposition: awaitingDispVal,
+            overtimeSec: overtimeVal,
             callId: prev.callId || snap.callId || activeCallIdRef.current || null,
             remoteNumber: prev.remoteNumber || snap.remoteNumber || "",
             displayName: prev.displayName || snap.displayName || "",
@@ -395,7 +404,7 @@ export default function AgentWebphoneTab({
           };
         });
       } else if (!isAct && e?.detail?.explicitEnd) {
-        setAcwWrapUp((prev) => (prev.active ? { ...prev, active: false, remaining: 0, smartHold: false, smartMode: "" } : prev));
+        setAcwWrapUp((prev) => (prev.active ? { ...prev, active: false, remaining: 0, smartHold: false, smartMode: "", awaitingDisposition: false, overtimeSec: 0 } : prev));
       }
     };
     const onDispSync = (e) => {
@@ -1795,9 +1804,11 @@ export default function AgentWebphoneTab({
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${bg} text-white`}>
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${acwWrapUp.awaitingDisposition ? "bg-rose-600 text-white" : `${bg} text-white`}`}>
                             <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping" />
-                            Çağrı Sonrası İşlem (ACW) • {formatDuration(acwWrapUp.remaining)}
+                            {acwWrapUp.awaitingDisposition
+                              ? `Süre Doldu • Sonuç Kodu Bekleniyor (+${formatDuration(acwWrapUp.overtimeSec || 0)})`
+                              : `Çağrı Sonrası İşlem (ACW) • ${formatDuration(acwWrapUp.remaining)}`}
                           </span>
                           {acwWrapUp.smartHold && (
                             <span

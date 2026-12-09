@@ -7247,25 +7247,72 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
     ai_agents_all = list(settings_db.get("ai_agents") or [])
     ai_queue_slot_registry.clear()
     any_ai_queue_slots_written = False
+    any_ivr_breakout_written = False
 
     for q in queues_list:
         is_act = q.get("is_active") if "is_active" in q else True
         if not is_act:
             continue
         q_key = str(q.get("extension") or q.get("id") or q.get("name", "queue_temp")).strip()
-        strategy = q.get("strategy", "ringall")
-        timeout = q.get("timeout", 15)
-        retry = q.get("retry", 5)
-        wrapup = q.get("wrapuptime", 0)
-        
+        strategy = q.get("strategy") or "ringall"
+        try:
+            _rt_raw = q.get("ring_time")
+            timeout = int(_rt_raw) if (_rt_raw is not None and str(_rt_raw).strip() != "" and int(_rt_raw) > 0) else int(q.get("timeout") or 15)
+        except Exception:
+            timeout = 15
+        timeout = max(5, min(300, timeout))
+        try:
+            retry = max(1, min(60, int(q.get("retry") or 5)))
+        except Exception:
+            retry = 5
+        try:
+            _acw_raw = q.get("acw_time")
+            wrapup = int(_acw_raw) if (_acw_raw is not None and str(_acw_raw).strip() != "") else int(q.get("wrapuptime") or 0)
+        except Exception:
+            wrapup = 0
+        wrapup = max(0, min(600, wrapup))
+        try:
+            maxlen_val = max(0, min(500, int(q.get("max_calls") or 0)))
+        except Exception:
+            maxlen_val = 0
+        moh_class = re.sub(r"[^a-zA-Z0-9_\-]", "", str(q.get("hold_music_class") or "default").strip()) or "default"
+
         q_body = f"strategy={strategy}\n"
         q_body += f"timeout={timeout}\n"
         q_body += f"retry={retry}\n"
         q_body += f"wrapuptime={wrapup}\n"
+        q_body += f"musicclass={moh_class}\n"
+        q_body += "ringinuse=no\n"
         q_body += "autopause=no\n"
-        q_body += "maxlen=0\n"
+        q_body += f"maxlen={maxlen_val}\n"
         q_body += "joinempty=yes\n"
         q_body += "leavewhenempty=no\n"
+
+        # Position & Estimated Wait Time (EWT) Announcements
+        pos_en = bool(q.get("position_announcement_enabled"))
+        ewt_en = bool(q.get("estimated_hold_time_enabled"))
+        if pos_en or ewt_en:
+            ann_intervals = []
+            if pos_en:
+                try:
+                    ann_intervals.append(max(15, min(600, int(q.get("position_announcement_interval") or 60))))
+                except Exception:
+                    ann_intervals.append(60)
+            if ewt_en:
+                try:
+                    ann_intervals.append(max(15, min(600, int(q.get("estimated_hold_time_interval") or 60))))
+                except Exception:
+                    ann_intervals.append(60)
+            ann_freq = min(ann_intervals) if ann_intervals else 60
+            q_body += f"announce-position={'yes' if pos_en else 'no'}\n"
+            q_body += f"announce-holdtime={'yes' if ewt_en else 'no'}\n"
+            q_body += f"announce-frequency={ann_freq}\n"
+            q_body += "min-announce-frequency=15\n"
+        else:
+            q_body += "announce-position=no\n"
+            q_body += "announce-holdtime=no\n"
+            q_body += "announce-frequency=0\n"
+
         if bool(q.get("periodic_announcement_enabled")) and q.get("periodic_announcement"):
             p_wav = _resolve_survey_announcement_wav(q.get("periodic_announcement"), "")
             if p_wav:
@@ -7276,6 +7323,25 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
                 q_body += f"periodic-announce=/var/spool/asterisk/monitor/{p_wav}\n"
                 q_body += f"periodic-announce-frequency={p_freq}\n"
                 q_body += "relative-periodic-announce=yes\n"
+
+        # In-Queue IVR Breakout Context (0-9, *, #) when periodic announcement & at least one digit route are active
+        raw_ivr_r = q.get("ivr_routes")
+        if isinstance(raw_ivr_r, str):
+            try:
+                raw_ivr_r = json.loads(raw_ivr_r)
+            except Exception:
+                raw_ivr_r = {}
+        has_valid_ivr_r = bool(q.get("periodic_announcement_enabled")) and isinstance(raw_ivr_r, dict) and any(
+            str(d).strip() in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#")
+            and isinstance(rv, dict)
+            and str(rv.get("type") or "").strip() != ""
+            and str(rv.get("target") or "").strip() != ""
+            for d, rv in raw_ivr_r.items()
+        )
+        q_safe_tok = _safe_ai_slot_token(q_key, 12)
+        if has_valid_ivr_r:
+            q_body += f"context=queue_ivr_breakout_{q_safe_tok}\n"
+            any_ivr_breakout_written = True
         
         members = q.get("queueMembers") or q.get("members") or []
         if isinstance(members, str):
@@ -7287,7 +7353,6 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
         added_exts = set()
         added_ai_ids = set()
         all_groups = settings_db.get("subscriber_groups", [])
-        q_safe_tok = _safe_ai_slot_token(q_key, 12)
         for member in members:
             user_id = member.get("user_id") if isinstance(member, dict) else member
             m_ext_direct = member.get("extension") if isinstance(member, dict) else None
@@ -7384,11 +7449,11 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
         except Exception as e:
             print(f"[Asterisk Config] /etc/asterisk/queues_custom.conf yazılamadı: {e}")
 
-    if any_ai_queue_slots_written:
+    if any_ai_queue_slots_written or any_ivr_breakout_written:
         try:
             regenerate_extensions_custom_conf(background_tasks)
         except Exception as e_ai_ext:
-            print(f"[Asterisk Config] AI queue hints dialplan sync warning: {e_ai_ext}")
+            print(f"[Asterisk Config] AI queue hints / IVR breakout dialplan sync warning: {e_ai_ext}")
 
     if background_tasks:
         background_tasks.add_task(run_queue_reload)
@@ -7876,6 +7941,7 @@ same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(__CUR_Q_EXT=${{ARG1}})
 same => n,Set(FALLBACK_HANDLED=0)
 same => n(q_eval_entry),Set(__Q_FB_DEPTH=$[${{IF($["${{Q_FB_DEPTH}}"=""]?0:${{Q_FB_DEPTH}})}} + 1])
+same => n,Set(Q_JOIN_ANN_PLAYED=0)
 same => n,GotoIf($[${{Q_FB_DEPTH}} > 5]?q_ret)
 same => n,GotoIf($["${{Q_CHAIN}}" != "" & ${{REGEX("\\|${{CUR_Q_EXT}}\\|" ${{Q_CHAIN}})}} = 1]?q_ret)
 same => n,Set(__Q_CHAIN=${{IF($["${{Q_CHAIN}}"=""]?|${{CUR_Q_EXT}}|:${{Q_CHAIN}}${{CUR_Q_EXT}}|)}})
@@ -7888,7 +7954,11 @@ same => n,Set(Q_ACT_TYPE=${{CUT(Q_PRE_RES,|,3)}})
 same => n,Set(Q_ACT_TARGET=${{CUT(Q_PRE_RES,|,4)}})
 same => n,Set(Q_MAX_WAIT=${{CUT(Q_PRE_RES,|,5)}})
 same => n,GotoIf($["${{Q_MODE}}" = "FALLBACK"]?q_exec_fallback)
-same => n(q_do_queue),Set(Q_DISP_NAME=${{CURL(http://{backend_host}/api/queues/resolve_display_name?queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&call_id=${{CALL_UUID}}&caller=${{URIENCODE(${{CALLERID(num)}})}})}})
+same => n(q_do_queue),GotoIf($["${{Q_ANN_WAV}}" = "" | "${{Q_JOIN_ANN_PLAYED}}" = "1"]?q_after_join_ann)
+same => n,Set(Q_JOIN_ANN_PLAYED=1)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${{Q_ANN_WAV}})
+same => n(q_after_join_ann),Set(Q_DISP_NAME=${{CURL(http://{backend_host}/api/queues/resolve_display_name?queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&call_id=${{CALL_UUID}}&caller=${{URIENCODE(${{CALLERID(num)}})}})}})
 same => n,Set(ORIG_CID_LABEL=${{IF($["${{ORIG_CID_LABEL}}" != ""]?${{ORIG_CID_LABEL}}:${{IF($["${{CALLERID(name)}}" != "" & "${{CALLERID(name)}}" != "${{CALLERID(num)}}"]?${{CALLERID(name)}}:${{CALLERID(num)}})}})}})
 same => n,Set(VIP_Q_RES=${{CURL(http://{backend_host}/api/contacts/resolve_vip?caller=${{URIENCODE(${{CALLERID(num)}})}})}})
 same => n,GotoIf($["${{CUT(VIP_Q_RES,:,1)}}" != "VIP"]?q_after_vip)
@@ -8010,6 +8080,61 @@ same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
 same => n(done_qsub_h),NoOp(Kuyruk Hangup tamamlandi)
+
+[queue_ivr_breakout_sub]
+exten => s,1,NoOp(Kuyruk Ici IVR Breakout: Kuyruk=${{ARG1}}, Tus=${{ARG2}}, CallID=${{CALL_UUID}})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(BRK_RES=${{CURL(http://{backend_host}/api/queues/resolve_ivr_route?queue_ext=${{URIENCODE(${{ARG1}})}}&digit=${{URIENCODE(${{ARG2}})}}&call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}})}})
+same => n,Set(BRK_MODE=${{CUT(BRK_RES,|,1)}})
+same => n,Set(BRK_ANN=${{CUT(BRK_RES,|,2)}})
+same => n,Set(BRK_ACT=${{CUT(BRK_RES,|,3)}})
+same => n,Set(BRK_TGT=${{CUT(BRK_RES,|,4)}})
+same => n,GotoIf($["${{BRK_ANN}}" = ""]?brk_dispatch)
+same => n,Answer()
+same => n,Playback(/var/spool/asterisk/monitor/${{BRK_ANN}})
+same => n(brk_dispatch),GotoIf($["${{BRK_ACT}}" = "CONTINUE_QUEUE"]?brk_requeue)
+same => n,GotoIf($["${{BRK_ACT}}" = "QUEUE"]?brk_queue)
+same => n,GotoIf($["${{BRK_ACT}}" = "USER"]?brk_user)
+same => n,GotoIf($["${{BRK_ACT}}" = "RINGGROUP"]?brk_rg)
+same => n,GotoIf($["${{BRK_ACT}}" = "VOICEMAIL"]?brk_vm)
+same => n,GotoIf($["${{BRK_ACT}}" = "GSM"]?brk_gsm)
+same => n,GotoIf($["${{BRK_ACT}}" = "AUDIOSOCKET"]?brk_ai)
+same => n,Return()
+same => n(brk_requeue),Gosub(queue_router_sub,s,1(${{IF($["${{BRK_TGT}}" != ""]?${{BRK_TGT}}:${{ARG1}})}}))
+same => n,Return()
+same => n(brk_queue),GotoIf($["${{BRK_TGT}}" = ""]?brk_done)
+same => n,Set(__Q_CHAIN=)
+same => n,Gosub(queue_router_sub,s,1(${{BRK_TGT}}))
+same => n,Return()
+same => n(brk_rg),GotoIf($["${{BRK_TGT}}" = ""]?brk_done)
+same => n,Gosub(ring_group_router_sub,s,1(${{BRK_TGT}}))
+same => n,Return()
+same => n(brk_vm),Gosub(voicemail_record_sub,s,1(${{IF($["${{BRK_TGT}}" != ""]?${{BRK_TGT}}:${{ARG1}})}}))
+same => n,Return()
+same => n(brk_user),GotoIf($["${{BRK_TGT}}" = ""]?brk_done)
+same => n,Set(BRK_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{URIENCODE(${{BRK_TGT}})}}&format=list)}})
+same => n,GotoIf($["${{BRK_EP_LIST}}" != "" & "${{BRK_EP_LIST}}" != "NONE"]?brk_build_ep)
+same => n,Set(BRK_EP_LIST=${{BRK_TGT}})
+same => n(brk_build_ep),Gosub(build_multi_pjsip_dial_sub,s,1(${{BRK_EP_LIST}}))
+same => n,Set(BRK_DIAL_STR=${{IF($["${{MULTI_DIAL_STR}}" != ""]?${{MULTI_DIAL_STR}}:PJSIP/${{BRK_TGT}})}})
+same => n,Dial(${{BRK_DIAL_STR}},30,tTg)
+same => n,Return()
+same => n(brk_gsm),GotoIf($["${{BRK_TGT}}" = ""]?brk_done)
+same => n,Gosub(outbound_failover_dial_sub,s,1(${{BRK_TGT}},${{BRK_TGT}},45,0))
+same => n,Return()
+same => n(brk_ai),Answer()
+same => n,AudioSocket(${{CALL_UUID}},{audiosocket_host})
+same => n,Hangup()
+same => n(brk_done),Return()
+
+exten => h,1,NoOp(Kuyruk IVR Breakout Hangup: CallID=${{CALL_UUID}})
+same => n,StopMixMonitor()
+same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_brk_h)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n(done_brk_h),NoOp(Kuyruk IVR Breakout Hangup tamamlandi)
 
 [ring_group_router_sub]
 exten => s,1,NoOp(Calma Grubu Yonlendirme Motoru Basladi: Grup=${{ARG1}}, CallID=${{CALL_UUID}}, RGChain=${{RG_CHAIN}}, RGDepth=${{RG_DEPTH}})
@@ -9395,6 +9520,56 @@ same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(_EA_H=${{CURL(http://{backend_host}/api/emergency-alerts/internal/event?run_id=${{EA_RUN_ID}}&attempt_id=${{EA_ATTEMPT_ID}}&event=hangup)}})
 same => n,Hangup()
 """
+
+    # Append per-queue In-Queue IVR Breakout contexts (0-9, *, #) for active queues with configured digits
+    try:
+        _brk_queues_list = []
+        try:
+            from backend.database.config import SyncSessionLocal
+            from backend.database.models import PBXQueue
+            with SyncSessionLocal() as _s_brk:
+                for _qb in _s_brk.query(PBXQueue).all():
+                    _brk_queues_list.append({col.name: getattr(_qb, col.name) for col in PBXQueue.__table__.columns})
+        except Exception:
+            _brk_queues_list = list(settings_db.get("queues", []) or [])
+
+        _brk_blocks = []
+        for _qb in _brk_queues_list:
+            if _qb.get("is_active") is False or not bool(_qb.get("periodic_announcement_enabled")):
+                continue
+            _qk_b = str(_qb.get("extension") or _qb.get("id") or "").strip()
+            if not _qk_b:
+                continue
+            _ivr_r = _qb.get("ivr_routes")
+            if isinstance(_ivr_r, str):
+                try:
+                    _ivr_r = json.loads(_ivr_r)
+                except Exception:
+                    _ivr_r = {}
+            if not isinstance(_ivr_r, dict):
+                continue
+            _valid_digs = []
+            for _d_k, _d_v in _ivr_r.items():
+                _d_s = str(_d_k).strip()
+                if (
+                    _d_s in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#")
+                    and isinstance(_d_v, dict)
+                    and str(_d_v.get("type") or "").strip() != ""
+                    and str(_d_v.get("target") or "").strip() != ""
+                ):
+                    _valid_digs.append(_d_s)
+            if _valid_digs:
+                _qt_b = _safe_ai_slot_token(_qk_b, 12)
+                _lines = [f"\n[queue_ivr_breakout_{_qt_b}]"]
+                for _d_s in sorted(_valid_digs):
+                    _lines.append(f"exten => {_d_s},1,NoOp(Kuyruk Ici IVR Breakout: Kuyruk={_qk_b}, Tus={_d_s})")
+                    _lines.append(f"same => n,Gosub(queue_ivr_breakout_sub,s,1({_qk_b},{_d_s}))")
+                    _lines.append("same => n,Hangup()")
+                _brk_blocks.append("\n".join(_lines) + "\n")
+        if _brk_blocks:
+            conf_content += "\n; ==========================================\n; KUYRUK ICI IVR BREAKOUT BAGLAMLARI\n; ==========================================\n" + "".join(_brk_blocks)
+    except Exception as _e_brk_gen:
+        print(f"[Asterisk Config] Queue IVR breakout context generation warning: {_e_brk_gen}")
 
     confbridge_conf_content = """; ==========================================
 ; Asterisk ConfBridge Configuration (Turkish Sounds)
@@ -10941,6 +11116,18 @@ async def save_channel_settings(payload: ChannelSettingsSchema, request: Request
     merged["email_smtp_pass"] = str(merged.get("email_smtp_pass") or "").strip()
     merged["email_imap_host"] = str(merged.get("email_imap_host") or "").strip()
     merged["email_imap_port"] = str(merged.get("email_imap_port") or "993").strip()
+    try:
+        merged["omnichannel_max_concurrent_chats"] = max(1, min(25, int(merged.get("omnichannel_max_concurrent_chats") or 1)))
+    except Exception:
+        merged["omnichannel_max_concurrent_chats"] = 1
+    try:
+        merged["omnichannel_idle_timeout_sec"] = max(30, min(1800, int(merged.get("omnichannel_idle_timeout_sec") or 180)))
+    except Exception:
+        merged["omnichannel_idle_timeout_sec"] = 180
+    if "omnichannel_pause_voice_at_limit" in merged:
+        merged["omnichannel_pause_voice_at_limit"] = bool(merged.get("omnichannel_pause_voice_at_limit"))
+    else:
+        merged["omnichannel_pause_voice_at_limit"] = True
     settings_db["tenant_channels"][target_tenant] = merged
     if is_default_tenant(target_tenant):
         settings_db["channels"] = merged
@@ -12534,6 +12721,25 @@ async def process_call_recording_and_retention(call_id: str):
                 if wav_sec is not None and wav_sec > 0 and db_call.talk_duration != wav_sec:
                     db_call.talk_duration = wav_sec
                     await session.commit()
+
+            # 1b. Compute real Silence % and Talk-Over / Interruption count directly from call audio
+            #     BEFORE any user-setting deletion or external NAS move.
+            if db_call.silence_percent is None or db_call.interruption_count is None:
+                try:
+                    from backend.services.acoustic_shout_service import compute_call_silence_and_interruption_metrics
+                    _si_metrics = await asyncio.to_thread(compute_call_silence_and_interruption_metrics, call_id, wav_path)
+                    if isinstance(_si_metrics, dict) and _si_metrics.get("silence_percent") is not None:
+                        db_call.silence_percent = float(_si_metrics["silence_percent"])
+                        db_call.interruption_count = int(_si_metrics.get("interruption_count") or 0)
+                        _cur_ac = dict(db_call.acoustic_metrics) if isinstance(db_call.acoustic_metrics, dict) else {}
+                        _cur_ac["silence_percent"] = db_call.silence_percent
+                        _cur_ac["interruption_count"] = db_call.interruption_count
+                        _cur_ac["dead_air_seconds"] = _si_metrics.get("dead_air_seconds", 0.0)
+                        _cur_ac["silence_analysis_mode"] = _si_metrics.get("mode", "mono")
+                        db_call.acoustic_metrics = _cur_ac
+                        await session.commit()
+                except Exception as _ex_si:
+                    print(f"[Silence/TalkOver Metrics Warning ({call_id})]: {_ex_si}")
 
             # 2. Check per-user `recording_active` setting (Kullanıcılar > Özellikler > Ses Kayıt)
             user_rec_enabled = await _is_user_recording_enabled_for_call(db_call, session)
@@ -50896,6 +51102,9 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_threshold_sec INTEGER DEFAULT 10;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_exclude_callback BOOLEAN DEFAULT TRUE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS omnichannel_max_chats_per_agent INTEGER;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS silence_percent DOUBLE PRECISION;",
+                "ALTER TABLE calls ADD COLUMN IF NOT EXISTS interruption_count INTEGER;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_max_wait_seconds INTEGER DEFAULT 60;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_queue_threshold INTEGER DEFAULT 3;",
@@ -54148,6 +54357,25 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
                         filtered_data["periodic_announcement_interval"] = max(5, min(600, int(filtered_data.get("periodic_announcement_interval") or 30)))
                     except Exception:
                         filtered_data["periodic_announcement_interval"] = 30
+                if "ring_time" in filtered_data and filtered_data.get("ring_time") is not None:
+                    try:
+                        _rt_sync = max(5, min(300, int(filtered_data.get("ring_time") or 15)))
+                        filtered_data["ring_time"] = _rt_sync
+                        filtered_data["timeout"] = _rt_sync
+                    except Exception:
+                        pass
+                if "acw_time" in filtered_data and filtered_data.get("acw_time") is not None:
+                    try:
+                        _acw_sync = max(0, min(600, int(filtered_data.get("acw_time") or 0)))
+                        filtered_data["acw_time"] = _acw_sync
+                        filtered_data["wrapuptime"] = _acw_sync
+                    except Exception:
+                        pass
+                if "max_calls" in filtered_data and filtered_data.get("max_calls") is not None:
+                    try:
+                        filtered_data["max_calls"] = max(0, min(500, int(filtered_data.get("max_calls") or 0)))
+                    except Exception:
+                        filtered_data["max_calls"] = 0
                 if "short_abandon_threshold_sec" in filtered_data:
                     try:
                         filtered_data["short_abandon_threshold_sec"] = max(1, min(120, int(filtered_data.get("short_abandon_threshold_sec") or 10)))
@@ -54752,7 +54980,10 @@ async def evaluate_queue_routing_for_dialplan(
                 await _update_call_fb_target(act_code, act_target)
                 return PlainTextResponse(f"FALLBACK|{ann_wav}|{act_code}|{act_target}|{max_wait_str}")
 
-        return PlainTextResponse(f"ENTER_QUEUE||NONE||{max_wait_str}")
+        join_ann_wav = ""
+        if bool(matched_q.get("join_announcement_enabled")) and matched_q.get("join_announcement"):
+            join_ann_wav = _resolve_survey_announcement_wav(matched_q.get("join_announcement"), "")
+        return PlainTextResponse(f"ENTER_QUEUE|{join_ann_wav}|NONE||{max_wait_str}")
 
     if stage_clean == "after":
         q_stat = str(queuestatus or "").strip().upper()
@@ -54779,6 +55010,142 @@ async def evaluate_queue_routing_for_dialplan(
             return PlainTextResponse(f"FALLBACK|{ann_wav}|{act_code}|{act_target}|")
 
     return PlainTextResponse("NONE||NONE||")
+
+
+@app.get("/api/queues/resolve_ivr_route")
+async def resolve_queue_ivr_route(
+    queue_ext: str,
+    digit: str,
+    call_id: Optional[str] = "",
+    caller: Optional[str] = "",
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Resolves in-queue IVR breakout digit press (0-9, *, #) configured in PBXQueue.ivr_routes.
+    Returns pipe-delimited string: MODE|ANN_WAV|ACT_TYPE|ACT_TARGET
+    """
+    q_ext_s = str(queue_ext or "").strip()
+    dig_s = str(digit or "").strip()
+    if not q_ext_s or not dig_s:
+        return PlainTextResponse("NONE||NONE|")
+
+    queues_list = []
+    users_list = []
+    try:
+        res_q = await db.execute(select(PBXQueue))
+        for q in res_q.scalars().all():
+            queues_list.append({col.name: getattr(q, col.name) for col in PBXQueue.__table__.columns})
+        res_u = await db.execute(select(SystemUser))
+        for u in res_u.scalars().all():
+            users_list.append({col.name: getattr(u, col.name) for col in SystemUser.__table__.columns})
+    except Exception:
+        pass
+    if not queues_list:
+        queues_list = list(settings_db.get("queues", []) or [])
+    if not users_list:
+        users_list = list(settings_db.get("users", []) or [])
+
+    matched_q = next(
+        (
+            q for q in queues_list
+            if str(q.get("extension") or "").strip() == q_ext_s
+            or str(q.get("id") or "").strip() == q_ext_s
+            or str(q.get("name") or "").strip() == q_ext_s
+        ),
+        None,
+    )
+    if not matched_q:
+        return PlainTextResponse("NONE||NONE|")
+
+    ivr_routes = matched_q.get("ivr_routes") or {}
+    if isinstance(ivr_routes, str):
+        try:
+            ivr_routes = json.loads(ivr_routes)
+        except Exception:
+            ivr_routes = {}
+    route = ivr_routes.get(dig_s) if isinstance(ivr_routes, dict) else None
+    if not isinstance(route, dict):
+        return PlainTextResponse("NONE||NONE|")
+
+    rtype = str(route.get("type") or "").strip().lower()
+    rtarget = str(route.get("target") or "").strip()
+    if not rtype or not rtarget:
+        return PlainTextResponse("NONE||NONE|")
+
+    # Log queue IVR breakout step into Call.ivr_events for IVR Journey reporting
+    if call_id:
+        try:
+            db_call = await db.get(Call, str(call_id).strip())
+            if db_call:
+                evts = list(db_call.ivr_events) if isinstance(db_call.ivr_events, list) else []
+                evts.append({
+                    "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+                    "node": f"Kuyruk ({q_ext_s}) IVR",
+                    "digit": dig_s,
+                    "action": f"{rtype}:{rtarget}",
+                })
+                db_call.ivr_events = evts
+                await db.commit()
+        except Exception:
+            pass
+
+    if rtype == "announcement":
+        ann_wav = _resolve_survey_announcement_wav(rtarget, "")
+        return PlainTextResponse(f"ROUTE|{ann_wav}|CONTINUE_QUEUE|{q_ext_s}")
+
+    if rtype == "user":
+        u_m = next((u for u in users_list if str(u.get("id")) == rtarget or str(u.get("extension")) == rtarget), None)
+        u_ext = str((u_m.get("extension") if u_m else rtarget) or "").strip()
+        if call_id and u_ext:
+            try:
+                db_call = await db.get(Call, str(call_id).strip())
+                if db_call:
+                    db_call.callee_number = u_ext
+                    db_call.hangup_source = f"direct:{u_ext}"
+                    await db.commit()
+            except Exception:
+                pass
+        return PlainTextResponse(f"ROUTE||USER|{u_ext}" if u_ext else "NONE||NONE|")
+
+    if rtype == "queue":
+        q_m = next((q for q in queues_list if str(q.get("id")) == rtarget or str(q.get("extension")) == rtarget or str(q.get("name")) == rtarget), None)
+        q_tgt = str((q_m.get("extension") if q_m else rtarget) or "").strip()
+        return PlainTextResponse(f"ROUTE||QUEUE|{q_tgt}" if q_tgt else "NONE||NONE|")
+
+    if rtype == "ring_group":
+        rg_list = settings_db.get("ring_groups", []) or []
+        rg_m = next((rg for rg in rg_list if isinstance(rg, dict) and (str(rg.get("id")) == rtarget or str(rg.get("extension")) == rtarget)), None)
+        rg_tgt = str((rg_m.get("extension") if rg_m else rtarget) or "").strip()
+        return PlainTextResponse(f"ROUTE||RINGGROUP|{rg_tgt}" if rg_tgt else "NONE||NONE|")
+
+    if rtype == "voicemail":
+        return PlainTextResponse(f"ROUTE||VOICEMAIL|{rtarget}")
+
+    if rtype == "mobile_transfer":
+        digits = re.sub(r"\D", "", rtarget)
+        if digits.startswith("0") and len(digits) >= 11:
+            digits = "90" + digits[1:]
+        elif len(digits) == 10 and digits.startswith("5"):
+            digits = "90" + digits
+        return PlainTextResponse(f"ROUTE||GSM|{digits}" if digits else "NONE||NONE|")
+
+    if rtype in ("ai_agent", "ai", "call_flow", "workflow"):
+        try:
+            from backend.audiosocket_server import set_audiosocket_route_override
+            set_audiosocket_route_override(str(call_id or ""), rtype, rtarget)
+        except Exception as _ov_err:
+            print(f"[Queue IVR Breakout AudioSocket Override Warning]: {_ov_err}")
+        if call_id:
+            try:
+                db_call = await db.get(Call, str(call_id).strip())
+                if db_call:
+                    db_call.hangup_source = f"queue_ivr:{rtype}:{rtarget}"
+                    await db.commit()
+            except Exception:
+                pass
+        return PlainTextResponse(f"ROUTE||AUDIOSOCKET|{rtarget}")
+
+    return PlainTextResponse("NONE||NONE|")
 
 
 @app.get("/api/calls/register_ai_queue_slot")
