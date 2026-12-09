@@ -373,6 +373,11 @@ class PBXQueue(Base):
     ivr_routes = Column(JSON, default=dict)
     notify_missed_calls = Column(Boolean, default=False)
     show_queue_name = Column(Boolean, default=False)
+
+    # Per-Queue Short Abandon Threshold (Kısa Terk Eşiği — Kayıp / SLA / Callback Hariç Tutma)
+    short_abandon_enabled = Column(Boolean, default=False)
+    short_abandon_threshold_sec = Column(Integer, default=10)
+    short_abandon_exclude_callback = Column(Boolean, default=True)
     
     # All Agents Busy Fallback Routing
     all_busy_routing_enabled = Column(Boolean, default=False)

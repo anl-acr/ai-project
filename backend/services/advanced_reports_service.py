@@ -1558,6 +1558,8 @@ async def report_dialer_and_callback(
         )
 
     async with AsyncSessionLocal() as db:
+        stmt_q = _apply_tenant_clause(select(PBXQueue), PBXQueue, tenant_id)
+        pbx_queues = (await db.execute(stmt_q)).scalars().all()
         stmt_calls = _apply_tenant_clause(
             select(Call).where(Call.start_time >= start_utc, Call.start_time <= end_utc).order_by(Call.start_time.asc()),
             Call,
@@ -1565,20 +1567,35 @@ async def report_dialer_and_callback(
         )
         calls = (await db.execute(stmt_calls)).scalars().all()
 
+    q_short_cb_thr_map: Dict[str, int] = {}
+    for q in pbx_queues:
+        qext = str(getattr(q, "extension", "") or "").strip()
+        if qext and getattr(q, "short_abandon_enabled", False) and getattr(q, "short_abandon_exclude_callback", True):
+            q_short_cb_thr_map[qext] = max(1, int(getattr(q, "short_abandon_threshold_sec", 10) or 10))
+
     # Analyze Missed External Inbound Calls & Callback Recovery
     missed_by_num: Dict[str, Dict[str, Any]] = {}
     recovered_items: List[Dict[str, Any]] = []
     callback_delays_min: List[float] = []
+    short_abandoned_excluded = 0
 
     for c in calls:
         caller_s = str(c.caller_number or "").strip()
         callee_s = str(c.callee_number or "").strip()
+        hsrc_s = str(c.hangup_source or "").strip()
         caller_l10 = _last10(caller_s)
         callee_l10 = _last10(callee_s)
 
         is_ext_inbound = len(caller_l10) >= 10 and len(re.sub(r"\D", "", callee_s)) < 10 or callee_s in ("s",) or len(caller_l10) >= 10 and not caller_s.isdigit()
         if len(caller_l10) >= 10 and (len(caller_s) >= 7):
             if not _is_answered_call(c):
+                # Exclude queue short abandons when queue's Short Abandon policy excludes callback
+                q_ext_match = callee_s if callee_s in q_short_cb_thr_map else (
+                    hsrc_s.split(":")[1].strip() if hsrc_s.startswith("queue:") and ":" in hsrc_s else ""
+                )
+                if q_ext_match in q_short_cb_thr_map and _call_wait_sec(c) < q_short_cb_thr_map[q_ext_match]:
+                    short_abandoned_excluded += 1
+                    continue
                 if caller_l10 not in missed_by_num:
                     missed_by_num[caller_l10] = {
                         "customer_number": caller_s,
@@ -1648,6 +1665,7 @@ async def report_dialer_and_callback(
             "penetration_pct": round((tot_dialed / max(1, tot_leads)) * 100.0, 1) if tot_leads > 0 else 0.0,
             "hit_rate_pct": round((tot_connected / max(1, tot_dialed)) * 100.0, 1) if tot_dialed > 0 else 0.0,
             "missed_customers": tot_missed_unique,
+            "short_abandoned_excluded": short_abandoned_excluded,
             "recovered_customers": tot_recovered,
             "unrecovered_customers": max(0, tot_missed_unique - tot_recovered),
             "recovery_rate_pct": round((tot_recovered / max(1, tot_missed_unique)) * 100.0, 1) if tot_missed_unique > 0 else 0.0,
@@ -1669,13 +1687,13 @@ async def report_queue_sla_buckets(
     start_time: Optional[str] = "00:00",
     end_time: Optional[str] = "23:59",
     sla_seconds: int = 20,
-    short_abandon_seconds: int = 5,
+    short_abandon_seconds: Optional[int] = None,
     queues: Optional[str] = None,
 ):
     tenant_id = _extract_tenant_id(request)
     start_utc, end_utc = _parse_tr_date_range(start_date, end_date, start_time, end_time)
     sla_thr = min(600, max(5, int(sla_seconds or 20)))
-    short_thr = max(1, int(short_abandon_seconds or 5))
+    override_short_thr = int(short_abandon_seconds) if (short_abandon_seconds is not None and int(short_abandon_seconds) > 0) else None
     raw_queue_filter_tokens = [
         tok.strip() for tok in str(queues or "").split(",") if tok and tok.strip()
     ]
@@ -1717,6 +1735,15 @@ async def report_queue_sla_buckets(
             acw_by_ext[ex_k] = acw_by_ext.get(ex_k, 0) + d_s
 
     q_name_map = {str(q.extension or "").strip(): (q.name or f"Kuyruk {q.extension}") for q in queues if q.extension}
+    q_short_thr_map = {
+        str(q.extension or "").strip(): (
+            max(1, int(getattr(q, "short_abandon_threshold_sec", 10) or 10))
+            if getattr(q, "short_abandon_enabled", False)
+            else 0
+        )
+        for q in queues
+        if q.extension
+    }
     selected_queue_exts: set = set()
     if raw_queue_filter_tokens:
         for tok in raw_queue_filter_tokens:
@@ -1881,20 +1908,22 @@ async def report_queue_sla_buckets(
                     d_ent["in_sla"] += 1
                     w_ent["in_sla"] += 1
         else:
-            total_abandoned += 1
-            q_row["abandoned"] += 1
-            q_row["awt_sum"] += wait_s
-            awt_sum_all += wait_s
-            buckets[matched_b]["abandoned"] += 1
-            if d_ent:
-                d_ent["abandoned"] += 1
-                w_ent["abandoned"] += 1
-            if wait_s < short_thr:
+            eff_short_thr = override_short_thr if override_short_thr is not None else q_short_thr_map.get(q_ext, 0)
+            if eff_short_thr > 0 and wait_s < eff_short_thr:
                 total_short_abandoned += 1
                 q_row["short_abandoned"] += 1
                 if d_ent:
                     d_ent["short_abandoned"] += 1
                     w_ent["short_abandoned"] += 1
+            else:
+                total_abandoned += 1
+                q_row["abandoned"] += 1
+                q_row["awt_sum"] += wait_s
+                awt_sum_all += wait_s
+                buckets[matched_b]["abandoned"] += 1
+                if d_ent:
+                    d_ent["abandoned"] += 1
+                    w_ent["abandoned"] += 1
 
     net_denom_all = max(1, total_offered - total_short_abandoned)
     sla_pct_all = round((total_in_sla / net_denom_all) * 100.0, 1) if (total_offered - total_short_abandoned) > 0 else 100.0
@@ -1920,8 +1949,9 @@ async def report_queue_sla_buckets(
                 "answered_in_sla": qv["answered_in_sla"],
                 "abandoned": qv["abandoned"],
                 "short_abandoned": qv["short_abandoned"],
+                "short_abandon_threshold_sec": override_short_thr if override_short_thr is not None else q_short_thr_map.get(qk, 0),
                 "sla_pct": q_sla,
-                "abandon_pct": round((qv["abandoned"] / max(1, qv["offered"])) * 100.0, 1) if qv["offered"] > 0 else 0.0,
+                "abandon_pct": round((qv["abandoned"] / max(1, net_q)) * 100.0, 1) if net_q > 0 else 0.0,
                 "asa_seconds": round(qv["asa_sum"] / q_ans, 1) if has_q_ans else 0.0,
                 "awt_seconds": round(qv["awt_sum"] / max(1, qv["abandoned"]), 1) if qv["abandoned"] > 0 else 0.0,
                 "avg_talk_seconds": avg_talk_q,
@@ -1974,14 +2004,15 @@ async def report_queue_sla_buckets(
     return {
         "summary": {
             "sla_threshold_seconds": sla_thr,
-            "short_abandon_seconds": short_thr,
+            "short_abandon_seconds": override_short_thr if override_short_thr is not None else 0,
+            "short_abandon_mode": "override" if override_short_thr is not None else "queue_policy",
             "total_offered": total_offered,
             "total_answered": total_answered,
             "answered_in_sla": total_in_sla,
             "total_abandoned": total_abandoned,
             "short_abandoned": total_short_abandoned,
             "sla_pct": sla_pct_all,
-            "abandon_pct": round((total_abandoned / max(1, total_offered)) * 100.0, 1) if total_offered > 0 else 0.0,
+            "abandon_pct": round((total_abandoned / max(1, net_denom_all)) * 100.0, 1) if (total_offered - total_short_abandoned) > 0 else 0.0,
             "asa_seconds": round(asa_sum_all / ans_all, 1) if total_answered > 0 else 0.0,
             "awt_seconds": round(awt_sum_all / max(1, total_abandoned), 1) if total_abandoned > 0 else 0.0,
             "avg_talk_seconds": round(talk_sum_all / ans_all, 1) if total_answered > 0 else 0.0,

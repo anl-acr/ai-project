@@ -160,6 +160,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
 
     notify_missed_calls: false,
     show_queue_name: false,
+    short_abandon_enabled: false,
+    short_abandon_threshold_sec: 10,
+    short_abandon_exclude_callback: true,
 
     // Per-Queue Smart Callback (Otomatik Geri Arama)
     smart_callback_enabled: false,
@@ -469,6 +472,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           smart_acw_inactivity_sec: Number(queueData.smart_acw_inactivity_sec) >= 5 ? Number(queueData.smart_acw_inactivity_sec) : 12,
           smart_acw_max_sec: Number(queueData.smart_acw_max_sec) >= 15 ? Number(queueData.smart_acw_max_sec) : 90,
           require_disposition: Boolean(queueData.require_disposition),
+          short_abandon_enabled: Boolean(queueData.short_abandon_enabled),
+          short_abandon_threshold_sec: Number(queueData.short_abandon_threshold_sec) >= 1 ? Number(queueData.short_abandon_threshold_sec) : 10,
+          short_abandon_exclude_callback: queueData.short_abandon_exclude_callback !== false,
           disposition_codes: Array.isArray(queueData.disposition_codes) && queueData.disposition_codes.length > 0
             ? queueData.disposition_codes
             : DEFAULT_DISPOSITION_CODES
@@ -510,6 +516,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           all_busy_post_announcement_target: "",
           notify_missed_calls: false,
           show_queue_name: false,
+          short_abandon_enabled: false,
+          short_abandon_threshold_sec: 10,
+          short_abandon_exclude_callback: true,
           smart_callback_enabled: false,
           smart_callback_max_wait_seconds: 60,
           smart_callback_queue_threshold: 3,
@@ -615,6 +624,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           extension: extStr,
           name: qName,
           periodic_announcement_interval: Math.max(5, Math.min(600, parseInt(formData.periodic_announcement_interval, 10) || 30)),
+          short_abandon_enabled: Boolean(formData.short_abandon_enabled),
+          short_abandon_threshold_sec: Math.max(1, Math.min(120, parseInt(formData.short_abandon_threshold_sec, 10) || 10)),
+          short_abandon_exclude_callback: formData.short_abandon_exclude_callback !== false,
           survey_questions: normalizedQuestions,
           survey_question_announcement: firstAnnId,
           queueMembers,
@@ -2982,6 +2994,89 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
               <input type="checkbox" name="notify_missed_calls" checked={formData.notify_missed_calls} onChange={handleChange} className="sr-only peer" />
               <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
             </label>
+          </div>
+
+          {/* Kısa Terk Eşiği (Short Abandon Threshold) */}
+          <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${formData.short_abandon_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className={`p-2 rounded-xl border ${formData.short_abandon_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
+                  <Clock size={16} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                    <span>Kısa Terk Eşiği (Short Abandon)</span>
+                    {formData.short_abandon_enabled && (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} text-white`}>
+                        &lt; {formData.short_abandon_threshold_sec || 10} sn
+                      </span>
+                    )}
+                  </h4>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Belirlenen sürenin altında kuyruktan kapatılan çağrılar kayıp (abandon) ve SLA hesabına dahil edilmez; CDR&apos;da &ldquo;Kısa Terk&rdquo; olarak izlenir.
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  name="short_abandon_enabled"
+                  checked={Boolean(formData.short_abandon_enabled)}
+                  onChange={handleChange}
+                  className="sr-only peer"
+                />
+                <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+              </label>
+            </div>
+
+            {formData.short_abandon_enabled && (
+              <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      Kısa Terk Eşiği (saniye):
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      name="short_abandon_threshold_sec"
+                      value={formData.short_abandon_threshold_sec}
+                      onChange={handleChange}
+                      className={`w-20 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-center text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                    />
+                    <span className="text-[11px] text-slate-500">sn altı</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {[5, 10, 15, 20].map((presetSec) => (
+                      <button
+                        key={presetSec}
+                        type="button"
+                        onClick={() => setFormData((prev) => ({ ...prev, short_abandon_threshold_sec: presetSec }))}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                          Number(formData.short_abandon_threshold_sec) === presetSec
+                            ? `${bg} text-white ${border}`
+                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        {presetSec} sn
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="short_abandon_exclude_callback"
+                    checked={formData.short_abandon_exclude_callback !== false}
+                    onChange={handleChange}
+                    className="rounded border-slate-300 text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
+                  />
+                  <span>Kısa terkleri geri arama (Callback) ve cevapsız çağrı bildirimlerinden de hariç tut</span>
+                </label>
+              </div>
+            )}
           </div>
         </div>
       </div>

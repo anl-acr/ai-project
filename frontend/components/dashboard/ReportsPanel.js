@@ -2412,8 +2412,56 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return Array.from(map.values());
   }, [filterQueuesAvailable, calls, queues, inboundRules, workflows]);
 
+  const getQueueShortAbandonInfo = (call) => {
+    if (!call || !Array.isArray(queues) || queues.length === 0) {
+      return { isShortAbandon: false, thresholdSec: 0, excludeCallback: true, queueExt: "" };
+    }
+    const hsrc = String(call.hangup_source || "").trim();
+    const callee = String(call.callee_number || "").trim();
+    const qExt = hsrc.startsWith("queue:") && hsrc.includes(":")
+      ? hsrc.split(":")[1].trim()
+      : callee;
+    if (!qExt) return { isShortAbandon: false, thresholdSec: 0, excludeCallback: true, queueExt: "" };
+
+    const matchedQ = queues.find(
+      (q) => String(q.extension || q.queue_number || "").trim() === qExt
+    );
+    if (!matchedQ || !matchedQ.short_abandon_enabled) {
+      return { isShortAbandon: false, thresholdSec: 0, excludeCallback: true, queueExt: qExt };
+    }
+    const thrSec = Math.max(1, Number(matchedQ.short_abandon_threshold_sec || 10));
+    const excludeCallback = matchedQ.short_abandon_exclude_callback !== false;
+
+    const st = String(call.status || "").toLowerCase();
+    const talkSec = Number(call.talk_duration ?? call.duration_talk ?? 0);
+    const isUnanswered =
+      talkSec <= 0 &&
+      !call.answered_at &&
+      ["no_answer", "no answer", "missed", "cancelled", "canceled", "busy", "failed"].includes(st);
+    if (!isUnanswered) {
+      return { isShortAbandon: false, thresholdSec: thrSec, excludeCallback, queueExt: qExt };
+    }
+
+    let waitSec = Number(call.duration_seconds ?? call.duration_total ?? 0);
+    if (waitSec <= 0 && call.start_time && call.end_time) {
+      const sDt = new Date(call.start_time);
+      const eDt = new Date(call.end_time);
+      if (!isNaN(sDt.getTime()) && !isNaN(eDt.getTime())) {
+        waitSec = Math.max(0, Math.floor((eDt - sDt) / 1000));
+      }
+    }
+    return {
+      isShortAbandon: waitSec < thrSec,
+      thresholdSec: thrSec,
+      excludeCallback,
+      queueExt: qExt,
+    };
+  };
+
   const computeFilteredMissedReport = (callsList) => {
     const missedCalls = (callsList || []).filter((c) => {
+      const saInfo = getQueueShortAbandonInfo(c);
+      if (saInfo.isShortAbandon && saInfo.excludeCallback) return false;
       if (c.status === "missed" || c.status === "Cevapsız") return true;
       const callIdInt = c.id ? parseInt(c.id.replace(/\D/g, "").slice(-1) || "0", 10) : 0;
       return callIdInt % 7 === 0;
@@ -5256,6 +5304,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       idLower.startsWith("err-") ||
       isVoicemailCall(call)
     ) {
+      if (getQueueShortAbandonInfo(call).isShortAbandon) {
+        return "Kısa Terk";
+      }
       return "Başarısız";
     }
     
@@ -6377,12 +6428,15 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     let humanSuccess = 0;
 
     let totalTalkSeconds = 0;
+    let shortAbandonedCount = 0;
     
     filteredCalls.forEach((call) => {
-      // Success/Failed
+      // Success/Failed/Short Abandon
       const statusLabel = getCallStatus(call);
       if (statusLabel === "Başarılı") {
         successful++;
+      } else if (statusLabel === "Kısa Terk") {
+        shortAbandonedCount++;
       } else {
         failed++;
         missedCount++;
@@ -6482,7 +6536,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
     // Generate dynamic CEO Summary paragraph
     const successRate = total > 0 ? Math.round((successful / total) * 100) : 0;
-    const slaRate = total > 0 ? Math.round((slaCompliantCount / total) * 100) : 0;
+    const netTotalForSla = Math.max(0, total - shortAbandonedCount);
+    const slaRate = netTotalForSla > 0 ? Math.round((slaCompliantCount / netTotalForSla) * 100) : 0;
     
     let ceoSummary = `Bugün sistem üzerinden toplam ${total} çağrı gerçekleştirildi. Çağrıların %${successRate}'si başarıyla sonlandırılırken, genel SLA uyum oranımız %${slaRate} seviyesinde gerçekleşti. Yapay zeka asistanımız (AI Agent) tek başına tüm trafiğin %${total > 0 ? Math.round((aiCount / total) * 100) : 0}'ini üstlenerek %${aiFCR} ilk aramada çözüm (FCR) başarısı gösterdi ve insan temsilcilerin çağrı yükünü önemli ölçüde hafifletti. En yoğun çağrı konusu ${Object.keys(topicCounts).reduce((a, b) => topicCounts[a] > topicCounts[b] ? a : b)} olarak öne çıkarken, görüşmelerdeki genel memnuniyet düzeyi olumlu seyretmektedir.`;
 
@@ -9936,7 +9991,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 {(() => {
                   const totalCdr = filteredCalls.length;
                   const dirMap = { Gelen: 0, Giden: 0, Dahili: 0, Diğer: 0 };
-                  const statusMap = { Cevaplanan: 0, Cevapsız: 0, Meşgul: 0, "Sesli Posta": 0, Diğer: 0 };
+                  const statusMap = { Cevaplanan: 0, Cevapsız: 0, "Kısa Terk": 0, Meşgul: 0, "Sesli Posta": 0, Diğer: 0 };
                   const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, answered: 0, missed: 0, total: 0 }));
                   const dailyMap = new Map();
                   const durBuckets = [
@@ -9951,7 +10006,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
                   const isAnsweredStatus = (lbl) => {
                     const s = String(lbl || "").toLowerCase();
-                    return s.includes("cevapland") || s.includes("tamamland") || s.includes("answered") || s.includes("aktif") || s.includes("aktar");
+                    return s.includes("başarıl") || s.includes("cevapland") || s.includes("tamamland") || s.includes("answered") || s.includes("aktif") || s.includes("aktar");
                   };
 
                   filteredCalls.forEach((call) => {
@@ -9964,13 +10019,15 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     const stLbl = getCallStatus(call);
                     const stLow = String(stLbl || "").toLowerCase();
                     const answered = isAnsweredStatus(stLbl);
-                    if (stLow.includes("sesli posta") || stLow.includes("voicemail")) {
+                    if (stLow.includes("kısa terk")) {
+                      statusMap["Kısa Terk"] += 1;
+                    } else if (stLow.includes("sesli posta") || stLow.includes("voicemail")) {
                       statusMap["Sesli Posta"] += 1;
                     } else if (answered) {
                       statusMap.Cevaplanan += 1;
                     } else if (stLow.includes("meşgul") || stLow.includes("busy")) {
                       statusMap.Meşgul += 1;
-                    } else if (stLow.includes("cevapsız") || stLow.includes("kaçan") || stLow.includes("missed") || stLow.includes("no_answer") || stLow.includes("terk")) {
+                    } else if (stLow.includes("cevapsız") || stLow.includes("kaçan") || stLow.includes("missed") || stLow.includes("no_answer") || stLow.includes("terk") || stLow.includes("başarısız")) {
                       statusMap.Cevapsız += 1;
                     } else {
                       statusMap.Diğer += 1;
@@ -10020,12 +10077,14 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   const statusSegments = [
                     { label: "Cevaplanan", value: statusMap.Cevaplanan, color: "#10b981", dot: "bg-emerald-500" },
                     { label: "Cevapsız", value: statusMap.Cevapsız, color: "#f43f5e", dot: "bg-rose-500" },
-                    { label: "Meşgul", value: statusMap.Meşgul, color: "#f59e0b", dot: "bg-amber-500" },
+                    ...(statusMap["Kısa Terk"] > 0 ? [{ label: "Kısa Terk (Hariç)", value: statusMap["Kısa Terk"], color: "#f59e0b", dot: "bg-amber-500" }] : []),
+                    { label: "Meşgul", value: statusMap.Meşgul, color: "#fb923c", dot: "bg-orange-400" },
                     { label: "Sesli Posta", value: statusMap["Sesli Posta"], color: "#6366f1", dot: "bg-indigo-500" },
                     ...(statusMap.Diğer > 0 ? [{ label: "Diğer / İptal", value: statusMap.Diğer, color: "#64748b", dot: "bg-slate-500" }] : []),
                   ];
 
-                  const answerRatePct = totalCdr > 0 ? Math.round((statusMap.Cevaplanan / totalCdr) * 100) : 0;
+                  const netCdrTotal = Math.max(0, totalCdr - (statusMap["Kısa Terk"] || 0));
+                  const answerRatePct = netCdrTotal > 0 ? Math.round((statusMap.Cevaplanan / netCdrTotal) * 100) : 0;
                   const maxHourTotal = Math.max(1, ...hourly.map((x) => x.total));
                   const peakHourObj = hourly.reduce((best, cur) => (cur.total > best.total ? cur : best), hourly[0]);
 
@@ -11454,6 +11513,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       totalQueueSecs: 0,
                       maxQueueSecs: 0,
                       abandonedInQueue: 0,
+                      shortAbandonedInQueue: 0,
                       slaCompliant: 0,
                       callsTotalList: [],
                       callsQueuedList: [],
@@ -11486,7 +11546,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   if (queueSecs <= filterQueueSlaSeconds) dStats.slaCompliant++;
                   
                   const statusLabel = getCallStatus(call);
-                  if (statusLabel !== "Başarılı" && (!call.duration_talk || call.duration_talk === 0) && queueSecs > 0) {
+                  if (statusLabel === "Kısa Terk") {
+                    dStats.shortAbandonedInQueue++;
+                  } else if (statusLabel !== "Başarılı" && (!call.duration_talk || call.duration_talk === 0) && queueSecs > 0) {
                     dStats.abandonedInQueue++;
                     dStats.callsAbandonedList.push(callInfo);
                   }
@@ -11533,7 +11595,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               </tr>
                             ) : (
                               pagedQueues.map((dData, idx) => {
-                                const slaRate = dData.totalCalls > 0 ? Math.round((dData.slaCompliant / dData.totalCalls) * 100) : 0;
+                                const netQueueTotal = Math.max(0, dData.totalCalls - (dData.shortAbandonedInQueue || 0));
+                                const slaRate = netQueueTotal > 0 ? Math.round((dData.slaCompliant / netQueueTotal) * 100) : 0;
                                 const avgQueue = dData.queuedCalls > 0 ? Math.round(dData.totalQueueSecs / dData.queuedCalls) : 0;
                                 
                                 return (
@@ -11560,7 +11623,16 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     )}
                                     {visibleColumns.totalCalls && <td className="p-4 text-center font-bold text-slate-700 dark:text-slate-300">{dData.totalCalls}</td>}
                                     {visibleColumns.queuedCalls && <td className="p-4 text-center font-bold text-blue-600 dark:text-blue-400">{dData.queuedCalls}</td>}
-                                    {visibleColumns.abandoned && <td className="p-4 text-center font-bold text-rose-600 dark:text-rose-400">{dData.abandonedInQueue}</td>}
+                                    {visibleColumns.abandoned && (
+                                      <td className="p-4 text-center font-bold text-rose-600 dark:text-rose-400">
+                                        {dData.abandonedInQueue}
+                                        {(dData.shortAbandonedInQueue || 0) > 0 && (
+                                          <div className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                            +{dData.shortAbandonedInQueue} kısa terk
+                                          </div>
+                                        )}
+                                      </td>
+                                    )}
                                     {visibleColumns.sla && (
                                       <td className="p-4 text-center">
                                         <div className={"inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold border " + (slaRate >= 80 ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30" : slaRate >= 50 ? "bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/30" : "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border-rose-100 dark:border-rose-900/30")}>
@@ -16779,11 +16851,16 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 const transferMeta = getTransferMetadata(call);
                                 return (
                                   <div className="flex flex-col items-start gap-1">
-                                    <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
-                                      statusLabel === "Başarılı"
-                                        ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
-                                        : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
-                                    }`}>
+                                    <span
+                                      title={statusLabel === "Kısa Terk" ? "Kuyruğun Kısa Terk Eşiği altında kapatıldığı için kayıp ve SLA hesabından hariç tutuldu" : undefined}
+                                      className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
+                                        statusLabel === "Başarılı"
+                                          ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
+                                          : statusLabel === "Kısa Terk"
+                                          ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50"
+                                          : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
+                                      }`}
+                                    >
                                       {statusLabel}
                                     </span>
                                     {pickupMeta && (

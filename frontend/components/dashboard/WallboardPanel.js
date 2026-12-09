@@ -1777,6 +1777,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [avgHoldTime, setAvgHoldTime] = useState(0);
   const [serviceLevel, setServiceLevel] = useState(100.0);
   const [missedCallsCount, setMissedCallsCount] = useState(0);
+  const [shortAbandonedCount, setShortAbandonedCount] = useState(0);
   const [totalTodayCalls, setTotalTodayCalls] = useState(0);
   const [agentsState, setAgentsState] = useState({});
 
@@ -2108,6 +2109,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
           setAvgHoldTime(wbData.avgHoldTime || 0);
           setServiceLevel(wbData.serviceLevel ?? 100.0);
           setMissedCallsCount(wbData.missedCallsCount || 0);
+          setShortAbandonedCount(wbData.shortAbandonedCount || 0);
           setTotalTodayCalls(wbData.totalTodayCalls || 0);
         }
 
@@ -2441,7 +2443,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
         return {
           title: "CEVAPSIZ ÇAĞRI",
           value: missedCallsCount,
-          unit: "Çağrı",
+          unit: shortAbandonedCount > 0 ? `Çağrı (+${shortAbandonedCount} kısa terk hariç)` : "Çağrı",
           icon: <PhoneMissed size={14} />,
           iconClass: "bg-red-50 dark:bg-red-950/20 text-red-500",
           barClass: "from-red-500 to-rose-500",

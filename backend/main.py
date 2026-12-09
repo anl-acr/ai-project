@@ -29491,6 +29491,9 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
                     ivr_routes=q.ivr_routes,
                     notify_missed_calls=q.notify_missed_calls,
                     show_queue_name=getattr(q, "show_queue_name", False),
+                    short_abandon_enabled=getattr(q, "short_abandon_enabled", False),
+                    short_abandon_threshold_sec=getattr(q, "short_abandon_threshold_sec", 10),
+                    short_abandon_exclude_callback=getattr(q, "short_abandon_exclude_callback", True),
                     all_busy_routing_enabled=getattr(q, "all_busy_routing_enabled", False),
                     all_busy_destination_type=getattr(q, "all_busy_destination_type", ""),
                     all_busy_destination_target=getattr(q, "all_busy_destination_target", ""),
@@ -33580,11 +33583,36 @@ async def end_call_endpoint(
             except Exception as ex_an:
                 print(f"[End Call Retention/Analyzer Trigger Error]: {ex_an}")
 
-            # Trigger automated WhatsApp Missed Call greeting if call was unanswered (skip for invalid/unmapped DID/blacklisted/license-expired calls)
+            # Check per-queue Short Abandon Threshold before triggering missed-call autoresponders/notifications
+            is_short_abandoned_exclude_notify = False
+            if is_queue_call and resolved_status in ["no_answer", "busy", "failed", "cancelled", "missed"]:
+                try:
+                    q_ext_sa = str(callee_s or "").strip()
+                    if (not q_ext_sa or not q_ext_sa.isdigit()) and hangup_src_val.startswith("queue:") and ":" in hangup_src_val:
+                        q_ext_sa = hangup_src_val.split(":", 1)[1].strip()
+                    call_tid = getattr(db_call, "tenant_id", None) or "tenant-default"
+                    matched_q_cfg = None
+                    for _q_item in (settings_db.get("queues", []) or []):
+                        if isinstance(_q_item, dict) and str(_q_item.get("extension") or "").strip() == q_ext_sa:
+                            q_tid = _q_item.get("tenant_id") or "tenant-default"
+                            if q_tid == call_tid or (is_default_tenant(call_tid) and is_default_tenant(q_tid)):
+                                matched_q_cfg = _q_item
+                                break
+                    if matched_q_cfg and bool(matched_q_cfg.get("short_abandon_enabled", False)):
+                        sa_thr_s = max(1, int(matched_q_cfg.get("short_abandon_threshold_sec") or 10))
+                        sa_excl_cb = bool(matched_q_cfg.get("short_abandon_exclude_callback", True))
+                        if wall_sec < sa_thr_s and sa_excl_cb:
+                            is_short_abandoned_exclude_notify = True
+                            print(f"[Short Abandon Guard] Queue {q_ext_sa}: wait {wall_sec}s < {sa_thr_s}s -> skipping missed-call autoresponder & notifications")
+                except Exception as _sae:
+                    print(f"[Short Abandon Guard Warning]: {_sae}")
+
+            # Trigger automated WhatsApp Missed Call greeting if call was unanswered (skip for invalid/unmapped DID/blacklisted/license-expired/short-abandoned calls)
             from backend.services.license_service import is_tenant_license_hard_expired
             _is_lic_exp_mc, _ = is_tenant_license_hard_expired(settings_db, getattr(db_call, "tenant_id", None) or "tenant-default")
             if (
                 not _is_lic_exp_mc
+                and not is_short_abandoned_exclude_notify
                 and resolved_status in ["no_answer", "busy", "failed", "cancelled"]
                 and not hangup_src_val.startswith("call_error:")
                 and not hangup_src_val.startswith("blacklist:")
@@ -38864,19 +38892,49 @@ async def get_wallboard_stats(user_info: dict = Depends(get_user_info)):
         ai_res = await session.execute(ai_resolved_stmt)
         ai_resolved_count = ai_res.scalar() or 0
 
-        # Missed / Unanswered calls today
-        missed_stmt = _with_call_tenant(
-            select(func.count(Call.id)).where(
+        # Load per-queue Short Abandon thresholds for this tenant
+        q_short_stmt = select(PBXQueue)
+        if not is_global_tenant(target_tenant):
+            if is_default_tenant(target_tenant):
+                q_short_stmt = q_short_stmt.where(or_(PBXQueue.tenant_id.in_(["tenant-default", "default"]), PBXQueue.tenant_id.is_(None)))
+            else:
+                q_short_stmt = q_short_stmt.where(PBXQueue.tenant_id == target_tenant)
+        q_short_rows = (await session.execute(q_short_stmt)).scalars().all()
+        q_short_thr_map = {
+            str(q.extension or "").strip(): max(1, int(getattr(q, "short_abandon_threshold_sec", 10) or 10))
+            for q in q_short_rows
+            if q.extension and getattr(q, "short_abandon_enabled", False)
+        }
+
+        # Missed / Unanswered calls today (excluding per-queue Short Abandons)
+        missed_calls_stmt = _with_call_tenant(
+            select(Call).where(
                 Call.start_time >= today_start_utc,
                 Call.status.in_(["no_answer", "missed", "failed", "busy", "cancelled"])
             )
         )
-        missed_res = await session.execute(missed_stmt)
-        missed_calls_count = missed_res.scalar() or 0
+        missed_calls_rows = (await session.execute(missed_calls_stmt)).scalars().all()
+        missed_calls_count = 0
+        short_abandoned_count = 0
+        for mc in missed_calls_rows:
+            mc_callee = str(mc.callee_number or "").strip()
+            mc_hsrc = str(mc.hangup_source or "").strip()
+            mc_q_ext = mc_callee if mc_callee in q_short_thr_map else (
+                mc_hsrc.split(":", 1)[1].strip() if mc_hsrc.startswith("queue:") and ":" in mc_hsrc else ""
+            )
+            if mc_q_ext in q_short_thr_map:
+                mc_wait = int(mc.duration_seconds or 0)
+                if mc_wait <= 0 and mc.start_time and mc.end_time:
+                    mc_wait = max(0, int((mc.end_time - mc.start_time).total_seconds()))
+                if mc_wait < q_short_thr_map[mc_q_ext]:
+                    short_abandoned_count += 1
+                    continue
+            missed_calls_count += 1
 
-        # Service Level (percentage of answered calls out of total today calls)
-        if total_today_calls > 0:
-            service_level = (ai_resolved_count / total_today_calls) * 100.0
+        # Service Level (percentage of answered calls out of net non-short-abandoned today calls)
+        net_today_calls = max(0, total_today_calls - short_abandoned_count)
+        if net_today_calls > 0:
+            service_level = (ai_resolved_count / net_today_calls) * 100.0
         else:
             service_level = 100.0
 
@@ -38932,6 +38990,7 @@ async def get_wallboard_stats(user_info: dict = Depends(get_user_info)):
             "aiResolvedCount": ai_resolved_count,
             "activeCallsCount": active_calls_count,
             "missedCallsCount": missed_calls_count,
+            "shortAbandonedCount": short_abandoned_count,
             "totalTodayCalls": total_today_calls,
             "avgHoldTime": avg_hold_time,
             "serviceLevel": round(service_level, 1),
@@ -50834,6 +50893,9 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_type VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_target VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS notify_missed_calls BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_threshold_sec INTEGER DEFAULT 10;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_exclude_callback BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_max_wait_seconds INTEGER DEFAULT 60;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS smart_callback_queue_threshold INTEGER DEFAULT 3;",
@@ -54086,6 +54148,15 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
                         filtered_data["periodic_announcement_interval"] = max(5, min(600, int(filtered_data.get("periodic_announcement_interval") or 30)))
                     except Exception:
                         filtered_data["periodic_announcement_interval"] = 30
+                if "short_abandon_threshold_sec" in filtered_data:
+                    try:
+                        filtered_data["short_abandon_threshold_sec"] = max(1, min(120, int(filtered_data.get("short_abandon_threshold_sec") or 10)))
+                    except Exception:
+                        filtered_data["short_abandon_threshold_sec"] = 10
+                if "short_abandon_enabled" in filtered_data:
+                    filtered_data["short_abandon_enabled"] = bool(filtered_data.get("short_abandon_enabled"))
+                if "short_abandon_exclude_callback" in filtered_data:
+                    filtered_data["short_abandon_exclude_callback"] = bool(filtered_data.get("short_abandon_exclude_callback"))
                 q_name = data.get("name") or "Kuyruk"
                 q_ext = data.get("extension") or data.get("queue_number") or ""
 
@@ -54106,6 +54177,16 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
                         summary_parts.append(f"'{q_name} ({q_ext})' kuyruğundan üye çıkarıldı: {', '.join(removed_labels)}")
                     if getattr(target_q, "strategy", None) != filtered_data.get("strategy") and filtered_data.get("strategy"):
                         q_diff["Çaldırma Stratejisi"] = {"old": str(getattr(target_q, "strategy", "-")), "new": str(filtered_data.get("strategy"))}
+                    if "short_abandon_enabled" in filtered_data or "short_abandon_threshold_sec" in filtered_data:
+                        old_sa_on = bool(getattr(target_q, "short_abandon_enabled", False))
+                        new_sa_on = bool(filtered_data.get("short_abandon_enabled", old_sa_on))
+                        old_sa_sec = int(getattr(target_q, "short_abandon_threshold_sec", 10) or 10)
+                        new_sa_sec = int(filtered_data.get("short_abandon_threshold_sec", old_sa_sec) or 10)
+                        if old_sa_on != new_sa_on or (new_sa_on and old_sa_sec != new_sa_sec):
+                            q_diff["Kısa Terk Eşiği"] = {
+                                "old": f"{old_sa_sec} sn" if old_sa_on else "Kapalı",
+                                "new": f"{new_sa_sec} sn" if new_sa_on else "Kapalı",
+                            }
 
                     for k, v in filtered_data.items():
                         setattr(target_q, k, v)

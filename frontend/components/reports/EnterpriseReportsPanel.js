@@ -394,7 +394,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   const [maxBreakMinutes, setMaxBreakMinutes] = useState(60);
   const [selectedChannel, setSelectedChannel] = useState("all");
   const [slaSeconds, setSlaSeconds] = useState(20);
-  const [shortAbandonSeconds, setShortAbandonSeconds] = useState(5);
+  const [shortAbandonSeconds, setShortAbandonSeconds] = useState(0);
   const [minRepeatCalls, setMinRepeatCalls] = useState(2);
   const [minuteRateTl, setMinuteRateTl] = useState(0.85);
   const [activeSubView, setActiveSubView] = useState("primary");
@@ -668,7 +668,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
     setMaxBreakMinutes(60);
     setSelectedChannel("all");
     setSlaSeconds(20);
-    setShortAbandonSeconds(5);
+    setShortAbandonSeconds(0);
     setMinRepeatCalls(2);
     setMinuteRateTl(0.85);
     if (reportType === "disposition") {
@@ -690,7 +690,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         endTime: "23:59",
         queues: [],
         slaSeconds: 20,
-        shortAbandonSeconds: 5,
+        shortAbandonSeconds: 0,
       });
     } else if (reportType === "ai-appointments-rag") {
       fetchReport({
@@ -747,7 +747,9 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
         }
       } else if (reportType === "queue-sla") {
         params.set("sla_seconds", String(effSlaSeconds));
-        params.set("short_abandon_seconds", String(effShortAbandon));
+        if (Number(effShortAbandon) > 0) {
+          params.set("short_abandon_seconds", String(effShortAbandon));
+        }
         if (Array.isArray(effQueues) && effQueues.length > 0) {
           params.set("queues", effQueues.join(","));
         }
@@ -1319,9 +1321,12 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                       onChange={(e) => setShortAbandonSeconds(Number(e.target.value))}
                       className="w-full px-2.5 py-2 rounded-xl text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 font-bold"
                     >
-                      <option value={3}>&lt; 3 Saniye</option>
-                      <option value={5}>&lt; 5 Saniye</option>
-                      <option value={10}>&lt; 10 Saniye</option>
+                      <option value={0}>Kuyruk Ayarını Kullan (Otomatik)</option>
+                      <option value={3}>Geçersiz Kıl: &lt; 3 Saniye</option>
+                      <option value={5}>Geçersiz Kıl: &lt; 5 Saniye</option>
+                      <option value={10}>Geçersiz Kıl: &lt; 10 Saniye</option>
+                      <option value={15}>Geçersiz Kıl: &lt; 15 Saniye</option>
+                      <option value={20}>Geçersiz Kıl: &lt; 20 Saniye</option>
                     </select>
                   </div>
                 </div>
@@ -2148,7 +2153,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
                 <KpiCard label="Kampanya Penetrasyonu" value={`%${summary.penetration_pct || 0}`} sub={`${summary.dialed_leads || 0} / ${summary.total_leads || 0} kişi arandı`} icon={PhoneOutgoing} theme={{ lightBg, lightText }} />
                 <KpiCard label="Kampanya İsabet (Hit)" value={`%${summary.hit_rate_pct || 0}`} sub={`${summary.connected_leads || 0} başarılı temas`} icon={CheckCircle2} theme={{ lightBg, lightText }} />
-                <KpiCard label="Kaçan Tekil Müşteri" value={summary.missed_customers || 0} sub="Dış hattan cevapsız kalan" icon={PhoneMissed} theme={{ lightBg, lightText }} />
+                <KpiCard label="Kaçan Tekil Müşteri" value={summary.missed_customers || 0} sub={summary.short_abandoned_excluded > 0 ? `${summary.short_abandoned_excluded} kısa terk hariç tutuldu` : "Dış hattan cevapsız kalan"} icon={PhoneMissed} theme={{ lightBg, lightText }} />
                 <KpiCard label="Geri Kazanım (Callback)" value={`%${summary.recovery_rate_pct || 0}`} sub={`${summary.recovered_customers || 0} geri kazanıldı / ${summary.unrecovered_customers || 0} bekliyor`} icon={ArrowUpRight} theme={{ lightBg, lightText }} />
                 <KpiCard label="Ort. Geri Dönüş Süresi" value={`${summary.avg_callback_minutes || 0} dk`} sub="Cevapsızdan ilk temasa" icon={Clock} theme={{ lightBg, lightText }} />
               </div>
