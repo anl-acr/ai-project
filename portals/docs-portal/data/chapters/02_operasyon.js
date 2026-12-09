@@ -1,5 +1,49 @@
 export const CHAPTERS_OPERASYON = [
   {
+    id: "santral-panosu",
+    number: "02b",
+    groupId: "operasyon",
+    category: "Operasyon & İzleme",
+    title: "Santral Panosu (Canlı Kapasite, Abone, Dış Hat & Ağ Sağlığı)",
+    shortTitle: "Santral Panosu",
+    menuPath: "Panolar → Santral",
+    pbxRoute: "/?tab=santral-panosu",
+    permissions: ["pbx_dashboard:access", "dashboard:access"],
+    badge: "Varsayılan Açılış • Canlı 4 sn Telemetri",
+    readMinutes: 6,
+    summary:
+      "Santral yöneticilerinin açılışta tek bakışta lisanslı eş zamanlı çağrı kanalı kullanımını, abone kayıt ve lisans kotasını, SIP Trunk kayıt sağlığını, anlık kanal trafik grafiğini, sunucu kaynaklarını (CPU/RAM/Disk) ve dış IP / gecikme durumunu izlediği gerçek zamanlı PBX operasyon panosudur.",
+    screenshots: [
+      {
+        src: "/screenshots/00-pbx-dashboard.jpg",
+        caption: "Santral Panosu — Eş Zamanlı Çağrı Kapasitesi, Abone Lisans Kotası, Dış Hat Durumu ve Sunucu & VoIP Ağ Sağlığı",
+        routeHint: "Panolar → Santral"
+      }
+    ],
+    fieldTable: [
+      { field: "Eş Zamanlı Çağrı Kapasitesi", type: "Halka Grafik + Kanal Sayacı", defaultVal: "Lisans Limiti (+Tolerans)", required: false, description: "Lisansınızda tanımlı ana eş zamanlı çağrı kanalını ve varsa tolerans kanalını gösterir; Gelen, Giden, AI ve Kuyruk dağılımını 4 sn aralıkla günceller." },
+      { field: "Abone Durumu & Lisans Kotası", type: "Halka Grafik + Kota", defaultVal: "Kayıtlı / Lisans Adedi", required: false, description: "Aktif (Çevrimiçi), Pasif (Çevrimdışı), Görüşmede ve Molada abone dağılımını gösterir; lisans kotasına göre kullanılan ve kalan boş abone lisans sayısını hesaplar." },
+      { field: "Dış Hat (SIP Trunk) Durumu", type: "Halka Grafik + Canlı Liste", defaultVal: "Canlı PJSIP Kayıt", required: false, description: "Operatör SIP hatlarının Aktif/Kayıtlı, Bağlanıyor ve Pasif/Erişilemez durumlarını, aktif dış hat çağrı sayısını ve NAT durumunu gösterir." },
+      { field: "Anlık Eş Zamanlı Çağrı Trafiği", type: "Canlı Alan Grafiği", defaultVal: "Son 24 Ölçüm (4 sn)", required: false, description: "Lisans kapasite sınır çizgisi ile birlikte anlık kanal yoğunluğunu ve oturum zirve değerini (Peak) canlı olarak çizer." },
+      { field: "Sunucu & VoIP Ağ Sağlığı", type: "CPU / RAM / Disk + Dış IP", defaultVal: "Otomatik Dış IP", required: false, description: "Sunucu kaynak doluluğunu, VoIP ağ gecikmesini (ms), NAT veya otomatik algılanan Dış IP adresini ve kalan lisans gün sayısını tek kartta özetler." }
+    ],
+    sections: [
+      {
+        heading: "1. Lisans Kotası ve Kapasite Uyumu",
+        body: "Santral Panosu /api/system/overview ve /api/settings/license/status uçlarından beslenerek kriptografik lisans anahtarında veya Müşteri Lisans Yönetimi'nde tanımlı eş zamanlı kanal (+tolerans) ve maksimum abone adetlerini birebir yansıtır. Dış IP alanı, NAT ayarında elle tanımlı dış IP yoksa sunucunun gerçek çıkış IP'sini otomatik önbellekli sorguyla tespit eder."
+      },
+      {
+        heading: "2. Canlı Abone ve Dış Hat Hızlı Filtreleme",
+        body: "Panonun alt bölümündeki Dış Hatlar Canlı Durumu ve Abone Canlı Durum Listesi üzerinden Tümü / Aktif / Pasif / Görüşmede filtreleriyle sorunlu hat veya çevrimdışı dahilileri saniyeler içinde bulabilir, tek tıkla ilgili yönetim ekranına geçiş yapabilirsiniz."
+      }
+    ],
+    troubleshooting: [
+      { problem: "Dış IP alanı '-' görünüyor", cause: "Sunucunun internete HTTPS çıkışı geçici olarak kapalı ve NAT ayarında manuel Dış IP girilmemiş olabilir.", solution: "Sistem Ayarları → NAT ve Dış IP Ayarları üzerinden sunucunun sabit dış IP adresini kaydedin veya sunucu internet çıkışını doğrulayın." }
+    ],
+    relatedPages: ["gercek-zamanli-ai-pano", "canli-izleme-paneli", "sistem-panosu-ve-saglik", "musteri-ve-lisans-yonetimi"],
+    relatedApis: ["GET /api/system/overview", "GET /api/settings/license/status", "GET /api/calls/realtime-monitor"]
+  },
+  {
     id: "gercek-zamanli-ai-pano",
     number: "03",
     groupId: "operasyon",

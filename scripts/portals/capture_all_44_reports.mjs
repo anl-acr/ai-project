@@ -6,6 +6,7 @@
 import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
+import { getSharedProfileDir, ensureLiveLogin } from "./_shared_live_login.mjs";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const BASE_URL = "https://app.nornia.com.tr";
@@ -115,9 +116,10 @@ async function waitForChrome() {
 }
 
 async function main() {
-  const userDataDir = `/tmp/nornia_cdp_rep44_${Date.now()}`;
+  const { dir: userDataDir, shared: isSharedProfile } = getSharedProfileDir("nornia_cdp_rep44");
   const proc = spawn(CHROME, [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--ignore-certificate-errors",
+    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
     `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${userDataDir}`,
     "--window-size=1440,900", "about:blank",
   ], { stdio: "ignore" });
@@ -130,10 +132,9 @@ async function main() {
     await cdp.send("Runtime.enable");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.3, mobile: false });
 
-    await cdp.send("Page.navigate", { url: `${BASE_URL}/login` });
-    await sleep(2800);
+    await ensureLiveLogin(cdp, BASE_URL, EMAIL, PASS);
 
-    // Set "Son 30 Gün" (Last 1 Month) in localStorage BEFORE logging in so ReportsPanel mounts directly on 30 days
+    // Set "Son 30 Gün" (Last 1 Month) in localStorage so ReportsPanel mounts directly on 30 days
     const dateRange = await cdp.eval(`(() => {
       const fmt = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
       const now = new Date();
@@ -150,18 +151,7 @@ async function main() {
       return { startStr, endStr };
     })()`);
     console.log(`Applied 30-day window in localStorage: ${dateRange.startStr} -> ${dateRange.endStr}`);
-
-    await cdp.eval(`(() => {
-      const s = (e, v) => {
-        if (!e) return;
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);
-        e.dispatchEvent(new Event('input', { bubbles: true }));
-        e.dispatchEvent(new Event('change', { bubbles: true }));
-      };
-      s(document.querySelector('input[type="text"], input[type="email"]'), ${JSON.stringify(EMAIL)});
-      s(document.querySelector('input[type="password"]'), ${JSON.stringify(PASS)});
-      document.querySelector('button[type="submit"]')?.click();
-    })()`);
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/?tab=ozel-rapor-tasarimcisi` });
 
     // Wait up to 25s for sidebar to appear after login
     let sidebarReady = false;
@@ -184,12 +174,31 @@ async function main() {
     }
     if (!sidebarReady) throw new Error("Sidebar did not load after login");
 
-    // Ensure ALL sidebar report buttons are listed (check what buttons exist under ÇAĞRI RAPORLARI & ANALİZ)
+    // Expand ALL 3 collapsible report sub-groups under RAPORLAR & ANALİZ
+    await cdp.eval(`(() => {
+      const aside = document.querySelector('aside, nav');
+      if (!aside) return;
+      const groupLabels = ['SANTRAL RAPORLARI', 'ÇAĞRI MERKEZİ RAPORLARI', 'YAPAY ZEKA RAPORLARI'];
+      for (const lbl of groupLabels) {
+        const btn = Array.from(aside.querySelectorAll('button')).find((b) =>
+          (b.innerText || '').toLocaleUpperCase('tr-TR').includes(lbl)
+        );
+        if (btn) {
+          // Click only if collapsed (chevron-right or next sibling doesn't have report buttons)
+          const hasRight = Boolean(btn.querySelector('svg.lucide-chevron-right'));
+          if (hasRight) btn.click();
+        }
+      }
+    })()`);
+    await sleep(900);
+
+    // Ensure ALL sidebar report buttons are listed (check what buttons exist under RAPORLAR & ANALİZ)
     const sidebarReportBtns = await cdp.eval(`(() => {
       const aside = document.querySelector('aside, nav');
       const btns = Array.from(aside.querySelectorAll('button'));
-      // Find index of "Özel Rapor Tasarımcısı"
-      const start = btns.findIndex(b => (b.innerText || '').includes('Özel Rapor Tasarımcısı'));
+      // Find index of "Özel Rapor Tasarımcısı" or "RAPORLAR & ANALİZ"
+      let start = btns.findIndex(b => (b.innerText || '').includes('Özel Rapor Tasarımcısı'));
+      if (start < 0) start = btns.findIndex(b => (b.innerText || '').toLocaleUpperCase('tr-TR').includes('RAPORLAR & ANALİZ'));
       if (start < 0) return [];
       const out = [];
       for (let i = start; i < btns.length; i++) {
@@ -333,7 +342,7 @@ async function main() {
   } finally {
     if (cdp) cdp.close();
     try { proc.kill("SIGKILL"); } catch {}
-    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+    if (!isSharedProfile) { try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {} }
   }
 }
 

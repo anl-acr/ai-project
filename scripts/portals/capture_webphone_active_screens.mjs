@@ -11,6 +11,7 @@
 import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
+import { getSharedProfileDir, ensureLiveLogin } from "./_shared_live_login.mjs";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const BASE_URL = process.env.CAPTURE_BASE_URL || "https://app.nornia.com.tr";
@@ -203,7 +204,7 @@ async function clickByText(cdp, text) {
 }
 
 async function main() {
-  const userDataDir = `/tmp/nornia_cdp_wp_active_${Date.now()}`;
+  const { dir: userDataDir, shared: isSharedProfile } = getSharedProfileDir("nornia_cdp_wp_active");
   const proc = spawn(
     CHROME,
     [
@@ -211,6 +212,8 @@ async function main() {
       "--disable-gpu",
       "--no-sandbox",
       "--ignore-certificate-errors",
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
       `--remote-debugging-port=${CDP_PORT}`,
       `--user-data-dir=${userDataDir}`,
       "--window-size=1440,900",
@@ -232,20 +235,7 @@ async function main() {
       mobile: false,
     });
 
-    console.log(`Navigating to ${BASE_URL}/login ...`);
-    await cdp.send("Page.navigate", { url: `${BASE_URL}/login` });
-    await sleep(2500);
-    await cdp.eval(`(() => {
-      const s = (e, v) => {
-        if (!e) return;
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);
-        e.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      s(document.querySelector('input[type="text"], input[type="email"]'), ${JSON.stringify(EMAIL)});
-      s(document.querySelector('input[type="password"]'), ${JSON.stringify(PASS)});
-      document.querySelector('button[type="submit"]')?.click();
-    })()`);
-    await sleep(4500);
+    await ensureLiveLogin(cdp, BASE_URL, EMAIL, PASS);
 
     // Open Temsilci Çağrı Paneli -> Web Telefon
     await cdp.eval(`(() => {
@@ -479,9 +469,11 @@ async function main() {
     try {
       proc.kill("SIGKILL");
     } catch {}
-    try {
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    } catch {}
+    if (!isSharedProfile) {
+      try {
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+      } catch {}
+    }
   }
 }
 

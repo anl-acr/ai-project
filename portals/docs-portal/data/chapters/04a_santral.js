@@ -282,6 +282,11 @@ Operatöre bağlanmak için lütfen bekleyiniz.`
         src: "/screenshots/14-autoprovision.jpg",
         caption: "Oto Provizyon — Gerçek cihaz görselleriyle kayıtlı IP telefonlar, MAC eşleştirmeleri, LAN/WAN modu ve tek tıkla uzaktan yeniden yapılandırma",
         routeHint: "Santral → Oto Provizyon"
+      },
+      {
+        src: "/screenshots/tabs/deep/autoprovision-firmware.jpg",
+        caption: "Oto Provizyon → Firmware Yönetimi — Merkezi IP telefon yazılım deposu ve aktif çağrı korumalı uzaktan güncelleme",
+        routeHint: "Santral → Oto Provizyon → Firmware Yönetimi"
       }
     ],
     fieldTable: [
@@ -313,6 +318,10 @@ http://192.168.1.25:8000/api/prov/
 # Uzak Şube / Evden Çalışan (WAN - Nornia Connect) için:
 https://sirketiniz.nornia.com.tr/api/prov/`
         }
+      },
+      {
+        heading: "4. Merkezi IP Telefon Firmware Yönetimi (Aktif Çağrı Korumalı Dağıtım)",
+        body: "Oto Provizyon üst çubuğundaki 'Firmware Yönetimi' sekmesinden Yealink, Fanvil, Grandstream ve Cisco masa telefonları için resmi .rom / .bin / .loads yazılım dosyalarını santral deposuna yükleyebilir, model bazlı hedef sürüm atayabilirsiniz. Dağıtım tetiklendiğinde sistem aktif çağrıda olan telefonları otomatik atlar; yalnızca boşta olan cihazlara güvenli güncelleme komutu göndererek çağrı kesintisini engeller."
       }
     ],
     troubleshooting: [

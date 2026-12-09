@@ -7,6 +7,7 @@
 import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
+import { getSharedProfileDir, ensureLiveLogin } from "./_shared_live_login.mjs";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const BASE_URL = "https://app.nornia.com.tr";
@@ -140,9 +141,10 @@ async function enableOffToggles(cdp, scopeSelector = "div.fixed", maxCount = 6) 
 }
 
 async function main() {
-  const userDataDir = `/tmp/nornia_cdp_tog_${Date.now()}`;
+  const { dir: userDataDir, shared: isSharedProfile } = getSharedProfileDir("nornia_cdp_tog");
   const proc = spawn(CHROME, [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--ignore-certificate-errors",
+    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
     `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${userDataDir}`,
     "--window-size=1440,900", "about:blank",
   ], { stdio: "ignore" });
@@ -155,15 +157,7 @@ async function main() {
     await cdp.send("Runtime.enable");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.3, mobile: false });
 
-    await cdp.send("Page.navigate", { url: `${BASE_URL}/login` });
-    await sleep(2400);
-    await cdp.eval(`(() => {
-      const s = (e, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); };
-      s(document.querySelector('input[type="text"], input[type="email"]'), ${JSON.stringify(EMAIL)});
-      s(document.querySelector('input[type="password"]'), ${JSON.stringify(PASS)});
-      document.querySelector('button[type="submit"]')?.click();
-    })()`);
-    await sleep(4000);
+    await ensureLiveLogin(cdp, BASE_URL, EMAIL, PASS);
 
     // 1. KULLANICI DÜZENLE — Toggled-ON Expanded Draft States (NEVER SAVED!)
     console.log("\n=== [1] Kullanıcı Düzenle — Kapalı Özellikleri Önizleme ===");
@@ -367,7 +361,7 @@ async function main() {
   } finally {
     if (cdp) cdp.close();
     try { proc.kill("SIGKILL"); } catch {}
-    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+    if (!isSharedProfile) { try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {} }
   }
 }
 

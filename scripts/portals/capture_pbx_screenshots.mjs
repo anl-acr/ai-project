@@ -14,6 +14,7 @@ import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
 import { fileURLToPath } from "url";
+import { getSharedProfileDir, ensureLiveLogin } from "./_shared_live_login.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -171,13 +172,9 @@ async function main() {
     process.exit(1);
   }
 
-  // Clean old screenshot folders so only current crisp JPEGs exist
-  if (fs.existsSync(OUT_ROOT)) {
-    fs.rmSync(OUT_ROOT, { recursive: true, force: true });
-  }
   fs.mkdirSync(OUT_ROOT, { recursive: true });
 
-  const profileDir = `/tmp/nornia-chrome-shot-${Date.now()}`;
+  const { dir: profileDir, shared: isSharedProfile } = getSharedProfileDir("nornia-chrome-shot");
   const chrome = spawn(
     chromeBin,
     [
@@ -185,6 +182,8 @@ async function main() {
       "--disable-gpu",
       "--no-sandbox",
       "--ignore-certificate-errors",
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
       `--remote-debugging-port=${CDP_PORT}`,
       `--user-data-dir=${profileDir}`,
       "--window-size=1440,900",
@@ -208,35 +207,7 @@ async function main() {
       mobile: false
     });
 
-    console.log(`[1/2] ${PBX_URL}/login üzerinden ${PBX_USER} ile oturum açılıyor...`);
-    await cdp.send("Page.navigate", { url: `${PBX_URL}/login` });
-    await sleep(2800);
-
-    const loginStatus = await cdp.eval(`
-      (() => {
-        const setVal = (el, val) => {
-          const proto = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-          proto.call(el, val);
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-        };
-        const uEl = document.querySelector('input[type="text"], input[type="email"], input[name="username"]');
-        const pEl = document.querySelector('input[type="password"]');
-        if (!uEl || !pEl) return "INPUT_NOT_FOUND";
-        setVal(uEl, ${JSON.stringify(PBX_USER)});
-        setVal(pEl, ${JSON.stringify(PBX_PASS)});
-        const btn = document.querySelector('button[type="submit"]');
-        if (btn) btn.click();
-        return "SUBMITTED";
-      })()
-    `);
-    console.log("  → Form durumu:", loginStatus);
-    await sleep(4500);
-
-    const hasSession = await cdp.eval("Boolean(localStorage.getItem('current_user_id') || sessionStorage.getItem('current_user_id'))");
-    if (!hasSession) {
-      throw new Error("Giriş başarısız görünüyor (oturum çerezi/storage oluşmadı).");
-    }
+    await ensureLiveLogin(cdp, PBX_URL, PBX_USER, PBX_PASS);
 
     console.log(`[2/2] ${TARGETS.length} menü ekran görüntüsü yakalanıyor...`);
     for (let i = 0; i < TARGETS.length; i++) {
@@ -260,9 +231,11 @@ async function main() {
     try {
       chrome.kill("SIGKILL");
     } catch (_) {}
-    try {
-      fs.rmSync(profileDir, { recursive: true, force: true });
-    } catch (_) {}
+    if (!isSharedProfile) {
+      try {
+        fs.rmSync(profileDir, { recursive: true, force: true });
+      } catch (_) {}
+    }
   }
 }
 

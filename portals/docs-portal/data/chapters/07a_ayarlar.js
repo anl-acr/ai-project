@@ -106,11 +106,11 @@ export const CHAPTERS_YONETIM_A = [
     number: "40",
     groupId: "yonetim",
     category: "Yönetim & Sistem Ayarları",
-    title: "Sunucu Ağ (Netplan), Nornia Connect (Bulut Köprüsü) & Web SSH Terminali",
-    shortTitle: "Ağ, Nornia Connect & SSH",
-    menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Sunucu Ağ Yönetimi / Nornia Connect / Web SSH",
+    title: "Sunucu Ağ (Netplan), Sunucu & Servis Yönetimi, Nornia Connect & Web SSH",
+    shortTitle: "Ağ, Servisler, Connect & SSH",
+    menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Sunucu Ağ / Sunucu & Servis Yönetimi / Nornia Connect / Web SSH",
     pbxRoute: "/?tab=ayarlar&subtab=nornia-connect",
-    permissions: ["server_network:read", "server_network:write", "ras_settings:read", "ras_settings:write", "server_ssh:access"],
+    permissions: ["server_network:read", "server_network:write", "server_control:read", "server_control:write", "server_control:power", "ras_settings:read", "ras_settings:write", "server_ssh:access"],
     badge: "Sıfır-Port Tünel • Netplan Rollback • WireGuard • Web SSH",
     readMinutes: 12,
     summary:
@@ -120,6 +120,11 @@ export const CHAPTERS_YONETIM_A = [
         src: "/screenshots/38-settings-ras.jpg",
         caption: "Nornia Connect (Sıfır-Port Bulut Köprüsü) — Kilitli alt alan adı (FQDN), HTTPS/WSS tünel durumu ve WireGuard SIP Edge",
         routeHint: "Sistem Ayarları → Nornia Connect (Bulut Köprüsü)"
+      },
+      {
+        src: "/screenshots/tabs/settings/server-control.jpg",
+        caption: "Sunucu & Servis Yönetimi — Asterisk, PM2, PostgreSQL, Nginx servis kontrolü ve yetkili sunucu yeniden başlatma",
+        routeHint: "Sistem Ayarları → Sunucu & Servis Yönetimi"
       }
     ],
     fieldTable: [
@@ -128,12 +133,17 @@ export const CHAPTERS_YONETIM_A = [
       { field: "Nornia Connect Alt Alan Adı (Subdomain)", type: "<ad>.nornia.com.tr", defaultVal: "Merkez Panel Kilitli", required: true, description: "Santralinize port yönlendirme veya statik dış IP olmadan otomatik SSL'li https://<ad>.nornia.com.tr ve wss://<ad>.nornia.com.tr/ras-sip-ws erişimi sağlar." },
       { field: "WireGuard SIP Edge & TURN Rölesi", type: "Otomatik Şifreli Tünel", defaultVal: "Aktif", required: false, description: "Uzak IP masa telefonlarının (UDP/TCP 5060, Cisco 5160) merkez bulut köprüsü üzerinden şifreli şekilde yerel santrale ulaşmasını sağlar." },
       { field: "Canlı İnternet Devresi & Jitter Kalite Monitörü (Santral i Butonu + Hub Şeridi)", type: "RFC 3550 Jitter • RTT • Paket Kaybı • MOS", defaultVal: "Son 30 Ölçüm Grafiği", required: false, description: "Santraldeki 'i' (Sistem Bilgisi) penceresi hem Nornia Connect tünel hattının hem de doğrudan genel internet çıkışının jitter/gecikme/kayıp/MOS değerlerini canlı grafikle kıyaslar ve 'Hızlı Test' ile 5 paketlik anlık devre testi yapar. Merkez paneldeki (panel.nornia.com.tr) üst sağlık şeridi ise Tünel Sunucusunun CPU/RAM/Disk/Rx-Tx yükünü, Hub Jitter grafiğini ve bağlı santrallerin en kötüden en iyiye jitter sıralamasını gösterir." },
+      { field: "Sunucu & Servis Yönetimi (server-control)", type: "Asterisk / PM2 / PostgreSQL / Nginx + Reboot/PowerOff", defaultVal: "3 Kademeli Yetki", required: false, description: "SSH açmadan doğrudan web arayüzünden çekirdek servislerin durumunu izler, tek tıkla yeniden başlatır ve son log satırlarını inceler. server_control:read (izleme), :write (servis kontrolü) ve :power (sunucu reboot/kapatma) yetkileriyle sıkı şekilde ayrıştırılmıştır." },
       { field: "Sunucu Web SSH Terminali", type: "xterm.js", defaultVal: "Yetki: server_ssh:access", required: false, description: "Ek bir SSH istemcisine gerek kalmadan tarayıcı içinden Asterisk CLI, log inceleme ve Linux bakımı yapmanızı sağlar." }
     ],
     sections: [
       {
         heading: "1. Alt Alan Adı Kilidi ve Merkez Panel (panel.nornia.com.tr) Entegrasyonu",
         body: "Bir santral bir alt alan adını (örn. home2.nornia.com.tr) aldığında güvenlik gereği o donanıma kilitlenir; başka bir santral aynı adı alamaz ve Cross-Tenant trafik sızıntısı %100 engellenir. Alt alan adını değiştirmek için önce panel.nornia.com.tr'den 'Kilidi Çöz' butonuna basıp santralde 'Kilidi Sorgula'ya tıklamanız gerekir."
+      },
+      {
+        heading: "2. Sunucu & Servis Yönetimi Güvenlik Politikası",
+        body: "Sunucu & Servis Yönetimi ekranında yapılan her servis yeniden başlatma (Asterisk, aida-backend, aida-app, PostgreSQL, Nginx) ve donanım güç işlemi (Reboot / Power Off) aktör kullanıcı adı, istemci IP adresi ve zaman damgasıyla Olay Günlükleri'ne kalıcı denetim kaydı olarak işlenir. Aktif çağrı varken sunucu yeniden başlatma işlemi öncesi onay uyarısı gösterilir."
       }
     ],
     troubleshooting: [

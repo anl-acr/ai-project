@@ -166,12 +166,12 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     number: "46",
     groupId: "yonetim",
     category: "Yönetim & Sistem Ayarları",
-    title: "Tarih/Saat, Sistem Yedekleme, Geri Yükleme Noktası, Kayıt Saklama (NAS/SFTP) & Versiyon",
-    shortTitle: "Bakım, Yedek & Kayıt Saklama",
-    menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Bakım & Sistem (5 Alt Ekran)",
+    title: "Tarih/Saat, Yedekleme, Geri Yükleme, Kayıt Saklama, UAT, Merkezi Hata Yönetimi & Versiyon",
+    shortTitle: "Bakım, Yedek, Hata & Versiyon",
+    menuPath: "Yönetim & Ayarlar → Sistem Ayarları → Bakım & Sistem (7 Alt Ekran)",
     pbxRoute: "/?tab=ayarlar&subtab=sistem-versiyonu",
-    permissions: ["datetime_settings:write", "backup_restore:write", "restore_points:write", "recording_retention:write", "system_version:read"],
-    badge: "NTP • Tam Yedek • Snapshot • NAS/SMB/SFTP • Versiyon",
+    permissions: ["datetime_settings:write", "backup_restore:write", "restore_points:write", "recording_retention:write", "uat_qa_center:access", "error_center:read", "system_version:read"],
+    badge: "NTP • Yedek • Snapshot • NAS/SFTP • UAT • Hata Merkezi",
     readMinutes: 10,
     summary:
       "Santralin uzun ömürlü, KVKK uyumlu ve felaket kurtarma (Disaster Recovery) garantili çalışması için gereken 5 bakım modülüdür: Tarih/Saat/NTP, Sistem Yedekleme & Geri Yükleme, Anlık Geri Yükleme Noktaları (Restore Points), Kayıt & Saklama Sistemi (Yerel / NFS / Windows SMB / SFTP + otomatik saklama süresi imhası) ve Sistem Versiyonu & Güncelleme Günlüğü.",
@@ -180,6 +180,11 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
         src: "/screenshots/44-settings-retention.jpg",
         caption: "Kayıt & Saklama Sistemi — Depolama hedefi (Yerel / NAS / SMB / SFTP), disk doluluğu ve KVKK otomatik imha süresi",
         routeHint: "Sistem Ayarları → Kayıt & Saklama Sistemi"
+      },
+      {
+        src: "/screenshots/tabs/settings/error-center.jpg",
+        caption: "Merkezi Hata Yönetimi — Arayüz ve backend istisnalarının tek merkezde izlenmesi, yığın izi inceleme ve çözüm takibi",
+        routeHint: "Sistem Ayarları → Merkezi Hata Yönetimi"
       }
     ],
     fieldTable: [
@@ -187,6 +192,8 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
       { field: "Sistem Yedekleme (backup-restore)", type: "PostgreSQL + Ayarlar + Asterisk + Anonslar", defaultVal: "İndirilebilir .tar.gz / Zamanlı", required: false, description: "Tek tıkla tam santral yedeği alır veya başka bir Nornia sunucusuna sorunsuz geri yükler." },
       { field: "Geri Yükleme Noktaları (restore-points)", type: "Hızlı Konfigürasyon Snapshot", defaultVal: "Anlık", required: false, description: "Büyük bir CallFlow veya kural değişikliği öncesinde anlık nokta oluşturup saniyeler içinde geri dönmenizi sağlar." },
       { field: "Kayıt & Saklama Sistemi (recording-retention)", type: "mount_path (NFS) / smb (Windows NAS) / sftp", defaultVal: "Yerel Disk + 365 Gün", required: false, description: "Ses kayıtlarını harici sunucuya otomatik senkronlar, disk dolmasını önler ve KVKK saklama süresi dolan kayıtları otomatik temizler." },
+      { field: "Kabul Testi & QA Merkezi (uat-qa-center)", type: "Otomatik Doğrulama Paketi", defaultVal: "Canlı Senaryo Testi", required: false, description: "Kurulum sonrası SIP, ses akışı, kuyruk, AI ve izin politikalarının uçtan uca kabul testlerini çalıştırıp raporlar." },
+      { field: "Merkezi Hata Yönetimi (error-center)", type: "Frontend + Backend Hata Toplayıcı", defaultVal: "Otomatik Kayıt & Çözüm Takibi", required: false, description: "Kullanıcı tarayıcılarında oluşan çalışma zamanı hatalarını (Error Boundary) ve sunucu API istisnalarını yığın izi, kullanıcı, URL ve tekrar sayısıyla tek tabloda toplar; çözülen kayıtları kapatmanıza olanak tanır." },
       { field: "Sistem Versiyonu & Günlük (version)", type: "Sürüm Kodu + Changelog", defaultVal: "Tek Tık Kopyala", required: false, description: "Yüklü Nornia sürümünü (v3.x.x), sürüm notlarını ve tek tıkla destek ekibiyle paylaşılabilir versiyon kodunu gösterir." }
     ],
     sections: [

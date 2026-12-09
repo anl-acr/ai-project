@@ -123,8 +123,8 @@ export const CHAPTERS_YAPAY_ZEKA = [
       "Günde yüz binlerce ve 1 milyon+ çağrı alan yüksek hacimli çağrı merkezleri için geliştirilmiş, istisna bazlı (Management by Exception) otomatik kalite değerlendirme, risk triyaj ve canlı anomali radar merkezidir. Temiz görüşmeleri sıfır AI maliyetiyle eler; yalnızca kritik risk, KVKK/mevzuat ihlali, müşteri kaybı (churn) ve ani şikayet sıçramalarını süpervizörlerin önüne gerçek zamanlı getirir.",
     screenshots: [
       {
-        src: "/screenshots/08-ai-agents.jpg",
-        caption: "Yapay Zeka (AI) → AI Kalite Triyaj & Anomali Merkezi — Eşit yükseklikli canlı sürüklenebilir bölünmüş karar paneli",
+        src: "/screenshots/qa-triage.jpg",
+        caption: "Yapay Zeka (AI) → AI Kalite Triyaj & Anomali Merkezi — 3 katmanlı huni KPI'ları ve canlı sürüklenebilir karar paneli",
         routeHint: "Yapay Zeka (AI) → AI Kalite Triyaj"
       }
     ],

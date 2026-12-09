@@ -14,6 +14,7 @@ import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
 import { fileURLToPath } from "url";
+import { getSharedProfileDir, ensureLiveLogin } from "./_shared_live_login.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -109,9 +110,10 @@ async function clickText(cdp, text, scope = "main", exact = false) {
 
 async function main() {
   if (!PBX_PASS) { console.error("PBX_PASS gerekli"); process.exit(1); }
-  const profileDir = `/tmp/nornia-chrome-deep-${Date.now()}`;
+  const { dir: profileDir, shared: isSharedProfile } = getSharedProfileDir("nornia-chrome-deep");
   const chrome = spawn(findChromeBinary(), [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--ignore-certificate-errors",
+    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
     `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profileDir}`,
     "--window-size=1440,900", "about:blank"
   ], { stdio: "ignore" });
@@ -124,17 +126,7 @@ async function main() {
     await cdp.send("Runtime.enable");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.35, mobile: false });
 
-    await cdp.send("Page.navigate", { url: `${PBX_URL}/login` });
-    await sleep(2500);
-    await cdp.eval(`
-      (() => {
-        const s = (e, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); };
-        s(document.querySelector('input[type="text"], input[type="email"]'), ${JSON.stringify(PBX_USER)});
-        s(document.querySelector('input[type="password"]'), ${JSON.stringify(PBX_PASS)});
-        document.querySelector('button[type="submit"]')?.click();
-      })()
-    `);
-    await sleep(4500);
+    await ensureLiveLogin(cdp, PBX_URL, PBX_USER, PBX_PASS);
 
     // 1. KULLANICI → DÜZENLE → SIP → CİHAZ DÜZENLE & CİHAZ İNCELE (BLF/SOFTKEYS)
     console.log("\n=== [1] Kullanıcı → SIP → Seviye-3 Cihaz Modalları ===");
@@ -388,7 +380,7 @@ async function main() {
   } finally {
     if (cdp) cdp.close();
     try { chrome.kill("SIGKILL"); } catch (_) {}
-    try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (_) {}
+    if (!isSharedProfile) { try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (_) {} }
   }
 }
 

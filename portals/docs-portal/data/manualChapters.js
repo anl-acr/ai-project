@@ -27,9 +27,9 @@ const ALL_EDIT_GUIDES = {
 
 export const MANUAL_META = {
   product: "Nornia IP PBX & AI Suite",
-  version: "v3.17.9",
+  version: "v3.18.0",
   updatedAt: "9 Aralık 2026",
-  totalPages: 117,
+  totalPages: 118,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"
 };
 
@@ -49,7 +49,7 @@ export const MANUAL_GROUPS = [
   {
     id: "operasyon",
     title: "Operasyon & İzleme",
-    subtitle: "AI Pano, Wallboard, Canlı Çağrı Müdahale, Ortak Gelen Kutusu (Omnichannel) ve API Bütçe",
+    subtitle: "Santral Panosu, AI Pano, Wallboard, Canlı Çağrı Müdahale, Ortak Gelen Kutusu (Omnichannel) ve API Bütçe",
     color: "emerald"
   },
   {
