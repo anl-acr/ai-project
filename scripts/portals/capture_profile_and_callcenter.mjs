@@ -204,8 +204,8 @@ async function main() {
     await sleep(900);
     if (r.startsWith("OK")) {
       await shot(cdp, path.join(CP_DEEP_DIR, "webphone-diagnostics.jpg"));
-      await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelectorAll('button').forEach(b => { if ((b.innerText||'').trim() === 'Kapat') b.click(); });`);
-      await sleep(450);
+      await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelectorAll('button').forEach(b => { const t = (b.innerText||'').trim(); if (t === 'Kapat' || t.includes('Anladım / Kapat') || t.includes('Kapat')) b.click(); });`);
+      await sleep(600);
     }
 
     r = await clickBtn(cdp, "Canlı Konuşma & Çeviri Akışı", "main");
