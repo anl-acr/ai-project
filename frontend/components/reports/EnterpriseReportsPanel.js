@@ -54,6 +54,8 @@ import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import TablePagination from "../ui/TablePagination";
+import { ReportChartToggleButton } from "./ReportChartsKit";
+import EnterprisePbxCharts, { ENTERPRISE_PBX_CHART_TYPES } from "./EnterprisePbxCharts";
 
 const DualListBox = ({
   title,
@@ -395,6 +397,12 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
   const [minRepeatCalls, setMinRepeatCalls] = useState(2);
   const [minuteRateTl, setMinuteRateTl] = useState(0.85);
   const [activeSubView, setActiveSubView] = useState("primary");
+  const [showCharts, setShowCharts] = useState(false);
+  const supportsPbxCharts = ENTERPRISE_PBX_CHART_TYPES.has(reportType);
+
+  useEffect(() => {
+    setShowCharts(false);
+  }, [reportType]);
 
   // Unified Detailed Filter Modal states
   const [usersList, setUsersList] = useState([]);
@@ -902,12 +910,23 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Charts Toggle Button (PBX reports) */}
+            {supportsPbxCharts && (
+              <ReportChartToggleButton
+                showCharts={showCharts}
+                onToggle={() => setShowCharts((prev) => !prev)}
+                titleOff={`${meta.title} — Grafik Görünümü`}
+              />
+            )}
+
             {/* Column Visibility Gear Button */}
-            <TableColumnGearButton
-              containerRef={reportStageRef}
-              storageKey={`enterprise_${reportType}_${activeSubView}`}
-              refreshKey={`${reportType}_${activeSubView}_${Boolean(data)}_${loading}`}
-            />
+            {(!supportsPbxCharts || !showCharts) && (
+              <TableColumnGearButton
+                containerRef={reportStageRef}
+                storageKey={`enterprise_${reportType}_${activeSubView}`}
+                refreshKey={`${reportType}_${activeSubView}_${Boolean(data)}_${loading}`}
+              />
+            )}
 
             {/* Excel Export Button */}
             <button
@@ -1473,6 +1492,17 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
       {/* Loading Skeleton */}
       {loading && !data ? (
         <PanelShimmerSkeleton variant="table" />
+      ) : supportsPbxCharts && showCharts ? (
+        <EnterprisePbxCharts
+          reportType={reportType}
+          data={data}
+          summary={summary}
+          matchSearch={matchSearch}
+          selectedExtensions={selectedExtensions}
+          vmCallbackStatus={vmCallbackStatus}
+          vmEmailStatus={vmEmailStatus}
+          callerFilter={callerFilter}
+        />
       ) : (
         <>
           {/* ============================================================== */}

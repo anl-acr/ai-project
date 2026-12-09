@@ -67,6 +67,7 @@ import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
+import ReportsPanelPbxCharts from "../reports/ReportsPanelPbxCharts";
 import {
   AnimatedNumber,
   AnimatedMetricText,
@@ -1412,6 +1413,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [savingReportNotes, setSavingReportNotes] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
   const [showCharts, setShowCharts] = useState(false);
+  useEffect(() => {
+    setShowCharts(false);
+  }, [viewMode]);
   const [activeAudioCall, setActiveAudioCall] = useState(null);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
   const [selectedTimelineCall, setSelectedTimelineCall] = useState(null);
@@ -7303,6 +7307,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const isDidMode = viewMode === "did";
   const isTrunkMinutesMode = viewMode === "trunk-minutes";
   const isInvalidCallsMode = viewMode === "invalid-calls";
+  const isPbxExtraChartsMode = isAudioMode || isTrunkMode || isDidMode || isTrunkMinutesMode || isInvalidCallsMode || isIvrDropMode || isTransferHoldMode;
+  const supportsChartsToggle = isCdrMode || isPbxExtraChartsMode;
   const isFullWidthMode = isCdrMode || isNotesMode || isAudioMode || isTranscriptsMode || isSentimentMode || isQAMode || isPanoMode || isPerfMode || isQueueMode || isSentimentHeatMode || isWordcloudMode || isFcrMode || isRoiMode || isMissedMode || isTimelineMode || isTrafficMode || isTrunkMode || isIvrDropMode || isTransferHoldMode || isEfficiencyMode || isFrictionMode || isComplianceMode || isSilenceMode || isCeoSummaryMode || isIntentMode || isDidMode || isTrunkMinutesMode || isInvalidCallsMode;
 
   useStageRevealObserver(reportsStageRef, `${viewMode}-${showCharts ? "charts" : "table"}-${isLoading ? "loading" : "ready"}`);
@@ -7345,15 +7351,15 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                viewMode === "invalid-calls" ? "Hatalı & Eşleşmeyen Çağrı Raporu" : "Çağrı Raporları"}
             </h3>
             <div className="flex items-center gap-2 relative">
-              {/* Charts Toggle Button (Only for CDR table view - icon-only matching toolbar) */}
-              {isCdrMode && (
+              {/* Charts Toggle Button (CDR + all PBX reports - icon-only matching toolbar) */}
+              {supportsChartsToggle && (
                 <button
                   type="button"
                   onClick={() => {
                     setShowCharts(!showCharts);
                     setIsColumnSelectOpen(false);
                   }}
-                  title={showCharts ? "Tablo Görünümüne Dön" : "CDR Grafik Görünümü"}
+                  title={showCharts ? "Tablo Görünümüne Dön" : "Grafik Görünümü"}
                   className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-all duration-200 ${
                     showCharts
                       ? `${bg} ${hover} text-white ${border} shadow-sm`
@@ -7365,7 +7371,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               )}
 
               {/* Columns Toggle Checklist (Available across all report views) */}
-              {!isPanoMode && (!isCdrMode || !showCharts) && Object.keys(visibleColumns).length > 0 && (
+              {!isPanoMode && (!supportsChartsToggle || !showCharts) && Object.keys(visibleColumns).length > 0 && (
                 <div className="relative">
                   <button
                     type="button"
@@ -9887,6 +9893,22 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               <div className="text-center py-12 text-xs text-slate-400 dark:text-slate-550 font-semibold">
                 Kayıt bulunamadı.
               </div>
+            ) : (showCharts && isPbxExtraChartsMode) ? (
+              <ReportsPanelPbxCharts
+                viewMode={viewMode}
+                filteredCalls={filteredCalls}
+                trunks={trunks}
+                didReportData={isDidMode ? didReportData : null}
+                trunkMinutesReportData={isTrunkMinutesMode ? trunkMinutesReportData : null}
+                invalidCallsReportData={isInvalidCallsMode ? invalidCallsReportData : null}
+                ivrReportData={isIvrDropMode ? computeIvrReportData(filteredCalls) : null}
+                transferHoldReportData={isTransferHoldMode ? computeTransferHoldReportData(filteredCalls) : null}
+                getCallDirection={getCallDirection}
+                getCallStatus={getCallStatus}
+                getCallDurations={getCallDurations}
+                getConversant={getConversant}
+                matchCallToTrunkObj={matchCallToTrunkObj}
+              />
             ) : (showCharts && isCdrMode) ? (
               /* Dedicated Pure-Charts CDR Visual Analytics View */
               <div className="p-5 overflow-y-auto flex-1 min-h-0 scrollbar-thin bg-slate-50/30 dark:bg-slate-900/10 aida-panel-enter">

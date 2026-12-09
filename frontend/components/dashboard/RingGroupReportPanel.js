@@ -22,6 +22,14 @@ import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
+import {
+  ReportChartToggleButton,
+  ReportChartGrid,
+  DonutChartCard,
+  VerticalBarTrendCard,
+  HorizontalRankCard,
+  ChartEmptyState,
+} from "../reports/ReportChartsKit";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -260,6 +268,7 @@ export default function RingGroupReportPanel() {
   const [callsPage, setCallsPage] = useState(1);
   const [callsPageSize, setCallsPageSize] = useState(25);
   const [activeSubTab, setActiveSubTab] = useState("groups"); // 'groups' | 'members' | 'calls'
+  const [showCharts, setShowCharts] = useState(false);
 
   const ringGroupFilterItems = useMemo(() => {
     const map = new Map();
@@ -393,7 +402,7 @@ export default function RingGroupReportPanel() {
   const hourly = report?.hourly || [];
   const maxHourVal = Math.max(1, ...hourly.map((h) => h.total || 0));
 
-  useStageRevealObserver(panelRef, `ring-group-${loading ? "loading" : "ready"}`);
+  useStageRevealObserver(panelRef, `ring-group-${showCharts ? "charts" : "table"}-${loading ? "loading" : "ready"}`);
 
   return (
     <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
@@ -413,11 +422,18 @@ export default function RingGroupReportPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <TableColumnGearButton
-              containerRef={panelRef}
-              storageKey="ring_group_report"
-              refreshKey={`${Boolean(report)}_${loading}`}
+            <ReportChartToggleButton
+              showCharts={showCharts}
+              onToggle={() => setShowCharts((prev) => !prev)}
+              titleOff="Çalma Grubu Grafik Görünümü"
             />
+            {!showCharts && (
+              <TableColumnGearButton
+                containerRef={panelRef}
+                storageKey="ring_group_report"
+                refreshKey={`${Boolean(report)}_${loading}`}
+              />
+            )}
             <button
               type="button"
               onClick={fetchReport}
@@ -518,6 +534,87 @@ export default function RingGroupReportPanel() {
         </div>
       </div>
 
+      {showCharts ? (
+        loading ? (
+          <div className="p-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 text-center text-sm text-slate-400">
+            Veriler yükleniyor...
+          </div>
+        ) : (summary.total_calls || 0) === 0 && (report?.groups || []).length === 0 ? (
+          <ChartEmptyState />
+        ) : (() => {
+          const hourlyItems = (hourly || []).map((h, idx) => ({
+            key: h.hour || String(idx),
+            label: h.hour || `${String(idx).padStart(2, "0")}:00`,
+            shortLabel: idx % 3 === 0 ? String(h.hour || idx).slice(0, 2) : "",
+            total: Number(h.total) || 0,
+            primary: Number(h.answered) || 0,
+            secondary: Number(h.missed) || 0,
+          }));
+          const peakHour = hourlyItems.reduce((best, cur) => (cur.total > best.total ? cur : best), hourlyItems[0] || { total: 0 });
+          const groupsSorted = [...(report?.groups || [])].sort((a, b) => (Number(b.total_calls) || 0) - (Number(a.total_calls) || 0));
+          const membersSorted = [...(report?.members || [])].sort((a, b) => (Number(b.answered_calls) || 0) - (Number(a.answered_calls) || 0));
+          return (
+            <ReportChartGrid embedded>
+              <DonutChartCard
+                title="Çalma Grubu Cevaplama Oranı"
+                subtitle="Tüm çalma gruplarına gelen çağrıların sonuç dağılımı"
+                badge={`%${summary.answer_rate_pct || 0} Cevaplama`}
+                badgeTone="emerald"
+                centerValue={`%${summary.answer_rate_pct || 0}`}
+                centerLabel="Cevaplanan"
+                centerColorClass="text-emerald-600 dark:text-emerald-400"
+                segments={[
+                  { label: "Cevaplanan Çağrılar", value: summary.answered_calls || 0, color: "#10b981", dot: "bg-emerald-500" },
+                  { label: "Cevapsız / Kaçan", value: summary.missed_calls || 0, color: "#f43f5e", dot: "bg-rose-500" },
+                ]}
+              />
+              <VerticalBarTrendCard
+                title="Saatlik Çağrı Yoğunluğu (00:00 – 23:00)"
+                subtitle="Saat bazlı cevaplanan ve kaçan çağrı dağılımı"
+                compact
+                primaryBarClass="bg-emerald-500"
+                secondaryBarClass="bg-rose-500/85"
+                badge={peakHour && peakHour.total > 0 ? `Pik: ${peakHour.label} (${peakHour.total})` : undefined}
+                legend={[
+                  { label: "Cevaplanan", dotClass: "bg-emerald-500", textClass: "text-emerald-600 dark:text-emerald-400" },
+                  { label: "Kaçan", dotClass: "bg-rose-500", textClass: "text-rose-500" },
+                ]}
+                items={hourlyItems}
+                formatTooltip={(h) => `${h.label} — Toplam: ${h.total} (Cevaplanan: ${h.primary}, Kaçan: ${h.secondary})`}
+              />
+              <HorizontalRankCard
+                title="Grup Bazlı Çağrı Performansı"
+                subtitle="Her çalma grubunun toplam, cevaplanan ve kaçan hacmi"
+                badge={`${groupsSorted.length} Grup`}
+                primaryBarClass="bg-emerald-500"
+                secondaryBarClass="bg-rose-400/85"
+                items={groupsSorted.slice(0, 8).map((g) => ({
+                  key: g.extension,
+                  label: `[${g.extension}] ${g.name}`,
+                  value: Number(g.total_calls) || 0,
+                  primaryValue: Number(g.answered_calls) || 0,
+                  valueText: `${g.total_calls || 0} çağrı`,
+                  subText: `(%${g.answer_rate_pct || 0} • ${g.avg_wait_sec || 0} sn)`,
+                }))}
+              />
+              <HorizontalRankCard
+                title="En Çok Çağrı Karşılayan Üyeler"
+                subtitle="İlk 8 dahili üye — cevapladığı çağrı adedi ve toplam görüşme"
+                badge={`${membersSorted.length} Üye`}
+                items={membersSorted.slice(0, 8).map((m) => ({
+                  key: m.extension,
+                  label: `${m.extension} • ${m.full_name || "Üye"}`,
+                  value: Number(m.answered_calls) || 0,
+                  valueText: `${m.answered_calls || 0} çağrı`,
+                  subText: `(${fmtDur(m.total_talk_sec)})`,
+                  subTextClass: "text-slate-400",
+                }))}
+              />
+            </ReportChartGrid>
+          );
+        })()
+      ) : (
+      <>
       {/* Hourly Distribution */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
         <div className="text-xs font-extrabold text-slate-800 dark:text-white mb-4">Saatlik Çağrı Yoğunluğu (00:00 – 23:00)</div>
@@ -713,6 +810,8 @@ export default function RingGroupReportPanel() {
           />
         )}
       </div>
+      </>
+      )}
 
       {/* Detaylı Filtreleme Popup Modal */}
       {isFilterOpen && (

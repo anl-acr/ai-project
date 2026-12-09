@@ -21,6 +21,15 @@ import { useTheme } from "../../utils/theme";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
+import {
+  ReportChartToggleButton,
+  ReportChartGrid,
+  DonutChartCard,
+  VerticalBarTrendCard,
+  HorizontalRankCard,
+  ChartEmptyState,
+  buildDailySeries,
+} from "../reports/ReportChartsKit";
 
 const STATUS_META = {
   queued: { label: "Sırada", cls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700" },
@@ -82,6 +91,7 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
   // Pagination for Past Notification Sessions table
   const [runsPage, setRunsPage] = useState(1);
   const [runsPageSize, setRunsPageSize] = useState(10);
+  const [showCharts, setShowCharts] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -261,7 +271,7 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
     );
   };
 
-  useStageRevealObserver(panelRef, `emergency-alert-${reportLoading ? "loading" : "ready"}`);
+  useStageRevealObserver(panelRef, `emergency-alert-${showCharts ? "charts" : "table"}-${reportLoading ? "loading" : "ready"}`);
 
   return (
     <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
@@ -283,11 +293,18 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
           </div>
 
           <div className="flex items-center gap-2">
-            <TableColumnGearButton
-              containerRef={panelRef}
-              storageKey="emergency_alert_report"
-              refreshKey={`${Boolean(reportData)}_${reportLoading}`}
+            <ReportChartToggleButton
+              showCharts={showCharts}
+              onToggle={() => setShowCharts((prev) => !prev)}
+              titleOff="Acil Durum Bildirim Grafik Görünümü"
             />
+            {!showCharts && (
+              <TableColumnGearButton
+                containerRef={panelRef}
+                storageKey="emergency_alert_report"
+                refreshKey={`${Boolean(reportData)}_${reportLoading}`}
+              />
+            )}
             <button
               type="button"
               onClick={fetchReports}
@@ -356,7 +373,89 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
         <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex justify-center">
           <div className={`animate-spin rounded-full h-7 w-7 border-b-2 ${border}`} />
         </div>
-      ) : !reportData ? null : (
+      ) : !reportData ? null : showCharts ? (
+        (() => {
+          const totalTargets = filteredRuns.reduce((s, r) => s + (Number(r.total_targets) || 0), 0);
+          const totalAnswered = filteredRuns.reduce((s, r) => s + (Number(r.answered_count) || 0), 0);
+          const totalMissed = filteredRuns.reduce((s, r) => s + (Number(r.missed_count) || 0), 0);
+          const totalDtmf = filteredRuns.reduce((s, r) => s + (Number(r.dtmf_count) || 0), 0);
+          const ansPct = totalTargets > 0 ? Math.round((totalAnswered / totalTargets) * 100) : 0;
+
+          if (filteredRuns.length === 0 && (reportData.recipient_stats || []).length === 0) {
+            return <ChartEmptyState />;
+          }
+
+          const byProfileMap = new Map();
+          filteredRuns.forEach((run) => {
+            const k = run.profile_name || `Profil #${run.profile_extension || run.id}`;
+            const cur = byProfileMap.get(k) || { name: k, runs: 0, targets: 0, answered: 0 };
+            cur.runs += 1;
+            cur.targets += Number(run.total_targets) || 0;
+            cur.answered += Number(run.answered_count) || 0;
+            byProfileMap.set(k, cur);
+          });
+          const profileItems = Array.from(byProfileMap.values()).sort((a, b) => b.targets - a.targets);
+          const dailyRuns = buildDailySeries(filteredRuns, (r) => r.started_at);
+          const recipientRanked = [...(reportData.recipient_stats || [])]
+            .sort((a, b) => (Number(b.total_calls) || 0) - (Number(a.total_calls) || 0))
+            .slice(0, 8);
+
+          return (
+            <ReportChartGrid embedded>
+              <DonutChartCard
+                title="Acil Bildirim Yanıt Dağılımı"
+                subtitle="Tüm oturumlardaki hedeflerin açma ve açmama oranları"
+                badge={`Tuşlama: ${totalDtmf}`}
+                badgeTone="emerald"
+                centerValue={`%${ansPct}`}
+                centerLabel="Açma Oranı"
+                centerColorClass="text-emerald-600 dark:text-emerald-400"
+                segments={[
+                  { label: "Çağrıyı Açanlar", value: totalAnswered, color: "#10b981", dot: "bg-emerald-500" },
+                  { label: "Açmayan / Ulaşılamayan", value: totalMissed, color: "#f43f5e", dot: "bg-rose-500" },
+                ]}
+              />
+              <VerticalBarTrendCard
+                title="Günlük Bildirim Oturum Trendi"
+                subtitle="Seçili aralıkta gün bazlı tetiklenen acil bildirim sayısı"
+                badge={`${filteredRuns.length} Oturum`}
+                items={dailyRuns}
+                formatTooltip={(d) => `${d.label} — ${d.total} bildirim oturumu`}
+              />
+              <HorizontalRankCard
+                title="Profil Bazlı Bildirim Hacmi"
+                subtitle="Bildirim profillerine göre toplam hedef ve açma başarısı"
+                badge={`${profileItems.length} Profil`}
+                primaryBarClass="bg-emerald-500"
+                secondaryBarClass="bg-rose-400/85"
+                items={profileItems.slice(0, 8).map((p) => ({
+                  key: p.name,
+                  label: p.name,
+                  value: p.targets,
+                  primaryValue: p.answered,
+                  valueText: `${p.targets} hedef`,
+                  subText: `(${p.runs} oturum • %${p.targets > 0 ? Math.round((p.answered / p.targets) * 100) : 0})`,
+                }))}
+              />
+              <HorizontalRankCard
+                title="Alıcı Bazlı Ulaşım Performansı (İlk 8)"
+                subtitle="En çok aranan alıcıların açma / açmama dağılımı"
+                badge={`${(reportData.recipient_stats || []).length} Alıcı`}
+                primaryBarClass="bg-emerald-500"
+                secondaryBarClass="bg-rose-400/85"
+                items={recipientRanked.map((r) => ({
+                  key: `${r.target_type}:${r.target_number}`,
+                  label: `${r.target_name || r.target_number} (${r.target_type === "internal" ? "Dahili" : "GSM"})`,
+                  value: Number(r.total_calls) || 0,
+                  primaryValue: Number(r.answered_calls) || 0,
+                  valueText: `${r.answered_calls || 0}/${r.total_calls || 0}`,
+                  subText: `(%${r.answer_rate || 0})`,
+                }))}
+              />
+            </ReportChartGrid>
+          );
+        })()
+      ) : (
         <>
           {/* CDR-Style Past Notification Sessions Table with Magnifying Glass Detail Modal */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">

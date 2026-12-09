@@ -27,6 +27,13 @@ import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
+import {
+  ReportChartToggleButton,
+  ReportChartGrid,
+  DonutChartCard,
+  HorizontalRankCard,
+  ChartEmptyState,
+} from "../reports/ReportChartsKit";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -280,6 +287,7 @@ export default function SubscriberSummaryReportPanel() {
   const [usersCatalog, setUsersCatalog] = useState([]);
 
   const [activeSubTab, setActiveSubTab] = useState("summary"); // "summary" | "passive"
+  const [showCharts, setShowCharts] = useState(false);
   const [sortBy, setSortBy] = useState("total_calls");
   const [sortDir, setSortDir] = useState("desc");
   const [tablePage, setTablePage] = useState(1);
@@ -566,7 +574,7 @@ export default function SubscriberSummaryReportPanel() {
 
   const departments = report?.departments || [];
 
-  useStageRevealObserver(panelRef, `subscriber-summary-${loading ? "loading" : "ready"}`);
+  useStageRevealObserver(panelRef, `subscriber-summary-${showCharts ? "charts" : "table"}-${loading ? "loading" : "ready"}`);
 
   return (
     <div ref={panelRef} className="w-full space-y-5 aida-panel-enter">
@@ -588,11 +596,18 @@ export default function SubscriberSummaryReportPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <TableColumnGearButton
-              containerRef={panelRef}
-              storageKey={`subscriber_summary_${activeSubTab}`}
-              refreshKey={`${activeSubTab}_${Boolean(report)}_${loading}`}
+            <ReportChartToggleButton
+              showCharts={showCharts}
+              onToggle={() => setShowCharts((prev) => !prev)}
+              titleOff="Abone Özeti Grafik Görünümü"
             />
+            {!showCharts && (
+              <TableColumnGearButton
+                containerRef={panelRef}
+                storageKey={`subscriber_summary_${activeSubTab}`}
+                refreshKey={`${activeSubTab}_${Boolean(report)}_${loading}`}
+              />
+            )}
             <button
               type="button"
               onClick={fetchReport}
@@ -732,7 +747,78 @@ export default function SubscriberSummaryReportPanel() {
         </div>
       </div>
 
-      {/* Sub-Tabs & Table */}
+      {/* Sub-Tabs & Table OR Chart View */}
+      {showCharts ? (
+        loading ? (
+          <div className={`p-12 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} text-center text-sm text-slate-400`}>
+            Rapor hesaplanıyor...
+          </div>
+        ) : sortedSubscribers.length === 0 && passiveList.length === 0 ? (
+          <ChartEmptyState />
+        ) : (
+          <ReportChartGrid embedded>
+            <DonutChartCard
+              title="Çağrı Yönü Dağılımı"
+              subtitle="Abonelerin toplam gelen, giden ve dahili çağrı payları"
+              badge={`${summary.total_calls || 0} Çağrı`}
+              centerValue={summary.total_calls || 0}
+              centerLabel="Toplam"
+              segments={[
+                { label: "Gelen Çağrılar", value: summary.inbound_total || 0, color: "#10b981", dot: "bg-emerald-500" },
+                { label: "Giden Çağrılar", value: summary.outbound_total || 0, color: "#0ea5e9", dot: "bg-sky-500" },
+                { label: "Dahili İçi", value: summary.internal_total || 0, color: "#8b5cf6", dot: "bg-violet-500" },
+              ]}
+            />
+            <DonutChartCard
+              title="Aktif vs. Pasif Abone Dağılımı"
+              subtitle="Seçili aralıkta çağrı trafiği olan ve hiç olmayan dahililer"
+              badge={`Cevaplama: %${summary.overall_answer_rate_pct || 0}`}
+              badgeTone="emerald"
+              centerValue={summary.total_subscribers || 0}
+              centerLabel="Abone"
+              segments={[
+                { label: "Aktif Aboneler", value: summary.active_subscribers || 0, color: "#10b981", dot: "bg-emerald-500" },
+                { label: "Pasif (Çağrısız) Dahililer", value: summary.passive_subscribers || 0, color: "#f59e0b", dot: "bg-amber-500" },
+              ]}
+            />
+            <HorizontalRankCard
+              title="En Yoğun Aboneler (Çağrı Hacmi)"
+              subtitle="İlk 8 abone — cevaplanan / cevapsız kırılımı"
+              badge={`İlk ${Math.min(8, sortedSubscribers.length)} Abone`}
+              items={[...sortedSubscribers]
+                .sort((a, b) => (Number(b.total_calls) || 0) - (Number(a.total_calls) || 0))
+                .slice(0, 8)
+                .map((r) => {
+                  const ans = (Number(r.inbound_answered) || 0) + (Number(r.outbound_answered) || 0) + (Number(r.internal_total) || 0);
+                  return {
+                    key: r.extension,
+                    label: `${r.extension} • ${r.name || "Abone"}`,
+                    value: Number(r.total_calls) || 0,
+                    primaryValue: ans,
+                    valueText: `${r.total_calls || 0}`,
+                    subText: `(%${r.answer_rate_pct || 0} cevap)`,
+                  };
+                })}
+            />
+            <HorizontalRankCard
+              title="En Uzun Konuşma Süresi (İlk 8)"
+              subtitle="Toplam konuşma süresi ve çağrı başı ortalama"
+              badge={fmtShortClock(summary.total_talk_sec)}
+              items={[...sortedSubscribers]
+                .sort((a, b) => (Number(b.total_talk_sec) || 0) - (Number(a.total_talk_sec) || 0))
+                .slice(0, 8)
+                .map((r) => ({
+                  key: r.extension,
+                  label: `${r.extension} • ${r.name || "Abone"}`,
+                  value: Number(r.total_talk_sec) || 0,
+                  valueText: fmtShortClock(r.total_talk_sec),
+                  subText: `(Ort. ${fmtDur(r.avg_talk_sec)})`,
+                  subTextClass: "text-slate-400",
+                }))}
+            />
+          </ReportChartGrid>
+        )
+      ) : (
       <div className={`bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm overflow-hidden`}>
         <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -962,6 +1048,7 @@ export default function SubscriberSummaryReportPanel() {
           </>
         )}
       </div>
+      )}
 
       {/* Detaylı Filtreleme Popup Modal (Standard Reports Style) */}
       {isFilterOpen && (

@@ -21,6 +21,16 @@ import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import { AnimatedMetricText, useStageRevealObserver } from "../../utils/uiMotion";
+import {
+  ReportChartToggleButton,
+  ReportChartGrid,
+  DonutChartCard,
+  VerticalBarTrendCard,
+  HorizontalRankCard,
+  BucketDistributionCard,
+  ChartEmptyState,
+  buildHourlySeries,
+} from "../reports/ReportChartsKit";
 
 function fmtDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -250,6 +260,7 @@ export default function DirectMissedReportPanel() {
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "pending" | "returned"
+  const [showCharts, setShowCharts] = useState(false);
   const [targetExt, setTargetExt] = useState("");
   const [selectedExtensions, setSelectedExtensions] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -457,11 +468,18 @@ export default function DirectMissedReportPanel() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <TableColumnGearButton
-              containerRef={panelRef}
-              storageKey="direct_missed_report"
-              refreshKey={`${Boolean(report)}_${loading}`}
+            <ReportChartToggleButton
+              showCharts={showCharts}
+              onToggle={() => setShowCharts((prev) => !prev)}
+              titleOff="Doğrudan Cevapsız Grafik Görünümü"
             />
+            {!showCharts && (
+              <TableColumnGearButton
+                containerRef={panelRef}
+                storageKey="direct_missed_report"
+                refreshKey={`${Boolean(report)}_${loading}`}
+              />
+            )}
             <button
               type="button"
               onClick={fetchReport}
@@ -632,7 +650,102 @@ export default function DirectMissedReportPanel() {
         </div>
       )}
 
-      {/* Detailed Missed Calls Table */}
+      {/* Detailed Missed Calls Table OR Chart View */}
+      {showCharts ? (
+        loading ? (
+          <div className={`p-12 bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} text-center text-sm text-slate-400`}>
+            Veriler yükleniyor...
+          </div>
+        ) : items.length === 0 ? (
+          <ChartEmptyState />
+        ) : (() => {
+          const hourlyMissed = buildHourlySeries(items, (it) => it.start_time, (it) => it.callback_status === "returned");
+          const peakHour = hourlyMissed.reduce((best, cur) => (cur.total > best.total ? cur : best), hourlyMissed[0]);
+          const delayBuckets = [
+            { label: "0 – 5 dk (Hızlı Dönüş)", count: 0, color: "bg-emerald-500" },
+            { label: "5 – 15 dk", count: 0, color: "bg-sky-500" },
+            { label: "15 – 60 dk", count: 0, color: "bg-indigo-500" },
+            { label: "1 – 4 saat", count: 0, color: "bg-amber-500" },
+            { label: "4+ saat", count: 0, color: "bg-orange-500" },
+            { label: "Henüz Dönülmedi", count: 0, color: "bg-rose-500" },
+          ];
+          items.forEach((it) => {
+            if (it.callback_status !== "returned") {
+              delayBuckets[5].count += 1;
+            } else {
+              const sec = Number(it.callback_delay_sec) || 0;
+              if (sec <= 300) delayBuckets[0].count += 1;
+              else if (sec <= 900) delayBuckets[1].count += 1;
+              else if (sec <= 3600) delayBuckets[2].count += 1;
+              else if (sec <= 14400) delayBuckets[3].count += 1;
+              else delayBuckets[4].count += 1;
+            }
+          });
+          return (
+            <ReportChartGrid embedded>
+              <DonutChartCard
+                title="Geri Dönüş Durumu Dağılımı"
+                subtitle="48 saat içinde geri aranan, tekrar ulaşan ve bekleyen çağrılar"
+                badge={`Dönüş: %${summary.return_rate_pct || 0}`}
+                badgeTone="emerald"
+                centerValue={`%${summary.return_rate_pct || 0}`}
+                centerLabel="Geri Dönüş"
+                centerColorClass="text-emerald-600 dark:text-emerald-400"
+                segments={[
+                  { label: "Biz Geri Aradık", value: summary.outbound_callback_count || 0, color: "#10b981", dot: "bg-emerald-500" },
+                  { label: "Müşteri Tekrar Ulaştı", value: summary.inbound_reconnected_count || 0, color: "#0ea5e9", dot: "bg-sky-500" },
+                  { label: "Geri Dönülmedi (Bekleyen)", value: summary.pending_count || 0, color: "#f43f5e", dot: "bg-rose-500" },
+                ]}
+              />
+              <VerticalBarTrendCard
+                title="Saatlik Cevapsız Yoğunluğu (00:00 – 23:00)"
+                subtitle="Saat bazlı geri dönülen ve bekleyen cevapsız çağrılar"
+                compact
+                primaryBarClass="bg-emerald-500"
+                secondaryBarClass="bg-rose-500/85"
+                badge={peakHour && peakHour.total > 0 ? `Pik: ${peakHour.label} (${peakHour.total})` : undefined}
+                legend={[
+                  { label: "Geri Dönülen", dotClass: "bg-emerald-500", textClass: "text-emerald-600 dark:text-emerald-400" },
+                  { label: "Bekleyen", dotClass: "bg-rose-500", textClass: "text-rose-500" },
+                ]}
+                items={hourlyMissed}
+                formatTooltip={(h) => `${h.label} — Toplam: ${h.total} (Dönülen: ${h.primary}, Bekleyen: ${h.secondary})`}
+              />
+              <HorizontalRankCard
+                title="En Çok Cevapsız Alan Hedefler"
+                subtitle="Dahili / çalma grubu bazlı cevapsız ve bekleyen adetleri"
+                badge={`${byTarget.length} Hedef`}
+                primaryBarClass="bg-emerald-500"
+                secondaryBarClass="bg-rose-500/85"
+                items={[...byTarget]
+                  .sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0))
+                  .slice(0, 8)
+                  .map((t) => {
+                    const tot = Number(t.total) || 0;
+                    const pend = Number(t.pending) || 0;
+                    const ret = Math.max(0, tot - pend);
+                    return {
+                      key: t.target,
+                      label: t.label || t.target,
+                      value: tot,
+                      primaryValue: ret,
+                      valueText: `${tot} cevapsız`,
+                      subText: pend > 0 ? `(${pend} bekliyor)` : "(Tümü dönüldü)",
+                      subTextClass: pend > 0 ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400",
+                    };
+                  })}
+              />
+              <BucketDistributionCard
+                title="Geri Dönüş Hızı Dilimleri"
+                subtitle="Cevapsız çağrıdan geri aramaya kadar geçen süre dağılımı"
+                badge={summary.avg_callback_delay_sec > 0 ? `Ort: ${fmtDur(summary.avg_callback_delay_sec)}` : undefined}
+                buckets={delayBuckets}
+                totalOverride={items.length}
+              />
+            </ReportChartGrid>
+          );
+        })()
+      ) : (
       <div className={`bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm overflow-hidden`}>
         {loading ? (
           <div className="p-12 text-center text-sm text-slate-400">Veriler yükleniyor...</div>
@@ -727,6 +840,7 @@ export default function DirectMissedReportPanel() {
           </>
         )}
       </div>
+      )}
 
       {/* Detaylı Filtreleme Popup Modal */}
       {isFilterOpen && (
