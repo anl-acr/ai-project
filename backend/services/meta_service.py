@@ -35,17 +35,17 @@ async def send_meta_message(recipient_id: str, text: str, channel: str = "instag
 
             if response.status_code == 200 and "message_id" in res_data:
                 print(f"[Meta Service] {channel.capitalize()} mesajı gönderildi -> Recipient: {recipient_id}")
-                log_event("META_SENT", "INFO", f"{channel.capitalize()} mesajı başarıyla yollandı: {recipient_id}")
+                await log_event(user_id="System", action="META_SENT", module="Meta", details=f"{channel.capitalize()} mesajı başarıyla yollandı: {recipient_id}")
                 return {"status": "success", "response": res_data}
             else:
                 err_msg = res_data.get("error", {}).get("message", "Unknown Meta API Error")
                 print(f"[Meta Service Error] API Yanıtı ({response.status_code}): {err_msg}")
-                log_event("META_ERROR", "ERROR", f"Meta API hatası: {err_msg}")
+                await log_event(user_id="System", action="META_ERROR", module="Meta", details=f"Meta API hatası: {err_msg}")
                 return {"status": "error", "message": err_msg}
 
     except Exception as e:
         print(f"[Meta Service Exception]: {e}")
-        log_event("META_EXCEPTION", "ERROR", f"Meta mesaj gönderme hatası: {e}")
+        await log_event(user_id="System", action="META_EXCEPTION", module="Meta", details=f"Meta mesaj gönderme hatası: {e}")
         return {"status": "error", "message": str(e)}
 
 

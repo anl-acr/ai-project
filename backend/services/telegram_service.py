@@ -29,17 +29,17 @@ async def send_telegram_message(chat_id: str, text: str) -> Dict[str, Any]:
 
             if response.status_code == 200 and res_data.get("ok"):
                 print(f"[Telegram Service] Telegram mesajı gönderildi -> ChatID: {chat_id}")
-                log_event("TELEGRAM_SENT", "INFO", f"Telegram mesajı başarıyla yollandı: {chat_id}")
+                await log_event(user_id="System", action="TELEGRAM_SENT", module="Telegram", details=f"Telegram mesajı başarıyla yollandı: {chat_id}")
                 return {"status": "success", "response": res_data}
             else:
                 err_desc = res_data.get("description", "Unknown Telegram API Error")
                 print(f"[Telegram Service Error] API Yanıtı ({response.status_code}): {err_desc}")
-                log_event("TELEGRAM_ERROR", "ERROR", f"Telegram API hatası: {err_desc}")
+                await log_event(user_id="System", action="TELEGRAM_ERROR", module="Telegram", details=f"Telegram API hatası: {err_desc}")
                 return {"status": "error", "message": err_desc}
 
     except Exception as e:
         print(f"[Telegram Service Exception]: {e}")
-        log_event("TELEGRAM_EXCEPTION", "ERROR", f"Telegram gönderme hatası: {e}")
+        await log_event(user_id="System", action="TELEGRAM_EXCEPTION", module="Telegram", details=f"Telegram gönderme hatası: {e}")
         return {"status": "error", "message": str(e)}
 
 

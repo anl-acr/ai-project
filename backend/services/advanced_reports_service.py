@@ -645,7 +645,8 @@ async def report_breaks_attendance(
             )
 
     # 3. Process Calls (Talk, Hold, ASA, Agent SL)
-    sip_to_ext_breaks = _build_sip_to_ext_map(users, _load_settings_json())
+    from backend.main import settings_db as _rep_sdb_breaks
+    sip_to_ext_breaks = _build_sip_to_ext_map(users, _rep_sdb_breaks)
     for c in calls:
         caller_s = _resolve_ext_token(c.caller_number, sip_to_ext_breaks)
         callee_s = _resolve_ext_token(c.callee_number, sip_to_ext_breaks)
@@ -1534,7 +1535,8 @@ async def report_disposition_codes(
 
     number_filter_clean = re.sub(r"\s+", "", str(number or "").strip().lower())
 
-    sip_to_ext_disp = _build_sip_to_ext_map(db_users, _load_settings_json())
+    from backend.main import settings_db as _rep_sdb_disp
+    sip_to_ext_disp = _build_sip_to_ext_map(db_users, _rep_sdb_disp)
 
     def _resolve_call_agent_identity(call_obj) -> tuple:
         hs = str(getattr(call_obj, "hangup_source", "") or "").strip()
@@ -2556,7 +2558,7 @@ async def report_department_location_pickup(
         else:
             row["missed"] += 1
 
-    sip_to_ext_dp = _build_sip_to_ext_map(users, settings_cfg)
+    sip_to_ext_dp = _build_sip_to_ext_map(users, settings_db)
     for c in calls:
         caller_s = _resolve_ext_token(c.caller_number, sip_to_ext_dp)
         callee_s = _resolve_ext_token(c.callee_number, sip_to_ext_dp)
@@ -4539,6 +4541,7 @@ async def _build_scheduled_report_bundle(
                 f"Kuyruk Çağrısı: <b>{len(q_calls)}</b> | Cevaplanan: <b>{len(q_ans)}</b> | Terk: <b>{len(q_calls) - len(q_ans)}</b> | Ort. Bekleme: <b>{q_wait_avg} sn</b>",
             )
         elif code == "reports_ring_group":
+            from backend.main import settings_db
             from backend.services.ring_group_service import build_ring_group_report_payload
             rg_rep = build_ring_group_report_payload(
                 calls=calls,
@@ -4552,6 +4555,7 @@ async def _build_scheduled_report_bundle(
                 f"Çalma Grubu Çağrısı: <b>{rg_sum.get('total_calls', 0)}</b> | Cevaplanan: <b>{rg_sum.get('answered_calls', 0)} (%{rg_sum.get('answer_rate_pct', 0)})</b> | Cevapsız: <b>{rg_sum.get('missed_calls', 0)}</b> | Ort. Bekleme: <b>{rg_sum.get('avg_wait_sec', 0)} sn</b>",
             )
         elif code == "reports_subscriber_summary":
+            from backend.main import settings_db
             from backend.services.pbx_reports_service import build_subscriber_summary_report
             sub_rep = build_subscriber_summary_report(
                 calls=calls,
@@ -4564,6 +4568,7 @@ async def _build_scheduled_report_bundle(
                 f"Abone: <b>{ss.get('total_subscribers', 0)}</b> (Aktif: <b>{ss.get('active_subscribers', 0)}</b>, Pasif: <b>{ss.get('passive_subscribers', 0)}</b>) | Gelen: <b>{ss.get('inbound_total', 0)}</b> | Giden: <b>{ss.get('outbound_total', 0)}</b> | Dahili: <b>{ss.get('internal_total', 0)}</b>",
             )
         elif code == "reports_direct_missed":
+            from backend.main import settings_db
             from backend.services.pbx_reports_service import build_direct_missed_report
             dm_rep = build_direct_missed_report(
                 calls=calls,

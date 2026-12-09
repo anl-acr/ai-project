@@ -185,7 +185,7 @@ async def _ami_queue_member_sync(queue_name: str, agent_ext: str, action: str, p
         return False
     try:
         from backend.services.ami_manager import get_ami_manager
-        ami = get_ami_manager()
+        ami = await get_ami_manager()
         if ami and getattr(ami, "connected", False):
             iface = f"PJSIP/{agent_ext}"
             if action == "add":
@@ -465,9 +465,10 @@ async def execute_queue_rebalance(
     db.add(
         EventLog(
             tenant_id=tk,
-            level="INFO",
-            source="SUPERVISOR_QUEUE_REBALANCE",
-            message=f"Süpervizör ({ctx['user_name']}) Dahili {ext} ({payload.agent_name or ext}) temsilcisini '{q_obj.name}' kuyruğundan {act_lbl}{dur_lbl}.",
+            user_id=ctx["user_id"] or ctx["user_name"],
+            action="SUPERVISOR_QUEUE_REBALANCE",
+            module="Supervisor",
+            details=f"Süpervizör ({ctx['user_name']}) Dahili {ext} ({payload.agent_name or ext}) temsilcisini '{q_obj.name}' kuyruğundan {act_lbl}{dur_lbl}.",
         )
     )
     await db.commit()
@@ -544,9 +545,10 @@ async def create_supervisor_broadcast(
     db.add(
         EventLog(
             tenant_id=ctx["tenant_key"],
-            level="WARN" if sev == "critical" else "INFO",
-            source="SUPERVISOR_BROADCAST",
-            message=f"Süpervizör ({b.sender_name}) duyuru yayınladı [{sev}]: {b.title or msg[:80]}",
+            user_id=ctx["user_id"] or b.sender_name,
+            action="SUPERVISOR_BROADCAST",
+            module="Supervisor",
+            details=f"Süpervizör ({b.sender_name}) duyuru yayınladı [{sev}]: {b.title or msg[:80]}",
         )
     )
     await db.commit()
@@ -714,12 +716,12 @@ async def ack_supervisor_broadcast(
     if not b:
         raise HTTPException(status_code=404, detail="Duyuru bulunamadı.")
 
+    ack_filters = [SupervisorBroadcastAck.user_id == ctx["user_id"]]
+    if ctx["extension"]:
+        ack_filters.append(SupervisorBroadcastAck.agent_ext == ctx["extension"])
     stmt_ex = select(SupervisorBroadcastAck).where(
         SupervisorBroadcastAck.broadcast_id == broadcast_id,
-        or_(
-            SupervisorBroadcastAck.agent_ext == ctx["extension"] if ctx["extension"] else False,
-            SupervisorBroadcastAck.user_id == ctx["user_id"],
-        ),
+        or_(*ack_filters),
     )
     if not (await db.execute(stmt_ex)).scalar_one_or_none():
         db.add(

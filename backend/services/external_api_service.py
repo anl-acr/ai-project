@@ -13,6 +13,7 @@ Bu modül:
 """
 
 import hashlib
+import os
 import secrets
 import time
 import ipaddress

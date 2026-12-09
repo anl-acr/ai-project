@@ -17,6 +17,9 @@ load_dotenv(os.path.join(PROJECT_ROOT, '.env'))
 load_dotenv(os.path.join(BASE_DIR, '.env'))
 import shutil
 import socket
+import struct
+import threading
+import urllib.parse
 import base64
 import httpx
 from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException, WebSocket, WebSocketDisconnect, BackgroundTasks, Request, Body, Query
@@ -27,6 +30,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, delete, update, func, text, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 from typing import Union, List, Optional, Dict, Any, Tuple
 
 RECORDINGS_DIR = os.path.join(PROJECT_ROOT, "recordings")
@@ -1501,6 +1505,8 @@ class UserSchema(BaseModel):
     password_expiry_months: Optional[int] = None
     device_lock_enabled: Optional[bool] = None
     trusted_devices: Optional[List[dict]] = None
+    auto_answer_enabled: Optional[bool] = False
+    auto_answer_delay_sec: Optional[int] = 1
 
 def generate_strong_sip_password(length=24):
     alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
@@ -24013,7 +24019,7 @@ async def resolve_sticky_agent_for_caller(
 
             if cfg.get("skip_if_busy", False):
                 try:
-                    live_st = get_live_extension_call_state(candidate_ext)
+                    live_st = get_live_user_call_state(candidate_ext, True)
                     if live_st in ("busy", "ringing"):
                         continue
                 except Exception:
@@ -27528,9 +27534,9 @@ async def save_conference(request: Request, user_info: dict = Depends(get_user_i
         
     save_settings(settings_db)
     try:
-        from sqlalchemy.orm import Session as _SyncSess
-        with _SyncSess(sync_engine) as _s:
-            _row = _s.get(SystemSetting, "conferences")
+        from backend.database.config import SyncSessionLocal
+        with SyncSessionLocal() as _s:
+            _row = _s.query(SystemSetting).filter(SystemSetting.key == "conferences").first()
             if _row:
                 _row.value = settings_db["conferences"]
             else:
@@ -27549,9 +27555,9 @@ async def delete_conference(conf_id: str):
     settings_db["conferences"] = [c for c in settings_db["conferences"] if c.get("id") != conf_id]
     save_settings(settings_db)
     try:
-        from sqlalchemy.orm import Session as _SyncSess
-        with _SyncSess(sync_engine) as _s:
-            _row = _s.get(SystemSetting, "conferences")
+        from backend.database.config import SyncSessionLocal
+        with SyncSessionLocal() as _s:
+            _row = _s.query(SystemSetting).filter(SystemSetting.key == "conferences").first()
             if _row:
                 _row.value = settings_db["conferences"]
             else:
@@ -28537,13 +28543,17 @@ async def save_ai_task_routing_endpoint(payload: dict, request: Request, user_in
     try:
         from backend.services.audit_logger import log_event
         await log_event(
-            event_type="SETTINGS_CHANGED",
-            user=user_info.get("username") or "admin",
-            ip_address=resolve_real_client_ip(request),
-            action="AI Görev & Model Yönlendirme Ayarları Kaydedildi",
-            target=cleaned.get("ollama_base_url", "local"),
-            status="success",
-            details={"max_cpu_threads": cleaned["max_cpu_threads"], "auto_unload_ram": cleaned["auto_unload_ram"]},
+            user_id=str(user_info.get("user_id") or user_info.get("username") or "admin"),
+            action="SETTINGS_CHANGED",
+            module="AI_Task_Routing",
+            details={
+                "summary": "AI Görev & Model Yönlendirme Ayarları Kaydedildi",
+                "ollama_base_url": cleaned.get("ollama_base_url", "local"),
+                "max_cpu_threads": cleaned["max_cpu_threads"],
+                "auto_unload_ram": cleaned["auto_unload_ram"],
+            },
+            ip_address=extract_client_ip(request),
+            tenant_id=target_tenant,
         )
     except Exception:
         pass
@@ -30013,6 +30023,7 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
     """Clones all agents, rules, trunks, queues, document_chunks, and settings from source to target tenant."""
     try:
         from backend.database.config import SyncSessionLocal
+        from backend.database import models
         db = SyncSessionLocal()
         try:
             # 1. Clone AIAgents
@@ -33211,10 +33222,12 @@ def _resolve_call_flip_extension(user_info: dict, explicit_ext: str = "") -> str
                     row = db_sess.query(SystemUser).filter(SystemUser.id == int(uid)).first()
                 if not row and uid:
                     row = db_sess.query(SystemUser).filter(
-                        (SystemUser.extension == uid) | (SystemUser.username == uid)
+                        (SystemUser.extension == uid) | (SystemUser.email == uid) | (SystemUser.sip_username == uid)
                     ).first()
                 if not row and uname:
-                    row = db_sess.query(SystemUser).filter(SystemUser.username == uname).first()
+                    row = db_sess.query(SystemUser).filter(
+                        (SystemUser.email == uname) | (SystemUser.full_name == uname)
+                    ).first()
                 if row and str(row.extension or "").strip():
                     return str(row.extension).strip()
         except Exception:
@@ -37507,7 +37520,8 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
         # Check recording pause state
         rec_paused = False
         try:
-            for p_k, p_v in list(active_recording_pauses.items()):
+            _rp_map = globals().get("active_recording_pauses") or globals().get("recording_pause_state") or {}
+            for p_k, p_v in list(_rp_map.items()):
                 if call.id in str(p_k) or (ch_name and str(ch_name) in str(p_k)):
                     rec_paused = bool(p_v.get("paused")) if isinstance(p_v, dict) else bool(p_v)
                     break
@@ -37891,9 +37905,11 @@ async def get_call_callflow_trace_endpoint(
                     )
                     _active_cf_t = [t for t in _cf_trunks if t.get("is_active", True) is not False]
                     if _active_cf_t:
-                        _cand_trunks = build_ordered_outbound_trunks(
+                        _m_rule = (_route_info or {}).get("matched_rule") or {}
+                        _pref_tn = str(_m_rule.get("trunk_name") or _m_rule.get("trunk") or "").strip().lower()
+                        _cand_trunks = sorted(
                             _active_cf_t,
-                            matched_rule=(_route_info or {}).get("matched_rule"),
+                            key=lambda tr: (0 if (_pref_tn and str(tr.get("trunk_name") or tr.get("name") or "").strip().lower() == _pref_tn) else 1),
                         )
                 except Exception:
                     pass
@@ -38101,8 +38117,9 @@ async def get_call_details(
     call_id: str,
     request: Request,
     db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
 ):
-    # Prevent shadowing of Asterisk dialplan GET /api/calls/resolve_chanspy
+    # Prevent shadowing of Asterisk dialplan static sub-paths under /api/calls/*
     if call_id == "resolve_chanspy":
         qp = request.query_params
         return await resolve_chanspy_endpoint(
@@ -38112,6 +38129,19 @@ async def get_call_details(
             channel=qp.get("channel", ""),
             db=db,
         )
+    if call_id == "register_ai_queue_slot":
+        qp = request.query_params
+        return await register_ai_queue_slot_endpoint(
+            slot_key=qp.get("slot_key", ""),
+            call_id=qp.get("call_id", ""),
+            caller=qp.get("caller", ""),
+            queue_ext=qp.get("queue_ext", ""),
+            parent_call_id=qp.get("parent_call_id", ""),
+            channel=qp.get("channel", ""),
+        )
+    if call_id == "release_ai_queue_slot":
+        qp = request.query_params
+        return await release_ai_queue_slot_endpoint(slot_key=qp.get("slot_key", ""))
     stmt = select(Call).where(Call.id == call_id)
     result = await db.execute(stmt)
     call = result.scalar_one_or_none()
@@ -45416,13 +45446,17 @@ async def get_agent_queue_peers(
     # Check live Asterisk channels if available
     live_busy_exts = {}
     try:
-        ami = get_ami_manager()
-        if ami and getattr(ami, "active_channels", None):
-            for ch_id, ch_info in list(ami.active_channels.items()):
-                ch_name = str(ch_info.get("channel") or "")
-                m_ext = re.search(r"PJSIP/(\d+)-", ch_name)
-                if m_ext:
-                    live_busy_exts[m_ext.group(1)] = ch_info.get("created_at") or now_utc
+        from backend.services.ami_manager import active_channels as _ami_active_chs, channel_states as _ami_ch_states
+        for ch_id, ch_val in list(_ami_active_chs.items()):
+            ch_name = str(ch_val.get("channel") if isinstance(ch_val, dict) else (ch_val or ""))
+            m_ext = re.search(r"(?:PJSIP|SIP)/(\d+)-", ch_name)
+            if m_ext:
+                live_busy_exts[m_ext.group(1)] = now_utc
+        for ch_id, st_info in list(_ami_ch_states.items()):
+            if isinstance(st_info, dict) and st_info.get("state") in ("busy", "ringing"):
+                e_s = str(st_info.get("exten") or "").strip()
+                if e_s and e_s.isdigit():
+                    live_busy_exts[e_s] = now_utc
     except Exception:
         pass
 
@@ -46068,7 +46102,7 @@ async def _finalize_voicemail_recording(
                 extension=eff_ext,
                 caller_number=eff_caller,
                 duration_seconds=dur_sec,
-                audio_path=active_wav,
+                recording_path=active_wav,
                 is_read=False,
                 created_at=now_utc,
             ))
@@ -46351,7 +46385,7 @@ async def reconcile_orphan_voicemails(db: AsyncSession):
                     extension=eff_ext,
                     caller_number=eff_caller,
                     duration_seconds=dur_sec,
-                    audio_path=active_wav,
+                    recording_path=active_wav,
                     is_read=False,
                     created_at=mtime_utc,
                 ))
@@ -49056,12 +49090,13 @@ async def get_advanced_security(user_info: dict = Depends(get_user_info)):
         q_list.append(entry)
         seen_exts.add(ext_s)
 
+    from backend.services.ami_manager import registered_endpoints as _sec_reg_eps
     for ext_s, u_ref in users_by_ext.items():
         if u_ref.get("outbound_quarantined") and ext_s not in seen_exts:
             q_list.append({
                 "extension": ext_s,
                 "full_name": u_ref.get("full_name") or f"Dahili {ext_s}",
-                "attacker_ip": registered_endpoints.get_ip(ext_s) or "Bilinmiyor",
+                "attacker_ip": _sec_reg_eps.get_ip(ext_s) or "Bilinmiyor",
                 "user_agent": "SIP İstemci",
                 "callee": "-",
                 "reason": "Otomatik Dış Arama Karantinası",
@@ -50632,7 +50667,7 @@ async def confirm_password_reset_endpoint(payload: PasswordResetConfirmSchema):
     mark_password_reset_token_used(token_data)
     full_name = str(user.get("full_name") or user.get("username") or "Kullanıcı")
     try:
-        log_event("PASSWORD_RESET_COMPLETED", "Auth", f"{full_name} şifre sıfırlama bağlantısı ile yeni şifresini oluşturdu.")
+        await log_event(user_id=str(user.get("id") or full_name), action="PASSWORD_RESET_COMPLETED", module="Auth", details=f"{full_name} şifre sıfırlama bağlantısı ile yeni şifresini oluşturdu.")
     except Exception:
         pass
 
@@ -51178,7 +51213,7 @@ async def send_user_app_invite_email_endpoint(user_id: str, payload: AppInviteEm
         )
 
     try:
-        log_event("APP_INVITE_EMAIL_SENT", "Auth", f"{full_name} ({target_email}) için uygulama kurulum ve kolay giriş bağlantısı gönderildi.")
+        await log_event(user_id=str(user.get("id") or full_name), action="APP_INVITE_EMAIL_SENT", module="Auth", details=f"{full_name} ({target_email}) için uygulama kurulum ve kolay giriş bağlantısı gönderildi.")
     except Exception:
         pass
 
@@ -55092,13 +55127,14 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
                                         all_active_member_keys.add(mv)
                             elif m_item:
                                 all_active_member_keys.add(str(m_item).strip())
-                for ag_key, ag_st in list(active_agent_status.items()):
+                from backend.services.agent_presence import active_agent_status as _sq_active_st, update_agent_state as _sq_upd_st
+                for ag_key, ag_st in list(_sq_active_st.items()):
                     if isinstance(ag_st, dict) and ag_st.get("is_logged_in"):
                         ag_ext = str(ag_st.get("extension") or "").strip()
                         ag_uid = str(ag_st.get("user_id") or "").strip()
                         check_keys = {k for k in (str(ag_key).strip(), ag_ext, ag_uid) if k}
                         if check_keys and not (check_keys & all_active_member_keys):
-                            update_agent_state(
+                            _sq_upd_st(
                                 is_logged_in=False,
                                 status="offline",
                                 current_break=None,
@@ -55816,8 +55852,8 @@ async def register_ai_queue_slot_endpoint(
                     if p_call:
                         if p_call.caller_number and caller_clean == "Bilinmeyen":
                             caller_clean = str(p_call.caller_number)
-                        if p_call.did:
-                            parent_did = str(p_call.did)
+                        if p_call.callee_number:
+                            parent_did = str(p_call.callee_number)
                         if p_call.tenant_id:
                             tenant_id = str(p_call.tenant_id)
                 if not existing_call:
@@ -55825,11 +55861,10 @@ async def register_ai_queue_slot_endpoint(
                         id=call_id,
                         tenant_id=tenant_id,
                         caller_number=caller_clean,
-                        did=parent_did,
-                        direction="inbound",
-                        status="active",
+                        callee_number=str(parent_did or eff_q or "ai_slot"),
+                        status="in_progress",
                         agent_name=agent_name,
-                        queue_name=eff_q or None,
+                        hangup_source=f"queue:{eff_q}" if eff_q else None,
                         start_time=datetime.datetime.utcnow(),
                         answered_at=datetime.datetime.utcnow(),
                     )
@@ -57317,8 +57352,8 @@ async def get_trunk_package_usage_report(request: Request, user_info: dict = Dep
                 trunks_cfg.append(dict(dt))
 
     # Turkey local time (UTC+3) for deterministic monthly package renewal at 00:00:00
-    now_utc_naive = datetime.utcnow()
-    now_local = now_utc_naive + timedelta(hours=3)
+    now_utc_naive = datetime.datetime.utcnow()
+    now_local = now_utc_naive + datetime.timedelta(hours=3)
 
     def _compute_cycle_window_local(reset_day_raw: int):
         r_day = min(31, max(1, int(reset_day_raw or 1)))
@@ -57326,26 +57361,26 @@ async def get_trunk_package_usage_report(request: Request, user_info: dict = Dep
         eff_curr_day = min(r_day, curr_max_day)
 
         if now_local.day >= eff_curr_day:
-            cycle_start_loc = datetime(now_local.year, now_local.month, eff_curr_day, 0, 0, 0)
+            cycle_start_loc = datetime.datetime(now_local.year, now_local.month, eff_curr_day, 0, 0, 0)
             ny = now_local.year + (1 if now_local.month == 12 else 0)
             nm = 1 if now_local.month == 12 else (now_local.month + 1)
             next_max_day = calendar.monthrange(ny, nm)[1]
-            next_cycle_loc = datetime(ny, nm, min(r_day, next_max_day), 0, 0, 0)
+            next_cycle_loc = datetime.datetime(ny, nm, min(r_day, next_max_day), 0, 0, 0)
         else:
             py = now_local.year - (1 if now_local.month == 1 else 0)
             pm = 12 if now_local.month == 1 else (now_local.month - 1)
             prev_max_day = calendar.monthrange(py, pm)[1]
-            cycle_start_loc = datetime(py, pm, min(r_day, prev_max_day), 0, 0, 0)
-            next_cycle_loc = datetime(now_local.year, now_local.month, eff_curr_day, 0, 0, 0)
+            cycle_start_loc = datetime.datetime(py, pm, min(r_day, prev_max_day), 0, 0, 0)
+            next_cycle_loc = datetime.datetime(now_local.year, now_local.month, eff_curr_day, 0, 0, 0)
 
         return cycle_start_loc, next_cycle_loc
 
     trunk_windows: Dict[str, Any] = {}
-    earliest_utc = now_utc_naive - timedelta(days=35)
+    earliest_utc = now_utc_naive - datetime.timedelta(days=35)
     for idx, t in enumerate(trunks_cfg):
         t_key = str(t.get("id") or t.get("trunk_name") or f"trunk_{idx}")
         c_start_loc, n_start_loc = _compute_cycle_window_local(t.get("package_reset_day") or 1)
-        c_start_utc = c_start_loc - timedelta(hours=3)
+        c_start_utc = c_start_loc - datetime.timedelta(hours=3)
         if c_start_utc < earliest_utc:
             earliest_utc = c_start_utc
         trunk_windows[t_key] = {
@@ -62319,7 +62354,7 @@ async def get_webrtc_config(request: Request, db: AsyncSession = Depends(get_db)
     try:
         user_info = None
         try:
-            user_info = get_current_user_optional(request)
+            user_info = getattr(request.state, "auth_user", None) or await get_user_info(request)
         except Exception:
             pass
             
@@ -63216,8 +63251,17 @@ def _restore_from_tar_archive_sync(tar_path: str) -> dict:
 
     temp_dir = tempfile.mkdtemp(prefix="ai_pbx_restore_")
     try:
+        abs_temp = os.path.realpath(temp_dir)
         with tarfile.open(tar_path, "r:gz") as tar:
-            tar.extractall(path=temp_dir)
+            safe_members = []
+            for m in tar.getmembers():
+                if m.issym() or m.islnk() or m.isdev():
+                    raise ValueError(f"Güvenlik ihlali: Yedek arşivinde izin verilmeyen dosya türü ({m.name}).")
+                dest_path = os.path.realpath(os.path.join(abs_temp, m.name))
+                if not (dest_path == abs_temp or dest_path.startswith(abs_temp + os.sep)):
+                    raise ValueError(f"Güvenlik ihlali (TarSlip): Yedek arşivinde geçersiz yol ({m.name}).")
+                safe_members.append(m)
+            tar.extractall(path=abs_temp, members=safe_members)
 
         extracted_dirs = [d for d in os.listdir(temp_dir) if os.path.isdir(os.path.join(temp_dir, d))]
         backup_folder = os.path.join(temp_dir, extracted_dirs[0]) if extracted_dirs else temp_dir
@@ -67740,11 +67784,20 @@ async def ext_api_v1_create_appointment(
 ):
     """Yeni Randevu Oluşturma (POST)"""
     auth = verify_external_api_request(request, settings_db, save_settings, "crm:write")
+    raw_dt_str = str(payload.get("appointment_time") or payload.get("appointment_date") or payload.get("date") or "").strip()
+    appt_dt = datetime.datetime.utcnow()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d"):
+        try:
+            if raw_dt_str:
+                appt_dt = datetime.datetime.strptime(raw_dt_str[:19], fmt)
+                break
+        except Exception:
+            pass
     new_appt = Appointment(
         tenant_id=auth["tenant_id"],
         customer_name=str(payload.get("customer_name") or payload.get("name") or "Müşteri"),
         customer_phone=str(payload.get("customer_phone") or payload.get("phone") or ""),
-        appointment_date=str(payload.get("appointment_date") or payload.get("date") or datetime.datetime.now().strftime("%Y-%m-%d %H:%M")),
+        appointment_time=appt_dt,
         notes=str(payload.get("notes") or ""),
         status=str(payload.get("status") or "confirmed"),
     )
@@ -67758,7 +67811,8 @@ async def ext_api_v1_create_appointment(
             "id": new_appt.id,
             "customer_name": new_appt.customer_name,
             "customer_phone": new_appt.customer_phone,
-            "appointment_date": str(new_appt.appointment_date),
+            "appointment_time": new_appt.appointment_time.isoformat() if new_appt.appointment_time else "",
+            "appointment_date": new_appt.appointment_time.isoformat() if new_appt.appointment_time else "",
             "status": new_appt.status,
         },
     }
@@ -67788,17 +67842,19 @@ async def ext_api_v1_send_whatsapp(
 
     from backend.services.whatsapp_service import send_whatsapp_message
     ch_cfg = settings_db.get("channels") or {}
-    ok = await send_whatsapp_message(
+    wa_res = await send_whatsapp_message(
         to_phone=phone,
-        message_text=message,
-        phone_number_id=ch_cfg.get("whatsapp_phone_number_id", ""),
-        access_token=ch_cfg.get("whatsapp_token", ""),
+        text=message,
+        phone_number_id=ch_cfg.get("whatsapp_phone_number_id") or None,
+        token=ch_cfg.get("whatsapp_token") or None,
     )
+    ok = isinstance(wa_res, dict) and str(wa_res.get("status") or "").lower() in ("sent", "success", "ok")
     return {
-        "status": "success" if ok else "queued",
+        "status": "success" if ok else "error",
         "action": "POST (WhatsApp Mesajı Gönderildi)",
         "phone": phone,
         "delivered_to_meta": bool(ok),
+        "detail": wa_res if not ok else None,
     }
 
 
@@ -70059,9 +70115,15 @@ async def get_subscriber_summary_report_endpoint(
 
     reg_endpoints = {}
     try:
-        ami = get_ami_manager()
-        if ami and isinstance(getattr(ami, "registered_endpoints", None), dict):
-            reg_endpoints = dict(ami.registered_endpoints)
+        from backend.services.ami_manager import registered_endpoints as _sub_reg_eps
+        _raw_map = getattr(_sub_reg_eps, "_endpoints", None) or getattr(_sub_reg_eps, "endpoints", None)
+        if isinstance(_raw_map, dict):
+            reg_endpoints = dict(_raw_map)
+        else:
+            for u_t in tenant_users:
+                e_s = str(u_t.get("extension") or "").strip()
+                if e_s and e_s in _sub_reg_eps:
+                    reg_endpoints[e_s] = {"ip": _sub_reg_eps.get_ip(e_s) or "", "registered": True}
     except Exception:
         reg_endpoints = {}
 

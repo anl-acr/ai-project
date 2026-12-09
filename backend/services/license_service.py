@@ -149,13 +149,9 @@ def verify_license_key(tenant_code: str, license_key: str) -> dict:
 
     lk_upper = raw_key.upper()
 
-    # Vendor Developer Mode / Bypass Check (for internal testing or migrations)
-    if os.getenv("AIDA_DEVELOPER_MODE") == "true" or "DEVELOPER-MASTER-BYPASS" in lk_upper:
-        return {"valid": True, "expires_at": "unlimited", "reason": "Geliştirici / İç Kurulum Bypass Modu", "custom_quotas": custom_quotas}
-
-    # Unlimited / Legacy Key Bypass
-    if any(kw in lk_upper for kw in ["UNLIMITED", "LIMITSIZ", "SURESIZ", "MASTER"]):
-        return {"valid": True, "expires_at": "unlimited", "reason": "Süresiz Lisans", "custom_quotas": custom_quotas}
+    # Vendor Developer Mode (strictly via explicit server env var — never via plaintext key bypass)
+    if os.getenv("AIDA_DEVELOPER_MODE") == "true":
+        return {"valid": True, "expires_at": "unlimited", "reason": "Geliştirici Modu", "custom_quotas": custom_quotas}
 
     parts = lk_upper.split("-")
     
@@ -174,13 +170,16 @@ def verify_license_key(tenant_code: str, license_key: str) -> dict:
     else:
         return {"valid": False, "expires_at": None, "reason": "Lisans anahtarı biçimi geçersiz."}
 
-    if len(date_part) != 8:
-        return {"valid": False, "expires_at": None, "reason": "Tarih biçimi geçersiz."}
-
-    yyyy = date_part[:4]
-    mm = date_part[4:6]
-    dd = date_part[6:8]
-    expiry_date_str = f"{yyyy}-{mm}-{dd}"
+    is_signed_unlimited = date_part in ("UNLIMITED", "SURESIZ", "99991231")
+    if is_signed_unlimited:
+        expiry_date_str = "unlimited" if date_part != "99991231" else "9999-12-31"
+    else:
+        if len(date_part) != 8 or not date_part.isdigit():
+            return {"valid": False, "expires_at": None, "reason": "Tarih biçimi geçersiz."}
+        yyyy = date_part[:4]
+        mm = date_part[4:6]
+        dd = date_part[6:8]
+        expiry_date_str = f"{yyyy}-{mm}-{dd}"
 
     # Hardware Binding Validation (Anti-Cloning Enforcement)
     current_hw_info = get_system_hardware_fingerprint()
@@ -210,6 +209,9 @@ def verify_license_key(tenant_code: str, license_key: str) -> dict:
 
     if sig_part.upper() not in valid_sigs:
         return {"valid": False, "expires_at": expiry_date_str, "reason": "Lisans imza doğrulaması başarısız (Sunucudaki /etc/nornia/license.secret anahtarı Panel ile eşleşmiyor veya lisans anahtarı değiştirilmiş)."}
+
+    if is_signed_unlimited:
+        return {"valid": True, "expires_at": "unlimited", "reason": "İmzalı Süresiz Lisans", "custom_quotas": custom_quotas}
 
     # Expiry Check (Evaluated in Turkey UTC+3 local time so expiry date is valid through 23:59:59 TR)
     try:

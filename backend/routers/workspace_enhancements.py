@@ -1306,18 +1306,17 @@ async def get_in_app_notifications(
         if len(seen_missed_phones) >= 5:
             break
 
-    # F) System Critical Events for Admins (last 12 hours)
+    # F) System Critical Events for Admins (last 12 hours, strictly tenant-isolated)
     if is_privileged:
         ev_cutoff = now_utc - datetime.timedelta(hours=12)
-        stmt_ev = (
-            select(EventLog)
-            .where(
+        stmt_ev = _apply_tenant_filter(
+            select(EventLog).where(
                 EventLog.timestamp >= ev_cutoff,
                 EventLog.action.in_(["TRUNK_DISCONNECTED", "LICENSE_WARNING", "SERVICE_ERROR", "PROCESS_ERROR"]),
-            )
-            .order_by(desc(EventLog.timestamp))
-            .limit(5)
-        )
+            ),
+            EventLog,
+            tenant_id,
+        ).order_by(desc(EventLog.timestamp)).limit(5)
         res_ev = await db.execute(stmt_ev)
         for ev in res_ev.scalars().all():
             ts_iso = ev.timestamp.isoformat() if ev.timestamp else now_utc.isoformat()
@@ -1437,8 +1436,16 @@ async def get_dashboard_widgets_summary(
             if "transfer" in h_src:
                 ai_handover_today += 1
 
+        sent_raw = str(getattr(c, "sentiment", "") or "").strip().lower()
         sent_val = getattr(c, "sentiment_score", None)
-        if sent_val is not None:
+        if sent_raw:
+            if any(k in sent_raw for k in ("pos", "oluml", "memnun", "happy", "good", "mutlu")):
+                sentiment_counts["positive"] += 1
+            elif any(k in sent_raw for k in ("neg", "olums", "öfke", "sinir", "kızgın", "angry", "bad", "şikayet")):
+                sentiment_counts["negative"] += 1
+            else:
+                sentiment_counts["neutral"] += 1
+        elif sent_val is not None:
             try:
                 sf = float(sent_val)
                 if sf > 0.2:

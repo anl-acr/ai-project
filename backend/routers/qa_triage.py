@@ -436,9 +436,10 @@ async def execute_qa_triage_action(
         db.add(
             EventLog(
                 tenant_id=case_obj.tenant_id or ctx["tenant_key"],
-                level="INFO",
-                source="QA_TRIAGE_COACH",
-                message=f"Süpervizör ({sup_name}) vaka #{case_obj.id} ({case_obj.agent_name or case_obj.call_id}) için koçluk gönderdi.",
+                user_id=ctx["user_id"] or sup_name,
+                action="QA_TRIAGE_COACH",
+                module="QA_Triage",
+                details=f"Süpervizör ({sup_name}) vaka #{case_obj.id} ({case_obj.agent_name or case_obj.call_id}) için koçluk gönderdi.",
             )
         )
         await db.commit()
@@ -498,9 +499,10 @@ async def execute_qa_triage_action(
         db.add(
             EventLog(
                 tenant_id=case_obj.tenant_id or ctx["tenant_key"],
-                level="INFO",
-                source="QA_TRIAGE_CALLBACK",
-                message=f"Süpervizör ({sup_name}) vaka #{case_obj.id} ({phone}) için acil müşteri kurtarma geri araması planladı.",
+                user_id=ctx["user_id"] or sup_name,
+                action="QA_TRIAGE_CALLBACK",
+                module="QA_Triage",
+                details=f"Süpervizör ({sup_name}) vaka #{case_obj.id} ({phone}) için acil müşteri kurtarma geri araması planladı.",
             )
         )
         await db.commit()
@@ -771,7 +773,7 @@ async def get_hybrid_qa_overview(request: Request, db: AsyncSession = Depends(ge
     # 1. QA Criteria
     res_q = await db.execute(_apply_tenant_filter(select(QAQuestion), QAQuestion, ctx["tenant_id"]))
     criteria = [
-        {"id": q.id, "question": q.question, "penalty_points": int(getattr(q, "penalty_points", 10) or 10)}
+        {"id": q.id, "question": q.question, "penalty_points": int(getattr(q, "max_score", None) or getattr(q, "penalty_points", None) or 10)}
         for q in res_q.scalars().all()
         if getattr(q, "is_active", True) is not False
     ]

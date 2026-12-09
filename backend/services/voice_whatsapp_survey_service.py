@@ -118,6 +118,11 @@ async def schedule_post_call_whatsapp_survey(
 
         from backend.services.whatsapp_service import send_whatsapp_message, send_whatsapp_buttons
 
+        def _wa_sent_ok(resp: Any) -> bool:
+            if isinstance(resp, dict):
+                return str(resp.get("status") or "").lower() in ("sent", "success", "ok")
+            return bool(resp)
+
         sent_ok = False
         # For 1-2 or 1-5 scale we can send interactive quick-reply buttons (Meta supports up to 3 buttons cleanly)
         if scale == "1-2":
@@ -129,7 +134,7 @@ async def schedule_post_call_whatsapp_survey(
                     {"id": "VOICE_SURVEY_1", "title": "Hayır (1)"},
                 ],
             )
-            sent_ok = bool(res_btn)
+            sent_ok = _wa_sent_ok(res_btn)
         elif scale == "1-5":
             res_btn = await send_whatsapp_buttons(
                 caller_clean,
@@ -140,10 +145,10 @@ async def schedule_post_call_whatsapp_survey(
                     {"id": "VOICE_SURVEY_1", "title": "1 - Kötü"},
                 ],
             )
-            sent_ok = bool(res_btn)
+            sent_ok = _wa_sent_ok(res_btn)
 
         if not sent_ok:
-            sent_ok = bool(await send_whatsapp_message(caller_clean, body_text))
+            sent_ok = _wa_sent_ok(await send_whatsapp_message(caller_clean, body_text))
 
         if sent_ok:
             _cleanup_expired_pending()

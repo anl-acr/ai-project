@@ -681,10 +681,10 @@ async def _run_ai_rag_reply(
     rag_context = ""
     if use_rag:
         try:
-            from backend.services.rag_service import query_knowledge_base
-            rag_hits = await query_knowledge_base(user_text, top_k=4, tenant_id=tenant_id)
-            if rag_hits:
-                rag_context = "\n".join([f"- {h}" for h in rag_hits[:4]])
+            from backend.services.rag_service import query_vector_search
+            rag_hits = await query_vector_search(user_text, limit=4, tenant_id=tenant_id)
+            if rag_hits and "bulunamadı" not in str(rag_hits).lower():
+                rag_context = str(rag_hits)[:2500]
         except Exception:
             pass
 

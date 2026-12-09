@@ -207,7 +207,7 @@ async def _scan_wallboard_alerts_once() -> None:
                 if channels_mode in ("both", "email") and sc.get("email") and "@" in sc["email"]:
                     try:
                         from backend.services.email_service import send_email_message
-                        await asyncio.to_thread(send_email_message, sc["email"], email_subj, email_body)
+                        await send_email_message(sc["email"], email_subj, email_body)
                         sent_targets.append(f"Mail:{sc['name']}")
                     except Exception as e_em:
                         print(f"[WallboardAlert Email Warning]: {e_em}")
@@ -216,10 +216,10 @@ async def _scan_wallboard_alerts_once() -> None:
                 session.add(
                     EventLog(
                         tenant_id=q_tid,
-                        event_type="WALLBOARD_ALERT",
-                        severity="warning",
-                        source="wallboard_alert_service",
-                        message=f"[{q_name} ({q_ext})] {' | '.join(breaches)} -> {', '.join(sent_targets) or 'Alıcı yok'}",
+                        user_id="System",
+                        action="WALLBOARD_ALERT",
+                        module="WallboardAlert",
+                        details=f"[{q_name} ({q_ext})] {' | '.join(breaches)} -> {', '.join(sent_targets) or 'Alıcı yok'}",
                     )
                 )
                 await session.commit()

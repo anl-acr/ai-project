@@ -115,6 +115,7 @@ async def log_event(
 
         async with AsyncSessionLocal() as session:
             new_log = EventLog(
+                tenant_id=eff_tid,
                 user_id=eff_user,
                 action=str(action) if action else "INFO",
                 module=eff_module,

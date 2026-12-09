@@ -290,15 +290,15 @@ async def send_email_message(
             msg.as_string()
         )
         if res.get("status") != "success":
-            log_event("EMAIL_EXCEPTION", "ERROR", f"E-posta gönderme hatası: {res.get('message')}")
+            await log_event(user_id="System", action="EMAIL_EXCEPTION", module="Email", details=f"E-posta gönderme hatası: {res.get('message')}")
             return res
         print(f"[Email Service] E-posta başarıyla gönderildi -> {', '.join(all_recipients)} ({res.get('used_endpoint')})")
-        log_event("EMAIL_SENT", "INFO", f"E-posta yollandı: {', '.join(all_recipients)}")
+        await log_event(user_id="System", action="EMAIL_SENT", module="Email", details=f"E-posta yollandı: {', '.join(all_recipients)}")
         return {"status": "success", "message": f"E-posta gönderildi: {', '.join(to_list)}"}
 
     except Exception as e:
         print(f"[Email Service Exception]: {e}")
-        log_event("EMAIL_EXCEPTION", "ERROR", f"E-posta gönderme hatası: {e}")
+        await log_event(user_id="System", action="EMAIL_EXCEPTION", module="Email", details=f"E-posta gönderme hatası: {e}")
         return {"status": "error", "message": str(e)}
 
 

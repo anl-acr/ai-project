@@ -712,13 +712,13 @@ async def handle_inbound_chat_message(
                                 wa_pid = matched_account.get("phone_number_id") if matched_account else recipient_phone_id
                                 if bot_buttons and len(bot_buttons) <= 3:
                                     wa_btns = [{"id": str(b.get("value") or b.get("id"))[:20], "title": str(b.get("label") or "")[:20]} for b in bot_buttons]
-                                    asyncio.create_task(send_whatsapp_buttons(sender_info, bot_reply_text, wa_btns, access_token=wa_tok, phone_number_id=wa_pid))
+                                    asyncio.create_task(send_whatsapp_buttons(sender_info, bot_reply_text, wa_btns, token=wa_tok, phone_number_id=wa_pid))
                                 else:
                                     full_wa_txt = bot_reply_text
                                     if bot_buttons:
                                         opts_txt = "\n".join([f"{i + 1}. {b.get('label')}" for i, b in enumerate(bot_buttons)])
                                         full_wa_txt = f"{bot_reply_text}\n\n{opts_txt}"
-                                    asyncio.create_task(send_whatsapp_message(sender_info, full_wa_txt, access_token=wa_tok, phone_number_id=wa_pid))
+                                    asyncio.create_task(send_whatsapp_message(sender_info, full_wa_txt, token=wa_tok, phone_number_id=wa_pid))
                             elif ch_l == "telegram":
                                 from backend.services.telegram_service import send_telegram_message
                                 tg_txt = bot_reply_text
@@ -730,7 +730,7 @@ async def handle_inbound_chat_message(
                                 meta_txt = bot_reply_text
                                 if bot_buttons:
                                     meta_txt += "\n\n" + "\n".join([f"{i + 1}. {b.get('label')}" for i, b in enumerate(bot_buttons)])
-                                asyncio.create_task(send_meta_message(ch_l, sender_info, meta_txt))
+                                asyncio.create_task(send_meta_message(recipient_id=sender_info, text=meta_txt, channel=ch_l))
                             elif ch_l in ("mail", "email"):
                                 from backend.services.email_service import send_email_message
                                 asyncio.create_task(send_email_message(sender_info, "Nornia Asistan Yanıtı", bot_reply_text))

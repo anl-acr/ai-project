@@ -628,6 +628,7 @@ def _select_best_available_agent_from_queue_data(
     q_data: dict,
     target_agent: str = "",
     exclude_extensions: set = None,
+    channel: str = "whatsapp",
 ) -> dict:
     """
     Filters and ranks queue members to pick the best available agent:
