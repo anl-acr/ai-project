@@ -494,9 +494,10 @@ async def _handle_text_actions(
                     await asyncio.sleep(0.18)
         except Exception as _e_dtmf:
             print(f"[Realtime DTMF Send Warning]: {_e_dtmf}")
-    m_tr = re.search(r"\[ACTION:\s*TRANSFER(?::([a-zA-Z0-9_+-]+))?\]", text, re.IGNORECASE)
+    m_tr = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", text, re.IGNORECASE)
     if m_tr:
-        target = (m_tr.group(1) or transfer_target or "200").strip()
+        raw_t = (m_tr.group(1) or "").strip()
+        target = re.sub(r"[\s\-()]+", "", raw_t) if raw_t else (transfer_target or "200")
         if on_transfer:
             await on_transfer(target)
         return True

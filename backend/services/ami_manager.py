@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import asyncio
 from panoramisk import Manager
@@ -1738,7 +1739,36 @@ async def redirect_call_to_human(call_id: str, extension: str = "transfer_to_hum
         print(f"[AMI] Hata: UniqueID {call_id} (Asterisk ID: {ast_id}) için aktif kanal adi bulunamadi.")
         return False
 
-    print(f"[AMI] Kanal {channel_name} transfer ediliyor -> Exten: {extension}, Context: {context} (DirectRoute: {is_direct_route})")
+    # Normalize external GSM/PSTN targets (e.g. "+90 507 179 63 72" / "90507..." / "507..." -> "05071796372")
+    raw_ext = str(extension or "").strip()
+    target_ext = raw_ext
+    if raw_ext and raw_ext != "transfer_to_human" and context == "webrtc_agents":
+        cleaned_ext = re.sub(r"[\s\-().]+", "", raw_ext)
+        digits_only = re.sub(r"\D", "", cleaned_ext)
+        if len(digits_only) == 10 and digits_only.startswith("5"):
+            target_ext = "0" + digits_only
+        elif len(digits_only) == 12 and digits_only.startswith("90"):
+            target_ext = "0" + digits_only[2:]
+        elif cleaned_ext.startswith("+"):
+            target_ext = cleaned_ext[1:]
+        else:
+            target_ext = cleaned_ext
+
+        # Authorize external GSM/PSTN transfer on inbound trunk channel (bypass WebRTC UDP ACL & enforce trunk DID CallerID)
+        eff_digits = re.sub(r"\D", "", target_ext)
+        if len(eff_digits) >= 10:
+            try:
+                from backend.main import set_callflow_outbound_override
+                set_callflow_outbound_override(
+                    call_id=str(call_id),
+                    callee=target_ext,
+                    caller_id_mode="trunk_did",
+                )
+                print(f"[AMI] Harici GSM/PSTN Transfer Yetkilendirildi: call_id={call_id} -> {target_ext}")
+            except Exception as _ov_err:
+                print(f"[AMI] Outbound override warning: {_ov_err}")
+
+    print(f"[AMI] Kanal {channel_name} transfer ediliyor -> Exten: {target_ext}, Context: {context} (DirectRoute: {is_direct_route})")
 
     try:
         await manager.send_action({
@@ -1760,7 +1790,7 @@ async def redirect_call_to_human(call_id: str, extension: str = "transfer_to_hum
     action = {
         'Action': 'Redirect',
         'Channel': channel_name,
-        'Exten': str(extension),
+        'Exten': str(target_ext),
         'Context': context,
         'Priority': '1'
     }

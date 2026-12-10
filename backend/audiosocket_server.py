@@ -4993,11 +4993,12 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     except Exception as _ed:
                                         print(f"[AI DTMF Send Warning]: {_ed}")
                                 asyncio.create_task(_send_ai_dtmf(call_id, dtmf_digits_send))
-                            transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::(\w+))?\]", clean_ai_text)
+                            transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", clean_ai_text, re.IGNORECASE)
                             if transfer_match or "[ACTION: TRANSFER]" in clean_ai_text:
-                                target_ext = transfer_match.group(1) if (transfer_match and transfer_match.group(1)) else "transfer_to_human"
+                                raw_target = transfer_match.group(1).strip() if (transfer_match and transfer_match.group(1)) else ""
+                                target_ext = re.sub(r"[\s\-()]+", "", raw_target) if raw_target else "transfer_to_human"
                                 print(f"[Action Marker] Call transfer requested to target extension: {target_ext}")
-                                clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER(?::\w+)?\]", "", clean_ai_text).strip()
+                                clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER(?::[+\d\w\-\s()]+)?\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
                                 call_handed_off = True
                                 if call_state is not None:
                                     call_state["handed_off"] = True
@@ -5008,6 +5009,14 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     except Exception:
                                         pass
                                 async def _exec_transfer_action(_cid: str, _tgt: str):
+                                    # Wait briefly so the AI's transfer announcement finishes playing before Asterisk redirects
+                                    try:
+                                        _wait_end = asyncio.get_running_loop().time() + 4.0
+                                        while not asterisk_write_queue.empty() and asyncio.get_running_loop().time() < _wait_end:
+                                            await asyncio.sleep(0.1)
+                                        await asyncio.sleep(0.25)
+                                    except Exception:
+                                        pass
                                     if warm_transfer_whisper_enabled and _tgt and _tgt != "transfer_to_human":
                                         try:
                                             from backend.services.tool_executor import warm_transfer_with_whisper_briefing
