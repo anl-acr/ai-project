@@ -8575,12 +8575,17 @@ same => n(deny_out),NoOp(GUVENLIK ENGELI: Yetkisiz veya sahte dis arama reddedil
 same => n,Progress()
 same => n,Playback(/var/spool/asterisk/monitor/tr_yetkisiz_arama,noanswer)
 same => n,Hangup(21)
-same => n(allow_out),NoOp(Dis arama onaylandi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}})
+same => n(allow_out),NoOp(Dis arama onaylandi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}}, MevcutUUID=${{CALL_UUID}})
+same => n,GotoIf($["${{CALL_UUID}}" != ""]?already_registered_out)
 same => n,Set(MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}})}})
 same => n,Set(__CALL_UUID=${{MD5_VAL:0:8}}-${{MD5_VAL:8:4}}-4${{MD5_VAL:13:3}}-a${{MD5_VAL:17:3}}-${{MD5_VAL:20:12}})
 same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_id=${{CALL_UUID}}&did=${{EXTEN}}&caller=${{CALLERID(num)}}&asterisk_id=${{UNIQUEID}}&direction=outbound&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
 same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?deny_out)
-same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,br(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
+same => n,Goto(out_do_mix)
+same => n(already_registered_out),Set(__APPEND_REC=1)
+same => n,Set(TR_MARK=${{CURL(http://{backend_host}/api/calls/mark_transfer_leg?call_id=${{URIENCODE(${{CALL_UUID}})}}&target_ext=${{URIENCODE(${{EXTEN}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&blindtransfer=${{URIENCODE(${{BLINDTRANSFER}})}}&transferer=${{URIENCODE(${{TRANSFERERNAME}})}})}})
+same => n(out_do_mix),StopMixMonitor()
+same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,${{IF($["${{APPEND_REC}}"="1"]?ab:b)}}r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Set(DIAL_NUM=${{IF($["${{EXTEN:0:1}}"="0"]?90${{EXTEN:1}}:${{EXTEN}})}})
 same => n,Gosub(outbound_failover_dial_sub,s,1(${{EXTEN}},${{DIAL_NUM}},60,0))
 same => n,Hangup()
@@ -8705,12 +8710,17 @@ same => n(deny_out_ext),NoOp(GUVENLIK ENGELI: Yetkisiz veya sahte dis arama redd
 same => n,Progress()
 same => n,Playback(/var/spool/asterisk/monitor/tr_yetkisiz_arama,noanswer)
 same => n,Hangup(21)
-same => n(allow_out_ext),NoOp(Dis arama onaylandi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}})
+same => n(allow_out_ext),NoOp(Dis arama onaylandi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}}, MevcutUUID=${{CALL_UUID}})
+same => n,GotoIf($["${{CALL_UUID}}" != ""]?already_registered_out_ext)
 same => n,Set(MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}})}})
 same => n,Set(__CALL_UUID=${{MD5_VAL:0:8}}-${{MD5_VAL:8:4}}-4${{MD5_VAL:13:3}}-a${{MD5_VAL:17:3}}-${{MD5_VAL:20:12}})
 same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_id=${{CALL_UUID}}&did=${{EXTEN}}&caller=${{CALLERID(num)}}&asterisk_id=${{UNIQUEID}}&direction=outbound&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
 same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?deny_out_ext)
-same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,br(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
+same => n,Goto(out_ext_do_mix)
+same => n(already_registered_out_ext),Set(__APPEND_REC=1)
+same => n,Set(TR_MARK=${{CURL(http://{backend_host}/api/calls/mark_transfer_leg?call_id=${{URIENCODE(${{CALL_UUID}})}}&target_ext=${{URIENCODE(${{EXTEN}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&blindtransfer=${{URIENCODE(${{BLINDTRANSFER}})}}&transferer=${{URIENCODE(${{TRANSFERERNAME}})}})}})
+same => n(out_ext_do_mix),StopMixMonitor()
+same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,${{IF($["${{APPEND_REC}}"="1"]?ab:b)}}r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Set(DIAL_NUM=${{IF($["${{EXTEN:0:1}}"="0"]?90${{EXTEN:1}}:${{EXTEN}})}})
 same => n,Gosub(outbound_failover_dial_sub,s,1(${{EXTEN}},${{DIAL_NUM}},60,0))
 same => n,Hangup()
@@ -12944,12 +12954,17 @@ async def process_call_recording_and_retention(call_id: str):
                 turns = list(res_tr.scalars().all())
                 if not turns and wav_path:
                     turns = await _auto_transcribe_call_recording(call_id, session)
+                else:
+                    # For AI -> Human/GSM transfers, append the post-transfer leg2 audio transcript cleanly after AI turns
+                    added_post_turns = await _append_post_transfer_segment_transcript(call_id, db_call, turns, session)
+                    if added_post_turns:
+                        turns.extend(added_post_turns)
 
                 # If external NAS / File Server storage is enabled, transfer the recording now
                 if retention.get("external_storage_enabled", False):
                     await asyncio.to_thread(_transfer_recording_to_external_storage_sync, call_id, retention)
 
-                if not db_call.summary or any(k in str(db_call.summary).lower() for k in ("çıkartılamadı", "algılanmadı", "dahili görüşme")):
+                if not db_call.summary or any(k in str(db_call.summary).lower() for k in ("çıkartılamadı", "algılanmadı", "dahili görüşme", "ai asistan")):
                     try:
                         from backend.services.call_analyzer import analyze_call
                         await analyze_call(call_id)
@@ -13000,6 +13015,10 @@ async def process_call_recording_and_retention(call_id: str):
 
             if not turns and wav_path:
                 turns = await _auto_transcribe_call_recording(call_id, session)
+            else:
+                added_post_dyn = await _append_post_transfer_segment_transcript(call_id, db_call, turns, session)
+                if added_post_dyn:
+                    turns.extend(added_post_dyn)
 
             mode = retention.get("dynamic_mode", "keep_on_match")
             speaker_filter = retention.get("dynamic_speaker", "both")
@@ -34436,6 +34455,26 @@ async def end_call_endpoint(
                 resolved_status = unans_parts[2] if len(unans_parts) > 2 and unans_parts[2] else "no_answer"
             elif db_call.status == "transferred" and resolved_status == "completed":
                 resolved_status = "transferred"
+
+            # Protect AI-handled calls when a post-AI GSM/human transfer target does not answer or is busy:
+            # The customer ALREADY spoke with the AI, so NEVER zero out duration or discard the AI recording!
+            _td_end_chk = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
+            _tc_end_chk = _td_end_chk.get("transfer_chain") if isinstance(_td_end_chk.get("transfer_chain"), list) else []
+            _is_ai_xfer_call = any(
+                isinstance(_h, dict) and (_h.get("type") == "ai_transfer" or str(_h.get("from_ext") or "") == "AI")
+                for _h in _tc_end_chk
+            )
+            if _is_ai_xfer_call and resolved_status in ("no_answer", "busy", "cancelled", "failed", "missed"):
+                _td_upd = dict(_td_end_chk)
+                _td_upd["transfer_leg_status"] = resolved_status
+                db_call.transfer_details = _td_upd
+                try:
+                    from sqlalchemy.orm.attributes import flag_modified
+                    flag_modified(db_call, "transfer_details")
+                except Exception:
+                    pass
+                resolved_status = "transferred"
+
             db_call.status = resolved_status
 
             wall_sec = max(0, int(dur_sec))
@@ -35725,14 +35764,22 @@ async def record_call_transfer_event(
     call_id: str = "",
     consult_call_id: str = "",
     channel: str = "",
-    device_source: str = ""
+    device_source: str = "",
+    from_name_override: str = "",
 ) -> Optional[str]:
     from_s = str(from_ext or "").strip()
     target_s = str(target_ext or "").strip()
     remote_s = str(remote_number or "").strip()
     cid_s = str(call_id or "").strip()
     consult_cid_s = str(consult_call_id or "").strip()
-    ttype = "attended" if "attend" in str(transfer_type or "").lower() else "blind"
+    _tt_low = str(transfer_type or "").lower()
+    if "ai" in _tt_low or from_s.upper() == "AI":
+        ttype = "ai_transfer"
+        from_s = "AI"
+    elif "attend" in _tt_low:
+        ttype = "attended"
+    else:
+        ttype = "blind"
     now_utc = datetime.datetime.utcnow()
 
     resolved_device = _resolve_device_source_from_channel_or_ext(channel=channel, ext=from_s, explicit_source=device_source)
@@ -35815,8 +35862,19 @@ async def record_call_transfer_event(
         if not remote_s:
             remote_s = c_caller if c_caller != from_s else c_callee
 
-        from_name = resolve_user_name_by_ext_or_id(from_s) or (f"Dahili {from_s}" if from_s else "Temsilci")
-        target_name = resolve_user_name_by_ext_or_id(target_s) or (f"Dahili {target_s}" if target_s else "Hedef")
+        if ttype == "ai_transfer" or from_s == "AI":
+            from_name = str(from_name_override or "").strip() or str(db_call.agent_name or "").strip() or "AI Sesli Asistan"
+        else:
+            from_name = str(from_name_override or "").strip() or resolve_user_name_by_ext_or_id(from_s) or (f"Dahili {from_s}" if from_s else "Temsilci")
+
+        _tgt_digits = re.sub(r"\D", "", target_s)
+        _resolved_tgt = resolve_user_name_by_ext_or_id(target_s)
+        if _resolved_tgt:
+            target_name = _resolved_tgt
+        elif len(_tgt_digits) >= 7:
+            target_name = f"GSM / Harici ({target_s})"
+        else:
+            target_name = f"Dahili {target_s}" if target_s else "Hedef"
 
         # Look for an internal consultation call between from_s and target_s (Attended Transfer Ara Görüşmesi)
         consult_call = None
@@ -35844,13 +35902,17 @@ async def record_call_transfer_event(
         td = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
         chain = list(td.get("transfer_chain") or []) if isinstance(td.get("transfer_chain"), list) else []
 
-        # Deduplicate if the same transfer hop (from_s -> target_s) was already recorded within the last 12 seconds
+        # Deduplicate if the same transfer hop (from_s -> target_s) was already recorded within the last 15 seconds
         if chain:
             last_hop = chain[-1]
-            if str(last_hop.get("to_ext") or "") == target_s:
+            _lh_to = str(last_hop.get("to_ext") or "")
+            _lh_d = re.sub(r"\D", "", _lh_to)
+            _t_d = re.sub(r"\D", "", target_s)
+            _same_target = (_lh_to == target_s) or (len(_lh_d) >= 10 and len(_t_d) >= 10 and _lh_d[-10:] == _t_d[-10:])
+            if _same_target:
                 try:
                     last_ts = datetime.datetime.fromisoformat(str(last_hop.get("timestamp") or "").replace("Z", ""))
-                    if abs((now_utc - last_ts).total_seconds()) <= 12:
+                    if abs((now_utc - last_ts).total_seconds()) <= 15:
                         if ttype == "attended" and last_hop.get("type") != "attended":
                             last_hop["type"] = "attended"
                             last_hop["type_label"] = "Ön Görüşmeli (Attended) Transfer"
@@ -35860,6 +35922,11 @@ async def record_call_transfer_event(
                             last_hop["device_source"] = resolved_device
                         td["transfer_chain"] = chain
                         db_call.transfer_details = td
+                        try:
+                            from sqlalchemy.orm.attributes import flag_modified
+                            flag_modified(db_call, "transfer_details")
+                        except Exception:
+                            pass
                         await session.commit()
                         return cid_main
                 except Exception:
@@ -35903,10 +35970,15 @@ async def record_call_transfer_event(
                 consult_rec_path = f"/api/recordings/{consult_call.id}.wav"
                 consult_dur_sec = int(consult_call.talk_duration or 0)
 
+        _hop_type_lbl = (
+            "AI Asistan → Canlı Temsilci Aktarımı"
+            if ttype == "ai_transfer"
+            else ("Ön Görüşmeli (Attended) Transfer" if ttype == "attended" else "Kör (Blind) Transfer")
+        )
         hop_entry = {
             "hop": hop_idx,
             "type": ttype,
-            "type_label": "Ön Görüşmeli (Attended) Transfer" if ttype == "attended" else "Kör (Blind) Transfer",
+            "type_label": _hop_type_lbl,
             "from_ext": from_s,
             "from_name": from_name,
             "to_ext": target_s,
@@ -35926,10 +35998,11 @@ async def record_call_transfer_event(
 
         # Build live audio_segments preview (will be finalized when call ends)
         segs = []
+        _is_ai_hop = (ttype == "ai_transfer" or from_s == "AI")
         segs.append({
             "id": "master",
             "kind": "master",
-            "label": "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
+            "label": "Tüm Görüşme (AI + Temsilci Birleşik Ana Kayıt)" if _is_ai_hop else "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
             "participants": f"{remote_s or c_caller} ↔ {from_name} ({from_s}) ➔ {target_name} ({target_s})",
             "recording_path": f"/api/recordings/{cid_main}.wav",
             "duration_sec": int(cur_wav_total_sec) or int(db_call.talk_duration or 0),
@@ -35938,7 +36011,7 @@ async def record_call_transfer_event(
             segs.append({
                 "id": f"seg{hop_idx}",
                 "kind": "leg1",
-                "label": f"{hop_idx}. Bölüm (Transfer Öncesi Görüşme: {from_name})",
+                "label": f"{hop_idx}. Bölüm — AI Asistan Görüşmesi ({from_name})" if _is_ai_hop else f"{hop_idx}. Bölüm (Transfer Öncesi Görüşme: {from_name})",
                 "participants": f"{remote_s or c_caller} ↔ {from_name} ({from_s})",
                 "recording_path": seg1_path,
                 "duration_sec": seg1_dur,
@@ -35955,15 +36028,20 @@ async def record_call_transfer_event(
             })
         td["audio_segments"] = segs
         db_call.transfer_details = td
+        try:
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(db_call, "transfer_details")
+        except Exception:
+            pass
 
         db_call.status = "transferred"
         if target_s:
             db_call.hangup_source = f"transfer:{target_s}"
-        db_call.agent_name = f"{from_name} ({from_s}) ➔ {target_name} ({target_s})"
-        type_tr = "Ön Görüşmeli Transfer" if ttype == "attended" else "Kör Transfer"
+        db_call.agent_name = f"{from_name} ({from_s}) ➔ {target_name}" if _is_ai_hop else f"{from_name} ({from_s}) ➔ {target_name} ({target_s})"
+        type_tr = "AI Asistan Aktarımı" if _is_ai_hop else ("Ön Görüşmeli Transfer" if ttype == "attended" else "Kör Transfer")
         db_call.summary = (
             f"{type_tr} ({resolved_device}): {remote_s or c_caller} ile görüşen {from_name} ({from_s}), "
-            f"çağrıyı {target_name} ({target_s}) dahilisine aktardı."
+            f"çağrıyı {target_name} ({target_s}) hedefine aktardı."
         )
 
         # Also annotate the consultation call so it links back to the parent customer call
@@ -36057,11 +36135,12 @@ async def _finalize_transfer_audio_segments(call_id: str):
                 hop["leg1_recording_path"] = leg1_path
                 hop["leg1_duration_sec"] = leg1_dur
 
+            _is_ai_h = (hop.get("type") == "ai_transfer" or h_from_ext == "AI")
             if leg1_path:
                 leg_segments.append({
                     "id": f"seg{h_num}",
                     "kind": "leg1",
-                    "label": f"{h_num}. Bölüm (İlk Görüşme: {h_from_name} - {h_from_ext})",
+                    "label": f"{h_num}. Bölüm — AI Asistan Görüşmesi ({h_from_name})" if _is_ai_h else f"{h_num}. Bölüm (İlk Görüşme: {h_from_name} - {h_from_ext})",
                     "participants": f"{cust_num} ↔ {h_from_name} ({h_from_ext})",
                     "recording_path": leg1_path,
                     "duration_sec": max(1, leg1_dur),
@@ -36111,7 +36190,7 @@ async def _finalize_transfer_audio_segments(call_id: str):
                     leg_segments.append({
                         "id": f"seg{seg_next_idx}",
                         "kind": "leg2",
-                        "label": f"{seg_next_idx}. Bölüm (Transfer Sonrası Görüşme: {h_to_name} - {h_to_ext})",
+                        "label": f"{seg_next_idx}. Bölüm — Canlı Temsilci Görüşmesi ({h_to_name})" if _is_ai_h else f"{seg_next_idx}. Bölüm (Transfer Sonrası Görüşme: {h_to_name} - {h_to_ext})",
                         "participants": f"{cust_num} ↔ {h_to_name} ({h_to_ext})",
                         "recording_path": leg2_path,
                         "duration_sec": max(1, leg2_dur),
@@ -36151,11 +36230,12 @@ async def _finalize_transfer_audio_segments(call_id: str):
                             total_wav_sec = float(merged_dur)
                             _WAV_DURATION_CACHE.clear()
 
+        _has_ai_chain = any(isinstance(_h, dict) and (_h.get("type") == "ai_transfer" or str(_h.get("from_ext") or "") == "AI") for _h in chain)
         master_dur_int = max(1, int(round(total_wav_sec))) if total_wav_sec > 0 else int(db_call.talk_duration or 0)
         segs.append({
             "id": "master",
             "kind": "master",
-            "label": "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
+            "label": "Tüm Görüşme (AI + Temsilci Birleşik Ana Kayıt)" if _has_ai_chain else "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
             "participants": f"{cust_num} ↔ {from_name} ({from_ext}) ➔ {to_name} ({to_ext})",
             "recording_path": f"/api/recordings/{call_id}.wav",
             "duration_sec": master_dur_int,
@@ -36164,6 +36244,11 @@ async def _finalize_transfer_audio_segments(call_id: str):
         td["transfer_chain"] = chain
         td["audio_segments"] = segs
         db_call.transfer_details = td
+        try:
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(db_call, "transfer_details")
+        except Exception:
+            pass
         if master_dur_int > int(db_call.talk_duration or 0):
             db_call.talk_duration = master_dur_int
         await session.commit()
@@ -38526,68 +38611,137 @@ def should_mask_transcripts(user_info: Optional[dict] = None) -> bool:
         return True
     return True
 
-async def _auto_transcribe_call_recording(call_id: str, db: AsyncSession) -> list:
+async def _append_post_transfer_segment_transcript(
+    call_id: str,
+    db_call: Call,
+    existing_turns: list,
+    db: AsyncSession,
+) -> list:
+    """
+    For AI -> Human/GSM transferred calls where AI turns already exist in `transcripts`,
+    transcribes ONLY the post-transfer leg2 segment (`{call_id}_seg2.wav`) and appends it
+    after a clean separator so the CDR transcript contains BOTH the AI dialogue and the
+    human representative/GSM conversation in chronological order.
+    """
+    try:
+        if not call_id or not db_call:
+            return []
+        td = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
+        chain = td.get("transfer_chain") if isinstance(td.get("transfer_chain"), list) else []
+        ai_hops = [h for h in chain if isinstance(h, dict) and (h.get("type") == "ai_transfer" or str(h.get("from_ext") or "") == "AI")]
+        if not ai_hops:
+            return []
+        # Skip if post-transfer separator was already appended (idempotent)
+        if any("Canlı Temsilciye Aktarıldı" in str(getattr(t, "text", "") or "") for t in (existing_turns or [])):
+            return []
+        last_hop = ai_hops[-1]
+        leg2_rec = str(last_hop.get("leg2_recording_path") or "").strip()
+        leg2_dur = int(last_hop.get("leg2_duration_sec") or 0)
+        if not leg2_rec or leg2_dur < 2:
+            return []
+        seg_fn = leg2_rec.split("/api/recordings/")[-1].split("?")[0].strip()
+        seg_disk_path = None
+        for p in (
+            os.path.join(RECORDINGS_DIR, seg_fn),
+            os.path.join("/var/spool/asterisk/monitor", seg_fn),
+            os.path.join("/mnt/nas/ai-recordings", seg_fn),
+        ):
+            if os.path.exists(p) and os.path.getsize(p) > 800:
+                seg_disk_path = p
+                break
+        if not seg_disk_path:
+            return []
+
+        to_lbl = str(last_hop.get("to_name") or last_hop.get("to_ext") or "Canlı Temsilci").strip()
+        last_ts = (
+            existing_turns[-1].timestamp
+            if existing_turns and getattr(existing_turns[-1], "timestamp", None)
+            else (db_call.start_time or datetime.datetime.utcnow())
+        )
+        start_after = last_ts + datetime.timedelta(seconds=2)
+        return await _auto_transcribe_call_recording(
+            call_id,
+            db,
+            custom_wav_path=seg_disk_path,
+            append_after_ts=start_after,
+            header_marker=f"--- Canlı Temsilciye Aktarıldı ({to_lbl}) ---",
+        )
+    except Exception as ex_pt:
+        print(f"[Post-Transfer Transcript Append Warning ({call_id})]: {ex_pt}")
+        return []
+
+
+async def _auto_transcribe_call_recording(
+    call_id: str,
+    db: AsyncSession,
+    custom_wav_path: Optional[str] = None,
+    append_after_ts: Optional[datetime.datetime] = None,
+    header_marker: str = "",
+) -> list:
     """
     If a call has no rows in `transcripts` yet (e.g. human-to-human Webphone/SIP call)
-    but has a `.wav` recording file on disk, automatically transcribes & diarizes
-    the audio (with bilingual [[ORIG:XX]] tagging when foreign speech is detected),
-    saves the turns to PostgreSQL `transcripts`, and returns them.
+    or when transcribing a post-transfer segment (`custom_wav_path`), automatically
+    transcribes & diarizes the audio (with bilingual [[ORIG:XX]] tagging when foreign
+    speech is detected), saves the turns to PostgreSQL `transcripts`, and returns them.
     """
     try:
         db_call = await db.get(Call, call_id)
-        base_time = (db_call.start_time if db_call and db_call.start_time else datetime.datetime.utcnow())
+        base_time = append_after_ts or (db_call.start_time if db_call and db_call.start_time else datetime.datetime.utcnow())
         target_tenant = (getattr(db_call, "tenant_id", None) or "tenant-default") if db_call else "tenant-default"
 
-        # Ensure any fresh recording in /var/spool/asterisk/monitor is synced first
-        await asyncio.to_thread(_sync_spool_recording_to_project_sync, call_id)
-
-        candidate_ids = [call_id]
-        if db_call and db_call.recording_path and "/api/recordings/" in str(db_call.recording_path):
-            rec_fn = str(db_call.recording_path).split("/api/recordings/")[-1].split("?")[0].strip()
-            if rec_fn.endswith(".wav"):
-                rec_cid = rec_fn[:-4]
-                if rec_cid and rec_cid not in candidate_ids:
-                    candidate_ids.append(rec_cid)
-
-        # Also check sibling Call rows within ±30s (e.g. webphone- ID vs Asterisk CALL_UUID)
-        if db_call and db_call.start_time:
-            try:
-                win_start = db_call.start_time - datetime.timedelta(seconds=30)
-                win_end = db_call.start_time + datetime.timedelta(seconds=30)
-                sib_stmt = (
-                    select(Call.id)
-                    .where(
-                        and_(
-                            Call.id != call_id,
-                            Call.caller_number == db_call.caller_number,
-                            Call.callee_number == db_call.callee_number,
-                            Call.start_time >= win_start,
-                            Call.start_time <= win_end,
-                        )
-                    )
-                    .order_by(Call.start_time.desc())
-                )
-                sib_res = await db.execute(sib_stmt)
-                for s_id in sib_res.scalars().all():
-                    if s_id and s_id not in candidate_ids:
-                        candidate_ids.append(s_id)
-            except Exception:
-                pass
-
         wav_path = None
-        for cid in candidate_ids:
-            await asyncio.to_thread(_sync_spool_recording_to_project_sync, cid)
-            fn = f"{cid}.wav"
-            for p in (
-                os.path.join(RECORDINGS_DIR, fn),
-                os.path.join("/var/spool/asterisk/monitor", fn),
-                os.path.join("/mnt/nas/ai-recordings", fn),
-            ):
-                if os.path.exists(p) and os.path.getsize(p) > 800:
-                    wav_path = p
+        if custom_wav_path and os.path.exists(custom_wav_path) and os.path.getsize(custom_wav_path) > 800:
+            wav_path = custom_wav_path
+        else:
+            # Ensure any fresh recording in /var/spool/asterisk/monitor is synced first
+            await asyncio.to_thread(_sync_spool_recording_to_project_sync, call_id)
+
+            candidate_ids = [call_id]
+            if db_call and db_call.recording_path and "/api/recordings/" in str(db_call.recording_path):
+                rec_fn = str(db_call.recording_path).split("/api/recordings/")[-1].split("?")[0].strip()
+                if rec_fn.endswith(".wav"):
+                    rec_cid = rec_fn[:-4]
+                    if rec_cid and rec_cid not in candidate_ids:
+                        candidate_ids.append(rec_cid)
+
+            # Also check sibling Call rows within ±30s (e.g. webphone- ID vs Asterisk CALL_UUID)
+            if db_call and db_call.start_time:
+                try:
+                    win_start = db_call.start_time - datetime.timedelta(seconds=30)
+                    win_end = db_call.start_time + datetime.timedelta(seconds=30)
+                    sib_stmt = (
+                        select(Call.id)
+                        .where(
+                            and_(
+                                Call.id != call_id,
+                                Call.caller_number == db_call.caller_number,
+                                Call.callee_number == db_call.callee_number,
+                                Call.start_time >= win_start,
+                                Call.start_time <= win_end,
+                            )
+                        )
+                        .order_by(Call.start_time.desc())
+                    )
+                    sib_res = await db.execute(sib_stmt)
+                    for s_id in sib_res.scalars().all():
+                        if s_id and s_id not in candidate_ids:
+                            candidate_ids.append(s_id)
+                except Exception:
+                    pass
+
+            for cid in candidate_ids:
+                await asyncio.to_thread(_sync_spool_recording_to_project_sync, cid)
+                fn = f"{cid}.wav"
+                for p in (
+                    os.path.join(RECORDINGS_DIR, fn),
+                    os.path.join("/var/spool/asterisk/monitor", fn),
+                    os.path.join("/mnt/nas/ai-recordings", fn),
+                ):
+                    if os.path.exists(p) and os.path.getsize(p) > 800:
+                        wav_path = p
+                        break
+                if wav_path:
                     break
-            if wav_path:
-                break
 
         if not wav_path:
             return []
@@ -38779,8 +38933,19 @@ async def _auto_transcribe_call_recording(call_id: str, db: AsyncSession) -> lis
             return []
 
         saved_rows = []
+        offset_step = 0
+        if header_marker:
+            hdr_obj = Transcript(
+                call_id=call_id,
+                speaker="system",
+                text=header_marker,
+                timestamp=base_time,
+            )
+            db.add(hdr_obj)
+            saved_rows.append(hdr_obj)
+            offset_step = 1
         for idx, (spk, txt) in enumerate(extracted_turns):
-            turn_ts = base_time + datetime.timedelta(seconds=idx * 4)
+            turn_ts = base_time + datetime.timedelta(seconds=(idx + offset_step) * 4)
             tr_obj = Transcript(
                 call_id=call_id,
                 speaker=spk,

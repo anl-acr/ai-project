@@ -4158,6 +4158,19 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                         if ok_w:
                             return
                     from backend.services.ami_manager import redirect_call_to_human as _rt_redirect
+                    try:
+                        from backend.main import record_call_transfer_event
+                        _ai_nm_rt = str((ai_agent or {}).get("name") or "AI Sesli Asistan").strip()
+                        await record_call_transfer_event(
+                            from_ext="AI",
+                            from_name_override=_ai_nm_rt,
+                            target_ext=target_ext,
+                            transfer_type="ai_transfer",
+                            call_id=call_id,
+                            device_source="AI Sesli Asistan",
+                        )
+                    except Exception as _rec_rt_err:
+                        print(f"[AI Transfer Segment Snapshot Warning]: {_rec_rt_err}")
                     await _rt_redirect(
                         call_id,
                         extension=target_ext,
@@ -5259,6 +5272,20 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                             else:
                                                 _tr_trunk = str(_matched_nd.get("outbound_trunk_id") or "").strip()
                                                 _tr_rule = str(_matched_nd.get("outbound_rule_id") or "").strip()
+                                    # Snapshot exact pre-transfer WAV offset & Leg 1 (AI Segment) before redirecting to Human/GSM
+                                    try:
+                                        from backend.main import record_call_transfer_event
+                                        _ai_nm_tr = str((ai_agent or {}).get("name") or "AI Sesli Asistan").strip()
+                                        await record_call_transfer_event(
+                                            from_ext="AI",
+                                            from_name_override=_ai_nm_tr,
+                                            target_ext=_tgt,
+                                            transfer_type="ai_transfer",
+                                            call_id=_cid,
+                                            device_source="AI Sesli Asistan",
+                                        )
+                                    except Exception as _rec_tr_err:
+                                        print(f"[AI Transfer Segment Snapshot Warning]: {_rec_tr_err}")
                                     await redirect_call_to_human(
                                         _cid,
                                         extension=_tgt,
