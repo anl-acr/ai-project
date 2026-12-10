@@ -116,6 +116,11 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   const [draggingNodeId, setDraggingNodeId] = useState(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
 
+  // Manual node connection state (supports both drag-to-connect and click-to-connect)
+  const [connectingFrom, setConnectingFrom] = useState(null); // { nodeId, portKey, x, y, startedAt }
+  const [connectCursor, setConnectCursor] = useState(null);   // { x, y }
+  const [hoveredConnId, setHoveredConnId] = useState(null);
+
   // Node editing modal/drawer state
   const [editingNode, setEditingNode] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -541,9 +546,94 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
     }
   };
 
+  // Cancel active connection mode with Escape key
+  useEffect(() => {
+    if (!connectingFrom) return;
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape") {
+        setConnectingFrom(null);
+        setConnectCursor(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [connectingFrom]);
+
+  const getCanvasPoint = (e) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: e.clientX - rect.left + (canvasRef.current?.scrollLeft || 0),
+      y: e.clientY - rect.top + (canvasRef.current?.scrollTop || 0)
+    };
+  };
+
+  const getOutputPortCoords = (node, portKey = "out") => {
+    const baseX = (node.x || 0) + 256;
+    if (node.type === "intent_branch" && Array.isArray(node.data?.intents) && portKey && portKey !== "out") {
+      const idx = node.data.intents.findIndex((it, i) => (it.key || `intent_${i}`) === portKey);
+      if (idx >= 0) {
+        return { x: baseX, y: (node.y || 0) + 64 + idx * 28 };
+      }
+    }
+    return { x: baseX, y: (node.y || 0) + 40 };
+  };
+
+  const handleStartConnection = (e, nodeId, portKey = "out") => {
+    e.stopPropagation();
+    e.preventDefault();
+    const srcNode = nodes.find((n) => n.id === nodeId);
+    if (!srcNode) return;
+    const coords = getOutputPortCoords(srcNode, portKey);
+    const pt = getCanvasPoint(e);
+    setDraggingNodeId(null);
+    setConnectingFrom({ nodeId, portKey, x: coords.x, y: coords.y, startedAt: Date.now() });
+    setConnectCursor(pt);
+  };
+
+  const handleCompleteConnection = (e, targetNodeId) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    if (!connectingFrom) return;
+    if (connectingFrom.nodeId === targetNodeId) {
+      setConnectingFrom(null);
+      setConnectCursor(null);
+      return;
+    }
+    const alreadyExists = connections.some(
+      (c) =>
+        c.fromNode === connectingFrom.nodeId &&
+        (c.fromPort || "out") === (connectingFrom.portKey || "out") &&
+        c.toNode === targetNodeId
+    );
+    if (!alreadyExists) {
+      const newConn = {
+        id: `c-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromNode: connectingFrom.nodeId,
+        fromPort: connectingFrom.portKey || "out",
+        toNode: targetNodeId,
+        toPort: "in"
+      };
+      setConnections((prev) => [...prev, newConn]);
+    }
+    setConnectingFrom(null);
+    setConnectCursor(null);
+  };
+
+  const handleDeleteConnection = (e, connId) => {
+    if (e) e.stopPropagation();
+    setConnections((prev) => prev.filter((c) => c.id !== connId));
+  };
+
   // Canvas Mouse Dragging Handlers
   const handleMouseDown = (e, nodeId) => {
     e.stopPropagation();
+    if (connectingFrom && connectingFrom.nodeId !== nodeId) {
+      handleCompleteConnection(e, nodeId);
+      return;
+    }
     setSelectedNodeId(nodeId);
     setDraggingNodeId(nodeId);
     const node = nodes.find(n => n.id === nodeId);
@@ -556,6 +646,10 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   };
 
   const handleMouseMove = (e) => {
+    if (connectingFrom) {
+      setConnectCursor(getCanvasPoint(e));
+      return;
+    }
     if (draggingNodeId) {
       const canvasRect = canvasRef.current?.getBoundingClientRect();
       if (!canvasRect) return;
@@ -574,6 +668,11 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
 
   const handleMouseUp = () => {
     setDraggingNodeId(null);
+    // If user dragged for >220ms and released on empty canvas, cancel connection; quick click stays in click-to-connect mode
+    if (connectingFrom && Date.now() - (connectingFrom.startedAt || 0) > 220) {
+      setConnectingFrom(null);
+      setConnectCursor(null);
+    }
   };
 
   const handleDeleteNode = (nodeId) => {
@@ -1077,51 +1176,184 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
           ref={canvasRef}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
+          onClick={() => {
+            if (connectingFrom && Date.now() - (connectingFrom.startedAt || 0) > 150) {
+              setConnectingFrom(null);
+              setConnectCursor(null);
+            }
+          }}
           className="flex-1 bg-slate-50/50 dark:bg-slate-900/50 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] relative overflow-auto select-none p-6"
         >
+          {/* Floating connection mode banner */}
+          {connectingFrom && (
+            <div className={`sticky top-2 left-1/2 -translate-x-1/2 w-fit z-30 px-3.5 py-1.5 rounded-full ${bg} text-white text-[11px] font-bold shadow-lg flex items-center gap-2 pointer-events-auto`}>
+              <GitBranch size={13} />
+              <span>Bağlantı modu aktif — Hedef düğüme veya sol giriş noktasına tıklayın (ESC iptal)</span>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setConnectingFrom(null); setConnectCursor(null); }}
+                className="ml-1 px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30 text-[10px]"
+              >
+                İptal
+              </button>
+            </div>
+          )}
+
           {/* SVG Connection Lines Canvas */}
-          <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
-            {connections.map(conn => {
-              const fromNode = nodes.find(n => n.id === conn.fromNode);
-              const toNode = nodes.find(n => n.id === conn.toNode);
-              if (!fromNode || !toNode) return null;
+          {(() => {
+            const maxX = nodes.reduce((m, n) => Math.max(m, (n.x || 0) + 320), 1600);
+            const maxY = nodes.reduce((m, n) => Math.max(m, (n.y || 0) + 260), 860);
+            return (
+              <svg
+                style={{ width: maxX, height: maxY }}
+                className="absolute top-0 left-0 pointer-events-none z-0"
+              >
+                {connections.map(conn => {
+                  const fromNode = nodes.find(n => n.id === conn.fromNode);
+                  const toNode = nodes.find(n => n.id === conn.toNode);
+                  if (!fromNode || !toNode) return null;
 
-              const x1 = fromNode.x + 256;
-              const y1 = fromNode.y + 40;
-              const x2 = toNode.x;
-              const y2 = toNode.y + 40;
-              const dx = Math.abs(x2 - x1) * 0.5;
+                  const outCoords = getOutputPortCoords(fromNode, conn.fromPort || "out");
+                  const x1 = outCoords.x;
+                  const y1 = outCoords.y;
+                  const x2 = toNode.x;
+                  const y2 = toNode.y + 40;
+                  const dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
 
-              const path = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+                  const path = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+                  const midX = (x1 + x2) / 2;
+                  const midY = (y1 + y2) / 2;
+                  const isHovered = hoveredConnId === conn.id;
 
-              return (
-                <path
-                  key={conn.id}
-                  d={path}
-                  fill="none"
-                  stroke="#0284c7"
-                  strokeWidth="2.5"
-                  strokeDasharray="4 2"
-                  className="animate-[dash_20s_linear_infinite]"
-                />
-              );
-            })}
-          </svg>
+                  return (
+                    <g
+                      key={conn.id}
+                      className="pointer-events-auto cursor-pointer"
+                      onMouseEnter={() => setHoveredConnId(conn.id)}
+                      onMouseLeave={() => setHoveredConnId(null)}
+                    >
+                      {/* Wide invisible hit target for easy hover/click */}
+                      <path
+                        d={path}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth="16"
+                        onClick={(e) => handleDeleteConnection(e, conn.id)}
+                      />
+                      <path
+                        d={path}
+                        fill="none"
+                        stroke={isHovered ? "#e11d48" : "#0284c7"}
+                        strokeWidth={isHovered ? "3" : "2.5"}
+                        strokeDasharray="4 2"
+                        className="animate-[dash_20s_linear_infinite] transition-colors"
+                      />
+                      {/* Delete badge on midpoint */}
+                      <g
+                        onClick={(e) => handleDeleteConnection(e, conn.id)}
+                        className={isHovered ? "opacity-100" : "opacity-60 hover:opacity-100"}
+                      >
+                        <circle cx={midX} cy={midY} r="9" fill={isHovered ? "#e11d48" : "#ffffff"} stroke={isHovered ? "#e11d48" : "#0284c7"} strokeWidth="1.5" />
+                        <text
+                          x={midX}
+                          y={midY + 3.5}
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="bold"
+                          fill={isHovered ? "#ffffff" : "#64748b"}
+                        >
+                          ×
+                        </text>
+                      </g>
+                    </g>
+                  );
+                })}
+
+                {/* Live preview Bezier line while connecting */}
+                {connectingFrom && connectCursor && (() => {
+                  const x1 = connectingFrom.x;
+                  const y1 = connectingFrom.y;
+                  const x2 = connectCursor.x;
+                  const y2 = connectCursor.y;
+                  const dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
+                  const livePath = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+                  return (
+                    <path
+                      d={livePath}
+                      fill="none"
+                      stroke="#0ea5e9"
+                      strokeWidth="2.5"
+                      strokeDasharray="6 4"
+                    />
+                  );
+                })()}
+              </svg>
+            );
+          })()}
 
           {/* Render Nodes */}
           {nodes.map(node => {
             const isSelected = selectedNodeId === node.id;
+            const isValidDropTarget = connectingFrom && connectingFrom.nodeId !== node.id;
             return (
               <div
                 key={node.id}
                 onMouseDown={(e) => handleMouseDown(e, node.id)}
+                onMouseUp={(e) => {
+                  if (connectingFrom && connectingFrom.nodeId !== node.id) {
+                    handleCompleteConnection(e, node.id);
+                  }
+                }}
                 style={{ left: node.x, top: node.y }}
-                className={`absolute w-64 bg-white/95 dark:bg-slate-950/90 rounded-2xl border backdrop-blur-md shadow-lg transition-shadow z-10 ${
-                  isSelected 
+                className={`absolute w-64 bg-white/95 dark:bg-slate-950/90 rounded-2xl border backdrop-blur-md shadow-lg transition-all z-10 ${
+                  isValidDropTarget
+                    ? "border-primary ring-2 ring-primary/30 cursor-crosshair"
+                    : isSelected 
                     ? "border-sky-500 ring-2 ring-sky-500/30" 
                     : "border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
                 }`}
               >
+                {/* Left Input Port (target for incoming arrows) */}
+                {node.type !== "greeting" && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      if (connectingFrom && connectingFrom.nodeId !== node.id) {
+                        handleCompleteConnection(e, node.id);
+                      }
+                    }}
+                    onMouseUp={(e) => {
+                      if (connectingFrom && connectingFrom.nodeId !== node.id) {
+                        handleCompleteConnection(e, node.id);
+                      }
+                    }}
+                    title="Giriş Noktası (Bağlantıyı buraya bırakın veya tıklayın)"
+                    className={`absolute -left-2.5 top-[32px] w-5 h-5 rounded-full border-2 border-white dark:border-slate-900 shadow-md flex items-center justify-center z-20 transition-transform ${
+                      isValidDropTarget
+                        ? `${bg} scale-125 ring-4 ring-primary/30 cursor-pointer`
+                        : "bg-slate-300 dark:bg-slate-600 hover:bg-primary hover:scale-110 cursor-crosshair"
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                  </button>
+                )}
+
+                {/* Right Output Port (source for outgoing arrows) */}
+                {node.type !== "hangup" && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => handleStartConnection(e, node.id, "out")}
+                    title="Çıkış Noktası — Sürükleyin veya tıklayarak başka bir düğüme bağlayın"
+                    className={`absolute -right-2.5 top-[32px] w-5 h-5 rounded-full ${bg} ${hover} border-2 border-white dark:border-slate-900 shadow-md flex items-center justify-center z-20 cursor-crosshair transition-transform hover:scale-125 ${
+                      connectingFrom?.nodeId === node.id && connectingFrom?.portKey === "out"
+                        ? "scale-125 ring-4 ring-primary/35"
+                        : ""
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                  </button>
+                )}
                 {/* Node Card Header */}
                 <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/50 rounded-t-2xl">
                   <div className="flex items-center gap-2 truncate">
@@ -1157,12 +1389,25 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                   )}
                   {node.type === "intent_branch" && (
                     <div className="space-y-1">
-                      {node.data?.intents?.map((intent, idx) => (
-                        <div key={idx} className="flex items-center justify-between text-[10px] bg-slate-100 dark:bg-slate-900/80 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
-                          <span className="text-sky-600 dark:text-sky-400 font-medium">{intent.label}</span>
-                          <ArrowRight size={10} className="text-slate-400" />
-                        </div>
-                      ))}
+                      {node.data?.intents?.map((intent, idx) => {
+                        const portKey = intent.key || `intent_${idx}`;
+                        const isConnActive = connectingFrom?.nodeId === node.id && connectingFrom?.portKey === portKey;
+                        return (
+                          <div key={idx} className="relative flex items-center justify-between text-[10px] bg-slate-100 dark:bg-slate-900/80 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+                            <span className={`${text} font-medium truncate pr-2`}>{intent.label}</span>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => handleStartConnection(e, node.id, portKey)}
+                              title={`"${intent.label}" dalını bir düğüme bağla`}
+                              className={`w-4 h-4 rounded-full ${bg} ${hover} text-white flex items-center justify-center shrink-0 cursor-crosshair transition-transform hover:scale-125 ${
+                                isConnActive ? "scale-125 ring-2 ring-primary/40" : ""
+                              }`}
+                            >
+                              <ArrowRight size={9} />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   {node.type === "directory_lookup" && (
@@ -1392,6 +1637,64 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                     onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, script: e.target.value } }))}
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
                   />
+                </div>
+              )}
+
+              {editingNode.type === "intent_branch" && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold">Niyet / Koşul Dalları</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existing = Array.isArray(editingNode.data?.intents) ? editingNode.data.intents : [];
+                        const nextKey = `branch_${Date.now()}`;
+                        setEditingNode(prev => ({
+                          ...prev,
+                          data: {
+                            ...prev.data,
+                            intents: [...existing, { key: nextKey, label: `Yeni Koşul ${existing.length + 1}`, targetNode: "" }]
+                          }
+                        }));
+                      }}
+                      title="Yeni Niyet Dalı Ekle"
+                      className={`${bg} ${hover} text-white rounded-xl h-8 w-8 flex items-center justify-center shrink-0 transition`}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {(Array.isArray(editingNode.data?.intents) ? editingNode.data.intents : []).map((intent, idx) => (
+                      <div key={intent.key || idx} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={intent.label || ""}
+                          onChange={(e) => {
+                            const updated = (editingNode.data?.intents || []).map((it, i) =>
+                              i === idx ? { ...it, label: e.target.value } : it
+                            );
+                            setEditingNode(prev => ({ ...prev, data: { ...prev.data, intents: updated } }));
+                          }}
+                          placeholder="Örn: Evet, satış temsilcisi ile görüşmek istiyor"
+                          className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = (editingNode.data?.intents || []).filter((_, i) => i !== idx);
+                            setEditingNode(prev => ({ ...prev, data: { ...prev.data, intents: updated } }));
+                          }}
+                          title="Dalı Sil"
+                          className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-rose-500 hover:border-rose-300 transition"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Her dalın sağındaki ok noktasından sürükleyerek veya tıklayarak hedef düğüme bağlayabilirsiniz.
+                  </p>
                 </div>
               )}
 

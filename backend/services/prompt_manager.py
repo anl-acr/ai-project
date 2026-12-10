@@ -88,12 +88,33 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
                 compiled_parts.append(f"  - [{title}]: {script}")
     intent_nodes = [n for n in nodes if n.get("type") == "intent_branch"]
     if intent_nodes:
+        conns_list = scenario_flow.get("connections", []) or []
+        node_by_id = {str(n.get("id")): n for n in nodes if isinstance(n, dict) and n.get("id")}
         compiled_parts.append("\n• MÜŞTERİ NİYETİNE GÖRE DALLANMA VE YÖNLENDİRME:")
         for in_node in intent_nodes:
+            in_id = str(in_node.get("id") or "")
             intents = in_node.get("data", {}).get("intents", [])
-            for intent in intents:
+            for idx_i, intent in enumerate(intents):
                 lbl = intent.get("label", "")
-                if lbl:
+                if not lbl:
+                    continue
+                p_key = intent.get("key") or f"intent_{idx_i}"
+                matched_conn = next(
+                    (c for c in conns_list if str(c.get("fromNode")) == in_id and str(c.get("fromPort") or "") == str(p_key)),
+                    None,
+                )
+                target_nd = node_by_id.get(str(matched_conn.get("toNode"))) if matched_conn else None
+                if target_nd:
+                    t_title = target_nd.get("title") or target_nd.get("type")
+                    t_type = target_nd.get("type")
+                    if t_type == "transfer":
+                        t_num = (target_nd.get("data") or {}).get("target") or "200"
+                        compiled_parts.append(f"  - Eğer '{lbl}': [{t_title}] adımına geç ve çağrıyı '{t_num}' hedefine aktar ('[ACTION: TRANSFER:{t_num}]').")
+                    elif t_type == "hangup":
+                        compiled_parts.append(f"  - Eğer '{lbl}': [{t_title}] adımına geç, vedalaş ve çağrıyı sonlandır ('[ACTION: HANGUP]').")
+                    else:
+                        compiled_parts.append(f"  - Eğer '{lbl}': [{t_title}] adımına geç ve ilgili yönergeyi uygula.")
+                else:
                     compiled_parts.append(f"  - Eğer {lbl}: Bu senaryo adımına uygun rehberliği takip et.")
     dir_nodes = [n for n in nodes if n.get("type") == "directory_lookup"]
     for dn in dir_nodes:
