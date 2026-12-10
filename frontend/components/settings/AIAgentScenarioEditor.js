@@ -583,14 +583,44 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   };
 
   const handleOpenEditModal = (node) => {
-    setEditingNode(JSON.parse(JSON.stringify(node)));
+    const cloned = JSON.parse(JSON.stringify(node));
+    if (cloned.type === "form_capture") {
+      cloned.data = {
+        ...(cloned.data || {}),
+        fieldsText: Array.isArray(cloned.data?.fields)
+          ? cloned.data.fields.join("\n")
+          : String(cloned.data?.fields || "")
+      };
+    }
+    setEditingNode(cloned);
     setTargetSearch("");
     setIsEditModalOpen(true);
   };
 
   const handleSaveNodeEdit = () => {
     if (!editingNode) return;
-    setNodes(prev => prev.map(n => n.id === editingNode.id ? editingNode : n));
+    let nodeToSave = editingNode;
+    if (editingNode.type === "form_capture") {
+      const rawText =
+        typeof editingNode.data?.fieldsText === "string"
+          ? editingNode.data.fieldsText
+          : Array.isArray(editingNode.data?.fields)
+          ? editingNode.data.fields.join("\n")
+          : String(editingNode.data?.fields || "");
+      const parsedFields = rawText
+        .split(/[\n,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const { fieldsText, ...restData } = editingNode.data || {};
+      nodeToSave = {
+        ...editingNode,
+        data: {
+          ...restData,
+          fields: parsedFields
+        }
+      };
+    }
+    setNodes(prev => prev.map(n => n.id === nodeToSave.id ? nodeToSave : n));
     setIsEditModalOpen(false);
     setEditingNode(null);
   };
@@ -1707,14 +1737,19 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                     Toplanacak Bilgiler (Her satıra veya virgülle bir alan yazın)
                   </label>
                   <textarea
-                    rows={4}
-                    value={Array.isArray(editingNode.data?.fields) ? editingNode.data.fields.join("\n") : (editingNode.data?.fields || "")}
+                    rows={5}
+                    value={
+                      typeof editingNode.data?.fieldsText === "string"
+                        ? editingNode.data.fieldsText
+                        : Array.isArray(editingNode.data?.fields)
+                        ? editingNode.data.fields.join("\n")
+                        : (editingNode.data?.fields || "")
+                    }
                     onChange={(e) => {
-                      const parsed = e.target.value
-                        .split(/[\n,]+/)
-                        .map((s) => s.trim())
-                        .filter(Boolean);
-                      setEditingNode(prev => ({ ...prev, data: { ...prev.data, fields: parsed } }));
+                      setEditingNode(prev => ({
+                        ...prev,
+                        data: { ...prev.data, fieldsText: e.target.value }
+                      }));
                     }}
                     placeholder={"Ad Soyad\nFirma Adı\nTelefon Numarası\nE-Posta Adresi\nTalep Özeti"}
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
