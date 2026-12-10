@@ -3001,8 +3001,28 @@ def get_ai_agent_for_did(did: str) -> dict:
     eval_res = evaluate_call_flow_action(did)
     return eval_res.get("agent")
 
-def resample_8k_to_16k(data: bytes) -> bytes:
-    """Resamples 8kHz mono 16-bit PCM to 16kHz mono 16-bit PCM (simple sample doubling)."""
+try:
+    import audioop as _audioop
+except Exception:
+    _audioop = None
+
+
+def resample_8k_to_16k(data: bytes, state_holder: list = None) -> bytes:
+    """Resamples 8kHz mono 16-bit PCM to 16kHz mono 16-bit PCM using C-speed audioop.ratecv (with safe fallback)."""
+    if not data:
+        return b""
+    if _audioop is not None:
+        try:
+            st = state_holder[0] if (state_holder is not None and len(state_holder) > 0) else None
+            converted, new_st = _audioop.ratecv(data, 2, 1, 8000, 16000, st)
+            if state_holder is not None:
+                if len(state_holder) > 0:
+                    state_holder[0] = new_st
+                else:
+                    state_holder.append(new_st)
+            return converted
+        except Exception:
+            pass
     out = bytearray(len(data) * 2)
     for i in range(0, len(data), 2):
         sample = data[i:i+2]
@@ -3010,8 +3030,32 @@ def resample_8k_to_16k(data: bytes) -> bytes:
         out[i*2+2:i*2+4] = sample
     return bytes(out)
 
-def resample_pcm_to_8k(data: bytes, in_rate: int = 24000, leftover: bytearray = None) -> bytes:
-    """Dynamically resamples mono 16-bit PCM (16kHz or 24kHz) to 8kHz mono 16-bit PCM for Asterisk with leftover sample boundary preservation to eliminate voice speed distortion and crackling."""
+def resample_pcm_to_8k(data: bytes, in_rate: int = 24000, leftover: bytearray = None, state_holder: list = None) -> bytes:
+    """Dynamically resamples mono 16-bit PCM (16kHz or 24kHz) to 8kHz mono 16-bit PCM for Asterisk using C-speed audioop.ratecv (zero event-loop stall & anti-aliased)."""
+    if not data:
+        return b""
+    if _audioop is not None:
+        try:
+            # Ensure even byte length (16-bit samples)
+            if leftover is not None and len(leftover) > 0:
+                data = bytes(leftover) + data
+                leftover.clear()
+            if len(data) % 2 == 1:
+                if leftover is not None:
+                    leftover.append(data[-1])
+                data = data[:-1]
+            if not data:
+                return b""
+            st = state_holder[0] if (state_holder is not None and len(state_holder) > 0) else None
+            converted, new_st = _audioop.ratecv(data, 2, 1, int(in_rate or 24000), 8000, st)
+            if state_holder is not None:
+                if len(state_holder) > 0:
+                    state_holder[0] = new_st
+                else:
+                    state_holder.append(new_st)
+            return converted
+        except Exception:
+            pass
     import array
     if leftover is not None and len(leftover) > 0:
         data = bytes(leftover) + data
@@ -4670,10 +4714,13 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         frame_count += 1
                         if inbound_denoiser is not None:
                             payload = inbound_denoiser.process_frame(payload)
-                        # Gürültü ve sessizlik analizi için genlik hesaplama
-                        import array
-                        samples = array.array('h', payload)
-                        avg_amplitude = sum(abs(s) for s in samples) / len(samples) if samples else 0
+                        # C-speed amplitude calculation (prevents Python loop stalls at 50 FPS)
+                        if _audioop is not None:
+                            avg_amplitude = _audioop.rms(payload, 2) * 0.78
+                        else:
+                            import array
+                            samples = array.array('h', payload)
+                            avg_amplitude = sum(abs(s) for s in samples) / len(samples) if samples else 0
                         if avg_amplitude > call_state["max_avg_amplitude"]:
                             call_state["max_avg_amplitude"] = avg_amplitude
                             
@@ -4684,22 +4731,27 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             buf_bytes = bytes(audio_buffer)
                             audio_buffer.clear()
                             
-                            import array
-                            samples_16 = array.array('h', buf_bytes)
-                            buf_avg_amp = sum(abs(s) for s in samples_16) / len(samples_16) if samples_16 else 0
+                            if _audioop is not None:
+                                buf_avg_amp = _audioop.rms(buf_bytes, 2) * 0.78
+                            else:
+                                import array
+                                samples_16 = array.array('h', buf_bytes)
+                                buf_avg_amp = sum(abs(s) for s in samples_16) / len(samples_16) if samples_16 else 0
                             call_state["last_buf_amp"] = buf_avg_amp
                             
-                            if buf_avg_amp >= barge_in_threshold_amp:
+                            # Dynamic echo floor during AI speech prevents GSM earpiece echo from falsely chopping AI sentences
+                            is_speaking = call_state.get("model_is_speaking", False)
+                            eff_barge_amp = max(barge_in_threshold_amp, 420) if is_speaking else barge_in_threshold_amp
+                            if buf_avg_amp >= eff_barge_amp:
                                 call_state["consecutive_voice_chunks"] = call_state.get("consecutive_voice_chunks", 0) + 1
                                 call_state["last_activity_ts"] = asyncio.get_event_loop().time()
                             else:
                                 call_state["consecutive_voice_chunks"] = 0
                             
                             # Evaluate Barge-in & Echo Suppression while AI is speaking
-                            is_speaking = call_state.get("model_is_speaking", False)
                             barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
                             
-                            if is_speaking and (barge_in_blocked or buf_avg_amp < barge_in_threshold_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks):
+                            if is_speaking and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks):
                                 pcm_16k = b'\x00' * 3200
                             else:
                                 pcm_16k = resample_8k_to_16k(buf_bytes)
@@ -4744,6 +4796,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             loop = asyncio.get_event_loop()
             next_time = loop.time()
             ambient_idx = 0
+            # Adaptive Jitter Pre-Buffer: prevents WAN WebSocket micro-gaps from dropping silence mid-word
+            playing_burst = False
+            underrun_count = 0
             
             try:
                 while True:
@@ -4773,17 +4828,37 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 call_state["should_hangup"] = True
 
                     is_voice_frame = False
-                    try:
-                        audio_out = asterisk_write_queue.get_nowait()
-                        if len(audio_out) < 320:
-                            audio_out = audio_out + b'\x00' * (320 - len(audio_out))
-                        elif len(audio_out) > 320:
-                            audio_out = audio_out[:320]
-                        asterisk_write_queue.task_done()
-                        is_voice_frame = True
-                        call_state["last_activity_ts"] = now_check
-                    except asyncio.QueueEmpty:
-                        if call_state["should_hangup"] and not call_state["model_is_speaking"]:
+                    q_sz = asterisk_write_queue.qsize()
+                    # Pre-buffer 6 frames (120ms) at utterance start (or 8 frames = 160ms if prior underrun occurred)
+                    prebuf_target = 8 if underrun_count > 0 else 6
+                    if not playing_burst:
+                        if q_sz >= prebuf_target or (
+                            q_sz > 0
+                            and (
+                                not call_state.get("model_is_speaking", False)
+                                or call_state.get("turn_complete_received", False)
+                            )
+                        ):
+                            playing_burst = True
+                    if playing_burst:
+                        try:
+                            audio_out = asterisk_write_queue.get_nowait()
+                            if len(audio_out) < 320:
+                                audio_out = audio_out + b'\x00' * (320 - len(audio_out))
+                            elif len(audio_out) > 320:
+                                audio_out = audio_out[:320]
+                            asterisk_write_queue.task_done()
+                            is_voice_frame = True
+                            call_state["last_activity_ts"] = now_check
+                        except asyncio.QueueEmpty:
+                            playing_burst = False
+                            if call_state.get("model_is_speaking", False):
+                                underrun_count = min(5, underrun_count + 1)
+                            else:
+                                underrun_count = 0
+                            audio_out = silence_frame
+                    else:
+                        if q_sz == 0 and call_state["should_hangup"] and not call_state["model_is_speaking"]:
                             print("Görüşme sonlandırma aracı çağrıldı ve ses kuyruğu boşaldı. Çağrı sonlandırılıyor...")
                             if call_id:
                                 from backend.services.ami_manager import hangup_call as ami_hangup_call
@@ -4791,7 +4866,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             break
                         audio_out = silence_frame
                     
-                    # Mix Ambient Background Noise if enabled for this agent
+                    # Mix Ambient Background Noise if enabled for this agent (C-speed audioop.add)
                     if bg_noise_enabled and ambient_frames_loop:
                         should_mix = (
                             bg_noise_mode == "always"
@@ -4802,17 +4877,20 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             amb_frame = ambient_frames_loop[ambient_idx % len(ambient_frames_loop)]
                             ambient_idx += 1
                             if is_voice_frame:
-                                import array
-                                v_arr = array.array('h', audio_out)
-                                a_arr = array.array('h', amb_frame)
-                                for s_i in range(len(v_arr)):
-                                    mixed = v_arr[s_i] + a_arr[s_i]
-                                    if mixed > 32767:
-                                        mixed = 32767
-                                    elif mixed < -32768:
-                                        mixed = -32768
-                                    v_arr[s_i] = mixed
-                                audio_out = v_arr.tobytes()
+                                if _audioop is not None and len(amb_frame) == len(audio_out):
+                                    audio_out = _audioop.add(audio_out, amb_frame, 2)
+                                else:
+                                    import array
+                                    v_arr = array.array('h', audio_out)
+                                    a_arr = array.array('h', amb_frame)
+                                    for s_i in range(len(v_arr)):
+                                        mixed = v_arr[s_i] + a_arr[s_i]
+                                        if mixed > 32767:
+                                            mixed = 32767
+                                        elif mixed < -32768:
+                                            mixed = -32768
+                                        v_arr[s_i] = mixed
+                                    audio_out = v_arr.tobytes()
                             else:
                                 audio_out = amb_frame
                     
@@ -4825,8 +4903,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     delay = next_time - now
                     if delay > 0:
                         await asyncio.sleep(delay)
-                    elif delay < -0.1:
-                        # Only reset clock anchor if lag exceeds 100ms to prevent clock jitter crackle
+                    elif delay < -0.08:
+                        # Reset clock anchor if event loop paused >80ms to avoid burst catch-up distortion
                         next_time = now
             except asyncio.CancelledError:
                 pass
@@ -4849,6 +4927,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 
             audio_buffer = bytearray()
             leftover_24k = bytearray()
+            ratecv_down_state = [None]
             
             try:
                 async for raw_response in gemini_ws:
@@ -4863,8 +4942,10 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     call_state["turn_latencies_ms"].append(round(_lat_ms, 1))
                                 call_state["last_user_end_ts"] = None
                             call_state["model_is_speaking"] = True
+                            call_state["turn_complete_received"] = False
                             call_state["tool_call_in_progress"] = False
                         if resp["serverContent"].get("turnComplete"):
+                            call_state["turn_complete_received"] = True
                             call_state["tool_call_in_progress"] = False
                             call_state["ai_turns_completed"] = call_state.get("ai_turns_completed", 0) + 1
                             print("[DEBUG] turnComplete sinyali alindi. Ses kuyrugu bosalana kadar kilit tutuluyor...")
@@ -4994,12 +5075,13 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     if "serverContent" in resp and resp["serverContent"].get("interrupted"):
                         last_amp = call_state.get("last_buf_amp", 0)
                         barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
+                        eff_int_amp = max(barge_in_threshold_amp, 420)
                         cur_words = len([w for w in current_user_text.split() if w.strip()])
                         if barge_in_min_words > 1 and cur_words > 0 and cur_words < barge_in_min_words:
                             print(f"[Smart Barge-In Guard] Ignored short backchannel ({cur_words} < {barge_in_min_words} words): '{current_user_text.strip()}'")
                             continue
-                        if barge_in_blocked or last_amp < barge_in_threshold_amp:
-                            print(f"[Barge-in Guard] Ignored interruption event (blocked={barge_in_blocked}, amp={last_amp:.1f}, threshold={barge_in_threshold_amp}).")
+                        if barge_in_blocked or last_amp < eff_int_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks:
+                            print(f"[Barge-in Guard] Ignored echo/false interruption (blocked={barge_in_blocked}, amp={last_amp:.1f}, threshold={eff_int_amp}).")
                             continue
                         print(f"Musteri lafa girdi (Barge-in/Interruption algilandi, amp: {last_amp:.1f}). Ses durduruluyor!")
                         call_state["model_is_speaking"] = False
@@ -5047,8 +5129,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         except Exception:
                                             in_rate = 24000
                                             
-                                    # Resample input PCM (16kHz/24kHz) to 8kHz PCM for Asterisk with sample rate awareness & boundary protection
-                                    raw_pcm_8k = resample_pcm_to_8k(raw_pcm, in_rate=in_rate, leftover=leftover_24k)
+                                    # Resample input PCM (16kHz/24kHz) to 8kHz PCM for Asterisk with C-speed audioop.ratecv
+                                    raw_pcm_8k = resample_pcm_to_8k(raw_pcm, in_rate=in_rate, leftover=leftover_24k, state_holder=ratecv_down_state)
                                     
                                     audio_buffer.extend(raw_pcm_8k)
                                     
