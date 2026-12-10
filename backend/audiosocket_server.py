@@ -4915,6 +4915,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
 
         async def receive_from_gemini_and_send_to_asterisk():
             """Reads response from Gemini, handles interruption/barge-in, resamples to 8kHz, and writes to Asterisk."""
+            nonlocal call_handed_off
             current_user_text = ""
             current_ai_text = ""
             current_ai_model_text = ""
