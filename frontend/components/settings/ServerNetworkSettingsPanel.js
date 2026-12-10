@@ -18,6 +18,7 @@ import {
   Route,
   HardDrive,
   PhoneCall,
+  Activity,
   X,
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
@@ -35,6 +36,8 @@ export default function ServerNetworkSettingsPanel({
   const [loading, setLoading] = useState(true);
   const [osPlatform, setOsPlatform] = useState("Linux");
   const [interfaces, setInterfaces] = useState([]);
+  const [ifaceQosMap, setIfaceQosMap] = useState({});
+  const [testingQosIface, setTestingQosIface] = useState("");
   const [selectedIfaceName, setSelectedIfaceName] = useState("");
   const [ifaceDraft, setIfaceDraft] = useState({
     interface: "",
@@ -185,14 +188,41 @@ export default function ServerNetworkSettingsPanel({
     fetchNetworkStatus(true);
   }, [fetchNetworkStatus]);
 
-  // Auto-refresh live NIC link states every 10 seconds without clobbering form edits
+  const fetchIfaceQos = useCallback(
+    async (burstIface = "") => {
+      if (burstIface) setTestingQosIface(burstIface);
+      try {
+        const qs = burstIface
+          ? `?burst=1&iface=${encodeURIComponent(burstIface)}`
+          : "";
+        const res = await tenantFetch(`${API_BASE}/api/system/network-quality${qs}`);
+        if (res.ok) {
+          const json = await res.json();
+          const map = {};
+          for (const item of json?.interfaces || []) {
+            if (item?.iface) map[item.iface] = item;
+          }
+          setIfaceQosMap(map);
+        }
+      } catch (e) {
+        // silent
+      } finally {
+        if (burstIface) setTestingQosIface("");
+      }
+    },
+    [API_BASE]
+  );
+
+  // Auto-refresh live NIC link states & per-interface jitter every 10 seconds without clobbering form edits
   useEffect(() => {
     if (activeTab !== "interfaces") return;
+    fetchIfaceQos();
     const poll = setInterval(() => {
       fetchNetworkStatus(false, true);
+      fetchIfaceQos();
     }, 10000);
     return () => clearInterval(poll);
-  }, [activeTab, fetchNetworkStatus]);
+  }, [activeTab, fetchNetworkStatus, fetchIfaceQos]);
 
   // Countdown timer when pending_rollback is active
   useEffect(() => {
@@ -586,6 +616,54 @@ export default function ServerNetworkSettingsPanel({
                       </div>
                     )}
                   </div>
+                  {ifc.is_up && (() => {
+                    const qos = ifaceQosMap[ifc.name];
+                    const grade = qos?.grade || "unknown";
+                    const gradeCls =
+                      grade === "critical"
+                        ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                        : grade === "warning"
+                        ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-300"
+                        : grade === "excellent" || grade === "good"
+                        ? "bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/70 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300"
+                        : "bg-slate-50 dark:bg-slate-950/60 border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400";
+                    const isTesting = testingQosIface === ifc.name;
+                    return (
+                      <div
+                        className={`mt-2.5 px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-[10.5px] ${gradeCls}`}
+                        title={
+                          qos
+                            ? `${qos.role_label || ifc.name}${qos.target_host ? ` • Test Hedefi: ${qos.target_host}` : ""} • MOS: ${qos.mos_estimate ?? "-"}`
+                            : "Arayüz canlı jitter / gecikme ölçümü"
+                        }
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 font-mono">
+                          <Activity size={12} className="shrink-0" />
+                          {qos && qos.jitter_ms != null ? (
+                            <span className="truncate font-bold">
+                              ±{Number(qos.jitter_ms).toFixed(1)}ms • {qos.rtt_ms ?? "-"}ms • %{qos.packet_loss_pct ?? 0}
+                              {qos.mos_estimate != null ? ` • MOS ${qos.mos_estimate}` : ""}
+                            </span>
+                          ) : (
+                            <span className="font-sans font-semibold opacity-80">Jitter ölçülüyor...</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isTesting}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            fetchIfaceQos(ifc.name);
+                          }}
+                          className="px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-800 border border-current/20 text-[9.5px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                          title={`${ifc.name} arayüzünden 5 hızlı paketle jitter ölç`}
+                        >
+                          <RefreshCw size={10} className={isTesting ? "animate-spin" : ""} />
+                          <span>{isTesting ? "..." : "Test"}</span>
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
