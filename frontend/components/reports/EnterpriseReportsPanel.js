@@ -2541,28 +2541,75 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
 
               <DataTable
                 ariaLabel="Çağrı Bazlı Ses Kalitesi (MOS) Kayıtları"
-                headers={["Tarih / Saat", "Temsilci / Dahili", "Karşı Numara", "Yön", "MOS Puanı", "Jitter", "Paket Kaybı", "RTT", "Kodek", "Kaynak"]}
-                rows={(data?.items || []).filter((r) => matchSearch(r, ["extension", "agent_name", "remote_number", "codec"]))}
-                renderRow={(r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                    <td className="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{r.timestamp}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">
-                      {r.agent_name} {r.extension !== "-" ? `(${r.extension})` : ""}
-                    </td>
-                    <td className="px-4 py-3">{r.remote_number}</td>
-                    <td className="px-4 py-3 uppercase text-[11px] font-semibold">{r.direction === "inbound" ? "Gelen" : "Giden"}</td>
-                    <td className="px-4 py-3">
-                      <MosBadge mos={r.mos_score} />
-                    </td>
-                    <td className="px-4 py-3">{r.jitter_ms} ms</td>
-                    <td className="px-4 py-3">%{r.packet_loss_pct}</td>
-                    <td className="px-4 py-3">{r.rtt_ms} ms</td>
-                    <td className="px-4 py-3 text-[11px] font-mono">{r.codec}</td>
-                    <td className="px-4 py-3 text-[11px] text-slate-500">
-                      {r.source === "webrtc_rtcstats" ? "WebRTC Canlı" : "SIP Medya"}
-                    </td>
-                  </tr>
-                )}
+                headers={["Tarih / Saat", "Temsilci / Dahili", "Karşı Numara", "Yön", "MOS Puanı", "Jitter (İndirme / Yükleme)", "Paket Kaybı (İnd. / Yük.)", "RTT", "Hat Teşhisi", "Kodek", "Kaynak"]}
+                rows={(data?.items || []).filter((r) => matchSearch(r, ["extension", "agent_name", "remote_number", "codec", "issue_direction"]))}
+                renderRow={(r) => {
+                  const isRtc = r.source === "webrtc_rtcstats";
+                  const rxJ = r.rx_jitter_ms ?? r.jitter_ms ?? 0;
+                  const txJ = r.tx_jitter_ms ?? 0;
+                  const rxL = r.rx_packet_loss_pct ?? r.packet_loss_pct ?? 0;
+                  const txL = r.tx_packet_loss_pct ?? 0;
+                  const iss = r.issue_direction || "none";
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{r.timestamp}</td>
+                      <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white">
+                        {r.agent_name} {r.extension !== "-" ? `(${r.extension})` : ""}
+                      </td>
+                      <td className="px-4 py-3">{r.remote_number}</td>
+                      <td className="px-4 py-3 uppercase text-[11px] font-semibold">{r.direction === "inbound" ? "Gelen" : "Giden"}</td>
+                      <td className="px-4 py-3">
+                        <MosBadge mos={r.mos_score} />
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11.5px]">
+                        {isRtc ? (
+                          <span title={`Gelen (Download): ${rxJ} ms | Giden (Upload): ${txJ} ms`}>
+                            <span className={rxJ >= 30 ? "text-rose-600 font-bold" : ""}>↓ {rxJ}</span>
+                            <span className="text-slate-400 mx-1">/</span>
+                            <span className={txJ >= 30 ? "text-rose-600 font-bold" : ""}>↑ {txJ} ms</span>
+                          </span>
+                        ) : (
+                          `${r.jitter_ms} ms`
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11.5px]">
+                        {isRtc ? (
+                          <span title={`Gelen (Download): %${rxL} | Giden (Upload): %${txL}`}>
+                            <span className={rxL >= 1 ? "text-rose-600 font-bold" : ""}>↓ %{rxL}</span>
+                            <span className="text-slate-400 mx-1">/</span>
+                            <span className={txL >= 1 ? "text-rose-600 font-bold" : ""}>↑ %{txL}</span>
+                          </span>
+                        ) : (
+                          `%${r.packet_loss_pct}`
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">{r.rtt_ms} ms</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {iss === "upload" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" title="Temsilcinin gönderme (Upload) hattında jitter veya paket kaybı tespit edildi">
+                            Giden (Upload)
+                          </span>
+                        ) : iss === "download" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" title="Temsilciye gelen (Download) hatta jitter veya paket kaybı tespit edildi">
+                            Gelen (Download)
+                          </span>
+                        ) : iss === "both" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" title="Hem gelen hem giden ses yönünde bozulma tespit edildi">
+                            Çift Yönlü
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                            Normal
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-[11px] font-mono">{r.codec}</td>
+                      <td className="px-4 py-3 text-[11px] text-slate-500">
+                        {isRtc ? "WebRTC Canlı" : "SIP Medya"}
+                      </td>
+                    </tr>
+                  );
+                }}
               />
             </div>
           )}

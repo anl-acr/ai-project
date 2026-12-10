@@ -2647,16 +2647,35 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
     fallback_remote = payload.get("caller") if direction == "inbound" else payload.get("callee")
     remote_num = str(payload.get("remote_number") or fallback_remote or "").strip()
     call_id = str(payload.get("call_id") or payload.get("sip_call_id") or "").strip()
-    jitter_ms = round(max(0.0, float(payload.get("jitter_ms") or 0.0)), 2)
+    rx_jitter_ms = round(max(0.0, float(payload.get("rx_jitter_ms") if payload.get("rx_jitter_ms") is not None else (payload.get("jitter_ms") or 0.0))), 2)
+    tx_jitter_ms = round(max(0.0, float(payload.get("tx_jitter_ms") or 0.0)), 2)
+    jitter_ms = round(max(float(payload.get("jitter_ms") or 0.0), rx_jitter_ms, tx_jitter_ms), 2)
     rtt_ms = round(max(0.0, float(payload.get("rtt_ms") or 0.0)), 2)
     pkts_rx = max(0, int(payload.get("packets_received") or 0))
     pkts_lost = max(0, int(payload.get("packets_lost") or 0))
+    pkts_sent = max(0, int(payload.get("packets_sent") or 0))
+    tx_pkts_lost = max(0, int(payload.get("tx_packets_lost") or 0))
     total_pkts = pkts_rx + pkts_lost
-    loss_pct = (
-        round((pkts_lost / total_pkts) * 100.0, 2)
-        if total_pkts > 0
-        else round(max(0.0, float(payload.get("packet_loss_pct") or 0.0)), 2)
-    )
+    if payload.get("rx_packet_loss_pct") is not None:
+        rx_loss_pct = round(max(0.0, float(payload.get("rx_packet_loss_pct") or 0.0)), 2)
+    elif total_pkts > 0:
+        rx_loss_pct = round((pkts_lost / total_pkts) * 100.0, 2)
+    else:
+        rx_loss_pct = round(max(0.0, float(payload.get("packet_loss_pct") or 0.0)), 2)
+    if payload.get("tx_packet_loss_pct") is not None:
+        tx_loss_pct = round(max(0.0, float(payload.get("tx_packet_loss_pct") or 0.0)), 2)
+    elif (pkts_sent + tx_pkts_lost) > 0:
+        tx_loss_pct = round((tx_pkts_lost / (pkts_sent + tx_pkts_lost)) * 100.0, 2)
+    else:
+        tx_loss_pct = 0.0
+    loss_pct = round(max(float(payload.get("packet_loss_pct") or 0.0), rx_loss_pct, tx_loss_pct), 2)
+
+    raw_issue_dir = str(payload.get("issue_direction") or "").strip().lower()
+    if raw_issue_dir not in ("none", "upload", "download", "both"):
+        rx_bad = rx_jitter_ms >= 30.0 or rx_loss_pct >= 1.0
+        tx_bad = tx_jitter_ms >= 30.0 or tx_loss_pct >= 1.0
+        raw_issue_dir = "both" if (rx_bad and tx_bad) else ("upload" if tx_bad else ("download" if rx_bad else "none"))
+
     codec = str(payload.get("codec") or "opus/48000").strip()
     mos_score, grade = _compute_mos_from_metrics(rtt_ms, jitter_ms, loss_pct)
 
@@ -2679,9 +2698,16 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
             mos_score=mos_score,
             jitter_ms=jitter_ms,
             packet_loss_pct=loss_pct,
+            rx_jitter_ms=rx_jitter_ms,
+            rx_packet_loss_pct=rx_loss_pct,
+            tx_jitter_ms=tx_jitter_ms,
+            tx_packet_loss_pct=tx_loss_pct,
             rtt_ms=rtt_ms,
             packets_received=pkts_rx,
             packets_lost=pkts_lost,
+            packets_sent=pkts_sent,
+            tx_packets_lost=tx_pkts_lost,
+            issue_direction=raw_issue_dir,
             codec=codec,
             quality_grade=grade,
             timestamp=datetime.datetime.utcnow(),
@@ -2689,7 +2715,7 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
         db.add(row)
         await db.commit()
 
-    return {"status": "success", "mos_score": mos_score, "quality_grade": grade}
+    return {"status": "success", "mos_score": mos_score, "quality_grade": grade, "issue_direction": raw_issue_dir}
 
 
 @advanced_reports_router.get("/api/reports/enterprise/voip-quality")
@@ -2724,6 +2750,11 @@ async def report_voip_quality(
     items: List[Dict[str, Any]] = []
 
     for q in qos_logs:
+        rx_j = round(float(getattr(q, "rx_jitter_ms", None) if getattr(q, "rx_jitter_ms", None) is not None else (q.jitter_ms or 0.0)), 2)
+        tx_j = round(float(getattr(q, "tx_jitter_ms", None) or 0.0), 2)
+        rx_l = round(float(getattr(q, "rx_packet_loss_pct", None) if getattr(q, "rx_packet_loss_pct", None) is not None else (q.packet_loss_pct or 0.0)), 2)
+        tx_l = round(float(getattr(q, "tx_packet_loss_pct", None) or 0.0), 2)
+        iss_dir = str(getattr(q, "issue_direction", None) or "none").strip().lower()
         items.append(
             {
                 "id": f"rtc-{q.id}",
@@ -2736,6 +2767,11 @@ async def report_voip_quality(
                 "mos_score": round(float(q.mos_score or 4.4), 2),
                 "jitter_ms": round(float(q.jitter_ms or 0.0), 2),
                 "packet_loss_pct": round(float(q.packet_loss_pct or 0.0), 2),
+                "rx_jitter_ms": rx_j,
+                "rx_packet_loss_pct": rx_l,
+                "tx_jitter_ms": tx_j,
+                "tx_packet_loss_pct": tx_l,
+                "issue_direction": iss_dir,
                 "rtt_ms": round(float(q.rtt_ms or 0.0), 2),
                 "codec": q.codec or "opus/48000",
                 "quality_grade": q.quality_grade or "excellent",
@@ -2772,6 +2808,11 @@ async def report_voip_quality(
                 "mos_score": mos_b,
                 "jitter_ms": jit_b,
                 "packet_loss_pct": loss_b,
+                "rx_jitter_ms": jit_b,
+                "rx_packet_loss_pct": loss_b,
+                "tx_jitter_ms": 0.0,
+                "tx_packet_loss_pct": 0.0,
+                "issue_direction": "none",
                 "rtt_ms": rtt_b,
                 "codec": "PCMA/8000 (G.711a)" if c.trunk_name else "opus/48000",
                 "quality_grade": grade_b,
@@ -2824,6 +2865,8 @@ async def report_voip_quality(
         )
 
     tot = len(items)
+    upload_issue_calls = sum(1 for i in items if i.get("issue_direction") in ("upload", "both"))
+    download_issue_calls = sum(1 for i in items if i.get("issue_direction") in ("download", "both"))
     return {
         "summary": {
             "total_analyzed_streams": tot,
@@ -2832,6 +2875,8 @@ async def report_voip_quality(
             "avg_jitter_ms": round(sum(i["jitter_ms"] for i in items) / max(1, tot), 2) if tot > 0 else 0.0,
             "avg_packet_loss_pct": round(sum(i["packet_loss_pct"] for i in items) / max(1, tot), 2) if tot > 0 else 0.0,
             "avg_rtt_ms": round(sum(i["rtt_ms"] for i in items) / max(1, tot), 2) if tot > 0 else 0.0,
+            "upload_issue_calls": upload_issue_calls,
+            "download_issue_calls": download_issue_calls,
             "grades": grades,
         },
         "by_extension": by_extension,

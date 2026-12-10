@@ -30,6 +30,7 @@ import {
 import { findContactByPhone, maskPhoneLast4 } from "../../utils/contactUtils";
 import { webphoneManager } from "../../utils/webphoneManager";
 import { useTheme } from "../../utils/theme";
+import CallQualityIcon from "../common/CallQualityIcon";
 
 function generateCallFaviconDataUrl(bgColor = "#10b981", ringColor = "#ffffff") {
   if (typeof document === "undefined") return null;
@@ -650,9 +651,12 @@ export default function CallChatWidget({
                         : "Görüşmede"}
                     </span>
                     {callStatus === "InCall" && (
-                      <span className="font-mono text-xs font-black bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded">
-                        {formatSeconds(callDuration)}
-                      </span>
+                      <>
+                        <span className="font-mono text-xs font-black bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded">
+                          {formatSeconds(callDuration)}
+                        </span>
+                        <CallQualityIcon quality={wpState.callQuality} variant="compact" />
+                      </>
                     )}
                   </div>
                   <p className="text-xs font-extrabold truncate">{callerSummaryLabel}</p>
@@ -847,6 +851,9 @@ export default function CallChatWidget({
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              {callStatus === "InCall" && (
+                <CallQualityIcon quality={wpState.callQuality} variant="onPrimary" />
+              )}
               <button
                 type="button"
                 onClick={cycleNoiseMode}

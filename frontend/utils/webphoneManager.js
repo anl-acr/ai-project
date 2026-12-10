@@ -69,6 +69,7 @@ class WebphoneManager {
       queueSmartAcwMaxSec: 90,
       queueRequireDisposition: false,
       callDuration: 0,
+      callQuality: null,
       isMuted: false,
       isOnHold: false,
       noiseSuppressionMode: getSavedNoiseSuppressionMode(), // "ai" | "standard" | "off"
@@ -711,6 +712,13 @@ class WebphoneManager {
           if (nextDur !== line.callDuration) {
             line.callDuration = nextDur;
             changed = true;
+            if (nextDur === 1 || nextDur % 2 === 0) {
+              this.sampleLineQosSnapshot(line).then((snap) => {
+                if (snap && this.state.activeLineId === line.id && line.callStatus === "InCall") {
+                  this.setState({ callQuality: snap });
+                }
+              }).catch(() => {});
+            }
           }
         }
       }
@@ -815,6 +823,7 @@ class WebphoneManager {
       queueCallScriptEnabled: activeLine ? Boolean(activeLine.queueCallScriptEnabled) : false,
       queueCallScriptText: activeLine ? (activeLine.queueCallScriptText || "") : "",
       callDuration: activeLine ? activeLine.callDuration : 0,
+      callQuality: activeLine && activeLine.callStatus === "InCall" ? (activeLine.lastQosSnapshot || null) : null,
       isMuted: activeLine ? activeLine.isMuted : false,
       isOnHold: activeLine ? activeLine.isOnHold : false,
       activeSipCallId: activeLine ? activeLine.sipCallId : null,
@@ -1850,6 +1859,19 @@ class WebphoneManager {
     }
   }
 
+  _computeLiveMosScore(rttMs, jitterMs, lossPct) {
+    const rtt = Math.max(0, Number(rttMs) || 0);
+    const jit = Math.max(0, Number(jitterMs) || 0);
+    const loss = Math.max(0, Number(lossPct) || 0);
+    const effLat = (rtt / 2.0) + (jit * 2.0) + 10.0;
+    let rVal = 93.2 - (effLat > 160.0 ? (effLat - 120.0) / 10.0 : effLat / 40.0);
+    rVal -= 2.5 * loss;
+    rVal = Math.max(0.0, Math.min(100.0, rVal));
+    if (rVal <= 0.0) return 1.0;
+    const mos = 1.0 + (0.035 * rVal) + (rVal * (rVal - 60.0) * (100.0 - rVal) * 7e-6);
+    return Math.round(Math.max(1.0, Math.min(4.5, mos)) * 100) / 100;
+  }
+
   async sampleLineQosSnapshot(line) {
     if (!line || !line.establishedAt) return null;
     try {
@@ -1858,9 +1880,14 @@ class WebphoneManager {
         return line.lastQosSnapshot || null;
       }
       const stats = await pc.getStats();
-      let jitterMs = 0;
+      let rxJitterMs = 0;
       let packetsReceived = 0;
       let packetsLost = 0;
+      let txJitterMs = 0;
+      let txPacketsSent = 0;
+      let txPacketsLost = 0;
+      let txFractionLostPct = null;
+      let txAvailable = false;
       let rttMs = 0;
       let codecName = "opus";
       const codecsMap = {};
@@ -1874,7 +1901,7 @@ class WebphoneManager {
       stats.forEach((report) => {
         if (report.type === "inbound-rtp" && (report.kind === "audio" || report.mediaType === "audio")) {
           if (typeof report.jitter === "number") {
-            jitterMs = Math.round(report.jitter * 1000 * 100) / 100;
+            rxJitterMs = Math.round(report.jitter * 1000 * 100) / 100;
           }
           if (typeof report.packetsReceived === "number") {
             packetsReceived += report.packetsReceived;
@@ -1885,24 +1912,144 @@ class WebphoneManager {
           if (report.codecId && codecsMap[report.codecId]) {
             codecName = codecsMap[report.codecId];
           }
+        } else if (report.type === "outbound-rtp" && (report.kind === "audio" || report.mediaType === "audio")) {
+          if (typeof report.packetsSent === "number") {
+            txPacketsSent += report.packetsSent;
+          }
+          if (!codecName && report.codecId && codecsMap[report.codecId]) {
+            codecName = codecsMap[report.codecId];
+          }
         } else if (report.type === "candidate-pair" && report.state === "succeeded") {
           if (typeof report.currentRoundTripTime === "number") {
             rttMs = Math.round(report.currentRoundTripTime * 1000 * 100) / 100;
           }
         } else if (report.type === "remote-inbound-rtp" && (report.kind === "audio" || report.mediaType === "audio")) {
+          txAvailable = true;
+          if (typeof report.jitter === "number") {
+            txJitterMs = Math.round(report.jitter * 1000 * 100) / 100;
+          }
+          if (typeof report.packetsLost === "number") {
+            txPacketsLost += Math.max(0, report.packetsLost);
+          }
+          if (typeof report.fractionLost === "number" && report.fractionLost >= 0) {
+            txFractionLostPct = Math.round(report.fractionLost * 10000) / 100;
+          }
           if (!rttMs && typeof report.roundTripTime === "number") {
             rttMs = Math.round(report.roundTripTime * 1000 * 100) / 100;
           }
         }
       });
 
-      const totalPackets = packetsReceived + packetsLost;
-      const packetLossPct = totalPackets > 0 ? Math.round((packetsLost / totalPackets) * 10000) / 100 : 0;
+      if (!line.qosAccum) {
+        line.qosAccum = {
+          samples: 0,
+          txSamples: 0,
+          sumRtt: 0,
+          sumRxJitter: 0,
+          sumTxJitter: 0,
+          maxRxJitter: 0,
+          maxTxJitter: 0,
+          maxRxLoss: 0,
+          maxTxLoss: 0,
+          prevRxPkts: 0,
+          prevRxLost: 0,
+          prevTxSent: 0,
+          prevTxLost: 0,
+          txAvailable: false,
+          hasUploadIssue: false,
+          hasDownloadIssue: false
+        };
+      }
+      const acc = line.qosAccum;
+
+      // Window delta loss % (catches live spikes immediately instead of masking them in long calls)
+      const dRxPkts = Math.max(0, packetsReceived - acc.prevRxPkts);
+      const dRxLost = Math.max(0, packetsLost - acc.prevRxLost);
+      const liveRxLossPct =
+        dRxPkts + dRxLost > 0
+          ? Math.round((dRxLost / (dRxPkts + dRxLost)) * 10000) / 100
+          : packetsReceived + packetsLost > 0
+          ? Math.round((packetsLost / (packetsReceived + packetsLost)) * 10000) / 100
+          : 0;
+
+      const dTxSent = Math.max(0, txPacketsSent - acc.prevTxSent);
+      const dTxLost = Math.max(0, txPacketsLost - acc.prevTxLost);
+      let liveTxLossPct = 0;
+      if (txAvailable) {
+        if (txFractionLostPct !== null) {
+          liveTxLossPct = txFractionLostPct;
+        } else if (dTxSent + dTxLost > 0) {
+          liveTxLossPct = Math.round((dTxLost / (dTxSent + dTxLost)) * 10000) / 100;
+        } else if (txPacketsSent + txPacketsLost > 0) {
+          liveTxLossPct = Math.round((txPacketsLost / (txPacketsSent + txPacketsLost)) * 10000) / 100;
+        }
+      }
+
+      acc.prevRxPkts = packetsReceived;
+      acc.prevRxLost = packetsLost;
+      acc.prevTxSent = txPacketsSent;
+      acc.prevTxLost = txPacketsLost;
+
+      const cumRxTotal = packetsReceived + packetsLost;
+      const cumRxLossPct = cumRxTotal > 0 ? Math.round((packetsLost / cumRxTotal) * 10000) / 100 : 0;
+      const cumTxTotal = txPacketsSent + txPacketsLost;
+      const cumTxLossPct =
+        txAvailable && cumTxTotal > 0
+          ? Math.round((txPacketsLost / cumTxTotal) * 10000) / 100
+          : liveTxLossPct;
+
+      acc.samples += 1;
+      acc.sumRtt += rttMs;
+      acc.sumRxJitter += rxJitterMs;
+      if (rxJitterMs > acc.maxRxJitter) acc.maxRxJitter = rxJitterMs;
+      if (liveRxLossPct > acc.maxRxLoss) acc.maxRxLoss = liveRxLossPct;
+      if (txAvailable) {
+        acc.txAvailable = true;
+        acc.txSamples += 1;
+        acc.sumTxJitter += txJitterMs;
+        if (txJitterMs > acc.maxTxJitter) acc.maxTxJitter = txJitterMs;
+        if (liveTxLossPct > acc.maxTxLoss) acc.maxTxLoss = liveTxLossPct;
+      }
+
+      const rxBad = rxJitterMs >= 30 || liveRxLossPct >= 1.0;
+      const txBad = txAvailable && (txJitterMs >= 30 || liveTxLossPct >= 1.0);
+      if (rxBad) acc.hasDownloadIssue = true;
+      if (txBad) acc.hasUploadIssue = true;
+
+      const effJitterMs = Math.max(rxJitterMs, txAvailable ? txJitterMs : 0);
+      const effLossPct = Math.max(liveRxLossPct, txAvailable ? liveTxLossPct : 0);
+      const mos = this._computeLiveMosScore(rttMs, effJitterMs, effLossPct);
+
+      let tier = "good";
+      if (effJitterMs >= 60 || rttMs >= 300 || effLossPct >= 3.0 || mos < 3.4) {
+        tier = "poor";
+      } else if (effJitterMs >= 30 || rttMs >= 150 || effLossPct >= 1.0 || mos < 4.0) {
+        tier = "fair";
+      }
+
+      const issueDirection =
+        rxBad && txBad ? "both" : txBad ? "upload" : rxBad ? "download" : "none";
+
       const snap = {
-        jitter_ms: jitterMs,
-        packet_loss_pct: packetLossPct,
+        tier, // "good" | "fair" | "poor"
+        mos,
         rtt_ms: rttMs,
-        codec: codecName || "opus"
+        jitter_ms: effJitterMs,
+        packet_loss_pct: effLossPct,
+        rx_jitter_ms: rxJitterMs,
+        rx_packet_loss_pct: liveRxLossPct,
+        cum_rx_packet_loss_pct: cumRxLossPct,
+        packets_received: packetsReceived,
+        packets_lost: packetsLost,
+        tx_available: txAvailable,
+        tx_jitter_ms: txJitterMs,
+        tx_packet_loss_pct: liveTxLossPct,
+        cum_tx_packet_loss_pct: cumTxLossPct,
+        packets_sent: txPacketsSent,
+        tx_packets_lost: txPacketsLost,
+        issue_direction: issueDirection,
+        codec: codecName || "opus",
+        sampled_at: Date.now()
       };
       line.lastQosSnapshot = snap;
       return snap;
@@ -1920,9 +2067,43 @@ class WebphoneManager {
     const snap = (await this.sampleLineQosSnapshot(line)) || line.lastQosSnapshot || {
       jitter_ms: 3.5,
       packet_loss_pct: 0,
+      rx_jitter_ms: 3.5,
+      rx_packet_loss_pct: 0,
+      cum_rx_packet_loss_pct: 0,
+      tx_jitter_ms: 0,
+      tx_packet_loss_pct: 0,
+      cum_tx_packet_loss_pct: 0,
+      packets_received: 0,
+      packets_lost: 0,
+      packets_sent: 0,
+      tx_packets_lost: 0,
+      issue_direction: "none",
       rtt_ms: 24,
       codec: "opus"
     };
+
+    const acc = line.qosAccum;
+    const avgRtt = acc && acc.samples > 0 ? Math.round((acc.sumRtt / acc.samples) * 100) / 100 : snap.rtt_ms;
+    const avgRxJitter = acc && acc.samples > 0 ? Math.round((acc.sumRxJitter / acc.samples) * 100) / 100 : (snap.rx_jitter_ms ?? snap.jitter_ms);
+    const avgTxJitter = acc && acc.txSamples > 0 ? Math.round((acc.sumTxJitter / acc.txSamples) * 100) / 100 : (snap.tx_jitter_ms ?? 0);
+    // Preserve peak degradation if call suffered severe bursts while keeping realistic average otherwise
+    const reportRxJitter = acc ? Math.max(avgRxJitter, Math.round(acc.maxRxJitter * 0.7 * 100) / 100) : avgRxJitter;
+    const reportTxJitter = acc && acc.txAvailable ? Math.max(avgTxJitter, Math.round(acc.maxTxJitter * 0.7 * 100) / 100) : avgTxJitter;
+    const reportRxLoss = Math.max(snap.cum_rx_packet_loss_pct ?? 0, acc ? Math.round(acc.maxRxLoss * 0.5 * 100) / 100 : 0);
+    const reportTxLoss = acc && acc.txAvailable
+      ? Math.max(snap.cum_tx_packet_loss_pct ?? 0, Math.round(acc.maxTxLoss * 0.5 * 100) / 100)
+      : (snap.cum_tx_packet_loss_pct ?? 0);
+    const overallJitter = Math.max(reportRxJitter, reportTxJitter);
+    const overallLoss = Math.max(reportRxLoss, reportTxLoss);
+    const finalIssueDir = acc
+      ? (acc.hasUploadIssue && acc.hasDownloadIssue
+          ? "both"
+          : acc.hasUploadIssue
+          ? "upload"
+          : acc.hasDownloadIssue
+          ? "download"
+          : "none")
+      : (snap.issue_direction || "none");
 
     const myExt = String(line.myExtension || this.state.webrtcConfig?.agentExtension || this.state.currentUser?.extension || "").trim();
     const remoteNum = String(line.rawTarget || line.remoteNumber || "").trim();
@@ -1945,9 +2126,18 @@ class WebphoneManager {
         caller: isInbound ? remoteNum : myExt,
         callee: isInbound ? myExt : remoteNum,
         direction: isInbound ? "inbound" : "outbound",
-        jitter_ms: snap.jitter_ms,
-        packet_loss_pct: snap.packet_loss_pct,
-        rtt_ms: snap.rtt_ms,
+        jitter_ms: overallJitter,
+        packet_loss_pct: overallLoss,
+        rx_jitter_ms: reportRxJitter,
+        rx_packet_loss_pct: reportRxLoss,
+        tx_jitter_ms: reportTxJitter,
+        tx_packet_loss_pct: reportTxLoss,
+        packets_received: snap.packets_received || 0,
+        packets_lost: snap.packets_lost || 0,
+        packets_sent: snap.packets_sent || 0,
+        tx_packets_lost: snap.tx_packets_lost || 0,
+        issue_direction: finalIssueDir,
+        rtt_ms: avgRtt,
         codec: snap.codec
       })
     }).catch(() => {});

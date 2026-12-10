@@ -304,7 +304,11 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
     nas_mount_path: "/mnt/nas/ai-recordings",
     auto_whisper_enabled: true,
     force_tls: false,
-    force_srtp: false
+    force_srtp: false,
+    jitter_buffer_enabled: false,
+    jitter_buffer_mode: "adaptive",
+    jitter_buffer_max_size: 200,
+    jitter_buffer_resync_threshold: 1000
   });
 
   const [trunks, setTrunks] = useState([]);
@@ -378,7 +382,16 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
     fetch(`${API_BASE}/api/settings/pbx`)
       .then((res) => res.json())
       .then((data) => {
-        if (data) setSettings(data);
+        if (data) {
+          setSettings((prev) => ({
+            ...prev,
+            ...data,
+            jitter_buffer_enabled: Boolean(data.jitter_buffer_enabled),
+            jitter_buffer_mode: data.jitter_buffer_mode || "adaptive",
+            jitter_buffer_max_size: Number(data.jitter_buffer_max_size ?? 200),
+            jitter_buffer_resync_threshold: Number(data.jitter_buffer_resync_threshold ?? 1000)
+          }));
+        }
       })
       .catch((err) => console.error("[PBX] Ayarlar yuklenemedi:", err));
   };
@@ -1067,6 +1080,80 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                       onChange={(e) => setSettings({...settings, force_srtp: e.target.checked})}
                     />
                   </label>
+                </div>
+              </div>
+
+              {/* Asterisk Adaptif Jitter Buffer (Ses Tamponu) */}
+              <div className="mt-4 border-t border-slate-100 dark:border-slate-800/60 pt-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Sliders size={16} className={text} />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Medya &amp; Jitter Buffer (Ses Tamponu)
+                  </h3>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 cursor-pointer">
+                    <div>
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Asterisk Adaptif Jitter Buffer Aktif
+                      </span>
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Dalgalı Wi-Fi/internet hatlarından gelen düzensiz RTP ses paketlerini santral girişinde tamponlayıp sıraya koyarak kesintileri yumuşatır.
+                      </p>
+                    </div>
+                    <div className={`w-10 h-5 flex items-center rounded-full p-1 transition-colors shrink-0 ${settings.jitter_buffer_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}>
+                      <div className={`bg-white w-3.5 h-3.5 rounded-full shadow-md transform transition-transform ${settings.jitter_buffer_enabled ? "translate-x-4.5" : "translate-x-0"}`}></div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      className="hidden"
+                      checked={Boolean(settings.jitter_buffer_enabled)}
+                      onChange={(e) => setSettings({ ...settings, jitter_buffer_enabled: e.target.checked })}
+                    />
+                  </label>
+
+                  {settings.jitter_buffer_enabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Tampon Modu</label>
+                        <select
+                          value={settings.jitter_buffer_mode || "adaptive"}
+                          onChange={(e) => setSettings({ ...settings, jitter_buffer_mode: e.target.value })}
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:${border}`}
+                        >
+                          <option value="adaptive">Adaptif (Önerilen)</option>
+                          <option value="fixed">Sabit (Fixed)</option>
+                        </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Maks. Tampon (ms)</label>
+                        <input
+                          type="number"
+                          min={40}
+                          max={600}
+                          step={20}
+                          value={settings.jitter_buffer_max_size ?? 200}
+                          onChange={(e) => setSettings({ ...settings, jitter_buffer_max_size: Number(e.target.value) })}
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:${border} font-mono`}
+                        />
+                        <span className="text-[9.5px] text-slate-400">Önerilen: 200 ms (40–600)</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Yeniden Senkron (ms)</label>
+                        <input
+                          type="number"
+                          min={200}
+                          max={3000}
+                          step={100}
+                          value={settings.jitter_buffer_resync_threshold ?? 1000}
+                          onChange={(e) => setSettings({ ...settings, jitter_buffer_resync_threshold: Number(e.target.value) })}
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:${border} font-mono`}
+                        />
+                        <span className="text-[9.5px] text-slate-400">Önerilen: 1000 ms</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

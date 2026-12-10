@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import LiveTranslatorPanel from "../../phone/LiveTranslatorPanel";
+import CallQualityIcon from "../../common/CallQualityIcon";
 import {
   Phone,
   PhoneOff,
@@ -2910,12 +2911,15 @@ export default function AgentWebphoneTab({
                   {/* Right Side: Prominent Live Call Timer + Primary Hangup Button */}
                   <div className="flex items-center gap-2.5 shrink-0">
                     {callStatus === "InCall" && (
-                      <div className="h-11 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-2">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="font-mono text-base font-black tabular-nums text-emerald-700 dark:text-emerald-300">
-                          {formatDuration(callDuration)}
-                        </span>
-                      </div>
+                      <>
+                        <CallQualityIcon quality={wpState.callQuality} variant="surface" />
+                        <div className="h-11 px-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-2">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                          <span className="font-mono text-base font-black tabular-nums text-emerald-700 dark:text-emerald-300">
+                            {formatDuration(callDuration)}
+                          </span>
+                        </div>
+                      </>
                     )}
                     <button
                       type="button"

@@ -1929,6 +1929,26 @@ hotline_enabled = no
 
     # 2. Generate clean extensions_custom.conf with dynamic Call Pickup & Call Forwarding Feature Codes
     pbx_cfg = sdata.get("pbx", {}) if isinstance(sdata.get("pbx"), dict) else {}
+    jb_enabled = bool(pbx_cfg.get("jitter_buffer_enabled", False))
+    jb_mode = str(pbx_cfg.get("jitter_buffer_mode") or "adaptive").strip().lower()
+    if jb_mode not in ("adaptive", "fixed"):
+        jb_mode = "adaptive"
+    try:
+        jb_max_size = max(40, min(600, int(pbx_cfg.get("jitter_buffer_max_size") or 200)))
+    except Exception:
+        jb_max_size = 200
+    try:
+        jb_resync = max(200, min(3000, int(pbx_cfg.get("jitter_buffer_resync_threshold") or 1000)))
+    except Exception:
+        jb_resync = 1000
+    if jb_enabled:
+        jb_dialplan_line = (
+            f"\nsame => n,Set(JITTERBUFFER(adaptive)={jb_max_size},{jb_resync},40)"
+            if jb_mode == "adaptive"
+            else f"\nsame => n,Set(JITTERBUFFER(fixed)={jb_max_size},{jb_resync})"
+        )
+    else:
+        jb_dialplan_line = ""
     num_plan = pbx_cfg.get("numbering_plan", {}) if isinstance(pbx_cfg.get("numbering_plan"), dict) else {}
     pickup_cfg = num_plan.get("call_pickup", {}) if isinstance(num_plan.get("call_pickup"), dict) else {}
     fwd_cfg = num_plan.get("call_forwarding", {}) if isinstance(num_plan.get("call_forwarding"), dict) else {}
@@ -2734,7 +2754,7 @@ same => n(done_rg_h),NoOp(Calma Grubu Hangup tamamlandi)
 ; Operatörden gelen aramaları yakalamak için (Standart numara eşleşmesi)
 exten => _X.,1,NoOp(Gelen arama DID ile yakalandi: ${EXTEN} - Arayan: ${CALLERID(num)})
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200)__JB_DIALPLAN_LINE__
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(RAW_DEF_FROM=${PJSIP_HEADER(read,From)})
@@ -2757,7 +2777,7 @@ same => n,Hangup(21)
 ; Uluslararası / + ile gelen DID numaraları için (+90...)
 exten => _+X.,1,NoOp(Gelen arama +DID ile yakalandi: ${EXTEN} - Arayan: ${CALLERID(num)})
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200)__JB_DIALPLAN_LINE__
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(RAW_DEF_FROM=${PJSIP_HEADER(read,From)})
@@ -2780,7 +2800,7 @@ same => n,Hangup(21)
 ; Fallback (s uzantısı)
 exten => s,1,NoOp(Gelen arama s uzantisi ile yakalandi: ${CALLERID(num)})
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200)__JB_DIALPLAN_LINE__
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(RAW_DEF_FROM=${PJSIP_HEADER(read,From)})
@@ -3340,7 +3360,7 @@ same => n(mp_ret),Return()
 [queue_agent_ring]
 ; Kuyruk aramalarında temsilcinin WebPhone ve tüm aktif SIP Cihazlarını Kuyruk CallerID bilgisiyle eşzamanlı çaldırır
 exten => _[1-9]X.,1,NoOp(Kuyruk Temsilci Cihaz Dagitim: Dahili=${EXTEN}, CallerID=${CALLERID(all)})
-same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
+same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)__JB_DIALPLAN_LINE__
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(AG_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${EXTEN}&format=list&for_queue=1&queue_ext=${URIENCODE(${CUR_Q_EXT})})})
@@ -3414,7 +3434,7 @@ same => n,Hangup()
 
 [hotdesk_cid_sub]
 exten => s,1,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200)__JB_DIALPLAN_LINE__
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(HD_ID_RES=${CURL(http://127.0.0.1:8000/api/hotdesk/resolve_channel_identity?channel=${URIENCODE(${CHANNEL(name)})})})
@@ -4159,6 +4179,8 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
             ext_content += "\n; ==========================================\n; KUYRUK ICI IVR BREAKOUT BAGLAMLARI\n; ==========================================\n" + "".join(_sync_brk_blocks)
     except Exception as _e_sbrk:
         print(f"[Sync Script] Queue IVR breakout context warning: {_e_sbrk}")
+
+    ext_content = ext_content.replace("__JB_DIALPLAN_LINE__", jb_dialplan_line)
 
     _ha_api_url = (os.getenv("NORNIA_API_INTERNAL_URL") or "").strip().rstrip("/")
     if _ha_api_url and _ha_api_url != "http://127.0.0.1:8000":

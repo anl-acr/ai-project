@@ -533,9 +533,16 @@ class VoipQualityLog(Base):
     mos_score = Column(Float, default=4.4)
     jitter_ms = Column(Float, default=0.0)
     packet_loss_pct = Column(Float, default=0.0)
+    rx_jitter_ms = Column(Float, default=0.0)
+    rx_packet_loss_pct = Column(Float, default=0.0)
+    tx_jitter_ms = Column(Float, default=0.0)
+    tx_packet_loss_pct = Column(Float, default=0.0)
     rtt_ms = Column(Float, default=0.0)
     packets_received = Column(Integer, default=0)
     packets_lost = Column(Integer, default=0)
+    packets_sent = Column(Integer, default=0)
+    tx_packets_lost = Column(Integer, default=0)
+    issue_direction = Column(String, default="none")  # none, upload, download, both
     codec = Column(String, default="opus/48000")
     quality_grade = Column(String, default="excellent")  # excellent, good, fair, poor
     timestamp = Column(DateTime, default=datetime.datetime.utcnow, index=True)

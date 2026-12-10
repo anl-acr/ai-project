@@ -1082,6 +1082,10 @@ class PBXSettingsSchema(BaseModel):
     auto_whisper_enabled: Optional[bool] = True
     force_tls: Optional[bool] = False
     force_srtp: Optional[bool] = False
+    jitter_buffer_enabled: Optional[bool] = False
+    jitter_buffer_mode: Optional[str] = "adaptive"  # adaptive | fixed
+    jitter_buffer_max_size: Optional[int] = 200  # ms (40..600)
+    jitter_buffer_resync_threshold: Optional[int] = 1000  # ms (200..3000)
     numbering_plan: Optional[NumberingPlanSchema] = None
 
 class NATSettingsSchema(BaseModel):
@@ -1838,6 +1842,10 @@ DEFAULT_SETTINGS = {
         "acoustic_min_duration_sec": 2,
         "acoustic_alert_sound": True,
         "auto_whisper_enabled": True,
+        "jitter_buffer_enabled": False,
+        "jitter_buffer_mode": "adaptive",
+        "jitter_buffer_max_size": 200,
+        "jitter_buffer_resync_threshold": 1000,
         "numbering_plan": {
             "extension_range": {"start": 1000, "end": 1099},
             "queue_range": {"start": 6000, "end": 6099},
@@ -4033,17 +4041,40 @@ async def save_roi_settings(payload: dict):
 @app.get("/api/settings/pbx")
 @app.get("/settings/pbx")
 async def get_pbx_settings():
-    return settings_db["pbx"]
+    pbx = dict(settings_db.get("pbx") or {})
+    pbx.setdefault("jitter_buffer_enabled", False)
+    pbx.setdefault("jitter_buffer_mode", "adaptive")
+    pbx.setdefault("jitter_buffer_max_size", 200)
+    pbx.setdefault("jitter_buffer_resync_threshold", 1000)
+    return pbx
 
 @app.post("/api/settings/pbx")
 @app.post("/settings/pbx")
-async def save_pbx_settings(payload: PBXSettingsSchema):
-    settings_db["pbx"] = payload.model_dump()
+async def save_pbx_settings(payload: PBXSettingsSchema, background_tasks: BackgroundTasks):
+    prev_pbx = dict(settings_db.get("pbx") or {})
+    new_pbx = payload.model_dump()
+    if new_pbx.get("numbering_plan") is None and prev_pbx.get("numbering_plan") is not None:
+        new_pbx["numbering_plan"] = prev_pbx["numbering_plan"]
+    jb_mode = str(new_pbx.get("jitter_buffer_mode") or "adaptive").strip().lower()
+    if jb_mode not in ("adaptive", "fixed"):
+        jb_mode = "adaptive"
+    new_pbx["jitter_buffer_mode"] = jb_mode
+    new_pbx["jitter_buffer_max_size"] = max(40, min(600, int(new_pbx.get("jitter_buffer_max_size") or 200)))
+    new_pbx["jitter_buffer_resync_threshold"] = max(200, min(3000, int(new_pbx.get("jitter_buffer_resync_threshold") or 1000)))
+    jb_changed = (
+        bool(prev_pbx.get("jitter_buffer_enabled", False)) != bool(new_pbx.get("jitter_buffer_enabled", False))
+        or str(prev_pbx.get("jitter_buffer_mode") or "adaptive") != new_pbx["jitter_buffer_mode"]
+        or int(prev_pbx.get("jitter_buffer_max_size") or 200) != new_pbx["jitter_buffer_max_size"]
+        or int(prev_pbx.get("jitter_buffer_resync_threshold") or 1000) != new_pbx["jitter_buffer_resync_threshold"]
+    )
+    settings_db["pbx"] = new_pbx
     save_settings(settings_db)
     os.environ["AMI_HOST"] = payload.ami_host
     os.environ["AMI_PORT"] = str(payload.ami_port)
     os.environ["AMI_USER"] = payload.ami_user
     os.environ["AMI_SECRET"] = payload.ami_secret
+    if jb_changed:
+        regenerate_extensions_custom_conf(background_tasks)
     return {"status": "success", "message": "Santral ayarları başarıyla kaydedildi."}
 
 @app.get("/api/settings/nat")
@@ -7664,6 +7695,26 @@ def regenerate_extensions_custom_conf(background_tasks: Optional[BackgroundTasks
     trunk_inbound_contexts = _build_trunk_inbound_contexts(trunks_list, backend_host=backend_host)
 
     pbx_cfg = settings_db.get("pbx", {}) if isinstance(settings_db.get("pbx"), dict) else {}
+    jb_enabled = bool(pbx_cfg.get("jitter_buffer_enabled", False))
+    jb_mode = str(pbx_cfg.get("jitter_buffer_mode") or "adaptive").strip().lower()
+    if jb_mode not in ("adaptive", "fixed"):
+        jb_mode = "adaptive"
+    try:
+        jb_max_size = max(40, min(600, int(pbx_cfg.get("jitter_buffer_max_size") or 200)))
+    except Exception:
+        jb_max_size = 200
+    try:
+        jb_resync = max(200, min(3000, int(pbx_cfg.get("jitter_buffer_resync_threshold") or 1000)))
+    except Exception:
+        jb_resync = 1000
+    if jb_enabled:
+        jb_dialplan_line = (
+            f"\nsame => n,Set(JITTERBUFFER(adaptive)={jb_max_size},{jb_resync},40)"
+            if jb_mode == "adaptive"
+            else f"\nsame => n,Set(JITTERBUFFER(fixed)={jb_max_size},{jb_resync})"
+        )
+    else:
+        jb_dialplan_line = ""
     num_plan = pbx_cfg.get("numbering_plan", {}) if isinstance(pbx_cfg.get("numbering_plan"), dict) else {}
     pickup_cfg = num_plan.get("call_pickup", {}) if isinstance(num_plan.get("call_pickup"), dict) else {}
     fwd_cfg = num_plan.get("call_forwarding", {}) if isinstance(num_plan.get("call_forwarding"), dict) else {}
@@ -8339,7 +8390,7 @@ same => n(done_rg_h),NoOp(Calma Grubu Hangup tamamlandi)
 ; Operatörden gelen aramaları yakalamak için (Standart numara eşleşmesi)
 exten => _X.,1,NoOp(Gelen arama DID ile yakalandi: ${{EXTEN}} - Arayan: ${{CALLERID(num)}})
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200){jb_dialplan_line}
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(RAW_DEF_FROM=${{PJSIP_HEADER(read,From)}})
@@ -8362,7 +8413,7 @@ same => n,Hangup(21)
 ; Uluslararası / + ile gelen DID numaraları için (+90...)
 exten => _+X.,1,NoOp(Gelen arama +DID ile yakalandi: ${{EXTEN}} - Arayan: ${{CALLERID(num)}})
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200){jb_dialplan_line}
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(RAW_DEF_FROM=${{PJSIP_HEADER(read,From)}})
@@ -8385,7 +8436,7 @@ same => n,Hangup(21)
 ; Fallback (s uzantısı)
 exten => s,1,NoOp(Gelen arama s uzantisi ile yakalandi: ${{CALLERID(num)}})
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200){jb_dialplan_line}
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(RAW_DEF_FROM=${{PJSIP_HEADER(read,From)}})
@@ -8972,7 +9023,7 @@ same => n(mp_ret),Return()
 [queue_agent_ring]
 ; Kuyruk aramalarında temsilcinin hem WebPhone hem de tüm aktif SIP Cihazlarını Kuyruk CallerID bilgisiyle eşzamanlı çaldırır
 exten => _[1-9]X.,1,NoOp(Kuyruk Temsilci Cihaz Dagitim: Dahili=${{EXTEN}}, CallerID=${{CALLERID(all)}})
-same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
+same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger){jb_dialplan_line}
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&for_queue=1&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}})}})
@@ -9048,7 +9099,7 @@ same => n,Hangup()
 
 [hotdesk_cid_sub]
 exten => s,1,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)
-same => n,Set(TIMEOUT(absolute)=7200)
+same => n,Set(TIMEOUT(absolute)=7200){jb_dialplan_line}
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(HD_ID_RES=${{CURL(http://{backend_host}/api/hotdesk/resolve_channel_identity?channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
@@ -52271,7 +52322,14 @@ async def startup_event():
                 "ALTER TABLE agent_break_logs ADD COLUMN IF NOT EXISTS agent_name VARCHAR;",
                 "ALTER TABLE internal_chat_messages ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMP;",
                 "ALTER TABLE internal_chat_messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP;",
-                "ALTER TABLE internal_chat_messages ADD COLUMN IF NOT EXISTS deleted_by TEXT DEFAULT '[]';"
+                "ALTER TABLE internal_chat_messages ADD COLUMN IF NOT EXISTS deleted_by TEXT DEFAULT '[]';",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS rx_jitter_ms DOUBLE PRECISION DEFAULT 0.0;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS rx_packet_loss_pct DOUBLE PRECISION DEFAULT 0.0;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tx_jitter_ms DOUBLE PRECISION DEFAULT 0.0;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tx_packet_loss_pct DOUBLE PRECISION DEFAULT 0.0;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS packets_sent INTEGER DEFAULT 0;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tx_packets_lost INTEGER DEFAULT 0;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS issue_direction VARCHAR DEFAULT 'none';"
             ]
             for stmt_sql in ddl_statements:
                 try:
