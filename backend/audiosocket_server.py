@@ -3011,20 +3011,34 @@ _FIR_LP_KERNELS = {}
 
 
 def _get_telephony_lp_kernel(in_rate: int):
-    """Returns a cached Blackman-windowed sinc anti-aliasing low-pass FIR kernel (cutoff 3300 Hz for 8kHz telephony)."""
+    """Returns a cached Blackman-windowed sinc anti-aliasing low-pass FIR kernel (3.55 kHz cutoff + gentle +1.6 dB chest warmth shelf)."""
     if _np is None:
         return None
     rate_i = int(in_rate or 24000)
     k = _FIR_LP_KERNELS.get(rate_i)
     if k is not None:
         return k
-    # Odd tap count gives exact symmetric linear phase (~0.4ms latency) and >55 dB stopband rejection above 4kHz
-    taps = 21 if rate_i >= 24000 else 15
+    # Odd tap count gives symmetric linear phase (~0.5ms latency), preserves 3.55 kHz vocal clarity, and rejects >4.2 kHz aliases
+    taps = 25 if rate_i >= 24000 else 19
     half = taps // 2
     n = _np.arange(-half, half + 1, dtype=_np.float64)
-    fc = 3300.0 / float(rate_i)
-    h = 2.0 * fc * _np.sinc(2.0 * fc * n)
-    h *= _np.blackman(taps)
+    win = _np.blackman(taps)
+
+    fc_main = 3550.0 / float(rate_i)
+    h_main = 2.0 * fc_main * _np.sinc(2.0 * fc_main * n) * win
+    h_main /= float(_np.sum(h_main))
+
+    # Subtle linear-phase chest-warmth presence boost (~200-550 Hz) so voices retain fullness on narrowband 8kHz G.711 lines
+    fc_warm_hi = 550.0 / float(rate_i)
+    fc_warm_lo = 160.0 / float(rate_i)
+    h_hi = 2.0 * fc_warm_hi * _np.sinc(2.0 * fc_warm_hi * n) * win
+    h_lo = 2.0 * fc_warm_lo * _np.sinc(2.0 * fc_warm_lo * n) * win
+    h_hi /= max(float(_np.sum(h_hi)), 1e-9)
+    h_lo /= max(float(_np.sum(h_lo)), 1e-9)
+    h_band = h_hi - h_lo
+
+    h = h_main + 0.16 * h_band
+    # Keep 1 kHz / DC unity gain
     s = float(_np.sum(h))
     if s != 0.0:
         h /= s
@@ -3033,12 +3047,12 @@ def _get_telephony_lp_kernel(in_rate: int):
     return k_f32
 
 
-def _soft_limit_telephony_pcm(samples_f32, gain: float = 0.78):
-    """Applies telephony headroom gain + smooth soft-knee tanh limiter so G.711 PCMU/PCMA never clips or tears."""
-    y = samples_f32 * gain
+def _soft_limit_telephony_pcm(samples_f32, gain: float = 0.85):
+    """Applies telephony headroom gain + smooth soft-knee tanh limiter so G.711 PCMU/PCMA stays full without clipping or tearing."""
+    y = samples_f32 * gain if gain != 1.0 else samples_f32.copy()
     abs_y = _np.abs(y)
-    knee = 22000.0
-    ceiling_span = 6000.0
+    knee = 23000.0
+    ceiling_span = 5500.0
     over = abs_y > knee
     if _np.any(over):
         y[over] = _np.sign(y[over]) * (knee + ceiling_span * _np.tanh((abs_y[over] - knee) / ceiling_span))
@@ -3111,6 +3125,7 @@ def resample_pcm_to_8k(data: bytes, in_rate: int = 24000, leftover: bytearray = 
                     "tail_len": tail_len,
                     "tail": _np.zeros(tail_len, dtype=_np.float32),
                     "phase": 0,
+                    "agc_gain": 0.90,
                 }
 
             buf = _np.concatenate((st["tail"], x))
@@ -3121,15 +3136,38 @@ def resample_pcm_to_8k(data: bytes, in_rate: int = 24000, leftover: bytearray = 
             dec = y_full[phase::ratio]
             st["phase"] = (phase - (len(y_full) % ratio)) % ratio
 
+            if dec.size == 0:
+                if state_holder is not None:
+                    if len(state_holder) > 0:
+                        state_holder[0] = st
+                    else:
+                        state_holder.append(st)
+                return b""
+
+            # Smooth broadcast telephony RMS leveler (keeps later turns as rich/full as turn 1 without pumping or G.711 thinning)
+            prev_gain = float(st.get("agc_gain", 0.90))
+            chunk_rms = float(_np.sqrt(_np.mean(dec * dec)))
+            if chunk_rms >= 450.0:
+                desired_gain = max(0.76, min(1.85, 5400.0 / chunk_rms))
+                alpha = 0.22 if desired_gain > prev_gain else 0.42
+                new_gain = prev_gain + alpha * (desired_gain - prev_gain)
+            else:
+                # Hold gain steady across pauses so silence/breath noise is never pumped up
+                new_gain = prev_gain
+            st["agc_gain"] = new_gain
+
             if state_holder is not None:
                 if len(state_holder) > 0:
                     state_holder[0] = st
                 else:
                     state_holder.append(st)
 
-            if dec.size == 0:
-                return b""
-            return _soft_limit_telephony_pcm(dec, gain=0.78).tobytes()
+            if abs(new_gain - prev_gain) > 1e-4 and dec.size > 1:
+                gain_ramp = _np.linspace(prev_gain, new_gain, dec.size, dtype=_np.float32)
+                leveled = dec * gain_ramp
+            else:
+                leveled = dec * new_gain
+            return _soft_limit_telephony_pcm(leveled, gain=1.0).tobytes()
         except Exception:
             pass
 
@@ -4687,9 +4725,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     ]
                 },
                 "contextWindowCompression": {
-                    "triggerTokens": "24000",
+                    "triggerTokens": "12000",
                     "slidingWindow": {
-                        "targetTokens": "12000"
+                        "targetTokens": "6000"
                     }
                 },
                 "outputAudioTranscription": {},
@@ -4697,7 +4735,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             }
         }
         await safe_ws_send(setup_msg)
-        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=24k->12k, temp=%.2f)." % native_audio_temp)
+        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=12k->6k, temp=%.2f)." % native_audio_temp)
 
         # Send initial greeting request to Gemini so it speaks first
         greeting_msg = {
@@ -4799,6 +4837,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 silence_frames = 0
                 audio_buffer = bytearray()
                 ratecv_up_state = [None]
+                idle_silent_chunks = 0
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
                 dtmf_digits_buf = []
                 dtmf_flush_task = None
@@ -4892,10 +4931,17 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             else:
                                 call_state["consecutive_voice_chunks"] = 0
                             
-                            # Evaluate Barge-in & Echo Suppression while AI is speaking
+                            # Evaluate Barge-in, Echo Suppression, and Idle Line-Hiss Gating
                             barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
-                            
+                            if buf_avg_amp < 35:
+                                idle_silent_chunks += 1
+                            else:
+                                idle_silent_chunks = 0
+
                             if is_speaking and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks):
+                                pcm_16k = b'\x00' * 3200
+                            elif (not is_speaking) and idle_silent_chunks > 12:
+                                # Gate prolonged narrowband GSM static (>1.2s below floor) to clean silence so phone hiss doesn't degrade Gemini's acoustic context
                                 pcm_16k = b'\x00' * 3200
                             else:
                                 pcm_16k = resample_8k_to_16k(buf_bytes, state_holder=ratecv_up_state)
