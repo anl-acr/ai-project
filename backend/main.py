@@ -58627,18 +58627,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.58",
+        "version": "v3.15.59",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.58",
+                "version": "v3.15.59",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Çok Bölümlü Ses Kayıt Oynatıcı Tepsisi Tek Satır Segmented Tasarım Yenilemesi",
+                "summary": "Birden fazla ses kaydı (Birleşik Ana Kayıt + AI Asistan + Canlı Temsilci / Ara Görüşme) içeren çağrılarda alt oynatıcı sekmeleri kompakt, tek satır segmented kontrol barı ve süre rozetleriyle yenilendi.",
+                "features": [
+                    {
+                        "title": "Tek Satır Kompakt Bölüm Seçici & Süre Rozetleri",
+                        "desc": "Uzun bölüm adlarının iki satıra taşması giderildi; 'Tüm Kayıt', 'AI • Destek Temsilcisi', 'Temsilci • 0538...' gibi kısa etiketler, süre rozetleri ve tam başlık ipucu (tooltip) ile temiz bir üst şerit oluşturuldu."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.58",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Ses Kayıtları Tablosunda Kompakt Dinle Butonu & Geniş Alt Dalga Formu Oynatıcı Tepsisi",
                 "summary": "Ses Kayıtları tablosundaki sütun düzeni korunarak satır içi sade 'Dinle' butonu geri getirildi; tıklandığında açılan alt yüzer oynatıcı tepsisi geniş dalga formu, oynatma hızı (1x/1.5x/2x), çok bölümlü geçiş ve tek tıkla WAV indirme ile güncellendi.",
                 "features": [

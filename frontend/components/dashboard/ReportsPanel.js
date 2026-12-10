@@ -17607,45 +17607,97 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           duration_sec: activeAudioCall.talk_duration || activeAudioCall.duration
         };
         const segDlName = `cagri-${String(getCustomerNumber(activeAudioCall) || "kayit").replace(/[^\d+a-zA-Z_-]/g, "")}-${String(activeSeg.id || "ana").replace(/[^a-zA-Z0-9_-]/g, "")}.wav`;
+        const formatShortDur = (secVal) => {
+          const n = Math.round(Number(secVal || 0));
+          if (!Number.isFinite(n) || n <= 0) return "";
+          const m = Math.floor(n / 60);
+          const s = n % 60;
+          return `${m}:${String(s).padStart(2, "0")}`;
+        };
+        const getCompactSegLabel = (seg, idx) => {
+          if (seg.kind === "master" || seg.id === "master") return "Tüm Kayıt";
+          const raw = String(seg.label || "").trim();
+          if (seg.kind === "consult" || /ara görüşme|danışma/i.test(raw)) {
+            return "Ara Görüşme";
+          }
+          // Extract innermost parenthesized detail e.g. (Destek Temsilcisi) or (05388102829)
+          const innerMatches = [...raw.matchAll(/\(([^()]+)\)/g)].map((m) => m[1].trim()).filter(Boolean);
+          const detail = innerMatches.length > 0 ? innerMatches[innerMatches.length - 1] : "";
+          if (/ai\s*asistan|yapay\s*zeka|\bai\b/i.test(raw)) {
+            return detail ? `AI • ${detail.slice(0, 18)}` : `${idx}. AI Asistan`;
+          }
+          if (/canlı\s*temsilci|gsm|harici|dahili|temsilci/i.test(raw)) {
+            return detail ? `Temsilci • ${detail.slice(0, 16)}` : `${idx}. Temsilci`;
+          }
+          return raw.length > 22 ? `${raw.slice(0, 21)}…` : (raw || `Bölüm ${idx}`);
+        };
+        const hasMultiSegs = traySegments.length > 1;
         return (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[95%] max-w-4xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 shadow-2xl z-50 flex flex-col gap-3 animate-in slide-in-from-bottom-5 duration-300">
-            {traySegments.length > 1 && (
-              <div className="flex items-center gap-1.5 flex-wrap pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mr-1">Kayıt Bölümleri:</span>
-                {traySegments.map((seg) => {
-                  const isSegActive = activeSeg.id === seg.id;
-                  return (
-                    <button
-                      key={seg.id}
-                      type="button"
-                      onClick={() => setActiveAudioCall({ ...activeAudioCall, _selectedSegId: seg.id })}
-                      className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold border transition cursor-pointer ${
-                        isSegActive
-                          ? `${bg} ${border} text-white shadow-xs`
-                          : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
-                      }`}
-                    >
-                      {seg.label}
-                    </button>
-                  );
-                })}
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 w-[94%] max-w-4xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-3xl px-4 py-3.5 shadow-2xl z-50 flex flex-col gap-3 animate-in slide-in-from-bottom-5 duration-300">
+            {hasMultiSegs && (
+              <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider shrink-0">
+                    Kayıtlar ({traySegments.length})
+                  </span>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 overflow-x-auto max-w-full">
+                    {traySegments.map((seg, idx) => {
+                      const isSegActive = activeSeg.id === seg.id;
+                      const shortLbl = getCompactSegLabel(seg, idx);
+                      const shortDur = formatShortDur(seg.duration_sec);
+                      return (
+                        <button
+                          key={seg.id || idx}
+                          type="button"
+                          title={seg.label}
+                          onClick={() => setActiveAudioCall({ ...activeAudioCall, _selectedSegId: seg.id })}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                            isSegActive
+                              ? `${bg} text-white shadow-sm`
+                              : "text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-700/70"
+                          }`}
+                        >
+                          <span>{shortLbl}</span>
+                          {shortDur && (
+                            <span
+                              className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-md ${
+                                isSegActive
+                                  ? "bg-white/20 text-white"
+                                  : "bg-slate-200/70 dark:bg-slate-700/80 text-slate-500 dark:text-slate-400"
+                              }`}
+                            >
+                              {shortDur}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActiveAudioCall(null)}
+                  className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  title="Oynatıcıyı Kapat"
+                >
+                  <X size={14} />
+                </button>
               </div>
             )}
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0 max-w-[240px] shrink-0">
-                <div className={`h-10 w-10 rounded-2xl ${lightBg} ${text} flex items-center justify-center shrink-0`}>
-                  <Phone size={18} />
+            <div className="flex items-center justify-between gap-3.5">
+              <div className="flex items-center gap-2.5 min-w-0 max-w-[230px] shrink-0">
+                <div className={`h-9 w-9 rounded-2xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+                  <Phone size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-slate-800 dark:text-slate-100 truncate" title={`${getCustomerNumber(activeAudioCall)} — ${activeSeg.label}`}>
+                  <p className="text-xs font-black text-slate-800 dark:text-slate-100 truncate" title={getCustomerNumber(activeAudioCall)}>
                     {getCustomerNumber(activeAudioCall)}
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5" title={activeSeg.participants || activeSeg.label}>
-                    {activeSeg.participants || activeSeg.label}
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5" title={activeSeg.label}>
+                    {hasMultiSegs ? activeSeg.label : (activeSeg.participants || activeSeg.label)}
                   </p>
                 </div>
               </div>
-              <div className="flex-1 flex items-center gap-3 min-w-0">
+              <div className="flex-1 flex items-center min-w-0">
                 <WaveformAudioPlayer
                   key={`${activeAudioCall.id}_${activeSeg.id}`}
                   src={`${window.location.protocol}//${backendHost}${activeSeg.recording_path}`}
@@ -17660,13 +17712,15 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   className="w-full"
                 />
               </div>
-              <button 
-                onClick={() => setActiveAudioCall(null)}
-                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                title="Kapat"
-              >
-                <X size={16} />
-              </button>
+              {!hasMultiSegs && (
+                <button
+                  onClick={() => setActiveAudioCall(null)}
+                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  title="Kapat"
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
           </div>
         );
