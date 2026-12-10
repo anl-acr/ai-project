@@ -130,7 +130,7 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
         compiled_parts.append(
             f"\n• E-POSTA GÖNDERİMİ (ZORUNLU ARAÇ): Müşteriden gerekli tüm bilgileri topladıktan sonra hemen cümlenin sonuna şu eylemi ekle: "
             f'[ACTION: TOOL_CALL name="eposta_gonder" to="{to_em}"{cc_part} subject="{subj}" body="<toplanan tüm bilgileri buraya yaz>"]. '
-            f"İçerik kuralı: {body_inst} (İçerikte çift tırnak işareti kullanma). "
+            f"İçerik kuralı: {body_inst} (İçerikte çift tırnak işareti veya %0A gibi URL kodları kullanma; satır ayırmak için düz metin yeni satır veya \\n kullan). "
             f"Araç çalıştırıldıktan sonra müşteriye '{ann}' bilgisini ver."
         )
     transfer_nodes = [n for n in nodes if n.get("type") == "transfer"]

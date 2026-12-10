@@ -383,6 +383,68 @@ async def execute_custom_api(name: str, args: dict) -> dict:
             "message": f"API çağrısı sırasında sistem hatası oluştu: {str(e)}"
         }
 
+def _clean_llm_email_text(raw) -> str:
+    """
+    Cleans LLM-produced email body/subject strings:
+      - Decodes URL-encoded newlines (%0A, %0D%0A, %0D) and common punctuation/UTF-8 escapes
+        while preserving legitimate Turkish percentage expressions like '%20 indirim' or '%100'.
+      - Converts literal escaped '\\r\\n', '\\n', '\\t' and HTML '<br>' tags into real newlines.
+      - Unescapes HTML entities and strips extra blank lines / trailing spaces.
+    """
+    import re
+    import html as _html
+    import urllib.parse
+
+    if raw is None:
+        return ""
+    s = str(raw)
+    if not s.strip():
+        return ""
+
+    # 1. Decode multi-byte UTF-8 percent-encoded sequences (e.g. %C3%B6 -> ö, %C4%B1 -> ı)
+    s = re.sub(
+        r"(?:%[C-Fc-f][0-9A-Fa-f](?:%[8-Bb-b][0-9A-Fa-f]){1,3})+",
+        lambda m: urllib.parse.unquote(m.group(0)),
+        s,
+    )
+
+    # 2. Decode URL-encoded control/newline & punctuation escapes without breaking '%20 indirim'
+    s = re.sub(r"%0[Dd]%0[Aa]|%0[Aa]|%0[Dd]", "\n", s)
+    s = re.sub(r"%09", " ", s)
+    _url_punct = {
+        "%2c": ",",
+        "%3a": ":",
+        "%3b": ";",
+        "%40": "@",
+        "%2f": "/",
+        "%2b": "+",
+        "%26": "&",
+        "%3d": "=",
+        "%3f": "?",
+        "%28": "(",
+        "%29": ")",
+    }
+    s = re.sub(
+        r"%(?:2[CcFfBb689]|3[AaBbDdFf]|40)",
+        lambda m: _url_punct.get(m.group(0).lower(), m.group(0)),
+        s,
+    )
+    # Only decode %20 when surrounded by letters/punctuation (typical URL-encoded text, not '%20 indirim')
+    s = re.sub(r"(?<=[A-Za-zÇĞİÖŞÜçğıöşü0-9,:;.!?])%20(?=[A-Za-zÇĞİÖŞÜçğıöşü0-9])", " ", s)
+
+    # 3. Convert literal backslash-escaped newlines/tabs & HTML <br> tags
+    s = s.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n").replace("\\t", " ")
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.IGNORECASE)
+    s = _html.unescape(s)
+
+    # 4. Normalize line endings & whitespace
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned_lines = [re.sub(r"[ \t]{2,}", " ", ln).strip() for ln in s.split("\n")]
+    s = "\n".join(cleaned_lines)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()
+
+
 async def execute_send_email(
     call_id: str,
     to_email: str = "",
@@ -413,10 +475,10 @@ async def execute_send_email(
                     if node_to:
                         break
 
-        final_to = str(to_email or "").strip() or node_to
-        final_cc = str(cc_emails or "").strip() or node_cc
+        final_to = _clean_llm_email_text(to_email).replace("\n", " ").strip() or node_to
+        final_cc = _clean_llm_email_text(cc_emails).replace("\n", " ").strip() or node_cc
         agent_label = str((ai_agent or {}).get("name") or "AI Sesli Asistan").strip()
-        final_subject = str(subject or "").strip() or node_subj or f"{agent_label} — Yeni Müşteri Talebi"
+        final_subject = _clean_llm_email_text(subject).replace("\n", " ").strip() or node_subj or f"{agent_label} — Yeni Müşteri Talebi"
 
         if not final_to:
             return {"status": "error", "message": "Alıcı e-posta adresi tanımlı değil."}
@@ -443,14 +505,14 @@ async def execute_send_email(
             lines.append(f"Çağrı Kodu: {call_id}")
         lines.append("")
 
-        body_str = str(body or "").strip()
+        body_str = _clean_llm_email_text(body)
         if body_str:
             lines.append("Toplanan Bilgiler ve Talep Özeti:")
             lines.append(body_str)
 
         if isinstance(extra_args, dict):
             skip_keys = {"name", "to", "to_email", "alici", "email_to", "cc", "cc_emails", "subject", "konu", "body", "icerik", "message", "mesaj"}
-            extras = [(k, v) for k, v in extra_args.items() if k not in skip_keys and str(v or "").strip()]
+            extras = [(k, _clean_llm_email_text(v)) for k, v in extra_args.items() if k not in skip_keys and str(v or "").strip()]
             if extras:
                 lines.append("")
                 lines.append("Ek Alanlar:")
