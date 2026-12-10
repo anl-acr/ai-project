@@ -383,10 +383,111 @@ async def execute_custom_api(name: str, args: dict) -> dict:
             "message": f"API çağrısı sırasında sistem hatası oluştu: {str(e)}"
         }
 
+async def execute_send_email(
+    call_id: str,
+    to_email: str = "",
+    subject: str = "",
+    body: str = "",
+    cc_emails: str = "",
+    ai_agent: dict = None,
+    extra_args: dict = None,
+) -> dict:
+    """Sends a formatted email containing collected AI voice call form details via configured SMTP."""
+    try:
+        from datetime import datetime, timedelta
+        from sqlalchemy import select
+        from backend.database.config import AsyncSessionLocal
+        from backend.database.models import Call
+        from backend.services.email_service import send_email_message
+
+        # Resolve fallback defaults from the AI agent's send_email scenario node if LLM omitted any param
+        node_to, node_cc, node_subj = "", "", ""
+        if isinstance(ai_agent, dict):
+            sf = ai_agent.get("scenario_flow") or {}
+            for nd in (sf.get("nodes") or []):
+                if isinstance(nd, dict) and nd.get("type") == "send_email":
+                    nd_data = nd.get("data") or {}
+                    node_to = str(nd_data.get("to_email") or "").strip()
+                    node_cc = str(nd_data.get("cc_emails") or "").strip()
+                    node_subj = str(nd_data.get("subject") or "").strip()
+                    if node_to:
+                        break
+
+        final_to = str(to_email or "").strip() or node_to
+        final_cc = str(cc_emails or "").strip() or node_cc
+        agent_label = str((ai_agent or {}).get("name") or "AI Sesli Asistan").strip()
+        final_subject = str(subject or "").strip() or node_subj or f"{agent_label} — Yeni Müşteri Talebi"
+
+        if not final_to:
+            return {"status": "error", "message": "Alıcı e-posta adresi tanımlı değil."}
+
+        caller_num = ""
+        try:
+            if call_id:
+                async with AsyncSessionLocal() as session:
+                    res = await session.execute(select(Call).where(Call.call_id == str(call_id)))
+                    call_row = res.scalars().first()
+                    if call_row and call_row.caller_number:
+                        caller_num = str(call_row.caller_number).strip()
+        except Exception:
+            pass
+
+        now_tr = (datetime.utcnow() + timedelta(hours=3)).strftime("%d.%m.%Y %H:%M")
+        lines = [
+            f"AI Temsilci: {agent_label}",
+            f"Tarih / Saat: {now_tr}",
+        ]
+        if caller_num:
+            lines.append(f"Arayan Numara: {caller_num}")
+        if call_id:
+            lines.append(f"Çağrı Kodu: {call_id}")
+        lines.append("")
+
+        body_str = str(body or "").strip()
+        if body_str:
+            lines.append("Toplanan Bilgiler ve Talep Özeti:")
+            lines.append(body_str)
+
+        if isinstance(extra_args, dict):
+            skip_keys = {"name", "to", "to_email", "alici", "email_to", "cc", "cc_emails", "subject", "konu", "body", "icerik", "message", "mesaj"}
+            extras = [(k, v) for k, v in extra_args.items() if k not in skip_keys and str(v or "").strip()]
+            if extras:
+                lines.append("")
+                lines.append("Ek Alanlar:")
+                for k, v in extras:
+                    lines.append(f"- {k}: {v}")
+
+        full_body = "\n".join(lines).strip()
+        res = await send_email_message(
+            to_email=final_to,
+            subject=final_subject,
+            body_text=full_body,
+            cc_emails=final_cc or None,
+            email_subtitle="AI Sesli Asistan Bildirimi",
+            email_title=final_subject,
+            footer_note="Nornia AI Sesli Asistan tarafından görüşme sırasında otomatik gönderilmiştir.",
+        )
+        if res.get("status") == "success":
+            return {"status": "success", "message": f"E-posta başarıyla {final_to} adresine gönderildi."}
+        return {"status": "error", "message": res.get("message") or "E-posta gönderilemedi."}
+    except Exception as e:
+        print(f"[Tool Executor] Send email failed: {e}")
+        return {"status": "error", "message": f"E-posta gönderim hatası: {e}"}
+
+
 async def handle_tool_call(name: str, args: dict, call_id: str) -> dict:
     """Router to execute the correct tool based on function name."""
     if name.startswith("custom_api_"):
         return await execute_custom_api(name, args)
+    elif name in ("eposta_gonder", "send_email", "mail_gonder"):
+        return await execute_send_email(
+            call_id=call_id,
+            to_email=args.get("to") or args.get("to_email") or args.get("alici") or "",
+            subject=args.get("subject") or args.get("konu") or "",
+            body=args.get("body") or args.get("icerik") or args.get("message") or args.get("mesaj") or "",
+            cc_emails=args.get("cc") or args.get("cc_emails") or "",
+            extra_args=args,
+        )
     elif name == "book_appointment":
         return await execute_book_appointment(
             call_id,

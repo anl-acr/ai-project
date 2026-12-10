@@ -29,7 +29,8 @@ import {
   PhoneCall,
   UserCheck,
   Send,
-  Users
+  Users,
+  Mail
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { getApiBaseUrl } from "../../utils/apiHost";
@@ -79,6 +80,21 @@ const SCENARIO_TEMPLATES = {
       { id: "c3", fromNode: "node-2", fromPort: "hardware", toNode: "node-4", toPort: "in" },
       { id: "c4", fromNode: "node-3", fromPort: "out", toNode: "node-5", toPort: "in" },
       { id: "c5", fromNode: "node-4", fromPort: "out", toNode: "node-5", toPort: "in" }
+    ]
+  },
+  sales_lead_email: {
+    name: "Satış Bilgi Toplama & E-Posta Gönderimi",
+    description: "Satış hattında arayan müşterinin bilgilerini toplayıp satış ekibine otomatik e-posta gönderir.",
+    nodes: [
+      { id: "node-1", type: "greeting", x: 50, y: 150, title: "Satış Karşılama", data: { text: "Merhaba, Nornia Satış birimine hoş geldiniz. Size en uygun teklifi hazırlayabilmemiz için birkaç kısa bilginizi alabilir miyim?", tone: "friendly" } },
+      { id: "node-2", type: "form_capture", x: 360, y: 150, title: "Müşteri Bilgileri Toplama", data: { fields: ["Ad Soyad", "Firma Adı", "Telefon Numarası", "E-Posta Adresi", "İlgilendiği Ürün / Talep Özeti"] } },
+      { id: "node-3", type: "send_email", x: 680, y: 150, title: "Satış Ekibine E-Posta Gönder", data: { to_email: "satis@nornia.com.tr", cc_emails: "", subject: "Yeni Satış & Teklif Talebi", body_instructions: "Müşteriden toplanan Ad Soyad, Firma, Telefon, E-Posta ve talep özetini maddeler halinde yaz.", announcement: "Teşekkür ederim, bilgilerinizi satış ekibimize e-posta ile ilettim. Uzmanlarımız en kısa sürede size dönüş yapacaktır." } },
+      { id: "node-4", type: "hangup", x: 1000, y: 150, title: "Vedalaşma & Kapatma", data: { farewell: "Bizi aradığınız için teşekkür ederiz, iyi günler dilerim." } }
+    ],
+    connections: [
+      { id: "c1", fromNode: "node-1", fromPort: "out", toNode: "node-2", toPort: "in" },
+      { id: "c2", fromNode: "node-2", fromPort: "out", toNode: "node-3", toPort: "in" },
+      { id: "c3", fromNode: "node-3", fromPort: "out", toNode: "node-4", toPort: "in" }
     ]
   }
 };
@@ -469,6 +485,7 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
       intent_branch: "Niyet & Koşul Dallanması",
       kvkk: "KVKK Onay Kontrolü",
       form_capture: "Form & Veri Toplama",
+      send_email: "E-Posta Gönder",
       directory_lookup: "İsimle Dahili / Personel Transferi",
       transfer: "Temsilciye Transfer",
       hangup: "Çağrı Sonlandırma",
@@ -502,7 +519,15 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
       case "kvkk":
         return { consent_text: "Kişisel verilerinizin işlenmesini onaylıyor musunuz?" };
       case "form_capture":
-        return { fields: ["Ad Soyad", "Telefon"] };
+        return { fields: ["Ad Soyad", "Firma Adı", "Telefon", "E-Posta", "Talep Özeti"] };
+      case "send_email":
+        return {
+          to_email: "",
+          cc_emails: "",
+          subject: "Yeni Müşteri Talebi",
+          body_instructions: "Müşteriden toplanan tüm bilgileri ve talep özetini maddeler halinde yaz.",
+          announcement: "Bilgilerinizi ilgili ekibimize e-posta ile ilettim, en kısa sürede size dönüş yapılacaktır."
+        };
       case "directory_lookup":
         return { announcement: "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.", fallback_target: "1000", fallback_name: "1000 - ANIL ACAR" };
       case "transfer":
@@ -750,8 +775,9 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
             className="px-3 py-1.5 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer shadow-sm"
           >
             <option value="">Hazır Şablon Yükle...</option>
-            <option value="sales">Satış & Ürün Danışmanlığı</option>
-            <option value="support">Teknik Destek & Arıza Kaydı</option>
+            <option value="sales_lead_email">Satış Bilgi Toplama &amp; E-Posta</option>
+            <option value="sales">Satış &amp; Ürün Danışmanlığı</option>
+            <option value="support">Teknik Destek &amp; Arıza Kaydı</option>
           </select>
 
           <button
@@ -975,6 +1001,14 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
             </button>
 
             <button
+              onClick={() => handleAddNode("send_email")}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-200 transition-colors text-left shadow-sm"
+            >
+              <Mail size={14} className="text-orange-500 dark:text-orange-400 shrink-0" />
+              <span>E-Posta Gönder</span>
+            </button>
+
+            <button
               onClick={() => handleAddNode("directory_lookup")}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-200 transition-colors text-left shadow-sm"
             >
@@ -1120,6 +1154,33 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                         {node.data?.target_type === "queue" ? "ACD Kuyruk" : node.data?.target_type === "ring_group" ? "Çalma Grubu" : node.data?.target_type === "custom" ? "Özel Numara" : "Dahili Temsilci"}
                       </span>
                     </div>
+                  )}
+                  {node.type === "kvkk" && (
+                    <p className="italic text-amber-600 dark:text-amber-300 line-clamp-2">"{node.data?.consent_text || "KVKK onayı"}"</p>
+                  )}
+                  {node.type === "form_capture" && (
+                    <div className="flex flex-wrap gap-1">
+                      {(Array.isArray(node.data?.fields) ? node.data.fields : []).map((f, idx) => (
+                        <span key={idx} className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 font-semibold border border-cyan-200/60 dark:border-cyan-900/40">
+                          {f}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {node.type === "send_email" && (
+                    <div className="space-y-1">
+                      <p className="text-orange-600 dark:text-orange-300 font-semibold truncate">
+                        Alıcı: {node.data?.to_email || "E-posta girilmedi"}
+                      </p>
+                      <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 font-mono border border-orange-200/60 dark:border-orange-900/40 truncate max-w-full">
+                        Konu: {node.data?.subject || "Yeni Müşteri Talebi"}
+                      </span>
+                    </div>
+                  )}
+                  {node.type === "api_lookup" && (
+                    <p className="font-mono text-[10px] text-teal-600 dark:text-teal-300 truncate">
+                      {node.data?.method || "GET"} {node.data?.url || "URL tanımlanmadı"}
+                    </p>
                   )}
                   {node.type === "hangup" && (
                     <p className="text-rose-600 dark:text-rose-300 italic">"{node.data?.farewell}"</p>
@@ -1627,6 +1688,127 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                 </div>
               )}
 
+              {editingNode.type === "kvkk" && (
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">KVKK Aydınlatma & Onay Metni</label>
+                  <textarea
+                    rows={3}
+                    value={editingNode.data?.consent_text || ""}
+                    onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, consent_text: e.target.value } }))}
+                    placeholder="Örn: Kişisel verilerinizin işlenmesini onaylıyor musunuz?"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {editingNode.type === "form_capture" && (
+                <div className="space-y-2">
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold">
+                    Toplanacak Bilgiler (Her satıra veya virgülle bir alan yazın)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={Array.isArray(editingNode.data?.fields) ? editingNode.data.fields.join("\n") : (editingNode.data?.fields || "")}
+                    onChange={(e) => {
+                      const parsed = e.target.value
+                        .split(/[\n,]+/)
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      setEditingNode(prev => ({ ...prev, data: { ...prev.data, fields: parsed } }));
+                    }}
+                    placeholder={"Ad Soyad\nFirma Adı\nTelefon Numarası\nE-Posta Adresi\nTalep Özeti"}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                  />
+                  <p className="text-[10px] text-slate-500">
+                    AI temsilci bu alanları müşteriye sırasıyla sorar, teyit eder ve sonraki adıma (ör. E-Posta Gönder) aktarır.
+                  </p>
+                </div>
+              )}
+
+              {editingNode.type === "send_email" && (
+                <div className="space-y-3">
+                  <div className="p-3 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800/60 rounded-xl text-[11px] text-orange-800 dark:text-orange-200 leading-relaxed">
+                    Bilgiler toplandığında AI temsilci arayan numara, saat ve toplanan tüm form bilgilerini aşağıdaki adrese SMTP üzerinden otomatik e-posta olarak gönderir.
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Alıcı E-Posta Adresi (To)</label>
+                    <input
+                      type="text"
+                      value={editingNode.data?.to_email || ""}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, to_email: e.target.value } }))}
+                      placeholder="satis@firmaniz.com (birden fazla için virgülle ayırın)"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Bilgi / CC (Opsiyonel)</label>
+                    <input
+                      type="text"
+                      value={editingNode.data?.cc_emails || ""}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, cc_emails: e.target.value } }))}
+                      placeholder="yonetim@firmaniz.com"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">E-Posta Konusu</label>
+                    <input
+                      type="text"
+                      value={editingNode.data?.subject || ""}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, subject: e.target.value } }))}
+                      placeholder="Yeni Satış & Teklif Talebi"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">E-Posta İçerik Talimatı</label>
+                    <textarea
+                      rows={2}
+                      value={editingNode.data?.body_instructions || ""}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, body_instructions: e.target.value } }))}
+                      placeholder="Toplanan tüm bilgileri maddeler halinde özetle."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Gönderim Sonrası Müşteriye Söylenecek Bilgi</label>
+                    <input
+                      type="text"
+                      value={editingNode.data?.announcement || ""}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, announcement: e.target.value } }))}
+                      placeholder="Bilgilerinizi satış ekibimize ilettim, en kısa sürede dönüş yapılacaktır."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {editingNode.type === "api_lookup" && (
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">HTTP Metodu</label>
+                    <select
+                      value={editingNode.data?.method || "GET"}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, method: e.target.value } }))}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                    >
+                      <option value="GET">GET</option>
+                      <option value="POST">POST</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">API / Webhook URL</label>
+                    <input
+                      type="text"
+                      value={editingNode.data?.url || ""}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, url: e.target.value } }))}
+                      placeholder="https://api.firmaniz.com/crm/sorgu"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
               {editingNode.type === "hangup" && (
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Kapanış Anonsu</label>
@@ -1643,7 +1825,7 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
             <div className="flex justify-end gap-2 border-t border-slate-200 dark:border-slate-800 pt-3">
               <button
                 onClick={() => setIsEditModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm shadow-rose-500/20 transition cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
               >
                 Vazgeç
               </button>

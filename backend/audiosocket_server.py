@@ -257,6 +257,19 @@ async def execute_async_tool_and_feed_context(
             else:
                 tool_result = "Arama terimi belirtilmedi."
 
+        elif tool_name in ["eposta_gonder", "send_email", "mail_gonder"]:
+            from backend.services.tool_executor import execute_send_email
+            em_res = await execute_send_email(
+                call_id=call_id,
+                to_email=str(args_dict.get("to") or args_dict.get("to_email") or args_dict.get("alici") or "").strip(),
+                subject=str(args_dict.get("subject") or args_dict.get("konu") or "").strip(),
+                body=str(args_dict.get("body") or args_dict.get("icerik") or args_dict.get("message") or args_dict.get("mesaj") or "").strip(),
+                cc_emails=str(args_dict.get("cc") or args_dict.get("cc_emails") or "").strip(),
+                ai_agent=ai_agent,
+                extra_args=args_dict,
+            )
+            tool_result = em_res.get("message") or ("E-posta başarıyla gönderildi." if em_res.get("status") == "success" else "E-posta gönderilemedi.")
+
         elif tool_name in ["webhook_tetikle", "trigger_webhook"]:
             url = args_dict.get("url")
             if url:
@@ -4357,7 +4370,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
         system_instruction += "2. Canlı temsilciye veya belirli bir dahiliye transfer etmek için (müşteri temsilci veya kişiyi istediğinde): Cümlenin sonuna '[ACTION: TRANSFER]' veya hedef dahili için '[ACTION: TRANSFER:1000]' yaz.\n"
         if abuse_shield_enabled:
             system_instruction += "3. Küfür/hakaret durumunda: Cümlenin sonuna '[ACTION: ABUSE]' yaz.\n"
-        system_instruction += "4. Randevu kaydı, müşteri sorgulama, özel API veya MCP aracı çalıştırmak için: Cümlenin sonuna '[ACTION: TOOL_CALL name=\"randevu_olustur\" date=\"YYYY-MM-DD\" time=\"HH:MM\" customer_name=\"...\"]' yaz.\n"
+        system_instruction += "4. Randevu kaydı, e-posta gönderimi, müşteri sorgulama, özel API veya MCP aracı çalıştırmak için: Cümlenin sonuna '[ACTION: TOOL_CALL name=\"randevu_olustur\" date=\"YYYY-MM-DD\" time=\"HH:MM\" customer_name=\"...\"]' veya e-posta için '[ACTION: TOOL_CALL name=\"eposta_gonder\" to=\"alici@firma.com\" subject=\"Konu\" body=\"Toplanan bilgiler...\"]' yaz.\n"
         if dtmf_tools_enabled:
             system_instruction += "5. Karşı tarafa telefon tuş tonu (DTMF - örn. IVR menüsü geçme) göndermen gerekirse cümlenin sonuna '[ACTION: DTMF:1234]' yaz. Müşteri telefonundan tuşlama yaparsa sana '[MÜŞTERİ TELEFON TUŞLAMASI (DTMF): ...]' olarak iletilecektir.\n"
         system_instruction += "Bu eylem ve araç kodlarını sesli okuma, sadece metne ekle.\n"
@@ -5016,9 +5029,11 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 print("[Action Marker] Async Tool execution requested via [ACTION: TOOL_CALL]")
                                 try:
                                     import re
-                                    match = re.search(r"name=['\"]([^'\"]+)['\"]", clean_ai_text)
-                                    t_name = match.group(1) if match else "randevu_olustur"
-                                    kv_dict = dict(re.findall(r"(\w+)=['\"]([^'\"]+)['\"]", clean_ai_text))
+                                    match = re.search(r'name=(?:"([^"]+)"|\'([^\']+)\')', clean_ai_text)
+                                    t_name = (match.group(1) or match.group(2)) if match else "randevu_olustur"
+                                    kv_dict = {}
+                                    for _k, _v_dq, _v_sq in re.findall(r'(\w+)=(?:"([^"]*)"|\'([^\']*)\')', clean_ai_text):
+                                        kv_dict[_k] = _v_dq if _v_dq != "" else _v_sq
                                     asyncio.create_task(execute_async_tool_and_feed_context(
                                         tool_name=t_name,
                                         args_dict=kv_dict,

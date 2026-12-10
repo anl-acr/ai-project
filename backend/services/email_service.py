@@ -213,16 +213,33 @@ async def send_email_message(
             build_nornia_mime_message,
         )
         channels_cfg = settings_db.get("channels", {})
+        notif_cfg = settings_db.get("email_notifications", {}) or {}
 
         smtp_user = str(channels_cfg.get("email_smtp_user") or "").strip()
         smtp_pass = str(channels_cfg.get("email_smtp_pass") or "").strip()
-        smtp_host, smtp_port = normalize_smtp_host_and_port(
-            channels_cfg.get("email_smtp_host", ""),
-            channels_cfg.get("email_smtp_port", 587),
-            smtp_user
-        )
+        raw_smtp_host = channels_cfg.get("email_smtp_host", "")
+        raw_smtp_port = channels_cfg.get("email_smtp_port", 587)
         use_tls = bool(channels_cfg.get("email_use_tls", True))
         from_name = str(channels_cfg.get("email_from_name") or "Nornia").strip()
+
+        # Fallback to Sistem Ayarları -> E-Posta Bildirimleri SMTP config when Channels SMTP is not filled
+        if not smtp_user or not raw_smtp_host:
+            n_user = str(notif_cfg.get("smtp_user") or "").strip()
+            n_pass = str(notif_cfg.get("smtp_password") or notif_cfg.get("smtp_pass") or "").strip()
+            n_host = str(notif_cfg.get("smtp_host") or "").strip()
+            if n_user and n_host:
+                smtp_user = n_user
+                smtp_pass = n_pass
+                raw_smtp_host = n_host
+                raw_smtp_port = notif_cfg.get("smtp_port", 587)
+                use_tls = bool(notif_cfg.get("smtp_use_tls", True))
+                from_name = str(notif_cfg.get("smtp_from_name") or from_name or "Nornia").strip()
+
+        smtp_host, smtp_port = normalize_smtp_host_and_port(
+            raw_smtp_host,
+            raw_smtp_port,
+            smtp_user
+        )
 
         if not smtp_host or not smtp_user:
             print("[Email Service] SMTP sunucu veya kullanıcı bilgisi bulunamadı. E-posta gönderilemedi.")

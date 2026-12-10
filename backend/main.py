@@ -29536,7 +29536,24 @@ def compile_agent_scenario_to_instruction(scenario_flow: dict) -> str:
         fields = fn.get("data", {}).get("fields", [])
         if fields:
             fields_str = ", ".join([str(f) for f in fields])
-            compiled_parts.append(f"\n• BİLGİ TOPLAMA VE FORM DOLDURMA: Müşteriden sırasıyla şu bilgileri iste ve kaydet: {fields_str}.")
+            compiled_parts.append(
+                f"\n• BİLGİ TOPLAMA VE FORM DOLDURMA: Müşteriden sırasıyla şu bilgileri kibarca tek tek iste, teyit et ve eksiksiz kaydet: {fields_str}."
+            )
+    email_nodes = [n for n in nodes if n.get("type") == "send_email"]
+    for en in email_nodes:
+        ed = en.get("data", {}) or {}
+        to_em = str(ed.get("to_email") or "").strip()
+        cc_em = str(ed.get("cc_emails") or "").strip()
+        subj = str(ed.get("subject") or "Yeni Müşteri Talebi").strip()
+        body_inst = str(ed.get("body_instructions") or "Müşteriden toplanan tüm bilgileri ve talep özetini anlaşılır şekilde yaz.").strip()
+        ann = str(ed.get("announcement") or "Bilgilerinizi ilgili ekibimize e-posta ile ilettim, en kısa sürede size dönüş yapılacaktır.").strip()
+        cc_part = f' cc="{cc_em}"' if cc_em else ""
+        compiled_parts.append(
+            f"\n• E-POSTA GÖNDERİMİ (ZORUNLU ARAÇ): Müşteriden gerekli tüm bilgileri topladıktan sonra hemen cümlenin sonuna şu eylemi ekle: "
+            f'[ACTION: TOOL_CALL name="eposta_gonder" to="{to_em}"{cc_part} subject="{subj}" body="<toplanan tüm bilgileri buraya yaz>"]. '
+            f"İçerik kuralı: {body_inst} (İçerikte çift tırnak işareti kullanma). "
+            f"Araç çalıştırıldıktan sonra müşteriye '{ann}' bilgisini ver."
+        )
     transfer_nodes = [n for n in nodes if n.get("type") == "transfer"]
     for tn in transfer_nodes:
         target = tn.get("data", {}).get("target", "200")
