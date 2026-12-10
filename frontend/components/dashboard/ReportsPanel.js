@@ -16970,42 +16970,44 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           )}
                           {/* Ses Kaydı Oynatıcı Column */}
                           {isAudioMode && visibleColumns.audioRecord && (
-                            <td className="p-3 text-xs min-w-[290px]" onClick={(e) => e.stopPropagation()}>
+                            <td className="p-4 text-xs" onClick={(e) => e.stopPropagation()}>
                               {(() => {
                                 const segs = getCallAudioSegments(call);
                                 if (call.recording_path) {
-                                  const dlName = `cagri-${String(getCustomerNumber(call) || "kayit").replace(/[^\d+a-zA-Z_-]/g, "")}-${String(call.id || "").slice(0, 8)}.wav`;
+                                  const isActive = activeAudioCall?.id === call.id;
                                   return (
-                                    <div className="flex flex-col gap-1.5 max-w-[340px]">
-                                      <WaveformAudioPlayer
-                                        src={`${window.location.protocol}//${backendHost}${call.recording_path}`}
-                                        initialDuration={call.talk_duration || call.duration || durations.talk}
-                                        size="sm"
-                                        barCount={20}
-                                        showDownload
-                                        downloadFilename={dlName}
-                                        title={`${getCustomerNumber(call)} Ana Ses Kaydı`}
-                                        className="w-full"
-                                      />
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveAudioCall(isActive ? null : call)}
+                                      title={
+                                        segs.length > 1
+                                          ? `Ses kaydını alt oynatıcıda dinle ve indir (${segs.length} kayıt bölümü mevcut)`
+                                          : "Ses kaydını alt oynatıcıda dinle ve indir"
+                                      }
+                                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[10px] cursor-pointer transition-all whitespace-nowrap ${
+                                        isActive
+                                          ? `${bg} ${border} text-white shadow-sm`
+                                          : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
+                                      }`}
+                                    >
+                                      <Play size={10} fill="currentColor" />
+                                      <span>{isActive ? "Oynatılıyor" : "Dinle"}</span>
                                       {segs.length > 1 && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setSelectedTimelineCall(call);
-                                            setIsTimelineOpen(true);
-                                          }}
-                                          className={`self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border ${borderLight} ${lightBg} ${text} font-extrabold text-[10px] cursor-pointer hover:opacity-90 transition`}
-                                          title="Tek Birleşik Ana Kayıt + Ara Görüşme ve Bölüm Kayıtlarını Dinle / İndir"
+                                        <span
+                                          className={`ml-0.5 px-1.5 py-0.2 rounded-md text-[9px] font-black ${
+                                            isActive ? "bg-white/20 text-white" : `${bg} text-white`
+                                          }`}
                                         >
-                                          <GitMerge size={10} />
-                                          <span>+{segs.length - 1} Bölüm/Ara Kayıt (Dinle & İndir)</span>
-                                        </button>
+                                          {segs.length}
+                                        </span>
                                       )}
-                                    </div>
+                                    </button>
                                   );
                                 }
                                 return (
-                                  <span
+                                  <button
+                                    type="button"
+                                    disabled
                                     title={
                                       call.recording_deleted_reason === "DELETED_BY_DYNAMIC_POLICY"
                                         ? "Dinamik Ses Kaydı Politikası gereği bu görüşmenin ses kaydı silindi"
@@ -17013,17 +17015,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                         ? "Kullanıcı ses kayıt ayarı kapalı olduğu için kayıt alınmadı"
                                         : "Bu görüşmeye ait ses kaydı bulunmamaktadır"
                                     }
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 font-bold text-[10px] select-none"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-slate-700/50 bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 font-bold text-[10px] opacity-55 cursor-not-allowed select-none whitespace-nowrap"
                                   >
-                                    <Play size={10} className="opacity-50" />
-                                    <span>
-                                      {call.recording_deleted_reason === "DELETED_BY_DYNAMIC_POLICY"
-                                        ? "Politika Gereği Silindi"
-                                        : call.recording_deleted_reason === "DISABLED_BY_USER_SETTING"
-                                        ? "Kayıt Kapalı"
-                                        : "Kayıt Yok"}
-                                    </span>
-                                  </span>
+                                    <Play size={10} />
+                                    <span>Dinle</span>
+                                  </button>
                                 );
                               })()}
                             </td>
@@ -17610,10 +17606,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           recording_path: activeAudioCall.recording_path,
           duration_sec: activeAudioCall.talk_duration || activeAudioCall.duration
         };
+        const segDlName = `cagri-${String(getCustomerNumber(activeAudioCall) || "kayit").replace(/[^\d+a-zA-Z_-]/g, "")}-${String(activeSeg.id || "ana").replace(/[^a-zA-Z0-9_-]/g, "")}.wav`;
         return (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[95%] max-w-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 shadow-2xl z-50 flex flex-col gap-3 animate-in slide-in-from-bottom-5 duration-300">
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[95%] max-w-4xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 shadow-2xl z-50 flex flex-col gap-3 animate-in slide-in-from-bottom-5 duration-300">
             {traySegments.length > 1 && (
-              <div className="flex items-center gap-1.5 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-1.5 flex-wrap pb-2.5 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mr-1">Kayıt Bölümleri:</span>
                 {traySegments.map((seg) => {
                   const isSegActive = activeSeg.id === seg.id;
@@ -17625,7 +17622,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold border transition cursor-pointer ${
                         isSegActive
                           ? `${bg} ${border} text-white shadow-xs`
-                          : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100"
+                          : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
                       }`}
                     >
                       {seg.label}
@@ -17635,16 +17632,16 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               </div>
             )}
             <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0 shrink-0">
+              <div className="flex items-center gap-3 min-w-0 max-w-[240px] shrink-0">
                 <div className={`h-10 w-10 rounded-2xl ${lightBg} ${text} flex items-center justify-center shrink-0`}>
                   <Phone size={18} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-slate-800 dark:text-slate-100 truncate">
-                    {getCustomerNumber(activeAudioCall)} — {activeSeg.label}
+                  <p className="text-xs font-black text-slate-800 dark:text-slate-100 truncate" title={`${getCustomerNumber(activeAudioCall)} — ${activeSeg.label}`}>
+                    {getCustomerNumber(activeAudioCall)}
                   </p>
-                  <p className="text-[9px] text-slate-450 dark:text-slate-500 font-mono mt-0.5">
-                    {activeSeg.participants || `ID: ${activeAudioCall.id.slice(0, 12)}...`}
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5" title={activeSeg.participants || activeSeg.label}>
+                    {activeSeg.participants || activeSeg.label}
                   </p>
                 </div>
               </div>
@@ -17654,8 +17651,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   src={`${window.location.protocol}//${backendHost}${activeSeg.recording_path}`}
                   initialDuration={activeSeg.duration_sec || activeAudioCall.talk_duration || activeAudioCall.duration}
                   autoPlay
-                  size="sm"
-                  barCount={24}
+                  size="md"
+                  barCount={34}
+                  showSpeed
+                  showDownload
+                  downloadFilename={segDlName}
                   title={`${getCustomerNumber(activeAudioCall)} - ${activeSeg.label}`}
                   className="w-full"
                 />

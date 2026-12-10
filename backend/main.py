@@ -58627,18 +58627,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.57",
+        "version": "v3.15.58",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.57",
+                "version": "v3.15.58",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Ses Kayıtları Tablosunda Kompakt Dinle Butonu & Geniş Alt Dalga Formu Oynatıcı Tepsisi",
+                "summary": "Ses Kayıtları tablosundaki sütun düzeni korunarak satır içi sade 'Dinle' butonu geri getirildi; tıklandığında açılan alt yüzer oynatıcı tepsisi geniş dalga formu, oynatma hızı (1x/1.5x/2x), çok bölümlü geçiş ve tek tıkla WAV indirme ile güncellendi.",
+                "features": [
+                    {
+                        "title": "Sade Tablo Görünümü & Alt Yüzer Dalga Formu Oynatıcısı",
+                        "desc": "Ses Kayıtları sütunu yalnızca kompakt 'Dinle' butonunu gösterir (çoklu bölüm varsa küçük sayı rozetiyle). Tıklandığında sayfa altında açılan oynatıcı tepsisinde dalga formu, Duraklat/Devam Et, hız seçimi, bölüm sekmeleri ve WAV indirme butonu sunulur."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.57",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "AI Ses Kalitesi (FIR + Sıcaklık EQ + AGC), Çift Yönlü Jitter/MOS Teşhis Paketi & Ses Kayıt Oynatıcı Yenilemesi",
                 "summary": "Yapay zeka sesli görüşmelerinde 25-tap anti-aliasing FIR filtresi, doygunluk dengeleyici (AGC), uzun çağrı kararlılığı ve doğru IVR temsilci/CDR durum koruması sağlandı; Ses Kayıtları tablosuna dalga formlu oynatıcı ve WAV indirme butonları geri kazandırıldı; PBX ağ kalitesi ve çift yönlü Jitter/MOS izleme paketi eklendi.",
                 "features": [
