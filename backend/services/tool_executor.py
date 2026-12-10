@@ -445,6 +445,140 @@ def _clean_llm_email_text(raw) -> str:
     return s.strip()
 
 
+async def _extract_email_summary_from_transcript(call_id: str, ai_agent: dict = None) -> str:
+    """
+    Silently extracts structured customer form fields from the live call's PostgreSQL
+    Transcript rows so Gemini Live never has to speak/read the email body aloud.
+    """
+    try:
+        from sqlalchemy import select
+        from backend.database.config import AsyncSessionLocal
+        from backend.database.models import Transcript
+
+        if not call_id:
+            return ""
+
+        async with AsyncSessionLocal() as session:
+            res = await session.execute(
+                select(Transcript)
+                .where(Transcript.call_id == str(call_id))
+                .order_by(Transcript.id.asc())
+            )
+            rows = res.scalars().all()
+
+        if not rows:
+            return ""
+
+        convo_lines = []
+        for r in rows:
+            sp = "Müşteri" if str(r.speaker or "").lower() in ("user", "customer", "caller", "müşteri") else "AI Temsilci"
+            txt = str(r.text or "").strip()
+            if txt:
+                convo_lines.append(f"{sp}: {txt}")
+        if not convo_lines:
+            return ""
+
+        convo_text = "\n".join(convo_lines[-40:])
+
+        # Gather requested fields & body instructions from scenario_flow
+        fields_list = []
+        body_inst = ""
+        if isinstance(ai_agent, dict):
+            sf = ai_agent.get("scenario_flow") or {}
+            for nd in (sf.get("nodes") or []):
+                if not isinstance(nd, dict):
+                    continue
+                nd_d = nd.get("data") or {}
+                if nd.get("type") == "form_capture":
+                    flds = nd_d.get("fields") or []
+                    if isinstance(flds, list):
+                        fields_list.extend([str(f).strip() for f in flds if str(f).strip()])
+                elif nd.get("type") == "send_email" and not body_inst:
+                    body_inst = str(nd_d.get("body_instructions") or "").strip()
+
+        fields_hint = ", ".join(fields_list) if fields_list else "Ad Soyad, Firma Adı, Telefon Numarası, E-Posta Adresi, Talep Özeti"
+        extract_prompt = (
+            "Aşağıdaki canlı telefon görüşmesi dökümünden müşterinin verdiği bilgileri ayıkla ve "
+            "temiz, sade, profesyonel Türkçe metin olarak alt alta yaz.\n"
+            f"Öncelikli alanlar: {fields_hint}\n"
+            + (f"Ek not: {body_inst}\n" if body_inst else "")
+            + "Kurallar:\n"
+            "- Sadece 'Alan Adı: Değer' formatında alt alta satırlar yaz (Markdown **, #, kod bloğu, %0A veya giriş/kapanış cümlesi kullanma).\n"
+            "- Müşterinin belirtmediği alanları 'Belirtilmedi' yaz veya atla, asla bilgi uydurma.\n\n"
+            f"GÖRÜŞME DÖKÜMÜ:\n{convo_text}"
+        )
+
+        # Resolve Gemini / OpenAI / Groq API key from settings.json or env
+        st = load_settings()
+        ai_keys = st.get("ai_providers") or st.get("api_keys") or {}
+        gemini_key = str(
+            ai_keys.get("google_api_key")
+            or ai_keys.get("gemini_api_key")
+            or st.get("google_api_key")
+            or os.getenv("GEMINI_API_KEY")
+            or os.getenv("GOOGLE_API_KEY")
+            or ""
+        ).strip()
+        openai_key = str(
+            ai_keys.get("openai_api_key")
+            or st.get("openai_api_key")
+            or os.getenv("OPENAI_API_KEY")
+            or ""
+        ).strip()
+
+        import httpx
+        if gemini_key:
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    resp = await client.post(
+                        url,
+                        json={
+                            "contents": [{"parts": [{"text": extract_prompt}]}],
+                            "generationConfig": {"temperature": 0.1, "maxOutputTokens": 500},
+                        },
+                    )
+                    if resp.status_code == 200:
+                        j = resp.json()
+                        cand_txt = (
+                            (j.get("candidates") or [{}])[0]
+                            .get("content", {})
+                            .get("parts", [{}])[0]
+                            .get("text", "")
+                        )
+                        if cand_txt and cand_txt.strip():
+                            return _clean_llm_email_text(cand_txt)
+            except Exception as _ge:
+                print(f"[Email Transcript Extract] Gemini fallback: {_ge}")
+
+        if openai_key:
+            try:
+                async with httpx.AsyncClient(timeout=8.0) as client:
+                    resp = await client.post(
+                        "https://api.openai.com/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {openai_key}"},
+                        json={
+                            "model": "gpt-4o-mini",
+                            "temperature": 0.1,
+                            "messages": [{"role": "user", "content": extract_prompt}],
+                        },
+                    )
+                    if resp.status_code == 200:
+                        j = resp.json()
+                        cand_txt = (j.get("choices") or [{}])[0].get("message", {}).get("content", "")
+                        if cand_txt and cand_txt.strip():
+                            return _clean_llm_email_text(cand_txt)
+            except Exception as _oe:
+                print(f"[Email Transcript Extract] OpenAI fallback: {_oe}")
+
+        # Deterministic clean fallback: customer utterances from transcript
+        cust_lines = [ln for ln in convo_lines if ln.startswith("Müşteri:")]
+        return "\n".join(cust_lines[-12:] if cust_lines else convo_lines[-12:])
+    except Exception as _ex:
+        print(f"[Email Transcript Extract Error]: {_ex}")
+        return ""
+
+
 async def execute_send_email(
     call_id: str,
     to_email: str = "",
@@ -506,6 +640,8 @@ async def execute_send_email(
         lines.append("")
 
         body_str = _clean_llm_email_text(body)
+        if not body_str or body_str.lower() in ("auto", "otomatik"):
+            body_str = await _extract_email_summary_from_transcript(call_id, ai_agent=ai_agent)
         if body_str:
             lines.append("Toplanan Bilgiler ve Talep Özeti:")
             lines.append(body_str)

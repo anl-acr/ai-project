@@ -1698,7 +1698,15 @@ async def sync_pjsip_contacts_live(max_age_sec: float = 4.0):
     except Exception:
         pass
 
-async def redirect_call_to_human(call_id: str, extension: str = "transfer_to_human", context: str = "default", is_direct_route: bool = False) -> bool:
+async def redirect_call_to_human(
+    call_id: str,
+    extension: str = "transfer_to_human",
+    context: str = "default",
+    is_direct_route: bool = False,
+    outbound_trunk_id: str = "",
+    outbound_rule_id: str = "",
+    tenant_id: str = "",
+) -> bool:
     """
     AMI command to redirect the Asterisk call to the human agent queue/extension.
     Uses the uniqueid (call_id) to look up the active channel name.
@@ -1754,17 +1762,23 @@ async def redirect_call_to_human(call_id: str, extension: str = "transfer_to_hum
         else:
             target_ext = cleaned_ext
 
-        # Authorize external GSM/PSTN transfer on inbound trunk channel (bypass WebRTC UDP ACL & enforce trunk DID CallerID)
+        # Authorize external GSM/PSTN transfer on inbound trunk channel (bypass WebRTC UDP ACL & enforce trunk/rule routing)
         eff_digits = re.sub(r"\D", "", target_ext)
-        if len(eff_digits) >= 10:
+        if len(eff_digits) >= 7:
             try:
                 from backend.main import set_callflow_outbound_override
                 set_callflow_outbound_override(
                     call_id=str(call_id),
                     callee=target_ext,
+                    trunk_id=str(outbound_trunk_id or "").strip(),
+                    outbound_rule_id=str(outbound_rule_id or "").strip(),
+                    tenant_id=str(tenant_id or "").strip(),
                     caller_id_mode="trunk_did",
                 )
-                print(f"[AMI] Harici GSM/PSTN Transfer Yetkilendirildi: call_id={call_id} -> {target_ext}")
+                print(
+                    f"[AMI] Harici GSM/PSTN Transfer Yetkilendirildi: call_id={call_id} -> {target_ext} "
+                    f"(trunk={outbound_trunk_id or 'auto'}, rule={outbound_rule_id or 'auto'}, tenant={tenant_id or 'default'})"
+                )
             except Exception as _ov_err:
                 print(f"[AMI] Outbound override warning: {_ov_err}")
 

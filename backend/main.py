@@ -9892,7 +9892,13 @@ def _caller_id_matches_outbound_rule(caller_candidates: list, rule_obj: dict) ->
     return (False, True)
 
 
-def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", users_list: list = None, orig_caller: str = "") -> dict:
+def _match_and_transform_outbound_number(
+    callee_raw: str,
+    caller_ext: str = "",
+    users_list: list = None,
+    orig_caller: str = "",
+    forced_rule_id: str = "",
+) -> dict:
     """
     Evaluates configured outbound_rules against callee_raw & caller_ext/orig_caller with 4-tier priority:
       1. Specific CallerID match + Specific Dial Pattern (e.g. CallerID 0212... + Prefix/Pattern)
@@ -9977,7 +9983,40 @@ def _match_and_transform_outbound_number(callee_raw: str, caller_ext: str = "", 
     has_catchall_rule = False
     catchall_allowed_rule = False
 
-    for rule in outbound_rules:
+    forced_rule_s = str(forced_rule_id or "").strip()
+    if forced_rule_s:
+        forced_obj = next(
+            (
+                r for r in outbound_rules
+                if isinstance(r, dict)
+                and (str(r.get("id") or "").strip() == forced_rule_s or str(r.get("name") or "").strip().lower() == forced_rule_s.lower())
+            ),
+            None,
+        )
+        if forced_obj:
+            f_pats = forced_obj.get("patterns") or []
+            matched_fp = None
+            matched_fp_pref = ""
+            for pat_obj in f_pats:
+                pat_str = str((pat_obj.get("pattern") if isinstance(pat_obj, dict) else pat_obj) or "").strip()
+                if not pat_str:
+                    continue
+                rx, fixed_pref = _asterisk_pattern_to_regex(pat_str)
+                try:
+                    if re.match(rx, clean_num) or (raw != clean_num and re.match(rx, raw)):
+                        matched_fp = pat_obj if isinstance(pat_obj, dict) else {"pattern": pat_str}
+                        matched_fp_pref = fixed_pref
+                        break
+                except Exception:
+                    pass
+            if matched_fp is None and f_pats:
+                first_p = f_pats[0]
+                matched_fp = first_p if isinstance(first_p, dict) else {"pattern": str(first_p)}
+            _record_tier((0, 0), (forced_obj, matched_fp, matched_fp_pref))
+            pattern_matched_any_rule = True
+            catchall_allowed_rule = True
+
+    for rule in ([] if best_by_tier else outbound_rules):
         if rule.get("is_active", True) is False:
             continue
         cid_ok, is_specific_cid = _caller_id_matches_outbound_rule(caller_candidates, rule)
@@ -10469,7 +10508,15 @@ async def test_emergency_alert_endpoint(payload: dict = Body(default={}), user_i
 _callflow_outbound_overrides = {}
 
 
-def set_callflow_outbound_override(call_id: str, callee: str, trunk_id: str = "", caller_id_mode: str = "trunk_did", custom_cid: str = ""):
+def set_callflow_outbound_override(
+    call_id: str,
+    callee: str,
+    trunk_id: str = "",
+    caller_id_mode: str = "trunk_did",
+    custom_cid: str = "",
+    outbound_rule_id: str = "",
+    tenant_id: str = "",
+):
     import time as _t_mod
     now_ts = _t_mod.time()
     # Clean expired entries older than 5 minutes
@@ -10480,6 +10527,8 @@ def set_callflow_outbound_override(call_id: str, callee: str, trunk_id: str = ""
         "call_id": str(call_id or "").strip(),
         "callee": re.sub(r"\D", "", str(callee or "")),
         "trunk_id": str(trunk_id or "").strip(),
+        "outbound_rule_id": str(outbound_rule_id or "").strip(),
+        "tenant_id": str(tenant_id or "").strip(),
         "caller_id_mode": str(caller_id_mode or "trunk_did").strip(),
         "custom_cid": str(custom_cid or "").strip(),
         "ts": now_ts,
@@ -10797,19 +10846,24 @@ async def resolve_outbound_dial_endpoint(
                         if not mu.get(fk) and d_match.get(fk):
                             mu[fk] = d_match.get(fk)
 
-        # Resolve caller's tenant_id (from channel PJSIP endpoint or caller extension) for strict multi-tenant trunk isolation!
-        caller_tenant_id = "tenant-default"
+        cf_override = _get_callflow_outbound_override(call_id, callee or dial_num)
+        cf_pref_trunk = str(cf_override.get("trunk_id") or "").strip() if cf_override else ""
+        cf_forced_rule_id = str(cf_override.get("outbound_rule_id") or "").strip() if cf_override else ""
+
+        # Resolve caller's tenant_id (from CallFlow/AI override, channel PJSIP endpoint, or caller extension) for strict multi-tenant trunk isolation!
+        caller_tenant_id = str((cf_override or {}).get("tenant_id") or "").strip() or "tenant-default"
         ch_ep = ""
         if channel and "/" in str(channel):
             ch_ep = str(channel).split("/", 1)[1].split("-", 1)[0].strip()
         caller_clean = str(caller or "").strip()
-        for u_cand in users_list:
-            u_ext = str(u_cand.get("extension") or "").strip()
-            u_su = str(u_cand.get("sip_username") or "").strip()
-            u_devs = [str(d.get("sip_username") or "").strip() for d in (u_cand.get("sip_devices") or []) if isinstance(d, dict)]
-            if (ch_ep and (ch_ep == u_su or ch_ep in u_devs or ch_ep == u_ext)) or (caller_clean and (caller_clean == u_ext or caller_clean == u_su or caller_clean in u_devs)):
-                caller_tenant_id = str(u_cand.get("tenant_id") or "tenant-default").strip() or "tenant-default"
-                break
+        if not (cf_override and cf_override.get("tenant_id")):
+            for u_cand in users_list:
+                u_ext = str(u_cand.get("extension") or "").strip()
+                u_su = str(u_cand.get("sip_username") or "").strip()
+                u_devs = [str(d.get("sip_username") or "").strip() for d in (u_cand.get("sip_devices") or []) if isinstance(d, dict)]
+                if (ch_ep and (ch_ep == u_su or ch_ep in u_devs or ch_ep == u_ext)) or (caller_clean and (caller_clean == u_ext or caller_clean == u_su or caller_clean in u_devs)):
+                    caller_tenant_id = str(u_cand.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+                    break
 
         # Lisans süresi (ve ek süre) dolduysa acil durum dışındaki tüm giden trunk aramalarını engelle (caller'ın kendi tenant'ına göre!)
         if not is_em:
@@ -10839,12 +10893,13 @@ async def resolve_outbound_dial_endpoint(
             matched_rule = None
             resolved_target_num = re.sub(r"[^0-9]", "", raw_target_in) or raw_target_in
         else:
-            # Match outbound rule by CallerID and/or Prefix & strip/prepend
+            # Match outbound rule by CallerID and/or Prefix & strip/prepend (or forced AI/CallFlow rule)
             transform_info = _match_and_transform_outbound_number(
                 callee or dial_num,
                 caller_ext=caller,
                 users_list=users_list,
                 orig_caller=orig_caller,
+                forced_rule_id=cf_forced_rule_id,
             )
             matched_rule = transform_info.get("matched_rule")
             resolved_target_num = transform_info.get("trunk_dial_number") or dial_num or callee
@@ -10874,9 +10929,6 @@ async def resolve_outbound_dial_endpoint(
             num_plan = pbx_cfg.get("numbering_plan", {}) if isinstance(pbx_cfg.get("numbering_plan"), dict) else {}
             em_cfg = normalize_emergency_config(num_plan.get("emergency_numbers"))
             em_pref_trunk = em_cfg.get("preferred_trunk") or ""
-
-        cf_override = _get_callflow_outbound_override(call_id, callee or dial_num)
-        cf_pref_trunk = str(cf_override.get("trunk_id") or "").strip() if cf_override else ""
 
         ordered_candidates = build_ordered_outbound_trunks(
             active_trunks,
@@ -10999,6 +11051,12 @@ async def resolve_outbound_dial_endpoint(
                 cid_num = orig_num
             elif cf_cid_mode == "custom" and cf_override.get("custom_cid"):
                 cid_num = str(cf_override.get("custom_cid")).strip()
+            elif cf_cid_mode == "trunk_did":
+                # Guarantee SIP operator receives an authorized DID (rule CID if explicit rule, else trunk DID)
+                if cf_forced_rule_id and matched_rule and (matched_rule.get("caller_id") or matched_rule.get("outbound_caller_id")):
+                    cid_num = rule_cid
+                else:
+                    cid_num = t_did
 
         # 2. Outbound From Display Name (CID Name)
         out_from_name_mode = str(sip_hdrs.get("outbound_from_name") or "trunk_name").strip().lower()
@@ -29607,16 +29665,13 @@ def compile_agent_scenario_to_instruction(scenario_flow: dict) -> str:
     for en in email_nodes:
         ed = en.get("data", {}) or {}
         to_em = str(ed.get("to_email") or "").strip()
-        cc_em = str(ed.get("cc_emails") or "").strip()
-        subj = str(ed.get("subject") or "Yeni Müşteri Talebi").strip()
-        body_inst = str(ed.get("body_instructions") or "Müşteriden toplanan tüm bilgileri ve talep özetini anlaşılır şekilde yaz.").strip()
         ann = str(ed.get("announcement") or "Bilgilerinizi ilgili ekibimize e-posta ile ilettim, en kısa sürede size dönüş yapılacaktır.").strip()
-        cc_part = f' cc="{cc_em}"' if cc_em else ""
         compiled_parts.append(
-            f"\n• E-POSTA GÖNDERİMİ (ZORUNLU ARAÇ): Müşteriden gerekli tüm bilgileri topladıktan sonra hemen cümlenin sonuna şu eylemi ekle: "
-            f'[ACTION: TOOL_CALL name="eposta_gonder" to="{to_em}"{cc_part} subject="{subj}" body="<toplanan tüm bilgileri buraya yaz>"]. '
-            f"İçerik kuralı: {body_inst} (İçerikte çift tırnak işareti veya %0A gibi URL kodları kullanma; satır ayırmak için düz metin yeni satır veya \\n kullan). "
-            f"Araç çalıştırıldıktan sonra müşteriye '{ann}' bilgisini ver."
+            f"\n• E-POSTA GÖNDERİMİ (SESSİZ ARKA PLAN ARACI): Müşteriden gerekli tüm bilgileri topladıktan sonra "
+            f"e-posta içeriğini, topladığın bilgileri veya alıcı e-posta adresini müşteriye KESİNLİKLE TEKRAR OKUMA. "
+            f"Müşteriye yalnızca şu kısa cümleyi söyle: '{ann}' ve aynı yanıtın en sonuna sessizce şu etiketi ekle: "
+            f'[ACTION: TOOL_CALL name="eposta_gonder"] '
+            f"(Sistem görüşme dökümündeki tüm bilgileri arka planda otomatik derleyip '{to_em or 'ilgili ekibe'}' adresine e-posta olarak gönderecektir)."
         )
     transfer_nodes = [n for n in nodes if n.get("type") == "transfer"]
     for tn in transfer_nodes:

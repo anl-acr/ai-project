@@ -143,16 +143,13 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
     for en in email_nodes:
         ed = en.get("data", {}) or {}
         to_em = str(ed.get("to_email") or "").strip()
-        cc_em = str(ed.get("cc_emails") or "").strip()
-        subj = str(ed.get("subject") or "Yeni Müşteri Talebi").strip()
-        body_inst = str(ed.get("body_instructions") or "Müşteriden toplanan tüm bilgileri ve talep özetini anlaşılır şekilde yaz.").strip()
         ann = str(ed.get("announcement") or "Bilgilerinizi ilgili ekibimize e-posta ile ilettim, en kısa sürede size dönüş yapılacaktır.").strip()
-        cc_part = f' cc="{cc_em}"' if cc_em else ""
         compiled_parts.append(
-            f"\n• E-POSTA GÖNDERİMİ (ZORUNLU ARAÇ): Müşteriden gerekli tüm bilgileri topladıktan sonra hemen cümlenin sonuna şu eylemi ekle: "
-            f'[ACTION: TOOL_CALL name="eposta_gonder" to="{to_em}"{cc_part} subject="{subj}" body="<toplanan tüm bilgileri buraya yaz>"]. '
-            f"İçerik kuralı: {body_inst} (İçerikte çift tırnak işareti veya %0A gibi URL kodları kullanma; satır ayırmak için düz metin yeni satır veya \\n kullan). "
-            f"Araç çalıştırıldıktan sonra müşteriye '{ann}' bilgisini ver."
+            f"\n• E-POSTA GÖNDERİMİ (SESSİZ ARKA PLAN ARACI): Müşteriden gerekli tüm bilgileri topladıktan sonra "
+            f"e-posta içeriğini, topladığın bilgileri veya alıcı e-posta adresini müşteriye KESİNLİKLE TEKRAR OKUMA. "
+            f"Müşteriye yalnızca şu kısa cümleyi söyle: '{ann}' ve aynı yanıtın en sonuna sessizce şu etiketi ekle: "
+            f'[ACTION: TOOL_CALL name="eposta_gonder"] '
+            f"(Sistem görüşme dökümündeki tüm bilgileri arka planda otomatik derleyip '{to_em or 'ilgili ekibe'}' adresine e-posta olarak gönderecektir)."
         )
     transfer_nodes = [n for n in nodes if n.get("type") == "transfer"]
     for tn in transfer_nodes:

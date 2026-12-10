@@ -33,7 +33,7 @@ import {
   Mail
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
-import { getApiBaseUrl } from "../../utils/apiHost";
+import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 
 // Pre-built scenario templates
 const SCENARIO_TEMPLATES = {
@@ -106,10 +106,12 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   const [connections, setConnections] = useState([]);
   const [selectedNodeId, setSelectedNodeId] = useState(null);
 
-  // System Users and Queues for Transfer Node Selection
+  // System Users, Queues, Ring Groups, Trunks & Outbound Rules for Transfer Node Selection
   const [systemUsers, setSystemUsers] = useState([]);
   const [systemQueues, setSystemQueues] = useState([]);
   const [systemRingGroups, setSystemRingGroups] = useState([]);
+  const [systemTrunks, setSystemTrunks] = useState([]);
+  const [systemOutboundRules, setSystemOutboundRules] = useState([]);
   const [targetSearch, setTargetSearch] = useState("");
 
   // Dragging state for canvas nodes
@@ -439,6 +441,24 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
       .then(res => res.json())
       .then(data => { if (Array.isArray(data)) setSystemRingGroups(data); })
       .catch(err => console.error("RingGroups fetch error:", err));
+
+    // Fetch SIP Trunks (Dış Hatlar) for GSM / External Transfers
+    tenantFetch(`${API_BASE}/api/settings/trunks`)
+      .then(res => res.json())
+      .then(data => {
+        const list = Array.isArray(data) ? data : (Array.isArray(data?.trunks) ? data.trunks : []);
+        setSystemTrunks(list.filter(t => t && t.is_active !== false));
+      })
+      .catch(err => console.error("Trunks fetch error:", err));
+
+    // Fetch Outbound Rules (Giden Arama Kuralları) for GSM / External Transfers
+    tenantFetch(`${API_BASE}/api/settings/outbound_rules`)
+      .then(res => res.json())
+      .then(data => {
+        const list = Array.isArray(data) ? data : (Array.isArray(data?.outbound_rules) ? data.outbound_rules : []);
+        setSystemOutboundRules(list.filter(r => r && r.is_active !== false));
+      })
+      .catch(err => console.error("OutboundRules fetch error:", err));
   }, [API_BASE]);
 
   useEffect(() => {
@@ -1425,9 +1445,21 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                       <p className="text-indigo-600 dark:text-indigo-300 font-semibold truncate">
                         Hedef: {node.data?.target_name || node.data?.target || "Belirtilmedi"}
                       </p>
-                      <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono border border-indigo-200/50 dark:border-indigo-900/40">
-                        {node.data?.target_type === "queue" ? "ACD Kuyruk" : node.data?.target_type === "ring_group" ? "Çalma Grubu" : node.data?.target_type === "custom" ? "Özel Numara" : "Dahili Temsilci"}
-                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono border border-indigo-200/50 dark:border-indigo-900/40">
+                          {node.data?.target_type === "queue" ? "ACD Kuyruk" : node.data?.target_type === "ring_group" ? "Çalma Grubu" : node.data?.target_type === "custom" ? "Özel / GSM" : "Dahili Temsilci"}
+                        </span>
+                        {node.data?.target_type === "custom" && node.data?.outbound_mode === "rule" && node.data?.outbound_rule_name && (
+                          <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-mono border border-amber-200/60 dark:border-amber-900/40 truncate max-w-[160px]">
+                            Kural: {node.data.outbound_rule_name}
+                          </span>
+                        )}
+                        {node.data?.target_type === "custom" && node.data?.outbound_mode === "trunk" && node.data?.outbound_trunk_name && (
+                          <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono border border-emerald-200/60 dark:border-emerald-900/40 truncate max-w-[160px]">
+                            Hat: {node.data.outbound_trunk_name}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
                   {node.type === "kvkk" && (
@@ -2000,22 +2032,151 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                   )}
 
                   {editingNode.data?.target_type === "custom" && (
-                    <div>
-                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Harici Numara / GSM</label>
-                      <input
-                        type="text"
-                        value={editingNode.data?.target || ""}
-                        onChange={(e) => setEditingNode(prev => ({
-                          ...prev,
-                          data: {
-                            ...prev.data,
-                            target: e.target.value,
-                            target_name: e.target.value
-                          }
-                        }))}
-                        placeholder="Örn: 0507XXXXXXX"
-                        className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none font-mono"
-                      />
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Harici Numara / GSM</label>
+                        <input
+                          type="text"
+                          value={editingNode.data?.target || ""}
+                          onChange={(e) => setEditingNode(prev => ({
+                            ...prev,
+                            data: {
+                              ...prev.data,
+                              target: e.target.value,
+                              target_name: e.target.value
+                            }
+                          }))}
+                          placeholder="Örn: 05071796372"
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none font-mono"
+                        />
+                      </div>
+
+                      {/* Outbound Route / Trunk Selection for GSM Transfer */}
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                        <label className="block text-slate-700 dark:text-slate-300 font-bold text-xs">
+                          Dış Arama Çıkış Yöntemi (Hangi Hat / Kural Üzerinden Arasın?)
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5 p-1 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                          {[
+                            { id: "rule", label: "Giden Kural" },
+                            { id: "trunk", label: "SIP Trunk" },
+                            { id: "auto", label: "Otomatik" }
+                          ].map((opt) => {
+                            const activeMode = editingNode.data?.outbound_mode || "auto";
+                            const isAct = activeMode === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    outbound_mode: opt.id
+                                  }
+                                }))}
+                                className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors ${
+                                  isAct
+                                    ? `${bg} text-white shadow-sm`
+                                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {(editingNode.data?.outbound_mode || "auto") === "rule" && (
+                          <div>
+                            <label className="block text-[11px] text-slate-500 dark:text-slate-400 font-semibold mb-1">
+                              Kullanılacak Giden Arama Kuralı
+                            </label>
+                            <select
+                              value={editingNode.data?.outbound_rule_id || ""}
+                              onChange={(e) => {
+                                const rId = e.target.value;
+                                const rObj = systemOutboundRules.find(r => String(r.id || r.name) === rId);
+                                setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    outbound_rule_id: rId,
+                                    outbound_rule_name: rObj ? (rObj.name || rId) : "",
+                                    outbound_trunk_id: "",
+                                    outbound_trunk_name: ""
+                                  }
+                                }));
+                              }}
+                              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                            >
+                              <option value="">-- Giden Arama Kuralı Seçin --</option>
+                              {systemOutboundRules.map((r) => {
+                                const rVal = String(r.id || r.name);
+                                const trkLabel = r.trunk_name || r.trunk || "";
+                                return (
+                                  <option key={rVal} value={rVal}>
+                                    {r.name || rVal}{trkLabel ? ` (${trkLabel})` : ""}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            {systemOutboundRules.length === 0 && (
+                              <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">
+                                Tanımlı aktif giden arama kuralı bulunamadı. Doğrudan SIP Trunk seçebilirsiniz.
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {(editingNode.data?.outbound_mode || "auto") === "trunk" && (
+                          <div>
+                            <label className="block text-[11px] text-slate-500 dark:text-slate-400 font-semibold mb-1">
+                              Doğrudan Çıkış Yapılacak SIP Trunk (Dış Hat)
+                            </label>
+                            <select
+                              value={editingNode.data?.outbound_trunk_id || ""}
+                              onChange={(e) => {
+                                const tVal = e.target.value;
+                                const tObj = systemTrunks.find(t => String(t.trunk_name || t.id) === tVal);
+                                setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    outbound_trunk_id: tVal,
+                                    outbound_trunk_name: tObj ? (tObj.trunk_name || tObj.name || tVal) : "",
+                                    outbound_rule_id: "",
+                                    outbound_rule_name: ""
+                                  }
+                                }));
+                              }}
+                              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                            >
+                              <option value="">-- SIP Trunk Seçin --</option>
+                              {systemTrunks.map((t) => {
+                                const tVal = String(t.trunk_name || t.id);
+                                const did = t.did_number || t.username || "";
+                                return (
+                                  <option key={tVal} value={tVal}>
+                                    {t.trunk_name || t.name || tVal}{did ? ` (${did})` : ""}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            {systemTrunks.length === 0 && (
+                              <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">
+                                Aktif SIP Trunk bulunamadı.
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {(editingNode.data?.outbound_mode || "auto") === "auto" && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Santral mevcut giden arama kuralları ve varsayılan dış hat üzerinden otomatik çıkış yapar.
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

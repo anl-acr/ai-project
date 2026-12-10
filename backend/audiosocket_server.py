@@ -269,7 +269,49 @@ async def execute_async_tool_and_feed_context(
                 ai_agent=ai_agent,
                 extra_args=args_dict,
             )
-            tool_result = em_res.get("message") or ("E-posta başarıyla gönderildi." if em_res.get("status") == "success" else "E-posta gönderilemedi.")
+            em_ok = em_res.get("status") == "success"
+            tool_result = em_res.get("message") or ("E-posta başarıyla gönderildi." if em_ok else "E-posta gönderilemedi.")
+            print(f"[Async Tool Engine] Tool '{tool_name}' executed (ok={em_ok}). Result: {tool_result}")
+            # On success, inject silently (turnComplete=False) so Gemini does NOT speak again or read email content aloud!
+            if gemini_ws:
+                if em_ok:
+                    silent_msg = {
+                        "clientContent": {
+                            "turns": [
+                                {
+                                    "role": "user",
+                                    "parts": [
+                                        {
+                                            "text": (
+                                                "[SYSTEM TOOL RESULT - EPOSTA_GONDER]: E-posta arka planda başarıyla gönderildi. "
+                                                "E-posta içeriğini veya alıcı adresini müşteriye KESİNLİKLE okuma; müşterinin yanıtını bekle."
+                                            )
+                                        }
+                                    ],
+                                }
+                            ],
+                            "turnComplete": False,
+                        }
+                    }
+                    await gemini_ws.send(json.dumps(silent_msg))
+                else:
+                    err_msg = {
+                        "clientContent": {
+                            "turns": [
+                                {
+                                    "role": "user",
+                                    "parts": [
+                                        {
+                                            "text": "[SYSTEM TOOL RESULT - EPOSTA_GONDER]: E-posta gönderiminde geçici teknik sorun oluştu. Müşteriye bilgilerinin kaydedildiğini ve ekibin dönüş yapacağını kısaca belirt."
+                                        }
+                                    ],
+                                }
+                            ],
+                            "turnComplete": True,
+                        }
+                    }
+                    await gemini_ws.send(json.dumps(err_msg))
+            return
 
         elif tool_name in ["webhook_tetikle", "trigger_webhook"]:
             url = args_dict.get("url")
@@ -4033,15 +4075,54 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                 except Exception as _tre:
                     print(f"[Multi-Engine Transcript Error]: {_tre}")
 
+            def _resolve_transfer_outbound_opts(_tgt_raw: str) -> tuple:
+                """Finds matching transfer node in ai_agent.scenario_flow to extract selected outbound trunk or rule."""
+                _tr_trunk, _tr_rule = "", ""
+                if not isinstance(ai_agent, dict):
+                    return _tr_trunk, _tr_rule
+                _sf = ai_agent.get("scenario_flow") or {}
+                _nodes = _sf.get("nodes") or []
+                _tgt_digs = re.sub(r"\D", "", str(_tgt_raw or ""))
+                _cand_node = None
+                for _nd in _nodes:
+                    if not isinstance(_nd, dict) or _nd.get("type") != "transfer":
+                        continue
+                    _nd_d = _nd.get("data") or {}
+                    _nd_t = re.sub(r"\D", "", str(_nd_d.get("target") or ""))
+                    if _tgt_digs and _nd_t and (_nd_t == _tgt_digs or _nd_t[-10:] == _tgt_digs[-10:]):
+                        _cand_node = _nd_d
+                        break
+                    if _cand_node is None and _nd_d.get("target_type") == "custom":
+                        _cand_node = _nd_d
+                if isinstance(_cand_node, dict):
+                    _omode = str(_cand_node.get("outbound_mode") or "auto").strip().lower()
+                    if _omode == "trunk":
+                        _tr_trunk = str(_cand_node.get("outbound_trunk_id") or "").strip()
+                    elif _omode == "rule":
+                        _tr_rule = str(_cand_node.get("outbound_rule_id") or "").strip()
+                    else:
+                        _tr_trunk = str(_cand_node.get("outbound_trunk_id") or "").strip()
+                        _tr_rule = str(_cand_node.get("outbound_rule_id") or "").strip()
+                return _tr_trunk, _tr_rule
+
             async def _alt_on_transfer(target_ext: str):
                 try:
+                    _tr_trunk, _tr_rule = _resolve_transfer_outbound_opts(target_ext)
                     if isinstance(ai_agent, dict) and ai_agent.get("warm_transfer_whisper_enabled"):
                         from backend.services.tool_executor import warm_transfer_with_whisper_briefing
-                        ok_w = await warm_transfer_with_whisper_briefing(call_id, target_ext, is_mobile=False)
+                        is_mob = len(re.sub(r"\D", "", str(target_ext or ""))) >= 10
+                        ok_w = await warm_transfer_with_whisper_briefing(call_id, target_ext, is_mobile=is_mob)
                         if ok_w:
                             return
                     from backend.services.ami_manager import redirect_call_to_human as _rt_redirect
-                    await _rt_redirect(call_id, extension=target_ext, context="webrtc_agents")
+                    await _rt_redirect(
+                        call_id,
+                        extension=target_ext,
+                        context="webrtc_agents",
+                        outbound_trunk_id=_tr_trunk,
+                        outbound_rule_id=_tr_rule,
+                        tenant_id=call_eff_tid,
+                    )
                 except Exception as _te:
                     print(f"[Multi-Engine Transfer Error] {target_ext}: {_te}")
 
@@ -5028,7 +5109,38 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                             print(f"[Warm Transfer Fallback]: {_ew}")
                                     from backend.services.ami_manager import redirect_call_to_human
                                     ctx = "webrtc_agents" if _tgt != "transfer_to_human" else "default"
-                                    await redirect_call_to_human(_cid, extension=_tgt, context=ctx)
+                                    _tr_trunk, _tr_rule = "", ""
+                                    if isinstance(ai_agent, dict):
+                                        _sf_t = ai_agent.get("scenario_flow") or {}
+                                        _tgt_d = re.sub(r"\D", "", str(_tgt or ""))
+                                        _matched_nd = None
+                                        for _nd in (_sf_t.get("nodes") or []):
+                                            if not isinstance(_nd, dict) or _nd.get("type") != "transfer":
+                                                continue
+                                            _nd_d = _nd.get("data") or {}
+                                            _nd_t = re.sub(r"\D", "", str(_nd_d.get("target") or ""))
+                                            if _tgt_d and _nd_t and (_nd_t == _tgt_d or _nd_t[-10:] == _tgt_d[-10:]):
+                                                _matched_nd = _nd_d
+                                                break
+                                            if _matched_nd is None and _nd_d.get("target_type") == "custom":
+                                                _matched_nd = _nd_d
+                                        if isinstance(_matched_nd, dict):
+                                            _om = str(_matched_nd.get("outbound_mode") or "auto").strip().lower()
+                                            if _om == "trunk":
+                                                _tr_trunk = str(_matched_nd.get("outbound_trunk_id") or "").strip()
+                                            elif _om == "rule":
+                                                _tr_rule = str(_matched_nd.get("outbound_rule_id") or "").strip()
+                                            else:
+                                                _tr_trunk = str(_matched_nd.get("outbound_trunk_id") or "").strip()
+                                                _tr_rule = str(_matched_nd.get("outbound_rule_id") or "").strip()
+                                    await redirect_call_to_human(
+                                        _cid,
+                                        extension=_tgt,
+                                        context=ctx,
+                                        outbound_trunk_id=_tr_trunk,
+                                        outbound_rule_id=_tr_rule,
+                                        tenant_id=call_eff_tid,
+                                    )
                                 asyncio.create_task(_exec_transfer_action(call_id, target_ext))
                             if "[ACTION: ABUSE]" in clean_ai_text:
                                 print("[Action Marker] Abuse shield requested via [ACTION: ABUSE]")
