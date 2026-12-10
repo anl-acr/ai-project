@@ -16918,12 +16918,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   );
                                 }
                                 if (transferMeta) {
+                                  const primaryLabel =
+                                    transferMeta.fromName ||
+                                    transferMeta.fromDisplay ||
+                                    transferMeta.shortTarget ||
+                                    conversant;
                                   return (
                                     <span
-                                      title={`${transferMeta.typeLabel}: ${transferMeta.fromDisplay ? `${transferMeta.fromDisplay} → ` : ""}${transferMeta.shortTarget} (Tüm akış ve ses kayıtları Detay'da)`}
+                                      title={`Yönlendirilen Hedef: ${transferMeta.shortTarget} (${transferMeta.typeLabel} — Tüm akış ve ses kayıtları Detay'da)`}
                                       className={"inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap " + lightBg + " " + text + " " + borderLight}
                                     >
-                                      {transferMeta.shortTarget}
+                                      {primaryLabel}
                                     </span>
                                   );
                                 }
