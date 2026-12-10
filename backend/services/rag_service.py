@@ -408,14 +408,14 @@ async def get_voice_ai_rag_context(
             _RAG_KB_SNAPSHOT_CACHE[tid_s] = (now_ts, ctx, False, stats)
             return ctx, False, stats
 
-        # Large Knowledge Base mode: compact Source Index + live dynamic retrieval (saves ~70-85% tokens & searches 100% of docs!)
-        ctx = "\n\n--- GENİŞ BİLGİ BANKASI İNDEKSİ (DİNAMİK AKILLI ARAMA AKTİF) ---\n"
+        # Large Knowledge Base mode: compact Source Index + on-demand tool lookup (saves ~70-85% tokens & keeps Live VAD rock-solid!)
+        ctx = "\n\n--- GENİŞ BİLGİ BANKASI İNDEKSİ (ANLIK ARAÇ ARAMASI AKTİF) ---\n"
         ctx += (
             f"Kurumun bilgi bankasında toplam {len(sources_map)} kaynak ve {total_chunks} metin bloğu indekslenmiştir. "
-            "Soru geldiğinde ilgili güncel bilgiler [BILGI BANKASI CANLI ARAMA SONUCU] olarak sana otomatik iletilecektir; "
-            "ek detay veya belirli bir bölüm/puan/ücret aramak gerektiğinde cümlenin sonuna "
-            "'[ACTION: TOOL_CALL name=\"bilgi_bankasi_ara\" query=\"aranacak terim\"]' yazarak anlık arama yapabilirsin. "
-            "Asla kılavuzda olmayan taban puan, ücret veya oran uydurma.\n\n"
+            "Müşteri teknik detay, ayar yolu, hata çözümü, ücret, puan veya döküman içeriği sorduğunda cümlenin sonuna "
+            "'[ACTION: TOOL_CALL name=\"bilgi_bankasi_ara\" query=\"aranacak anahtar kelimeler\"]' yazarak bilgi bankasından anlık arama yap; "
+            "arama sırasında müşteriye 'Hemen bilgi bankamızdan kontrol ediyorum' gibi tek kısa cümle söyle, sonuç geldiğinde net Türkçe özetle. "
+            "Asla kılavuzda olmayan ayar, fiyat veya teknik bilgi uydurma.\n\n"
             "Yüklü Kaynaklar:\n"
         )
         index_char_budget = 3200

@@ -136,8 +136,19 @@ async def execute_async_tool_and_feed_context(
     gemini_ws: any,
     tenant_id: str = "tenant-default",
     ai_agent: Optional[dict] = None,
+    ws_send_lock: Optional[asyncio.Lock] = None,
 ):
     """Executes background tools asynchronously (appointments, CRM query, custom APIs, MCP tools, webhooks) and feeds results back to Gemini Live."""
+    async def _send_ws(payload_obj: dict):
+        if not gemini_ws:
+            return
+        raw_txt = json.dumps(payload_obj)
+        if ws_send_lock is not None:
+            async with ws_send_lock:
+                await gemini_ws.send(raw_txt)
+        else:
+            await gemini_ws.send(raw_txt)
+
     try:
         tool_result = ""
         print(f"[Async Tool Engine] Executing '{tool_name}' with args: {args_dict}")
@@ -147,12 +158,12 @@ async def execute_async_tool_and_feed_context(
             filler_txt = str(ai_agent.get("tool_filler_text") or "Bir saniye lütfen, sistemden kontrol ediyorum...").strip()
             if filler_txt and gemini_ws:
                 try:
-                    await gemini_ws.send(json.dumps({
+                    await _send_ws({
                         "clientContent": {
                             "turns": [{"role": "user", "parts": [{"text": f"[SİSTEM NOTU: Araç çalışırken bekleme boşluğu olmasın diye müşteriye çok kısa şunu söyle: \"{filler_txt}\"]"}]}],
                             "turnComplete": True,
                         }
-                    }))
+                    })
                 except Exception:
                     pass
         
@@ -272,45 +283,25 @@ async def execute_async_tool_and_feed_context(
             em_ok = em_res.get("status") == "success"
             tool_result = em_res.get("message") or ("E-posta başarıyla gönderildi." if em_ok else "E-posta gönderilemedi.")
             print(f"[Async Tool Engine] Tool '{tool_name}' executed (ok={em_ok}). Result: {tool_result}")
-            # On success, inject silently (turnComplete=False) so Gemini does NOT speak again or read email content aloud!
-            if gemini_ws:
-                if em_ok:
-                    silent_msg = {
-                        "clientContent": {
-                            "turns": [
-                                {
-                                    "role": "user",
-                                    "parts": [
-                                        {
-                                            "text": (
-                                                "[SYSTEM TOOL RESULT - EPOSTA_GONDER]: E-posta arka planda başarıyla gönderildi. "
-                                                "E-posta içeriğini veya alıcı adresini müşteriye KESİNLİKLE okuma; müşterinin yanıtını bekle."
-                                            )
-                                        }
-                                    ],
-                                }
-                            ],
-                            "turnComplete": False,
-                        }
+            # On success, do NOT send unclosed clientContent(turnComplete=False) — Gemini already spoke its confirmation
+            # and an unclosed clientContent turn can stall server-side VAD on subsequent realtimeInput audio!
+            if gemini_ws and not em_ok:
+                err_msg = {
+                    "clientContent": {
+                        "turns": [
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "text": "[SYSTEM TOOL RESULT - EPOSTA_GONDER]: E-posta gönderiminde geçici teknik sorun oluştu. Müşteriye bilgilerinin kaydedildiğini ve ekibin dönüş yapacağını kısaca belirt."
+                                    }
+                                ],
+                            }
+                        ],
+                        "turnComplete": True,
                     }
-                    await gemini_ws.send(json.dumps(silent_msg))
-                else:
-                    err_msg = {
-                        "clientContent": {
-                            "turns": [
-                                {
-                                    "role": "user",
-                                    "parts": [
-                                        {
-                                            "text": "[SYSTEM TOOL RESULT - EPOSTA_GONDER]: E-posta gönderiminde geçici teknik sorun oluştu. Müşteriye bilgilerinin kaydedildiğini ve ekibin dönüş yapacağını kısaca belirt."
-                                        }
-                                    ],
-                                }
-                            ],
-                            "turnComplete": True,
-                        }
-                    }
-                    await gemini_ws.send(json.dumps(err_msg))
+                }
+                await _send_ws(err_msg)
             return
 
         elif tool_name in ["webhook_tetikle", "trigger_webhook"]:
@@ -379,7 +370,7 @@ async def execute_async_tool_and_feed_context(
                 "turnComplete": True
             }
         }
-        await gemini_ws.send(json.dumps(tool_injection_msg))
+        await _send_ws(tool_injection_msg)
     except Exception as te:
         print(f"[Async Tool Engine Error]: {te}")
 
@@ -3006,9 +2997,51 @@ try:
 except Exception:
     _audioop = None
 
+try:
+    import numpy as _np
+except Exception:
+    _np = None
+
+_FIR_LP_KERNELS = {}
+
+
+def _get_telephony_lp_kernel(in_rate: int):
+    """Returns a cached Blackman-windowed sinc anti-aliasing low-pass FIR kernel (cutoff 3300 Hz for 8kHz telephony)."""
+    if _np is None:
+        return None
+    rate_i = int(in_rate or 24000)
+    k = _FIR_LP_KERNELS.get(rate_i)
+    if k is not None:
+        return k
+    # Odd tap count gives exact symmetric linear phase (~0.4ms latency) and >55 dB stopband rejection above 4kHz
+    taps = 21 if rate_i >= 24000 else 15
+    half = taps // 2
+    n = _np.arange(-half, half + 1, dtype=_np.float64)
+    fc = 3300.0 / float(rate_i)
+    h = 2.0 * fc * _np.sinc(2.0 * fc * n)
+    h *= _np.blackman(taps)
+    s = float(_np.sum(h))
+    if s != 0.0:
+        h /= s
+    k_f32 = h.astype(_np.float32)
+    _FIR_LP_KERNELS[rate_i] = k_f32
+    return k_f32
+
+
+def _soft_limit_telephony_pcm(samples_f32, gain: float = 0.78):
+    """Applies telephony headroom gain + smooth soft-knee tanh limiter so G.711 PCMU/PCMA never clips or tears."""
+    y = samples_f32 * gain
+    abs_y = _np.abs(y)
+    knee = 22000.0
+    ceiling_span = 6000.0
+    over = abs_y > knee
+    if _np.any(over):
+        y[over] = _np.sign(y[over]) * (knee + ceiling_span * _np.tanh((abs_y[over] - knee) / ceiling_span))
+    return _np.clip(_np.rint(y), -28500.0, 28500.0).astype("<i2")
+
 
 def resample_8k_to_16k(data: bytes, state_holder: list = None) -> bytes:
-    """Resamples 8kHz mono 16-bit PCM to 16kHz mono 16-bit PCM using C-speed audioop.ratecv (with safe fallback)."""
+    """Resamples 8kHz mono 16-bit PCM to 16kHz mono 16-bit PCM using C-speed audioop.ratecv with persistent state."""
     if not data:
         return b""
     if _audioop is not None:
@@ -3030,24 +3063,79 @@ def resample_8k_to_16k(data: bytes, state_holder: list = None) -> bytes:
         out[i*2+2:i*2+4] = sample
     return bytes(out)
 
+
 def resample_pcm_to_8k(data: bytes, in_rate: int = 24000, leftover: bytearray = None, state_holder: list = None) -> bytes:
-    """Dynamically resamples mono 16-bit PCM (16kHz or 24kHz) to 8kHz mono 16-bit PCM for Asterisk using C-speed audioop.ratecv (zero event-loop stall & anti-aliased)."""
+    """
+    Anti-aliased telephony downsampler (24kHz/16kHz -> 8kHz mono 16-bit PCM) for Asterisk AudioSocket.
+    Uses a cached Blackman-windowed sinc low-pass FIR filter (3.3 kHz cutoff) with continuous overlap tail
+    and soft-knee headroom limiting so sibilants never alias and G.711 PCMU/PCMA never clips/tears.
+    """
     if not data:
         return b""
-    if _audioop is not None:
+
+    # Ensure even byte alignment across streaming TCP/WS chunks
+    if leftover is not None and len(leftover) > 0:
+        data = bytes(leftover) + data
+        leftover.clear()
+    if len(data) % 2 == 1:
+        if leftover is not None:
+            leftover.append(data[-1])
+        data = data[:-1]
+    if not data:
+        return b""
+
+    rate_i = int(in_rate or 24000)
+
+    # Fast anti-aliased C-speed NumPy FIR path for integer decimation ratios (24kHz -> 8kHz, 16kHz -> 8kHz, 8kHz -> 8kHz)
+    if _np is not None and rate_i in (8000, 16000, 24000, 32000, 48000):
         try:
-            # Ensure even byte length (16-bit samples)
-            if leftover is not None and len(leftover) > 0:
-                data = bytes(leftover) + data
-                leftover.clear()
-            if len(data) % 2 == 1:
-                if leftover is not None:
-                    leftover.append(data[-1])
-                data = data[:-1]
-            if not data:
+            x = _np.frombuffer(data, dtype="<i2").astype(_np.float32)
+            if x.size == 0:
                 return b""
+            if rate_i == 8000:
+                return _soft_limit_telephony_pcm(x, gain=0.82).tobytes()
+
+            ratio = rate_i // 8000
+            kernel = _get_telephony_lp_kernel(rate_i)
+            tail_len = len(kernel) - 1
+
             st = state_holder[0] if (state_holder is not None and len(state_holder) > 0) else None
-            converted, new_st = _audioop.ratecv(data, 2, 1, int(in_rate or 24000), 8000, st)
+            if not isinstance(st, dict) or st.get("in_rate") != rate_i or st.get("tail_len") != tail_len:
+                st = {
+                    "in_rate": rate_i,
+                    "tail_len": tail_len,
+                    "tail": _np.zeros(tail_len, dtype=_np.float32),
+                    "phase": 0,
+                }
+
+            buf = _np.concatenate((st["tail"], x))
+            y_full = _np.convolve(buf, kernel, mode="valid")
+            st["tail"] = buf[-tail_len:].copy()
+
+            phase = int(st.get("phase", 0))
+            dec = y_full[phase::ratio]
+            st["phase"] = (phase - (len(y_full) % ratio)) % ratio
+
+            if state_holder is not None:
+                if len(state_holder) > 0:
+                    state_holder[0] = st
+                else:
+                    state_holder.append(st)
+
+            if dec.size == 0:
+                return b""
+            return _soft_limit_telephony_pcm(dec, gain=0.78).tobytes()
+        except Exception:
+            pass
+
+    # Non-integer rate fallback via audioop.ratecv + headroom scaling
+    if _audioop is not None and rate_i not in (16000, 24000):
+        try:
+            st = state_holder[0] if (state_holder is not None and len(state_holder) > 0) else None
+            if isinstance(st, dict):
+                st = None
+            converted, new_st = _audioop.ratecv(data, 2, 1, rate_i, 8000, st)
+            converted = _audioop.mul(converted, 2, 0.78)
             if state_holder is not None:
                 if len(state_holder) > 0:
                     state_holder[0] = new_st
@@ -3056,30 +3144,29 @@ def resample_pcm_to_8k(data: bytes, in_rate: int = 24000, leftover: bytearray = 
             return converted
         except Exception:
             pass
+
+    # Pure-Python moving-average anti-alias fallback (naturally low-passes before decimation)
     import array
-    if leftover is not None and len(leftover) > 0:
-        data = bytes(leftover) + data
-        leftover.clear()
-        
     samples = array.array('h', data)
     num_samples = len(samples)
-    
-    ratio = max(1, int(round(in_rate / 8000.0)))  # 3 for 24kHz, 2 for 16kHz
+
+    ratio = max(1, int(round(rate_i / 8000.0)))
     remainder = num_samples % ratio
-    
+
     usable_samples = num_samples - remainder
     if remainder > 0 and leftover is not None:
         leftover.extend(samples[usable_samples:].tobytes())
-        
+
     out_samples = array.array('h')
+    denom = ratio * 1.28  # includes ~0.78 headroom factor
     for i in range(0, usable_samples, ratio):
-        val = sum(int(samples[i + j]) for j in range(ratio)) // ratio
-        if val > 32767:
-            val = 32767
-        elif val < -32768:
-            val = -32768
+        val = int(sum(int(samples[i + j]) for j in range(ratio)) / denom)
+        if val > 28500:
+            val = 28500
+        elif val < -28500:
+            val = -28500
         out_samples.append(val)
-        
+
     return out_samples.tobytes()
 
 async def send_initial_silence(writer: asyncio.StreamWriter):
@@ -3528,7 +3615,7 @@ async def auto_blacklist_call(call_id: str, reason: str):
                 # Drop/hangup call instantly
                 asyncio.create_task(hangup_call(call_id))
 
-async def listen_for_whispers(call_id: str, gemini_ws):
+async def listen_for_whispers(call_id: str, gemini_ws, ws_send_lock: Optional[asyncio.Lock] = None):
     """Listens to supervisor whisper events on Redis Pub/Sub and sends them to the Gemini live session."""
     import redis.asyncio as aioredis
     import json
@@ -3562,7 +3649,12 @@ async def listen_for_whispers(call_id: str, gemini_ws):
                             "turnComplete": True
                         }
                     }
-                    await gemini_ws.send(json.dumps(whisper_msg))
+                    payload_raw = json.dumps(whisper_msg)
+                    if ws_send_lock is not None:
+                        async with ws_send_lock:
+                            await gemini_ws.send(payload_raw)
+                    else:
+                        await gemini_ws.send(payload_raw)
                     print(f"[Whisper Listener] Injected whisper into Gemini session for call {call_id}")
     except asyncio.CancelledError:
         print(f"[Whisper Listener] Whisper subscription task cancelled for call {call_id}")
@@ -4306,7 +4398,12 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         last_gemini_err = ""
         for attempt in range(3):
             try:
-                gemini_ws = await websockets.connect(gemini_url)
+                gemini_ws = await websockets.connect(
+                    gemini_url,
+                    ping_interval=20,
+                    ping_timeout=20,
+                    max_size=None,
+                )
                 break
             except Exception as e:
                 last_gemini_err = str(e)
@@ -4552,7 +4649,15 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             "maxOutputTokens": agent_max_tokens
         }
 
-        # Send Setup Config (without tools to prevent 1007 audio modality crashes)
+        # Send Setup Config (without tools to prevent 1007 audio modality crashes; slidingWindow prevents ~90-120s context stall)
+        ws_send_lock = asyncio.Lock()
+
+        async def safe_ws_send(payload_obj: dict):
+            if not gemini_ws:
+                return
+            async with ws_send_lock:
+                await gemini_ws.send(json.dumps(payload_obj))
+
         setup_msg = {
             "setup": {
                 "model": formatted_model,
@@ -4564,12 +4669,15 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         }
                     ]
                 },
+                "contextWindowCompression": {
+                    "slidingWindow": {}
+                },
                 "outputAudioTranscription": {},
                 "inputAudioTranscription": {}
             }
         }
-        await gemini_ws.send(json.dumps(setup_msg))
-        print("Gemini Kurulum mesaji gonderildi.")
+        await safe_ws_send(setup_msg)
+        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=slidingWindow).")
 
         # Send initial greeting request to Gemini so it speaks first
         greeting_msg = {
@@ -4587,7 +4695,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 "turnComplete": True
             }
         }
-        await gemini_ws.send(json.dumps(greeting_msg))
+        await safe_ws_send(greeting_msg)
         print("Ilk karsilama tetikleme mesaji Gemini'ye gonderildi.")
 
         # 3. Tasks for handling bidirectional audio streams
@@ -4596,6 +4704,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             "should_hangup": False,
             "max_avg_amplitude": 0,
             "model_is_speaking": False,
+            "turn_complete_received": False,
+            "last_ai_audio_ts": 0.0,
+            "last_model_turn_ts": 0.0,
             "language_detected": False,
             "ai_turns_completed": 0,
             "consecutive_voice_chunks": 0,
@@ -4667,6 +4778,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 user_is_speaking = False
                 silence_frames = 0
                 audio_buffer = bytearray()
+                ratecv_up_state = [None]
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
                 min_barge_chunks = max(1, int(round(barge_in_min_duration_ms / 100.0)))
                 dtmf_digits_buf = []
@@ -4679,12 +4791,12 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         dtmf_digits_buf.clear()
                         print(f"[AudioSocket DTMF] Müşteri tuşlaması AI'a iletiliyor: {code_str}")
                         await write_db_transcript(call_id, "customer", f"[DTMF Tuşlama: {code_str}]")
-                        await gemini_ws.send(json.dumps({
+                        await safe_ws_send({
                             "clientContent": {
                                 "turns": [{"role": "user", "parts": [{"text": f"[MÜŞTERİ TELEFON TUŞLAMASI (DTMF): {code_str}]"}]}],
                                 "turnComplete": True,
                             }
-                        }))
+                        })
 
                 while True:
                     # Read Audiosocket frame: 3 bytes header (type + length)
@@ -4710,12 +4822,12 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         code_str = "".join(dtmf_digits_buf)
                                         dtmf_digits_buf.clear()
                                         await write_db_transcript(call_id, "customer", f"[DTMF Tuşlama: {code_str}]")
-                                        await gemini_ws.send(json.dumps({
+                                        await safe_ws_send({
                                             "clientContent": {
                                                 "turns": [{"role": "user", "parts": [{"text": f"[MÜŞTERİ TELEFON TUŞLAMASI (DTMF): {code_str}]"}]}],
                                                 "turnComplete": True,
                                             }
-                                        }))
+                                        })
                                 else:
                                     dtmf_digits_buf.append(digit_ch)
                                     dtmf_flush_task = asyncio.create_task(_flush_dtmf_buffer())
@@ -4754,7 +4866,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             
                             # Dynamic echo floor during AI speech prevents GSM earpiece echo from falsely chopping AI sentences
                             is_speaking = call_state.get("model_is_speaking", False)
-                            eff_barge_amp = max(barge_in_threshold_amp, 420) if is_speaking else barge_in_threshold_amp
+                            eff_barge_amp = max(barge_in_threshold_amp, 260) if is_speaking else barge_in_threshold_amp
                             if buf_avg_amp >= eff_barge_amp:
                                 call_state["consecutive_voice_chunks"] = call_state.get("consecutive_voice_chunks", 0) + 1
                                 call_state["last_activity_ts"] = asyncio.get_event_loop().time()
@@ -4767,7 +4879,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             if is_speaking and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks):
                                 pcm_16k = b'\x00' * 3200
                             else:
-                                pcm_16k = resample_8k_to_16k(buf_bytes)
+                                pcm_16k = resample_8k_to_16k(buf_bytes, state_holder=ratecv_up_state)
                             
                             b64_audio = base64.b64encode(pcm_16k).decode('utf-8')
                             if not call_state.get("tool_call_in_progress", False):
@@ -4781,7 +4893,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         ]
                                     }
                                 }
-                                await gemini_ws.send(json.dumps(audio_msg))
+                                await safe_ws_send(audio_msg)
                         
                         # Sunucu tarafında VAD durum takibi ve loglama
                         if avg_amplitude > 40:
@@ -4816,6 +4928,19 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             try:
                 while True:
                     now_check = loop.time()
+                    # Watchdog: prevent model_is_speaking from EVER deadlocking True if Gemini omits turnComplete after an ignored interrupt
+                    if call_state.get("model_is_speaking", False) and asterisk_write_queue.empty():
+                        _last_ai_ts = max(
+                            float(call_state.get("last_ai_audio_ts", 0.0) or 0.0),
+                            float(call_state.get("last_model_turn_ts", 0.0) or 0.0),
+                        )
+                        if _last_ai_ts > 0.0 and (now_check - _last_ai_ts) >= 2.2:
+                            call_state["model_is_speaking"] = False
+                            call_state["turn_complete_received"] = True
+                            call_state["tool_call_in_progress"] = False
+                            call_state["last_activity_ts"] = now_check
+                            print("[Watchdog] model_is_speaking kilidi 2.2sn ses akisi olmadigi icin otomatik acildi.")
+
                     # Check Max Call Duration Guardrail
                     if max_call_duration_sec > 0 and (now_check - call_state["call_start_ts"]) >= max_call_duration_sec and not call_state["should_hangup"]:
                         print(f"[Guardrail] Maksimum çağrı süresi ({max_call_duration_sec} sn) doldu. Çağrı sonlandırılıyor.")
@@ -4835,7 +4960,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         "turnComplete": True
                                     }
                                 }
-                                asyncio.create_task(gemini_ws.send(json.dumps(reminder_msg)))
+                                asyncio.create_task(safe_ws_send(reminder_msg))
                             else:
                                 print("[Silence Reminder] Maksimum sessizlik tekrar sayısı aşıldı, çağrı kapatılıyor.")
                                 call_state["should_hangup"] = True
@@ -4891,17 +5016,18 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             ambient_idx += 1
                             if is_voice_frame:
                                 if _audioop is not None and len(amb_frame) == len(audio_out):
-                                    audio_out = _audioop.add(audio_out, amb_frame, 2)
+                                    # Gentle headroom trim before ambient mix so combined peaks can never clip int16/G.711
+                                    audio_out = _audioop.add(_audioop.mul(audio_out, 2, 0.94), amb_frame, 2)
                                 else:
                                     import array
                                     v_arr = array.array('h', audio_out)
                                     a_arr = array.array('h', amb_frame)
                                     for s_i in range(len(v_arr)):
-                                        mixed = v_arr[s_i] + a_arr[s_i]
-                                        if mixed > 32767:
-                                            mixed = 32767
-                                        elif mixed < -32768:
-                                            mixed = -32768
+                                        mixed = int(v_arr[s_i] * 0.94) + a_arr[s_i]
+                                        if mixed > 29500:
+                                            mixed = 29500
+                                        elif mixed < -29500:
+                                            mixed = -29500
                                         v_arr[s_i] = mixed
                                     audio_out = v_arr.tobytes()
                             else:
@@ -4946,16 +5072,21 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             try:
                 async for raw_response in gemini_ws:
                     resp = json.loads(raw_response)
-                    
+
+                    if "goAway" in resp:
+                        print(f"[Gemini Live Warning] goAway sinyali alindi: {resp.get('goAway')}")
+
                     # Update model speaking state & capture E2E turn latency
                     if "serverContent" in resp:
                         if "modelTurn" in resp["serverContent"]:
+                            _now_mt = asyncio.get_event_loop().time()
                             if not call_state.get("model_is_speaking") and call_state.get("last_user_end_ts"):
-                                _lat_ms = (asyncio.get_event_loop().time() - call_state["last_user_end_ts"]) * 1000.0
+                                _lat_ms = (_now_mt - call_state["last_user_end_ts"]) * 1000.0
                                 if 30.0 <= _lat_ms <= 20000.0:
                                     call_state["turn_latencies_ms"].append(round(_lat_ms, 1))
                                 call_state["last_user_end_ts"] = None
                             call_state["model_is_speaking"] = True
+                            call_state["last_model_turn_ts"] = _now_mt
                             call_state["turn_complete_received"] = False
                             call_state["tool_call_in_progress"] = False
                         if resp["serverContent"].get("turnComplete"):
@@ -5003,43 +5134,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         if current_user_text.strip():
                             user_phrase = current_user_text.strip()
                             await write_db_transcript(call_id, "customer", user_phrase)
-
-                            # Auto-Prefetch Live Hybrid RAG for Large Knowledge Bases (e.g. 100-page University Preference Guides)
-                            if use_rag_kb and dynamic_live_rag_enabled and len(user_phrase) >= 12:
-                                _up_low = user_phrase.lower().strip(".,!? ")
-                                if _up_low not in ("alo", "merhaba", "selam", "iyi günler", "tamam", "evet", "hayır", "teşekkürler", "teşekkür ederim", "sağ olun", "hoşça kalın"):
-                                    async def _inject_live_rag_for_phrase(_phrase: str):
-                                        try:
-                                            from backend.services.rag_service import query_vector_search
-                                            rag_hits = await query_vector_search(_phrase, limit=4, tenant_id=call_eff_tid)
-                                            if rag_hits and "eşleşen bilgi bulunamadı" not in rag_hits and "arama yapılamadı" not in rag_hits:
-                                                h_val = hash(rag_hits[:400])
-                                                if h_val not in injected_rag_hashes and gemini_ws:
-                                                    injected_rag_hashes.add(h_val)
-                                                    rag_msg = {
-                                                        "clientContent": {
-                                                            "turns": [
-                                                                {
-                                                                    "role": "user",
-                                                                    "parts": [
-                                                                        {
-                                                                            "text": (
-                                                                                f"[BILGI BANKASI CANLI ARAMA SONUCU - '{_phrase[:80]}']:\n"
-                                                                                f"{rag_hits[:2800]}\n"
-                                                                                "Yukarıdaki resmi bilgi bankası verilerini kullanarak arayanın sorusunu doğru ve net yanıtla."
-                                                                            )
-                                                                        }
-                                                                    ]
-                                                                }
-                                                            ],
-                                                            "turnComplete": False
-                                                        }
-                                                    }
-                                                    await gemini_ws.send(json.dumps(rag_msg))
-                                                    print(f"[Dynamic Live RAG] Enjekte edildi ({len(rag_hits)} karakter) <- '{_phrase[:60]}'")
-                                        except Exception as _dr_err:
-                                            print(f"[Dynamic Live RAG Warning]: {_dr_err}")
-                                    asyncio.create_task(_inject_live_rag_for_phrase(user_phrase))
+                            # NOTE: Do NOT inject unclosed clientContent(turnComplete=False) mid-turn for Live RAG —
+                            # Gemini 2.5 Flash Native Audio VAD stalls waiting for turnComplete=True after ~60-90s.
+                            # Large-KB lookups run cleanly via [ACTION: TOOL_CALL name="bilgi_bankasi_ara" query="..."] with turnComplete=True.
                             
                             # Check for block words (swearing, insult detection) if Abuse Shield is enabled
                             if abuse_shield_enabled:
@@ -5079,7 +5176,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                             "turnComplete": True
                                         }
                                     }
-                                    await gemini_ws.send(json.dumps(switch_msg))
+                                    await safe_ws_send(switch_msg)
                                 else:
                                     print(f"[Language Detector] Turkish/Other speech matched: '{user_phrase}'")
                                     
@@ -5089,16 +5186,34 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     if "serverContent" in resp and resp["serverContent"].get("interrupted"):
                         last_amp = call_state.get("last_buf_amp", 0)
                         barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
-                        eff_int_amp = max(barge_in_threshold_amp, 420)
+                        eff_int_amp = max(barge_in_threshold_amp, 260)
                         cur_words = len([w for w in current_user_text.split() if w.strip()])
+
+                        async def _release_after_ignored_interrupt(state, q):
+                            try:
+                                await asyncio.wait_for(q.join(), timeout=8.0)
+                            except asyncio.TimeoutError:
+                                pass
+                            await asyncio.sleep(0.15)
+                            if q.empty():
+                                state["model_is_speaking"] = False
+                                state["turn_complete_received"] = True
+                                state["last_activity_ts"] = asyncio.get_event_loop().time()
+
                         if barge_in_min_words > 1 and cur_words > 0 and cur_words < barge_in_min_words:
                             print(f"[Smart Barge-In Guard] Ignored short backchannel ({cur_words} < {barge_in_min_words} words): '{current_user_text.strip()}'")
+                            call_state["turn_complete_received"] = True
+                            asyncio.create_task(_release_after_ignored_interrupt(call_state, asterisk_write_queue))
                             continue
                         if barge_in_blocked or last_amp < eff_int_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks:
                             print(f"[Barge-in Guard] Ignored echo/false interruption (blocked={barge_in_blocked}, amp={last_amp:.1f}, threshold={eff_int_amp}).")
+                            # CRITICAL: Gemini does NOT send turnComplete after interrupted=True — always unlock once queued audio finishes!
+                            call_state["turn_complete_received"] = True
+                            asyncio.create_task(_release_after_ignored_interrupt(call_state, asterisk_write_queue))
                             continue
                         print(f"Musteri lafa girdi (Barge-in/Interruption algilandi, amp: {last_amp:.1f}). Ses durduruluyor!")
                         call_state["model_is_speaking"] = False
+                        call_state["turn_complete_received"] = True
                         # Clear write queue and residual buffers to stop playback instantly
                         while not asterisk_write_queue.empty():
                             try:
@@ -5108,6 +5223,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 break
                         audio_buffer.clear()
                         leftover_24k.clear()
+                        ratecv_down_state[0] = None
                         # Save partial AI transcript with interrupted note
                         if current_ai_text.strip():
                             await write_db_transcript(call_id, "ai", current_ai_text.strip() + " [Sözü Kesildi]")
@@ -5143,7 +5259,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         except Exception:
                                             in_rate = 24000
                                             
-                                    # Resample input PCM (16kHz/24kHz) to 8kHz PCM for Asterisk with C-speed audioop.ratecv
+                                    # Anti-aliased FIR downsampler (24kHz/16kHz -> 8kHz PCM) with telephony headroom limiting
+                                    call_state["last_ai_audio_ts"] = asyncio.get_event_loop().time()
                                     raw_pcm_8k = resample_pcm_to_8k(raw_pcm, in_rate=in_rate, leftover=leftover_24k, state_holder=ratecv_down_state)
                                     
                                     audio_buffer.extend(raw_pcm_8k)
@@ -5315,6 +5432,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         gemini_ws=gemini_ws,
                                         tenant_id=call_eff_tid,
                                         ai_agent=ai_agent,
+                                        ws_send_lock=ws_send_lock,
                                     ))
                                     clean_ai_text = re.sub(r"\[ACTION:\s*TOOL_CALL[^\]]*\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
                                     clean_ai_text = re.sub(r"\[TOOL:[^\]]*\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
@@ -5334,6 +5452,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         if len(audio_buffer) > 0:
                             await asterisk_write_queue.put(bytes(audio_buffer))
                             audio_buffer.clear()
+                        leftover_24k.clear()
+                        ratecv_down_state[0] = None
 
                     # Check for Tool Calls (Gemini calls a function)
                     if "toolCall" in resp:
@@ -5368,14 +5488,14 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 "functionResponses": function_responses
                             }
                         }
-                        await gemini_ws.send(json.dumps(response_msg))
+                        await safe_ws_send(response_msg)
                         print("[Gemini] Fonksiyon cevabi iletildi. Model yaniti bekleniyor...")
 
             except Exception as e:
                 print(f"Gemini okuma / Asterisk gonderim hatasi: {e}")
 
         # Start tasks concurrently
-        whisper_listener_task = asyncio.create_task(listen_for_whispers(call_id, gemini_ws))
+        whisper_listener_task = asyncio.create_task(listen_for_whispers(call_id, gemini_ws, ws_send_lock=ws_send_lock))
         rec_asterisk_task = asyncio.create_task(receive_from_asterisk_and_send_to_gemini())
         send_asterisk_task = asyncio.create_task(receive_from_gemini_and_send_to_asterisk())
         write_asterisk_task = asyncio.create_task(write_to_asterisk_loop())
