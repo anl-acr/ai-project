@@ -567,24 +567,27 @@ export const CHAPTERS_RAPORLAR_B = [
     menuPath: "Çağrı Raporları & Analiz → VoIP & Ses Kalitesi (MOS)",
     pbxRoute: "/?tab=raporlar-voip-kalite",
     permissions: ["reports_voip_quality:access"],
-    badge: "Rapor 38/48 • MOS 1.0–4.5 • RTCP",
-    readMinutes: 7,
+    badge: "Rapor 38/48 • Çift Yönlü MOS • Asterisk RTCP • Tek Yönlü Ses",
+    readMinutes: 9,
     summary:
-      "Görüşmelerin MOS ses kalitesi puanını, gecikme (RTT), jitter ve paket kaybı değerlerini raporlayarak ses sorunlarının kaynağını bulmanıza yardımcı olur.",
+      "Görüşmelerin MOS ses kalitesi puanını, çift yönlü (İndirme / Yükleme) jitter ve paket kaybını, çağrının geçtiği ağ arayüzünü (NIC / wg0), tünel ayrımını ve tek yönlü/sıfır RTP kesintilerini raporlar.",
     screenshots: [
       { src: "/screenshots/reports/rapor-voip-kalite-mos.jpg", caption: "VoIP & Ses Kalitesi (MOS) — Ortalama MOS puanı, Jitter, RTT, paket kaybı ve sorunlu çağrı listesi", routeHint: "Çağrı Raporları & Analiz → VoIP & Ses Kalitesi (MOS)" }
     ],
     fieldTable: [
-      { field: "MOS Puanı (1.0–4.5)", type: "4.0+ Mükemmel / 3.5–4.0 İyi / <3.5 Sorunlu", defaultVal: "ITU-T E-Model", required: false, description: "Ses kalitesinin uluslararası standarttaki objektif puanı." },
-      { field: "RTT (ms), Jitter (ms) & Paket Kaybı (%)", type: "RTCP Telemetrisi", defaultVal: "Çağrı & Dahili Bazlı", required: false, description: "Sorunun evden çalışan temsilcinin Wi-Fi bağlantısında mı yoksa SIP operatör hattında mı olduğunu kesinleştirir." }
+      { field: "MOS Puanı (1.0–4.5)", type: "4.0+ Mükemmel / 3.5–4.0 İyi / <3.5 Sorunlu", defaultVal: "ITU-T E-Model", required: false, description: "Ses kalitesinin uluslararası standarttaki objektif puanı; Gelen (Download) ve Giden (Upload) yönlerin en kötü değerine göre hesaplanır." },
+      { field: "Çift Yönlü Jitter & Paket Kaybı (↓ İndirme / ↑ Yükleme)", type: "WebRTC RTCP + Asterisk RTCP", defaultVal: "İki Yön Ayrı", required: false, description: "Temsilci müşteriyi net duyuyor ama temsilcinin sesi müşteriye kesik gidiyorsa '↑ Yükleme (Upload)' sütununda kayıp ve jitter netçe yakalanır." },
+      { field: "Arayüz / Yol (NIC & Tünel Eşleştirme)", type: "wg0 (Tünel) / ens224 (Trunk) / ens192 (LAN)", defaultVal: "Otomatik ip route get", required: false, description: "Çoklu ağ kartına sahip santrallerde her çağrının hangi Linux ethernet kartından veya Nornia Connect tünelinden geçtiğini gösterir; tünel çağrılarında 'Santral ↔ Tünel' ile 'Kullanıcı Bacağı' jitter değerlerini ayırır." },
+      { field: "Hat Teşhisi & Tek Yönlü / Sıfır RTP Tespiti", type: "Kullanıcı (Upload/Download) • Tünel • Trunk • Tek Yönlü / Sıfır RTP", defaultVal: "Otomatik Kök Neden", required: false, description: "Açılan çağrıda bir yönde veya çift yönde hiç RTP ses paketi akmadıysa (rxcount=0 veya txcount=0) otomatik 'Tek Yönlü (Gelen/Giden Yok)' veya 'Sıfır RTP (Sessiz)' kırmızı rozetiyle uyarır ve Paket Kaybı KPI kartında toplam sayıyı gösterir." }
     ],
     sections: [
       {
-        heading: "1. Kötü Ses Şikayetlerinde Kök Neden Tespiti",
-        body: "Eğer sadece tek bir temsilcinin MOS puanı 3.2'nin altındaysa sorun o kullanıcının internetindedir; tüm dış aramalarda düşüyorsa sorun operatör hattı veya şirket internet upload tıkanıklığıdır.",
+        heading: "1. Tek Yönlü Ses, Upload Kesintisi ve Tünel Kök Neden Tespiti",
+        body: "Bir görüşmede ses bozulduğunda 'sorun santralde mi, tünelde mi, operatör trunk'ında mı, yoksa temsilcinin kendi internetinde mi?' sorusunu 4 segmentte netleştirir: Kullanıcı (Upload/Download), Tünel Hattı (wg0), Trunk Arayüzü (Asterisk RTCP) ve Tek Yönlü/Sıfır RTP (Firewall/NAT port engeli).",
         steps: [
-          "MOS < 3.6 filtresiyle sorunlu görüşmeleri süzün.",
-          "Yüksek Jitter/Paket Kaybı görülen dahili veya Trunk'ı belirleyip kablolu ağ/QoS veya G.729/Opus kodek optimizasyonu uygulayın."
+          "Tablodaki 'Jitter (İndirme / Yükleme)' ve 'Paket Kaybı (İnd. / Yük.)' sütunlarında ↓ (Download) ile ↑ (Upload) değerlerini karşılaştırın.",
+          "'Arayüz / Yol' sütununun üzerine fareyle gelerek tünel çağrılarında wg0 ile kullanıcı bacağı jitter farkını, dış hat çağrılarında ise ilgili trunk NIC adını (ör. ens224) inceleyin.",
+          "'Tek Yönlü (Gelen/Giden Yok)' veya 'Sıfır RTP (Sessiz)' rozeti görüyorsanız Sorun İnceleme → SIP ALG & NAT sekmesinden SIP ALG ve RTP port (10000–20000) erişimini kontrol edin."
         ]
       }
     ],

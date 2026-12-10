@@ -72,14 +72,16 @@ export const CHAPTERS_YAPAY_ZEKA = [
       }
     ],
     fieldTable: [
-      { field: "Sekme 1: Kimlik & Sistem Talimatı (general_prompt)", type: "Prompt + Rol", defaultVal: "Türkçe Kurumsal", required: true, description: "Asistanın adı, karşılama cümlesi, üslubu ve davranış kuralları. Görsel Senaryo kaydedildiğinde otomatik derlenerek (compile_agent_scenario_to_instruction) talimata eklenir." },
+      { field: "Sekme 1: Kimlik & Sistem Talimatı (general_prompt)", type: "Prompt + Rol", defaultVal: "Türkçe Kurumsal", required: true, description: "Asistanın adı, karşılama cümlesi, üslubu ve davranış kuralları. Görsel Senaryo Editöründe Açılış/Karşılama veya Kapanış düğümü tanımlıysa öncelik senaryodaki metne verilir ve Kimlik sekmesiyle çift yönlü senkronize çalışır." },
       { field: "Sekme 2: Ses Motoru — STT & TTS (voice_tts)", type: "Provider Seçimi", defaultVal: "Google Gemini Native", required: true, description: "STT: Google Gemini Native, Deepgram Nova-2, OpenAI Whisper, ElevenLabs Scribe. TTS: Gemini Dahili Ses, ElevenLabs (ses klonlama dahil), OpenAI TTS (Alloy/Nova/Shimmer)." },
       { field: "Sekme 3: Arka Plan Sesi & Test Stüdyosu (ambient_test)", type: "Akustik Ambiyans", defaultVal: "Kapalı / Call Center", required: false, description: "Doğallık için gerçekçi arka plan sesleri: call_center (operasyon uğultusu), office_keyboard, cafe_lounge, soft_rain, analog_warmth. Canlı mikrofon test stüdyosu içerir." },
       { field: "Sekme 4: Söz Kesme & Dinleme — VAD (barge_in_vad)", type: "Barge-In / Eşik", defaultVal: "Echo Suppression < 150", required: false, description: "Müşteri araya girdiğinde AI'ın susma hassasiyeti. Düşük genlikli ortam yankısının (avg_amplitude < 150) AI sesini yanlışlıkla kesmesini önleyen akıllı bastırma motoru içerir." },
       { field: "Sekme 5: Zeka Motoru — LLM & RAG (llm_brain)", type: "Model + Bilgi Bankası", defaultVal: "Gemini Live / GPT-4o", required: true, description: "LLM sağlayıcı seçimi (Google Gemini, ElevenLabs Conversational, OpenAI GPT-4o, Anthropic Claude 3.5, Groq) ve Bilgi Bankası (RAG) bağlama." },
       { field: "Sekme 6: Konuşma Doğallığı & Güvenlik (behavior_guardrails)", type: "Guardrails", defaultVal: "Aktif", required: false, description: "Yasaklı kelimeler, küfür/suistimal durumunda nazik sonlandırma ([ACTION: HANGUP]), maksimum konuşma süresi ve konu dışı koruma." },
       { field: "Sekme 7: Müşteri CRM Entegrasyonu (crm_integration)", type: "Async Tool Engine", defaultVal: "Opsiyonel", required: false, description: "Evrensel API Sihirbazı ile tanımlanan dış REST servislerini konuşma kesilmeden arka planda (Async Tool Execution — WebSocket 1007 çökmesi olmadan) sorgulayıp müşteriye sesli aktarır." },
-      { field: "Görsel Senaryo Editörü & AI Asistan", type: "Node-Based Akış", defaultVal: "Sürükle-Bırak", required: false, description: "Karşılama, Niyet Dallanması, KVKK Onayı, Form Veri Toplama, İsimle Dahili Transferi (directory_lookup), Kuyruk Aktarımı ve Kapanış düğümleri. Doğal dil modalı ile tek paragraftan akış üretebilir." }
+      { field: "Görsel Senaryo Editörü & Hazır Şablonlar", type: "Node-Based Akış", defaultVal: "Sürükle-Bırak + Manuel Bağlantı", required: false, description: "Karşılama, Diyalog, Niyet Dallanması (dal başına çıkış portu), KVKK Onayı, Form & Veri Toplama (satır/virgül alanları), Sessiz E-Posta Gönder (send_email / SMTP), İsimle Dahili Transferi, GSM/Kuyruk Aktarımı ve Kapanış düğümlerini destekler. Düğümleri sürükle-bırak veya tıkla-bağla portlarıyla manuel bağlayabilir, 'Teknik Destek — Seviye 1 Çözüm + Arıza Maili & Eskalasyon' gibi hazır şablonları tek tıkla yükleyebilirsiniz." },
+      { field: "GSM / Harici Transfer Çıkış Kuralı & Hızlı Test", type: "Giden Kural / SIP Trunk / Otomatik", defaultVal: "Rotayı Kontrol Et + GSM'i Çaldır", required: false, description: "Transfer düğümünde hedef 'Özel / GSM' seçildiğinde hangi Giden Arama Kuralı veya SIP Trunk üzerinden dışarı çıkılacağı belirlenir. Editör içindeki 'Rotayı Kontrol Et' ve 'GSM'i Şimdi Çaldır' butonlarıyla uzun senaryo testi yapmadan 2 saniyede dış arama doğrulanır." },
+      { field: "120 ms Adaptif AI Ses Jitter Ön-Tamponu", type: "AudioSocket Motoru", defaultVal: "Otomatik Aktif", required: false, description: "Bulut LLM/TTS akışındaki mikro gecikmeleri yumuşatarak GSM ve SIP hatlarında AI konuşmasının kesik kesik gelmesini engeller; C-hızında örnekleme ve GSM yankı eşiği ile pürüzsüz konuşma sağlar." }
     ],
     sections: [
       {
@@ -87,16 +89,16 @@ export const CHAPTERS_YAPAY_ZEKA = [
         body: "Görsel Senaryo Editörüne 'İsimle Dahili / Personel Transferi (directory_lookup)' düğümü eklendiğinde Nornia, santraldeki tüm aktif kullanıcı adlarını ve dahili numaralarını (SystemUser) dinamik olarak AI sistem talimatına enjekte eder. Müşteri 'Anıl Bey ile görüşebilir miyim?' dediğinde AI doğrudan `[ACTION: TRANSFER:1000]` üretir ve Asterisk AMI çağrıyı 1000 dahilisine aktarır."
       },
       {
-        heading: "2. Görsel Senaryo Akışı ve Doğal Dil Sihirbazı",
-        body: "Görsel Senaryo Editöründeki 'AI ile Senaryo Oluştur' butonuna tıklayıp işletmenizin çağrı akışını düz Türkçe yazmanız yeterlidir; backend (/api/settings/ai-agents/generate-scenario) cümleleri, koşulları ('eğer/ise'), dahili numaralarını ve kapanış adımlarını otomatik düğümlere ve bağlantı oklarına dönüştürür.",
+        heading: "2. Görsel Senaryo Akışı, Sessiz E-Posta Gönderimi ve Hazır Destek/Satış Şablonları",
+        body: "Görsel Senaryo Editöründe düğümleri birbirine sağ/sol portlardan sürükleyerek veya tıklayarak bağlayabilir, bağlantı çizgilerinin ortasındaki '×' ile silebilirsiniz. 'Form & Veri Toplama' düğümünden sonra bağlanan 'E-Posta Gönder' düğümü görüşme özetini müşteriye metni sesli okumadan arka planda sessizce SMTP üzerinden ilgili ekibe iletir. Hazır şablonlar menüsündeki 'Teknik Destek — Seviye 1 Çözüm + Arıza Maili & Eskalasyon' şablonu ise sorunu Bilgi Bankası'ndan çözmeye çalışır, çözülmezse arıza maili atıp canlı teknik uzmana aktarır.",
         codeBlock: {
           title: "AI Sesli Asistan Dahili Aksiyon Etiketleri (AudioSocket Engine)",
           lang: "text",
           code: `[ACTION: HANGUP]                        -> Nazik vedalaşma sonrası çağrıyı kapatır
 [ACTION: TRANSFER:1000]                 -> Çağrıyı 1000 dahilisine aktarır (AMI Redirect)
-[ACTION: TRANSFER:2000]                 -> Çağrıyı 2000 ACD kuyruğuna aktarır
-[ACTION: TOOL_CALL name="bilgi_bankasi_ara" query="tıp taban puanı"] -> Geniş RAG'da anlık hibrit arama yapar
-[ACTION: TOOL_CALL name="order_lookup" order_no="45921"] -> Arka planda ERP/CRM API çağırır`
+[ACTION: TRANSFER:05XXXXXXXXX]          -> Çağrıyı yetkili giden kural/trunk ile GSM'e aktarır
+[ACTION: TOOL_CALL name="eposta_gonder" to="satis@firma.com" subject="Talep"] -> Arka planda sessiz SMTP mail atar
+[ACTION: TOOL_CALL name="bilgi_bankasi_ara" query="web telefon bağlantısı"] -> Geniş RAG'da anlık hibrit arama yapar`
         }
       }
     ],
