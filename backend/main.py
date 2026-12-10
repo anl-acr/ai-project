@@ -58627,18 +58627,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.59",
+        "version": "v3.15.60",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.59",
+                "version": "v3.15.60",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Ses Kayıt Oynatıcı Merkezi Açılış Düzeltmesi & Yaylı Giriş Animasyonu",
+                "summary": "Dinle butonuna basıldığında alt oynatıcı tepsisinin önce sağ alta kayıp sonra merkeze atlamasına neden olan CSS transform çakışması giderildi; oynatıcı artık doğrudan merkezde yumuşak yaylı (slide-up + scale + fade) animasyonla açılır.",
+                "features": [
+                    {
+                        "title": "Flexbox Merkezi Hizalama & Yumuşak Giriş Animasyonu",
+                        "desc": "left-1/2 -translate-x-1/2 çakışması kaldırılarak Flexbox merkezleme ve özel 360ms GPU yaylı açılış animasyonu (.aida-audio-tray-enter) eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.59",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Çok Bölümlü Ses Kayıt Oynatıcı Tepsisi Tek Satır Segmented Tasarım Yenilemesi",
                 "summary": "Birden fazla ses kaydı (Birleşik Ana Kayıt + AI Asistan + Canlı Temsilci / Ara Görüşme) içeren çağrılarda alt oynatıcı sekmeleri kompakt, tek satır segmented kontrol barı ve süre rozetleriyle yenilendi.",
                 "features": [

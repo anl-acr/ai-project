@@ -17633,7 +17633,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         };
         const hasMultiSegs = traySegments.length > 1;
         return (
-          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 w-[94%] max-w-4xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-3xl px-4 py-3.5 shadow-2xl z-50 flex flex-col gap-3 animate-in slide-in-from-bottom-5 duration-300">
+          <div className="fixed inset-x-0 bottom-5 z-50 flex justify-center px-4 pointer-events-none">
+            <div
+              key={activeAudioCall.id}
+              className="aida-audio-tray-enter pointer-events-auto w-full max-w-4xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-3xl px-4 py-3.5 shadow-2xl flex flex-col gap-3"
+            >
             {hasMultiSegs && (
               <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -17721,6 +17725,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   <X size={16} />
                 </button>
               )}
+            </div>
             </div>
           </div>
         );
