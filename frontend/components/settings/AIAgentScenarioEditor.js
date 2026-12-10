@@ -96,6 +96,38 @@ const SCENARIO_TEMPLATES = {
       { id: "c2", fromNode: "node-2", fromPort: "out", toNode: "node-3", toPort: "in" },
       { id: "c3", fromNode: "node-3", fromPort: "out", toNode: "node-4", toPort: "in" }
     ]
+  },
+  support_tier1_escalation: {
+    name: "Teknik Destek — Seviye 1 Çözüm + Arıza Maili & Eskalasyon",
+    description: "Sorunu dinler, Bilgi Bankası ile ilk çözümü dener; çözülmezse arıza kaydı maili atıp isteğe veya aciliyete göre canlı teknik uzmana aktarır.",
+    nodes: [
+      { id: "node-1", type: "greeting", x: 40, y: 180, title: "Teknik Destek Karşılama", data: { text: "Merhaba, Nornia Teknik Destek hattına hoş geldiniz. Yaşadığınız sorunu kısaca anlatabilir misiniz?", tone: "calm" } },
+      { id: "node-2", type: "dialogue", x: 350, y: 180, title: "Teşhis & İlk Çözüm Adımları", data: { script: "Müşterinin anlattığı sorunu sakin ve dikkatli dinle. Bilgi Bankasındaki dokümanlardan yararlanarak müşteriyi karmaşık teknik terimlere boğmadan, her seferinde tek bir net kontrol adımı öner. 1 veya 2 kısa adım denettikten sonra 'Bu adım sorununuzu çözdü mü?' diye sor. Eğer sistem komple kapalı, acil bir kesinti var ya da müşteri doğrudan teknik uzmanla görüşmek istiyorsa oyalamadan transfer adımına geç." } },
+      { id: "node-3", type: "intent_branch", x: 660, y: 180, title: "Çözüm & Aciliyet Kontrolü", data: { intents: [
+        { key: "resolved", label: "Sorun çözüldü / müşteri memnun", targetNode: "node-7" },
+        { key: "ticket", label: "Sorun çözülmedi / arıza kaydı açılacak", targetNode: "node-4" },
+        { key: "urgent", label: "Acil kesinti / doğrudan teknik uzman istiyor", targetNode: "node-8" }
+      ] } },
+      { id: "node-4", type: "form_capture", x: 990, y: 190, title: "Arıza Kaydı Bilgileri", data: { fields: ["Ad Soyad", "Firma Adı", "Telefon Numarası", "Etkilenen Özellik / Hata Özeti", "Aciliyet Durumu"] } },
+      { id: "node-5", type: "send_email", x: 1310, y: 190, title: "Destek Ekibine Arıza Maili", data: { to_email: "destek@nornia.com.tr", cc_emails: "", subject: "Yeni Teknik Destek & Arıza Kaydı", body_instructions: "Müşteriden toplanan Ad Soyad, Firma, Telefon, Etkilenen Özellik/Hata Detayı, denenen ilk adımlar ve aciliyet durumunu maddeler halinde yaz.", announcement: "Arıza kaydınızı teknik ekibimize e-posta ile ilettim. İsterseniz sizi şimdi doğrudan canlı teknik uzmanımıza da bağlayabilirim, görüşmek ister misiniz?" } },
+      { id: "node-6", type: "intent_branch", x: 1630, y: 190, title: "Canlı Uzman Onayı", data: { intents: [
+        { key: "yes_transfer", label: "Evet, canlı teknik uzmanla görüşmek istiyor", targetNode: "node-8" },
+        { key: "no_hangup", label: "Hayır, arıza kaydı yeterli", targetNode: "node-7" }
+      ] } },
+      { id: "node-7", type: "hangup", x: 1950, y: 60, title: "Destek Kapanış & Teşekkür", data: { farewell: "Nornia Teknik Destek'i aradığınız için teşekkür ederiz. İyi çalışmalar dilerim." } },
+      { id: "node-8", type: "transfer", x: 1950, y: 340, title: "Teknik Uzmana Aktar", data: { target_type: "custom", outbound_mode: "auto", target: "", target_name: "Teknik Uzman / Nöbetçi GSM", announcement: "Sizi hemen teknik destek uzmanımıza aktarıyorum, lütfen hatta kalın." } }
+    ],
+    connections: [
+      { id: "c1", fromNode: "node-1", fromPort: "out", toNode: "node-2", toPort: "in" },
+      { id: "c2", fromNode: "node-2", fromPort: "out", toNode: "node-3", toPort: "in" },
+      { id: "c3", fromNode: "node-3", fromPort: "resolved", toNode: "node-7", toPort: "in" },
+      { id: "c4", fromNode: "node-3", fromPort: "ticket", toNode: "node-4", toPort: "in" },
+      { id: "c5", fromNode: "node-3", fromPort: "urgent", toNode: "node-8", toPort: "in" },
+      { id: "c6", fromNode: "node-4", fromPort: "out", toNode: "node-5", toPort: "in" },
+      { id: "c7", fromNode: "node-5", fromPort: "out", toNode: "node-6", toPort: "in" },
+      { id: "c8", fromNode: "node-6", fromPort: "yes_transfer", toNode: "node-8", toPort: "in" },
+      { id: "c9", fromNode: "node-6", fromPort: "no_hangup", toNode: "node-7", toPort: "in" }
+    ]
   }
 };
 
@@ -956,6 +988,7 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
           >
             <option value="">Hazır Şablon Yükle...</option>
             <option value="sales_lead_email">Satış Bilgi Toplama &amp; E-Posta</option>
+            <option value="support_tier1_escalation">Teknik Destek — Seviye 1 Çözüm + Arıza Maili &amp; Eskalasyon</option>
             <option value="sales">Satış &amp; Ürün Danışmanlığı</option>
             <option value="support">Teknik Destek &amp; Arıza Kaydı</option>
           </select>
