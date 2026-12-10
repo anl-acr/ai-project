@@ -136,6 +136,7 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
   const { bg, hover, text, border, lightBg, borderLight } = useTheme();
   const [data, setData] = useState(null);
   const [nqData, setNqData] = useState(null);
+  const [selectedIface, setSelectedIface] = useState("all");
   const [burstTesting, setBurstTesting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [copiedField, setCopiedField] = useState("");
@@ -166,7 +167,10 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
   const fetchNetworkQuality = async (burst = false) => {
     if (burst) setBurstTesting(true);
     try {
-      const res = await fetch(`${API_BASE}/api/system/network-quality${burst ? "?burst=1" : ""}`);
+      const qs = burst
+        ? `?burst=1${selectedIface && selectedIface !== "all" ? `&iface=${encodeURIComponent(selectedIface)}` : ""}`
+        : "";
+      const res = await fetch(`${API_BASE}/api/system/network-quality${qs}`);
       if (res.ok) {
         const json = await res.json();
         setNqData(json);
@@ -502,10 +506,15 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
               {/* 2.5 İNTERNET DEVRESİ & JİTTER KALİTESİ */}
               {(() => {
                 const nq = nqData || data?.network_quality || {};
-                const prim = nq?.primary || {};
+                const ifacesList = Array.isArray(nq?.interfaces) ? nq.interfaces : [];
+                const activeIfaceObj =
+                  selectedIface !== "all"
+                    ? ifacesList.find((x) => x.iface === selectedIface) || null
+                    : null;
+                const prim = activeIfaceObj || nq?.primary || {};
                 const tun = nq?.tunnel || {};
                 const inet = nq?.internet || {};
-                const grade = nq?.overall_grade || "unknown";
+                const grade = activeIfaceObj ? (activeIfaceObj.grade || "unknown") : (nq?.overall_grade || "unknown");
                 const jitVal = prim?.jitter_ms;
                 const rttVal = prim?.rtt_ms;
                 const lossVal = prim?.packet_loss_pct ?? 0;
@@ -524,19 +533,20 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
                     : jitVal != null && Number(jitVal) >= 15
                       ? "text-amber-600 dark:text-amber-400"
                       : "text-emerald-600 dark:text-emerald-400";
-                const chartHistory =
-                  Array.isArray(inet?.history) && inet.history.length > 0 && (!tun?.history || tun.history.length < 2)
-                    ? inet.history
-                    : Array.isArray(prim?.history)
-                      ? prim.history
-                      : [];
+                const chartHistory = activeIfaceObj
+                  ? (Array.isArray(activeIfaceObj.history) ? activeIfaceObj.history : [])
+                  : (Array.isArray(inet?.history) && inet.history.length > 0 && (!tun?.history || tun.history.length < 2)
+                      ? inet.history
+                      : Array.isArray(prim?.history)
+                        ? prim.history
+                        : []);
                 return (
                   <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 space-y-3">
                     <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
                       <div className="flex items-center gap-2 min-w-0">
                         <Activity size={14} className={text} />
                         <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                          İnternet Devresi &amp; Jitter Kalitesi
+                          Arayüz &amp; İnternet Devresi Jitter Kalitesi
                         </span>
                       </div>
                       <button
@@ -544,12 +554,59 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
                         disabled={burstTesting}
                         onClick={() => fetchNetworkQuality(true)}
                         className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold text-white transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0 ${bg} ${hover}`}
-                        title="5 ardışık hızlı paketle internet devresi jitter ölçümü yap"
+                        title="5 ardışık hızlı paketle arayüz ve internet devresi jitter ölçümü yap"
                       >
                         <RefreshCw size={11} className={burstTesting ? "animate-spin" : ""} />
                         {burstTesting ? "Ölçülüyor..." : "Hızlı Test"}
                       </button>
                     </div>
+
+                    {/* Per-Interface Selector Pills (Multi-NIC / VLAN / Trunk / WireGuard) */}
+                    {ifacesList.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIface("all")}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer ${
+                            selectedIface === "all"
+                              ? `${bg} text-white border-transparent shadow-sm`
+                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:border-slate-300"
+                          }`}
+                        >
+                          Genel Özet
+                        </button>
+                        {ifacesList.map((inf) => {
+                          const isSel = selectedIface === inf.iface;
+                          const dotCls =
+                            inf.grade === "critical"
+                              ? "bg-rose-500"
+                              : inf.grade === "warning"
+                                ? "bg-amber-500"
+                                : inf.grade === "excellent" || inf.grade === "good"
+                                  ? "bg-emerald-500"
+                                  : "bg-slate-400";
+                          return (
+                            <button
+                              key={inf.iface}
+                              type="button"
+                              onClick={() => setSelectedIface(inf.iface)}
+                              title={`${inf.iface} (${inf.ip}) • ${inf.role_label}${inf.target_host ? ` • Hedef: ${inf.target_host}` : ""}`}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                                isSel
+                                  ? `${lightBg} ${text} ${borderLight} shadow-sm`
+                                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:border-slate-300"
+                              }`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+                              <span className="font-mono font-extrabold">{inf.iface}</span>
+                              {inf.jitter_ms != null && (
+                                <span className="font-mono text-[9.5px] opacity-80">±{Number(inf.jitter_ms).toFixed(1)}ms</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {/* Diagnosis Pill */}
                     <div className={`px-3 py-2 rounded-xl border text-[11px] flex items-start gap-2 ${badgeCls}`}>
@@ -560,13 +617,15 @@ export default function SystemInfoModal({ isOpen, onClose, backendHost, onOpenLi
                       )}
                       <div className="min-w-0">
                         <div className="font-extrabold leading-tight">
-                          {nq?.diagnosis_title || "Ölçüm Bekleniyor"}
+                          {activeIfaceObj
+                            ? `${activeIfaceObj.iface} — ${activeIfaceObj.role_label}`
+                            : (nq?.diagnosis_title || "Ölçüm Bekleniyor")}
                         </div>
-                        {nq?.diagnosis_detail && (
-                          <div className="text-[10px] opacity-85 mt-0.5 leading-snug">
-                            {nq.diagnosis_detail}
-                          </div>
-                        )}
+                        <div className="text-[10px] opacity-85 mt-0.5 leading-snug">
+                          {activeIfaceObj
+                            ? `IP: ${activeIfaceObj.cidr || activeIfaceObj.ip}${activeIfaceObj.target_host ? ` • Test Hedefi: ${activeIfaceObj.target_host}` : ""}${activeIfaceObj.gateway ? ` • Ağ Geçidi: ${activeIfaceObj.gateway}` : ""}`
+                            : (nq?.diagnosis_detail || "")}
+                        </div>
                       </div>
                     </div>
 

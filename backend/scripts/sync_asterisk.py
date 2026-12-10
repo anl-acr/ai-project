@@ -2538,7 +2538,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${CALL_UUID}" = ""]?done_qsub_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
+same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})}&rtpqos=${URIENCODE(${CHANNEL(rtpqos,audio,all)})}&remote_ip=${URIENCODE(${CHANNEL(pjsip,remote_addr)})})})
 same => n(done_qsub_h),NoOp(Kuyruk Hangup tamamlandi)
 
 [queue_ivr_breakout_sub]
@@ -2593,7 +2593,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${CALL_UUID}" = ""]?done_brk_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
+same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})}&rtpqos=${URIENCODE(${CHANNEL(rtpqos,audio,all)})}&remote_ip=${URIENCODE(${CHANNEL(pjsip,remote_addr)})})})
 same => n(done_brk_h),NoOp(Kuyruk IVR Breakout Hangup tamamlandi)
 
 [ring_group_router_sub]
@@ -2747,7 +2747,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${CALL_UUID}" = ""]?done_rg_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
+same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})}&rtpqos=${URIENCODE(${CHANNEL(rtpqos,audio,all)})}&remote_ip=${URIENCODE(${CHANNEL(pjsip,remote_addr)})})})
 same => n(done_rg_h),NoOp(Calma Grubu Hangup tamamlandi)
 
 [default]
@@ -2830,7 +2830,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${CALL_UUID}" = ""]?done_def_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
+same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})}&rtpqos=${URIENCODE(${CHANNEL(rtpqos,audio,all)})}&remote_ip=${URIENCODE(${CHANNEL(pjsip,remote_addr)})})})
 same => n(done_def_h),Hangup()
 
 ; Yapay zeka aramayı insana aktarmak istediğinde AMI üzerinden bu dahili extension'a yönlendirir
@@ -2983,7 +2983,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${CALL_UUID}" = ""]?done_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
+same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})}&rtpqos=${URIENCODE(${CHANNEL(rtpqos,audio,all)})}&remote_ip=${URIENCODE(${CHANNEL(pjsip,remote_addr)})})})
 same => n(done_h),NoOp(Hangup tamamlandi)
 
 ; İç hat (Diğer temsilciler & Dahililer: 10-999999), Konferans Odaları, Kuyruklar, Hızlı Aramalar ve Prefix'li Dış Aramalar (>= 7 hane)
@@ -3552,7 +3552,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${CALL_UUID}" = ""]?done_ob_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})})})
+same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=${DIALSTATUS}&hangupcause=${HANGUPCAUSE}&queuestatus=${QUEUESTATUS}&memberinterface=${URIENCODE(${MEMBERINTERFACE})}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&trunk=${URIENCODE(${OUT_TRUNK_NAME})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})}&peer_channel=${URIENCODE(${BRIDGEPEER})}&rtpqos=${URIENCODE(${CHANNEL(rtpqos,audio,all)})}&remote_ip=${URIENCODE(${CHANNEL(pjsip,remote_addr)})})})
 same => n(done_ob_h),NoOp(Dis Arama Failover Hangup tamamlandi)
 
 [voicemail_record_sub]

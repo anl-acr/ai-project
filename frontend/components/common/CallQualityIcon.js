@@ -26,8 +26,8 @@ export default function CallQualityIcon({
   const updateCoords = () => {
     if (!triggerRef.current || typeof window === "undefined") return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const tooltipW = 248;
-    const tooltipH = 165;
+    const tooltipW = 264;
+    const tooltipH = quality?.connection_path === "tunnel" ? 218 : 175;
     let left = rect.left + rect.width / 2 - tooltipW / 2;
     left = Math.max(10, Math.min(window.innerWidth - tooltipW - 10, left));
     const preferTop = rect.bottom + tooltipH + 14 > window.innerHeight && rect.top > tooltipH + 14;
@@ -106,8 +106,25 @@ export default function CallQualityIcon({
     return digits === 0 ? String(Math.round(n)) : n.toFixed(digits);
   };
 
-  const issueText =
+  const dirSuffix =
     quality?.issue_direction === "upload"
+      ? " (Giden / Upload)"
+      : quality?.issue_direction === "download"
+      ? " (Gelen / Download)"
+      : quality?.issue_direction === "both"
+      ? " (Çift Yönlü)"
+      : "";
+
+  const issueText =
+    quality?.root_cause_segment === "tunnel_link"
+      ? `Santral ↔ Tünel (wg0) hattında dalgalanma${dirSuffix}`
+      : quality?.root_cause_segment === "mixed"
+      ? `Hem kullanıcı interneti hem tünel hattı dalgalı${dirSuffix}`
+      : quality?.root_cause_segment === "user_network"
+      ? (quality?.connection_path === "tunnel"
+          ? `Kullanıcı interneti (Kullanıcı ↔ Tünel) kaynaklı${dirSuffix}`
+          : `Yerel ağ / internet hattı kaynaklı${dirSuffix}`)
+      : quality?.issue_direction === "upload"
       ? "Giden (Upload) hatta dalgalanma / paket kaybı"
       : quality?.issue_direction === "download"
       ? "Gelen (Download) hatta dalgalanma / paket kaybı"
@@ -189,7 +206,7 @@ export default function CallQualityIcon({
               position: "fixed",
               left: `${coords.left}px`,
               top: `${coords.top}px`,
-              width: "248px",
+              width: "264px",
               zIndex: 99999
             }}
             className="pointer-events-none rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-white border border-slate-700/80 shadow-2xl p-3 text-[11px] backdrop-blur-md"
@@ -230,6 +247,24 @@ export default function CallQualityIcon({
                     {fmtNum(quality.rtt_ms, 0)} ms • {quality.codec || "opus"}
                   </span>
                 </div>
+                {quality.connection_path === "tunnel" && (
+                  <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400 font-semibold">Santral ↔ Tünel (wg0)</span>
+                      <span className="font-mono font-bold text-slate-200">
+                        {quality.tunnel_jitter_ms != null
+                          ? `±${fmtNum(quality.tunnel_jitter_ms, 1)} ms • ${fmtNum(quality.tunnel_rtt_ms, 0)} ms`
+                          : "Ölçülüyor..."}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400 font-semibold">Kullanıcı ↔ Tünel (Fark)</span>
+                      <span className="font-mono font-bold text-slate-200">
+                        ±{fmtNum(quality.user_leg_jitter_ms, 1)} ms
+                      </span>
+                    </div>
+                  </div>
+                )}
                 {issueText && (
                   <div className="mt-1.5 px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/30 text-[10px] font-semibold text-rose-200 leading-snug">
                     {issueText}

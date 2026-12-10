@@ -2679,6 +2679,66 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
     codec = str(payload.get("codec") or "opus/48000").strip()
     mos_score, grade = _compute_mos_from_metrics(rtt_ms, jitter_ms, loss_pct)
 
+    # Connection path, server interface & User vs Tunnel root-cause breakdown
+    conn_path = str(payload.get("connection_path") or "").strip().lower()
+    if conn_path not in ("tunnel", "direct_lan", "direct_wan", "sip_trunk"):
+        conn_path = "direct_lan"
+
+    net_iface = str(payload.get("network_interface") or "").strip()
+    remote_cand_ip = str(payload.get("remote_candidate_ip") or "").strip()
+    if not net_iface:
+        if conn_path == "tunnel":
+            net_iface = "wg0 (Tünel)"
+        elif remote_cand_ip:
+            try:
+                from backend.services.network_quality_service import resolve_interface_for_ip
+                rt_info = resolve_interface_for_ip(remote_cand_ip)
+                if rt_info.get("interface"):
+                    net_iface = rt_info["interface"]
+            except Exception:
+                pass
+
+    tun_jit = payload.get("tunnel_jitter_ms")
+    tun_rtt = payload.get("tunnel_rtt_ms")
+    if conn_path == "tunnel" and (tun_jit is None or tun_rtt is None):
+        try:
+            from backend.services.network_quality_service import get_network_quality_snapshot
+            nq_snap = get_network_quality_snapshot()
+            tun_s = nq_snap.get("tunnel") or {}
+            if tun_jit is None and tun_s.get("jitter_ms") is not None:
+                tun_jit = float(tun_s["jitter_ms"])
+            if tun_rtt is None and tun_s.get("rtt_ms") is not None:
+                tun_rtt = float(tun_s["rtt_ms"])
+        except Exception:
+            pass
+    tun_jit_f = round(max(0.0, float(tun_jit)), 2) if tun_jit is not None else None
+    tun_rtt_f = round(max(0.0, float(tun_rtt)), 2) if tun_rtt is not None else None
+
+    user_leg_jit = payload.get("user_leg_jitter_ms")
+    if user_leg_jit is None:
+        if conn_path == "tunnel" and tun_jit_f is not None:
+            user_leg_jit = round(max(0.0, jitter_ms - tun_jit_f), 2)
+        else:
+            user_leg_jit = jitter_ms
+    else:
+        user_leg_jit = round(max(0.0, float(user_leg_jit)), 2)
+
+    root_cause = str(payload.get("root_cause_segment") or "").strip().lower()
+    if root_cause not in ("none", "user_network", "tunnel_link", "trunk_interface", "mixed"):
+        if grade in ("excellent", "good") and raw_issue_dir == "none":
+            root_cause = "none"
+        elif conn_path == "tunnel" and tun_jit_f is not None:
+            if tun_jit_f >= 25.0 and user_leg_jit < 20.0:
+                root_cause = "tunnel_link"
+            elif tun_jit_f >= 25.0 and user_leg_jit >= 20.0:
+                root_cause = "mixed"
+            else:
+                root_cause = "user_network"
+        elif conn_path == "sip_trunk":
+            root_cause = "trunk_interface"
+        else:
+            root_cause = "user_network"
+
     async with AsyncSessionLocal() as db:
         ag_name = str(payload.get("agent_name") or "").strip()
         if ext and not ag_name:
@@ -2708,6 +2768,12 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
             packets_sent=pkts_sent,
             tx_packets_lost=tx_pkts_lost,
             issue_direction=raw_issue_dir,
+            network_interface=net_iface or None,
+            connection_path=conn_path,
+            tunnel_jitter_ms=tun_jit_f,
+            tunnel_rtt_ms=tun_rtt_f,
+            user_leg_jitter_ms=user_leg_jit,
+            root_cause_segment=root_cause,
             codec=codec,
             quality_grade=grade,
             timestamp=datetime.datetime.utcnow(),
@@ -2715,7 +2781,116 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
         db.add(row)
         await db.commit()
 
-    return {"status": "success", "mos_score": mos_score, "quality_grade": grade, "issue_direction": raw_issue_dir}
+    return {
+        "status": "success",
+        "mos_score": mos_score,
+        "quality_grade": grade,
+        "issue_direction": raw_issue_dir,
+        "root_cause_segment": root_cause,
+        "network_interface": net_iface,
+    }
+
+
+async def record_asterisk_rtcp_quality(
+    call_id: str,
+    rtpqos_str: str,
+    remote_ip: str = "",
+    trunk_name: str = "",
+    extension: str = "",
+    agent_name: str = "",
+    remote_number: str = "",
+    direction: str = "inbound",
+    tenant_id: str = "tenant-default",
+) -> None:
+    """Parses Asterisk CHANNEL(rtpqos,audio,all) + resolves Linux egress NIC via `ip route get` and persists real RTCP VoipQualityLog."""
+    raw = str(rtpqos_str or "").strip()
+    if not raw or "=" not in raw:
+        return
+    try:
+        kv: Dict[str, str] = {}
+        for part in raw.split(";"):
+            if "=" in part:
+                k, v = part.split("=", 1)
+                kv[k.strip().lower()] = v.strip()
+
+        rx_count = max(0, int(float(kv.get("rxcount") or 0)))
+        tx_count = max(0, int(float(kv.get("txcount") or 0)))
+        if (rx_count + tx_count) < 10:
+            return
+
+        # Asterisk reports rxjitter, txjitter, rtt in seconds (e.g. 0.004210)
+        rx_jit_ms = round(max(0.0, float(kv.get("rxjitter") or 0.0) * 1000.0), 2)
+        tx_jit_ms = round(max(0.0, float(kv.get("txjitter") or 0.0) * 1000.0), 2)
+        rtt_ms = round(max(0.0, float(kv.get("rtt") or 0.0) * 1000.0), 2)
+        lp = max(0, int(float(kv.get("lp") or 0)))     # local packets lost (incoming into Asterisk)
+        rlp = max(0, int(float(kv.get("rlp") or 0)))   # remote packets lost (outgoing from Asterisk)
+
+        rx_loss_pct = round((lp / max(1, rx_count + lp)) * 100.0, 2) if (rx_count + lp) > 0 else 0.0
+        tx_loss_pct = round((rlp / max(1, tx_count + rlp)) * 100.0, 2) if (tx_count + rlp) > 0 else 0.0
+        overall_jit = max(rx_jit_ms, tx_jit_ms)
+        overall_loss = max(rx_loss_pct, tx_loss_pct)
+        mos_score, grade = _compute_mos_from_metrics(rtt_ms, overall_jit, overall_loss)
+
+        rx_bad = rx_jit_ms >= 30.0 or rx_loss_pct >= 1.0
+        tx_bad = tx_jit_ms >= 30.0 or tx_loss_pct >= 1.0
+        issue_dir = "both" if (rx_bad and tx_bad) else ("upload" if tx_bad else ("download" if rx_bad else "none"))
+
+        from backend.services.network_quality_service import resolve_interface_for_ip
+        iface_name = ""
+        if remote_ip:
+            rt = await asyncio.to_thread(resolve_interface_for_ip, remote_ip)
+            iface_name = rt.get("interface") or ""
+
+        is_trunk = bool(trunk_name)
+        conn_path = "sip_trunk" if is_trunk else ("tunnel" if iface_name.startswith("wg") else "direct_lan")
+        iface_label = f"{iface_name} ({trunk_name})" if (iface_name and trunk_name) else (iface_name or (trunk_name or "SIP"))
+        root_cause = "none" if (grade in ("excellent", "good") and issue_dir == "none") else (
+            "trunk_interface" if is_trunk else ("tunnel_link" if conn_path == "tunnel" else "user_network")
+        )
+
+        async with AsyncSessionLocal() as db:
+            # Skip duplicate if this exact call_id + connection_path was already logged
+            existing = (
+                await db.execute(
+                    select(VoipQualityLog).where(
+                        VoipQualityLog.call_id == str(call_id),
+                        VoipQualityLog.connection_path == conn_path,
+                    )
+                )
+            ).scalars().first()
+            if existing:
+                return
+            row = VoipQualityLog(
+                tenant_id=tenant_id or "tenant-default",
+                call_id=str(call_id),
+                extension=extension or "-",
+                agent_name=agent_name or (f"Trunk: {trunk_name}" if trunk_name else f"Dahili {extension or '-'}"),
+                remote_number=remote_number or "-",
+                direction=direction or "inbound",
+                mos_score=mos_score,
+                jitter_ms=overall_jit,
+                packet_loss_pct=overall_loss,
+                rx_jitter_ms=rx_jit_ms,
+                rx_packet_loss_pct=rx_loss_pct,
+                tx_jitter_ms=tx_jit_ms,
+                tx_packet_loss_pct=tx_loss_pct,
+                rtt_ms=rtt_ms,
+                packets_received=rx_count,
+                packets_lost=lp,
+                packets_sent=tx_count,
+                tx_packets_lost=rlp,
+                issue_direction=issue_dir,
+                network_interface=iface_label,
+                connection_path=conn_path,
+                root_cause_segment=root_cause,
+                codec="PCMA/8000 (RTCP)" if is_trunk else "SIP/RTCP",
+                quality_grade=grade,
+                timestamp=datetime.datetime.utcnow(),
+            )
+            db.add(row)
+            await db.commit()
+    except Exception as e_rtcp:
+        print(f"[Asterisk RTCP QoS Log Warning]: {e_rtcp}")
 
 
 @advanced_reports_router.get("/api/reports/enterprise/voip-quality")
@@ -2755,6 +2930,13 @@ async def report_voip_quality(
         rx_l = round(float(getattr(q, "rx_packet_loss_pct", None) if getattr(q, "rx_packet_loss_pct", None) is not None else (q.packet_loss_pct or 0.0)), 2)
         tx_l = round(float(getattr(q, "tx_packet_loss_pct", None) or 0.0), 2)
         iss_dir = str(getattr(q, "issue_direction", None) or "none").strip().lower()
+        conn_p = str(getattr(q, "connection_path", None) or "direct").strip().lower()
+        net_if = str(getattr(q, "network_interface", None) or "").strip()
+        tun_j = getattr(q, "tunnel_jitter_ms", None)
+        tun_r = getattr(q, "tunnel_rtt_ms", None)
+        usr_j = getattr(q, "user_leg_jitter_ms", None)
+        root_c = str(getattr(q, "root_cause_segment", None) or "none").strip().lower()
+        is_ast_rtcp = conn_p == "sip_trunk" or "RTCP" in str(q.codec or "")
         items.append(
             {
                 "id": f"rtc-{q.id}",
@@ -2772,10 +2954,16 @@ async def report_voip_quality(
                 "tx_jitter_ms": tx_j,
                 "tx_packet_loss_pct": tx_l,
                 "issue_direction": iss_dir,
+                "network_interface": net_if or ("wg0 (Tünel)" if conn_p == "tunnel" else "-"),
+                "connection_path": conn_p,
+                "tunnel_jitter_ms": round(float(tun_j), 2) if tun_j is not None else None,
+                "tunnel_rtt_ms": round(float(tun_r), 2) if tun_r is not None else None,
+                "user_leg_jitter_ms": round(float(usr_j), 2) if usr_j is not None else None,
+                "root_cause_segment": root_c,
                 "rtt_ms": round(float(q.rtt_ms or 0.0), 2),
                 "codec": q.codec or "opus/48000",
                 "quality_grade": q.quality_grade or "excellent",
-                "source": "webrtc_rtcstats",
+                "source": "asterisk_rtcp" if is_ast_rtcp else "webrtc_rtcstats",
             }
         )
 
@@ -2813,6 +3001,12 @@ async def report_voip_quality(
                 "tx_jitter_ms": 0.0,
                 "tx_packet_loss_pct": 0.0,
                 "issue_direction": "none",
+                "network_interface": c.trunk_name or "-",
+                "connection_path": "sip_trunk" if c.trunk_name else "direct_lan",
+                "tunnel_jitter_ms": None,
+                "tunnel_rtt_ms": None,
+                "user_leg_jitter_ms": None,
+                "root_cause_segment": "none",
                 "rtt_ms": rtt_b,
                 "codec": "PCMA/8000 (G.711a)" if c.trunk_name else "opus/48000",
                 "quality_grade": grade_b,

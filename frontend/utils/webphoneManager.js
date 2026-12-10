@@ -1872,9 +1872,36 @@ class WebphoneManager {
     return Math.round(Math.max(1.0, Math.min(4.5, mos)) * 100) / 100;
   }
 
+  refreshServerNetworkQualitySnapshot() {
+    const now = Date.now();
+    if (this._serverNqInFlight) return;
+    if (this._serverNqCache && now - this._serverNqCache.ts < 8000) return;
+    this._serverNqInFlight = true;
+    fetch(`${this.getApiBase()}/api/system/network-quality`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) {
+          this._serverNqCache = { ts: Date.now(), data };
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        this._serverNqInFlight = false;
+      });
+  }
+
+  _isPrivateHostName(host) {
+    const h = String(host || "").toLowerCase().trim();
+    if (!h || h === "localhost" || h === "127.0.0.1" || h.endsWith(".local")) return true;
+    if (/^10\./.test(h) || /^192\.168\./.test(h)) return true;
+    if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+    return false;
+  }
+
   async sampleLineQosSnapshot(line) {
     if (!line || !line.establishedAt) return null;
     try {
+      this.refreshServerNetworkQualitySnapshot();
       const pc = line.session?.sessionDescriptionHandler?.peerConnection;
       if (!pc || typeof pc.getStats !== "function" || pc.connectionState === "closed") {
         return line.lastQosSnapshot || null;
@@ -1891,10 +1918,17 @@ class WebphoneManager {
       let rttMs = 0;
       let codecName = "opus";
       const codecsMap = {};
+      const localCands = {};
+      const remoteCands = {};
+      let selectedPair = null;
 
       stats.forEach((report) => {
         if (report.type === "codec" && report.id && report.mimeType) {
           codecsMap[report.id] = String(report.mimeType).replace(/^audio\//i, "");
+        } else if (report.type === "local-candidate" && report.id) {
+          localCands[report.id] = report;
+        } else if (report.type === "remote-candidate" && report.id) {
+          remoteCands[report.id] = report;
         }
       });
 
@@ -1920,6 +1954,9 @@ class WebphoneManager {
             codecName = codecsMap[report.codecId];
           }
         } else if (report.type === "candidate-pair" && report.state === "succeeded") {
+          if (report.nominated || !selectedPair) {
+            selectedPair = report;
+          }
           if (typeof report.currentRoundTripTime === "number") {
             rttMs = Math.round(report.currentRoundTripTime * 1000 * 100) / 100;
           }
@@ -2030,6 +2067,62 @@ class WebphoneManager {
       const issueDirection =
         rxBad && txBad ? "both" : txBad ? "upload" : rxBad ? "download" : "none";
 
+      // User vs Tunnel segment breakdown (separates User ISP/Wi-Fi from PBX <-> Tunnel Hub wg0)
+      const locCand = selectedPair?.localCandidateId ? localCands[selectedPair.localCandidateId] : null;
+      const remCand = selectedPair?.remoteCandidateId ? remoteCands[selectedPair.remoteCandidateId] : null;
+      const remoteCandidateIp = String(remCand?.address || remCand?.ip || "").trim();
+      const isRelayCand = locCand?.candidateType === "relay" || remCand?.candidateType === "relay";
+      const pageHost = typeof window !== "undefined" ? String(window.location?.hostname || "") : "";
+      const isLocalHost = this._isPrivateHostName(pageHost);
+      const srvNq = this._serverNqCache?.data || null;
+      const srvTun = srvNq?.tunnel || null;
+      const hasSrvTunnel = Boolean(srvTun && Number(srvTun.samples || 0) > 0);
+      const connectionPath =
+        isRelayCand || (!isLocalHost && hasSrvTunnel)
+          ? "tunnel"
+          : isLocalHost
+          ? "direct_lan"
+          : "direct_wan";
+
+      const tunnelJitterMs =
+        connectionPath === "tunnel" && srvTun?.jitter_ms != null ? Number(srvTun.jitter_ms) : null;
+      const tunnelRttMs =
+        connectionPath === "tunnel" && srvTun?.rtt_ms != null ? Number(srvTun.rtt_ms) : null;
+      const tunnelLossPct =
+        connectionPath === "tunnel" && srvTun?.packet_loss_pct != null ? Number(srvTun.packet_loss_pct) : 0;
+
+      const userLegJitterMs =
+        connectionPath === "tunnel" && tunnelJitterMs != null
+          ? Math.max(0, Math.round((effJitterMs - tunnelJitterMs) * 10) / 10)
+          : effJitterMs;
+      const userLegRttMs =
+        connectionPath === "tunnel" && tunnelRttMs != null
+          ? Math.max(0, Math.round((rttMs - tunnelRttMs) * 10) / 10)
+          : rttMs;
+
+      let rootCauseSegment = "none";
+      if (tier !== "good" || issueDirection !== "none") {
+        if (connectionPath === "tunnel" && tunnelJitterMs != null) {
+          const tunBad = tunnelJitterMs >= 20 || tunnelLossPct >= 1.0;
+          const usrBad = userLegJitterMs >= 20 || effLossPct > tunnelLossPct + 0.8;
+          rootCauseSegment = tunBad && usrBad ? "mixed" : tunBad ? "tunnel_link" : "user_network";
+        } else {
+          rootCauseSegment = "user_network";
+        }
+      }
+
+      // Identify matching server interface label for display
+      let networkInterface = connectionPath === "tunnel" ? "wg0 (Tünel)" : "";
+      if (!networkInterface && Array.isArray(srvNq?.interfaces)) {
+        const matchedIf =
+          srvNq.interfaces.find((x) => x.ip && x.ip === remoteCandidateIp) ||
+          srvNq.interfaces.find((x) => x.role === (connectionPath === "direct_lan" ? "lan" : "wan")) ||
+          srvNq.interfaces[0];
+        if (matchedIf?.iface) {
+          networkInterface = matchedIf.iface;
+        }
+      }
+
       const snap = {
         tier, // "good" | "fair" | "poor"
         mos,
@@ -2048,6 +2141,15 @@ class WebphoneManager {
         packets_sent: txPacketsSent,
         tx_packets_lost: txPacketsLost,
         issue_direction: issueDirection,
+        connection_path: connectionPath,
+        network_interface: networkInterface,
+        remote_candidate_ip: remoteCandidateIp,
+        tunnel_jitter_ms: tunnelJitterMs,
+        tunnel_rtt_ms: tunnelRttMs,
+        tunnel_loss_pct: tunnelLossPct,
+        user_leg_jitter_ms: userLegJitterMs,
+        user_leg_rtt_ms: userLegRttMs,
+        root_cause_segment: rootCauseSegment,
         codec: codecName || "opus",
         sampled_at: Date.now()
       };
@@ -2137,6 +2239,13 @@ class WebphoneManager {
         packets_sent: snap.packets_sent || 0,
         tx_packets_lost: snap.tx_packets_lost || 0,
         issue_direction: finalIssueDir,
+        connection_path: snap.connection_path || "direct_lan",
+        network_interface: snap.network_interface || "",
+        remote_candidate_ip: snap.remote_candidate_ip || "",
+        tunnel_jitter_ms: snap.tunnel_jitter_ms ?? null,
+        tunnel_rtt_ms: snap.tunnel_rtt_ms ?? null,
+        user_leg_jitter_ms: snap.user_leg_jitter_ms ?? null,
+        root_cause_segment: snap.root_cause_segment || "none",
         rtt_ms: avgRtt,
         codec: snap.codec
       })

@@ -543,6 +543,12 @@ class VoipQualityLog(Base):
     packets_sent = Column(Integer, default=0)
     tx_packets_lost = Column(Integer, default=0)
     issue_direction = Column(String, default="none")  # none, upload, download, both
+    network_interface = Column(String, nullable=True)  # e.g. ens192, ens224, wg0
+    connection_path = Column(String, default="direct")  # tunnel, direct_lan, direct_wan, sip_trunk
+    tunnel_jitter_ms = Column(Float, nullable=True)
+    tunnel_rtt_ms = Column(Float, nullable=True)
+    user_leg_jitter_ms = Column(Float, nullable=True)
+    root_cause_segment = Column(String, default="none")  # none, user_network, tunnel_link, trunk_interface, mixed
     codec = Column(String, default="opus/48000")
     quality_grade = Column(String, default="excellent")  # excellent, good, fair, poor
     timestamp = Column(DateTime, default=datetime.datetime.utcnow, index=True)

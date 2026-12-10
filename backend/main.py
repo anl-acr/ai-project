@@ -8174,7 +8174,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_qsub_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}}&rtpqos=${{URIENCODE(${{CHANNEL(rtpqos,audio,all)}})}}&remote_ip=${{URIENCODE(${{CHANNEL(pjsip,remote_addr)}})}})}})
 same => n(done_qsub_h),NoOp(Kuyruk Hangup tamamlandi)
 
 [queue_ivr_breakout_sub]
@@ -8229,7 +8229,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_brk_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}}&rtpqos=${{URIENCODE(${{CHANNEL(rtpqos,audio,all)}})}}&remote_ip=${{URIENCODE(${{CHANNEL(pjsip,remote_addr)}})}})}})
 same => n(done_brk_h),NoOp(Kuyruk IVR Breakout Hangup tamamlandi)
 
 [ring_group_router_sub]
@@ -8383,7 +8383,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_rg_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}}&rtpqos=${{URIENCODE(${{CHANNEL(rtpqos,audio,all)}})}}&remote_ip=${{URIENCODE(${{CHANNEL(pjsip,remote_addr)}})}})}})
 same => n(done_rg_h),NoOp(Calma Grubu Hangup tamamlandi)
 
 [default]
@@ -8466,7 +8466,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_def_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}}&rtpqos=${{URIENCODE(${{CHANNEL(rtpqos,audio,all)}})}}&remote_ip=${{URIENCODE(${{CHANNEL(pjsip,remote_addr)}})}})}})
 same => n(done_def_h),Hangup()
 
 ; Yapay zeka aramayı insana aktarmak istediğinde AMI üzerinden bu dahili extension'a yönlendirir
@@ -8646,7 +8646,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}}&rtpqos=${{URIENCODE(${{CHANNEL(rtpqos,audio,all)}})}}&remote_ip=${{URIENCODE(${{CHANNEL(pjsip,remote_addr)}})}})}})
 same => n(done_h),NoOp(Hangup tamamlandi)
 
 ; İç hat (Diğer temsilciler & Dahililer: 10-999999), Konferans Odaları, Kuyruklar, Hızlı Aramalar, Acil Durum (112 vb.) ve Prefix'li Dış Aramalar (>= 7 hane)
@@ -9218,7 +9218,7 @@ same => n,StopMixMonitor()
 same => n,GotoIf($["${{CALL_UUID}}" = ""]?done_ob_h)
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/end?call_id=${{CALL_UUID}}&dialstatus=${{DIALSTATUS}}&hangupcause=${{HANGUPCAUSE}}&queuestatus=${{QUEUESTATUS}}&memberinterface=${{URIENCODE(${{MEMBERINTERFACE}})}}&hangupsource=${{URIENCODE(${{CHANNEL(hangupsource)}})}}&trunk=${{URIENCODE(${{OUT_TRUNK_NAME}})}}&answeredtime=${{ANSWEREDTIME}}&dialedtime=${{DIALEDTIME}}&channel=${{URIENCODE(${{CHANNEL(name)}})}}&peer_channel=${{URIENCODE(${{BRIDGEPEER}})}}&rtpqos=${{URIENCODE(${{CHANNEL(rtpqos,audio,all)}})}}&remote_ip=${{URIENCODE(${{CHANNEL(pjsip,remote_addr)}})}})}})
 same => n(done_ob_h),NoOp(Dis Arama Failover Hangup tamamlandi)
 
 [voicemail_record_sub]
@@ -34336,6 +34336,8 @@ async def end_call_endpoint(
     dialedtime: Optional[str] = None,
     channel: Optional[str] = None,
     peer_channel: Optional[str] = None,
+    rtpqos: Optional[str] = None,
+    remote_ip: Optional[str] = None,
 ):
     # Call Flip CDR Protection: if OLD_CHAN hung up because the call moved to another device, DO NOT finalize CDR!
     try:
@@ -34599,6 +34601,33 @@ async def end_call_endpoint(
             try:
                 import asyncio
                 asyncio.create_task(process_call_recording_and_retention(call_id))
+                if rtpqos and str(rtpqos).strip():
+                    from backend.services.advanced_reports_service import record_asterisk_rtcp_quality
+                    _rtcp_trunk = str(db_call.trunk_name or trunk or "").strip()
+                    _rtcp_caller = str(db_call.caller_number or "").strip()
+                    _rtcp_callee = str(db_call.callee_number or "").strip()
+                    _rtcp_ext = _rtcp_caller if (_rtcp_caller.isdigit() and len(_rtcp_caller) <= 6) else (_rtcp_callee if (_rtcp_callee.isdigit() and len(_rtcp_callee) <= 6) else "-")
+                    _rtcp_rem = _rtcp_callee if _rtcp_ext == _rtcp_caller else _rtcp_caller
+                    _rtcp_dir = "outbound" if _rtcp_ext == _rtcp_caller else "inbound"
+                    _rtcp_ip = str(remote_ip or "").strip()
+                    if not _rtcp_ip and _rtcp_trunk:
+                        for _tr_item in (settings_db.get("trunks") or []):
+                            if isinstance(_tr_item, dict) and str(_tr_item.get("trunk_name") or "").strip() == _rtcp_trunk:
+                                _rtcp_ip = str(_tr_item.get("host") or "").strip()
+                                break
+                    asyncio.create_task(
+                        record_asterisk_rtcp_quality(
+                            call_id=str(call_id),
+                            rtpqos_str=str(rtpqos),
+                            remote_ip=_rtcp_ip,
+                            trunk_name=_rtcp_trunk,
+                            extension=_rtcp_ext,
+                            agent_name=str(db_call.agent_name or "").strip(),
+                            remote_number=_rtcp_rem,
+                            direction=_rtcp_dir,
+                            tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
+                        )
+                    )
             except Exception as ex_an:
                 print(f"[End Call Retention/Analyzer Trigger Error]: {ex_an}")
 
@@ -52329,7 +52358,13 @@ async def startup_event():
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tx_packet_loss_pct DOUBLE PRECISION DEFAULT 0.0;",
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS packets_sent INTEGER DEFAULT 0;",
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tx_packets_lost INTEGER DEFAULT 0;",
-                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS issue_direction VARCHAR DEFAULT 'none';"
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS issue_direction VARCHAR DEFAULT 'none';",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS network_interface VARCHAR;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS connection_path VARCHAR DEFAULT 'direct';",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tunnel_jitter_ms DOUBLE PRECISION;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tunnel_rtt_ms DOUBLE PRECISION;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS user_leg_jitter_ms DOUBLE PRECISION;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS root_cause_segment VARCHAR DEFAULT 'none';"
             ]
             for stmt_sql in ddl_statements:
                 try:
@@ -64919,14 +64954,14 @@ async def on_startup_scheduled_reports_worker():
 
 
 @app.get("/api/system/network-quality")
-async def get_system_network_quality_endpoint(burst: int = 0):
-    """Returns live internet circuit & Nornia tunnel RTT/Jitter/Packet Loss/MOS snapshot; ?burst=1 runs 5 quick probes."""
+async def get_system_network_quality_endpoint(burst: int = 0, iface: Optional[str] = None):
+    """Returns live per-interface, internet circuit & Nornia tunnel RTT/Jitter/Packet Loss/MOS snapshot; ?burst=1 runs 5 quick probes."""
     from backend.services.network_quality_service import (
         get_network_quality_snapshot,
         run_burst_circuit_test,
     )
     if burst:
-        return await run_burst_circuit_test(count=5)
+        return await run_burst_circuit_test(count=5, target_iface=iface or None)
     return get_network_quality_snapshot()
 
 

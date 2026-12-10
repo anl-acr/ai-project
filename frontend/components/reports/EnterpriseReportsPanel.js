@@ -2541,15 +2541,51 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
 
               <DataTable
                 ariaLabel="Çağrı Bazlı Ses Kalitesi (MOS) Kayıtları"
-                headers={["Tarih / Saat", "Temsilci / Dahili", "Karşı Numara", "Yön", "MOS Puanı", "Jitter (İndirme / Yükleme)", "Paket Kaybı (İnd. / Yük.)", "RTT", "Hat Teşhisi", "Kodek", "Kaynak"]}
-                rows={(data?.items || []).filter((r) => matchSearch(r, ["extension", "agent_name", "remote_number", "codec", "issue_direction"]))}
+                headers={["Tarih / Saat", "Temsilci / Dahili", "Karşı Numara", "Yön", "MOS Puanı", "Jitter (İndirme / Yükleme)", "Paket Kaybı (İnd. / Yük.)", "RTT", "Arayüz / Yol", "Hat Teşhisi", "Kaynak"]}
+                rows={(data?.items || []).filter((r) => matchSearch(r, ["extension", "agent_name", "remote_number", "codec", "issue_direction", "network_interface", "root_cause_segment"]))}
                 renderRow={(r) => {
-                  const isRtc = r.source === "webrtc_rtcstats";
+                  const isTwoWay = r.source === "webrtc_rtcstats" || r.source === "asterisk_rtcp";
                   const rxJ = r.rx_jitter_ms ?? r.jitter_ms ?? 0;
                   const txJ = r.tx_jitter_ms ?? 0;
                   const rxL = r.rx_packet_loss_pct ?? r.packet_loss_pct ?? 0;
                   const txL = r.tx_packet_loss_pct ?? 0;
                   const iss = r.issue_direction || "none";
+                  const rootSeg = r.root_cause_segment || "none";
+                  const ifaceText = r.network_interface || "-";
+                  const tunTooltip =
+                    r.connection_path === "tunnel" && r.tunnel_jitter_ms != null
+                      ? `Tünel (wg0): ±${r.tunnel_jitter_ms} ms (${r.tunnel_rtt_ms ?? 0} ms) | Kullanıcı Bacağı: ±${r.user_leg_jitter_ms ?? 0} ms | Kodek: ${r.codec}`
+                      : `Kodek: ${r.codec || "-"}`;
+
+                  let diagLabel = "Normal";
+                  let diagCls = "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300";
+                  let diagTip = "Gelen ve giden ses hatları sağlıklı.";
+                  if (rootSeg === "tunnel_link") {
+                    diagLabel = "Tünel Hattı (wg0)";
+                    diagCls = "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300";
+                    diagTip = `Santral ↔ Tünel Hub (wg0) hattında dalgalanma (±${r.tunnel_jitter_ms ?? 0} ms)`;
+                  } else if (rootSeg === "trunk_interface") {
+                    diagLabel = "Trunk Arayüzü";
+                    diagCls = "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300";
+                    diagTip = `Operatör Trunk arayüzünde (${ifaceText}) Asterisk RTCP bozulması tespit edildi`;
+                  } else if (rootSeg === "mixed") {
+                    diagLabel = "Kullanıcı + Tünel";
+                    diagCls = "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300";
+                    diagTip = "Hem kullanıcı internetinde hem tünel bacağında dalgalanma tespit edildi";
+                  } else if (iss === "upload") {
+                    diagLabel = "Kullanıcı (Upload)";
+                    diagCls = "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300";
+                    diagTip = "Temsilcinin gönderme (Upload) hattında jitter veya paket kaybı tespit edildi";
+                  } else if (iss === "download") {
+                    diagLabel = "Kullanıcı (Download)";
+                    diagCls = "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300";
+                    diagTip = "Temsilciye gelen (Download) hatta jitter veya paket kaybı tespit edildi";
+                  } else if (iss === "both" || rootSeg === "user_network") {
+                    diagLabel = "Kullanıcı Ağı";
+                    diagCls = "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300";
+                    diagTip = "Kullanıcı internet / Wi-Fi hattında ses dalgalanması tespit edildi";
+                  }
+
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{r.timestamp}</td>
@@ -2562,7 +2598,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                         <MosBadge mos={r.mos_score} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap font-mono text-[11.5px]">
-                        {isRtc ? (
+                        {isTwoWay ? (
                           <span title={`Gelen (Download): ${rxJ} ms | Giden (Upload): ${txJ} ms`}>
                             <span className={rxJ >= 30 ? "text-rose-600 font-bold" : ""}>↓ {rxJ}</span>
                             <span className="text-slate-400 mx-1">/</span>
@@ -2573,7 +2609,7 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap font-mono text-[11.5px]">
-                        {isRtc ? (
+                        {isTwoWay ? (
                           <span title={`Gelen (Download): %${rxL} | Giden (Upload): %${txL}`}>
                             <span className={rxL >= 1 ? "text-rose-600 font-bold" : ""}>↓ %{rxL}</span>
                             <span className="text-slate-400 mx-1">/</span>
@@ -2584,28 +2620,20 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">{r.rtt_ms} ms</td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {iss === "upload" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" title="Temsilcinin gönderme (Upload) hattında jitter veya paket kaybı tespit edildi">
-                            Giden (Upload)
-                          </span>
-                        ) : iss === "download" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" title="Temsilciye gelen (Download) hatta jitter veya paket kaybı tespit edildi">
-                            Gelen (Download)
-                          </span>
-                        ) : iss === "both" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" title="Hem gelen hem giden ses yönünde bozulma tespit edildi">
-                            Çift Yönlü
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                            Normal
-                          </span>
-                        )}
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-slate-700 dark:text-slate-300" title={tunTooltip}>
+                        {ifaceText}
                       </td>
-                      <td className="px-4 py-3 text-[11px] font-mono">{r.codec}</td>
-                      <td className="px-4 py-3 text-[11px] text-slate-500">
-                        {isRtc ? "WebRTC Canlı" : "SIP Medya"}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold ${diagCls}`} title={diagTip}>
+                          {diagLabel}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-[11px] text-slate-500 whitespace-nowrap" title={tunTooltip}>
+                        {r.source === "webrtc_rtcstats"
+                          ? "WebRTC Canlı"
+                          : r.source === "asterisk_rtcp"
+                          ? "Asterisk RTCP"
+                          : "SIP Medya"}
                       </td>
                     </tr>
                   );
