@@ -5,6 +5,7 @@ import json
 import base64
 import datetime
 import traceback
+from typing import Optional, Any, Dict, List
 import websockets
 from sqlalchemy import select, update
 from backend.database.config import AsyncSessionLocal
@@ -156,7 +157,7 @@ async def execute_async_tool_and_feed_context(
                     pass
         
         if tool_name in ["randevu_olustur", "book_appointment", "create_appointment"]:
-            date_val = str(args_dict.get("date") or args_dict.get("tarih") or datetime.now().strftime("%Y-%m-%d")).strip()
+            date_val = str(args_dict.get("date") or args_dict.get("tarih") or datetime.datetime.now().strftime("%Y-%m-%d")).strip()
             time_val = str(args_dict.get("time") or args_dict.get("saat") or "14:00").strip()
             customer_val = str(args_dict.get("customer_name") or args_dict.get("isim") or "Müşteri").strip()
             phone_val = str(args_dict.get("phone") or args_dict.get("telefon") or args_dict.get("customer_phone") or "Bilinmiyor").strip()
@@ -165,9 +166,9 @@ async def execute_async_tool_and_feed_context(
             from backend.database.models import Appointment
 
             try:
-                appt_dt = datetime.strptime(f"{date_val} {time_val}", "%Y-%m-%d %H:%M")
+                appt_dt = datetime.datetime.strptime(f"{date_val} {time_val}", "%Y-%m-%d %H:%M")
             except Exception:
-                appt_dt = datetime.utcnow()
+                appt_dt = datetime.datetime.utcnow()
 
             async with _ToolAsyncSessionLocal() as session:
                 new_app = Appointment(
