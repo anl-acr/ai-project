@@ -4725,9 +4725,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     ]
                 },
                 "contextWindowCompression": {
-                    "triggerTokens": "12000",
+                    "triggerTokens": "24000",
                     "slidingWindow": {
-                        "targetTokens": "6000"
+                        "targetTokens": "12000"
                     }
                 },
                 "outputAudioTranscription": {},
@@ -4735,7 +4735,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             }
         }
         await safe_ws_send(setup_msg)
-        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=12k->6k, temp=%.2f)." % native_audio_temp)
+        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=24k->12k, temp=%.2f)." % native_audio_temp)
 
         # Send initial greeting request to Gemini so it speaks first
         greeting_msg = {
@@ -4837,7 +4837,6 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 silence_frames = 0
                 audio_buffer = bytearray()
                 ratecv_up_state = [None]
-                idle_silent_chunks = 0
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
                 dtmf_digits_buf = []
                 dtmf_flush_task = None
@@ -4931,17 +4930,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             else:
                                 call_state["consecutive_voice_chunks"] = 0
                             
-                            # Evaluate Barge-in, Echo Suppression, and Idle Line-Hiss Gating
+                            # Evaluate Barge-in & Echo Suppression while AI is speaking
                             barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
-                            if buf_avg_amp < 35:
-                                idle_silent_chunks += 1
-                            else:
-                                idle_silent_chunks = 0
-
                             if is_speaking and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks):
-                                pcm_16k = b'\x00' * 3200
-                            elif (not is_speaking) and idle_silent_chunks > 12:
-                                # Gate prolonged narrowband GSM static (>1.2s below floor) to clean silence so phone hiss doesn't degrade Gemini's acoustic context
                                 pcm_16k = b'\x00' * 3200
                             else:
                                 pcm_16k = resample_8k_to_16k(buf_bytes, state_holder=ratecv_up_state)
