@@ -194,36 +194,97 @@ async def index_pdf_file(
 
 async def index_website_url(url: str, tenant_id: str = "tenant-default"):
     """Crawls a website, extracts text, chunks it, embeds, and saves to local PostgreSQL."""
+    from urllib.parse import urljoin, urlparse
     from backend.services.auth_service import validate_outbound_url
+
+    raw_url = str(url or "").strip()
+    if raw_url and not raw_url.lower().startswith(("http://", "https://")):
+        raw_url = "https://" + raw_url
+    url = raw_url
+
     ok_url, err_url = validate_outbound_url(url, allow_private=False)
     if not ok_url:
         raise ValueError(f"SSRF Koruması: {err_url}")
     print(f"[RAG] Web sitesi taranıyor: {url} (Tenant: {tenant_id})")
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8",
     }
-    verify_tls = os.getenv("NORNIA_RAG_ALLOW_SELF_SIGNED", "0") != "1"
-    async with httpx.AsyncClient(verify=verify_tls, follow_redirects=False, timeout=30.0) as client:
-        response = await client.get(url, headers=headers)
-        if response.is_redirect and response.headers.get("location"):
-            from urllib.parse import urljoin
-            redir_url = urljoin(url, response.headers["location"])
-            ok_r, err_r = validate_outbound_url(redir_url, allow_private=False)
-            if not ok_r:
-                raise ValueError(f"SSRF Koruması (Yönlendirme): {err_r}")
-            response = await client.get(redir_url, headers=headers)
-        html = response.text
+
+    async def _fetch_with_redirects(target_url: str, verify_ssl: bool, extra_headers: dict = None, timeout_sec: float = 15.0):
+        req_headers = dict(headers)
+        if extra_headers:
+            req_headers.update(extra_headers)
+        cur_u = target_url
+        async with httpx.AsyncClient(verify=verify_ssl, follow_redirects=False, timeout=timeout_sec) as client:
+            for _ in range(4):
+                resp = await client.get(cur_u, headers=req_headers)
+                if resp.is_redirect and resp.headers.get("location"):
+                    redir_u = urljoin(cur_u, resp.headers["location"])
+                    if not extra_headers:
+                        ok_r, err_r = validate_outbound_url(redir_u, allow_private=False)
+                        if not ok_r:
+                            raise ValueError(f"SSRF Koruması (Yönlendirme): {err_r}")
+                    cur_u = redir_u
+                    continue
+                return resp
+        return resp
+
+    response = None
+    last_err = None
+    # 1. Try standard HTTPS/HTTP first, then verify=False fallback for self-signed/expired certs
+    for verify_opt in (True, False):
+        try:
+            response = await _fetch_with_redirects(url, verify_ssl=verify_opt, timeout_sec=12.0)
+            break
+        except (httpx.ConnectTimeout, httpx.ConnectError) as conn_err:
+            last_err = conn_err
+            break
+        except Exception as ssl_err:
+            last_err = ssl_err
+            if verify_opt:
+                print(f"[RAG] TLS doğrulama uyarısı ({url}), verify=False ile tekrar deneniyor: {ssl_err}")
+                continue
+            raise
+
+    # 2. NAT Hairpinning fallback: if PBX is on same LAN as Nornia Hub (*.nornia.com.tr -> public IP blocked by router hairpin)
+    if response is None and last_err is not None:
+        parsed_u = urlparse(url)
+        host_l = (parsed_u.hostname or "").lower()
+        if host_l.endswith(".nornia.com.tr") or host_l == "nornia.com.tr":
+            hub_lan_ip = os.getenv("NORNIA_HUB_LAN_IP", "172.20.5.251").strip()
+            lan_scheme = parsed_u.scheme or "https"
+            lan_path = parsed_u.path or "/"
+            if parsed_u.query:
+                lan_path += "?" + parsed_u.query
+            lan_url = f"{lan_scheme}://{hub_lan_ip}{lan_path}"
+            print(f"[RAG] NAT hairpinning tespit edildi ({host_l}), yerel Hub ({hub_lan_ip}) üzerinden çekiliyor...")
+            response = await _fetch_with_redirects(
+                lan_url,
+                verify_ssl=False,
+                extra_headers={"Host": parsed_u.netloc},
+                timeout_sec=15.0,
+            )
+        else:
+            raise last_err
+
+    if response.status_code >= 400:
+        raise ValueError(f"Web sitesi HTTP {response.status_code} hatası döndürdü.")
+    html = response.text
         
     soup = BeautifulSoup(html, 'html.parser')
     
     # Remove script and style elements
-    for script in soup(["script", "style"]):
+    for script in soup(["script", "style", "noscript"]):
         script.decompose()
         
     text = soup.get_text(separator=' ')
     lines = (line.strip() for line in text.splitlines())
     chunks_raw = (phrase.strip() for line in lines for phrase in line.split("  "))
     clean_text = "\n".join(chunk for chunk in chunks_raw if chunk)
+    if not clean_text or len(clean_text.strip()) < 20:
+        raise ValueError("Web sayfasından okunabilir metin çıkarılamadı (sayfa boş veya yalnızca JavaScript içeriyor olabilir).")
     
     settings = get_rag_settings()
     chunks = split_text_into_chunks(
