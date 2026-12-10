@@ -65,6 +65,7 @@ import {
 import { useTheme } from "../../utils/theme";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
+import StudioAudioPlayerModal from "../common/StudioAudioPlayerModal";
 import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
 import ReportsPanelPbxCharts from "../reports/ReportsPanelPbxCharts";
@@ -16981,8 +16982,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                       onClick={() => setActiveAudioCall(isActive ? null : call)}
                                       title={
                                         segs.length > 1
-                                          ? `Ses kaydını alt oynatıcıda dinle ve indir (${segs.length} kayıt bölümü mevcut)`
-                                          : "Ses kaydını alt oynatıcıda dinle ve indir"
+                                          ? `Ses kaydını stüdyo oynatıcıda dinle ve indir (${segs.length} kayıt bölümü mevcut)`
+                                          : "Ses kaydını stüdyo oynatıcıda dinle ve indir"
                                       }
                                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[10px] cursor-pointer transition-all whitespace-nowrap ${
                                         isActive
@@ -17597,137 +17598,42 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           )}
         </div>
       )}
-      {/* Floating Audio Player Sticky Tray */}
+      {/* Studio Audio Player Modal (Model 1 + Style B Real Acoustic Needle Waveform) */}
       {isAudioMode && activeAudioCall && (() => {
         const traySegments = getCallAudioSegments(activeAudioCall);
-        const activeSeg = traySegments.find((s) => s.id === (activeAudioCall._selectedSegId || "master")) || traySegments[0] || {
-          id: "master",
-          label: "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
-          recording_path: activeAudioCall.recording_path,
-          duration_sec: activeAudioCall.talk_duration || activeAudioCall.duration
-        };
-        const segDlName = `cagri-${String(getCustomerNumber(activeAudioCall) || "kayit").replace(/[^\d+a-zA-Z_-]/g, "")}-${String(activeSeg.id || "ana").replace(/[^a-zA-Z0-9_-]/g, "")}.wav`;
-        const formatShortDur = (secVal) => {
-          const n = Math.round(Number(secVal || 0));
-          if (!Number.isFinite(n) || n <= 0) return "";
-          const m = Math.floor(n / 60);
-          const s = n % 60;
-          return `${m}:${String(s).padStart(2, "0")}`;
-        };
-        const getCompactSegLabel = (seg, idx) => {
-          if (seg.kind === "master" || seg.id === "master") return "Tüm Kayıt";
-          const raw = String(seg.label || "").trim();
-          if (seg.kind === "consult" || /ara görüşme|danışma/i.test(raw)) {
-            return "Ara Görüşme";
-          }
-          // Extract innermost parenthesized detail e.g. (Destek Temsilcisi) or (05388102829)
-          const innerMatches = [...raw.matchAll(/\(([^()]+)\)/g)].map((m) => m[1].trim()).filter(Boolean);
-          const detail = innerMatches.length > 0 ? innerMatches[innerMatches.length - 1] : "";
-          if (/ai\s*asistan|yapay\s*zeka|\bai\b/i.test(raw)) {
-            return detail ? `AI • ${detail.slice(0, 18)}` : `${idx}. AI Asistan`;
-          }
-          if (/canlı\s*temsilci|gsm|harici|dahili|temsilci/i.test(raw)) {
-            return detail ? `Temsilci • ${detail.slice(0, 16)}` : `${idx}. Temsilci`;
-          }
-          return raw.length > 22 ? `${raw.slice(0, 21)}…` : (raw || `Bölüm ${idx}`);
-        };
-        const hasMultiSegs = traySegments.length > 1;
+        const stRaw = String(activeAudioCall.status || "").toLowerCase();
+        const statusTxt =
+          stRaw === "completed" || stRaw === "transferred"
+            ? "Başarılı"
+            : stRaw === "voicemail"
+            ? "Sesli Posta"
+            : stRaw === "no_answer" || stRaw === "missed"
+            ? "Cevapsız"
+            : stRaw === "busy"
+            ? "Meşgul"
+            : stRaw === "failed"
+            ? "Başarısız"
+            : "";
+        const dirTxt =
+          activeAudioCall.direction === "outbound"
+            ? "Giden"
+            : activeAudioCall.direction === "internal"
+            ? "Dahili"
+            : "Gelen";
         return (
-          <div className="fixed inset-x-0 bottom-5 z-50 flex justify-center px-4 pointer-events-none">
-            <div
-              key={activeAudioCall.id}
-              className="aida-audio-tray-enter pointer-events-auto w-full max-w-4xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-3xl px-4 py-3.5 shadow-2xl flex flex-col gap-3"
-            >
-            {hasMultiSegs && (
-              <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider shrink-0">
-                    Kayıtlar ({traySegments.length})
-                  </span>
-                  <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 overflow-x-auto max-w-full">
-                    {traySegments.map((seg, idx) => {
-                      const isSegActive = activeSeg.id === seg.id;
-                      const shortLbl = getCompactSegLabel(seg, idx);
-                      const shortDur = formatShortDur(seg.duration_sec);
-                      return (
-                        <button
-                          key={seg.id || idx}
-                          type="button"
-                          title={seg.label}
-                          onClick={() => setActiveAudioCall({ ...activeAudioCall, _selectedSegId: seg.id })}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
-                            isSegActive
-                              ? `${bg} text-white shadow-sm`
-                              : "text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-700/70"
-                          }`}
-                        >
-                          <span>{shortLbl}</span>
-                          {shortDur && (
-                            <span
-                              className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-md ${
-                                isSegActive
-                                  ? "bg-white/20 text-white"
-                                  : "bg-slate-200/70 dark:bg-slate-700/80 text-slate-500 dark:text-slate-400"
-                              }`}
-                            >
-                              {shortDur}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <button
-                  onClick={() => setActiveAudioCall(null)}
-                  className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                  title="Oynatıcıyı Kapat"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-            <div className="flex items-center justify-between gap-3.5">
-              <div className="flex items-center gap-2.5 min-w-0 max-w-[230px] shrink-0">
-                <div className={`h-9 w-9 rounded-2xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
-                  <Phone size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-black text-slate-800 dark:text-slate-100 truncate" title={getCustomerNumber(activeAudioCall)}>
-                    {getCustomerNumber(activeAudioCall)}
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5" title={activeSeg.label}>
-                    {hasMultiSegs ? activeSeg.label : (activeSeg.participants || activeSeg.label)}
-                  </p>
-                </div>
-              </div>
-              <div className="flex-1 flex items-center min-w-0">
-                <WaveformAudioPlayer
-                  key={`${activeAudioCall.id}_${activeSeg.id}`}
-                  src={`${window.location.protocol}//${backendHost}${activeSeg.recording_path}`}
-                  initialDuration={activeSeg.duration_sec || activeAudioCall.talk_duration || activeAudioCall.duration}
-                  autoPlay
-                  size="md"
-                  barCount={34}
-                  showSpeed
-                  showDownload
-                  downloadFilename={segDlName}
-                  title={`${getCustomerNumber(activeAudioCall)} - ${activeSeg.label}`}
-                  className="w-full"
-                />
-              </div>
-              {!hasMultiSegs && (
-                <button
-                  onClick={() => setActiveAudioCall(null)}
-                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                  title="Kapat"
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-            </div>
-          </div>
+          <StudioAudioPlayerModal
+            call={activeAudioCall}
+            segments={traySegments}
+            selectedSegId={activeAudioCall._selectedSegId || "master"}
+            onSelectSegment={(segId) => setActiveAudioCall({ ...activeAudioCall, _selectedSegId: segId })}
+            onClose={() => setActiveAudioCall(null)}
+            backendHost={backendHost}
+            customerNumber={getCustomerNumber(activeAudioCall)}
+            directionLabel={dirTxt}
+            statusLabel={statusTxt}
+            dateLabel={formatDate(activeAudioCall.start_time)}
+            conversantLabel={getConversant(activeAudioCall)}
+          />
         );
       })()}
       {/* Agent Details Modal */}

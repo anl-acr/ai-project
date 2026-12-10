@@ -58627,18 +58627,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.60",
+        "version": "v3.15.61",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.60",
+                "version": "v3.15.61",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Stüdyo Dalga Popup Oynatıcısı (Gerçek Web Audio API Akustik İnce İğne Dalgası)",
+                "summary": "Ses Kayıtları ekranındaki alt bar yerine Light/Dark ve dinamik tema rengine tam uyumlu Stüdyo Dalga Popup Modalı (Model 1 • Stil B) eklendi. Gerçek WAV ses dosyasından Web Audio API ile 180 çubuklu hassas akustik dalga formu ve üst zaman cetveli çizilir.",
+                "features": [
+                    {
+                        "title": "Gerçek WAV Ses Dalgası & Zaman Cetveli (Stil B — Akustik İnce İğne)",
+                        "desc": "Açılan çağrının gerçek WAV kaydı Web Audio API (decodeAudioData) ile anlık çözümlenerek konuşma yüksekliğini ve sessiz anları birebir gösteren 180 ince akustik iğne, üst zaman cetveli, manyetik saniye balonu ve 60 FPS akıcı oynatma iğnesi çizilir."
+                    },
+                    {
+                        "title": "Light / Dark & Dinamik Tema Uyumu, ±10 sn, Hız, Klavye Kısayolları & WAV İndirme",
+                        "desc": "Açık ve koyu temaya ve seçili Nornia ana rengine anlık uyum sağlar; çok bölümlü kayıt geçişleri (Tüm Kayıt / AI / Temsilci), ±10 sn sarma, 1x/1.5x/2x hız, ses düzeyi, Boşluk/Ok/ESC kısayolları ve tek tıkla WAV indirme sunar."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.60",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Ses Kayıt Oynatıcı Merkezi Açılış Düzeltmesi & Yaylı Giriş Animasyonu",
                 "summary": "Dinle butonuna basıldığında alt oynatıcı tepsisinin önce sağ alta kayıp sonra merkeze atlamasına neden olan CSS transform çakışması giderildi; oynatıcı artık doğrudan merkezde yumuşak yaylı (slide-up + scale + fade) animasyonla açılır.",
                 "features": [
