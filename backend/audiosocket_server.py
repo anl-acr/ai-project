@@ -3664,7 +3664,6 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         caller_num = ""
         call_tenant_id = "tenant-default"
         try:
-            import re
             from sqlalchemy import select
             async with AsyncSessionLocal() as session:
                 db_call = await session.get(Call, call_id)
@@ -4897,7 +4896,6 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             
                             # Sentence-level real-time ElevenLabs streaming for sub-second latency
                             if is_elevenlabs_tts and elevenlabs_api_key:
-                                import re
                                 match = re.search(r'([^.!?;\n]+[.!?;\n])', current_ai_text)
                                 if match:
                                     sentence = match.group(1).strip()

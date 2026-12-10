@@ -692,7 +692,7 @@ async def _scan_active_calls_once() -> None:
                 "id": str(u.id),
                 "tenant_id": _norm_tid(getattr(u, "tenant_id", None)),
                 "extension": u.extension,
-                "name": f"{u.first_name or ''} {u.last_name or ''}".strip() or u.extension or str(u.id),
+                "name": (getattr(u, "full_name", None) or f"{getattr(u, 'first_name', '') or ''} {getattr(u, 'last_name', '') or ''}".strip() or u.extension or str(u.id)),
                 "email": u.email,
                 "role": u.role,
             }
