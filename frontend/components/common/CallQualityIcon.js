@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useTheme } from "../../utils/theme";
 
 /**
  * Subtle, non-intrusive live WebRTC call quality icon (Download + Upload).
@@ -12,6 +13,7 @@ export default function CallQualityIcon({
   variant = "surface", // "surface" | "onPrimary" | "compact"
   className = ""
 }) {
+  const { text, borderLight } = useTheme();
   const [hovered, setHovered] = useState(false);
   const [coords, setCoords] = useState(null);
   const [isIosWebView, setIsIosWebView] = useState(false);
@@ -93,12 +95,12 @@ export default function CallQualityIcon({
 
   const tierBadgeClass =
     tier === "good"
-      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+      ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
       : tier === "fair"
-      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+      ? "bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
       : tier === "poor"
-      ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-      : "bg-slate-500/15 text-slate-500 dark:text-slate-400";
+      ? "bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30"
+      : "bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700";
 
   const fmtNum = (val, digits = 1) => {
     const n = Number(val);
@@ -209,13 +211,13 @@ export default function CallQualityIcon({
               width: "264px",
               zIndex: 99999
             }}
-            className="pointer-events-none rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-white border border-slate-700/80 shadow-2xl p-3 text-[11px] backdrop-blur-md"
+            className={`pointer-events-none rounded-2xl bg-white/98 dark:bg-slate-900/98 text-slate-800 dark:text-slate-100 border ${borderLight} dark:border-slate-700/80 shadow-xl shadow-slate-900/10 dark:shadow-2xl p-3 text-[11px] backdrop-blur-md`}
           >
-            <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-white/10">
-              <span className="font-extrabold tracking-wide text-slate-200">Hat Kalitesi</span>
+            <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
+              <span className={`font-extrabold tracking-wide ${text}`}>Hat Kalitesi</span>
               <div className="flex items-center gap-1.5">
                 {quality?.mos != null && (
-                  <span className="font-mono text-[10px] font-bold text-slate-300">
+                  <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-300">
                     MOS {fmtNum(quality.mos, 2)}
                   </span>
                 )}
@@ -228,51 +230,51 @@ export default function CallQualityIcon({
             {quality ? (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[10.5px]">
-                  <span className="text-slate-400 font-semibold">Gelen (Download)</span>
-                  <span className="font-mono font-bold text-slate-100">
+                  <span className="text-slate-500 dark:text-slate-400 font-semibold">Gelen (Download)</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
                     {fmtNum(quality.rx_jitter_ms, 1)} ms • %{fmtNum(quality.rx_packet_loss_pct, 1)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[10.5px]">
-                  <span className="text-slate-400 font-semibold">Giden (Upload)</span>
-                  <span className="font-mono font-bold text-slate-100">
+                  <span className="text-slate-500 dark:text-slate-400 font-semibold">Giden (Upload)</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
                     {quality.tx_available
                       ? `${fmtNum(quality.tx_jitter_ms, 1)} ms • %${fmtNum(quality.tx_packet_loss_pct, 1)}`
                       : "RTCP bekleniyor..."}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1 border-t border-white/10">
-                  <span className="text-slate-400 font-semibold">Gecikme (RTT) / Kodek</span>
-                  <span className="font-mono font-semibold text-slate-200">
+                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400 font-semibold">Gecikme (RTT) / Kodek</span>
+                  <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
                     {fmtNum(quality.rtt_ms, 0)} ms • {quality.codec || "opus"}
                   </span>
                 </div>
                 {quality.connection_path === "tunnel" && (
-                  <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1">
+                  <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-1">
                     <div className="flex items-center justify-between text-[10px]">
-                      <span className="text-slate-400 font-semibold">Santral ↔ Tünel (wg0)</span>
-                      <span className="font-mono font-bold text-slate-200">
+                      <span className="text-slate-500 dark:text-slate-400 font-semibold">Santral ↔ Tünel (wg0)</span>
+                      <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
                         {quality.tunnel_jitter_ms != null
                           ? `±${fmtNum(quality.tunnel_jitter_ms, 1)} ms • ${fmtNum(quality.tunnel_rtt_ms, 0)} ms`
                           : "Ölçülüyor..."}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-[10px]">
-                      <span className="text-slate-400 font-semibold">Kullanıcı ↔ Tünel (Fark)</span>
-                      <span className="font-mono font-bold text-slate-200">
+                      <span className="text-slate-500 dark:text-slate-400 font-semibold">Kullanıcı ↔ Tünel (Fark)</span>
+                      <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
                         ±{fmtNum(quality.user_leg_jitter_ms, 1)} ms
                       </span>
                     </div>
                   </div>
                 )}
                 {issueText && (
-                  <div className="mt-1.5 px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/30 text-[10px] font-semibold text-rose-200 leading-snug">
+                  <div className="mt-1.5 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/30 text-[10px] font-semibold text-rose-700 dark:text-rose-200 leading-snug">
                     {issueText}
                   </div>
                 )}
               </div>
             ) : (
-              <div className="text-[10.5px] text-slate-400">
+              <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
                 Canlı RTP ses metrikleri toplanıyor...
               </div>
             )}
