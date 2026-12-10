@@ -8578,7 +8578,7 @@ same => n,Hangup(21)
 same => n(allow_out),NoOp(Dis arama onaylandi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}})
 same => n,Set(MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}})}})
 same => n,Set(__CALL_UUID=${{MD5_VAL:0:8}}-${{MD5_VAL:8:4}}-4${{MD5_VAL:13:3}}-a${{MD5_VAL:17:3}}-${{MD5_VAL:20:12}})
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_id=${{CALL_UUID}}&did=${{EXTEN}}&caller=${{CALLERID(num)}}&asterisk_id=${{UNIQUEID}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_id=${{CALL_UUID}}&did=${{EXTEN}}&caller=${{CALLERID(num)}}&asterisk_id=${{UNIQUEID}}&direction=outbound&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
 same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?deny_out)
 same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,br(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Set(DIAL_NUM=${{IF($["${{EXTEN:0:1}}"="0"]?90${{EXTEN:1}}:${{EXTEN}})}})
@@ -8708,7 +8708,7 @@ same => n,Hangup(21)
 same => n(allow_out_ext),NoOp(Dis arama onaylandi: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}})
 same => n,Set(MD5_VAL=${{MD5(${{UNIQUEID}}${{EPOCH}})}})
 same => n,Set(__CALL_UUID=${{MD5_VAL:0:8}}-${{MD5_VAL:8:4}}-4${{MD5_VAL:13:3}}-a${{MD5_VAL:17:3}}-${{MD5_VAL:20:12}})
-same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_id=${{CALL_UUID}}&did=${{EXTEN}}&caller=${{CALLERID(num)}}&asterisk_id=${{UNIQUEID}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
+same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_id=${{CALL_UUID}}&did=${{EXTEN}}&caller=${{CALLERID(num)}}&asterisk_id=${{UNIQUEID}}&direction=outbound&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
 same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?deny_out_ext)
 same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,br(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
 same => n,Set(DIAL_NUM=${{IF($["${{EXTEN:0:1}}"="0"]?90${{EXTEN:1}}:${{EXTEN}})}})
@@ -32755,7 +32755,8 @@ async def register_call_endpoint(
         async with AsyncSessionLocal() as session:
             from backend.services.pbx_enterprise_features import is_configured_emergency_number
             is_emergency_did = is_configured_emergency_number(did_str_check, settings_db)
-            call_tenant = "tenant-default"
+            cf_ov_reg = _get_callflow_outbound_override(call_id, did_str_check)
+            call_tenant = str((cf_ov_reg or {}).get("tenant_id") or "").strip() or "tenant-default"
             resolved_agent_name = resolve_call_agent_name_snapshot(caller, did)
             matched_trunk_name = None
             user_found = None
@@ -32917,8 +32918,11 @@ async def register_call_endpoint(
                 )
 
                 # 1) Gelen Çağrı (Inbound) Tanımsız DID Kontrolü -> Kaydet ve Anında Kapat
+                # (CallFlow / AI harici GSM transferleri veya direction=outbound çağrıları kesinlikle gelen DID kontrolüne girmez!)
                 is_inbound_did_check = (
                     not is_conference_call
+                    and not cf_ov_reg
+                    and dir_hint != "outbound"
                     and (
                         dir_hint == "inbound"
                         or (not dir_hint and not is_internal_caller and not is_valid_int_dest and (len(did_digits_only) >= 7 or did_s == "s"))
