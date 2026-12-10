@@ -34570,14 +34570,35 @@ async def end_call_endpoint(
             elif db_call.status == "transferred" and resolved_status == "completed":
                 resolved_status = "transferred"
 
-            # Protect AI-handled calls when a post-AI GSM/human transfer target does not answer or is busy:
-            # The customer ALREADY spoke with the AI, so NEVER zero out duration or discard the AI recording!
+            # Protect AI-handled calls (both standalone AI conversations and post-AI GSM/human transfers):
+            # If the customer ALREADY spoke with the AI, NEVER let a disconnect hangupcause (e.g. 21/34/38)
+            # or unanswered transfer leg zero out talk_duration or discard the recording!
             _td_end_chk = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
             _tc_end_chk = _td_end_chk.get("transfer_chain") if isinstance(_td_end_chk.get("transfer_chain"), list) else []
             _is_ai_xfer_call = any(
                 isinstance(_h, dict) and (_h.get("type") == "ai_transfer" or str(_h.get("from_ext") or "") == "AI")
                 for _h in _tc_end_chk
             )
+            _is_ai_handled_call = bool(_td_end_chk.get("ai_agent_handled"))
+            if (
+                not _is_ai_handled_call
+                and not _is_ai_xfer_call
+                and resolved_status in ("no_answer", "busy", "cancelled", "failed", "missed")
+                and db_call.status not in ("blocked", "rejected_limit")
+                and not hangup_src_val.startswith("call_error:")
+                and not is_queue_call
+            ):
+                try:
+                    _tr_cnt_res = await session.execute(
+                        select(func.count(Transcript.id)).where(Transcript.call_id == call_id)
+                    )
+                    if int(_tr_cnt_res.scalar() or 0) > 0:
+                        _is_ai_handled_call = True
+                except Exception:
+                    pass
+                if not _is_ai_handled_call and db_call.answered_at is not None and (wav_sec or 0) >= 3:
+                    _is_ai_handled_call = True
+
             if _is_ai_xfer_call and resolved_status in ("no_answer", "busy", "cancelled", "failed", "missed"):
                 _td_upd = dict(_td_end_chk)
                 _td_upd["transfer_leg_status"] = resolved_status
@@ -34588,6 +34609,13 @@ async def end_call_endpoint(
                 except Exception:
                     pass
                 resolved_status = "transferred"
+            elif (
+                _is_ai_handled_call
+                and resolved_status in ("no_answer", "busy", "cancelled", "failed", "missed")
+                and db_call.status not in ("blocked", "rejected_limit")
+                and not hangup_src_val.startswith("call_error:")
+            ):
+                resolved_status = "completed"
 
             db_call.status = resolved_status
 
@@ -58599,18 +58627,45 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.56",
+        "version": "v3.15.57",
         "commit_hash": live_commit,
-        "release_date": "8 Aralık 2026",
+        "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
+                "version": "v3.15.57",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Canlı Sürüm (Güncel)",
+                "badge_type": "current",
+                "title": "AI Ses Kalitesi (FIR + Sıcaklık EQ + AGC), Çift Yönlü Jitter/MOS Teşhis Paketi & Ses Kayıt Oynatıcı Yenilemesi",
+                "summary": "Yapay zeka sesli görüşmelerinde 25-tap anti-aliasing FIR filtresi, doygunluk dengeleyici (AGC), uzun çağrı kararlılığı ve doğru IVR temsilci/CDR durum koruması sağlandı; Ses Kayıtları tablosuna dalga formlu oynatıcı ve WAV indirme butonları geri kazandırıldı; PBX ağ kalitesi ve çift yönlü Jitter/MOS izleme paketi eklendi.",
+                "features": [
+                    {
+                        "title": "AI Sesli Asistan Anti-Aliasing FIR + Sıcaklık EQ + RMS Doygunluk Dengeleyici & Uzun Çağrı Kararlılığı",
+                        "desc": "Gemini 24 kHz→8 kHz dönüşümüne 76.9 dB aliasing bastırmalı 25-tap Blackman-sinc FIR filtresi, +1.6 dB göğüs tınısı sıcaklığı ve yumuşak RMS doygunluk dengeleyici (AGC) eklendi. Kayan bağlam penceresi (24k→12k), kesintisiz arka plan transkript yazımı ve barge-in kilit koruması ile uzun AI görüşmeleri kesintisiz hale getirildi."
+                    },
+                    {
+                        "title": "IVR Sonrası Gerçek AI Temsilci Adı & AI Görüşme CDR Durum Koruması",
+                        "desc": "IVR menüsünden seçilen gerçek AI temsilcisi (örn. Destek Temsilcisi) CDR kayıtlarına eksiksiz işlenir. Müşterinin AI ile aktif konuştuğu çağrıların kapanış SIP/Q.850 kodu nedeniyle yanlışlıkla 'Başarısız' durumuna düşüp süre ve ses kaydının silinmesi engellendi."
+                    },
+                    {
+                        "title": "Dalga Formlu Satır İçi Ses Kayıt Oynatıcısı & Tek Tıkla WAV İndirme",
+                        "desc": "Ses Kayıtları tablosu, Çağrı Detay Modalı (Tek Birleşik + Bölüm/Ara Kayıtlar + Arayan/Aranan Ayrı Kanallar), Sesli Posta ve Temsilci Geçmişi oynatıcılarına tema uyumlu dalga formu, Duraklat/Devam Et, oynatma hızı (1x/1.5x/2x) ve yetkili WAV indirme butonları eklendi."
+                    },
+                    {
+                        "title": "Çift Yönlü Jitter / MOS, Arayüz Bazlı Ağ İzleme, VoIP QoS, Tek Yönlü Ses & SIP ALG Denetimi",
+                        "desc": "WebPhone başlığına hover detaylı 4 çubuklu hat kalite ikonu, sunucu ağ arayüzleri (ens/wg0) bazlı canlı Jitter/RTT/MOS ölçümü, Asterisk Adaptif Jitter Buffer ve DSCP/QoS (EF/CS3), otomatik tek yönlü ses (Zero-RTP) tespiti, SIP Trunk kesinti e-posta alarmı, SIP ALG/NAT denetimi ve 3 saniyelik Çağrı Öncesi Hazırlık Testi eklendi."
+                    }
+                ]
+            },
+            {
                 "version": "v3.15.56",
                 "commit_hash": live_commit,
                 "release_date": "8 Aralık 2026",
-                "badge": "Canlı Sürüm (Güncel)",
-                "badge_type": "current",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "ACD Kuyruk İçi Slot Limitli AI Temsilci Havuzu & Geniş RAG Performans Optimizasyonu",
                 "summary": "ACD kuyruklarına üye olarak eklenen Yapay Zeka temsilcileri için 1–100 arası Eşzamanlı Yanıtlama (Slot) limiti, Asterisk sanal kanal havuzu ve geniş bilgi bankaları için iki kademeli canlı hibrit RAG + TTL önbellekleme eklendi.",
                 "features": [

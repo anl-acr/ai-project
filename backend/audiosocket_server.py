@@ -4135,10 +4135,23 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
             async with AsyncSessionLocal() as session:
                 db_call = await session.get(Call, call_id)
                 if db_call:
-                    if not getattr(db_call, "answered_at", None):
-                        db_call.answered_at = datetime.datetime.utcnow()
-                    if ai_agent and not db_call.agent_name:
-                        db_call.agent_name = ai_agent.get("name") or ai_agent.get("id")
+                    # Always mark answered_at when the AI agent takes the call (post-IVR so IVR duration stays accurate)
+                    db_call.answered_at = datetime.datetime.utcnow()
+                    if ai_agent:
+                        # ALWAYS overwrite pre-IVR default agent_name (e.g. Satış -> Destek after IVR digit 2)
+                        _sel_ag_name = str(ai_agent.get("name") or ai_agent.get("id") or "").strip()
+                        if _sel_ag_name:
+                            db_call.agent_name = _sel_ag_name
+                        _td_ai = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                        _td_ai["ai_agent_handled"] = True
+                        _td_ai["ai_agent_id"] = str(ai_agent.get("id") or "")
+                        _td_ai["ai_agent_name"] = _sel_ag_name
+                        db_call.transfer_details = _td_ai
+                        try:
+                            from sqlalchemy.orm.attributes import flag_modified
+                            flag_modified(db_call, "transfer_details")
+                        except Exception:
+                            pass
                     await session.commit()
         except Exception as ag_err:
             print(f"[AudioSocket Agent Name / AnsweredAt Save Warning]: {ag_err}")

@@ -16970,24 +16970,23 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           )}
                           {/* Ses Kaydı Oynatıcı Column */}
                           {isAudioMode && visibleColumns.audioRecord && (
-                            <td className="p-4 text-xs" onClick={(e) => e.stopPropagation()}>
+                            <td className="p-3 text-xs min-w-[290px]" onClick={(e) => e.stopPropagation()}>
                               {(() => {
                                 const segs = getCallAudioSegments(call);
                                 if (call.recording_path) {
+                                  const dlName = `cagri-${String(getCustomerNumber(call) || "kayit").replace(/[^\d+a-zA-Z_-]/g, "")}-${String(call.id || "").slice(0, 8)}.wav`;
                                   return (
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <button
-                                        type="button"
-                                        onClick={() => setActiveAudioCall(call)}
-                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[10px] cursor-pointer transition-all ${
-                                          activeAudioCall?.id === call.id
-                                            ? `${bg} ${border} text-white shadow-sm`
-                                            : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
-                                        }`}
-                                      >
-                                        <Play size={10} />
-                                        <span>{activeAudioCall?.id === call.id ? "Oynatılıyor" : "Ana Kayıt"}</span>
-                                      </button>
+                                    <div className="flex flex-col gap-1.5 max-w-[340px]">
+                                      <WaveformAudioPlayer
+                                        src={`${window.location.protocol}//${backendHost}${call.recording_path}`}
+                                        initialDuration={call.talk_duration || call.duration || durations.talk}
+                                        size="sm"
+                                        barCount={20}
+                                        showDownload
+                                        downloadFilename={dlName}
+                                        title={`${getCustomerNumber(call)} Ana Ses Kaydı`}
+                                        className="w-full"
+                                      />
                                       {segs.length > 1 && (
                                         <button
                                           type="button"
@@ -16995,20 +16994,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                             setSelectedTimelineCall(call);
                                             setIsTimelineOpen(true);
                                           }}
-                                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-300/80 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-extrabold text-[10px] cursor-pointer hover:bg-amber-100 transition"
-                                          title="Tek Birleşik Ana Kayıt + Ara Görüşme ve Bölüm Kayıtlarını Dinle"
+                                          className={`self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border ${borderLight} ${lightBg} ${text} font-extrabold text-[10px] cursor-pointer hover:opacity-90 transition`}
+                                          title="Tek Birleşik Ana Kayıt + Ara Görüşme ve Bölüm Kayıtlarını Dinle / İndir"
                                         >
                                           <GitMerge size={10} />
-                                          <span>+{segs.length - 1} Bölüm/Ara Kayıt</span>
+                                          <span>+{segs.length - 1} Bölüm/Ara Kayıt (Dinle & İndir)</span>
                                         </button>
                                       )}
                                     </div>
                                   );
                                 }
                                 return (
-                                  <button
-                                    type="button"
-                                    disabled
+                                  <span
                                     title={
                                       call.recording_deleted_reason === "DELETED_BY_DYNAMIC_POLICY"
                                         ? "Dinamik Ses Kaydı Politikası gereği bu görüşmenin ses kaydı silindi"
@@ -17016,11 +17013,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                         ? "Kullanıcı ses kayıt ayarı kapalı olduğu için kayıt alınmadı"
                                         : "Bu görüşmeye ait ses kaydı bulunmamaktadır"
                                     }
-                                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-slate-700/50 bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 font-bold text-[10px] opacity-55 cursor-not-allowed select-none"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 font-bold text-[10px] select-none"
                                   >
-                                    <Play size={10} />
-                                    <span>Dinle</span>
-                                  </button>
+                                    <Play size={10} className="opacity-50" />
+                                    <span>
+                                      {call.recording_deleted_reason === "DELETED_BY_DYNAMIC_POLICY"
+                                        ? "Politika Gereği Silindi"
+                                        : call.recording_deleted_reason === "DISABLED_BY_USER_SETTING"
+                                        ? "Kayıt Kapalı"
+                                        : "Kayıt Yok"}
+                                    </span>
+                                  </span>
                                 );
                               })()}
                             </td>
