@@ -29444,6 +29444,7 @@ async def save_ai_agent(payload: AIAgentSchema, user_info: dict = Depends(get_us
 
     data = payload.model_dump()
     data["tenant_id"] = target_tenant
+    data["greeting"] = str(data.get("greeting_prompt") or "").strip()
 
     agents = settings_db.get("ai_agents", [])
     exists = False
@@ -29453,6 +29454,48 @@ async def save_ai_agent(payload: AIAgentSchema, user_info: dict = Depends(get_us
                 data["scenario_flow"] = agent["scenario_flow"]
             if "compiled_scenario_instruction" in agent and "compiled_scenario_instruction" not in data:
                 data["compiled_scenario_instruction"] = agent["compiled_scenario_instruction"]
+
+            # Two-way sync between Identity tab (greeting_prompt / farewell_prompt) and Visual Scenario Editor nodes
+            s_flow = data.get("scenario_flow")
+            if isinstance(s_flow, dict) and isinstance(s_flow.get("nodes"), list):
+                import copy
+                s_flow_copy = copy.deepcopy(s_flow)
+                old_greeting = str(agent.get("greeting_prompt") or "").strip()
+                new_greeting = str(data.get("greeting_prompt") or "").strip()
+                old_farewell = str(agent.get("farewell_prompt") or "").strip()
+                new_farewell = str(data.get("farewell_prompt") or "").strip()
+                scenario_changed = False
+
+                for node in s_flow_copy["nodes"]:
+                    if not isinstance(node, dict):
+                        continue
+                    n_type = node.get("type")
+                    n_data = node.get("data")
+                    if not isinstance(n_data, dict):
+                        n_data = {}
+                        node["data"] = n_data
+                    if n_type == "greeting":
+                        sc_g = str(n_data.get("text") or "").strip()
+                        if new_greeting != old_greeting and new_greeting:
+                            # User explicitly edited greeting_prompt in Identity tab -> push to scenario node
+                            n_data["text"] = new_greeting
+                            scenario_changed = True
+                        elif sc_g and new_greeting != sc_g:
+                            # Preserve existing scenario greeting & self-heal legacy mismatch
+                            data["greeting_prompt"] = sc_g
+                            data["greeting"] = sc_g
+                    elif n_type == "hangup":
+                        sc_f = str(n_data.get("farewell") or "").strip()
+                        if new_farewell != old_farewell and new_farewell:
+                            n_data["farewell"] = new_farewell
+                            scenario_changed = True
+                        elif sc_f and new_farewell != sc_f:
+                            data["farewell_prompt"] = sc_f
+
+                if scenario_changed:
+                    data["scenario_flow"] = s_flow_copy
+                    data["compiled_scenario_instruction"] = compile_agent_scenario_to_instruction(s_flow_copy)
+
             agents[idx] = data
             exists = True
             break
@@ -29585,8 +29628,27 @@ async def save_ai_agent_scenario(agent_id: str, payload: dict):
         raise HTTPException(status_code=404, detail="AI Temsilcisi bulunamadı.")
     agents[found_idx]["scenario_flow"] = payload
     compiled_inst = compile_agent_scenario_to_instruction(payload)
-    if compiled_inst:
-        agents[found_idx]["compiled_scenario_instruction"] = compiled_inst
+    agents[found_idx]["compiled_scenario_instruction"] = compiled_inst or ""
+
+    # Sync scenario greeting & hangup farewell back to Identity tab fields so there is a single source of truth
+    if isinstance(payload, dict) and isinstance(payload.get("nodes"), list):
+        for node in payload["nodes"]:
+            if not isinstance(node, dict):
+                continue
+            n_type = node.get("type")
+            n_data = node.get("data") or {}
+            if not isinstance(n_data, dict):
+                continue
+            if n_type == "greeting":
+                g_text = str(n_data.get("text") or "").strip()
+                if g_text:
+                    agents[found_idx]["greeting_prompt"] = g_text
+                    agents[found_idx]["greeting"] = g_text
+            elif n_type == "hangup":
+                f_text = str(n_data.get("farewell") or "").strip()
+                if f_text:
+                    agents[found_idx]["farewell_prompt"] = f_text
+
     settings_db["ai_agents"] = agents
     try:
         from backend.services.ai_voice_enhancements import save_ai_agent_version_snapshot

@@ -536,7 +536,9 @@ async def run_openai_realtime_session(
     if voice not in ENGINE_METADATA["openai_realtime"]["voices"]:
         voice = "coral"
     transfer_target = str(agent.get("transfer_target") or "200")
-    greeting_prompt = str(agent.get("greeting_prompt") or "Merhaba, hoş geldiniz! Size nasıl yardımcı olabilirim?").strip()
+    from backend.services.prompt_manager import resolve_effective_agent_greeting_and_farewell
+    eff_greeting, _ = resolve_effective_agent_greeting_and_farewell(agent)
+    greeting_prompt = str(eff_greeting or "Merhaba, hoş geldiniz! Size nasıl yardımcı olabilirim?").strip()
     barge_in_enabled = bool(agent.get("barge_in_enabled", True))
     vad_silence_ms = int(agent.get("vad_silence_timeout_ms") or 700)
 
@@ -726,7 +728,9 @@ async def run_deepgram_pipeline_session(
 
     agent = ai_agent if isinstance(ai_agent, dict) else {}
     transfer_target = str(agent.get("transfer_target") or "200")
-    greeting_prompt = str(agent.get("greeting_prompt") or "Merhaba, hoş geldiniz! Size nasıl yardımcı olabilirim?").strip()
+    from backend.services.prompt_manager import resolve_effective_agent_greeting_and_farewell
+    eff_greeting, _ = resolve_effective_agent_greeting_and_farewell(agent)
+    greeting_prompt = str(eff_greeting or "Merhaba, hoş geldiniz! Size nasıl yardımcı olabilirim?").strip()
     barge_in_enabled = bool(agent.get("barge_in_enabled", True))
     endpointing_ms = max(200, min(1500, int(agent.get("vad_silence_timeout_ms") or 400)))
     preferred_llm = str(agent.get("llm_provider") or "").strip().lower()
@@ -1014,8 +1018,10 @@ async def run_elevenlabs_convai_session(
                 }
             },
         }
-        if agent.get("greeting"):
-            init_payload["conversation_config_override"]["agent"]["first_message"] = str(agent["greeting"])
+        from backend.services.prompt_manager import resolve_effective_agent_greeting_and_farewell
+        eff_el_greeting, _ = resolve_effective_agent_greeting_and_farewell(agent)
+        if eff_el_greeting:
+            init_payload["conversation_config_override"]["agent"]["first_message"] = str(eff_el_greeting)
         try:
             await el_ws.send(json.dumps(init_payload))
         except Exception:

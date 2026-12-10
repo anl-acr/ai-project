@@ -645,8 +645,11 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
     setAgentTemperature(agent.temperature);
     setAgentMaxTokens(agent.max_tokens);
     setAgentInstruction(agent.system_instruction);
-    setAgentGreetingPrompt(agent.greeting_prompt || "");
-    setFarewellPrompt(agent.farewell_prompt || "");
+    const scNodes = Array.isArray(agent.scenario_flow?.nodes) ? agent.scenario_flow.nodes : [];
+    const scGreetingNode = scNodes.find((n) => n?.type === "greeting" && (n?.data?.text || "").trim());
+    const scHangupNode = scNodes.find((n) => n?.type === "hangup" && (n?.data?.farewell || "").trim());
+    setAgentGreetingPrompt((scGreetingNode?.data?.text || "").trim() || agent.greeting_prompt || "");
+    setFarewellPrompt((scHangupNode?.data?.farewell || "").trim() || agent.farewell_prompt || "");
     setAgentStatus(agent.status);
     setAgentTransferTarget(agent.transfer_target || "200");
     setAgentElevenLabsId(agent.elevenlabs_agent_id || "");
@@ -982,6 +985,7 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
         onBack={() => {
           setViewMode("list");
           setSelectedAgentForScenario(null);
+          fetchAgents();
         }}
       />
     );
@@ -1503,6 +1507,12 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
                     className="w-full p-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-800 dark:text-white font-medium resize-none focus:outline-none focus:border-primary"
                   />
                 </div>
+              </div>
+              <div className={`px-3 py-2 rounded-xl border ${lightBg} ${borderLight} flex items-center gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-300`}>
+                <GitBranch size={13} className={`${text} shrink-0`} />
+                <span>
+                  Bu alanlar <b>Görsel Senaryo Akışı</b> içindeki <b>Açılış / Karşılama</b> ve <b>Çağrı Sonlandırma</b> düğümleriyle çift yönlü senkronize çalışır. Görsel senaryo aktifse çağrıda daima senaryo açılış metni esas alınır.
+                </span>
               </div>
 
               <div>

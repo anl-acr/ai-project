@@ -21,6 +21,51 @@ def _load_settings_json() -> dict:
     return {}
 
 
+def resolve_effective_agent_greeting_and_farewell(agent: dict = None) -> tuple:
+    """
+    Returns the single authoritative (greeting_text, farewell_text) for an AI agent.
+    Priority:
+      1. Visual Scenario Editor nodes (`greeting` -> data.text, `hangup` -> data.farewell)
+      2. Agent Identity tab fields (`greeting_prompt` / `greeting`, `farewell_prompt`)
+    Prevents conflicting greeting/farewell instructions in the compiled system prompt.
+    """
+    if not agent or not isinstance(agent, dict):
+        return "", ""
+
+    scenario_greeting = ""
+    scenario_farewell = ""
+    s_flow = agent.get("scenario_flow")
+    if isinstance(s_flow, dict):
+        nodes = s_flow.get("nodes") or []
+        if isinstance(nodes, list):
+            for n in nodes:
+                if not isinstance(n, dict):
+                    continue
+                n_type = n.get("type")
+                n_data = n.get("data") or {}
+                if not isinstance(n_data, dict):
+                    continue
+                if n_type == "greeting" and not scenario_greeting:
+                    txt = str(n_data.get("text") or "").strip()
+                    if txt:
+                        scenario_greeting = txt
+                elif n_type == "hangup" and not scenario_farewell:
+                    fw = str(n_data.get("farewell") or "").strip()
+                    if fw:
+                        scenario_farewell = fw
+
+    effective_greeting = (
+        scenario_greeting
+        or str(agent.get("greeting_prompt") or "").strip()
+        or str(agent.get("greeting") or "").strip()
+    )
+    effective_farewell = (
+        scenario_farewell
+        or str(agent.get("farewell_prompt") or "").strip()
+    )
+    return effective_greeting, effective_farewell
+
+
 def _compile_scenario_flow(scenario_flow: dict) -> str:
     if not scenario_flow or not isinstance(scenario_flow, dict):
         return ""
@@ -177,9 +222,12 @@ def build_mandatory_rules_block(rules: list, agent: dict = None) -> str:
 
     # 1. Agent Scenario Flow (from Visual Scenario Editor)
     if agent and isinstance(agent, dict):
-        scenario_inst = (agent.get("compiled_scenario_instruction") or "").strip()
-        if not scenario_inst and agent.get("scenario_flow"):
-            scenario_inst = _compile_scenario_flow(agent.get("scenario_flow"))
+        s_flow = agent.get("scenario_flow")
+        scenario_inst = ""
+        if isinstance(s_flow, dict) and s_flow.get("nodes"):
+            scenario_inst = _compile_scenario_flow(s_flow)
+        if not scenario_inst:
+            scenario_inst = (agent.get("compiled_scenario_instruction") or "").strip()
         if scenario_inst:
             blocks.append(f"\n{scenario_inst}\n")
 
@@ -258,19 +306,19 @@ async def compile_system_prompt(agent: dict = None) -> str:
     else:
         time_farewell = "iyi geceler dilerim"
 
+    effective_greeting, effective_farewell = resolve_effective_agent_greeting_and_farewell(agent)
+
     if agent and agent.get("system_instruction"):
         base_prompt = agent["system_instruction"]
         role_title = agent.get("role_title", "")
         if role_title:
             base_prompt = f"[TEMSİLCİ UNVANI / GÖREVİ: {role_title}]\n" + base_prompt
 
-        greeting_text = agent.get("greeting_prompt", "")
-        if greeting_text:
-            base_prompt += f"\n\nÖNEMLİ: Müşteri telefonu açıp ilk sinyali/sesi ('Merhaba' vb.) gönderdiğinde, İLK CÜMLE OLARAK tam olarak şu şekilde yanıt ver: '{greeting_text}'"
+        if effective_greeting:
+            base_prompt += f"\n\nÖNEMLİ: Müşteri telefonu açıp ilk sinyali/sesi ('Merhaba' vb.) gönderdiğinde, İLK CÜMLE OLARAK tam olarak şu şekilde yanıt ver: '{effective_greeting}'"
 
-        farewell_text = agent.get("farewell_prompt", "")
-        if farewell_text:
-            base_prompt += f"\n\n[KAPANIŞ VE VEDALAŞMA CÜMLESİ]: Görüşme tamamlandığında ve vedalaşırken şu kapanış ifadesini kullan: '{farewell_text}'"
+        if effective_farewell:
+            base_prompt += f"\n\n[KAPANIŞ VE VEDALAŞMA CÜMLESİ]: Görüşme tamamlandığında ve vedalaşırken şu kapanış ifadesini kullan: '{effective_farewell}'"
 
         tone = agent.get("tone", "normal")
         tone_map = {
@@ -289,6 +337,10 @@ async def compile_system_prompt(agent: dict = None) -> str:
             base_prompt += "\n[KONUŞMA HIZI]: Dinamik, seri ve akıcı bir tempoda konuş."
     else:
         base_prompt = DEFAULT_SYSTEM_PROMPT.replace("{time_farewell}", time_farewell)
+        if effective_greeting:
+            base_prompt += f"\n\nÖNEMLİ: Müşteri telefonu açıp ilk sinyali/sesi ('Merhaba' vb.) gönderdiğinde, İLK CÜMLE OLARAK tam olarak şu şekilde yanıt ver: '{effective_greeting}'"
+        if effective_farewell:
+            base_prompt += f"\n\n[KAPANIŞ VE VEDALAŞMA CÜMLESİ]: Görüşme tamamlandığında ve vedalaşırken şu kapanış ifadesini kullan: '{effective_farewell}'"
 
     prompt = base_prompt
 
