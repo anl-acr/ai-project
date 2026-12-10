@@ -58627,18 +58627,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.61",
+        "version": "v3.15.62",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.61",
+                "version": "v3.15.62",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Genişletilmiş Stüdyo Dalga Popup Oynatıcısı (240 İğne) & Kompakt İndirme İkonu",
+                "summary": "Ses kayıt dinleme popup genişliği max-w-3xl ve dalga yüksekliği artırılarak 240 yüksek çözünürlüklü gerçek akustik iğne gösterimine çıkarıldı; indirme butonu sade ikon butonuna dönüştürüldü.",
+                "features": [
+                    {
+                        "title": "Geniş Ekran 240 Çubuklu Gerçek Ses Dalgası & Sade İndirme İkonu",
+                        "desc": "Daha geniş popup alanı sayesinde konuşma zirveleri ve duraksamalar çok daha net ayırt edilir; alt kontrol barında yalnızca şık indirme ikonu (tooltip: Ses Kaydını İndir) yer alır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.61",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Stüdyo Dalga Popup Oynatıcısı (Gerçek Web Audio API Akustik İnce İğne Dalgası)",
                 "summary": "Ses Kayıtları ekranındaki alt bar yerine Light/Dark ve dinamik tema rengine tam uyumlu Stüdyo Dalga Popup Modalı (Model 1 • Stil B) eklendi. Gerçek WAV ses dosyasından Web Audio API ile 180 çubuklu hassas akustik dalga formu ve üst zaman cetveli çizilir.",
                 "features": [

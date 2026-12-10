@@ -43,7 +43,7 @@ function formatClock(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function buildFallbackEnvelope(seedStr, count = 180) {
+function buildFallbackEnvelope(seedStr, count = 240) {
   let s = 2166136261;
   const str = String(seedStr || "nornia");
   for (let i = 0; i < str.length; i++) {
@@ -60,7 +60,7 @@ function buildFallbackEnvelope(seedStr, count = 180) {
   return out;
 }
 
-function extractRealPeaks(audioBuffer, targetBars = 180) {
+function extractRealPeaks(audioBuffer, targetBars = 240) {
   const chData = audioBuffer.getChannelData(0);
   const totalSamples = chData.length;
   if (!totalSamples) return null;
@@ -190,7 +190,7 @@ export default function StudioAudioPlayerModal({
   const [isMuted, setIsMuted] = useState(false);
   const [isDecoding, setIsDecoding] = useState(false);
   const [isRealWaveform, setIsRealWaveform] = useState(false);
-  const [peaks, setPeaks] = useState(() => buildFallbackEnvelope(recordingUrl, 180));
+  const [peaks, setPeaks] = useState(() => buildFallbackEnvelope(recordingUrl, 240));
   const [audioPlaySrc, setAudioPlaySrc] = useState(recordingUrl);
   const [isDownloading, setIsDownloading] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null); // { ratio, xPx, timeSec }
@@ -226,7 +226,7 @@ export default function StudioAudioPlayerModal({
       return;
     }
 
-    setPeaks(buildFallbackEnvelope(recordingUrl, 180));
+    setPeaks(buildFallbackEnvelope(recordingUrl, 240));
     setIsRealWaveform(false);
     setAudioPlaySrc(recordingUrl);
     setIsDecoding(true);
@@ -253,7 +253,7 @@ export default function StudioAudioPlayerModal({
           const ctx = new AudioCtx();
           try {
             const audioBuf = await ctx.decodeAudioData(arrayBuf.slice(0));
-            decodedPeaks = extractRealPeaks(audioBuf, 180);
+            decodedPeaks = extractRealPeaks(audioBuf, 240);
             if (Number.isFinite(audioBuf.duration) && audioBuf.duration > 0) {
               decodedDur = audioBuf.duration;
             }
@@ -268,7 +268,7 @@ export default function StudioAudioPlayerModal({
           }
         }
         if (cancelled) return;
-        const finalPeaks = decodedPeaks || buildFallbackEnvelope(recordingUrl, 180);
+        const finalPeaks = decodedPeaks || buildFallbackEnvelope(recordingUrl, 240);
         const isReal = Boolean(decodedPeaks);
         _WAVEFORM_CACHE.set(recordingUrl, {
           peaks: finalPeaks,
@@ -440,7 +440,7 @@ export default function StudioAudioPlayerModal({
       ctx.fillRect(0, rulerH, W, 1);
 
       // 2. High-Density Precision Acoustic Needles (Style B)
-      const count = Math.min(180, Math.max(85, Math.floor(W / 2.9)));
+      const count = Math.min(240, Math.max(110, Math.floor(W / 2.85)));
       const step = W / count;
       const barW = 1.65;
       const srcLen = peaks.length || 1;
@@ -619,7 +619,7 @@ export default function StudioAudioPlayerModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aida-audio-popup-card w-full max-w-xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col"
+        className="aida-audio-popup-card w-full max-w-3xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col"
       >
         <audio
           ref={audioRef}
@@ -752,7 +752,7 @@ export default function StudioAudioPlayerModal({
                 onMouseMove={handleCanvasMouseMove}
                 onMouseLeave={handleCanvasMouseLeave}
                 onClick={handleCanvasClick}
-                className="block w-full h-28 cursor-pointer rounded-xl"
+                className="block w-full h-32 cursor-pointer rounded-xl"
               />
             </div>
 
@@ -842,11 +842,11 @@ export default function StudioAudioPlayerModal({
               type="button"
               onClick={handleDownload}
               disabled={isDownloading || !recordingUrl}
-              title="Seçili Ses Kaydını İndir (WAV)"
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-[11px] font-extrabold transition-all active:scale-95 cursor-pointer disabled:opacity-50 ${lightBg} ${text} ${borderLight} hover:opacity-90`}
+              aria-label="Ses Kaydını İndir (WAV)"
+              title="Ses Kaydını İndir (WAV)"
+              className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer disabled:opacity-50 ${lightBg} ${text} ${borderLight} hover:opacity-90`}
             >
-              {isDownloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-              <span>WAV İndir</span>
+              {isDownloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
             </button>
           </div>
         </div>
