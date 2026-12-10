@@ -126,6 +126,8 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   // Node editing modal/drawer state
   const [editingNode, setEditingNode] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [gsmTestLoading, setGsmTestLoading] = useState(false);
+  const [gsmTestResult, setGsmTestResult] = useState(null);
 
   // General Status & Feedback
   const [loading, setLoading] = useState(false);
@@ -713,7 +715,36 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
     }
     setEditingNode(cloned);
     setTargetSearch("");
+    setGsmTestResult(null);
     setIsEditModalOpen(true);
+  };
+
+  const handleTestGsmTransfer = async (dialNow = false) => {
+    if (!editingNode?.data?.target?.trim()) {
+      setGsmTestResult({ status: "error", message: "Önce cep telefonu numarasını girin." });
+      return;
+    }
+    setGsmTestLoading(true);
+    setGsmTestResult(null);
+    try {
+      const res = await tenantFetch(`${API_BASE}/api/settings/ai-agents/test-gsm-transfer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: editingNode.data?.target || "",
+          outbound_mode: editingNode.data?.outbound_mode || "auto",
+          outbound_trunk_id: editingNode.data?.outbound_trunk_id || "",
+          outbound_rule_id: editingNode.data?.outbound_rule_id || "",
+          dial_now: dialNow
+        })
+      });
+      const data = await res.json();
+      setGsmTestResult(data);
+    } catch (err) {
+      setGsmTestResult({ status: "error", message: `Test isteği başarısız: ${err.message}` });
+    } finally {
+      setGsmTestLoading(false);
+    }
   };
 
   const handleSaveNodeEdit = () => {
@@ -2175,6 +2206,45 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             Santral mevcut giden arama kuralları ve varsayılan dış hat üzerinden otomatik çıkış yapar.
                           </p>
+                        )}
+
+                        {/* Fast GSM Route Check & Live Ring Test Buttons */}
+                        <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={gsmTestLoading}
+                            onClick={() => handleTestGsmTransfer(false)}
+                            className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+                          >
+                            <Activity size={12} />
+                            <span>{gsmTestLoading ? "Kontrol..." : "Rotayı Kontrol Et"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gsmTestLoading}
+                            onClick={() => handleTestGsmTransfer(true)}
+                            className={`flex-1 px-3 py-1.5 rounded-xl ${bg} ${hover} text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-sm transition disabled:opacity-50`}
+                          >
+                            <PhoneCall size={12} />
+                            <span>{gsmTestLoading ? "Aranıyor..." : "GSM'i Şimdi Çaldır"}</span>
+                          </button>
+                        </div>
+
+                        {gsmTestResult && (
+                          <div
+                            className={`p-2.5 rounded-xl text-[11px] border space-y-1 ${
+                              gsmTestResult.status === "success"
+                                ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+                                : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300"
+                            }`}
+                          >
+                            <p className="font-bold">{gsmTestResult.message}</p>
+                            {gsmTestResult.dial_string && (
+                              <p className="font-mono text-[10px] opacity-85 break-all">
+                                ACL: {gsmTestResult.acl} | Hat: {gsmTestResult.trunk_name || "-"} | CID: {gsmTestResult.caller_id || "-"}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>

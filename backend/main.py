@@ -24940,8 +24940,11 @@ async def check_outbound_call(
         add_system_log("EMERGENCY", "WARNING", f"Acil Durum Çağrısı Başlatıldı (ACL/Limit Bypass): Dahili {caller_str or '-'} -> {callee_str}")
         return Response(content="ALLOW", media_type="text/plain")
 
-    # Multi-tenant çözümleme: arayan dahilinin gerçek tenant_id bilgisini al
-    eff_out_tid = _resolve_tenant_id_for_telephony(extension=caller_str)
+    # Check CallFlow/AI outbound override early so multi-tenant license & ACL checks resolve the exact tenant
+    cf_ov_acl = _get_callflow_outbound_override("", callee_str)
+
+    # Multi-tenant çözümleme: arayan dahilinin veya AI/CallFlow override'ın gerçek tenant_id bilgisini al
+    eff_out_tid = str((cf_ov_acl or {}).get("tenant_id") or "").strip() or _resolve_tenant_id_for_telephony(extension=caller_str)
 
     # OTEL / PMS ODA DIŞ ARAMA KİLİDİ (Check-Out sonrası oda dış arama engeli)
     try:
@@ -24972,12 +24975,15 @@ async def check_outbound_call(
     uid_to_ext = {str(u.get("id") or "").strip(): str(u.get("extension") or "").strip() for u in all_users if u.get("id") and u.get("extension")}
 
     # 0. Giden Arama Kuralı (Outbound Rule) prefix çözümlemesi (ör: 99805071796372 -> 05071796372)
-    transform_info = _match_and_transform_outbound_number(callee_str, caller_ext=caller_str, users_list=all_users)
+    transform_info = _match_and_transform_outbound_number(
+        callee_str,
+        caller_ext=caller_str,
+        users_list=all_users,
+        forced_rule_id=str((cf_ov_acl or {}).get("outbound_rule_id") or "").strip(),
+    )
     acl_callee_str = transform_info.get("acl_number") or callee_str
     matched_rule = transform_info.get("matched_rule")
     matched_trunk_nm = str(matched_rule.get("trunk_name") or matched_rule.get("trunk") or "").strip() if isinstance(matched_rule, dict) else None
-
-    cf_ov_acl = _get_callflow_outbound_override("", callee_str)
 
     # 0.05 Giden Arama Kuralı desen & kullanıcı yetkisi kontrolü (CallFlow dinamik transferleri hariç)
     if not cf_ov_acl and transform_info.get("has_defined_patterns"):
@@ -29733,6 +29739,132 @@ async def save_ai_agent_scenario(agent_id: str, payload: dict):
         pass
     save_settings(settings_db)
     return {"status": "success", "message": "Senaryo ve davranış akışı başarıyla kaydedildi ve yayınlandı."}
+
+
+@app.post("/api/settings/ai-agents/test-gsm-transfer")
+async def test_ai_gsm_transfer(payload: dict, user_info: dict = Depends(get_user_info), db: AsyncSession = Depends(get_db)):
+    """
+    Fast 2-second diagnostic & live ring test for AI Transfer -> External GSM targets.
+    Tests exact ACL, Outbound Rule / SIP Trunk resolution, CallerID, and optionally rings the GSM number via AMI.
+    """
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    raw_target = str((payload or {}).get("target") or "").strip()
+    outbound_mode = str((payload or {}).get("outbound_mode") or "auto").strip().lower()
+    outbound_trunk_id = str((payload or {}).get("outbound_trunk_id") or "").strip() if outbound_mode == "trunk" else ""
+    outbound_rule_id = str((payload or {}).get("outbound_rule_id") or "").strip() if outbound_mode == "rule" else ""
+    dial_now = bool((payload or {}).get("dial_now", False))
+
+    if not raw_target:
+        return {"status": "error", "message": "Lütfen test edilecek cep telefonu / harici numarayı girin."}
+
+    cleaned_ext = re.sub(r"[\s\-().]+", "", raw_target)
+    digits_only = re.sub(r"\D", "", cleaned_ext)
+    if len(digits_only) == 10 and digits_only.startswith("5"):
+        norm_target = "0" + digits_only
+    elif len(digits_only) == 12 and digits_only.startswith("90"):
+        norm_target = "0" + digits_only[2:]
+    elif cleaned_ext.startswith("+"):
+        norm_target = cleaned_ext[1:]
+    else:
+        norm_target = cleaned_ext
+
+    import time as _t_gsm
+    test_cid = f"gsm-test-{int(_t_gsm.time())}"
+    set_callflow_outbound_override(
+        call_id=test_cid,
+        callee=norm_target,
+        trunk_id=outbound_trunk_id,
+        outbound_rule_id=outbound_rule_id,
+        tenant_id=target_tenant,
+        caller_id_mode="trunk_did",
+    )
+
+    # 1. Dry-run Outbound ACL check (simulating an inbound SIP trunk channel via UDP)
+    acl_resp = await check_outbound_call(
+        caller="905000000000",
+        callee=norm_target,
+        channel="PJSIP/Operator_Trunk-00000001",
+        via="SIP/2.0/UDP 127.0.0.1:5060",
+        sub_active=1,
+        ua="Nornia-GSM-Transfer-Test",
+    )
+    acl_text = acl_resp.body.decode("utf-8", errors="ignore").strip() if hasattr(acl_resp, "body") else str(acl_resp)
+
+    # 2. Dry-run Outbound Trunk / Dial resolution
+    dial_num = ("90" + norm_target[1:]) if norm_target.startswith("0") else norm_target
+    route_raw = await resolve_outbound_dial_endpoint(
+        call_id=test_cid,
+        caller="905000000000",
+        caller_name="AI Transfer Test",
+        callee=norm_target,
+        dial_num=dial_num,
+        orig_caller="905000000000",
+        orig_name="AI Transfer Test",
+        try_idx=0,
+        is_emergency=0,
+        is_transit=0,
+        source_trunk="",
+        channel="PJSIP/Operator_Trunk-00000001",
+        db=db,
+    )
+    route_str = route_raw.body.decode("utf-8", errors="ignore").strip() if hasattr(route_raw, "body") else str(route_raw)
+    parts = route_str.split("|") if "|" in route_str else [route_str]
+    route_status = parts[0] if len(parts) > 0 else ""
+    sel_trunk = parts[1] if len(parts) > 1 else ""
+    cid_num = parts[4] if len(parts) > 4 else ""
+    dial_str = parts[6] if len(parts) > 6 else ""
+
+    result = {
+        "status": "success" if (acl_text == "ALLOW" and route_status == "ALLOW") else "error",
+        "normalized_target": norm_target,
+        "acl": acl_text,
+        "route_status": route_status,
+        "trunk_name": sel_trunk,
+        "caller_id": cid_num,
+        "dial_string": dial_str,
+        "dialed": False,
+        "message": "",
+    }
+
+    if acl_text != "ALLOW":
+        result["message"] = f"Dış arama ACL engeli: {acl_text}"
+        return result
+    if route_status != "ALLOW" or not dial_str:
+        result["message"] = f"Çıkış hattı (SIP Trunk) çözümlenemedi ({route_str}). Lütfen aktif bir SIP Trunk veya Giden Arama Kuralı seçin."
+        return result
+
+    if dial_now:
+        try:
+            from backend.services.ami_manager import get_ami_manager
+            ami = await get_ami_manager()
+            if not ami:
+                result["status"] = "error"
+                result["message"] = "Asterisk AMI bağlantısı kurulamadı; rota hazır ancak canlı çaldırma yapılamadı."
+                return result
+            orig_resp = await ami.send_action({
+                "Action": "Originate",
+                "Channel": f"Local/{norm_target}@webrtc_agents",
+                "Application": "Playback",
+                "Data": "beep",
+                "CallerID": f"Nornia Test <{cid_num or '908503607390'}>",
+                "Timeout": "25000",
+                "Async": "true",
+            })
+            res_item = orig_resp[0] if isinstance(orig_resp, list) and len(orig_resp) > 0 else orig_resp
+            rv = res_item.get("Response") if hasattr(res_item, "get") else getattr(res_item, "Response", None)
+            if rv == "Success":
+                result["dialed"] = True
+                result["message"] = f"Canlı test araması başlatıldı! {norm_target} numarası '{sel_trunk}' hattı üzerinden çalıyor."
+            else:
+                result["status"] = "error"
+                result["message"] = f"AMI Originate yanıtı: {orig_resp}"
+        except Exception as _oe:
+            result["status"] = "error"
+            result["message"] = f"Canlı test araması hatası: {_oe}"
+    else:
+        result["message"] = f"Rota doğrulandı! {norm_target} -> '{sel_trunk}' (CID: {cid_num})"
+
+    return result
 
 
 @app.get("/api/settings/ai-agents/{agent_id}/versions")

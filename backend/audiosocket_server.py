@@ -4840,6 +4840,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             """Reads response from Gemini, handles interruption/barge-in, resamples to 8kHz, and writes to Asterisk."""
             current_user_text = ""
             current_ai_text = ""
+            current_ai_model_text = ""
             
             try:
                 settings_data = load_settings()
@@ -5017,7 +5018,18 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         if current_ai_text.strip():
                             await write_db_transcript(call_id, "ai", current_ai_text.strip() + " [Sözü Kesildi]")
                             current_ai_text = ""
+                        current_ai_model_text = ""
                         continue
+
+                    # Capture silent model text parts (Gemini Live often emits [ACTION: ...] in modelTurn.parts[].text rather than outputTranscription)
+                    if "serverContent" in resp and "modelTurn" in resp["serverContent"]:
+                        _mt_parts = resp["serverContent"]["modelTurn"].get("parts", [])
+                        for _mp in _mt_parts:
+                            if isinstance(_mp, dict) and _mp.get("text"):
+                                _mtxt = str(_mp.get("text") or "")
+                                current_ai_model_text += _mtxt
+                                if "[ACTION:" in _mtxt.upper() or "[TOOL:" in _mtxt.upper():
+                                    print(f"[MODEL ACTION TEXT]: {_mtxt.strip()}")
 
                     # Check for model audio turn (modelTurn) to stream audio bytes to Asterisk
                     if not is_elevenlabs_tts and "serverContent" in resp and "modelTurn" in resp["serverContent"]:
@@ -5050,14 +5062,14 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
 
                     # Save full AI response when turn is completed & trigger remaining ElevenLabs TTS if active
                     if "serverContent" in resp and resp["serverContent"].get("turnComplete"):
-                        if current_ai_text.strip():
+                        if current_ai_text.strip() or current_ai_model_text.strip():
                             clean_ai_text = current_ai_text.strip()
-                            if "[ACTION: HANGUP]" in clean_ai_text:
+                            action_scan_text = f"{clean_ai_text}\n{current_ai_model_text.strip()}".strip()
+                            if "[ACTION: HANGUP]" in action_scan_text.upper():
                                 print("[Action Marker] Call hangup requested via [ACTION: HANGUP]")
                                 call_state["should_hangup"] = True
-                                clean_ai_text = clean_ai_text.replace("[ACTION: HANGUP]", "").strip()
-                            import re
-                            dtmf_out_match = re.search(r"\[ACTION:\s*DTMF:([0-9*#A-Da-d]+)\]", clean_ai_text, re.IGNORECASE)
+                                clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                            dtmf_out_match = re.search(r"\[ACTION:\s*DTMF:([0-9*#A-Da-d]+)\]", action_scan_text, re.IGNORECASE)
                             if dtmf_out_match and dtmf_tools_enabled:
                                 dtmf_digits_send = dtmf_out_match.group(1).strip()
                                 clean_ai_text = re.sub(r"\[ACTION:\s*DTMF:[0-9*#A-Da-d]+\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
@@ -5074,11 +5086,44 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     except Exception as _ed:
                                         print(f"[AI DTMF Send Warning]: {_ed}")
                                 asyncio.create_task(_send_ai_dtmf(call_id, dtmf_digits_send))
-                            transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", clean_ai_text, re.IGNORECASE)
-                            if transfer_match or "[ACTION: TRANSFER]" in clean_ai_text:
+                            # Helper: find default transfer node target from visual scenario
+                            _scenario_transfer_node = None
+                            if isinstance(ai_agent, dict):
+                                _sf_chk = ai_agent.get("scenario_flow") or {}
+                                for _snd in (_sf_chk.get("nodes") or []):
+                                    if isinstance(_snd, dict) and _snd.get("type") == "transfer":
+                                        _sd = _snd.get("data") or {}
+                                        if str(_sd.get("target") or "").strip():
+                                            _scenario_transfer_node = _sd
+                                            break
+
+                            transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", action_scan_text, re.IGNORECASE)
+                            spoken_transfer_fallback = False
+                            if not transfer_match and not call_handed_off and _scenario_transfer_node and clean_ai_text:
+                                _low_ai = clean_ai_text.lower()
+                                _has_transfer_verb = any(
+                                    v in _low_ai
+                                    for v in ("aktarıyorum", "bağlıyorum", "yönlendiriyorum", "aktaracağım", "bağlayacağım", "aktarıyorum.", "bağlıyorum.")
+                                )
+                                _is_question_offer = (
+                                    "?" in clean_ai_text
+                                    or "ister misiniz" in _low_ai
+                                    or "bağlayayım mı" in _low_ai
+                                    or "aktarayım mı" in _low_ai
+                                    or "bağlayabilirim" in _low_ai
+                                )
+                                if _has_transfer_verb and not _is_question_offer:
+                                    spoken_transfer_fallback = True
+                                    print(f"[Spoken Transfer Fallback] AI transfer anonsu algılandı -> senaryo hedefi: {_scenario_transfer_node.get('target')}")
+
+                            if transfer_match or "[ACTION: TRANSFER]" in action_scan_text.upper() or spoken_transfer_fallback:
                                 raw_target = transfer_match.group(1).strip() if (transfer_match and transfer_match.group(1)) else ""
+                                if not raw_target and _scenario_transfer_node:
+                                    raw_target = str(_scenario_transfer_node.get("target") or "").strip()
+                                if not raw_target and isinstance(ai_agent, dict) and str(ai_agent.get("transfer_target") or "").strip():
+                                    raw_target = str(ai_agent.get("transfer_target")).strip()
                                 target_ext = re.sub(r"[\s\-()]+", "", raw_target) if raw_target else "transfer_to_human"
-                                print(f"[Action Marker] Call transfer requested to target extension: {target_ext}")
+                                print(f"[Action Marker] Call transfer requested to target extension: {target_ext} (fallback={spoken_transfer_fallback})")
                                 clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER(?::[+\d\w\-\s()]+)?\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
                                 call_handed_off = True
                                 if call_state is not None:
@@ -5142,19 +5187,18 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         tenant_id=call_eff_tid,
                                     )
                                 asyncio.create_task(_exec_transfer_action(call_id, target_ext))
-                            if "[ACTION: ABUSE]" in clean_ai_text:
+                            if "[ACTION: ABUSE]" in action_scan_text.upper():
                                 print("[Action Marker] Abuse shield requested via [ACTION: ABUSE]")
                                 call_state["should_hangup"] = True
-                                clean_ai_text = clean_ai_text.replace("[ACTION: ABUSE]", "").strip()
+                                clean_ai_text = re.sub(r"\[ACTION:\s*ABUSE\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
                                 asyncio.create_task(auto_blacklist_call(call_id, "Yapay Zeka Suistimal Tespiti"))
-                            if "[ACTION: TOOL_CALL" in clean_ai_text or "[TOOL:" in clean_ai_text:
+                            if "[ACTION: TOOL_CALL" in action_scan_text.upper() or "[TOOL:" in action_scan_text.upper():
                                 print("[Action Marker] Async Tool execution requested via [ACTION: TOOL_CALL]")
                                 try:
-                                    import re
-                                    match = re.search(r'name=(?:"([^"]+)"|\'([^\']+)\')', clean_ai_text)
+                                    match = re.search(r'name=(?:"([^"]+)"|\'([^\']+)\')', action_scan_text)
                                     t_name = (match.group(1) or match.group(2)) if match else "randevu_olustur"
                                     kv_dict = {}
-                                    for _k, _v_dq, _v_sq in re.findall(r'(\w+)=(?:"([^"]*)"|\'([^\']*)\')', clean_ai_text):
+                                    for _k, _v_dq, _v_sq in re.findall(r'(\w+)=(?:"([^"]*)"|\'([^\']*)\')', action_scan_text):
                                         kv_dict[_k] = _v_dq if _v_dq != "" else _v_sq
                                     asyncio.create_task(execute_async_tool_and_feed_context(
                                         tool_name=t_name,
@@ -5164,17 +5208,19 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         tenant_id=call_eff_tid,
                                         ai_agent=ai_agent,
                                     ))
-                                    clean_ai_text = re.sub(r"\[ACTION: TOOL_CALL[^\]]*\]", "", clean_ai_text).strip()
-                                    clean_ai_text = re.sub(r"\[TOOL:[^\]]*\]", "", clean_ai_text).strip()
+                                    clean_ai_text = re.sub(r"\[ACTION:\s*TOOL_CALL[^\]]*\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                                    clean_ai_text = re.sub(r"\[TOOL:[^\]]*\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
                                 except Exception as parse_err:
                                     print(f"[Tool Call Parse Warning]: {parse_err}")
 
-                            call_state["total_ai_chars"] = call_state.get("total_ai_chars", 0) + len(clean_ai_text)
-                            await write_db_transcript(call_id, "ai", clean_ai_text)
-                            if is_elevenlabs_tts and elevenlabs_api_key:
-                                spoken_el = _apply_pron_tts(clean_ai_text, ai_agent)
-                                asyncio.create_task(stream_elevenlabs_tts_to_asterisk(spoken_el, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
+                            if clean_ai_text:
+                                call_state["total_ai_chars"] = call_state.get("total_ai_chars", 0) + len(clean_ai_text)
+                                await write_db_transcript(call_id, "ai", clean_ai_text)
+                                if is_elevenlabs_tts and elevenlabs_api_key:
+                                    spoken_el = _apply_pron_tts(clean_ai_text, ai_agent)
+                                    asyncio.create_task(stream_elevenlabs_tts_to_asterisk(spoken_el, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
                             current_ai_text = ""
+                            current_ai_model_text = ""
                             
                         # Flush any remaining audio in the buffer at the end of the turn
                         if len(audio_buffer) > 0:
