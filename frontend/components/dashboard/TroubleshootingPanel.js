@@ -50,6 +50,12 @@ const TROUBLESHOOTING_TABS = [
     label: "sngrep",
     subtitle: "Çağrı Akış Diyagramı (Ladder View)",
     icon: Terminal
+  },
+  {
+    id: "alg-nat",
+    label: "SIP ALG & NAT",
+    subtitle: "SIP ALG ve Çift NAT Denetimi",
+    icon: ShieldAlert
   }
 ];
 
@@ -80,6 +86,9 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
   const [isTracing, setIsTracing] = useState(false);
   const [traceError, setTraceError] = useState("");
   const [traceResult, setTraceResult] = useState(null);
+  const [algAuditLoading, setAlgAuditLoading] = useState(false);
+  const [algAuditResult, setAlgAuditResult] = useState(null);
+  const [algAuditError, setAlgAuditError] = useState("");
   const [traceCopied, setTraceCopied] = useState(false);
 
   // 3. SIP Capture State
@@ -306,6 +315,30 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
       tabRefs.current[nextTab.id]?.focus();
     }
   };
+
+  const runAlgNatAudit = async () => {
+    setAlgAuditLoading(true);
+    setAlgAuditError("");
+    try {
+      const res = await fetch(`${apiBase}/diagnostics/alg-audit`);
+      const js = await res.json();
+      if (!res.ok) {
+        setAlgAuditError(js?.detail || "SIP ALG / NAT denetimi yapılamadı.");
+      } else {
+        setAlgAuditResult(js);
+      }
+    } catch (e) {
+      setAlgAuditError("Sunucu bağlantı hatası.");
+    } finally {
+      setAlgAuditLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "alg-nat" && !algAuditResult && !algAuditLoading) {
+      runAlgNatAudit();
+    }
+  }, [activeTab]);
 
   // Run Ping
   const handleRunPing = async (e) => {
@@ -1589,6 +1622,120 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
           className="animate-in fade-in duration-200"
         >
           <SipDebuggerPanel backendHost={backendHost} embedded />
+        </div>
+      )}
+
+      {/* TAB 5: SIP ALG & DOUBLE-NAT AUDIT */}
+      {activeTab === "alg-nat" && (
+        <div
+          role="tabpanel"
+          id="troubleshooting-panel-alg-nat"
+          aria-labelledby="troubleshooting-tab-alg-nat"
+          className="space-y-4 animate-in fade-in duration-200"
+        >
+          <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border shadow-sm space-y-4 ${borderLight}`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+                  <ShieldAlert size={16} className={text} />
+                  <span>Otomatik SIP ALG &amp; Çift NAT (Double-NAT) Denetimi</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Yakalanan SIP INVITE/REGISTER başlıklarını (Via, Contact, SDP), aktif PJSIP uç noktalarını ve santral NAT yapısını tarayarak 32. saniye kopması ve tek yönlü ses sebeplerini tespit eder.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={algAuditLoading}
+                onClick={runAlgNatAudit}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-50 ${bg} ${hover}`}
+              >
+                <RefreshCw size={13} className={algAuditLoading ? "animate-spin" : ""} />
+                <span>{algAuditLoading ? "Taranıyor..." : "Şimdi Tara"}</span>
+              </button>
+            </div>
+
+            {algAuditError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 text-xs font-semibold text-rose-700 dark:text-rose-400">
+                {algAuditError}
+              </div>
+            )}
+
+            {algAuditResult && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Genel Durum</div>
+                    <div className={`text-sm font-black mt-1 ${
+                      algAuditResult.overall_status === "critical"
+                        ? "text-rose-600 dark:text-rose-400"
+                        : algAuditResult.overall_status === "warning"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-emerald-600 dark:text-emerald-400"
+                    }`}>
+                      {algAuditResult.overall_status === "critical"
+                        ? "SIP ALG / Kritik NAT Sorunu"
+                        : algAuditResult.overall_status === "warning"
+                        ? "NAT / CGNAT Uyarısı"
+                        : "Temiz (Anomali Yok)"}
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Taranan SIP Paketi / Cihaz</div>
+                    <div className="text-sm font-mono font-extrabold text-slate-800 dark:text-slate-100 mt-1">
+                      {algAuditResult.scanned_packets || 0} paket • {algAuditResult.scanned_contacts || 0} uç nokta
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Tespit Edilen Bulgu</div>
+                    <div className="text-sm font-mono font-extrabold text-slate-800 dark:text-slate-100 mt-1">
+                      {algAuditResult.critical_count || 0} kritik • {algAuditResult.warning_count || 0} uyarı
+                    </div>
+                  </div>
+                </div>
+
+                {(algAuditResult.findings || []).length === 0 ? (
+                  <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-2.5">
+                    <CheckCircle size={16} className="shrink-0" />
+                    <span>
+                      Aktif SIP paketlerinde ve kayıtlı uç noktalarda SIP ALG bozulması, CGNAT veya Çift NAT bulgusuna rastlanmadı. (Daha derin tarama için önce sngrep sekmesinden bir test çağrısı yakalayıp tekrar tarayabilirsiniz.)
+                    </span>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {algAuditResult.findings.map((f, idx) => (
+                      <div
+                        key={idx}
+                        className={`p-4 rounded-xl border space-y-1.5 ${
+                          f.severity === "critical"
+                            ? "bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60"
+                            : "bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
+                              f.severity === "critical" ? "bg-rose-600 text-white" : "bg-amber-500 text-white"
+                            }`}>
+                              {f.category}
+                            </span>
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-white">{f.summary}</span>
+                          </div>
+                          <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                            {f.endpoint} ({f.src_ip})
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700 dark:text-slate-300">{f.detail}</p>
+                        <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                          <strong>Çözüm Önerisi:</strong> {f.fix}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

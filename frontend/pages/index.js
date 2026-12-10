@@ -275,6 +275,7 @@ const SecurityPanel = dynamicPanel(() => import("../components/security/Security
 const TroubleshootingPanel = dynamicPanel(() => import("../components/dashboard/TroubleshootingPanel"));
 const LicenseModal = dynamic(() => import("../components/modals/LicenseModal"), { ssr: false });
 const SystemInfoModal = dynamic(() => import("../components/modals/SystemInfoModal"), { ssr: false });
+const PreCallReadinessCard = dynamic(() => import("../components/common/PreCallReadinessCard"), { ssr: false });
 const APIBudgetSettings = dynamicPanel(() => import("../components/settings/APIBudgetSettings"));
 const QueueSurveyReportPanel = dynamicPanel(() => import("../components/reports/QueueSurveyReportPanel"));
 const EnterpriseReportsPanel = dynamicPanel(() => import("../components/reports/EnterpriseReportsPanel"));
@@ -10339,6 +10340,9 @@ export default function Home() {
                     <span>Aygıtları Tara</span>
                   </button>
                 </div>
+
+                {/* 3-Second Pre-Call Readiness Check (Ağ, Tünel & Donanım Hazırlık Testi) */}
+                <PreCallReadinessCard visible={activeModalTab === "hardware"} />
 
                 {/* Quick Audio Hardware Check (Mikrofon & Hoparlör Hızlı Test Alanı) */}
                 <div className={`p-3.5 rounded-2xl border ${borderLight} bg-white/90 dark:bg-slate-900/90 shadow-xs space-y-3 ${activeModalTab === "hardware" ? "block" : "hidden"}`}>

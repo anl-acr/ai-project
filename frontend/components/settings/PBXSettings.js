@@ -308,8 +308,18 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
     jitter_buffer_enabled: false,
     jitter_buffer_mode: "adaptive",
     jitter_buffer_max_size: 200,
-    jitter_buffer_resync_threshold: 1000
+    jitter_buffer_resync_threshold: 1000,
+    qos_dscp_enabled: false,
+    qos_tos_audio: "ef",
+    qos_tos_sip: "cs3",
+    qos_cos_audio: 5,
+    qos_cos_sip: 3,
+    trunk_alert_enabled: false,
+    trunk_alert_emails: "",
+    trunk_alert_rtt_ms: 200
   });
+  const [testingTrunkAlert, setTestingTrunkAlert] = useState(false);
+  const [trunkAlertTestMsg, setTrunkAlertTestMsg] = useState("");
 
   const [trunks, setTrunks] = useState([]);
   const [trunkStatuses, setTrunkStatuses] = useState({});
@@ -389,7 +399,15 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
             jitter_buffer_enabled: Boolean(data.jitter_buffer_enabled),
             jitter_buffer_mode: data.jitter_buffer_mode || "adaptive",
             jitter_buffer_max_size: Number(data.jitter_buffer_max_size ?? 200),
-            jitter_buffer_resync_threshold: Number(data.jitter_buffer_resync_threshold ?? 1000)
+            jitter_buffer_resync_threshold: Number(data.jitter_buffer_resync_threshold ?? 1000),
+            qos_dscp_enabled: Boolean(data.qos_dscp_enabled),
+            qos_tos_audio: data.qos_tos_audio || "ef",
+            qos_tos_sip: data.qos_tos_sip || "cs3",
+            qos_cos_audio: Number(data.qos_cos_audio ?? 5),
+            qos_cos_sip: Number(data.qos_cos_sip ?? 3),
+            trunk_alert_enabled: Boolean(data.trunk_alert_enabled),
+            trunk_alert_emails: data.trunk_alert_emails || "",
+            trunk_alert_rtt_ms: Number(data.trunk_alert_rtt_ms ?? 200)
           }));
         }
       })
@@ -1152,6 +1170,169 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                         />
                         <span className="text-[9.5px] text-slate-400">Önerilen: 1000 ms</span>
                       </div>
+                    </div>
+                  )}
+
+                  {/* VoIP QoS / DSCP Packet Prioritization */}
+                  <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 cursor-pointer">
+                    <div>
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        VoIP QoS / DSCP Paket Önceliklendirme (EF / CS3)
+                      </span>
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Ses paketlerini DSCP EF (46), SIP sinyalleşmesini CS3 (24) ve 802.1p CoS ile işaretler; yoğun ofis ağlarında switch/router sese öncelik verir.
+                      </p>
+                    </div>
+                    <div className={`w-10 h-5 flex items-center rounded-full p-1 transition-colors shrink-0 ${settings.qos_dscp_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}>
+                      <div className={`bg-white w-3.5 h-3.5 rounded-full shadow-md transform transition-transform ${settings.qos_dscp_enabled ? "translate-x-4.5" : "translate-x-0"}`}></div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      className="hidden"
+                      checked={Boolean(settings.qos_dscp_enabled)}
+                      onChange={(e) => setSettings({ ...settings, qos_dscp_enabled: e.target.checked })}
+                    />
+                  </label>
+
+                  {settings.qos_dscp_enabled && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">RTP Ses DSCP</label>
+                        <select
+                          value={settings.qos_tos_audio || "ef"}
+                          onChange={(e) => setSettings({ ...settings, qos_tos_audio: e.target.value })}
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:${border}`}
+                        >
+                          <option value="ef">EF (DSCP 46 - Önerilen)</option>
+                          <option value="cs5">CS5 (DSCP 40)</option>
+                          <option value="af41">AF41 (DSCP 34)</option>
+                        </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">SIP Sinyal DSCP</label>
+                        <select
+                          value={settings.qos_tos_sip || "cs3"}
+                          onChange={(e) => setSettings({ ...settings, qos_tos_sip: e.target.value })}
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:${border}`}
+                        >
+                          <option value="cs3">CS3 (DSCP 24 - Önerilen)</option>
+                          <option value="af31">AF31 (DSCP 26)</option>
+                          <option value="ef">EF (DSCP 46)</option>
+                        </select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Ses CoS (802.1p)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={7}
+                          value={settings.qos_cos_audio ?? 5}
+                          onChange={(e) => setSettings({ ...settings, qos_cos_audio: Number(e.target.value) })}
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:${border}`}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">SIP CoS (802.1p)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={7}
+                          value={settings.qos_cos_sip ?? 3}
+                          onChange={(e) => setSettings({ ...settings, qos_cos_sip: Number(e.target.value) })}
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:${border}`}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* SIP Trunk Kesinti & Yüksek Gecikme E-Posta Alarmı */}
+              <div className="mt-4 border-t border-slate-100 dark:border-slate-800/60 pt-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <AlertTriangle size={16} className={text} />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    SIP Trunk Kesinti &amp; Gecikme E-Posta Alarmı
+                  </h3>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/60 dark:border-slate-800 cursor-pointer">
+                    <div>
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Proaktif Trunk Kesinti / Yüksek Gecikme E-Posta Bildirimi
+                      </span>
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Operatör dış hattı koptuğunda (Unreachable/Rejected) veya gecikme eşiği aştığında mevcut SMTP ayarınız üzerinden anında alarm ve düzelme maili gönderir.
+                      </p>
+                    </div>
+                    <div className={`w-10 h-5 flex items-center rounded-full p-1 transition-colors shrink-0 ${settings.trunk_alert_enabled ? bg : "bg-slate-300 dark:bg-slate-700"}`}>
+                      <div className={`bg-white w-3.5 h-3.5 rounded-full shadow-md transform transition-transform ${settings.trunk_alert_enabled ? "translate-x-4.5" : "translate-x-0"}`}></div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      className="hidden"
+                      checked={Boolean(settings.trunk_alert_enabled)}
+                      onChange={(e) => setSettings({ ...settings, trunk_alert_enabled: e.target.checked })}
+                    />
+                  </label>
+
+                  {settings.trunk_alert_enabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800 items-end">
+                      <div className="flex flex-col gap-1 sm:col-span-2">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Alarm Alıcı E-Posta Adresleri (Virgülle)</label>
+                        <input
+                          type="text"
+                          value={settings.trunk_alert_emails || ""}
+                          onChange={(e) => setSettings({ ...settings, trunk_alert_emails: e.target.value })}
+                          placeholder="noc@firma.com, destek@firma.com (boşsa sistem bildirim mailine gider)"
+                          className={`px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:${border}`}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Yüksek Gecikme Eşiği (ms)</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={50}
+                            max={2000}
+                            step={25}
+                            value={settings.trunk_alert_rtt_ms ?? 200}
+                            onChange={(e) => setSettings({ ...settings, trunk_alert_rtt_ms: Number(e.target.value) })}
+                            className={`w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:${border}`}
+                          />
+                          <button
+                            type="button"
+                            disabled={testingTrunkAlert}
+                            onClick={async () => {
+                              setTestingTrunkAlert(true);
+                              setTrunkAlertTestMsg("");
+                              try {
+                                const res = await fetch(`${API_BASE}/api/trunks/health-alert/test`, {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ emails: settings.trunk_alert_emails || "" })
+                                });
+                                const js = await res.json().catch(() => ({}));
+                                setTrunkAlertTestMsg(res.ok ? (js.message || "Test alarm maili gönderildi.") : (js.detail || "Gönderilemedi."));
+                              } catch (e) {
+                                setTrunkAlertTestMsg("Bağlantı hatası.");
+                              } finally {
+                                setTestingTrunkAlert(false);
+                              }
+                            }}
+                            className={`px-2.5 py-1.5 rounded-xl text-[10.5px] font-bold border ${lightBg} ${text} ${borderLight} whitespace-nowrap cursor-pointer disabled:opacity-50`}
+                            title="Mevcut SMTP ayarıyla test trunk alarm maili gönder"
+                          >
+                            {testingTrunkAlert ? "..." : "Test Maili"}
+                          </button>
+                        </div>
+                      </div>
+                      {trunkAlertTestMsg && (
+                        <div className="sm:col-span-3 text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                          {trunkAlertTestMsg}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

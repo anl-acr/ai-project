@@ -2505,7 +2505,18 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
                 <KpiCard label="Ortalama MOS Puanı" value={`${summary.avg_mos ?? "4.40"} / 4.50`} sub="ITU-T G.107 E-Model" icon={Wifi} theme={{ lightBg, lightText }} />
                 <KpiCard label="Ortalama Jitter" value={`${summary.avg_jitter_ms || 0} ms`} sub="Hedef: < 30 ms" icon={Activity} theme={{ lightBg, lightText }} />
-                <KpiCard label="Paket Kaybı (Loss)" value={`%${summary.avg_packet_loss_pct || 0}`} sub="Hedef: < %1.0" icon={AlertTriangle} alert={(summary.avg_packet_loss_pct || 0) >= 2} theme={{ lightBg, lightText }} />
+                <KpiCard
+                  label="Paket Kaybı (Loss)"
+                  value={`%${summary.avg_packet_loss_pct || 0}`}
+                  sub={
+                    (summary.one_way_zero_rtp_calls || 0) > 0
+                      ? `${summary.one_way_zero_rtp_calls} tek yönlü / sıfır RTP çağrı!`
+                      : "Hedef: < %1.0"
+                  }
+                  icon={AlertTriangle}
+                  alert={(summary.avg_packet_loss_pct || 0) >= 2 || (summary.one_way_zero_rtp_calls || 0) > 0}
+                  theme={{ lightBg, lightText }}
+                />
                 <KpiCard label="Ortalama Gecikme (RTT)" value={`${summary.avg_rtt_ms || 0} ms`} sub="Uçtan uca RTP gecikmesi" icon={Clock} theme={{ lightBg, lightText }} />
                 <KpiCard label="Analiz Edilen Medya" value={summary.total_analyzed_streams || 0} sub={`${summary.live_webrtc_samples || 0} canlı WebRTC örneği`} icon={Headphones} theme={{ lightBg, lightText }} />
               </div>
@@ -2560,7 +2571,19 @@ export default function EnterpriseReportsPanel({ backendHost, reportType = "brea
                   let diagLabel = "Normal";
                   let diagCls = "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300";
                   let diagTip = "Gelen ve giden ses hatları sağlıklı.";
-                  if (rootSeg === "tunnel_link") {
+                  if (rootSeg === "zero_rtp_both") {
+                    diagLabel = "Sıfır RTP (Sessiz)";
+                    diagCls = "bg-rose-600 text-white";
+                    diagTip = "Çağrı açıldı ancak çift yönde de hiç RTP ses paketi akmadı (NAT/Firewall port 10000-20000 engeli).";
+                  } else if (rootSeg === "one_way_rx_zero") {
+                    diagLabel = "Tek Yönlü (Gelen Yok)";
+                    diagCls = "bg-rose-600 text-white";
+                    diagTip = "Tek yönlü ses: Karşı taraftan hiç RTP ses paketi gelmedi (NAT / Firewall / SIP ALG kontrol edin).";
+                  } else if (rootSeg === "one_way_tx_zero") {
+                    diagLabel = "Tek Yönlü (Giden Yok)";
+                    diagCls = "bg-rose-600 text-white";
+                    diagTip = "Tek yönlü ses: Giden yönde hiç RTP ses paketi ulaşmadı (Upload firewall / NAT / mikrofon kontrol edin).";
+                  } else if (rootSeg === "tunnel_link") {
                     diagLabel = "Tünel Hattı (wg0)";
                     diagCls = "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300";
                     diagTip = `Santral ↔ Tünel Hub (wg0) hattında dalgalanma (±${r.tunnel_jitter_ms ?? 0} ms)`;

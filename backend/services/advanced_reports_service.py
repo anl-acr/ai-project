@@ -2724,7 +2724,15 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
         user_leg_jit = round(max(0.0, float(user_leg_jit)), 2)
 
     root_cause = str(payload.get("root_cause_segment") or "").strip().lower()
-    if root_cause not in ("none", "user_network", "tunnel_link", "trunk_interface", "mixed"):
+    if pkts_rx == 0 and pkts_sent >= 15:
+        root_cause = "one_way_rx_zero"
+        raw_issue_dir = "download"
+        mos_score, grade = 1.0, "poor"
+    elif pkts_sent == 0 and pkts_rx >= 15:
+        root_cause = "one_way_tx_zero"
+        raw_issue_dir = "upload"
+        mos_score, grade = 1.0, "poor"
+    elif root_cause not in ("none", "user_network", "tunnel_link", "trunk_interface", "mixed", "one_way_rx_zero", "one_way_tx_zero", "zero_rtp_both"):
         if grade in ("excellent", "good") and raw_issue_dir == "none":
             root_cause = "none"
         elif conn_path == "tunnel" and tun_jit_f is not None:
@@ -2801,8 +2809,9 @@ async def record_asterisk_rtcp_quality(
     remote_number: str = "",
     direction: str = "inbound",
     tenant_id: str = "tenant-default",
+    talk_sec: int = 0,
 ) -> None:
-    """Parses Asterisk CHANNEL(rtpqos,audio,all) + resolves Linux egress NIC via `ip route get` and persists real RTCP VoipQualityLog."""
+    """Parses Asterisk CHANNEL(rtpqos,audio,all), detects One-Way Audio / Zero-RTP, resolves Linux egress NIC via `ip route get`, and persists real RTCP VoipQualityLog."""
     raw = str(rtpqos_str or "").strip()
     if not raw or "=" not in raw:
         return
@@ -2815,7 +2824,10 @@ async def record_asterisk_rtcp_quality(
 
         rx_count = max(0, int(float(kv.get("rxcount") or 0)))
         tx_count = max(0, int(float(kv.get("txcount") or 0)))
-        if (rx_count + tx_count) < 10:
+        one_way_rx_zero = (rx_count == 0 and tx_count >= 10)
+        one_way_tx_zero = (tx_count == 0 and rx_count >= 10)
+        zero_rtp_both = (rx_count == 0 and tx_count == 0 and int(talk_sec or 0) >= 5)
+        if not (one_way_rx_zero or one_way_tx_zero or zero_rtp_both) and (rx_count + tx_count) < 10:
             return
 
         # Asterisk reports rxjitter, txjitter, rtt in seconds (e.g. 0.004210)
@@ -2825,14 +2837,17 @@ async def record_asterisk_rtcp_quality(
         lp = max(0, int(float(kv.get("lp") or 0)))     # local packets lost (incoming into Asterisk)
         rlp = max(0, int(float(kv.get("rlp") or 0)))   # remote packets lost (outgoing from Asterisk)
 
-        rx_loss_pct = round((lp / max(1, rx_count + lp)) * 100.0, 2) if (rx_count + lp) > 0 else 0.0
-        tx_loss_pct = round((rlp / max(1, tx_count + rlp)) * 100.0, 2) if (tx_count + rlp) > 0 else 0.0
+        rx_loss_pct = 100.0 if (one_way_rx_zero or zero_rtp_both) else (round((lp / max(1, rx_count + lp)) * 100.0, 2) if (rx_count + lp) > 0 else 0.0)
+        tx_loss_pct = 100.0 if (one_way_tx_zero or zero_rtp_both) else (round((rlp / max(1, tx_count + rlp)) * 100.0, 2) if (tx_count + rlp) > 0 else 0.0)
         overall_jit = max(rx_jit_ms, tx_jit_ms)
         overall_loss = max(rx_loss_pct, tx_loss_pct)
-        mos_score, grade = _compute_mos_from_metrics(rtt_ms, overall_jit, overall_loss)
+        if one_way_rx_zero or one_way_tx_zero or zero_rtp_both:
+            mos_score, grade = 1.0, "poor"
+        else:
+            mos_score, grade = _compute_mos_from_metrics(rtt_ms, overall_jit, overall_loss)
 
-        rx_bad = rx_jit_ms >= 30.0 or rx_loss_pct >= 1.0
-        tx_bad = tx_jit_ms >= 30.0 or tx_loss_pct >= 1.0
+        rx_bad = one_way_rx_zero or zero_rtp_both or rx_jit_ms >= 30.0 or rx_loss_pct >= 1.0
+        tx_bad = one_way_tx_zero or zero_rtp_both or tx_jit_ms >= 30.0 or tx_loss_pct >= 1.0
         issue_dir = "both" if (rx_bad and tx_bad) else ("upload" if tx_bad else ("download" if rx_bad else "none"))
 
         from backend.services.network_quality_service import resolve_interface_for_ip
@@ -2844,9 +2859,16 @@ async def record_asterisk_rtcp_quality(
         is_trunk = bool(trunk_name)
         conn_path = "sip_trunk" if is_trunk else ("tunnel" if iface_name.startswith("wg") else "direct_lan")
         iface_label = f"{iface_name} ({trunk_name})" if (iface_name and trunk_name) else (iface_name or (trunk_name or "SIP"))
-        root_cause = "none" if (grade in ("excellent", "good") and issue_dir == "none") else (
-            "trunk_interface" if is_trunk else ("tunnel_link" if conn_path == "tunnel" else "user_network")
-        )
+        if zero_rtp_both:
+            root_cause = "zero_rtp_both"
+        elif one_way_rx_zero:
+            root_cause = "one_way_rx_zero"
+        elif one_way_tx_zero:
+            root_cause = "one_way_tx_zero"
+        else:
+            root_cause = "none" if (grade in ("excellent", "good") and issue_dir == "none") else (
+                "trunk_interface" if is_trunk else ("tunnel_link" if conn_path == "tunnel" else "user_network")
+            )
 
         async with AsyncSessionLocal() as db:
             # Skip duplicate if this exact call_id + connection_path was already logged
@@ -3061,6 +3083,7 @@ async def report_voip_quality(
     tot = len(items)
     upload_issue_calls = sum(1 for i in items if i.get("issue_direction") in ("upload", "both"))
     download_issue_calls = sum(1 for i in items if i.get("issue_direction") in ("download", "both"))
+    one_way_zero_rtp_calls = sum(1 for i in items if i.get("root_cause_segment") in ("one_way_rx_zero", "one_way_tx_zero", "zero_rtp_both"))
     return {
         "summary": {
             "total_analyzed_streams": tot,
@@ -3071,6 +3094,7 @@ async def report_voip_quality(
             "avg_rtt_ms": round(sum(i["rtt_ms"] for i in items) / max(1, tot), 2) if tot > 0 else 0.0,
             "upload_issue_calls": upload_issue_calls,
             "download_issue_calls": download_issue_calls,
+            "one_way_zero_rtp_calls": one_way_zero_rtp_calls,
             "grades": grades,
         },
         "by_extension": by_extension,

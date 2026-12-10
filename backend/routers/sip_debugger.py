@@ -3,7 +3,9 @@ import sys
 import re
 import json
 import time
+import datetime
 import shutil
+import subprocess
 import asyncio
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel
@@ -517,6 +519,214 @@ async def clear_sip_traces():
     """Clears all captured SIP call sessions and raw packet buffers."""
     sip_trapper.clear_traces()
     return {"status": "success", "message": "Tüm SIP izleri temizlendi."}
+
+
+def _is_rfc1918_ip(ip_str: str) -> bool:
+    s = str(ip_str or "").strip()
+    if re.match(r"^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$", s):
+        return True
+    if re.match(r"^192\.168\.\d{1,3}\.\d{1,3}$", s):
+        return True
+    m = re.match(r"^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$", s)
+    if m and 16 <= int(m.group(1)) <= 31:
+        return True
+    return False
+
+
+def _is_cgnat_ip(ip_str: str) -> bool:
+    m = re.match(r"^100\.(\d{1,3})\.\d{1,3}\.\d{1,3}$", str(ip_str or "").strip())
+    return bool(m and 64 <= int(m.group(1)) <= 127)
+
+
+def _is_public_ipv4(ip_str: str) -> bool:
+    s = str(ip_str or "").strip()
+    if not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", s):
+        return False
+    if s.startswith(("127.", "0.", "169.254.")):
+        return False
+    return not _is_rfc1918_ip(s) and not _is_cgnat_ip(s)
+
+
+def _run_alg_and_nat_audit_sync() -> Dict[str, Any]:
+    findings: List[Dict[str, Any]] = []
+    seen_keys = set()
+
+    def _add_finding(key: str, severity: str, category: str, endpoint: str, src_ip: str, summary: str, detail: str, fix: str):
+        if key in seen_keys:
+            return
+        seen_keys.add(key)
+        findings.append({
+            "severity": severity,
+            "category": category,
+            "endpoint": endpoint,
+            "src_ip": src_ip,
+            "summary": summary,
+            "detail": detail,
+            "fix": fix,
+        })
+
+    # 1) Inspect recent raw SIP frames captured in SipTrapper
+    with sip_trapper._lock:
+        pkts = list(sip_trapper.packets[-400:])
+
+    scanned_packets = 0
+    for pkt in pkts:
+        raw = str(pkt.get("raw") or "")
+        if not raw or len(raw) < 30:
+            continue
+        method = str(pkt.get("method") or "").upper()
+        if method not in ("INVITE", "REGISTER", "200 OK", "200"):
+            continue
+        scanned_packets += 1
+        src_ip = str(pkt.get("src_ip") or "").strip()
+        src_port = int(pkt.get("src_port") or 0)
+        from_hdr = str(pkt.get("from_user") or pkt.get("from") or src_ip).strip()
+
+        via_matches = re.findall(r"(?im)^(?:Via|v)\s*:\s*SIP/2\.0/\S+\s+([0-9.]+)(?::(\d+))?([^\r\n]*)", raw)
+        contact_m = re.search(r"(?im)^(?:Contact|m)\s*:[^<\r\n]*<?sips?:(?:[^@>\r\n]+@)?([0-9.]+)(?::(\d+))?", raw)
+        sdp_c_m = re.search(r"(?im)^c=IN\s+IP4\s+([0-9.]+)", raw)
+
+        contact_ip = contact_m.group(1) if contact_m else ""
+        contact_port = int(contact_m.group(2)) if (contact_m and contact_m.group(2)) else 0
+        sdp_ip = sdp_c_m.group(1) if sdp_c_m else ""
+        via_ips = [m[0] for m in via_matches]
+
+        if _is_public_ipv4(src_ip):
+            first_via_ip = via_ips[0] if via_ips else ""
+            if first_via_ip == src_ip and ((contact_ip and _is_rfc1918_ip(contact_ip)) or (sdp_ip and _is_rfc1918_ip(sdp_ip))):
+                _add_finding(
+                    f"alg_partial_{src_ip}",
+                    "critical",
+                    "SIP ALG",
+                    from_hdr,
+                    src_ip,
+                    "Kısmi SIP ALG Bozulması Tespit Edildi",
+                    f"Paket dış IP'den ({src_ip}) geldi; Via başlığı dış IP'ye çevrilmiş ancak Contact ({contact_ip or '-'}) veya SDP medya IP'si ({sdp_ip or '-'}) hâlâ yerel ağ IP'si taşıyor.",
+                    "Müşteri modem/router/firewall üzerinden SIP ALG (SIP Helper) özelliğini kapatın. (FortiGate: set sip-nat-trace disable, MikroTik: /ip firewall service-port disable sip).",
+                )
+            elif contact_ip == src_ip and contact_port == 5060 and src_port > 10000:
+                _add_finding(
+                    f"alg_port_{src_ip}",
+                    "critical",
+                    "SIP ALG",
+                    from_hdr,
+                    src_ip,
+                    "SIP ALG Port Yeniden Yazma Şüphesi (5060 Çakışması)",
+                    f"Gerçek UDP kaynak portu {src_port} olmasına rağmen Contact başlığında {contact_ip}:5060 yazıyor. Modemdeki SIP ALG port numarasını bozuyor.",
+                    "Router/Firewall üzerinde SIP ALG'yi devre dışı bırakın; aksi halde gelen çağrılar ve 32. saniye ACK paketleri düşer.",
+                )
+            elif sdp_ip and _is_rfc1918_ip(sdp_ip):
+                _add_finding(
+                    f"sdp_priv_{src_ip}",
+                    "warning",
+                    "NAT / Tek Yönlü Ses",
+                    from_hdr,
+                    src_ip,
+                    "SDP Medya IP'si Yerel Ağ (RFC1918) Sızdırıyor",
+                    f"Dış IP ({src_ip}) üzerinden gelen {method} paketinde SDP c=IN IP4 {sdp_ip} bulunuyor.",
+                    "İlgili SIP cihazda veya trunk profilinde NAT/STUN ve rtp_symmetric ayarlarını kontrol edin.",
+                )
+
+        priv_vias = list(dict.fromkeys([ip for ip in via_ips if _is_rfc1918_ip(ip)]))
+        cgnat_ips = [ip for ip in ([src_ip, contact_ip, sdp_ip] + via_ips) if _is_cgnat_ip(ip)]
+        if cgnat_ips:
+            _add_finding(
+                f"cgnat_{src_ip}",
+                "warning",
+                "Çift NAT / CGNAT",
+                from_hdr,
+                src_ip,
+                "CGNAT (100.64.x.x) IP Bloğu Tespit Edildi",
+                f"SIP akışında operatör CGNAT adresi ({cgnat_ips[0]}) görüldü. CGNAT arkasındaki hatlarda gelen çağrılar ve RTP port eşlemesi kararsız olabilir.",
+                "Sabit dış IP (Statik IP) veya Nornia Connect WireGuard tüneli üzerinden bağlantı önerilir.",
+            )
+        elif len(priv_vias) >= 2:
+            subnets = {".".join(ip.split(".")[:2]) for ip in priv_vias}
+            if len(subnets) >= 2:
+                _add_finding(
+                    f"dnat_{src_ip}",
+                    "warning",
+                    "Çift NAT (Double-NAT)",
+                    from_hdr,
+                    src_ip,
+                    "Çoklu Yerel Alt Ağ / Çift NAT Tespit Edildi",
+                    f"Via başlıklarında birden fazla özel ağ katmanı ({' → '.join(priv_vias)}) görüldü. Modem + Router arka arkaya NAT yapıyor olabilir.",
+                    "Modemi Bridge (Köprü) moda alın veya VoIP cihazlarını tek NAT katmanı altına taşıyın.",
+                )
+
+    # 2) Inspect live Asterisk PJSIP Contacts
+    scanned_contacts = 0
+    ast_bin = shutil.which("asterisk")
+    if ast_bin:
+        try:
+            proc = subprocess.run(
+                [ast_bin, "-rx", "pjsip show contacts"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                for line in proc.stdout.splitlines():
+                    s = line.strip()
+                    if not s.startswith("Contact:"):
+                        continue
+                    scanned_contacts += 1
+                    m_ep = re.search(r"Contact:\s+([^/\s]+)/sips?:(?:[^@\s]+@)?([0-9.]+)(?::(\d+))?", s)
+                    if not m_ep:
+                        continue
+                    ep_name, c_ip, c_port = m_ep.group(1), m_ep.group(2), m_ep.group(3) or "5060"
+                    if _is_cgnat_ip(c_ip):
+                        _add_finding(
+                            f"contact_cgnat_{ep_name}",
+                            "warning",
+                            "Çift NAT / CGNAT",
+                            ep_name,
+                            c_ip,
+                            f"{ep_name} CGNAT ({c_ip}) Üzerinden Kayıtlı",
+                            f"Aktif PJSIP contact URI'si CGNAT IP bloğunda ({c_ip}:{c_port}).",
+                            "Uzak aboneyi Web Telefon / Nornia Connect üzerinden veya statik IP ile bağlayın.",
+                        )
+        except Exception:
+            pass
+
+    # 3) Check Server NAT Config Hygiene
+    try:
+        from backend.main import settings_db
+        nat_cfg = settings_db.get("nat") or {}
+        if nat_cfg.get("enabled") and not str(nat_cfg.get("extern_ip") or "").strip():
+            _add_finding(
+                "srv_nat_no_extip",
+                "warning",
+                "Santral NAT Ayarı",
+                "Santral (PJSIP)",
+                sip_trapper.local_ip,
+                "NAT Aktif Ancak Dış (External) IP Boş",
+                "Santralde PJSIP NAT ayarı açık görünüyor ancak External IP adresi tanımlanmamış.",
+                "Ayarlar → NAT & Harici IP ekranından santralin sabit dış IP adresini tanımlayın.",
+            )
+    except Exception:
+        pass
+
+    crit_cnt = sum(1 for f in findings if f["severity"] == "critical")
+    warn_cnt = sum(1 for f in findings if f["severity"] == "warning")
+    overall = "critical" if crit_cnt > 0 else ("warning" if warn_cnt > 0 else "clean")
+
+    return {
+        "status": "success",
+        "overall_status": overall,
+        "critical_count": crit_cnt,
+        "warning_count": warn_cnt,
+        "scanned_packets": scanned_packets,
+        "scanned_contacts": scanned_contacts,
+        "findings": findings,
+        "checked_at": datetime.datetime.now().strftime("%H:%M:%S"),
+    }
+
+
+@router.get("/diagnostics/alg-audit")
+async def run_sip_alg_nat_audit():
+    """Audits captured SIP traffic, Asterisk PJSIP contacts, and server NAT config for SIP ALG & Double-NAT anomalies."""
+    return await asyncio.to_thread(_run_alg_and_nat_audit_sync)
 
 
 @router.websocket("/ws")

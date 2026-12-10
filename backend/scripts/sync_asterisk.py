@@ -572,6 +572,14 @@ icesupport=yes
             + (["g729"] if has_codec_g729_s else [])
             + (["opus"] if has_codec_opus_s else [])
         )
+        pbx_qos_s = sdata.get("pbx", {}) if isinstance(sdata.get("pbx"), dict) else {}
+        qos_en_s = bool(pbx_qos_s.get("qos_dscp_enabled", False))
+        qos_ta_s = str(pbx_qos_s.get("qos_tos_audio") or "ef").strip().lower()
+        qos_ts_s = str(pbx_qos_s.get("qos_tos_sip") or "cs3").strip().lower()
+        qos_ca_s = max(0, min(7, int(pbx_qos_s.get("qos_cos_audio") if pbx_qos_s.get("qos_cos_audio") is not None else 5)))
+        qos_cs_s = max(0, min(7, int(pbx_qos_s.get("qos_cos_sip") if pbx_qos_s.get("qos_cos_sip") is not None else 3)))
+        qos_ep_s = f"tos_audio={qos_ta_s}\ncos_audio={qos_ca_s}\ntos_video=af41\ncos_video=4\n" if qos_en_s else ""
+        qos_tr_s = f"tos={qos_ts_s}\ncos={qos_cs_s}\n" if qos_en_s else ""
         pjsip_ep_safety_lines = (
             "rtp_timeout=60\n"
             "rtp_timeout_hold=600\n"
@@ -579,6 +587,7 @@ icesupport=yes
             "timers=yes\n"
             "timers_min_se=90\n"
             "timers_sess_expires=1800\n"
+            + qos_ep_s
         )
         has_ast_cert = os.path.exists("/etc/asterisk/keys/asterisk.pem")
         has_ast_priv = os.path.exists("/etc/asterisk/keys/webphone_privkey.pem")
@@ -686,22 +695,22 @@ local_net={b_net}
 type=transport
 protocol=udp
 bind={default_bind_addr_s}
-{nat_lines}
+{qos_tr_s}{nat_lines}
 [transport-tcp]
 type=transport
 protocol=tcp
 bind={default_bind_addr_s}
-{nat_lines}
+{qos_tr_s}{nat_lines}
 {custom_transports_s}{tls_block}[transport-ws]
 type=transport
 protocol=ws
 bind=0.0.0.0:8088
-{nat_lines}
+{qos_tr_s}{nat_lines}
 [transport-wss]
 type=transport
 protocol=wss
 bind=0.0.0.0:8089
-{nat_lines}"""
+{qos_tr_s}{nat_lines}"""
         if not has_exp_op_t:
             op_proto_s = str(primary_t_ref.get("protocol") or "udp").lower() if primary_t_ref else "udp"
             op_lb_s = _extract_lb_s(primary_t_ref) if primary_t_ref else None

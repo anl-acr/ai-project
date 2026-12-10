@@ -1086,6 +1086,14 @@ class PBXSettingsSchema(BaseModel):
     jitter_buffer_mode: Optional[str] = "adaptive"  # adaptive | fixed
     jitter_buffer_max_size: Optional[int] = 200  # ms (40..600)
     jitter_buffer_resync_threshold: Optional[int] = 1000  # ms (200..3000)
+    qos_dscp_enabled: Optional[bool] = False
+    qos_tos_audio: Optional[str] = "ef"
+    qos_tos_sip: Optional[str] = "cs3"
+    qos_cos_audio: Optional[int] = 5
+    qos_cos_sip: Optional[int] = 3
+    trunk_alert_enabled: Optional[bool] = False
+    trunk_alert_emails: Optional[str] = ""
+    trunk_alert_rtt_ms: Optional[int] = 200
     numbering_plan: Optional[NumberingPlanSchema] = None
 
 class NATSettingsSchema(BaseModel):
@@ -1846,6 +1854,14 @@ DEFAULT_SETTINGS = {
         "jitter_buffer_mode": "adaptive",
         "jitter_buffer_max_size": 200,
         "jitter_buffer_resync_threshold": 1000,
+        "qos_dscp_enabled": False,
+        "qos_tos_audio": "ef",
+        "qos_tos_sip": "cs3",
+        "qos_cos_audio": 5,
+        "qos_cos_sip": 3,
+        "trunk_alert_enabled": False,
+        "trunk_alert_emails": "",
+        "trunk_alert_rtt_ms": 200,
         "numbering_plan": {
             "extension_range": {"start": 1000, "end": 1099},
             "queue_range": {"start": 6000, "end": 6099},
@@ -4046,6 +4062,14 @@ async def get_pbx_settings():
     pbx.setdefault("jitter_buffer_mode", "adaptive")
     pbx.setdefault("jitter_buffer_max_size", 200)
     pbx.setdefault("jitter_buffer_resync_threshold", 1000)
+    pbx.setdefault("qos_dscp_enabled", False)
+    pbx.setdefault("qos_tos_audio", "ef")
+    pbx.setdefault("qos_tos_sip", "cs3")
+    pbx.setdefault("qos_cos_audio", 5)
+    pbx.setdefault("qos_cos_sip", 3)
+    pbx.setdefault("trunk_alert_enabled", False)
+    pbx.setdefault("trunk_alert_emails", "")
+    pbx.setdefault("trunk_alert_rtt_ms", 200)
     return pbx
 
 @app.post("/api/settings/pbx")
@@ -4061,11 +4085,29 @@ async def save_pbx_settings(payload: PBXSettingsSchema, background_tasks: Backgr
     new_pbx["jitter_buffer_mode"] = jb_mode
     new_pbx["jitter_buffer_max_size"] = max(40, min(600, int(new_pbx.get("jitter_buffer_max_size") or 200)))
     new_pbx["jitter_buffer_resync_threshold"] = max(200, min(3000, int(new_pbx.get("jitter_buffer_resync_threshold") or 1000)))
+    valid_dscp = {"ef", "af41", "af31", "cs5", "cs4", "cs3", "cs2", "cs0"}
+    tos_a = str(new_pbx.get("qos_tos_audio") or "ef").strip().lower()
+    tos_s = str(new_pbx.get("qos_tos_sip") or "cs3").strip().lower()
+    new_pbx["qos_tos_audio"] = tos_a if tos_a in valid_dscp else "ef"
+    new_pbx["qos_tos_sip"] = tos_s if tos_s in valid_dscp else "cs3"
+    new_pbx["qos_cos_audio"] = max(0, min(7, int(new_pbx.get("qos_cos_audio") if new_pbx.get("qos_cos_audio") is not None else 5)))
+    new_pbx["qos_cos_sip"] = max(0, min(7, int(new_pbx.get("qos_cos_sip") if new_pbx.get("qos_cos_sip") is not None else 3)))
+    new_pbx["trunk_alert_enabled"] = bool(new_pbx.get("trunk_alert_enabled", False))
+    new_pbx["trunk_alert_emails"] = str(new_pbx.get("trunk_alert_emails") or "").strip()
+    new_pbx["trunk_alert_rtt_ms"] = max(50, min(2000, int(new_pbx.get("trunk_alert_rtt_ms") or 200)))
+
     jb_changed = (
         bool(prev_pbx.get("jitter_buffer_enabled", False)) != bool(new_pbx.get("jitter_buffer_enabled", False))
         or str(prev_pbx.get("jitter_buffer_mode") or "adaptive") != new_pbx["jitter_buffer_mode"]
         or int(prev_pbx.get("jitter_buffer_max_size") or 200) != new_pbx["jitter_buffer_max_size"]
         or int(prev_pbx.get("jitter_buffer_resync_threshold") or 1000) != new_pbx["jitter_buffer_resync_threshold"]
+    )
+    qos_changed = (
+        bool(prev_pbx.get("qos_dscp_enabled", False)) != bool(new_pbx.get("qos_dscp_enabled", False))
+        or str(prev_pbx.get("qos_tos_audio") or "ef") != new_pbx["qos_tos_audio"]
+        or str(prev_pbx.get("qos_tos_sip") or "cs3") != new_pbx["qos_tos_sip"]
+        or int(prev_pbx.get("qos_cos_audio") if prev_pbx.get("qos_cos_audio") is not None else 5) != new_pbx["qos_cos_audio"]
+        or int(prev_pbx.get("qos_cos_sip") if prev_pbx.get("qos_cos_sip") is not None else 3) != new_pbx["qos_cos_sip"]
     )
     settings_db["pbx"] = new_pbx
     save_settings(settings_db)
@@ -4075,6 +4117,8 @@ async def save_pbx_settings(payload: PBXSettingsSchema, background_tasks: Backgr
     os.environ["AMI_SECRET"] = payload.ami_secret
     if jb_changed:
         regenerate_extensions_custom_conf(background_tasks)
+    if qos_changed:
+        regenerate_pjsip_custom_conf(background_tasks)
     return {"status": "success", "message": "Santral ayarları başarıyla kaydedildi."}
 
 @app.get("/api/settings/nat")
@@ -5626,6 +5670,22 @@ def regenerate_pjsip_custom_conf(background_tasks: Optional[BackgroundTasks] = N
         + (["g729"] if has_codec_g729 else [])
         + (["opus"] if has_codec_opus else [])
     )
+    pbx_qos_cfg = settings_db.get("pbx", {}) if isinstance(settings_db.get("pbx"), dict) else {}
+    qos_enabled = bool(pbx_qos_cfg.get("qos_dscp_enabled", False))
+    qos_tos_audio = str(pbx_qos_cfg.get("qos_tos_audio") or "ef").strip().lower()
+    qos_tos_sip = str(pbx_qos_cfg.get("qos_tos_sip") or "cs3").strip().lower()
+    qos_cos_audio = max(0, min(7, int(pbx_qos_cfg.get("qos_cos_audio") if pbx_qos_cfg.get("qos_cos_audio") is not None else 5)))
+    qos_cos_sip = max(0, min(7, int(pbx_qos_cfg.get("qos_cos_sip") if pbx_qos_cfg.get("qos_cos_sip") is not None else 3)))
+    qos_ep_lines = (
+        f"tos_audio={qos_tos_audio}\ncos_audio={qos_cos_audio}\ntos_video=af41\ncos_video=4\n"
+        if qos_enabled
+        else ""
+    )
+    qos_transport_lines = (
+        f"tos={qos_tos_sip}\ncos={qos_cos_sip}\n"
+        if qos_enabled
+        else ""
+    )
     pjsip_ep_safety_lines = (
         "rtp_timeout=60\n"
         "rtp_timeout_hold=600\n"
@@ -5633,6 +5693,7 @@ def regenerate_pjsip_custom_conf(background_tasks: Optional[BackgroundTasks] = N
         "timers=yes\n"
         "timers_min_se=90\n"
         "timers_sess_expires=1800\n"
+        + qos_ep_lines
     )
 
     has_ast_cert = os.path.exists("/etc/asterisk/keys/asterisk.pem")
@@ -5743,22 +5804,22 @@ local_net={b_net}
 type=transport
 protocol=udp
 bind={default_bind_addr}
-{nat_lines}
+{qos_transport_lines}{nat_lines}
 [transport-tcp]
 type=transport
 protocol=tcp
 bind={default_bind_addr}
-{nat_lines}
+{qos_transport_lines}{nat_lines}
 {custom_transports_block}{tls_transport_block}[transport-ws]
 type=transport
 protocol=ws
 bind=0.0.0.0:8088
-{nat_lines}
+{qos_transport_lines}{nat_lines}
 [transport-wss]
 type=transport
 protocol=wss
 bind=0.0.0.0:8089
-{nat_lines}
+{qos_transport_lines}{nat_lines}
 """
     if not has_explicit_operator_trunk:
         op_ref_safe_name = (
@@ -34626,6 +34687,7 @@ async def end_call_endpoint(
                             remote_number=_rtcp_rem,
                             direction=_rtcp_dir,
                             tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
+                            talk_sec=int(db_call.talk_duration or 0),
                         )
                     )
             except Exception as ex_an:
@@ -64951,6 +65013,24 @@ async def on_startup_scheduled_reports_worker():
         start_network_quality_monitor()
     except Exception as e_nq:
         print(f"[NetworkQuality Startup Error]: {e_nq}")
+    try:
+        from backend.services.trunk_health_service import start_trunk_health_monitor
+        start_trunk_health_monitor()
+    except Exception as e_th:
+        print(f"[TrunkHealth Startup Error]: {e_th}")
+
+
+@app.post("/api/trunks/health-alert/test")
+async def test_trunk_health_alert_endpoint(payload: dict = Body(default={}), user_info: dict = Depends(get_user_info)):
+    from backend.services.trunk_health_service import send_test_trunk_alert_email
+    emails = str((payload or {}).get("emails") or "").strip()
+    res = await send_test_trunk_alert_email(override_emails=emails)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error") or "Test alarm e-postası gönderilemedi (SMTP ayarlarını kontrol edin).")
+    return {
+        "status": "success",
+        "message": f"Test alarm e-postası gönderildi: {', '.join(res.get('recipients') or [])}",
+    }
 
 
 @app.get("/api/system/network-quality")
