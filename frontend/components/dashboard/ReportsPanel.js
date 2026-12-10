@@ -5044,8 +5044,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     const fromUser = fromExt && Array.isArray(users)
       ? users.find((u) => String(u.extension || "").trim() === fromExt)
       : null;
+    const rawType = String(lastHop?.type || call.transfer_type || "").toLowerCase();
+    const isAiTransfer = Boolean(rawType.includes("ai") || fromExt.toUpperCase() === "AI");
     const fromName = String(firstHop?.from_name || fromUser?.full_name || fromUser?.name || "").trim();
-    const fromDisplay = fromExt
+    const fromDisplay = isAiTransfer
+      ? (fromName || "AI Asistan")
+      : fromExt
       ? fromName
         ? `${fromName} (${fromExt})`
         : `Dahili ${fromExt}`
@@ -5057,24 +5061,36 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     const toName = String(lastHop?.to_name || toUser?.full_name || toUser?.name || "").trim();
     const toDisplay = rawTarget
       ? toName
-        ? `${toName} (${rawTarget})`
+        ? (toName.includes(rawTarget) ? toName : `${toName} (${rawTarget})`)
         : resolveTargetName(rawTarget)
       : "Canlı Temsilci";
+    const shortTarget = toUser
+      ? String(toUser.full_name || toUser.name || rawTarget).trim()
+      : (toName && !/^GSM\s*\/\s*Harici/i.test(toName) && !/^Dahili\s+/i.test(toName) ? toName : (rawTarget || toName || "Canlı Temsilci"));
 
-    const rawType = String(lastHop?.type || call.transfer_type || "").toLowerCase();
     const isAttended = Boolean(
-      rawType.includes("attended") ||
-        lastHop?.consult_call_id ||
-        lastHop?.consult_recording_path
+      !isAiTransfer &&
+        (rawType.includes("attended") ||
+          lastHop?.consult_call_id ||
+          lastHop?.consult_recording_path)
     );
-    const typeLabel = isAttended ? "Ön Görüşmeli (Attended) Transfer" : "Kör (Blind) Transfer";
-    const shortTypeLabel = isAttended ? "Ön Görüşmeli Transfer" : "Kör Transfer";
-    const deviceSource = String(
-      lastHop?.device_source || call.transfer_device_source || "Masa Telefonu / Web Phone"
-    ).trim();
+    const typeLabel = isAiTransfer
+      ? "AI Asistan → Canlı Temsilci Aktarımı"
+      : isAttended
+      ? "Ön Görüşmeli (Attended) Transfer"
+      : "Kör (Blind) Transfer";
+    const shortTypeLabel = isAiTransfer
+      ? "AI Aktarımı"
+      : isAttended
+      ? "Ön Görüşmeli Transfer"
+      : "Kör Transfer";
+    const deviceSource = isAiTransfer
+      ? "AI Sesli Asistan"
+      : String(lastHop?.device_source || call.transfer_device_source || "Masa Telefonu / Web Phone").trim();
 
     return {
       isTransferred: true,
+      isAiTransfer,
       isAttended,
       typeLabel,
       shortTypeLabel,
@@ -5084,6 +5100,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       toExt: rawTarget,
       toName,
       toDisplay,
+      shortTarget,
       deviceSource,
       chain,
       consultCallId: lastHop?.consult_call_id || null,
@@ -14283,7 +14300,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                             <div className="flex flex-col items-center gap-1">
                                               <span className={"inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold text-white " + bg}>
                                                 <PhoneForwarded size={11} />
-                                                {trInfo?.isAttended ? "Ön Görüşmeli" : "Kör Transfer"}
+                                                {trInfo?.isAiTransfer ? "AI Aktarımı" : trInfo?.isAttended ? "Ön Görüşmeli" : "Kör Transfer"}
                                               </span>
                                               {trInfo?.deviceSource && (
                                                 <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400">
@@ -16851,26 +16868,31 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 const transferMeta = getTransferMetadata(call);
                                 return (
                                   <div className="flex flex-col items-start gap-1">
-                                    <span
-                                      title={statusLabel === "Kısa Terk" ? "Kuyruğun Kısa Terk Eşiği altında kapatıldığı için kayıp ve SLA hesabından hariç tutuldu" : undefined}
-                                      className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
-                                        statusLabel === "Başarılı"
-                                          ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
-                                          : statusLabel === "Kısa Terk"
-                                          ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50"
-                                          : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
-                                      }`}
-                                    >
-                                      {statusLabel}
-                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        title={statusLabel === "Kısa Terk" ? "Kuyruğun Kısa Terk Eşiği altında kapatıldığı için kayıp ve SLA hesabından hariç tutuldu" : undefined}
+                                        className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
+                                          statusLabel === "Başarılı"
+                                            ? "bg-emerald-50 dark:bg-emerald-950/20 text-primary dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/30"
+                                            : statusLabel === "Kısa Terk"
+                                            ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50"
+                                            : "bg-rose-50 dark:bg-rose-950/20 text-primary dark:text-rose-400 border-rose-100 dark:border-rose-900/30"
+                                        }`}
+                                      >
+                                        {statusLabel}
+                                      </span>
+                                      {transferMeta && (
+                                        <span
+                                          title={`${transferMeta.shortTypeLabel}: ${transferMeta.fromDisplay ? `${transferMeta.fromDisplay} → ` : ""}${transferMeta.shortTarget}`}
+                                          className={`inline-flex items-center justify-center w-5 h-5 rounded border ${lightBg} ${text} ${borderLight}`}
+                                        >
+                                          <PhoneForwarded size={11} />
+                                        </span>
+                                      )}
+                                    </div>
                                     {pickupMeta && (
                                       <span className="px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60" title={`Cihaz: ${pickupMeta.deviceSource} | Yöntem: ${pickupMeta.pickupMethod}`}>
                                         Pickup ({pickupMeta.origCallee} → {pickupMeta.pickerExt}) • {pickupMeta.deviceSource}
-                                      </span>
-                                    )}
-                                    {transferMeta && (
-                                      <span className={"px-2 py-0.5 rounded text-[9px] font-extrabold border " + lightBg + " " + text + " " + borderLight} title={`${transferMeta.typeLabel} | Cihaz: ${transferMeta.deviceSource}`}>
-                                        {transferMeta.shortTypeLabel}: {transferMeta.fromExt ? `${transferMeta.fromExt} → ` : ""}{transferMeta.toExt || transferMeta.toDisplay}
                                       </span>
                                     )}
                                   </div>
@@ -16897,14 +16919,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 }
                                 if (transferMeta) {
                                   return (
-                                    <div className="space-y-1">
-                                      <span className={"inline-block px-2.5 py-0.5 rounded text-[10px] font-extrabold border " + lightBg + " " + text + " " + borderLight}>
-                                        {transferMeta.fromDisplay ? `${transferMeta.fromDisplay} ➔ ${transferMeta.toDisplay}` : `Transfer ➔ ${transferMeta.toDisplay}`}
-                                      </span>
-                                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                                        {transferMeta.shortTypeLabel} • {transferMeta.deviceSource}
-                                      </div>
-                                    </div>
+                                    <span
+                                      title={`${transferMeta.typeLabel}: ${transferMeta.fromDisplay ? `${transferMeta.fromDisplay} → ` : ""}${transferMeta.shortTarget} (Tüm akış ve ses kayıtları Detay'da)`}
+                                      className={"inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap " + lightBg + " " + text + " " + borderLight}
+                                    >
+                                      {transferMeta.shortTarget}
+                                    </span>
                                   );
                                 }
                                 return (
