@@ -264,8 +264,12 @@ async def execute_async_tool_and_feed_context(
         elif tool_name in ["bilgi_bankasi_ara", "search_knowledge_base", "rag_search"]:
             q_val = str(args_dict.get("query") or args_dict.get("sorgu") or args_dict.get("q") or "").strip()
             if q_val:
+                import unicodedata
                 from backend.services.rag_service import query_vector_search
-                tool_result = await query_vector_search(q_val, limit=4, tenant_id=tenant_id)
+                raw_rag = await query_vector_search(q_val, limit=3, tenant_id=tenant_id)
+                # Normalize PDF ligatures (ﬁ->fi, ﬂ->fl) and keep live audio context compact to avoid vocal drift
+                norm_rag = unicodedata.normalize("NFKC", str(raw_rag or "")).strip()
+                tool_result = norm_rag[:1400] + ("..." if len(norm_rag) > 1400 else "")
             else:
                 tool_result = "Arama terimi belirtilmedi."
 
@@ -372,7 +376,8 @@ async def execute_async_tool_and_feed_context(
         }
         await _send_ws(tool_injection_msg)
     except Exception as te:
-        print(f"[Async Tool Engine Error]: {te}")
+        if "1000 (OK)" not in str(te) and "closed" not in str(te).lower():
+            print(f"[Async Tool Engine Error]: {te}")
 
 async def query_non_gemini_llm(llm_provider: str, model_name: str, system_prompt: str, user_text: str, settings_data: dict) -> str:
     """Queries OpenAI, Groq, or Anthropic REST APIs directly for non-Gemini LLM providers."""
@@ -4459,10 +4464,20 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         barge_in_protect_greeting = bool(ai_agent.get("barge_in_protect_greeting", False)) if ai_agent else False
         barge_in_threshold_amp = int(ai_agent.get("barge_in_threshold_amp", 250) or 250) if ai_agent else 250
         barge_in_min_duration_ms = int(ai_agent.get("barge_in_min_duration_ms", 200) or 200) if ai_agent else 200
+        min_barge_chunks = max(1, int(round(barge_in_min_duration_ms / 100.0)))
         vad_silence_timeout_ms = int(ai_agent.get("vad_silence_timeout_ms", 800) or 800) if ai_agent else 800
         
         use_rag_kb = bool(ai_agent.get("use_rag_kb", True)) if ai_agent else True
         abuse_shield_enabled = bool(ai_agent.get("abuse_shield_enabled", True)) if ai_agent else True
+        block_words_cached = []
+        if abuse_shield_enabled:
+            try:
+                from sqlalchemy import select as _sel_bw
+                async with AsyncSessionLocal() as _bw_sess:
+                    _bw_res = await _bw_sess.execute(_sel_bw(BlockWord))
+                    block_words_cached = [str(bw.word or "").lower() for bw in _bw_res.scalars().all() if str(bw.word or "").strip()]
+            except Exception as _bw_err:
+                print(f"[Abuse Shield Preload Warning]: {_bw_err}")
         auto_emotion_transfer = bool(ai_agent.get("auto_emotion_transfer", True)) if ai_agent else True
         silence_reminder_enabled = bool(ai_agent.get("silence_reminder_enabled", True)) if ai_agent else True
         silence_timeout_sec = int(ai_agent.get("silence_timeout_sec", 8) or 8) if ai_agent else 8
@@ -4630,11 +4645,13 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
         formatted_model = model_name if model_name.startswith("models/") else f"models/{model_name}"
             
         agent_temperature = float(ai_agent.get("temperature", 0.7)) if ai_agent else 0.7
+        # Cap native audio temperature <= 0.50 to prevent Gemini 2.5 Flash multi-turn vocal-fry / raspy timbre drift
+        native_audio_temp = min(max(agent_temperature, 0.2), 0.50)
         raw_max_tokens = int(ai_agent.get("max_tokens", 2048)) if ai_agent else 2048
         agent_max_tokens = max(raw_max_tokens, 2048)  # Audio tokens in live stream require ~60 tokens/sec; minimum 2048 ensures full responses without mid-sentence cutoff
         agent_name = ai_agent.get("name", "Varsayılan Temsilci") if ai_agent else "Varsayılan Temsilci"
         
-        print(f"[AI Agent Active Config] Temsilci: '{agent_name}' | LLM Sağlayıcı: '{llm_provider.upper()}' (Model: '{formatted_model}') | TTS Sağlayıcı: '{tts_provider.upper()}' (Ses Tonu: '{agent_voice}', Ham: '{agent_voice_raw}') | Sıcaklık: {agent_temperature} | Barge-In: {barge_in_enabled} (Eşik: {barge_in_threshold_amp}) | Ortam Gürültüsü: {bg_noise_enabled} ({bg_noise_type}, vol={bg_noise_volume})")
+        print(f"[AI Agent Active Config] Temsilci: '{agent_name}' | LLM Sağlayıcı: '{llm_provider.upper()}' (Model: '{formatted_model}') | TTS Sağlayıcı: '{tts_provider.upper()}' (Ses Tonu: '{agent_voice}', Ham: '{agent_voice_raw}') | Sıcaklık: {native_audio_temp} (Ayar: {agent_temperature}) | Barge-In: {barge_in_enabled} (Eşik: {barge_in_threshold_amp}) | Ortam Gürültüsü: {bg_noise_enabled} ({bg_noise_type}, vol={bg_noise_volume})")
 
         generation_config = {
             "responseModalities": ["AUDIO"],
@@ -4645,11 +4662,11 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     }
                 }
             },
-            "temperature": agent_temperature,
+            "temperature": native_audio_temp,
             "maxOutputTokens": agent_max_tokens
         }
 
-        # Send Setup Config (without tools to prevent 1007 audio modality crashes; slidingWindow prevents ~90-120s context stall)
+        # Send Setup Config (without tools to prevent 1007 audio modality crashes; balanced slidingWindow prevents multi-turn audio drift & 90s stalls)
         ws_send_lock = asyncio.Lock()
 
         async def safe_ws_send(payload_obj: dict):
@@ -4670,14 +4687,17 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     ]
                 },
                 "contextWindowCompression": {
-                    "slidingWindow": {}
+                    "triggerTokens": "24000",
+                    "slidingWindow": {
+                        "targetTokens": "12000"
+                    }
                 },
                 "outputAudioTranscription": {},
                 "inputAudioTranscription": {}
             }
         }
         await safe_ws_send(setup_msg)
-        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=slidingWindow).")
+        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=24k->12k, temp=%.2f)." % native_audio_temp)
 
         # Send initial greeting request to Gemini so it speaks first
         greeting_msg = {
@@ -4780,7 +4800,6 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 audio_buffer = bytearray()
                 ratecv_up_state = [None]
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
-                min_barge_chunks = max(1, int(round(barge_in_min_duration_ms / 100.0)))
                 dtmf_digits_buf = []
                 dtmf_flush_task = None
 
@@ -4921,25 +4940,31 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             loop = asyncio.get_event_loop()
             next_time = loop.time()
             ambient_idx = 0
-            # Adaptive Jitter Pre-Buffer: prevents WAN WebSocket micro-gaps from dropping silence mid-word
+            # Adaptive Jitter Pre-Buffer: lean 4-frame (80ms) start and quick 2-frame (40ms) mid-sentence recovery with soft fade ramps
             playing_burst = False
             underrun_count = 0
+            was_voice_frame = False
+            fade_ramp = _np.linspace(0.0, 1.0, 40, dtype=_np.float32) if _np is not None else None
             
             try:
                 while True:
                     now_check = loop.time()
                     # Watchdog: prevent model_is_speaking from EVER deadlocking True if Gemini omits turnComplete after an ignored interrupt
-                    if call_state.get("model_is_speaking", False) and asterisk_write_queue.empty():
+                    if (
+                        call_state.get("model_is_speaking", False)
+                        and not call_state.get("turn_complete_received", False)
+                        and asterisk_write_queue.empty()
+                    ):
                         _last_ai_ts = max(
                             float(call_state.get("last_ai_audio_ts", 0.0) or 0.0),
                             float(call_state.get("last_model_turn_ts", 0.0) or 0.0),
                         )
-                        if _last_ai_ts > 0.0 and (now_check - _last_ai_ts) >= 2.2:
+                        if _last_ai_ts > 0.0 and (now_check - _last_ai_ts) >= 3.5:
                             call_state["model_is_speaking"] = False
                             call_state["turn_complete_received"] = True
                             call_state["tool_call_in_progress"] = False
                             call_state["last_activity_ts"] = now_check
-                            print("[Watchdog] model_is_speaking kilidi 2.2sn ses akisi olmadigi icin otomatik acildi.")
+                            print("[Watchdog] model_is_speaking kilidi 3.5sn ses akisi olmadigi icin otomatik acildi.")
 
                     # Check Max Call Duration Guardrail
                     if max_call_duration_sec > 0 and (now_check - call_state["call_start_ts"]) >= max_call_duration_sec and not call_state["should_hangup"]:
@@ -4967,8 +4992,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
 
                     is_voice_frame = False
                     q_sz = asterisk_write_queue.qsize()
-                    # Pre-buffer 6 frames (120ms) at utterance start (or 8 frames = 160ms if prior underrun occurred)
-                    prebuf_target = 8 if underrun_count > 0 else 6
+                    # Lean 4-frame (80ms) start pre-buffer; only 2-frame (40ms) recovery on mid-sentence micro-gap so speech never stutters
+                    prebuf_target = 2 if (underrun_count > 0 and call_state.get("model_is_speaking", False)) else 4
                     if not playing_burst:
                         if q_sz >= prebuf_target or (
                             q_sz > 0
@@ -4988,6 +5013,11 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             asterisk_write_queue.task_done()
                             is_voice_frame = True
                             call_state["last_activity_ts"] = now_check
+                            # Smooth 5ms fade-in when transitioning from silence into voice (zero click/pop)
+                            if not was_voice_frame and fade_ramp is not None:
+                                _va = _np.frombuffer(audio_out, dtype="<i2").astype(_np.float32).copy()
+                                _va[:40] *= fade_ramp
+                                audio_out = _np.clip(_np.rint(_va), -29500.0, 29500.0).astype("<i2").tobytes()
                         except asyncio.QueueEmpty:
                             playing_burst = False
                             if call_state.get("model_is_speaking", False):
@@ -5003,6 +5033,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 asyncio.create_task(ami_hangup_call(call_id))
                             break
                         audio_out = silence_frame
+                    was_voice_frame = is_voice_frame
                     
                     # Mix Ambient Background Noise if enabled for this agent (C-speed audioop.add)
                     if bg_noise_enabled and ambient_frames_loop:
@@ -5129,32 +5160,27 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     if sentence:
                                         asyncio.create_task(stream_elevenlabs_tts_to_asterisk(sentence, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
 
-                    # 3. Write User Transcript to DB when AI starts speaking or tool is called
+                    # 3. Write User Transcript to DB when AI starts speaking or tool is called (non-blocking so audio stream NEVER stalls!)
                     if ("serverContent" in resp and "modelTurn" in resp["serverContent"]) or ("toolCall" in resp):
                         if current_user_text.strip():
                             user_phrase = current_user_text.strip()
-                            await write_db_transcript(call_id, "customer", user_phrase)
+                            asyncio.create_task(write_db_transcript(call_id, "customer", user_phrase))
                             # NOTE: Do NOT inject unclosed clientContent(turnComplete=False) mid-turn for Live RAG —
                             # Gemini 2.5 Flash Native Audio VAD stalls waiting for turnComplete=True after ~60-90s.
                             # Large-KB lookups run cleanly via [ACTION: TOOL_CALL name="bilgi_bankasi_ara" query="..."] with turnComplete=True.
                             
-                            # Check for block words (swearing, insult detection) if Abuse Shield is enabled
-                            if abuse_shield_enabled:
-                                from sqlalchemy import select
-                                async with AsyncSessionLocal() as session:
-                                    res_bw = await session.execute(select(BlockWord))
-                                    block_words = [bw.word.lower() for bw in res_bw.scalars().all()]
-                                
+                            # Check for block words (swearing, insult detection) using preloaded in-memory cache (zero DB latency)
+                            if abuse_shield_enabled and block_words_cached:
                                 user_phrase_lower = user_phrase.lower()
                                 matched_word = None
-                                for w in block_words:
+                                for w in block_words_cached:
                                     if w in user_phrase_lower:
                                         matched_word = w
                                         break
                                         
                                 if matched_word:
                                     print(f"[Abuse Shield] Block word '{matched_word}' matched in user phrase: '{user_phrase}'")
-                                    await auto_blacklist_call(call_id, f"Yasaklı Kelime Tespiti: '{matched_word}'")
+                                    asyncio.create_task(auto_blacklist_call(call_id, f"Yasaklı Kelime Tespiti: '{matched_word}'"))
                                     call_state["should_hangup"] = True
                             
                             if auto_detect_lang and not call_state.get("language_detected", False):
@@ -5224,9 +5250,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         audio_buffer.clear()
                         leftover_24k.clear()
                         ratecv_down_state[0] = None
-                        # Save partial AI transcript with interrupted note
+                        # Save partial AI transcript with interrupted note (non-blocking)
                         if current_ai_text.strip():
-                            await write_db_transcript(call_id, "ai", current_ai_text.strip() + " [Sözü Kesildi]")
+                            asyncio.create_task(write_db_transcript(call_id, "ai", current_ai_text.strip() + " [Sözü Kesildi]"))
                             current_ai_text = ""
                         current_ai_model_text = ""
                         continue
@@ -5441,7 +5467,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
 
                             if clean_ai_text:
                                 call_state["total_ai_chars"] = call_state.get("total_ai_chars", 0) + len(clean_ai_text)
-                                await write_db_transcript(call_id, "ai", clean_ai_text)
+                                asyncio.create_task(write_db_transcript(call_id, "ai", clean_ai_text))
                                 if is_elevenlabs_tts and elevenlabs_api_key:
                                     spoken_el = _apply_pron_tts(clean_ai_text, ai_agent)
                                     asyncio.create_task(stream_elevenlabs_tts_to_asterisk(spoken_el, elevenlabs_voice_id, elevenlabs_stability, elevenlabs_similarity, elevenlabs_style, elevenlabs_api_key, asterisk_write_queue))
