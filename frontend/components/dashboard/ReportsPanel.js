@@ -66,7 +66,7 @@ import { useTheme } from "../../utils/theme";
 import * as XLSX from "../../utils/excelHelper";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
-import StudioAudioPlayerModal from "../common/StudioAudioPlayerModal";
+import StudioAudioPlayerModal, { InlineStudioWaveformPlayer } from "../common/StudioAudioPlayerModal";
 import DualLegCallQualityCard from "../common/DualLegCallQualityCard";
 import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
@@ -8110,13 +8110,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                             </div>
 
                             {timelineAudioView === "combined" && (
-                              <WaveformAudioPlayer
+                              <InlineStudioWaveformPlayer
                                 key={`${seg.id || "master"}-combined`}
                                 src={`${window.location.protocol}//${backendHost}${seg.recording_path}`}
                                 initialDuration={seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
-                                size="sm"
-                                barCount={28}
                                 title={seg.label}
+                                downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-birlesik`}
                                 className="w-full"
                               />
                             )}
@@ -8131,13 +8130,13 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     {timelineSplitChannels.rx.has_audio === false ? "Ses Algılanmadı" : "Aktif Ses"}
                                   </span>
                                 </div>
-                                <WaveformAudioPlayer
+                                <InlineStudioWaveformPlayer
                                   key={`${seg.id || "master"}-rx`}
                                   src={`${window.location.protocol}//${backendHost}${timelineSplitChannels.rx.url}`}
                                   initialDuration={timelineSplitChannels.rx.duration_sec || seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
-                                  size="sm"
-                                  barCount={28}
                                   title="Arayan Kanalı (RX)"
+                                  downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-arayan-rx`}
+                                  compact
                                   className="w-full"
                                 />
                               </div>
@@ -8153,13 +8152,13 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     {timelineSplitChannels.tx.has_audio === false ? "Ses Algılanmadı" : "Aktif Ses"}
                                   </span>
                                 </div>
-                                <WaveformAudioPlayer
+                                <InlineStudioWaveformPlayer
                                   key={`${seg.id || "master"}-tx`}
                                   src={`${window.location.protocol}//${backendHost}${timelineSplitChannels.tx.url}`}
                                   initialDuration={timelineSplitChannels.tx.duration_sec || seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
-                                  size="sm"
-                                  barCount={28}
                                   title="Aranan Kanalı (TX)"
+                                  downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-aranan-tx`}
+                                  compact
                                   className="w-full"
                                 />
                               </div>
@@ -8167,12 +8166,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           </div>
                         ) : (
                           <>
-                            <WaveformAudioPlayer
+                            <InlineStudioWaveformPlayer
                               src={`${window.location.protocol}//${backendHost}${seg.recording_path}`}
                               initialDuration={seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
-                              size="sm"
-                              barCount={28}
                               title={seg.label}
+                              downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-${seg.id || sIdx}`}
                               className="w-full"
                             />
                             {seg.kind === "master" && timelineSplitChannels && !timelineSplitChannels.available && (

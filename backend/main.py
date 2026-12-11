@@ -58852,18 +58852,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.76",
+        "version": "v3.15.77",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.76",
+                "version": "v3.15.77",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Çağrı Detayında Stil B Gerçek WAV Ses Dalgası Oynatıcısı",
+                "summary": "CDR Çağrı Detayı penceresindeki Görüşme Ses Kayıtları (Birleşik, Arayan RX, Aranan TX ve ara transfer bölümleri) eski statik çubuk oynatıcıdan yeni Stil B gerçek zaman cetvelli WAV akustik ses dalgası oynatıcısına yükseltildi.",
+                "features": [
+                    {
+                        "title": "Inline Stil B Gerçek Akustik Ses Dalgası",
+                        "desc": "StudioAudioPlayerModal içindeki gerçek WAV çözücü ve 60 FPS iğne/cetvel motoru InlineStudioWaveformPlayer olarak CDR Detay penceresindeki tüm ses kayıt bölümlerine uygulandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.76",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Detay 3 Sekmeli Sade Tasarım, Kullanılan Cihaz Tespiti & RTCP Jitter Birim Düzeltmesi",
                 "summary": "CDR Çağrı Detayı penceresi 'Özet & Kayıtlar', 'Ses Kalitesi & Hat' ve 'Arama Akışı' olarak 3 temiz sekmeye ayrıldı; gelen aramalarda boş kalabilen 'Kullanılan Cihaz' alanı AMI köprü kanalı ve aktif kayıt yedeğiyle %100 dolduruldu; Asterisk AMI RTCP IAJitter örnek/saniye birim dönüşümü düzeltildi.",
                 "features": [
