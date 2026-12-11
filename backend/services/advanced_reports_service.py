@@ -337,26 +337,31 @@ async def _load_hold_event_map(db, start_utc: datetime.datetime, end_utc: dateti
 
 
 def _compute_mos_from_metrics(rtt_ms: float, jitter_ms: float, packet_loss_pct: float) -> Tuple[float, str]:
-    eff_lat = (max(0.0, rtt_ms) / 2.0) + (max(0.0, jitter_ms) * 2.0) + 10.0
+    rtt_v = max(0.0, float(rtt_ms or 0.0))
+    jit_v = max(0.0, float(jitter_ms or 0.0))
+    loss_v = max(0.0, float(packet_loss_pct or 0.0))
+    eff_lat = (rtt_v / 2.0) + (jit_v * 2.0) + 10.0
     if eff_lat < 160.0:
         r_val = 93.2 - (eff_lat / 40.0)
     else:
         r_val = 93.2 - ((eff_lat - 120.0) / 10.0)
-    r_val -= 2.5 * max(0.0, packet_loss_pct)
+    r_val -= 2.5 * loss_v
     r_val = max(0.0, min(100.0, r_val))
     if r_val <= 0:
         mos = 1.0
     else:
         mos = 1.0 + 0.035 * r_val + r_val * (r_val - 60.0) * (100.0 - r_val) * 7e-6
     mos = round(max(1.0, min(4.5, mos)), 2)
-    if mos >= 4.0:
-        grade = "excellent"
-    elif mos >= 3.6:
-        grade = "good"
-    elif mos >= 3.1:
-        grade = "fair"
-    else:
+
+    # Strict multi-metric guardrails (prevents high RTT / Jitter / Loss from ever being marked "Mükemmel")
+    if mos < 3.1 or rtt_v >= 400.0 or jit_v >= 50.0 or loss_v >= 3.0:
         grade = "poor"
+    elif mos < 3.6 or rtt_v >= 250.0 or jit_v >= 30.0 or loss_v >= 1.0:
+        grade = "fair"
+    elif mos < 4.0 or rtt_v >= 150.0 or jit_v >= 20.0 or loss_v >= 0.5:
+        grade = "good"
+    else:
+        grade = "excellent"
     return mos, grade
 
 
@@ -2756,47 +2761,152 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
                 if u.tenant_id:
                     tenant_id = u.tenant_id
 
-        row = VoipQualityLog(
-            tenant_id=tenant_id,
-            call_id=call_id or str(uuid.uuid4()),
-            extension=ext or "-",
-            agent_name=ag_name or f"Dahili {ext}",
-            remote_number=remote_num or "-",
-            direction=direction,
-            mos_score=mos_score,
-            jitter_ms=jitter_ms,
-            packet_loss_pct=loss_pct,
-            rx_jitter_ms=rx_jitter_ms,
-            rx_packet_loss_pct=rx_loss_pct,
-            tx_jitter_ms=tx_jitter_ms,
-            tx_packet_loss_pct=tx_loss_pct,
-            rtt_ms=rtt_ms,
-            packets_received=pkts_rx,
-            packets_lost=pkts_lost,
-            packets_sent=pkts_sent,
-            tx_packets_lost=tx_pkts_lost,
-            issue_direction=raw_issue_dir,
-            network_interface=net_iface or None,
-            connection_path=conn_path,
-            tunnel_jitter_ms=tun_jit_f,
-            tunnel_rtt_ms=tun_rtt_f,
-            user_leg_jitter_ms=user_leg_jit,
-            root_cause_segment=root_cause,
-            codec=codec,
-            quality_grade=grade,
-            timestamp=datetime.datetime.utcnow(),
-        )
-        db.add(row)
-        await db.commit()
+        # Link browser WebRTC telemetry to the real CDR Call UUID if browser didn't know CALL_UUID
+        resolved_call_id = call_id
+        if resolved_call_id:
+            chk_call = await db.get(Call, resolved_call_id)
+        else:
+            chk_call = None
+        if not chk_call and ext:
+            from sqlalchemy import or_
+            cutoff_ts = datetime.datetime.utcnow() - datetime.timedelta(seconds=120)
+            cand_stmt = (
+                select(Call)
+                .where(
+                    Call.start_time >= cutoff_ts,
+                    or_(Call.caller_number == ext, Call.callee_number == ext),
+                )
+                .order_by(Call.start_time.desc())
+                .limit(1)
+            )
+            matched_c = (await db.execute(cand_stmt)).scalars().first()
+            if matched_c:
+                resolved_call_id = str(matched_c.id)
+        final_cid = resolved_call_id or str(uuid.uuid4())
+
+        # Merge into existing agent leg if Asterisk RTCP already inserted a skeleton agent row for this call_id
+        existing_agent_row = (
+            await db.execute(
+                select(VoipQualityLog).where(
+                    VoipQualityLog.call_id == final_cid,
+                    VoipQualityLog.leg_type == "agent",
+                )
+            )
+        ).scalars().first()
+
+        if existing_agent_row:
+            existing_agent_row.mos_score = min(float(existing_agent_row.mos_score or 4.5), mos_score)
+            existing_agent_row.jitter_ms = max(float(existing_agent_row.jitter_ms or 0.0), jitter_ms)
+            existing_agent_row.packet_loss_pct = max(float(existing_agent_row.packet_loss_pct or 0.0), loss_pct)
+            existing_agent_row.rx_jitter_ms = max(float(existing_agent_row.rx_jitter_ms or 0.0), rx_jitter_ms)
+            existing_agent_row.rx_packet_loss_pct = max(float(existing_agent_row.rx_packet_loss_pct or 0.0), rx_loss_pct)
+            existing_agent_row.tx_jitter_ms = max(float(existing_agent_row.tx_jitter_ms or 0.0), tx_jitter_ms)
+            existing_agent_row.tx_packet_loss_pct = max(float(existing_agent_row.tx_packet_loss_pct or 0.0), tx_loss_pct)
+            existing_agent_row.rtt_ms = max(float(existing_agent_row.rtt_ms or 0.0), rtt_ms)
+            existing_agent_row.issue_direction = raw_issue_dir if raw_issue_dir != "none" else (existing_agent_row.issue_direction or "none")
+            if net_iface:
+                existing_agent_row.network_interface = net_iface
+            existing_agent_row.connection_path = conn_path
+            if remote_cand_ip:
+                existing_agent_row.remote_ip = remote_cand_ip
+            if tun_jit_f is not None:
+                existing_agent_row.tunnel_jitter_ms = tun_jit_f
+            if tun_rtt_f is not None:
+                existing_agent_row.tunnel_rtt_ms = tun_rtt_f
+            existing_agent_row.user_leg_jitter_ms = user_leg_jit
+            if root_cause != "none":
+                existing_agent_row.root_cause_segment = root_cause
+            existing_agent_row.codec = codec
+            _, merged_grade = _compute_mos_from_metrics(
+                existing_agent_row.rtt_ms,
+                existing_agent_row.jitter_ms,
+                existing_agent_row.packet_loss_pct,
+            )
+            existing_agent_row.quality_grade = merged_grade
+            await db.commit()
+        else:
+            row = VoipQualityLog(
+                tenant_id=tenant_id,
+                call_id=final_cid,
+                extension=ext or "-",
+                agent_name=ag_name or f"Dahili {ext}",
+                remote_number=remote_num or "-",
+                direction=direction,
+                mos_score=mos_score,
+                jitter_ms=jitter_ms,
+                packet_loss_pct=loss_pct,
+                rx_jitter_ms=rx_jitter_ms,
+                rx_packet_loss_pct=rx_loss_pct,
+                tx_jitter_ms=tx_jitter_ms,
+                tx_packet_loss_pct=tx_loss_pct,
+                rtt_ms=rtt_ms,
+                packets_received=pkts_rx,
+                packets_lost=pkts_lost,
+                packets_sent=pkts_sent,
+                tx_packets_lost=tx_pkts_lost,
+                issue_direction=raw_issue_dir,
+                network_interface=net_iface or None,
+                connection_path=conn_path,
+                leg_type="agent",
+                remote_ip=remote_cand_ip or None,
+                channel_name="WebRTC",
+                tunnel_jitter_ms=tun_jit_f,
+                tunnel_rtt_ms=tun_rtt_f,
+                user_leg_jitter_ms=user_leg_jit,
+                root_cause_segment=root_cause,
+                codec=codec,
+                quality_grade=grade,
+                timestamp=datetime.datetime.utcnow(),
+            )
+            db.add(row)
+            await db.commit()
 
     return {
         "status": "success",
+        "call_id": final_cid,
         "mos_score": mos_score,
         "quality_grade": grade,
         "issue_direction": raw_issue_dir,
         "root_cause_segment": root_cause,
         "network_interface": net_iface,
     }
+
+
+def _classify_asterisk_leg_type(channel_name: str, trunk_name: str = "", explicit_leg_type: str = "") -> str:
+    """Accurately classifies an Asterisk channel as 'trunk' (Dış Hat / Müşteri) or 'agent' (Agent Hattı)."""
+    exp = str(explicit_leg_type or "").strip().lower()
+    if exp in ("trunk", "agent"):
+        return exp
+    ch = str(channel_name or "").strip()
+    if ch:
+        # Extract endpoint from PJSIP/<endpoint>-0000... or SIP/<endpoint>-...
+        ep = ""
+        m_ep = re.match(r"^(?:PJSIP|SIP)/([^-/@]+)", ch, re.IGNORECASE)
+        if m_ep:
+            ep = m_ep.group(1).strip()
+        if ep:
+            ep_low = ep.lower()
+            if "trunk" in ep_low or "operator" in ep_low:
+                return "trunk"
+            if trunk_name and ep_low == str(trunk_name).strip().lower():
+                return "trunk"
+            # Check configured SIP trunks in settings
+            try:
+                from backend.main import settings_db
+                for tr in (settings_db.get("trunks") or []):
+                    if not isinstance(tr, dict):
+                        continue
+                    for k in ("trunk_name", "name", "username", "did"):
+                        tv = str(tr.get(k) or "").strip().lower()
+                        if tv and tv == ep_low:
+                            return "trunk"
+            except Exception:
+                pass
+            # Long numeric endpoint (e.g. 908503607390) is a trunk DID; short numeric (1000) or WebRTC/Cisco peer is agent
+            if ep.isdigit() and len(ep) >= 8:
+                return "trunk"
+            return "agent"
+    return "trunk" if trunk_name else "agent"
 
 
 async def record_asterisk_rtcp_quality(
@@ -2810,8 +2920,10 @@ async def record_asterisk_rtcp_quality(
     direction: str = "inbound",
     tenant_id: str = "tenant-default",
     talk_sec: int = 0,
+    channel_name: str = "",
+    leg_type: str = "",
 ) -> None:
-    """Parses Asterisk CHANNEL(rtpqos,audio,all), detects One-Way Audio / Zero-RTP, resolves Linux egress NIC via `ip route get`, and persists real RTCP VoipQualityLog."""
+    """Parses Asterisk CHANNEL(rtpqos,audio,all), classifies Leg A (trunk) vs Leg B (agent), resolves Linux egress NIC via `ip route get`, and persists real RTCP VoipQualityLog."""
     raw = str(rtpqos_str or "").strip()
     if not raw or "=" not in raw:
         return
@@ -2850,43 +2962,102 @@ async def record_asterisk_rtcp_quality(
         tx_bad = one_way_tx_zero or zero_rtp_both or tx_jit_ms >= 30.0 or tx_loss_pct >= 1.0
         issue_dir = "both" if (rx_bad and tx_bad) else ("upload" if tx_bad else ("download" if rx_bad else "none"))
 
-        from backend.services.network_quality_service import resolve_interface_for_ip
+        clean_remote_ip = str(remote_ip or "").strip()
+        if clean_remote_ip and ":" in clean_remote_ip and not clean_remote_ip.startswith("["):
+            clean_remote_ip = clean_remote_ip.split(":", 1)[0].strip()
+
+        resolved_leg = _classify_asterisk_leg_type(channel_name, trunk_name, leg_type)
+        is_trunk = (resolved_leg == "trunk")
+
+        from backend.services.network_quality_service import resolve_interface_for_ip, get_network_quality_snapshot
         iface_name = ""
-        if remote_ip:
-            rt = await asyncio.to_thread(resolve_interface_for_ip, remote_ip)
+        if clean_remote_ip:
+            rt = await asyncio.to_thread(resolve_interface_for_ip, clean_remote_ip)
             iface_name = rt.get("interface") or ""
 
-        is_trunk = bool(trunk_name)
-        conn_path = "sip_trunk" if is_trunk else ("tunnel" if iface_name.startswith("wg") else "direct_lan")
-        iface_label = f"{iface_name} ({trunk_name})" if (iface_name and trunk_name) else (iface_name or (trunk_name or "SIP"))
+        if is_trunk:
+            conn_path = "sip_trunk"
+            iface_label = f"{iface_name} ({trunk_name})" if (iface_name and trunk_name) else (iface_name or (trunk_name or "SIP Trunk"))
+        else:
+            is_tun = iface_name.startswith("wg") or clean_remote_ip.startswith("10.8.") or clean_remote_ip.startswith("10.10.")
+            conn_path = "tunnel" if is_tun else "direct_lan"
+            iface_label = f"{iface_name} (Tünel)" if (is_tun and iface_name) else (iface_name or ("wg0 (Tünel)" if is_tun else "Yerel Ağ"))
+
+        tun_jit_f = None
+        tun_rtt_f = None
+        user_leg_jit = overall_jit
+        if not is_trunk and conn_path == "tunnel":
+            try:
+                nq_snap = get_network_quality_snapshot()
+                tun_s = nq_snap.get("tunnel") or {}
+                if tun_s.get("jitter_ms") is not None:
+                    tun_jit_f = round(max(0.0, float(tun_s["jitter_ms"])), 2)
+                if tun_s.get("rtt_ms") is not None:
+                    tun_rtt_f = round(max(0.0, float(tun_s["rtt_ms"])), 2)
+                if tun_jit_f is not None:
+                    user_leg_jit = round(max(0.0, overall_jit - tun_jit_f), 2)
+            except Exception:
+                pass
+
         if zero_rtp_both:
             root_cause = "zero_rtp_both"
         elif one_way_rx_zero:
             root_cause = "one_way_rx_zero"
         elif one_way_tx_zero:
             root_cause = "one_way_tx_zero"
+        elif grade in ("excellent", "good") and issue_dir == "none":
+            root_cause = "none"
+        elif is_trunk:
+            root_cause = "trunk_interface"
+        elif conn_path == "tunnel" and tun_jit_f is not None:
+            if tun_jit_f >= 25.0 and user_leg_jit < 20.0:
+                root_cause = "tunnel_link"
+            elif tun_jit_f >= 25.0 and user_leg_jit >= 20.0:
+                root_cause = "mixed"
+            else:
+                root_cause = "user_network"
         else:
-            root_cause = "none" if (grade in ("excellent", "good") and issue_dir == "none") else (
-                "trunk_interface" if is_trunk else ("tunnel_link" if conn_path == "tunnel" else "user_network")
-            )
+            root_cause = "user_network"
 
         async with AsyncSessionLocal() as db:
-            # Skip duplicate if this exact call_id + connection_path was already logged
+            # Deduplicate per (call_id, leg_type) so BOTH trunk AND agent legs persist cleanly!
             existing = (
                 await db.execute(
                     select(VoipQualityLog).where(
                         VoipQualityLog.call_id == str(call_id),
-                        VoipQualityLog.connection_path == conn_path,
+                        VoipQualityLog.leg_type == resolved_leg,
                     )
                 )
             ).scalars().first()
             if existing:
+                # Enrich if existing row had zero/missing RTCP metrics
+                if (existing.packets_received or 0) + (existing.packets_sent or 0) == 0 and (rx_count + tx_count) > 0:
+                    existing.rx_jitter_ms = rx_jit_ms
+                    existing.tx_jitter_ms = tx_jit_ms
+                    existing.jitter_ms = overall_jit
+                    existing.rx_packet_loss_pct = rx_loss_pct
+                    existing.tx_packet_loss_pct = tx_loss_pct
+                    existing.packet_loss_pct = overall_loss
+                    existing.rtt_ms = rtt_ms
+                    existing.mos_score = mos_score
+                    existing.quality_grade = grade
+                    existing.packets_received = rx_count
+                    existing.packets_sent = tx_count
+                    existing.packets_lost = lp
+                    existing.tx_packets_lost = rlp
+                    existing.issue_direction = issue_dir
+                    existing.root_cause_segment = root_cause
+                    if iface_label:
+                        existing.network_interface = iface_label
+                    if clean_remote_ip:
+                        existing.remote_ip = clean_remote_ip
+                    await db.commit()
                 return
             row = VoipQualityLog(
                 tenant_id=tenant_id or "tenant-default",
                 call_id=str(call_id),
                 extension=extension or "-",
-                agent_name=agent_name or (f"Trunk: {trunk_name}" if trunk_name else f"Dahili {extension or '-'}"),
+                agent_name=agent_name or (f"Trunk: {trunk_name}" if is_trunk and trunk_name else f"Dahili {extension or '-'}"),
                 remote_number=remote_number or "-",
                 direction=direction or "inbound",
                 mos_score=mos_score,
@@ -2904,6 +3075,12 @@ async def record_asterisk_rtcp_quality(
                 issue_direction=issue_dir,
                 network_interface=iface_label,
                 connection_path=conn_path,
+                leg_type=resolved_leg,
+                remote_ip=clean_remote_ip or None,
+                channel_name=str(channel_name or "").strip() or None,
+                tunnel_jitter_ms=tun_jit_f,
+                tunnel_rtt_ms=tun_rtt_f,
+                user_leg_jitter_ms=user_leg_jit if not is_trunk else None,
                 root_cause_segment=root_cause,
                 codec="PCMA/8000 (RTCP)" if is_trunk else "SIP/RTCP",
                 quality_grade=grade,
@@ -2913,6 +3090,307 @@ async def record_asterisk_rtcp_quality(
             await db.commit()
     except Exception as e_rtcp:
         print(f"[Asterisk RTCP QoS Log Warning]: {e_rtcp}")
+
+
+_GRADE_RANK = {"excellent": 0, "good": 1, "fair": 2, "poor": 3}
+_GRADE_LABEL_TR = {
+    "excellent": "Mükemmel",
+    "good": "İyi",
+    "fair": "Uyarı",
+    "poor": "Kritik",
+}
+
+
+def _serialize_leg_quality(q: VoipQualityLog, leg_kind: str) -> Dict[str, Any]:
+    rx_j = round(float(getattr(q, "rx_jitter_ms", None) if getattr(q, "rx_jitter_ms", None) is not None else (q.jitter_ms or 0.0)), 2)
+    tx_j = round(float(getattr(q, "tx_jitter_ms", None) or 0.0), 2)
+    rx_l = round(float(getattr(q, "rx_packet_loss_pct", None) if getattr(q, "rx_packet_loss_pct", None) is not None else (q.packet_loss_pct or 0.0)), 2)
+    tx_l = round(float(getattr(q, "tx_packet_loss_pct", None) or 0.0), 2)
+    rtt_v = round(float(q.rtt_ms or 0.0), 2)
+    overall_j = round(max(float(q.jitter_ms or 0.0), rx_j, tx_j), 2)
+    overall_l = round(max(float(q.packet_loss_pct or 0.0), rx_l, tx_l), 2)
+    mos_v, grade_v = _compute_mos_from_metrics(rtt_v, overall_j, overall_l)
+    if str(getattr(q, "root_cause_segment", "") or "") in ("one_way_rx_zero", "one_way_tx_zero", "zero_rtp_both"):
+        mos_v, grade_v = 1.0, "poor"
+    conn_p = str(getattr(q, "connection_path", None) or ("sip_trunk" if leg_kind == "trunk" else "direct_lan")).strip().lower()
+    net_if = str(getattr(q, "network_interface", None) or "").strip() or ("wg0 (Tünel)" if conn_p == "tunnel" else ("SIP Trunk" if leg_kind == "trunk" else "Yerel Ağ"))
+    rem_ip = str(getattr(q, "remote_ip", None) or "").strip()
+    tun_j = getattr(q, "tunnel_jitter_ms", None)
+    tun_r = getattr(q, "tunnel_rtt_ms", None)
+    usr_j = getattr(q, "user_leg_jitter_ms", None)
+    iss_dir = str(getattr(q, "issue_direction", None) or "none").strip().lower()
+    root_c = str(getattr(q, "root_cause_segment", None) or "none").strip().lower()
+
+    if leg_kind == "trunk":
+        title = "Dış Hat (Müşteri)"
+        subtitle = "PBX ile operatör arası. Müşterinin sesi bu hattan gelir ve gider."
+    else:
+        title = "Agent Hattı"
+        path_desc = "Tünel / VPN" if conn_p == "tunnel" else ("WAN / İnternet" if conn_p == "direct_wan" else "Yerel Ağ / LAN")
+        subtitle = f"Santral ile agent telefonu arası ({path_desc})."
+
+    return {
+        "leg_type": leg_kind,
+        "title": title,
+        "subtitle": subtitle,
+        "interface": net_if,
+        "remote_ip": rem_ip or None,
+        "connection_path": conn_p,
+        "channel_name": getattr(q, "channel_name", None),
+        "mos_score": mos_v,
+        "quality_grade": grade_v,
+        "quality_label": _GRADE_LABEL_TR.get(grade_v, "İyi"),
+        "jitter_ms": overall_j,
+        "rx_jitter_ms": rx_j,
+        "tx_jitter_ms": tx_j,
+        "packet_loss_pct": overall_l,
+        "rx_packet_loss_pct": rx_l,
+        "tx_packet_loss_pct": tx_l,
+        "rtt_ms": rtt_v,
+        "packets_received": int(q.packets_received or 0),
+        "packets_sent": int(getattr(q, "packets_sent", 0) or 0),
+        "packets_lost": int(q.packets_lost or 0),
+        "tx_packets_lost": int(getattr(q, "tx_packets_lost", 0) or 0),
+        "issue_direction": iss_dir,
+        "root_cause_segment": root_c,
+        "tunnel_jitter_ms": round(float(tun_j), 2) if tun_j is not None else None,
+        "tunnel_rtt_ms": round(float(tun_r), 2) if tun_r is not None else None,
+        "user_leg_jitter_ms": round(float(usr_j), 2) if usr_j is not None else None,
+        "codec": q.codec or ("PCMA/8000" if leg_kind == "trunk" else "opus/48000"),
+        "timestamp": _to_tr_iso(q.timestamp),
+    }
+
+
+def _build_dual_leg_quality_summary(call_id: str, leg_rows: List[VoipQualityLog]) -> Dict[str, Any]:
+    trunk_row = None
+    agent_row = None
+    for q in leg_rows:
+        lt = str(getattr(q, "leg_type", None) or "").strip().lower()
+        cp = str(getattr(q, "connection_path", None) or "").strip().lower()
+        if lt == "trunk" or (not lt and cp == "sip_trunk"):
+            if trunk_row is None:
+                trunk_row = q
+        else:
+            if agent_row is None:
+                agent_row = q
+
+    trunk_leg = _serialize_leg_quality(trunk_row, "trunk") if trunk_row else None
+    agent_leg = _serialize_leg_quality(agent_row, "agent") if agent_row else None
+
+    grades = [g["quality_grade"] for g in (trunk_leg, agent_leg) if g]
+    if not grades:
+        return {
+            "call_id": call_id,
+            "has_quality_data": False,
+            "overall_grade": "unknown",
+            "overall_label": "Veri Yok",
+            "root_cause_leg": "none",
+            "diagnosis_summary": "Bu çağrı için henüz RTCP / WebRTC ses kalitesi telemetrisi kaydedilmedi.",
+            "trunk_leg": None,
+            "agent_leg": None,
+        }
+
+    overall_grade = max(grades, key=lambda g: _GRADE_RANK.get(g, 0))
+    trunk_bad = bool(trunk_leg and _GRADE_RANK.get(trunk_leg["quality_grade"], 0) >= 2)
+    agent_bad = bool(agent_leg and _GRADE_RANK.get(agent_leg["quality_grade"], 0) >= 2)
+
+    dir_tr = {"upload": "Giden / Upload", "download": "Gelen / Download", "both": "Çift Yönlü", "none": "Genel"}
+
+    if trunk_bad and agent_bad:
+        root_leg = "both"
+        diag = (
+            f"Her iki bacakta da kalite düşüşü tespit edildi: Dış Hat ({trunk_leg['interface']}) "
+            f"ve Agent Hattı ({agent_leg['interface']})."
+        )
+    elif agent_bad:
+        root_leg = "agent"
+        a_dir = dir_tr.get(agent_leg.get("issue_direction") or "none", "Genel")
+        if agent_leg.get("root_cause_segment") == "tunnel_link":
+            seg_note = f"Santral ↔ Tünel ({agent_leg['interface']}) bağlantısında"
+        elif agent_leg.get("connection_path") == "tunnel":
+            seg_note = f"Temsilci yerel ağı / internet tarafında ({agent_leg['interface']}, {a_dir})"
+        else:
+            seg_note = f"Agent hattında ({agent_leg['interface']}, {a_dir})"
+        trunk_ok_txt = f"Dış hat ({trunk_leg['interface']}) temiz; " if trunk_leg else ""
+        diag = f"{trunk_ok_txt}ses bozulması {seg_note} tespit edildi."
+    elif trunk_bad:
+        root_leg = "trunk"
+        t_dir = dir_tr.get(trunk_leg.get("issue_direction") or "none", "Genel")
+        agent_ok_txt = f"Agent hattı ({agent_leg['interface']}) temiz; " if agent_leg else ""
+        diag = f"{agent_ok_txt}ses bozulması Dış Hat / Operatör bacağında ({trunk_leg['interface']}, {t_dir}) tespit edildi."
+    else:
+        root_leg = "none"
+        if trunk_leg and agent_leg:
+            diag = f"Her iki bacak da sağlıklı: Dış Hat ({trunk_leg['interface']}) ⇄ Santral ⇄ Agent Hattı ({agent_leg['interface']})."
+        elif trunk_leg:
+            diag = f"Dış hat ({trunk_leg['interface']}) sağlıklı (MOS {trunk_leg['mos_score']})."
+        else:
+            diag = f"Agent hattı ({agent_leg['interface']}) sağlıklı (MOS {agent_leg['mos_score']})."
+
+    return {
+        "call_id": call_id,
+        "has_quality_data": True,
+        "overall_grade": overall_grade,
+        "overall_label": _GRADE_LABEL_TR.get(overall_grade, "İyi"),
+        "root_cause_leg": root_leg,
+        "diagnosis_summary": diag,
+        "trunk_leg": trunk_leg,
+        "agent_leg": agent_leg,
+    }
+
+
+@advanced_reports_router.get("/api/calls/{call_id}/quality")
+async def get_single_call_dual_leg_quality(call_id: str, request: Request):
+    """Returns Dual-Leg (Dış Hat / Müşteri ↔ Agent Hattı) RTP quality, server NIC interfaces, and automated root-cause diagnosis for a single call."""
+    cid = str(call_id or "").strip()
+    async with AsyncSessionLocal() as db:
+        stmt = (
+            select(VoipQualityLog)
+            .where(VoipQualityLog.call_id == cid)
+            .order_by(VoipQualityLog.timestamp.desc())
+        )
+        rows = (await db.execute(stmt)).scalars().all()
+        db_call = await db.get(Call, cid)
+
+    summary = _build_dual_leg_quality_summary(cid, rows)
+    if db_call:
+        summary["call_meta"] = {
+            "caller_number": db_call.caller_number,
+            "callee_number": db_call.callee_number,
+            "agent_name": db_call.agent_name,
+            "trunk_name": db_call.trunk_name,
+            "start_time": _to_tr_iso(db_call.start_time),
+            "talk_duration": int(db_call.talk_duration or 0),
+            "status": db_call.status,
+        }
+    return summary
+
+
+@advanced_reports_router.get("/api/supervisor/agents/{extension}/quality-history")
+async def get_supervisor_agent_quality_history(
+    extension: str,
+    request: Request,
+    limit: int = 15,
+):
+    """Returns an agent's recent calls with Dual-Leg (Dış Hat + Agent Hattı) RTP quality cards for the Supervisor Agent Detail Drawer."""
+    from sqlalchemy import or_
+    tenant_id = _extract_tenant_id(request)
+    ext_s = str(extension or "").strip()
+    lim = max(1, min(50, int(limit or 15)))
+
+    async with AsyncSessionLocal() as db:
+        u_stmt = select(SystemUser).where(SystemUser.extension == ext_s)
+        u_obj = (await db.execute(u_stmt)).scalars().first()
+        agent_full_name = str(u_obj.full_name or f"Dahili {ext_s}") if u_obj else f"Dahili {ext_s}"
+
+        c_stmt = _apply_tenant_clause(
+            select(Call)
+            .where(
+                or_(
+                    Call.caller_number == ext_s,
+                    Call.callee_number == ext_s,
+                    Call.agent_name.ilike(f"%{ext_s}%"),
+                )
+            )
+            .order_by(Call.start_time.desc())
+            .limit(lim),
+            Call,
+            tenant_id,
+        )
+        recent_calls = (await db.execute(c_stmt)).scalars().all()
+        call_ids = [str(c.id) for c in recent_calls if c.id]
+
+        logs_by_cid: Dict[str, List[VoipQualityLog]] = {}
+        if call_ids:
+            q_stmt = (
+                select(VoipQualityLog)
+                .where(VoipQualityLog.call_id.in_(call_ids))
+                .order_by(VoipQualityLog.timestamp.desc())
+            )
+            for q in (await db.execute(q_stmt)).scalars().all():
+                logs_by_cid.setdefault(str(q.call_id), []).append(q)
+
+        # Also pull recent standalone VoipQualityLog rows for this extension whose call_id isn't in recent_calls
+        standalone_stmt = _apply_tenant_clause(
+            select(VoipQualityLog)
+            .where(VoipQualityLog.extension == ext_s)
+            .order_by(VoipQualityLog.timestamp.desc())
+            .limit(lim * 2),
+            VoipQualityLog,
+            tenant_id,
+        )
+        standalone_logs = (await db.execute(standalone_stmt)).scalars().all()
+
+    items: List[Dict[str, Any]] = []
+    seen_cids = set()
+    for c in recent_calls:
+        cid = str(c.id)
+        seen_cids.add(cid)
+        q_sum = _build_dual_leg_quality_summary(cid, logs_by_cid.get(cid, []))
+        caller_s = str(c.caller_number or "").strip()
+        callee_s = str(c.callee_number or "").strip()
+        is_out = caller_s == ext_s
+        remote_num = callee_s if is_out else caller_s
+        # Extract queue name/ext if hangup_source or callee shows queue
+        hs = str(c.hangup_source or "")
+        q_tag = ""
+        if hs.startswith("queue:") and ":" in hs:
+            q_tag = hs.split(":", 2)[1].strip()
+        items.append(
+            {
+                "call_id": cid,
+                "remote_number": remote_num or "-",
+                "direction": "outbound" if is_out else "inbound",
+                "start_time": _to_tr_iso(c.start_time),
+                "talk_duration": int(c.talk_duration or 0),
+                "status": c.status or "completed",
+                "trunk_name": c.trunk_name or "",
+                "queue_tag": q_tag,
+                **q_sum,
+            }
+        )
+
+    # Group any extra standalone telemetry rows (e.g. WebRTC logs before Call UUID link)
+    extra_by_cid: Dict[str, List[VoipQualityLog]] = {}
+    for sq in standalone_logs:
+        scid = str(sq.call_id or "")
+        if scid and scid not in seen_cids:
+            extra_by_cid.setdefault(scid, []).append(sq)
+    for scid, srows in list(extra_by_cid.items())[: max(0, lim - len(items))]:
+        q_sum = _build_dual_leg_quality_summary(scid, srows)
+        first_r = srows[0]
+        items.append(
+            {
+                "call_id": scid,
+                "remote_number": first_r.remote_number or "-",
+                "direction": first_r.direction or "outbound",
+                "start_time": _to_tr_iso(first_r.timestamp),
+                "talk_duration": 0,
+                "status": "completed",
+                "trunk_name": "",
+                "queue_tag": "",
+                **q_sum,
+            }
+        )
+
+    items.sort(key=lambda x: str(x.get("start_time") or ""), reverse=True)
+    items = items[:lim]
+
+    warn_cnt = sum(1 for it in items if it.get("overall_grade") in ("fair", "poor"))
+    agent_issue_cnt = sum(1 for it in items if it.get("root_cause_leg") in ("agent", "both"))
+    trunk_issue_cnt = sum(1 for it in items if it.get("root_cause_leg") in ("trunk", "both"))
+
+    return {
+        "extension": ext_s,
+        "agent_name": agent_full_name,
+        "summary": {
+            "total_calls": len(items),
+            "degraded_calls": warn_cnt,
+            "agent_leg_issues": agent_issue_cnt,
+            "trunk_leg_issues": trunk_issue_cnt,
+        },
+        "calls": items,
+    }
 
 
 @advanced_reports_router.get("/api/reports/enterprise/voip-quality")

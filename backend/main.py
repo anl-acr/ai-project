@@ -34752,6 +34752,7 @@ async def end_call_endpoint(
                             direction=_rtcp_dir,
                             tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
                             talk_sec=int(db_call.talk_duration or 0),
+                            channel_name=str(channel or "").strip(),
                         )
                     )
             except Exception as ex_an:
@@ -52594,6 +52595,9 @@ async def startup_event():
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS issue_direction VARCHAR DEFAULT 'none';",
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS network_interface VARCHAR;",
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS connection_path VARCHAR DEFAULT 'direct';",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS leg_type VARCHAR DEFAULT 'agent';",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS remote_ip VARCHAR;",
+                "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS channel_name VARCHAR;",
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tunnel_jitter_ms DOUBLE PRECISION;",
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS tunnel_rtt_ms DOUBLE PRECISION;",
                 "ALTER TABLE voip_quality_logs ADD COLUMN IF NOT EXISTS user_leg_jitter_ms DOUBLE PRECISION;",
@@ -58770,18 +58774,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.73",
+        "version": "v3.15.74",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.73",
+                "version": "v3.15.74",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Çift Bacaklı (Dış Hat ↔ Agent Hattı) RTP Ses Kalitesi, Interface Teşhisi & Süpervizör Temsilci Çekmecesi",
+                "summary": "Her çağrı için hem Dış Hat (PBX ↔ Operatör) hem de Agent Hattı (Santral ↔ Temsilci / VPN / Yerel Ağ) RTCP ve WebRTC metrikleri gerçek Linux ağ arayüzleriyle (ens224, ens192, wg0 vb.) ayrı ayrı kaydedilip CDR Detay popup'ı ve Süpervizör Temsilci Çekmecesi'nde otomatik kök neden teşhisiyle sunulmaya başlandı.",
+                "features": [
+                    {
+                        "title": "AMI Çift Bacak (Leg A + Leg B) RTCP & Interface Yakalama",
+                        "desc": "Asterisk AMI BridgeLeave, RTCPReceived ve RTCPSent olayları ile hem operatör dış hattı hem temsilci telefon hattı (masa telefonu, softphone, WebRTC) için gelen/giden Jitter, Paket Kaybı, RTT, MOS ve gerçek sunucu ağ arayüzü otomatik kaydedilir."
+                    },
+                    {
+                        "title": "CDR Çağrı Detayı Çift Bacak Teşhis Kartı",
+                        "desc": "GET /api/calls/{call_id}/quality ve DualLegCallQualityCard ile CDR detay ekranında Operatör ⇄ Interface ⇄ Santral ⇄ Interface ⇄ Agent yol şeması ve tek cümlelik kök neden teşhisi görünür."
+                    },
+                    {
+                        "title": "Süpervizör Temsilci Ses Kalitesi & Yönetim Çekmecesi",
+                        "desc": "Wallboard üzerinde herhangi bir temsilci kartından açılan sağ çekmecede (GET /api/supervisor/agents/{ext}/quality-history) temsilcinin son çağrılarının Dış Hat ve Agent Hattı bazlı kalite kartları ile Canlı Dinle, Sufle, Araya Gir ve Çıkışa Zorla aksiyonları tek ekranda birleştirildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.73",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "İsimle Aktarma Deneme Hakkı (1–5) & Çoklu Varsayılan Hedef (Dahili / Kuyruk / Çalma Grubu / IVR / GSM / Kapat)",
                 "summary": "AI Temsilci İsimle Dahili / Personel Transferi düğümünde aranan kişi bulunamadığında doğrudan yedek hedefe aktarmak yerine kullanıcıya bildirip seçilebilir sayıda (varsayılan 3) tekrar deneme hakkı tanıyan ve deneme hakkı dolduğunda Dahili, ACD Kuyruk, Çalma Grubu, IVR / Çağrı Akışı, Özel / GSM veya Kapat hedeflerine yönlendiren akıllı akış motoru eklendi.",
                 "features": [

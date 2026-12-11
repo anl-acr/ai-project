@@ -46,10 +46,12 @@ import {
   Building2,
   Check,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Activity
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { AnimatedNumber, AnimatedMetricText } from "../../utils/uiMotion";
+import AgentQualityDrawer from "../supervisor/AgentQualityDrawer";
 import {
   QueueRebalanceModal,
   SupervisorBroadcastModal,
@@ -1763,6 +1765,7 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
   const [rebalanceAgent, setRebalanceAgent] = useState(null);
   const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
   const [watchScreenAgent, setWatchScreenAgent] = useState(null);
+  const [qualityDrawerAgent, setQualityDrawerAgent] = useState(null);
   const [monitorStatus, setMonitorStatus] = useState(null);
   const [monitorLoadingId, setMonitorLoadingId] = useState(null);
   const [aiWhisperTargetCall, setAiWhisperTargetCall] = useState(null);
@@ -2937,6 +2940,23 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
               const renderHumanActionButtons = (u, state, cardId, isMenuOpen, btnSize = "h-7 w-7", iconSize = 13) => (
                 <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenMenuCardId(null);
+                      setOpenSupMenuCardId(null);
+                      setQualityDrawerAgent(u);
+                    }}
+                    title="Temsilci Ses Kalitesi & Çift Bacak (Dış Hat / Agent Hattı) Detayı"
+                    className={`${btnSize} rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                      qualityDrawerAgent && String(qualityDrawerAgent.extension) === String(u.extension)
+                        ? `${bg} text-white border-transparent shadow-sm`
+                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-primary"
+                    }`}
+                  >
+                    <Activity size={iconSize} />
+                  </button>
                   {isSupervisor && (
                     <div className="relative">
                       <button
@@ -3004,6 +3024,17 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
                           ))}
 
                           <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenSupMenuCardId(null);
+                              setQualityDrawerAgent(u);
+                            }}
+                            className="w-full px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                          >
+                            <Activity size={12} className={`shrink-0 ${text}`} />
+                            <span>Ses Kalitesi & Son Çağrılar</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -6048,6 +6079,28 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
           full_name: propCurrentUser?.full_name || propCurrentUser?.name || currentUserId,
           role: propCurrentUser?.role || (isSuperAdmin ? "admin" : "supervisor"),
         }}
+      />
+
+      <AgentQualityDrawer
+        isOpen={Boolean(qualityDrawerAgent)}
+        onClose={() => setQualityDrawerAgent(null)}
+        agent={qualityDrawerAgent}
+        agentState={
+          qualityDrawerAgent
+            ? agentsState[qualityDrawerAgent.id] ||
+              agentsState[String(qualityDrawerAgent.id)] ||
+              agentsState[String(qualityDrawerAgent.extension)] ||
+              {}
+            : {}
+        }
+        backendHost={backendHost}
+        breaks={breaks}
+        isSupervisor={isSupervisor}
+        monitorPerms={monitorPerms}
+        onTriggerMonitor={handleTriggerMonitor}
+        onSupervisorAction={handleSupervisorAgentAction}
+        onOpenRebalance={(ag) => setRebalanceAgent(ag)}
+        onOpenWatchScreen={(ag) => setWatchScreenAgent(ag)}
       />
     </div>
   );

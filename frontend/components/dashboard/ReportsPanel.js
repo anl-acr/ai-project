@@ -67,6 +67,7 @@ import * as XLSX from "../../utils/excelHelper";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import StudioAudioPlayerModal from "../common/StudioAudioPlayerModal";
+import DualLegCallQualityCard from "../common/DualLegCallQualityCard";
 import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
 import ReportsPanelPbxCharts from "../reports/ReportsPanelPbxCharts";
@@ -300,6 +301,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [workflows, setWorkflows] = useState([]);
   const [selectedTrunkChartDate, setSelectedTrunkChartDate] = useState("ALL");
   const [selectedCall, setSelectedCall] = useState(null);
+  const [timelineQualityData, setTimelineQualityData] = useState(null);
+  const [timelineQualityLoading, setTimelineQualityLoading] = useState(false);
   const [transcripts, setTranscripts] = useState([]);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isColumnSelectOpen, setIsColumnSelectOpen] = useState(false);
@@ -1467,6 +1470,38 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         if (!cancelled) {
           setTimelineCallFlowData(null);
           setTimelineCallFlowLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isTimelineOpen || !selectedTimelineCall?.id) {
+      setTimelineQualityData(null);
+      setTimelineQualityLoading(false);
+      return;
+    }
+    setTimelineQualityLoading(true);
+    setTimelineQualityData(null);
+    const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+    const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
+    fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedTimelineCall.id)}/quality`, {
+      headers: { "X-Tenant-ID": tid },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setTimelineQualityData(data || null);
+          setTimelineQualityLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTimelineQualityData(null);
+          setTimelineQualityLoading(false);
         }
       });
     return () => {
@@ -7778,6 +7813,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   <p className="text-[10px] font-mono font-bold text-slate-550 dark:text-slate-400 mt-0.5 break-all">{selectedTimelineCall.id}</p>
                 </div>
               </div>
+
+              {/* Dual-Leg VoIP Quality & Interface Diagnostic Card (Dış Hat ↔ Agent Hattı) */}
+              <DualLegCallQualityCard
+                qualityData={timelineQualityData}
+                loading={timelineQualityLoading}
+              />
 
               {/* Pickup, Voicemail & Transfer Detailed Summary Cards */}
               {(modalPickup || modalTransfer || modalVoicemail) && (

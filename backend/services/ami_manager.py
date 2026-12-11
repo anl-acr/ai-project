@@ -32,6 +32,145 @@ call_flip_sessions = {}
 # CDR protection lock so hanging up OLD_CHAN during Call Flip does NOT prematurely finalize Call in DB
 # Maps call_id -> {"old_channels": set[str], "new_channel": str, "peer_channel": str, "ts": float}
 call_flip_protected_calls = {}
+# Dual-Leg RTCP Quality Tracking (captures BOTH Dış Hat / Trunk and Agent channels)
+channel_rtcp_cache = {}
+rtcp_persisted_channels = set()
+
+
+def _resolve_call_id_for_channel_ids(uniqueid: str = "", linkedid: str = "") -> str:
+    uid_s = str(uniqueid or "").strip()
+    lid_s = str(linkedid or "").strip() or uniqueid_to_linkedid.get(uid_s, "")
+    for cid, ast_id in list(call_id_to_asterisk_id.items()):
+        ast_s = str(ast_id or "").strip()
+        if not ast_s:
+            continue
+        if (lid_s and ast_s == lid_s) or (uid_s and ast_s == uid_s):
+            return str(cid)
+    return ""
+
+
+async def _capture_channel_rtpqos_and_persist(
+    channel_name: str,
+    uniqueid: str = "",
+    linkedid: str = "",
+    fallback_cache: dict = None,
+):
+    """Queries Asterisk CHANNEL(rtpqos,audio,all) + remote_addr for a bridged SIP/PJSIP channel and persists its leg quality."""
+    ch_s = str(channel_name or "").strip()
+    if not ch_s or ch_s.lower().startswith("local/"):
+        return
+    if ch_s in rtcp_persisted_channels:
+        return
+    rtcp_persisted_channels.add(ch_s)
+    if len(rtcp_persisted_channels) > 1000:
+        for _old in list(rtcp_persisted_channels)[:300]:
+            rtcp_persisted_channels.discard(_old)
+
+    rtpqos_str = ""
+    remote_ip = ""
+    call_uuid = _resolve_call_id_for_channel_ids(uniqueid, linkedid)
+
+    try:
+        mgr = await get_ami_manager()
+        if mgr and fallback_cache is None:
+            r_qos = await mgr.send_action({"Action": "Getvar", "Channel": ch_s, "Variable": "CHANNEL(rtpqos,audio,all)"})
+            if hasattr(r_qos, "get") and str(r_qos.get("Response") or "").lower() == "success":
+                rtpqos_str = str(r_qos.get("Value") or "").strip()
+            r_ip = await mgr.send_action({"Action": "Getvar", "Channel": ch_s, "Variable": "CHANNEL(pjsip,remote_addr)"})
+            if hasattr(r_ip, "get") and str(r_ip.get("Response") or "").lower() == "success":
+                remote_ip = str(r_ip.get("Value") or "").strip()
+            if not call_uuid:
+                r_cid = await mgr.send_action({"Action": "Getvar", "Channel": ch_s, "Variable": "CALL_UUID"})
+                if hasattr(r_cid, "get") and str(r_cid.get("Response") or "").lower() == "success":
+                    call_uuid = str(r_cid.get("Value") or "").strip()
+    except Exception:
+        pass
+
+    cached = fallback_cache if isinstance(fallback_cache, dict) else channel_rtcp_cache.get(ch_s)
+    if (not rtpqos_str or "=" not in rtpqos_str) and isinstance(cached, dict):
+        # Synthesize Asterisk-compatible rtpqos string from AMI RTCPReceived/RTCPSent cache
+        rx_c = int(cached.get("rxcount") or 0)
+        tx_c = int(cached.get("txcount") or 0)
+        if (rx_c + tx_c) >= 10:
+            rtpqos_str = (
+                f"rxcount={rx_c};txcount={tx_c};"
+                f"rxjitter={float(cached.get('rxjitter') or 0.0):.6f};"
+                f"txjitter={float(cached.get('txjitter') or 0.0):.6f};"
+                f"rtt={float(cached.get('rtt') or 0.0):.6f};"
+                f"lp={int(cached.get('lp') or 0)};rlp={int(cached.get('rlp') or 0)}"
+            )
+    if not remote_ip and isinstance(cached, dict):
+        remote_ip = str(cached.get("remote_ip") or "").strip()
+
+    if not rtpqos_str or "=" not in rtpqos_str:
+        return
+
+    # Strip port if remote_ip is IP:PORT
+    if remote_ip and ":" in remote_ip and not remote_ip.startswith("["):
+        remote_ip = remote_ip.split(":", 1)[0].strip()
+
+    # Fallback: resolve call_uuid from DB if AMI map missed it (e.g. recent active call for this extension)
+    ch_ext = _extract_ext_from_channel(ch_s)
+    db_call_info = {}
+    try:
+        from backend.database.db import AsyncSessionLocal
+        from backend.database.models import Call
+        from sqlalchemy import select, or_
+        import datetime
+        async with AsyncSessionLocal() as db:
+            db_call = None
+            if call_uuid:
+                db_call = await db.get(Call, call_uuid)
+            if not db_call and ch_ext:
+                cutoff = datetime.datetime.utcnow() - datetime.timedelta(seconds=90)
+                stmt = (
+                    select(Call)
+                    .where(
+                        Call.start_time >= cutoff,
+                        or_(Call.caller_number == ch_ext, Call.callee_number == ch_ext),
+                    )
+                    .order_by(Call.start_time.desc())
+                    .limit(1)
+                )
+                db_call = (await db.execute(stmt)).scalars().first()
+            if db_call:
+                call_uuid = str(db_call.id)
+                db_call_info = {
+                    "trunk_name": str(db_call.trunk_name or "").strip(),
+                    "agent_name": str(db_call.agent_name or "").strip(),
+                    "caller": str(db_call.caller_number or "").strip(),
+                    "callee": str(db_call.callee_number or "").strip(),
+                    "tenant_id": str(getattr(db_call, "tenant_id", None) or "tenant-default"),
+                    "talk_sec": int(db_call.talk_duration or 0),
+                }
+    except Exception:
+        pass
+
+    if not call_uuid:
+        return
+
+    try:
+        from backend.services.advanced_reports_service import record_asterisk_rtcp_quality
+        c_caller = db_call_info.get("caller", "")
+        c_callee = db_call_info.get("callee", "")
+        eff_ext = ch_ext or (c_caller if (c_caller.isdigit() and len(c_caller) <= 6) else (c_callee if (c_callee.isdigit() and len(c_callee) <= 6) else "-"))
+        eff_rem = c_callee if eff_ext == c_caller else c_caller
+        eff_dir = "outbound" if eff_ext == c_caller else "inbound"
+        await record_asterisk_rtcp_quality(
+            call_id=call_uuid,
+            rtpqos_str=rtpqos_str,
+            remote_ip=remote_ip,
+            trunk_name=db_call_info.get("trunk_name", ""),
+            extension=eff_ext,
+            agent_name=db_call_info.get("agent_name", ""),
+            remote_number=eff_rem,
+            direction=eff_dir,
+            tenant_id=db_call_info.get("tenant_id", "tenant-default"),
+            talk_sec=db_call_info.get("talk_sec", 0),
+            channel_name=ch_s,
+        )
+    except Exception as e_rt:
+        print(f"[AMI Dual-Leg RTCP Persist Warning]: {e_rt}")
 
 
 def register_dtmf_waiter(call_id: str) -> asyncio.Queue:
@@ -883,6 +1022,8 @@ def register_event_handlers(manager: Manager):
     def handle_bridge_leave(m, event):
         ch_s = str(event.get('Channel') or "").strip()
         b_id = str(event.get('BridgeUniqueid') or "").strip()
+        uid_s = str(event.get('Uniqueid') or "").strip()
+        lid_s = str(event.get('Linkedid') or "").strip()
         if ch_s:
             mapped_bid = b_id or channel_to_bridge.get(ch_s) or ""
             if mapped_bid and mapped_bid in bridge_channels:
@@ -891,6 +1032,84 @@ def register_event_handlers(manager: Manager):
                     bridge_channels.pop(mapped_bid, None)
             if channel_to_bridge.get(ch_s) == mapped_bid:
                 channel_to_bridge.pop(ch_s, None)
+            # Capture live RTCP QoS for BOTH legs (Trunk + Agent) right as channels leave the bridge
+            if not ch_s.lower().startswith("local/") and ch_s not in rtcp_persisted_channels:
+                asyncio.create_task(_capture_channel_rtpqos_and_persist(ch_s, uniqueid=uid_s, linkedid=lid_s))
+
+    @manager.register_event('RTCPReceived')
+    def handle_rtcp_received(m, event):
+        ch_s = str(event.get('Channel') or "").strip()
+        if not ch_s or ch_s.lower().startswith("local/"):
+            return
+        if len(channel_rtcp_cache) > 600:
+            for _ok in list(channel_rtcp_cache.keys())[:150]:
+                channel_rtcp_cache.pop(_ok, None)
+        entry = channel_rtcp_cache.setdefault(ch_s, {})
+        try:
+            ia_jit = float(event.get('Report0IAJitter') or event.get('IAJitter') or 0.0)
+            # Asterisk PJSIP reports IAJitter in seconds (e.g. 0.0042) or RTP ticks; guard if >10
+            if ia_jit > 10.0:
+                ia_jit = ia_jit / 8000.0
+            entry["txjitter"] = max(float(entry.get("txjitter") or 0.0), ia_jit)
+        except Exception:
+            pass
+        try:
+            rtt_v = float(event.get('RTT') or 0.0)
+            if rtt_v > 0:
+                entry["rtt"] = rtt_v
+        except Exception:
+            pass
+        try:
+            rlp_v = int(float(event.get('Report0CumulativeLost') or event.get('PacketsLost') or 0))
+            if rlp_v >= 0:
+                entry["rlp"] = max(int(entry.get("rlp") or 0), rlp_v)
+        except Exception:
+            pass
+        try:
+            sc_v = int(float(event.get('SentPackets') or 0))
+            if sc_v > 0:
+                entry["txcount"] = max(int(entry.get("txcount") or 0), sc_v)
+        except Exception:
+            pass
+        from_addr = str(event.get('From') or "").strip()
+        if from_addr:
+            entry["remote_ip"] = from_addr.split(":", 1)[0].strip()
+        entry["uniqueid"] = str(event.get('Uniqueid') or entry.get("uniqueid") or "")
+        entry["linkedid"] = str(event.get('Linkedid') or entry.get("linkedid") or "")
+
+    @manager.register_event('RTCPSent')
+    def handle_rtcp_sent(m, event):
+        ch_s = str(event.get('Channel') or "").strip()
+        if not ch_s or ch_s.lower().startswith("local/"):
+            return
+        if len(channel_rtcp_cache) > 600:
+            for _ok in list(channel_rtcp_cache.keys())[:150]:
+                channel_rtcp_cache.pop(_ok, None)
+        entry = channel_rtcp_cache.setdefault(ch_s, {})
+        try:
+            ia_jit = float(event.get('Report0IAJitter') or event.get('IAJitter') or 0.0)
+            if ia_jit > 10.0:
+                ia_jit = ia_jit / 8000.0
+            entry["rxjitter"] = max(float(entry.get("rxjitter") or 0.0), ia_jit)
+        except Exception:
+            pass
+        try:
+            lp_v = int(float(event.get('Report0CumulativeLost') or event.get('PacketsLost') or 0))
+            if lp_v >= 0:
+                entry["lp"] = max(int(entry.get("lp") or 0), lp_v)
+        except Exception:
+            pass
+        try:
+            rc_v = int(float(event.get('SentPackets') or event.get('ReceivedPackets') or 0))
+            if rc_v > 0:
+                entry["rxcount"] = max(int(entry.get("rxcount") or 0), rc_v)
+        except Exception:
+            pass
+        to_addr = str(event.get('To') or "").strip()
+        if to_addr:
+            entry["remote_ip"] = to_addr.split(":", 1)[0].strip()
+        entry["uniqueid"] = str(event.get('Uniqueid') or entry.get("uniqueid") or "")
+        entry["linkedid"] = str(event.get('Linkedid') or entry.get("linkedid") or "")
 
     @manager.register_event('Newstate')
     def handle_new_state(m, event):
@@ -956,6 +1175,16 @@ def register_event_handlers(manager: Manager):
             post_tr_cid = post_transfer_recording_channels.pop(old_ch, None)
             if post_tr_cid:
                 asyncio.create_task(_finalize_post_transfer_recording_after_hangup(post_tr_cid, old_ch))
+            cached_rtcp = channel_rtcp_cache.pop(old_ch, None)
+            if cached_rtcp and old_ch not in rtcp_persisted_channels and not old_ch.lower().startswith("local/"):
+                asyncio.create_task(
+                    _capture_channel_rtpqos_and_persist(
+                        old_ch,
+                        uniqueid=str(uniqueid or ""),
+                        linkedid=str(linkedid or ""),
+                        fallback_cache=cached_rtcp,
+                    )
+                )
         _record_first_hangup(
             uniqueid=uniqueid,
             linkedid=linkedid,

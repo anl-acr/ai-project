@@ -545,6 +545,9 @@ class VoipQualityLog(Base):
     issue_direction = Column(String, default="none")  # none, upload, download, both
     network_interface = Column(String, nullable=True)  # e.g. ens192, ens224, wg0
     connection_path = Column(String, default="direct")  # tunnel, direct_lan, direct_wan, sip_trunk
+    leg_type = Column(String, default="agent", index=True)  # trunk (Dış Hat / Müşteri) or agent (Agent Hattı)
+    remote_ip = Column(String, nullable=True)  # Peer RTP/SIP IP address for interface route verification
+    channel_name = Column(String, nullable=True)  # Asterisk channel name or WebRTC
     tunnel_jitter_ms = Column(Float, nullable=True)
     tunnel_rtt_ms = Column(Float, nullable=True)
     user_leg_jitter_ms = Column(Float, nullable=True)
