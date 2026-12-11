@@ -58852,18 +58852,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.77",
+        "version": "v3.15.78",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.77",
+                "version": "v3.15.78",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Ses Kayıt Kanal Seçicisi Sadeleştirme (Birleşik / Arayan + Aranan Ayrı)",
+                "summary": "CDR Çağrı Detayındaki ses kayıt oynatıcısında tekrar eden 'Yalnız Arayan' ve 'Yalnız Aranan' sekmeleri kaldırılarak yalnızca 'Birleşik' ve 'Arayan + Aranan Ayrı' seçenekleri bırakıldı.",
+                "features": [
+                    {
+                        "title": "Sade 2 Seçenekli Ses Kanalı Anahtarı",
+                        "desc": "Arayan ve Aranan kanalları 'Arayan + Aranan Ayrı' görünümünde zaten bağımsız oynatıldığı için gereksiz sekme kalabalığı kaldırıldı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.77",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Çağrı Detayında Stil B Gerçek WAV Ses Dalgası Oynatıcısı",
                 "summary": "CDR Çağrı Detayı penceresindeki Görüşme Ses Kayıtları (Birleşik, Arayan RX, Aranan TX ve ara transfer bölümleri) eski statik çubuk oynatıcıdan yeni Stil B gerçek zaman cetvelli WAV akustik ses dalgası oynatıcısına yükseltildi.",
                 "features": [

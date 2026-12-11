@@ -8060,8 +8060,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 {[
                                   { id: "combined", label: "Birleşik" },
                                   { id: "split", label: "Arayan + Aranan Ayrı" },
-                                  { id: "rx", label: "Yalnız Arayan" },
-                                  { id: "tx", label: "Yalnız Aranan" },
                                 ].map((tab) => (
                                   <button
                                     key={tab.id}
@@ -8120,7 +8118,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               />
                             )}
 
-                            {(timelineAudioView === "split" || timelineAudioView === "rx") && timelineSplitChannels.rx && (
+                            {timelineAudioView === "split" && timelineSplitChannels.rx && (
                               <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex flex-col gap-1.5">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className={"text-[10px] font-extrabold uppercase tracking-wider " + text}>
@@ -8142,7 +8140,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               </div>
                             )}
 
-                            {(timelineAudioView === "split" || timelineAudioView === "tx") && timelineSplitChannels.tx && (
+                            {timelineAudioView === "split" && timelineSplitChannels.tx && (
                               <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex flex-col gap-1.5">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className={"text-[10px] font-extrabold uppercase tracking-wider " + text}>
