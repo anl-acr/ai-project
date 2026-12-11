@@ -150,6 +150,10 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
   const [inboundDenoiseEnabled, setInboundDenoiseEnabled] = useState(false);
   const [dtmfToolsEnabled, setDtmfToolsEnabled] = useState(false);
   const [warmTransferWhisperEnabled, setWarmTransferWhisperEnabled] = useState(false);
+  const [blockTransferAfterHours, setBlockTransferAfterHours] = useState(false);
+  const [afterHoursTransferMessage, setAfterHoursTransferMessage] = useState(
+    "Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Talebinizi kaydettim, mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+  );
   const [toolFillerEnabled, setToolFillerEnabled] = useState(false);
   const [toolFillerText, setToolFillerText] = useState("Bir saniye lütfen, hemen kontrol ediyorum...");
   const [pronunciationDictEnabled, setPronunciationDictEnabled] = useState(false);
@@ -599,6 +603,10 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
     setInboundDenoiseEnabled(false);
     setDtmfToolsEnabled(false);
     setWarmTransferWhisperEnabled(false);
+    setBlockTransferAfterHours(false);
+    setAfterHoursTransferMessage(
+      "Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Talebinizi kaydettim, mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+    );
     setToolFillerEnabled(false);
     setToolFillerText("Bir saniye lütfen, hemen kontrol ediyorum...");
     setPronunciationDictEnabled(false);
@@ -708,6 +716,11 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
     setInboundDenoiseEnabled(Boolean(agent.inbound_denoise_enabled));
     setDtmfToolsEnabled(Boolean(agent.dtmf_tools_enabled));
     setWarmTransferWhisperEnabled(Boolean(agent.warm_transfer_whisper_enabled));
+    setBlockTransferAfterHours(Boolean(agent.block_transfer_after_hours));
+    setAfterHoursTransferMessage(
+      agent.after_hours_transfer_message ||
+        "Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Talebinizi kaydettim, mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+    );
     setToolFillerEnabled(Boolean(agent.tool_filler_enabled));
     setToolFillerText(agent.tool_filler_text || "Bir saniye lütfen, hemen kontrol ediyorum...");
     setPronunciationDictEnabled(Boolean(agent.pronunciation_dict_enabled));
@@ -827,6 +840,10 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
       inbound_denoise_enabled: inboundDenoiseEnabled,
       dtmf_tools_enabled: dtmfToolsEnabled,
       warm_transfer_whisper_enabled: warmTransferWhisperEnabled,
+      block_transfer_after_hours: blockTransferAfterHours,
+      after_hours_transfer_message:
+        afterHoursTransferMessage.trim() ||
+        "Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Talebinizi kaydettim, mesai saatlerimiz içinde size geri dönüş yapılacaktır.",
       tool_filler_enabled: toolFillerEnabled,
       tool_filler_text: toolFillerText.trim() || "Bir saniye lütfen, hemen kontrol ediyorum...",
       pronunciation_dict_enabled: pronunciationDictEnabled,
@@ -2860,6 +2877,12 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
                     set: setWarmTransferWhisperEnabled
                   },
                   {
+                    label: "Mesai Dışında Canlı Aktarmayı Engelle",
+                    desc: "Mesai saatleri dışındayken AI yanıt vermeye devam eder; canlı kişiye bağlama aşamasında geri dönüş bilgisi verip çağrıyı kapatır (Operatör'de istenen dahiliye cevapsız çağrı bırakır).",
+                    val: blockTransferAfterHours,
+                    set: setBlockTransferAfterHours
+                  },
+                  {
                     label: "Çağrılar Arası Müşteri Hafızası",
                     desc: "Aynı numara tekrar aradığında son 3 görüşme özetini AI bağlamına otomatik ekler.",
                     val: crossCallMemoryEnabled,
@@ -2905,6 +2928,24 @@ export default function AIAgentsSettings({ backendHost = "localhost:8000" }) {
                   </div>
                 ))}
               </div>
+
+              {blockTransferAfterHours && (
+                <div className={`p-4 rounded-2xl border ${borderLight} ${lightBg} space-y-2`}>
+                  <label className="block text-xs font-extrabold text-slate-800 dark:text-white">
+                    Mesai Dışı Canlı Aktarma Yerine Söylenecek Bilgi / Geri Dönüş Mesajı
+                  </label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Merkezi <strong>Mesai Saatleri &amp; Tatiller</strong> takvimine göre mesai dışındayken canlı temsilci / dahili / GSM aktarma aşamasına gelindiğinde AI bu bilgiyi verir ve aktarma yapmaz.
+                  </p>
+                  <textarea
+                    rows={2}
+                    value={afterHoursTransferMessage}
+                    onChange={(e) => setAfterHoursTransferMessage(e.target.value)}
+                    placeholder="Örn: Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+                    className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+              )}
 
               {/* Smart Word-Count Barge-In & Filler Text */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -2096,6 +2096,9 @@ DEFAULT_SETTINGS = {
         "lunch_break_enabled": False,
         "lunch_start": "12:30",
         "lunch_end": "13:30",
+        "direct_extension_after_hours_enabled": False,
+        "direct_extension_after_hours_external_only": True,
+        "direct_extension_after_hours_text": "Mesai saatleri dışında olduğumuzdan şu an bağlantı sağlayamıyoruz. Mesai saatlerimiz içinde size geri dönüş yapılacaktır.",
         "weekly_schedule": {
             "monday": {"enabled": True, "start": "09:00", "end": "18:00"},
             "tuesday": {"enabled": True, "start": "09:00", "end": "18:00"},
@@ -8971,6 +8974,7 @@ same => n,Set(CONNECTEDLINE(num,i)=${{EXTEN}})
 same => n,Set(CONNECTEDLINE(name,i)=${{IF($["${{FWD_CALLEE_NAME}}" != ""]?${{FWD_CALLEE_NAME}}:${{EXTEN}})}})
 same => n,Set(DIAL_TIMEOUT=${{IF($[${{ISNULL(${{FWD_TIMEOUT}})}} | "${{FWD_TIMEOUT}}"=""]?30:${{FWD_TIMEOUT}})}})
 same => n,GotoIf($["${{FWD_STATUS}}"="LOOP"]?fwd_loop_blocked)
+same => n,GotoIf($["${{FWD_STATUS}}"="AFTER_HOURS"]?after_hours_ext)
 same => n,GotoIf($["${{FWD_STATUS}}"="ALLOW"]?forward_call:dial_pjsip)
 
 ; 2. PJSIP Dahili Arama (WebPhone + Tüm Aktif SIP Cihazları Eşzamanlı + 2. Çağrı / Meşgul Anonsu)
@@ -9063,6 +9067,18 @@ same => n,Set(FWD_TIMEOUT=${{CUT(FWD_POST2,:,3)}})
 same => n,Set(STEP_TIMEOUT=${{IF($[${{ISNULL(${{FWD_TIMEOUT}})}} | "${{FWD_TIMEOUT}}"=""]?30:${{FWD_TIMEOUT}})}})
 same => n,GotoIf($["${{FWD_STATUS}}"="LOOP"]?fwd_loop_blocked)
 same => n,GotoIf($["${{FWD_STATUS}}"="ALLOW"]?forward_call:end_call)
+
+same => n(after_hours_ext),NoOp(MESAI DISI DAHILI CAGRI ANONSU: Arayan=${{CALLERID(num)}} -> Dahili=${{EXTEN}}, Anons=${{FWD_TARGET}})
+same => n,StopMixMonitor()
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AH_MRK=${{CURL(http://{backend_host}/api/calls/mark_after_hours_missed?call_id=${{URIENCODE(${{CALL_UUID}})}}&extension=${{URIENCODE(${{EXTEN}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}})}})
+same => n,Answer()
+same => n,Wait(0.3)
+same => n,GotoIf($["${{FWD_TARGET}}" = "" | "${{FWD_TARGET}}" = "NONE"]?after_hours_ext_hangup)
+same => n,Playback(/var/spool/asterisk/monitor/${{FWD_TARGET}})
+same => n(after_hours_ext_hangup),Set(DIALSTATUS=NOANSWER)
+same => n,Hangup(19)
 
 same => n(fwd_loop_blocked),NoOp(YONLENDIRME DONGUSU ENGELLENDI [LOOP PROTECTION]: Arayan=${{CALLERID(num)}}, Aranan=${{EXTEN}}, Hedef=${{FWD_TARGET}}, Zincir=${{FWD_CHAIN}}, Hop=${{FWD_HOP}})
 same => n,Set(CURLOPT(conntimeout)=1)
@@ -14395,6 +14411,65 @@ async def get_work_hours_endpoint(user_info: dict = Depends(get_user_info)):
 
 
 @app.post("/api/settings/work-hours")
+async def _ensure_after_hours_extension_wav(tenant_id: str, text_str: str, force_rebuild: bool = False) -> str:
+    """
+    Ensures an 8kHz mono PCM16 Asterisk Playback WAV exists in /var/spool/asterisk/monitor/
+    for the tenant's direct-extension after-hours announcement. Returns the file stem (without .wav).
+    """
+    import hashlib
+    import subprocess
+    clean_txt = str(text_str or "").strip() or "Mesai saatleri dışında olduğumuzdan şu an bağlantı sağlayamıyoruz. Mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+    safe_tid = re.sub(r"[^a-zA-Z0-9_-]", "_", str(tenant_id or "tenant-default").strip()) or "tenant-default"
+    stem = f"tr_mesai_disi_dahili_{safe_tid}"
+    mon_dir = "/var/spool/asterisk/monitor"
+    wav_path = os.path.join(mon_dir, f"{stem}.wav")
+    hash_path = os.path.join(mon_dir, f"{stem}.sha256")
+    txt_hash = hashlib.sha256(clean_txt.encode("utf-8")).hexdigest()[:16]
+
+    try:
+        if not force_rebuild and os.path.exists(wav_path) and os.path.getsize(wav_path) > 1000:
+            if os.path.exists(hash_path):
+                with open(hash_path, "r", encoding="utf-8") as hf:
+                    if hf.read().strip() == txt_hash:
+                        return stem
+    except Exception:
+        pass
+
+    try:
+        os.makedirs(mon_dir, exist_ok=True)
+        raw_audio = await _synthesize_announcement_tts_async(clean_txt, voice="tr-TR-EmelNeural")
+        if raw_audio and len(raw_audio) > 500:
+            tmp_in = os.path.join(mon_dir, f".{stem}_raw.tmp")
+            with open(tmp_in, "wb") as tf:
+                tf.write(raw_audio)
+            try:
+                proc = subprocess.run(
+                    ["ffmpeg", "-y", "-i", tmp_in, "-ar", "8000", "-ac", "1", "-c:a", "pcm_s16le", wav_path],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    timeout=15,
+                )
+                if proc.returncode == 0 and os.path.exists(wav_path) and os.path.getsize(wav_path) > 1000:
+                    try:
+                        os.chmod(wav_path, 0o644)
+                    except Exception:
+                        pass
+                    with open(hash_path, "w", encoding="utf-8") as hf:
+                        hf.write(txt_hash)
+                    return stem
+            finally:
+                try:
+                    os.remove(tmp_in)
+                except Exception:
+                    pass
+    except Exception as _ah_wav_err:
+        print(f"[After-Hours WAV Synth Warning]: {_ah_wav_err}")
+
+    if os.path.exists(wav_path) and os.path.getsize(wav_path) > 1000:
+        return stem
+    return "NONE"
+
+
 @app.post("/settings/work-hours")
 @app.post("/api/settings/holidays")
 async def save_work_hours_endpoint(payload: dict, user_info: dict = Depends(get_user_info)):
@@ -14404,7 +14479,18 @@ async def save_work_hours_endpoint(payload: dict, user_info: dict = Depends(get_
 
     base_cfg = get_tenant_work_hours_config(settings_db, target_tenant)
     updated_cfg = copy.deepcopy(base_cfg)
-    for k in ("enabled", "timezone", "lunch_break_enabled", "lunch_start", "lunch_end", "weekly_schedule", "holidays"):
+    for k in (
+        "enabled",
+        "timezone",
+        "lunch_break_enabled",
+        "lunch_start",
+        "lunch_end",
+        "direct_extension_after_hours_enabled",
+        "direct_extension_after_hours_external_only",
+        "direct_extension_after_hours_text",
+        "weekly_schedule",
+        "holidays",
+    ):
         if k in incoming:
             updated_cfg[k] = incoming[k]
 
@@ -14428,6 +14514,17 @@ async def save_work_hours_endpoint(payload: dict, user_info: dict = Depends(get_
         by_tenant[target_tenant] = updated_cfg
 
     save_settings(settings_db)
+    if updated_cfg.get("direct_extension_after_hours_enabled"):
+        try:
+            asyncio.create_task(
+                _ensure_after_hours_extension_wav(
+                    target_tenant,
+                    str(updated_cfg.get("direct_extension_after_hours_text") or ""),
+                    force_rebuild=False,
+                )
+            )
+        except Exception:
+            pass
     live_status = evaluate_system_work_hours(settings_db, target_tenant)
     return {
         "status": "success",
@@ -26474,6 +26571,25 @@ async def resolve_subscriber_forwarding(
 
         ensure_user_profiles(user_dict)
 
+        # Direct Extension After-Hours Announcement & Missed Call Guard (BEFORE_DIAL)
+        if dialstatus == "BEFORE_DIAL":
+            u_tid_wh = str(user_dict.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+            wh_cfg_ext = get_tenant_work_hours_config(settings_db, u_tid_wh)
+            if bool(wh_cfg_ext.get("direct_extension_after_hours_enabled", False)):
+                wh_eval_ext = evaluate_system_work_hours(settings_db, u_tid_wh)
+                if not bool(wh_eval_ext.get("is_open", True)):
+                    caller_clean_wh = str(caller or "").strip()
+                    ext_only = bool(wh_cfg_ext.get("direct_extension_after_hours_external_only", True))
+                    is_internal_caller = bool(caller_clean_wh and caller_clean_wh in users_by_ext)
+                    if (not ext_only) or (not is_internal_caller):
+                        wav_stem = await _ensure_after_hours_extension_wav(
+                            u_tid_wh,
+                            str(wh_cfg_ext.get("direct_extension_after_hours_text") or ""),
+                        )
+                        callee_nm_wh = str(user_dict.get("full_name") or user_dict.get("name") or ext_str).replace(":", " ").strip()
+                        print(f"[Direct Extension After-Hours] Mesai dışı ({wh_eval_ext.get('reason')}) -> Dahili {ext_str}, Arayan {caller_clean_wh}, Anons={wav_stem}")
+                        return Response(content=f"AFTER_HOURS:{wav_stem}:30:1:{callee_nm_wh}", media_type="text/plain")
+
         from backend.services.ami_manager import registered_endpoints
         from backend.services.autoprovision_service import normalize_user_sip_devices as _norm_fwd_devs
         is_registered = (ext_str in registered_endpoints)
@@ -35074,6 +35190,104 @@ async def send_subscriber_missed_call_notification(
         print(f"[Subscriber Missed Call Notify Error]: {e_mc_all}")
 
 
+async def mark_after_hours_missed_call_internal(
+    call_id: str = "",
+    extension: str = "",
+    caller: str = "",
+    source_tag: str = "after_hours_missed",
+) -> bool:
+    """
+    Marks a direct-extension after-hours call as `missed` (so the subscriber sees it with a
+    Missed Call badge in Web Phone / Desktop / Mobile apps and can call back with 1 click),
+    or creates a linked missed-call row for a subscriber requested via AI Operatör after hours.
+    """
+    ext_s = str(extension or "").strip()
+    cid_s = str(call_id or "").strip()
+    if not ext_s:
+        return False
+    sub_name = resolve_user_name_by_ext_or_id(ext_s) or f"Dahili {ext_s}"
+    try:
+        async with AsyncSessionLocal() as session:
+            orig_call = await session.get(Call, cid_s) if cid_s else None
+            if source_tag == "after_hours_ai_missed":
+                # Keep original AI CDR/transcript intact AND create a dedicated missed-call row for target subscriber
+                orig_caller = str((orig_call.caller_number if orig_call else caller) or "").strip()
+                orig_tid = str((orig_call.tenant_id if orig_call else None) or _resolve_tenant_id_for_telephony(extension=ext_s) or "tenant-default").strip()
+                if not orig_caller:
+                    return False
+                ah_cid = f"ah-missed-{cid_s[:24] or uuid.uuid4().hex[:12]}-{ext_s}"
+                existing_ah = await session.get(Call, ah_cid)
+                if not existing_ah:
+                    now_dt = datetime.datetime.utcnow()
+                    session.add(
+                        Call(
+                            id=ah_cid,
+                            tenant_id=orig_tid,
+                            caller_number=orig_caller,
+                            callee_number=ext_s,
+                            status="missed",
+                            start_time=now_dt,
+                            end_time=now_dt,
+                            talk_duration=0,
+                            agent_name=sub_name,
+                            hangup_source=f"after_hours_ai_missed:{ext_s}",
+                            summary="Mesai saatleri dışında AI Operatör üzerinden ulaşılamayan çağrı (Cevapsız).",
+                        )
+                    )
+                    await session.commit()
+                    print(f"[After-Hours Missed] AI Operatör mesai dışı cevapsız kayıt eklendi: {orig_caller} -> Dahili {ext_s} ({sub_name})")
+                return True
+
+            # Direct extension after-hours call: update existing Call row (or create if missing)
+            now_dt = datetime.datetime.utcnow()
+            if orig_call:
+                orig_call.callee_number = ext_s
+                orig_call.status = "missed"
+                orig_call.talk_duration = 0
+                orig_call.agent_name = sub_name
+                orig_call.hangup_source = f"after_hours_missed:{ext_s}"
+                if not orig_call.end_time:
+                    orig_call.end_time = now_dt
+            else:
+                eff_tid = _resolve_tenant_id_for_telephony(extension=ext_s) or "tenant-default"
+                session.add(
+                    Call(
+                        id=cid_s or f"ah-missed-{uuid.uuid4().hex[:16]}",
+                        tenant_id=eff_tid,
+                        caller_number=str(caller or "").strip() or "Bilinmeyen",
+                        callee_number=ext_s,
+                        status="missed",
+                        start_time=now_dt,
+                        end_time=now_dt,
+                        talk_duration=0,
+                        agent_name=sub_name,
+                        hangup_source=f"after_hours_missed:{ext_s}",
+                        summary="Mesai saatleri dışında dahiliye gelen cevapsız çağrı.",
+                    )
+                )
+            await session.commit()
+            print(f"[After-Hours Missed] Direkt dahili mesai dışı cevapsız işaretlendi: {caller or (orig_call.caller_number if orig_call else '-')} -> Dahili {ext_s} ({sub_name})")
+            return True
+    except Exception as _e_ahm:
+        print(f"[After-Hours Missed Warning]: {_e_ahm}")
+        return False
+
+
+@app.get("/api/calls/mark_after_hours_missed", response_class=PlainTextResponse)
+async def mark_after_hours_missed_endpoint(
+    call_id: str = "",
+    extension: str = "",
+    caller: str = "",
+):
+    ok = await mark_after_hours_missed_call_internal(
+        call_id=call_id,
+        extension=extension,
+        caller=caller,
+        source_tag="after_hours_missed",
+    )
+    return "OK" if ok else "SKIP"
+
+
 @app.get("/api/calls/end")
 async def end_call_endpoint(
     call_id: str,
@@ -35199,6 +35413,8 @@ async def end_call_endpoint(
                         db_call.hangup_source = str(hangupsource)
                     else:
                         db_call.hangup_source = f"voicemail:{callee_s or '1000'}"
+            elif hangup_src_val.startswith("after_hours_missed:") or hangup_src_val.startswith("after_hours_ai_missed:"):
+                resolved_status = "missed"
             elif hangup_src_val.startswith("conference:") or (hangupsource and str(hangupsource).lower().startswith("conference:")):
                 resolved_status = "completed"
                 if not hangup_src_val.startswith("conference:"):
@@ -49044,8 +49260,46 @@ async def get_agent_missed_queue_calls(
             continue
 
         is_q_call = bool(hsrc.startswith("queue:") or (callee_str in queue_lookup))
+        is_ah_missed = bool(hsrc.startswith("after_hours_missed:") or hsrc.startswith("after_hours_ai_missed:"))
 
-        if is_q_call:
+        if is_ah_missed:
+            ah_ext = hsrc.split(":", 1)[1].strip() if ":" in hsrc else callee_str
+            req_ext_val = str((users_map.get(req_key) or {}).get("extension") or req_key or "").strip()
+            p_key = norm_phone(caller_str)
+            if not p_key or not ah_ext or (req_ext_val and ah_ext != req_ext_val):
+                continue
+            ah_q_id = "after_hours_ai" if hsrc.startswith("after_hours_ai_missed:") else "after_hours_direct"
+            ah_q_name = "Mesai Dışı • AI (Cevapsız)" if hsrc.startswith("after_hours_ai_missed:") else "Mesai Dışı (Cevapsız)"
+            if queue_id and queue_id not in ("all", "undefined", "null"):
+                if str(queue_id) not in (ah_q_id, ah_ext):
+                    continue
+            if p_key in missed_map:
+                missed_map[p_key]["id"] = str(c.id)
+                missed_map[p_key]["call_id"] = str(c.id)
+                missed_map[p_key]["caller_number"] = caller_str
+                missed_map[p_key]["queue_id"] = ah_q_id
+                missed_map[p_key]["queue_ext"] = ah_ext
+                missed_map[p_key]["queue_name"] = ah_q_name
+                missed_map[p_key]["last_missed_time"] = c.start_time
+                missed_map[p_key]["missed_count"] += 1
+            else:
+                missed_map[p_key] = {
+                    "id": str(c.id),
+                    "call_id": str(c.id),
+                    "caller_number": caller_str,
+                    "phone_key": p_key,
+                    "queue_id": ah_q_id,
+                    "queue_ext": ah_ext,
+                    "queue_name": ah_q_name,
+                    "first_missed_time": c.start_time,
+                    "last_missed_time": c.start_time,
+                    "missed_count": 1,
+                    "callback_count": 0,
+                    "last_callback_time": None,
+                    "last_callback_agent": None,
+                    "last_callback_status": None,
+                }
+        elif is_q_call:
             q_raw = (
                 hsrc.split(":")[1].strip()
                 if (hsrc.startswith("queue:") and ":" in hsrc)
@@ -59478,18 +59732,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.86",
+        "version": "v3.15.87",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.86",
+                "version": "v3.15.87",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "AI Mesai Dışı Canlı Aktarma Koruması & Direkt Dahili Mesai Dışı Anons + Cevapsız Çağrı Kaydı",
+                "summary": "AI temsilciler (Satış, Destek, Operatör) için merkezi mesai takvimine bağlı 'Mesai Dışında Canlı Aktarmayı Engelle' koruması ve direkt dahililere mesai dışı gelen çağrılarda otomatik Türkçe anons okuyup kullanıcının Web Telefon/Masaüstü/Mobil uygulamasına Cevapsız Çağrı etiketiyle düşüren akış eklendi.",
+                "features": [
+                    {
+                        "title": "AI Temsilci Mesai Dışı Transfer Kilidi",
+                        "desc": "Mesai dışındayken AI normal şekilde yanıt verir ve bilgi toplar; canlı kişiye/dahiliye/GSM'e aktarma aşamasında özelleştirilebilir mesai dışı geri dönüş bilgisini vererek aktarımı engeller ve istenen dahiliye cevapsız kayıt bırakır."
+                    },
+                    {
+                        "title": "Direkt Dahili Mesai Dışı Anonsu & Tek Tıkla Geri Arama",
+                        "desc": "Mesai Saatleri panelinden aktif edildiğinde dahiliye mesai dışı gelen çağrıda otomatik seslendirilen Türkçe anons okunup hat kapatılır; çağrı kullanıcının Web Telefon ve uygulamalarında 'Mesai Dışı (Cevapsız)' etiketiyle görünür."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.86",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Dış Hat SBC Entegrasyonu Başlık Sadeleştirmesi",
                 "summary": "SIP Trunk ayarlarındaki 'Microsoft Teams / SBC Entegrasyonu (Ribbon SBC)' mod başlığı ve alt etiketleri marka bağımsız olarak 'SBC Entegrasyonu' şeklinde sadeleştirildi.",
                 "features": [

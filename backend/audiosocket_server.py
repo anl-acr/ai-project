@@ -5037,6 +5037,26 @@ async def handle_audiosocket_connection(
 
         # Inject Smart Two-Tier RAG Knowledge Base (Inline for small KB, Dynamic Hybrid Search for large KB like 100-page guides)
         call_eff_tid = str((ai_agent or {}).get("tenant_id") or "tenant-default").strip() or "tenant-default"
+
+        # Evaluate centralized business hours & holidays for AI after-hours transfer protection
+        block_transfer_after_hours = bool(ai_agent.get("block_transfer_after_hours", False)) if isinstance(ai_agent, dict) else False
+        after_hours_transfer_msg = str(
+            (ai_agent or {}).get("after_hours_transfer_message")
+            or "Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Talebinizi kaydettim, mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+        ).strip()
+        after_hours_transfer_blocked = False
+        after_hours_reason_str = ""
+        if block_transfer_after_hours:
+            try:
+                from backend.main import settings_db as _wh_sdb, evaluate_system_work_hours
+                _wh_eval = evaluate_system_work_hours(_wh_sdb, tenant_id=call_eff_tid)
+                if not bool(_wh_eval.get("is_open", True)):
+                    after_hours_transfer_blocked = True
+                    after_hours_reason_str = str(_wh_eval.get("reason") or "Mesai saatleri dışı").strip()
+                    print(f"[AI Work Hours Guard] Mesai dışı tespit edildi ({after_hours_reason_str}) -> Canlı aktarma engellenecek (agent={ai_agent.get('name')}, tenant={call_eff_tid}).")
+            except Exception as _wh_err:
+                print(f"[AI Work Hours Guard Warning]: {_wh_err}")
+
         dynamic_live_rag_enabled = False
         injected_rag_hashes = set()
         if use_rag_kb:
@@ -5135,6 +5155,16 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
         if dtmf_tools_enabled:
             system_instruction += "5. Karşı tarafa telefon tuş tonu (DTMF - örn. IVR menüsü geçme) göndermen gerekirse cümlenin sonuna '[ACTION: DTMF:1234]' yaz. Müşteri telefonundan tuşlama yaparsa sana '[MÜŞTERİ TELEFON TUŞLAMASI (DTMF): ...]' olarak iletilecektir.\n"
         system_instruction += "Bu eylem ve araç kodlarını sesli okuma, sadece metne ekle.\n"
+        if after_hours_transfer_blocked:
+            system_instruction += (
+                "\n\n=== MESAİ SAATİ DIŞI KURALI (EN YÜKSEK ÖNCELİK — CANLI AKTARMA KAPALI) ===\n"
+                f"Şu an MESAİ SAATLERİ DIŞINDAYIZ ({after_hours_reason_str or 'Mesai dışı / Tatil'}).\n"
+                "1. Müşteriyi normal şekilde karşıla, sorularını yanıtla, form/bilgi toplama ve e-posta gönderimi adımlarını eksiksiz tamamla.\n"
+                "2. ANCAK gerçek bir kişiye, dahiliye, kuyruğa veya cep telefonuna (GSM) aktarma aşamasına geldiğinde (veya müşteri belirli bir personelle / canlı temsilciyle görüşmek istediğinde) KESİNLİKLE aktarma yapma ve '[ACTION: TRANSFER]' etiketini KULLANMA!\n"
+                f"3. Bunun yerine müşteriye kibarca şu bilgiyi ver: \"{after_hours_transfer_msg}\"\n"
+                "   - Eğer müşteri belirli bir çalışanın adını söylediyse (Operatör senaryosu), kişinin adını anarak mesai dışında olduğumuz için bağlantı sağlayamadığını ve kendisine cevapsız çağrı / geri dönüş notu bırakıldığını söyle.\n"
+                "4. Müşterinin başka bir sorusu veya talebi yoksa kibarca vedalaşıp çağrıyı sonlandır ('[ACTION: HANGUP]').\n"
+            )
         print(f"Sistem talimatlari derlendi: {len(system_instruction)} karakter.")
 
         # Flexible voice resolution for Gemini voices (Puck, Charon, Kore, Fenrir, Aoede)
@@ -5976,9 +6006,39 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         spoken_transfer_fallback = True
                                         print(f"[Spoken Transfer Fallback] AI transfer anonsu algılandı -> senaryo hedefi: {_scenario_transfer_node.get('target')}")
 
+                            # After-hours AI transfer guard: block live transfer & log missed call for requested subscriber
+                            if after_hours_transfer_blocked:
+                                _ah_req_ext = ""
+                                if transfer_match and transfer_match.group(1):
+                                    _ah_req_ext = re.sub(r"[\s\-()]+", "", transfer_match.group(1).strip())
+                                elif spoken_dir_target:
+                                    _ah_req_ext = spoken_dir_target
+                                elif _allow_dir_tr and (_last_u_txt or clean_ai_text):
+                                    _ah_d_ext, _ = _resolve_directory_extension_from_text(clean_ai_text, _last_u_txt, call_eff_tid)
+                                    if _ah_d_ext:
+                                        _ah_req_ext = _ah_d_ext
+                                if _ah_req_ext and not call_state.get("after_hours_missed_logged"):
+                                    call_state["after_hours_missed_logged"] = True
+                                    async def _log_ah_ai_missed(_cid: str, _ext: str):
+                                        try:
+                                            from backend.main import mark_after_hours_missed_call_internal
+                                            await mark_after_hours_missed_call_internal(
+                                                call_id=_cid,
+                                                extension=_ext,
+                                                source_tag="after_hours_ai_missed",
+                                            )
+                                        except Exception as _ah_e:
+                                            print(f"[AI After-Hours Missed Log Warning]: {_ah_e}")
+                                    asyncio.create_task(_log_ah_ai_missed(call_id, _ah_req_ext))
+                                if transfer_match or "[ACTION: TRANSFER]" in action_scan_text.upper() or spoken_transfer_fallback:
+                                    print(f"[AI Work Hours Guard] Mesai dışı canlı aktarma engellendi (call={call_id}, hedef={_ah_req_ext or '-'}).")
+                                    clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER(?::[+\d\w\-\s()]+)?\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                                    transfer_match = None
+                                    spoken_transfer_fallback = False
+
                             if _dir_decision["suppress_transfer"]:
                                 clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER(?::[+\d\w\-\s()]+)?\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
-                            elif not pending_ivr_handoff_wf and (transfer_match or "[ACTION: TRANSFER]" in action_scan_text.upper() or spoken_transfer_fallback):
+                            elif not after_hours_transfer_blocked and not pending_ivr_handoff_wf and (transfer_match or "[ACTION: TRANSFER]" in action_scan_text.upper() or spoken_transfer_fallback):
                                 raw_target = transfer_match.group(1).strip() if (transfer_match and transfer_match.group(1)) else ""
                                 if spoken_dir_target:
                                     raw_target = spoken_dir_target

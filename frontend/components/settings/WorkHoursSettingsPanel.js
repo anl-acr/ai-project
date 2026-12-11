@@ -195,6 +195,11 @@ export default function WorkHoursSettingsPanel({ backendHost = "localhost:8000" 
   const [lunchBreakEnabled, setLunchBreakEnabled] = useState(false);
   const [lunchStart, setLunchStart] = useState("12:30");
   const [lunchEnd, setLunchEnd] = useState("13:30");
+  const [directExtAfterHoursEnabled, setDirectExtAfterHoursEnabled] = useState(false);
+  const [directExtAfterHoursExternalOnly, setDirectExtAfterHoursExternalOnly] = useState(true);
+  const [directExtAfterHoursText, setDirectExtAfterHoursText] = useState(
+    "Mesai saatleri dışında olduğumuzdan şu an bağlantı sağlayamıyoruz. Mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+  );
   const [weeklySchedule, setWeeklySchedule] = useState(DEFAULT_WEEKLY_SCHEDULE);
   const [holidays, setHolidays] = useState([]);
   const [liveStatus, setLiveStatus] = useState(null);
@@ -293,6 +298,12 @@ export default function WorkHoursSettingsPanel({ backendHost = "localhost:8000" 
         setLunchBreakEnabled(Boolean(cfg.lunch_break_enabled));
         setLunchStart(cfg.lunch_start || "12:30");
         setLunchEnd(cfg.lunch_end || "13:30");
+        setDirectExtAfterHoursEnabled(Boolean(cfg.direct_extension_after_hours_enabled));
+        setDirectExtAfterHoursExternalOnly(cfg.direct_extension_after_hours_external_only !== false);
+        setDirectExtAfterHoursText(
+          cfg.direct_extension_after_hours_text ||
+            "Mesai saatleri dışında olduğumuzdan şu an bağlantı sağlayamıyoruz. Mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+        );
         setWeeklySchedule({
           ...DEFAULT_WEEKLY_SCHEDULE,
           ...(cfg.weekly_schedule || {})
@@ -319,6 +330,11 @@ export default function WorkHoursSettingsPanel({ backendHost = "localhost:8000" 
       lunch_break_enabled: lunchBreakEnabled,
       lunch_start: lunchStart,
       lunch_end: lunchEnd,
+      direct_extension_after_hours_enabled: directExtAfterHoursEnabled,
+      direct_extension_after_hours_external_only: directExtAfterHoursExternalOnly,
+      direct_extension_after_hours_text:
+        directExtAfterHoursText.trim() ||
+        "Mesai saatleri dışında olduğumuzdan şu an bağlantı sağlayamıyoruz. Mesai saatlerimiz içinde size geri dönüş yapılacaktır.",
       weekly_schedule: weeklySchedule,
       holidays,
       ...overridePartial
@@ -872,6 +888,73 @@ export default function WorkHoursSettingsPanel({ backendHost = "localhost:8000" 
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Mesai Dışı Direkt Dahili Arama Koruması & Cevapsız Çağrı Anonsu */}
+          <div className={`p-4 rounded-2xl border transition-all ${directExtAfterHoursEnabled ? `${lightBg} ${borderLight}` : "bg-slate-50/70 dark:bg-slate-950/40 border-slate-200/70 dark:border-slate-800"}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className={`p-2 rounded-xl shrink-0 mt-0.5 ${directExtAfterHoursEnabled ? `${bg} text-white` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                  <Shield size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
+                    <span>Mesai Dışı Dahili Çağrı Anonsu &amp; Cevapsız Kaydı</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                      Web Telefon / Uygulama Cevapsız Etiketi
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    Mesai saatleri dışındayken bir dahiliye çağrı geldiğinde telefon çaldırılmaz; arayana aşağıdaki mesai dışı anonsu okunup çağrı sonlandırılır ve ilgili kullanıcının Web Telefon / Masaüstü / Mobil uygulamasında <strong>Cevapsız Çağrı</strong> olarak görünür (tek tıkla geri arama yapılabilir).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!canWrite}
+                onClick={() => setDirectExtAfterHoursEnabled((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold shrink-0 self-start sm:self-center ${directExtAfterHoursEnabled ? text : "text-slate-400"}`}
+              >
+                <span>{directExtAfterHoursEnabled ? "Aktif" : "Kapalı"}</span>
+                {directExtAfterHoursEnabled ? <ToggleRight size={22} /> : <ToggleLeft size={22} />}
+              </button>
+            </div>
+
+            {directExtAfterHoursEnabled && (
+              <div className="mt-3.5 pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
+                <div>
+                  <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+                    Mesai Dışı Okunacak Anons Metni (Otomatik Türkçe Seslendirilir)
+                  </label>
+                  <textarea
+                    rows={2}
+                    disabled={!canWrite}
+                    value={directExtAfterHoursText}
+                    onChange={(e) => setDirectExtAfterHoursText(e.target.value)}
+                    placeholder="Mesai saatleri dışında olduğumuzdan şu an bağlantı sağlayamıyoruz. Mesai saatlerimiz içinde size geri dönüş yapılacaktır."
+                    className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white outline-none focus:ring-2 ${ring}`}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      Sadece dışarıdan gelen aramalarda uygula
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Açıkken ofis içi dahili aramalar (ör. 1001 → 1000) mesai dışında da birbirini arayabilir; yalnızca dış aramalar engellenir.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() => setDirectExtAfterHoursExternalOnly((prev) => !prev)}
+                    className={`shrink-0 transition-colors ${directExtAfterHoursExternalOnly ? text : "text-slate-400"}`}
+                  >
+                    {directExtAfterHoursExternalOnly ? <ToggleRight size={22} /> : <ToggleLeft size={22} />}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 7 Günlük Mesai Tablosu */}
