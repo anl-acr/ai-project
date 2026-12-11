@@ -299,7 +299,8 @@ export default function SubscriberSummaryReportPanel() {
 
   // Centered detail popup modal state
   const [selectedSub, setSelectedSub] = useState(null);
-  const [detailDirFilter, setDetailDirFilter] = useState("all"); // all | inbound | outbound | internal | missed
+  const [detailDirFilter, setDetailDirFilter] = useState("all"); // all | inbound | outbound | internal
+  const [detailStatusFilter, setDetailStatusFilter] = useState("all"); // all | answered | missed
   const [detailSearch, setDetailSearch] = useState("");
   const [detailPage, setDetailPage] = useState(1);
 
@@ -493,7 +494,9 @@ export default function SubscriberSummaryReportPanel() {
       "Giden Toplam": r.outbound_total,
       "Giden Cevaplanan": r.outbound_answered,
       "Giden Cevapsız": r.outbound_missed,
-      "Dahili İçi": r.internal_total,
+      "Dahili İçi Toplam": r.internal_total,
+      "Dahili İçi Cevaplanan": r.internal_answered || 0,
+      "Dahili İçi Cevapsız": r.internal_missed || 0,
       "Toplam Çağrı": r.total_calls,
       "Cevaplama Oranı (%)": r.answer_rate_pct,
       "Toplam Konuşma (sn)": r.total_talk_sec,
@@ -520,9 +523,10 @@ export default function SubscriberSummaryReportPanel() {
     XLSX.writeFile(wb, `Abone_Cagri_Ozeti_${startDate}_${endDate}.xlsx`);
   };
 
-  const openSubscriberDetail = (row) => {
+  const openSubscriberDetail = (row, initialDir = "all", initialStatus = "all") => {
     setSelectedSub(row);
-    setDetailDirFilter("all");
+    setDetailDirFilter(initialDir);
+    setDetailStatusFilter(initialStatus);
     setDetailSearch("");
     setDetailPage(1);
   };
@@ -535,7 +539,8 @@ export default function SubscriberSummaryReportPanel() {
       if (detailDirFilter === "inbound" && c.direction !== "inbound") return false;
       if (detailDirFilter === "outbound" && c.direction !== "outbound") return false;
       if (detailDirFilter === "internal" && c.direction !== "internal_in" && c.direction !== "internal_out") return false;
-      if (detailDirFilter === "missed" && c.answered) return false;
+      if (detailStatusFilter === "answered" && !c.answered) return false;
+      if (detailStatusFilter === "missed" && c.answered) return false;
       if (
         sq &&
         !String(c.peer_number || "").toLowerCase().includes(sq) &&
@@ -545,7 +550,35 @@ export default function SubscriberSummaryReportPanel() {
       }
       return true;
     });
-  }, [selectedSub, detailDirFilter, detailSearch]);
+  }, [selectedSub, detailDirFilter, detailStatusFilter, detailSearch]);
+
+  const handleExportDetailExcel = () => {
+    if (!selectedSub || filteredDetailCalls.length === 0) return;
+    const dirLabelMap = {
+      inbound: "Gelen",
+      outbound: "Giden",
+      internal_in: "Dahili Gelen",
+      internal_out: "Dahili Giden",
+    };
+    const rows = filteredDetailCalls.map((c) => ({
+      "Dahili": selectedSub.extension,
+      "Abone Adı": selectedSub.name || "-",
+      "Tarih / Saat": c.start_time || "-",
+      "Yön": dirLabelMap[c.direction] || c.direction || "-",
+      "Numara": c.peer_number || "-",
+      "Kişi / Karşı Taraf": c.peer_name || "-",
+      "Durum": c.answered ? "Cevaplandı" : "Cevapsız",
+      "Konuşma Süresi (sn)": c.answered ? Number(c.talk_duration || 0) : 0,
+      "Konuşma Süresi": c.answered ? fmtDur(c.talk_duration) : "-",
+    }));
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, `Dahili_${selectedSub.extension}`.slice(0, 31));
+    const dirSlugMap = { all: "Tumu", inbound: "Gelen", outbound: "Giden", internal: "Dahili" };
+    const stSlugMap = { all: "", answered: "_Cevaplanan", missed: "_Cevapsiz" };
+    const filterSlug = `${dirSlugMap[detailDirFilter] || "Tumu"}${stSlugMap[detailStatusFilter] || ""}`;
+    XLSX.writeFile(wb, `Abone_${selectedSub.extension}_${filterSlug}_${startDate}_${endDate}.xlsx`);
+  };
 
   const detailPageSize = 10;
   const detailSafePage = Math.min(detailPage, Math.max(1, Math.ceil(filteredDetailCalls.length / detailPageSize)));
@@ -568,6 +601,8 @@ export default function SubscriberSummaryReportPanel() {
     outbound_answered: 0,
     outbound_missed: 0,
     internal_total: 0,
+    internal_answered: 0,
+    internal_missed: 0,
     total_talk_sec: 0,
     avg_talk_sec: 0,
     overall_answer_rate_pct: 0
@@ -730,7 +765,7 @@ export default function SubscriberSummaryReportPanel() {
             <AnimatedMetricText value={summary.internal_total || 0} />
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Cevaplama Oranı: <strong className={text}><AnimatedMetricText value={`%${summary.overall_answer_rate_pct || 0}`} /></strong>
+            Cevap: <strong className="text-indigo-600 dark:text-indigo-400"><AnimatedMetricText value={summary.internal_answered || 0} /></strong> • Cevapsız: <strong className="text-rose-500"><AnimatedMetricText value={summary.internal_missed || 0} /></strong>
           </div>
         </div>
 
@@ -790,7 +825,7 @@ export default function SubscriberSummaryReportPanel() {
                 .sort((a, b) => (Number(b.total_calls) || 0) - (Number(a.total_calls) || 0))
                 .slice(0, 8)
                 .map((r) => {
-                  const ans = (Number(r.inbound_answered) || 0) + (Number(r.outbound_answered) || 0) + (Number(r.internal_total) || 0);
+                  const ans = (Number(r.inbound_answered) || 0) + (Number(r.outbound_answered) || 0) + (Number(r.internal_answered) || 0);
                   return {
                     key: r.extension,
                     label: `${r.extension} • ${r.name || "Abone"}`,
@@ -875,7 +910,7 @@ export default function SubscriberSummaryReportPanel() {
                       { key: "department", label: "Departman" },
                       { key: "inbound_total", label: "Gelen (Cvp/Cvpsız)" },
                       { key: "outbound_total", label: "Giden (Cvp/Cvpsız)" },
-                      { key: "internal_total", label: "Dahili İçi" },
+                      { key: "internal_total", label: "Dahili İçi (Cvp/Cvpsız)" },
                       { key: "total_calls", label: "Toplam Adet" },
                       { key: "answer_rate_pct", label: "Cevaplama %" },
                       { key: "total_talk_sec", label: "Toplam Süre" },
@@ -923,22 +958,110 @@ export default function SubscriberSummaryReportPanel() {
                         <td className="px-4 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {row.department || "-"}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-bold text-slate-800 dark:text-white">{row.inbound_total}</span>
+                        <td
+                          className="px-4 py-3 whitespace-nowrap"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openSubscriberDetail(row, "inbound", "all");
+                          }}
+                          title="Gelen çağrıları görüntüle"
+                        >
+                          <span className="font-bold text-slate-800 dark:text-white hover:underline">{row.inbound_total}</span>
                           <span className="text-[11px] text-slate-400 ml-1.5">
-                            (<span className="text-emerald-600 dark:text-emerald-400">{row.inbound_answered}</span> /{" "}
-                            <span className="text-rose-500">{row.inbound_missed}</span>)
+                            (
+                            <span
+                              className="text-emerald-600 dark:text-emerald-400 hover:underline px-0.5"
+                              title="Cevaplanan gelen çağrılar"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSubscriberDetail(row, "inbound", "answered");
+                              }}
+                            >
+                              {row.inbound_answered}
+                            </span>{" "}
+                            /{" "}
+                            <span
+                              className="text-rose-500 hover:underline px-0.5"
+                              title="Cevapsız gelen çağrılar"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSubscriberDetail(row, "inbound", "missed");
+                              }}
+                            >
+                              {row.inbound_missed}
+                            </span>
+                            )
                           </span>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-bold text-slate-800 dark:text-white">{row.outbound_total}</span>
+                        <td
+                          className="px-4 py-3 whitespace-nowrap"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openSubscriberDetail(row, "outbound", "all");
+                          }}
+                          title="Giden çağrıları görüntüle"
+                        >
+                          <span className="font-bold text-slate-800 dark:text-white hover:underline">{row.outbound_total}</span>
                           <span className="text-[11px] text-slate-400 ml-1.5">
-                            (<span className="text-sky-600 dark:text-sky-400">{row.outbound_answered}</span> /{" "}
-                            <span>{row.outbound_missed}</span>)
+                            (
+                            <span
+                              className="text-sky-600 dark:text-sky-400 hover:underline px-0.5"
+                              title="Cevaplanan giden çağrılar"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSubscriberDetail(row, "outbound", "answered");
+                              }}
+                            >
+                              {row.outbound_answered}
+                            </span>{" "}
+                            /{" "}
+                            <span
+                              className="text-rose-500 hover:underline px-0.5"
+                              title="Cevapsız giden çağrılar"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSubscriberDetail(row, "outbound", "missed");
+                              }}
+                            >
+                              {row.outbound_missed}
+                            </span>
+                            )
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
-                          {row.internal_total}
+                        <td
+                          className="px-4 py-3 whitespace-nowrap"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openSubscriberDetail(row, "internal", "all");
+                          }}
+                          title="Dahili çağrıları görüntüle"
+                        >
+                          <span className="font-bold text-slate-800 dark:text-white hover:underline">{row.internal_total}</span>
+                          <span className="text-[11px] text-slate-400 ml-1.5">
+                            (
+                            <span
+                              className="text-indigo-600 dark:text-indigo-400 hover:underline px-0.5"
+                              title="Cevaplanan dahili çağrılar"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSubscriberDetail(row, "internal", "answered");
+                              }}
+                            >
+                              {row.internal_answered || 0}
+                            </span>{" "}
+                            /{" "}
+                            <span
+                              className="text-rose-500 hover:underline px-0.5"
+                              title="Cevapsız dahili çağrılar"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSubscriberDetail(row, "internal", "missed");
+                              }}
+                            >
+                              {row.internal_missed || 0}
+                            </span>
+                            )
+                          </span>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <span className={`px-2.5 py-1 rounded-lg font-extrabold ${row.total_calls > 0 ? `${lightBg} ${text}` : "bg-slate-100 dark:bg-slate-800 text-slate-400"}`}>
@@ -1261,22 +1384,46 @@ export default function SubscriberSummaryReportPanel() {
                     )}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
-                    {startDate} — {endDate} • Toplam {selectedSub.total_calls} çağrı
+                    {startDate} — {endDate} •{" "}
+                    {detailDirFilter !== "all" || detailStatusFilter !== "all" || detailSearch.trim()
+                      ? `Filtreli: ${filteredDetailCalls.length} / Toplam ${selectedSub.total_calls} çağrı`
+                      : `Toplam ${selectedSub.total_calls} çağrı`}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedSub(null)}
-                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportDetailExcel}
+                  disabled={filteredDetailCalls.length === 0}
+                  title={`Filtrelenmiş Listeyi Excel Olarak İndir (${filteredDetailCalls.length} çağrı)`}
+                  aria-label="Filtrelenmiş çağrı listesini indir"
+                  className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+                >
+                  <Download size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSub(null)}
+                  title="Kapat"
+                  aria-label="Kapat"
+                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             {/* Mini KPI Cards inside Popup */}
             <div className="px-6 py-3.5 border-b border-slate-100 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+              <div
+                onClick={() => {
+                  setDetailDirFilter("inbound");
+                  setDetailStatusFilter("all");
+                  setDetailPage(1);
+                }}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+              >
                 <div className="text-[10px] font-bold uppercase text-slate-400">Gelen</div>
                 <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
                   {selectedSub.inbound_total}
@@ -1285,7 +1432,14 @@ export default function SubscriberSummaryReportPanel() {
                   </span>
                 </div>
               </div>
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+              <div
+                onClick={() => {
+                  setDetailDirFilter("outbound");
+                  setDetailStatusFilter("all");
+                  setDetailPage(1);
+                }}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+              >
                 <div className="text-[10px] font-bold uppercase text-slate-400">Giden</div>
                 <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
                   {selectedSub.outbound_total}
@@ -1294,10 +1448,20 @@ export default function SubscriberSummaryReportPanel() {
                   </span>
                 </div>
               </div>
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+              <div
+                onClick={() => {
+                  setDetailDirFilter("internal");
+                  setDetailStatusFilter("all");
+                  setDetailPage(1);
+                }}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+              >
                 <div className="text-[10px] font-bold uppercase text-slate-400">Dahili İçi</div>
                 <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-0.5">
                   {selectedSub.internal_total}
+                  <span className="text-[11px] font-bold text-slate-400 ml-1.5">
+                    ({selectedSub.internal_answered || 0} cvp / {selectedSub.internal_missed || 0} cvpsız)
+                  </span>
                 </div>
               </div>
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
@@ -1308,15 +1472,14 @@ export default function SubscriberSummaryReportPanel() {
               </div>
             </div>
 
-            {/* Detail Toolbar: Quick Direction Filter + Search */}
+            {/* Detail Toolbar: Quick Direction Filter + Status Filter + Search */}
             <div className="px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: "all", label: "Tümü" },
                   { id: "inbound", label: "Gelen" },
                   { id: "outbound", label: "Giden" },
-                  { id: "internal", label: "Dahili" },
-                  { id: "missed", label: "Cevapsız" }
+                  { id: "internal", label: "Dahili" }
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -1332,6 +1495,28 @@ export default function SubscriberSummaryReportPanel() {
                     }`}
                   >
                     {f.label}
+                  </button>
+                ))}
+                <span className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-1" />
+                {[
+                  { id: "all", label: "Tüm Durumlar" },
+                  { id: "answered", label: "Cevaplandı" },
+                  { id: "missed", label: "Cevapsız" }
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      setDetailStatusFilter(st.id);
+                      setDetailPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                      detailStatusFilter === st.id
+                        ? `${bg} text-white shadow-sm`
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                    }`}
+                  >
+                    {st.label}
                   </button>
                 ))}
               </div>

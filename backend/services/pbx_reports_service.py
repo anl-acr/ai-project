@@ -252,7 +252,7 @@ def build_subscriber_summary_report(
         status_str = str(getattr(c, "status", "") or ("completed" if answered else "no_answer"))
 
         def _append_recent(bkt: Dict[str, Any], dir_label: str, peer_num: str):
-            if len(bkt["recent_calls"]) < 50:
+            if len(bkt["recent_calls"]) < 500:
                 pk = _phone_key(peer_num)
                 peer_name = contact_lookup.get(pk) or (buckets[peer_num]["name"] if peer_num in buckets else "")
                 bkt["recent_calls"].append({
@@ -374,6 +374,8 @@ def build_subscriber_summary_report(
     total_out_ans = sum(r["outbound_answered"] for r in rows)
     total_out_miss = sum(r["outbound_missed"] for r in rows)
     total_int = sum(r["internal_total"] for r in rows)
+    total_int_ans = sum(r["internal_answered"] for r in rows)
+    total_int_miss = sum(r["internal_missed"] for r in rows)
     total_calls = sum(r["total_calls"] for r in rows)
     total_answered = sum(r["answered_calls"] for r in rows)
     total_talk = sum(r["total_talk_sec"] for r in rows)
@@ -393,6 +395,8 @@ def build_subscriber_summary_report(
             "outbound_answered": total_out_ans,
             "outbound_missed": total_out_miss,
             "internal_total": total_int,
+            "internal_answered": total_int_ans,
+            "internal_missed": total_int_miss,
             "total_talk_sec": total_talk,
             "avg_talk_sec": int(round(total_talk / total_answered)) if total_answered > 0 else 0,
             "overall_answer_rate_pct": round((total_in_ans / total_in) * 100.0, 1) if total_in > 0 else 0.0,

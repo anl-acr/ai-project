@@ -58733,18 +58733,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.65",
+        "version": "v3.15.66",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.65",
+                "version": "v3.15.66",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Abone Çağrı Özeti: Dahili Cevaplanan/Cevapsız Kırılımı & Popup Excel Dışa Aktarımı",
+                "summary": "Abone Çağrı Özeti raporunda dahili görüşmelere de cevaplanan/cevapsız kırılımı eklendi; detay popup penceresine filtrelenmiş çağrı listesini Excel olarak indirme butonu eklendi.",
+                "features": [
+                    {
+                        "title": "Dahili Çağrılarda Cevaplanan / Cevapsız Detayı & Hücre Bazlı Drilldown",
+                        "desc": "KPI kartı, özet tablo, popup özet kartları ve ana Excel çıktısına dahili içi cevaplanan/cevapsız adetleri eklendi. Tablodaki gelen, giden ve dahili sayılarının üzerine tıklandığında detay penceresi doğrudan ilgili yön ve durum filtresiyle açılır."
+                    },
+                    {
+                        "title": "Detay Popup Filtrelenmiş Excel İndirme Butonu",
+                        "desc": "Abone çağrı detayı penceresinde kapatma (X) butonunun soluna dinamik tema renkli Excel indirme ikonu eklendi; o anda seçili yön, durum ve arama filtresine uyan çağrıları ayrı .xlsx dosyası olarak indirir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.65",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Çoklu (2+ Adımlı) Çağrı Transferi Ses Segmentasyonu & Zincir İyileştirmesi",
                 "summary": "Birden fazla ardışık aktarım (örn. AI → 1000 → 1001 → GSM) içeren çağrılarda ara bölümlerin mükerrer görünmesi giderildi; tüm transfer adımları tekil, sıralı ve net etiketli ses segmentleri olarak sunuluyor.",
                 "features": [
