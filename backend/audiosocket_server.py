@@ -5231,9 +5231,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     "automaticActivityDetection": {
                         "disabled": False,
                         "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
-                        "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
-                        "prefixPaddingMs": 150,
-                        "silenceDurationMs": max(400, min(900, int(vad_silence_timeout_ms or 600) - 200)),
+                        "endOfSpeechSensitivity": "END_SENSITIVITY_LOW",
+                        "prefixPaddingMs": 250,
+                        "silenceDurationMs": max(500, min(900, int(vad_silence_timeout_ms or 600))),
                     }
                 },
                 "contextWindowCompression": {
@@ -5363,27 +5363,6 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
                 dtmf_digits_buf = []
                 dtmf_flush_task = None
-                vad_flush_task = None
-
-                async def _schedule_vad_flush_if_stalled(end_ts_snap: float, peak_snap: float, frames_snap: int):
-                    """If Gemini 2.5 Native Audio VAD stalls >2.2s after real customer speech, flush with audioStreamEnd."""
-                    try:
-                        await asyncio.sleep(2.2)
-                        if not gemini_ws or call_state.get("should_hangup") or call_state.get("handed_off"):
-                            return
-                        if call_state.get("model_is_speaking") or call_state.get("tool_call_in_progress") or not asterisk_write_queue.empty():
-                            return
-                        # If Gemini already started responding or transcribing since end_ts_snap, do nothing
-                        if float(call_state.get("last_model_turn_ts") or 0.0) > end_ts_snap:
-                            return
-                        if float(call_state.get("last_input_stt_ts") or 0.0) > end_ts_snap:
-                            return
-                        print(f"[Gemini VAD Flush] Musteri konusmasi (peak={peak_snap:.0f}, frames={frames_snap}) sonrasi 2.2sn yanit gelmedi -> audioStreamEnd gonderiliyor.")
-                        await safe_ws_send({"realtimeInput": {"audioStreamEnd": True}})
-                    except asyncio.CancelledError:
-                        pass
-                    except Exception as _vf_err:
-                        print(f"[Gemini VAD Flush Warning]: {_vf_err}")
 
                 async def _flush_dtmf_buffer():
                     await asyncio.sleep(1.5)
@@ -5489,14 +5468,13 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             
                             b64_audio = base64.b64encode(pcm_16k).decode('utf-8')
                             if not call_state.get("tool_call_in_progress", False):
+                                # Official Gemini Live API v1beta realtimeInput.audio payload (avoids deprecated mediaChunks 1007 errors)
                                 audio_msg = {
                                     "realtimeInput": {
-                                        "mediaChunks": [
-                                            {
-                                                "mimeType": "audio/pcm;rate=16000",
-                                                "data": b64_audio
-                                            }
-                                        ]
+                                        "audio": {
+                                            "mimeType": "audio/pcm;rate=16000",
+                                            "data": b64_audio
+                                        }
                                     }
                                 }
                                 await safe_ws_send(audio_msg)
@@ -5519,18 +5497,6 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     _now_u_end = asyncio.get_event_loop().time()
                                     print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik, peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
                                     call_state["last_user_end_ts"] = _now_u_end
-                                    if (
-                                        not call_state.get("model_is_speaking", False)
-                                        and asterisk_write_queue.empty()
-                                        and call_state.get("ai_turns_completed", 0) >= 1
-                                        and turn_peak_amp >= 170.0
-                                        and turn_speech_frames >= 7
-                                    ):
-                                        if vad_flush_task and not vad_flush_task.done():
-                                            vad_flush_task.cancel()
-                                        vad_flush_task = asyncio.create_task(
-                                            _schedule_vad_flush_if_stalled(_now_u_end, turn_peak_amp, turn_speech_frames)
-                                        )
                                     user_is_speaking = False
                                     silence_frames = 0
                                     turn_peak_amp = 0.0
@@ -5552,6 +5518,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             playing_burst = False
             underrun_count = 0
             was_voice_frame = False
+            ai_tail_quiet_frames = 0
             fade_ramp = _np.linspace(0.0, 1.0, 40, dtype=_np.float32) if _np is not None else None
             
             try:
@@ -5621,6 +5588,20 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             asterisk_write_queue.task_done()
                             is_voice_frame = True
                             call_state["last_activity_ts"] = now_check
+                            # Early unlock on genuine trailing silence after turnComplete so caller's opening syllable is never clipped while echo has already decayed
+                            if call_state.get("model_is_speaking", False) and call_state.get("turn_complete_received", False):
+                                _out_rms = _audioop.rms(audio_out, 2) if _audioop is not None else 999
+                                if _out_rms < 90:
+                                    ai_tail_quiet_frames += 1
+                                    if ai_tail_quiet_frames >= 5 and asterisk_write_queue.qsize() <= 20:
+                                        call_state["model_is_speaking"] = False
+                                        call_state["last_activity_ts"] = now_check
+                                        ai_tail_quiet_frames = 0
+                                        print("[DEBUG] AI konusmasi son sessizlige ulasti, mikrofon kilidi erken acildi.")
+                                else:
+                                    ai_tail_quiet_frames = 0
+                            else:
+                                ai_tail_quiet_frames = 0
                             # Smooth 5ms fade-in when transitioning from silence into voice (zero click/pop)
                             if not was_voice_frame and fade_ramp is not None:
                                 _va = _np.frombuffer(audio_out, dtype="<i2").astype(_np.float32).copy()
@@ -5738,8 +5719,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     await asyncio.wait_for(q.join(), timeout=15.0)
                                 except asyncio.TimeoutError:
                                     pass
-                                await asyncio.sleep(0.12)
-                                if q.empty():
+                                await asyncio.sleep(0.08)
+                                if q.empty() and state.get("model_is_speaking", False):
                                     state["model_is_speaking"] = False
                                     state["last_activity_ts"] = asyncio.get_event_loop().time()
                                     print("[DEBUG] AI konusmasi Asterisk uzerinde tamamen bitti, kilit acildi.")

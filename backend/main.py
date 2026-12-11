@@ -59740,18 +59740,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.89",
+        "version": "v3.15.90",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.89",
+                "version": "v3.15.90",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Gemini 2.5 Native Audio 1007 CONTENT_TYPE_AUDIO Düzeltmesi (realtimeInput.audio & Akıllı Kuyruk Sessizlik Kilidi)",
+                "summary": "Gemini Live API v1beta ses akışı eski mediaChunks yerine resmi realtimeInput.audio formatına geçirildi, 1007 CONTENT_TYPE_AUDIO kopmasına yol açan audioStreamEnd enjeksiyonu kaldırıldı ve AI anonsu sonundaki gerçek sessizlik tespit edilerek müşterinin ilk hecelerinin kırpılması önlendi.",
+                "features": [
+                    {
+                        "title": "Resmi realtimeInput.audio Protokolü & 1007 Koruması",
+                        "desc": "Eski mediaChunks ve çakışan audioStreamEnd sinyali kaldırılarak Gemini 2.5 Flash Native Audio oturum kopmaları tamamen giderildi."
+                    },
+                    {
+                        "title": "AI Anons Sonu Gerçek Sessizlik Tespiti (İlk Hece Koruması)",
+                        "desc": "turnComplete sonrası AI ses paketleri 100ms gerçek sessizliğe düştüğünde mikrofon kilidi yanko sızdırmadan açılır; kısa kişi isimlerinin ilk heceleri kırpılmadan algılanır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.89",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "POST /api/settings/work-hours Route Decorator Düzeltmesi",
                 "summary": "Mesai Saatleri kaydetme sırasında 422/hata dönmesine yol açan @app.post('/api/settings/work-hours') dekoratörünün yanlış fonksiyona bağlanması giderildi.",
                 "features": [
