@@ -58734,18 +58734,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.71",
+        "version": "v3.15.72",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.71",
+                "version": "v3.15.72",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "AI Temsilci İsimle Dahili / Personel Transferi (Gemini Native Audio Güvencesi)",
+                "summary": "Gemini 2.5 Flash Native Audio ile yapılan görüşmelerde AI temsilci [ACTION: TRANSFER] etiketini metne yazmasa dahi sesli aktarım anonsundan ve müşteri talebinden kişi adını Türkçe ek-duyarlı eşleştirerek doğru dahiliye aktaran motor eklendi.",
+                "features": [
+                    {
+                        "title": "Türkçe İsim & Ek-Duyarlı Canlı Rehber Eşleştirici (Spoken Directory Transfer)",
+                        "desc": "audiosocket_server.py içinde _resolve_directory_extension_from_text motoru eklendi; müşteri 'Anıl Bey'e bağlar mısınız?' dediğinde veya AI 'Sizi Anıl Acar'a yönlendiriyorum' anonsunu yaptığında ilgili dahiliye (veya kişi bulunamazsa directory_lookup yedek hedefine) anında AMI Redirect ile bağlanır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.71",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Santral Sol Menü Başlık & Alt Kategori Görsel Hiyerarşisi (Model A)",
                 "summary": "Santral arayüzü sol menüsünde ana grup başlıkları, rapor alt kategorileri ve alt modül öğeleri arasında kutusuz, sade ve yüksek kontrastlı görsel ayrım uygulandı.",
                 "features": [

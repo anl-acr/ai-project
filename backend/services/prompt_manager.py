@@ -407,7 +407,10 @@ async def compile_system_prompt(agent: dict = None) -> str:
                         db_users = res.scalars().all()
                         if db_users:
                             for u in db_users:
-                                user_list.append({"full_name": u.full_name, "extension": u.extension, "role": u.role})
+                                ext_s = str(getattr(u, "extension", "") or "").strip()
+                                fn_s = str(getattr(u, "full_name", "") or "").strip()
+                                if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
+                                    user_list.append({"full_name": fn_s, "extension": ext_s, "role": u.role})
                 except Exception:
                     pass
 
@@ -422,7 +425,10 @@ async def compile_system_prompt(agent: dict = None) -> str:
                                 continue
                             if not is_def_tid and u_tid != eff_tid:
                                 continue
-                        user_list.append({"full_name": u.get("full_name"), "extension": u.get("extension"), "role": u.get("role")})
+                        ext_s = str(u.get("extension") or "").strip()
+                        fn_s = str(u.get("full_name") or u.get("name") or "").strip()
+                        if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
+                            user_list.append({"full_name": fn_s, "extension": ext_s, "role": u.get("role")})
 
                 if user_list:
                     dir_prompt = "\n\n--- SİSTEM DAHİLİ VE PERSONEL REHBERİ (İSİMLE TRANSFER) ---\n"

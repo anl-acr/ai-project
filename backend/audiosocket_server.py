@@ -46,6 +46,106 @@ def load_settings():
             print(f"[Settings] Error loading settings: {e}")
     return {}
 
+
+def _normalize_tr_directory_text(text: str) -> str:
+    """Normalizes Turkish characters and punctuation for reliable spoken name matching."""
+    if not text:
+        return ""
+    s = str(text)
+    tr_map = str.maketrans({
+        "İ": "i", "I": "i", "ı": "i",
+        "Ş": "s", "ş": "s",
+        "Ğ": "g", "ğ": "g",
+        "Ü": "u", "ü": "u",
+        "Ö": "o", "ö": "o",
+        "Ç": "c", "ç": "c",
+    })
+    s = s.translate(tr_map).lower()
+    s = re.sub(r"['’`´]", " ", s)
+    s = re.sub(r"[^a-z0-9\s]", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", tenant_id: str = "tenant-default") -> tuple:
+    """
+    Resolves a spoken person's name or extension from Gemini Native Audio's spoken transfer announcement
+    (and/or customer's last utterance) against the tenant's active user directory.
+    Returns (extension, full_name) or ("", "").
+    """
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    is_def_tid = eff_tid in ("tenant-default", "default")
+    users_raw = []
+    try:
+        from backend.main import settings_db
+        if isinstance(settings_db, dict) and isinstance(settings_db.get("users"), list):
+            users_raw = settings_db.get("users")
+    except Exception:
+        pass
+    if not users_raw:
+        s_data = load_settings_local()
+        users_raw = s_data.get("users", []) if isinstance(s_data, dict) else []
+
+    directory = []
+    for u in users_raw:
+        if not isinstance(u, dict) or not u.get("is_active", True):
+            continue
+        ext = str(u.get("extension") or "").strip()
+        fname = str(u.get("full_name") or u.get("name") or "").strip()
+        if not ext or not fname or not any(ch.isdigit() for ch in ext):
+            continue
+        u_tid = str(u.get("tenant_id") or "tenant-default").strip()
+        if eff_tid not in ("all", "global"):
+            if is_def_tid and u_tid not in ("tenant-default", "default", ""):
+                continue
+            if not is_def_tid and u_tid != eff_tid:
+                continue
+        norm_full = _normalize_tr_directory_text(fname)
+        tokens = [t for t in norm_full.split() if len(t) >= 3]
+        if norm_full:
+            directory.append({"ext": ext, "full_name": fname, "norm_full": norm_full, "tokens": tokens})
+
+    if not directory:
+        return "", ""
+
+    ai_norm = _normalize_tr_directory_text(ai_text)
+    user_norm = _normalize_tr_directory_text(user_text)
+
+    def _word_matches(haystack: str, needle: str) -> bool:
+        if not haystack or not needle:
+            return False
+        # Matches exact word or Turkish inflected stem (e.g., "anil" in "anila", "anil bey", "anil in")
+        return bool(re.search(rf"(?:^|\s){re.escape(needle)}(?:a|e|i|u|ya|ye|yi|yu|la|le|nin|nin|in|un|dan|den|tan|ten|da|de)?(?:\s|$)", haystack))
+
+    # 1. Full name match in AI announcement, then in customer utterance
+    for text_src in (ai_norm, user_norm):
+        if not text_src:
+            continue
+        for entry in directory:
+            if len(entry["tokens"]) >= 2:
+                if all(_word_matches(text_src, tok) for tok in entry["tokens"]):
+                    return entry["ext"], entry["full_name"]
+            elif _word_matches(text_src, entry["norm_full"]):
+                return entry["ext"], entry["full_name"]
+
+    # 2. Unique first/last name token match (e.g., "Anıl Bey'e bağlar mısınız?" -> uniquely matches Anıl Acar)
+    for text_src in (ai_norm, user_norm):
+        if not text_src:
+            continue
+        matched_entries = []
+        for entry in directory:
+            if any(_word_matches(text_src, tok) for tok in entry["tokens"]):
+                matched_entries.append(entry)
+        if len(matched_entries) == 1:
+            return matched_entries[0]["ext"], matched_entries[0]["full_name"]
+
+    # 3. Explicit spoken extension in AI announcement (e.g., "1001 dahili numaraya aktarıyorum")
+    valid_exts = {e["ext"]: e["full_name"] for e in directory}
+    for m_ext in re.findall(r"\b(\d{3,5})\b", ai_norm):
+        if m_ext in valid_exts:
+            return m_ext, valid_exts[m_ext]
+
+    return "", ""
+
 async def stream_elevenlabs_tts_to_asterisk(text: str, voice_id: str, stability: float, similarity: float, style: float, api_key: str, write_queue: asyncio.Queue):
     """Streams ElevenLabs TTS audio in real-time directly into Asterisk write_queue with sub-second latency."""
     import httpx
@@ -5234,6 +5334,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     if ("serverContent" in resp and "modelTurn" in resp["serverContent"]) or ("toolCall" in resp):
                         if current_user_text.strip():
                             user_phrase = current_user_text.strip()
+                            call_state["last_user_phrase"] = user_phrase
                             asyncio.create_task(write_db_transcript(call_id, "customer", user_phrase))
                             # NOTE: Do NOT inject unclosed clientContent(turnComplete=False) mid-turn for Live RAG —
                             # Gemini 2.5 Flash Native Audio VAD stalls waiting for turnComplete=True after ~60-90s.
@@ -5393,24 +5494,30 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     except Exception as _ed:
                                         print(f"[AI DTMF Send Warning]: {_ed}")
                                 asyncio.create_task(_send_ai_dtmf(call_id, dtmf_digits_send))
-                            # Helper: find default transfer node target from visual scenario
+                            # Helper: find default transfer node & directory_lookup node from visual scenario
                             _scenario_transfer_node = None
+                            _scenario_dir_node = None
                             if isinstance(ai_agent, dict):
                                 _sf_chk = ai_agent.get("scenario_flow") or {}
                                 for _snd in (_sf_chk.get("nodes") or []):
-                                    if isinstance(_snd, dict) and _snd.get("type") == "transfer":
-                                        _sd = _snd.get("data") or {}
+                                    if not isinstance(_snd, dict):
+                                        continue
+                                    _sd = _snd.get("data") or {}
+                                    if _snd.get("type") == "transfer" and not _scenario_transfer_node:
                                         if str(_sd.get("target") or "").strip():
                                             _scenario_transfer_node = _sd
-                                            break
+                                    elif _snd.get("type") == "directory_lookup" and not _scenario_dir_node:
+                                        _scenario_dir_node = _sd
 
+                            _allow_dir_tr = True if not isinstance(ai_agent, dict) else bool(ai_agent.get("allow_directory_transfer", True))
                             transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", action_scan_text, re.IGNORECASE)
                             spoken_transfer_fallback = False
-                            if not transfer_match and not call_handed_off and _scenario_transfer_node and clean_ai_text:
+                            spoken_dir_target = ""
+                            if not transfer_match and not call_handed_off and clean_ai_text and (_scenario_dir_node or _allow_dir_tr or _scenario_transfer_node):
                                 _low_ai = clean_ai_text.lower()
                                 _has_transfer_verb = any(
                                     v in _low_ai
-                                    for v in ("aktarıyorum", "bağlıyorum", "yönlendiriyorum", "aktaracağım", "bağlayacağım", "aktarıyorum.", "bağlıyorum.")
+                                    for v in ("aktarıyorum", "bağlıyorum", "yönlendiriyorum", "aktaracağım", "bağlayacağım", "yönlendireceğim")
                                 )
                                 _is_question_offer = (
                                     "?" in clean_ai_text
@@ -5420,11 +5527,27 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     or "bağlayabilirim" in _low_ai
                                 )
                                 if _has_transfer_verb and not _is_question_offer:
-                                    spoken_transfer_fallback = True
-                                    print(f"[Spoken Transfer Fallback] AI transfer anonsu algılandı -> senaryo hedefi: {_scenario_transfer_node.get('target')}")
+                                    # Priority 1: Match spoken person name / extension from tenant directory (İsimle Dahili Transferi)
+                                    if _scenario_dir_node or _allow_dir_tr:
+                                        _last_u_txt = str(call_state.get("last_user_phrase") or "")
+                                        _dir_ext, _dir_name = _resolve_directory_extension_from_text(clean_ai_text, _last_u_txt, call_eff_tid)
+                                        if _dir_ext:
+                                            spoken_dir_target = _dir_ext
+                                            spoken_transfer_fallback = True
+                                            print(f"[Spoken Directory Transfer] İsimle eşleşti -> {_dir_name} (Dahili: {_dir_ext})")
+                                        elif _scenario_dir_node and str(_scenario_dir_node.get("fallback_target") or "").strip():
+                                            spoken_dir_target = str(_scenario_dir_node.get("fallback_target")).strip()
+                                            spoken_transfer_fallback = True
+                                            print(f"[Spoken Directory Transfer Fallback] Rehber yedek hedefe yönlendiriliyor: {spoken_dir_target}")
+                                    # Priority 2: Fixed transfer node target
+                                    if not spoken_transfer_fallback and _scenario_transfer_node:
+                                        spoken_transfer_fallback = True
+                                        print(f"[Spoken Transfer Fallback] AI transfer anonsu algılandı -> senaryo hedefi: {_scenario_transfer_node.get('target')}")
 
                             if transfer_match or "[ACTION: TRANSFER]" in action_scan_text.upper() or spoken_transfer_fallback:
                                 raw_target = transfer_match.group(1).strip() if (transfer_match and transfer_match.group(1)) else ""
+                                if not raw_target and spoken_dir_target:
+                                    raw_target = spoken_dir_target
                                 if not raw_target and _scenario_transfer_node:
                                     raw_target = str(_scenario_transfer_node.get("target") or "").strip()
                                 if not raw_target and isinstance(ai_agent, dict) and str(ai_agent.get("transfer_target") or "").strip():
