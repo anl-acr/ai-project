@@ -59478,18 +59478,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.85",
+        "version": "v3.15.86",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.85",
+                "version": "v3.15.86",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Dış Hat SBC Entegrasyonu Başlık Sadeleştirmesi",
+                "summary": "SIP Trunk ayarlarındaki 'Microsoft Teams / SBC Entegrasyonu (Ribbon SBC)' mod başlığı ve alt etiketleri marka bağımsız olarak 'SBC Entegrasyonu' şeklinde sadeleştirildi.",
+                "features": [
+                    {
+                        "title": "Sadeleştirilmiş SBC Entegrasyonu Etiketi",
+                        "desc": "Tüm SBC cihazlarıyla uyumlu olacak şekilde dış hat paneli ve tablo rozetindeki varsayılan başlık 'SBC Entegrasyonu' olarak güncellendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.85",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Microsoft Teams / Ribbon SBC Entegrasyonu (Paralel Çaldırma, Abone Vekili Dış Arama & CDR Cihaz Etiketi)",
                 "summary": "Dış Hat (SIP Trunk) ayarlarına 'Microsoft Teams / SBC Entegrasyonu (Ribbon SBC)' modu eklendi. Aktif edildiğinde abone profillerindeki 'Çalacak Cihazlar' listesinde Microsoft Teams dinamik olarak belirir; direkt, dahili, kuyruk ve çalma grubu çağrıları önek+dahili veya gelen DID modunda Ribbon'a paralel çaldırılır. Ribbon'dan gelen dış/iç aramalar ilgili abonenin dahilisi yapmış gibi çıkarılır ve CDR 'Kullanılan Cihaz' alanında Teams/Ribbon etiketi gösterilir.",
                 "features": [

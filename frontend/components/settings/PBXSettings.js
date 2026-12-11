@@ -1488,7 +1488,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                                           )}
                                           {sh.teams_sbc_mode && (
                                             <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${lightBg} ${text} border ${borderLight} text-[9px] font-extrabold w-fit`}>
-                                              {sh.teams_sbc_label || "Microsoft Teams / SBC"}
+                                              {sh.teams_sbc_label || "SBC Entegrasyonu"}
                                               {sh.teams_sbc_prefix ? ` (${sh.teams_sbc_prefix}+Dahili)` : ""}
                                             </span>
                                           )}
@@ -2268,7 +2268,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                       </div>
                     </div>
 
-                    {/* MICROSOFT TEAMS / RIBBON SBC ENTEGRASYON MODU */}
+                    {/* SBC ENTEGRASYONU MODU */}
                     <div className={`p-4 rounded-2xl border transition-colors ${newTrunk.sip_headers?.teams_sbc_mode ? `${lightBg} ${borderLight}` : "bg-slate-50/70 dark:bg-slate-950/30 border-slate-200/80 dark:border-slate-800"}`}>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5">
@@ -2277,13 +2277,13 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                           </div>
                           <div>
                             <div className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2 flex-wrap">
-                              <span>Microsoft Teams / SBC Entegrasyonu (Ribbon SBC)</span>
+                              <span>SBC Entegrasyonu</span>
                               <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${lightBg} ${text} ${borderLight}`}>
                                 Paralel Çaldırma + Abone Vekili
                               </span>
                             </div>
                             <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                              Aktif edildiğinde abone profillerindeki <strong>Çalacak Cihazlar</strong> listesinde <strong>Microsoft Teams</strong> seçeneği otomatik görünür. Gelen, dahili, kuyruk ve çalma grubu çağrıları abonenin kendi cihazlarıyla eşzamanlı Ribbon SBC&apos;ye gönderilir; Ribbon üzerinden gelen aramalar ise eşleşen dahili yapmış gibi dışarı çıkarılıp CDR&apos;a işlenir.
+                              Aktif edildiğinde abone profillerindeki <strong>Çalacak Cihazlar</strong> listesinde <strong>Microsoft Teams</strong> seçeneği otomatik görünür. Gelen, dahili, kuyruk ve çalma grubu çağrıları abonenin kendi cihazlarıyla eşzamanlı SBC&apos;ye gönderilir; SBC üzerinden gelen aramalar ise eşleşen dahili yapmış gibi dışarı çıkarılıp CDR&apos;a işlenir.
                             </p>
                           </div>
                         </div>
@@ -2300,7 +2300,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                             className={`transition-colors ${
                               newTrunk.sip_headers?.teams_sbc_mode ? text : "text-slate-400"
                             }`}
-                            title="Microsoft Teams / Ribbon SBC Entegrasyonunu Aç/Kapat"
+                            title="SBC Entegrasyonunu Aç/Kapat"
                           >
                             {newTrunk.sip_headers?.teams_sbc_mode ? <ToggleRight size={26} /> : <ToggleLeft size={26} />}
                           </button>
@@ -2318,7 +2318,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                                 type="text"
                                 value={newTrunk.sip_headers?.teams_sbc_label || ""}
                                 onChange={(e) => handleSipHeaderChange("teams_sbc_label", e.target.value)}
-                                placeholder={`Örn: Microsoft Teams (${newTrunk.trunk_name || "Ribbon SBC"})`}
+                                placeholder={`Örn: ${newTrunk.trunk_name || "Teams / SBC"}`}
                                 className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-white outline-none"
                               />
                               <p className="text-[9.5px] text-slate-400 mt-1">
@@ -2328,7 +2328,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
 
                             <div>
                               <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block mb-1">
-                                Ribbon&apos;a Gönderilecek Hedef Numara Modu
+                                SBC&apos;ye Gönderilecek Hedef Numara Modu
                               </label>
                               <select
                                 value={newTrunk.sip_headers?.teams_sbc_target_mode || "prefix_extension"}
@@ -2354,7 +2354,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                                 className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-white outline-none"
                               />
                               <p className="text-[9.5px] text-slate-400 mt-1">
-                                Giderken dahili önüne eklenir; Ribbon&apos;dan arama gelirken bu önek soyularak ilgili dahiliye eşlenir.
+                                Giderken dahili önüne eklenir; SBC&apos;den arama gelirken bu önek soyularak ilgili dahiliye eşlenir.
                               </p>
                             </div>
 
@@ -2371,17 +2371,17 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                                   className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-white outline-none"
                                 />
                                 <p className="text-[9.5px] text-slate-400 mt-1">
-                                  Dışarıdan gelen DID numarasını Ribbon&apos;a gönderirken başına eklenecek opsiyonel önek.
+                                  Dışarıdan gelen DID numarasını SBC&apos;ye gönderirken başına eklenecek opsiyonel önek.
                                 </p>
                               </div>
                             ) : (
                               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                                 <div>
                                   <div className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200">
-                                    Ribbon&apos;dan Gelen Aramaları Dahili Olarak Çıkar
+                                    SBC&apos;den Gelen Aramaları Dahili Olarak Çıkar
                                   </div>
                                   <div className="text-[9.5px] text-slate-400 mt-0.5">
-                                    Teams dış/iç aramaları eşleşen abonenin ACL, CallerID, kayıt ve CDR hesabına işlenir.
+                                    SBC dış/iç aramaları eşleşen abonenin ACL, CallerID, kayıt ve CDR hesabına işlenir.
                                   </div>
                                 </div>
                                 <button
@@ -2410,10 +2410,10 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                               <div>
                                 <div className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200">
-                                  Ribbon&apos;dan Gelen Aramaları Dahili Olarak Çıkar (Abone Vekili)
+                                  SBC&apos;den Gelen Aramaları Dahili Olarak Çıkar (Abone Vekili)
                                 </div>
                                 <div className="text-[9.5px] text-slate-400 mt-0.5">
-                                  Teams kullanıcısı arama yaptığında eşleşen Nornia dahilisinin ACL, CallerID, ses kaydı ve CDR raporlarına işlenir.
+                                  SBC kullanıcısı arama yaptığında eşleşen Nornia dahilisinin ACL, CallerID, ses kaydı ve CDR raporlarına işlenir.
                                 </div>
                               </div>
                               <button
