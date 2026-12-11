@@ -14412,7 +14412,6 @@ async def get_work_hours_endpoint(user_info: dict = Depends(get_user_info)):
     }
 
 
-@app.post("/api/settings/work-hours")
 async def _ensure_after_hours_extension_wav(tenant_id: str, text_str: str, force_rebuild: bool = False) -> str:
     """
     Ensures an 8kHz mono PCM16 Asterisk Playback WAV exists in /var/spool/asterisk/monitor/
@@ -14472,6 +14471,7 @@ async def _ensure_after_hours_extension_wav(tenant_id: str, text_str: str, force
     return "NONE"
 
 
+@app.post("/api/settings/work-hours")
 @app.post("/settings/work-hours")
 @app.post("/api/settings/holidays")
 async def save_work_hours_endpoint(payload: dict, user_info: dict = Depends(get_user_info)):
@@ -59740,18 +59740,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.88",
+        "version": "v3.15.89",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.88",
+                "version": "v3.15.89",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "POST /api/settings/work-hours Route Decorator Düzeltmesi",
+                "summary": "Mesai Saatleri kaydetme sırasında 422/hata dönmesine yol açan @app.post('/api/settings/work-hours') dekoratörünün yanlış fonksiyona bağlanması giderildi.",
+                "features": [
+                    {
+                        "title": "Mesai Saatleri Kayıt Endpoint Düzeltmesi",
+                        "desc": "@app.post('/api/settings/work-hours') dekoratörü doğru save_work_hours_endpoint fonksiyonuna taşındı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.88",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "AI Mesai Dışı Transfer Kilidi Kalıcılık (AIAgentSchema) & Otomatik Dialplan Yenileme Düzeltmesi",
                 "summary": "AIAgentSchema Pydantic modeline block_transfer_after_hours ve after_hours_transfer_message alanları eklenerek AI temsilci kaydedilirken mesai dışı kilidinin kalıcı saklanması sağlandı; ayrıca Mesai Saatleri kaydında Asterisk dialplan otomatik yenilenecek şekilde güncellendi.",
                 "features": [
