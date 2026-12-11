@@ -303,6 +303,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [selectedCall, setSelectedCall] = useState(null);
   const [timelineQualityData, setTimelineQualityData] = useState(null);
   const [timelineQualityLoading, setTimelineQualityLoading] = useState(false);
+  const [timelineActiveTab, setTimelineActiveTab] = useState("overview"); // "overview" | "quality" | "flow"
   const [transcripts, setTranscripts] = useState([]);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isColumnSelectOpen, setIsColumnSelectOpen] = useState(false);
@@ -1486,6 +1487,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     }
     setTimelineQualityLoading(true);
     setTimelineQualityData(null);
+    setTimelineActiveTab("overview");
     const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
     const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
     fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedTimelineCall.id)}/quality`, {
@@ -7661,10 +7663,24 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           const modalDeviceLabel = String(
             selectedTimelineCall?.device_label ||
               modalDeviceInfo?.label ||
+              timelineQualityData?.resolved_device_label ||
+              timelineQualityData?.call_meta?.device_label ||
+              (timelineQualityData?.agent_leg?.channel_name === "WebRTC" ? "Web Telefonu (WebRTC)" : "") ||
               modalPickup?.deviceSource ||
               modalTransfer?.deviceSource ||
               ""
           ).trim();
+
+          const qualityDotColor =
+            timelineQualityData?.overall_grade === "poor"
+              ? "bg-rose-500"
+              : timelineQualityData?.overall_grade === "fair"
+              ? "bg-amber-500"
+              : timelineQualityData?.overall_grade === "good"
+              ? "bg-sky-500"
+              : timelineQualityData?.overall_grade === "excellent"
+              ? "bg-emerald-500"
+              : "bg-slate-300 dark:bg-slate-600";
 
           const hasTimelineVisualFlow = Boolean(
             timelineCallFlowData?.has_callflow &&
@@ -7716,21 +7732,32 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           };
 
           return (
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200 p-4">
+          <div
+            onClick={() => {
+              setIsTimelineOpen(false);
+              setSelectedTimelineCall(null);
+            }}
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200 p-4"
+          >
             <div
-              className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xl w-full ${
-                hasTimelineVisualFlow && cdrFlowViewMode !== "list" ? "max-w-4xl" : "max-w-2xl"
-              } max-h-[90vh] overflow-y-auto flex flex-col gap-4 animate-in zoom-in-95 duration-200 transition-all`}
+              onClick={(e) => e.stopPropagation()}
+              className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl w-full ${
+                timelineActiveTab === "flow" && hasTimelineVisualFlow && cdrFlowViewMode !== "list" ? "max-w-4xl" : "max-w-2xl"
+              } max-h-[88vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 transition-all`}
             >
-              {/* Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-9 w-9 bg-purple-50 dark:bg-primary/20 text-primary dark:text-purple-400 rounded-xl flex items-center justify-center shrink-0">
+              {/* Fixed Header */}
+              <div className="px-6 pt-5 pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-slate-50/40 dark:bg-slate-950/40">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 border ${lightBg} ${text} ${borderLight}`}>
                     <Search size={16} />
                   </div>
-                  <div>
-                    <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100">Detaylı Arama Akışı & Ses Kayıtları</h3>
-                    <p className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider mt-0.5">Çağrı Yönlendirme, Transfer, Pickup ve Ses Kayıt Bölümleri</p>
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 truncate">
+                      Çağrı Detayı — {getCustomerNumber(selectedTimelineCall)}
+                    </h3>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 truncate">
+                      {modalDir} • {modalStatus} • {modalAgent.display}
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -7758,6 +7785,65 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               </div>
 
+              {/* Clean 3-Tab Navigation Bar */}
+              <div className="grid grid-cols-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 shrink-0 px-3 pt-1.5 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setTimelineActiveTab("overview")}
+                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+                    timelineActiveTab === "overview"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Play size={13} />
+                  <span>Özet &amp; Kayıtlar</span>
+                  {modalAudioSegments.length > 0 && (
+                    <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono ${timelineActiveTab === "overview" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                      {modalAudioSegments.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimelineActiveTab("quality")}
+                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+                    timelineActiveTab === "quality"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Activity size={13} />
+                  <span>Ses Kalitesi &amp; Hat</span>
+                  {timelineQualityData?.has_quality_data && (
+                    <span className={`w-2 h-2 rounded-full ${qualityDotColor} shrink-0`} title={timelineQualityData.overall_label} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimelineActiveTab("flow")}
+                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+                    timelineActiveTab === "flow"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <GitMerge size={13} />
+                  <span>Arama Akışı</span>
+                  {timelineSteps.length > 0 && (
+                    <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono ${timelineActiveTab === "flow" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                      {timelineSteps.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* Scrollable Tab Body */}
+              <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+
+              {/* TAB 1: ÖZET & SES KAYITLARI */}
+              {timelineActiveTab === "overview" && (
+              <>
               {/* Call Summary Panel */}
               <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50/50 dark:bg-slate-955/20 border border-slate-100 dark:border-slate-850 rounded-2xl">
                 <div>
@@ -7813,12 +7899,6 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   <p className="text-[10px] font-mono font-bold text-slate-550 dark:text-slate-400 mt-0.5 break-all">{selectedTimelineCall.id}</p>
                 </div>
               </div>
-
-              {/* Dual-Leg VoIP Quality & Interface Diagnostic Card (Dış Hat ↔ Agent Hattı) */}
-              <DualLegCallQualityCard
-                qualityData={timelineQualityData}
-                loading={timelineQualityLoading}
-              />
 
               {/* Pickup, Voicemail & Transfer Detailed Summary Cards */}
               {(modalPickup || modalTransfer || modalVoicemail) && (
@@ -8107,7 +8187,20 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   </div>
                 </div>
               )}
+              </>
+              )}
 
+              {/* TAB 2: SES KALİTESİ & HAT TEŞHİSİ */}
+              {timelineActiveTab === "quality" && (
+                <DualLegCallQualityCard
+                  qualityData={timelineQualityData}
+                  loading={timelineQualityLoading}
+                />
+              )}
+
+              {/* TAB 3: ARAMA AKIŞI & DTMF */}
+              {timelineActiveTab === "flow" && (
+              <>
               {/* Arama Akış Yönetimi — Menü & Basılan Digit (DTMF) Özeti */}
               {modalIvrEvents.length > 0 && (
                 <div className={"p-3 rounded-2xl border flex flex-col gap-2 " + borderLight + " " + lightBg}>
@@ -8242,6 +8335,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 })}
               </div>
               )}
+              </>
+              )}
+              </div>
             </div>
           </div>
           );

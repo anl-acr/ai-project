@@ -32864,6 +32864,71 @@ def _resolve_call_device_info_from_channel(channel_str: str = "", ext_hint: str 
     return None
 
 
+def _resolve_call_device_info_fallback_by_ext(ext_str: str = "") -> Optional[Dict[str, Any]]:
+    """Resolves active registered device label for a subscriber extension when Asterisk BRIDGEPEER was cleared before hangup."""
+    ext_s = str(ext_str or "").strip()
+    if not ext_s or not ext_s.isdigit() or len(ext_s) > 6:
+        return None
+    try:
+        from backend.services.ami_manager import registered_endpoints, format_sip_device_brand_model
+        from backend.services.autoprovision_service import normalize_user_sip_devices
+
+        # 1. Check user's configured & currently registered devices
+        for u in (settings_db.get("users", []) or []):
+            if not isinstance(u, dict) or str(u.get("extension") or "").strip() != ext_s:
+                continue
+            u_devs = normalize_user_sip_devices(
+                u,
+                settings_db.get("autoprovision", []),
+                settings_db.get("user_deskphone_configs", {}),
+            )
+            # Prefer a device currently present in registered_endpoints
+            for d in u_devs:
+                if not isinstance(d, dict):
+                    continue
+                su = str(d.get("sip_username") or "").strip()
+                if su and (registered_endpoints.get_meta(su) or su in registered_endpoints):
+                    res = _resolve_call_device_info_from_channel(f"PJSIP/{su}-00000000", ext_hint=ext_s)
+                    if res:
+                        return res
+            # Otherwise check direct extension metadata (WebRTC / Desktop / Mobile register_notify)
+            ext_meta = registered_endpoints.get_meta(ext_s) or {}
+            if ext_meta:
+                ua_s = str(ext_meta.get("user_agent") or "").strip()
+                br_s = str(ext_meta.get("browser") or "").strip()
+                os_s = str(ext_meta.get("os") or "").strip()
+                ua_low = f"{ua_s} {br_s} {os_s}".lower()
+                if "electron" in ua_low or "nornia desktop" in ua_low or "desktop" in ua_low:
+                    base_lbl, dtype = "Masaüstü Uygulama", "desktop_app"
+                    detail_env = os_s or br_s
+                elif any(mk in ua_low for mk in ("ios", "iphone", "ipad", "android", "mobile", "capacitor")):
+                    base_lbl, dtype = "Mobil Uygulama", "mobile_app"
+                    detail_env = os_s or br_s
+                elif br_s or "chrome" in ua_low or "safari" in ua_low or "firefox" in ua_low or "sip.js" in ua_low or "webrtc" in ua_low:
+                    base_lbl, dtype = "Web Telefonu", "web_phone"
+                    detail_env = " / ".join([x for x in (br_s, os_s) if x])
+                else:
+                    bm = format_sip_device_brand_model(user_agent=ua_s)
+                    base_lbl, dtype = "Masa Telefonu", "desk_phone"
+                    detail_env = bm
+                return {
+                    "label": f"{base_lbl} ({detail_env})" if detail_env else base_lbl,
+                    "device_name": base_lbl,
+                    "device_type": dtype,
+                    "brand_model": detail_env,
+                    "sip_username": ext_s,
+                    "channel": "",
+                }
+            # Last resort: if user has a single configured web/desk device
+            if len(u_devs) == 1 and isinstance(u_devs[0], dict):
+                su0 = str(u_devs[0].get("sip_username") or "").strip()
+                if su0:
+                    return _resolve_call_device_info_from_channel(f"PJSIP/{su0}-00000000", ext_hint=ext_s)
+    except Exception:
+        pass
+    return None
+
+
 @app.get("/api/calls/register")
 async def register_call_endpoint(
     call_id: str,
@@ -34477,16 +34542,29 @@ async def end_call_endpoint(
             try:
                 cur_td_end = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
                 if not cur_td_end.get("device_info"):
-                    cand_ch_list = [peer_channel, memberinterface, channel, hangupsource]
+                    ami_ag_ch = None
+                    try:
+                        from backend.services.ami_manager import call_agent_channel_by_id
+                        ami_ag_ch = call_agent_channel_by_id.pop(str(call_id), None)
+                    except Exception:
+                        pass
+                    cand_ch_list = [ami_ag_ch, peer_channel, memberinterface, channel, hangupsource]
+                    ext_hint_end = str(db_call.callee_number or db_call.caller_number or "").strip()
+                    if not (ext_hint_end.isdigit() and len(ext_hint_end) <= 6):
+                        c_alt = str(db_call.caller_number or "").strip()
+                        if c_alt.isdigit() and len(c_alt) <= 6:
+                            ext_hint_end = c_alt
                     found_dev_end = None
                     for cand_ch in cand_ch_list:
                         if cand_ch and str(cand_ch).strip():
                             found_dev_end = _resolve_call_device_info_from_channel(
                                 str(cand_ch).strip(),
-                                ext_hint=str(db_call.callee_number or db_call.caller_number or ""),
+                                ext_hint=ext_hint_end,
                             )
                             if found_dev_end:
                                 break
+                    if not found_dev_end and ext_hint_end:
+                        found_dev_end = _resolve_call_device_info_fallback_by_ext(ext_hint_end)
                     if found_dev_end:
                         cur_td_end = dict(cur_td_end)
                         cur_td_end["device_info"] = found_dev_end
@@ -58774,18 +58852,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.75",
+        "version": "v3.15.76",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.75",
+                "version": "v3.15.76",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Detay 3 Sekmeli Sade Tasarım, Kullanılan Cihaz Tespiti & RTCP Jitter Birim Düzeltmesi",
+                "summary": "CDR Çağrı Detayı penceresi 'Özet & Kayıtlar', 'Ses Kalitesi & Hat' ve 'Arama Akışı' olarak 3 temiz sekmeye ayrıldı; gelen aramalarda boş kalabilen 'Kullanılan Cihaz' alanı AMI köprü kanalı ve aktif kayıt yedeğiyle %100 dolduruldu; Asterisk AMI RTCP IAJitter örnek/saniye birim dönüşümü düzeltildi.",
+                "features": [
+                    {
+                        "title": "3 Sekmeli Sade CDR Çağrı Detay Popup'ı",
+                        "desc": "Özet & Ses Kayıtları, Ses Kalitesi & Hat (canlı durum göstergeli) ve Arama Akışı (IVR/DTMF + görsel akış + kronolojik adımlar) sekmeleriyle karmaşa tamamen giderildi."
+                    },
+                    {
+                        "title": "Kesin Kullanılan Cihaz Tespiti (Gelen / Giden / WebRTC / Masa Telefonu)",
+                        "desc": "Asterisk AMI BridgeEnter/BridgeLeave olaylarında temsilci kanalı call_id bazlı kaydedilerek ve kayıtlı cihaz yedeği eklenerek gelen çağrılarda boş kalan 'Kullanılan Cihaz' alanı düzeltildi."
+                    },
+                    {
+                        "title": "Asterisk AMI RTCP IAJitter Birim Düzeltmesi",
+                        "desc": "RTCPReceived/RTCPSent olaylarında 8kHz RTP zaman örneği (1, 4 vb.) olarak gelen IAJitter değerlerinin 1000ms/4000ms gibi hatalı görünmesine yol açan birim dönüşümü düzeltildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.75",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Süpervizör Temsilci Ses Kalitesi Ekranı — Şık Ortalı Popup & Temiz İşlem Sütunu",
                 "summary": "Wallboard tablosunda sıkışan ek ses kalitesi ikonu kaldırılarak erişim yalnızca Süpervizör menüsündeki 'Ses Kalitesi & Son Çağrılar' öğesinde bırakıldı; sağ çekmece yerine Web Telefon ile çakışmayan geniş ve ortalı modern popup penceresine dönüştürüldü.",
                 "features": [

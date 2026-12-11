@@ -35,6 +35,23 @@ call_flip_protected_calls = {}
 # Dual-Leg RTCP Quality Tracking (captures BOTH Dış Hat / Trunk and Agent channels)
 channel_rtcp_cache = {}
 rtcp_persisted_channels = set()
+# Tracks the real Asterisk agent device channel (e.g. PJSIP/Wp6Vy9D3-...) per call_id for reliable Kullanılan Cihaz detection
+call_agent_channel_by_id = {}
+
+
+def _remember_call_agent_channel(ch_s: str, uniqueid: str = "", linkedid: str = ""):
+    if not ch_s or ch_s.lower().startswith("local/"):
+        return
+    ch_ext = _extract_ext_from_channel(ch_s)
+    if not ch_ext:
+        return
+    cid = _resolve_call_id_for_channel_ids(uniqueid, linkedid)
+    if not cid:
+        return
+    if len(call_agent_channel_by_id) > 1000:
+        for _ok in list(call_agent_channel_by_id.keys())[:250]:
+            call_agent_channel_by_id.pop(_ok, None)
+    call_agent_channel_by_id[cid] = ch_s
 
 
 def _resolve_call_id_for_channel_ids(uniqueid: str = "", linkedid: str = "") -> str:
@@ -135,6 +152,22 @@ async def _capture_channel_rtpqos_and_persist(
                 db_call = (await db.execute(stmt)).scalars().first()
             if db_call:
                 call_uuid = str(db_call.id)
+                # Persist Kullanılan Cihaz (device_info) from real bridged agent channel if missing on Call record
+                if ch_ext:
+                    try:
+                        from backend.main import _resolve_call_device_info_from_channel
+                        from sqlalchemy.orm.attributes import flag_modified
+                        cur_td = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
+                        if not cur_td.get("device_info"):
+                            dev_inf = _resolve_call_device_info_from_channel(ch_s, ext_hint=ch_ext)
+                            if dev_inf:
+                                cur_td = dict(cur_td)
+                                cur_td["device_info"] = dev_inf
+                                db_call.transfer_details = cur_td
+                                flag_modified(db_call, "transfer_details")
+                                await db.commit()
+                    except Exception:
+                        pass
                 db_call_info = {
                     "trunk_name": str(db_call.trunk_name or "").strip(),
                     "agent_name": str(db_call.agent_name or "").strip(),
@@ -1017,6 +1050,8 @@ def register_event_handlers(manager: Manager):
                 uniqueid=event.get('Uniqueid'),
                 linkedid=event.get('Linkedid')
             )
+        if ch_s and not ch_s.lower().startswith("local/"):
+            _remember_call_agent_channel(ch_s, str(event.get('Uniqueid') or ""), str(event.get('Linkedid') or ""))
 
     @manager.register_event('BridgeLeave')
     def handle_bridge_leave(m, event):
@@ -1032,9 +1067,11 @@ def register_event_handlers(manager: Manager):
                     bridge_channels.pop(mapped_bid, None)
             if channel_to_bridge.get(ch_s) == mapped_bid:
                 channel_to_bridge.pop(ch_s, None)
-            # Capture live RTCP QoS for BOTH legs (Trunk + Agent) right as channels leave the bridge
-            if not ch_s.lower().startswith("local/") and ch_s not in rtcp_persisted_channels:
-                asyncio.create_task(_capture_channel_rtpqos_and_persist(ch_s, uniqueid=uid_s, linkedid=lid_s))
+            # Remember real bridged agent channel for Kullanılan Cihaz + capture live RTCP QoS for BOTH legs
+            if not ch_s.lower().startswith("local/"):
+                _remember_call_agent_channel(ch_s, uid_s, lid_s)
+                if ch_s not in rtcp_persisted_channels:
+                    asyncio.create_task(_capture_channel_rtpqos_and_persist(ch_s, uniqueid=uid_s, linkedid=lid_s))
 
     @manager.register_event('RTCPReceived')
     def handle_rtcp_received(m, event):
@@ -1046,9 +1083,10 @@ def register_event_handlers(manager: Manager):
                 channel_rtcp_cache.pop(_ok, None)
         entry = channel_rtcp_cache.setdefault(ch_s, {})
         try:
-            ia_jit = float(event.get('Report0IAJitter') or event.get('IAJitter') or 0.0)
-            # Asterisk PJSIP reports IAJitter in seconds (e.g. 0.0042) or RTP ticks; guard if >10
-            if ia_jit > 10.0:
+            raw_j = str(event.get('Report0IAJitter') or event.get('IAJitter') or "").strip()
+            ia_jit = float(raw_j or 0.0)
+            # Asterisk AMI RTCP IAJitter is in 8kHz RTP timestamp samples (integer >= 1, e.g. 1=0.125ms, 8=1ms); floats <1 are seconds
+            if ia_jit >= 1.0 or (raw_j.isdigit() and ia_jit > 0):
                 ia_jit = ia_jit / 8000.0
             entry["txjitter"] = max(float(entry.get("txjitter") or 0.0), ia_jit)
         except Exception:
@@ -1087,8 +1125,9 @@ def register_event_handlers(manager: Manager):
                 channel_rtcp_cache.pop(_ok, None)
         entry = channel_rtcp_cache.setdefault(ch_s, {})
         try:
-            ia_jit = float(event.get('Report0IAJitter') or event.get('IAJitter') or 0.0)
-            if ia_jit > 10.0:
+            raw_j = str(event.get('Report0IAJitter') or event.get('IAJitter') or "").strip()
+            ia_jit = float(raw_j or 0.0)
+            if ia_jit >= 1.0 or (raw_j.isdigit() and ia_jit > 0):
                 ia_jit = ia_jit / 8000.0
             entry["rxjitter"] = max(float(entry.get("rxjitter") or 0.0), ia_jit)
         except Exception:

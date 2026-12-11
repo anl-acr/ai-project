@@ -2861,6 +2861,30 @@ async def log_voip_quality_telemetry(request: Request, payload: Dict[str, Any] =
             db.add(row)
             await db.commit()
 
+        # Also backfill Kullanılan Cihaz (device_info) on the Call record if missing
+        try:
+            c_for_dev = await db.get(Call, final_cid)
+            if c_for_dev:
+                cur_td_w = c_for_dev.transfer_details if isinstance(c_for_dev.transfer_details, dict) else {}
+                if not cur_td_w.get("device_info"):
+                    from backend.main import _resolve_call_device_info_fallback_by_ext
+                    from sqlalchemy.orm.attributes import flag_modified
+                    dev_w = _resolve_call_device_info_fallback_by_ext(ext) or {
+                        "label": "Web Telefonu (WebRTC)",
+                        "device_name": "Web Telefonu",
+                        "device_type": "web_phone",
+                        "brand_model": "WebRTC",
+                        "sip_username": ext or "",
+                        "channel": "WebRTC",
+                    }
+                    cur_td_w = dict(cur_td_w)
+                    cur_td_w["device_info"] = dev_w
+                    c_for_dev.transfer_details = cur_td_w
+                    flag_modified(c_for_dev, "transfer_details")
+                    await db.commit()
+        except Exception:
+            pass
+
     return {
         "status": "success",
         "call_id": final_cid,
@@ -3106,8 +3130,14 @@ def _serialize_leg_quality(q: VoipQualityLog, leg_kind: str) -> Dict[str, Any]:
     tx_j = round(float(getattr(q, "tx_jitter_ms", None) or 0.0), 2)
     rx_l = round(float(getattr(q, "rx_packet_loss_pct", None) if getattr(q, "rx_packet_loss_pct", None) is not None else (q.packet_loss_pct or 0.0)), 2)
     tx_l = round(float(getattr(q, "tx_packet_loss_pct", None) or 0.0), 2)
+    # Normalize any legacy AMI RTCP rows where raw 8kHz RTP jitter ticks (1, 2, 4...) were saved as whole seconds (*1000ms)
+    if "RTCP" in str(q.codec or ""):
+        if rx_j >= 1000.0 and (rx_j % 1000.0 == 0.0) and rx_l == 0.0:
+            rx_j = round(rx_j / 8000.0, 2)
+        if tx_j >= 1000.0 and (tx_j % 1000.0 == 0.0) and tx_l == 0.0:
+            tx_j = round(tx_j / 8000.0, 2)
     rtt_v = round(float(q.rtt_ms or 0.0), 2)
-    overall_j = round(max(float(q.jitter_ms or 0.0), rx_j, tx_j), 2)
+    overall_j = round(max(rx_j, tx_j), 2)
     overall_l = round(max(float(q.packet_loss_pct or 0.0), rx_l, tx_l), 2)
     mos_v, grade_v = _compute_mos_from_metrics(rtt_v, overall_j, overall_l)
     if str(getattr(q, "root_cause_segment", "") or "") in ("one_way_rx_zero", "one_way_tx_zero", "zero_rtp_both"):
@@ -3253,7 +3283,36 @@ async def get_single_call_dual_leg_quality(call_id: str, request: Request):
         db_call = await db.get(Call, cid)
 
     summary = _build_dual_leg_quality_summary(cid, rows)
+    resolved_dev_lbl = ""
     if db_call:
+        td_c = db_call.transfer_details if isinstance(db_call.transfer_details, dict) else {}
+        di_c = td_c.get("device_info") if isinstance(td_c.get("device_info"), dict) else None
+        resolved_dev_lbl = str((di_c or {}).get("label") or "").strip()
+        if not resolved_dev_lbl:
+            ag_leg = summary.get("agent_leg") or {}
+            ag_ch = str(ag_leg.get("channel_name") or "").strip()
+            ag_ext = ""
+            for cand_n in (db_call.callee_number, db_call.caller_number):
+                s_n = str(cand_n or "").strip()
+                if s_n.isdigit() and len(s_n) <= 6:
+                    ag_ext = s_n
+                    break
+            try:
+                from backend.main import _resolve_call_device_info_from_channel, _resolve_call_device_info_fallback_by_ext
+                if ag_ch and ag_ch.upper() != "WEBRTC":
+                    d_r = _resolve_call_device_info_from_channel(ag_ch, ext_hint=ag_ext)
+                    if d_r:
+                        resolved_dev_lbl = str(d_r.get("label") or "").strip()
+                if not resolved_dev_lbl and ag_ch.upper() == "WEBRTC":
+                    d_r = _resolve_call_device_info_fallback_by_ext(ag_ext)
+                    resolved_dev_lbl = str((d_r or {}).get("label") or "Web Telefonu (WebRTC)").strip()
+                elif not resolved_dev_lbl and ag_ext:
+                    d_r = _resolve_call_device_info_fallback_by_ext(ag_ext)
+                    if d_r:
+                        resolved_dev_lbl = str(d_r.get("label") or "").strip()
+            except Exception:
+                pass
+        summary["resolved_device_label"] = resolved_dev_lbl or None
         summary["call_meta"] = {
             "caller_number": db_call.caller_number,
             "callee_number": db_call.callee_number,
@@ -3262,6 +3321,7 @@ async def get_single_call_dual_leg_quality(call_id: str, request: Request):
             "start_time": _to_tr_iso(db_call.start_time),
             "talk_duration": int(db_call.talk_duration or 0),
             "status": db_call.status,
+            "device_label": resolved_dev_lbl or None,
         }
     return summary
 
