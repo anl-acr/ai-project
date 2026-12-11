@@ -2940,23 +2940,6 @@ export default function WallboardPanel({ backendHost = "localhost:8000", current
 
               const renderHumanActionButtons = (u, state, cardId, isMenuOpen, btnSize = "h-7 w-7", iconSize = 13) => (
                 <>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setOpenMenuCardId(null);
-                      setOpenSupMenuCardId(null);
-                      setQualityDrawerAgent(u);
-                    }}
-                    title="Temsilci Ses Kalitesi & Çift Bacak (Dış Hat / Agent Hattı) Detayı"
-                    className={`${btnSize} rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
-                      qualityDrawerAgent && String(qualityDrawerAgent.extension) === String(u.extension)
-                        ? `${bg} text-white border-transparent shadow-sm`
-                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-primary"
-                    }`}
-                  >
-                    <Activity size={iconSize} />
-                  </button>
                   {isSupervisor && (
                     <div className="relative">
                       <button

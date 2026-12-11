@@ -97,15 +97,15 @@ export default function AgentQualityDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-[95] bg-slate-950/50 backdrop-blur-sm flex justify-end animate-in fade-in duration-150"
+      className="fixed inset-0 z-[105] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200"
+        className="w-full max-w-2xl max-h-[86vh] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 fade-in duration-200"
       >
         {/* Top Header */}
-        <div className="px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div className="px-6 pt-5 pb-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0 bg-slate-50/40 dark:bg-slate-950/40">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight truncate uppercase">
@@ -171,7 +171,7 @@ export default function AgentQualityDrawer({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40 dark:bg-slate-950/20">
+        <div className="flex-1 overflow-y-auto p-5 space-y-3.5 bg-slate-50/40 dark:bg-slate-950/20">
           {activeTab === "phone" ? (
             <>
               {/* Mini Summary Strip */}
@@ -315,9 +315,9 @@ export default function AgentQualityDrawer({
 
         {/* Sticky Bottom Supervisor Action Bar */}
         {(canListen || canWhisper || canBarge || isSupervisor) && (
-          <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 shrink-0">
+          <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
             {(canListen || canWhisper || canBarge) && (
-              <div className={`grid gap-2 ${canListen && canWhisper && canBarge ? "grid-cols-3" : "grid-cols-2"}`}>
+              <div className="flex items-center gap-2 flex-wrap">
                 {canListen && (
                   <button
                     type="button"
@@ -333,7 +333,7 @@ export default function AgentQualityDrawer({
                       })
                     }
                     title={isBusy ? "Aktif çağrıyı sessizce dinle" : "Canlı dinleme yalnızca görüşme sırasında aktiftir"}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                    className={`py-2 px-3.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
                       isBusy
                         ? `${bg} ${hover} text-white shadow-sm cursor-pointer`
                         : "bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
@@ -358,7 +358,7 @@ export default function AgentQualityDrawer({
                       })
                     }
                     title={isBusy ? "Temsilciye fısılda (müşteri duymaz)" : "Sufle yalnızca görüşme sırasında aktiftir"}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition-all ${
+                    className={`py-2 px-3.5 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition-all ${
                       isBusy
                         ? "bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-100 cursor-pointer"
                         : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed"
@@ -382,7 +382,7 @@ export default function AgentQualityDrawer({
                         label: `${agent.full_name} (${ext})`,
                       })
                     }
-                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition-all ${
+                    className={`py-2 px-3.5 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition-all ${
                       isBusy
                         ? "bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
                         : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed"
@@ -400,35 +400,33 @@ export default function AgentQualityDrawer({
                 <button
                   type="button"
                   onClick={() => setConfirmLogout(true)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+                  className="py-2 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer ml-auto"
                 >
                   <LogOut size={14} />
                   <span>Çıkışa Zorla</span>
                 </button>
               ) : (
-                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center justify-between gap-2">
+                <div className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2 ml-auto">
                   <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300">
                     {ext} oturumu kapatılsın mı?
                   </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmLogout(false)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                    >
-                      Vazgeç
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmLogout(false);
-                        onSupervisorAction && onSupervisorAction(agent, "logout");
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold cursor-pointer"
-                    >
-                      Onayla
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLogout(false)}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  >
+                    Vazgeç
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmLogout(false);
+                      onSupervisorAction && onSupervisorAction(agent, "logout");
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold cursor-pointer"
+                  >
+                    Onayla
+                  </button>
                 </div>
               )
             )}

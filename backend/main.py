@@ -58774,18 +58774,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.74",
+        "version": "v3.15.75",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.74",
+                "version": "v3.15.75",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Süpervizör Temsilci Ses Kalitesi Ekranı — Şık Ortalı Popup & Temiz İşlem Sütunu",
+                "summary": "Wallboard tablosunda sıkışan ek ses kalitesi ikonu kaldırılarak erişim yalnızca Süpervizör menüsündeki 'Ses Kalitesi & Son Çağrılar' öğesinde bırakıldı; sağ çekmece yerine Web Telefon ile çakışmayan geniş ve ortalı modern popup penceresine dönüştürüldü.",
+                "features": [
+                    {
+                        "title": "Ortalı Modern Popup Tasarımı",
+                        "desc": "Temsilci Ses Kalitesi & Yönetim penceresi max-w-2xl ortalı popup olarak yeniden düzenlendi; alt aksiyon çubuğu (Canlı Dinle, Sufle, Araya Gir, Çıkışa Zorla) Web Telefon rozetiyle çakışmadan tek satırda hizalandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.74",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Çift Bacaklı (Dış Hat ↔ Agent Hattı) RTP Ses Kalitesi, Interface Teşhisi & Süpervizör Temsilci Çekmecesi",
                 "summary": "Her çağrı için hem Dış Hat (PBX ↔ Operatör) hem de Agent Hattı (Santral ↔ Temsilci / VPN / Yerel Ağ) RTCP ve WebRTC metrikleri gerçek Linux ağ arayüzleriyle (ens224, ens192, wg0 vb.) ayrı ayrı kaydedilip CDR Detay popup'ı ve Süpervizör Temsilci Çekmecesi'nde otomatik kök neden teşhisiyle sunulmaya başlandı.",
                 "features": [
