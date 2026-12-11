@@ -58627,18 +58627,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.62",
+        "version": "v3.15.63",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.62",
+                "version": "v3.15.63",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kullanım Kılavuzu & Dokümantasyon Portalı Güncellemesi (v3.19.1) + Yeni Stüdyo Dalga Oynatıcı Görseli",
+                "summary": "dokuman.nornia.com.tr kılavuzu v3.19.1 sürümüne yükseltildi; Ses Kayıtları bölümü yeni 240 çubuklu Stüdyo Dalga Popup Oynatıcısı görseli ve anlatımıyla yenilendi, AI AudioSocket FIR/AGC ses işleme ve CDR korumaları eklendi.",
+                "features": [
+                    {
+                        "title": "Yeni Stüdyo Dalga Popup Oynatıcısı Ekran Görüntüsü & Kılavuz Bölümleri",
+                        "desc": "rapor-ses-kayitlari.jpg görseli yeni geniş Stüdyo Dalga Popup Oynatıcısı (240 akustik iğne, zaman cetveli, çok bölümlü geçiş, ikon indirme) ile yenilendi; Ses Kayıtları, CDR, AI Temsilcileri ve Teknik Mimari bölümleri güncellenip ön-derlenmiş portal paketi + RAG PDF yeniden üretildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.62",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Genişletilmiş Stüdyo Dalga Popup Oynatıcısı (240 İğne) & Kompakt İndirme İkonu",
                 "summary": "Ses kayıt dinleme popup genişliği max-w-3xl ve dalga yüksekliği artırılarak 240 yüksek çözünürlüklü gerçek akustik iğne gösterimine çıkarıldı; indirme butonu sade ikon butonuna dönüştürüldü.",
                 "features": [

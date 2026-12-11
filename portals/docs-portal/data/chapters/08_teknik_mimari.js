@@ -382,7 +382,7 @@ asterisk -rx "queue show"`
         steps: [
           "1. UUID & Lisans Kontrolü: Asterisk dialplanı MD5 tabanlı RFC 4122 UUID üretir ve `AudioSocket(<uuid>,127.0.0.1:9092)` ile TCP bağlantısı açar. `audiosocket_server.py` önce kiracının donanım imzalı lisans geçerliliğini doğrular.",
           "2. Bağlam & Senaryo Derleme: `prompt_manager.py`, temsilcinin görsel senaryo akışını (`compile_agent_scenario_to_instruction`), RAG bilgi bankası bağlamını ve aktif personel dahili rehberini (`system_users`) tek bir sistem talimatında birleştirir.",
-          "3. Çift Yönlü Ses Akışı: Asterisk'ten gelen 8 kHz PCM ses 16 kHz'e yükseltilerek AI WebSocket'ine akar; AI'dan dönen 24 kHz ses 8 kHz PCM'e düşürülüp 20 ms'lik paketlerle Asterisk hattına geri yazılır.",
+          "3. Çift Yönlü Ses Akışı & DSP: Asterisk'ten gelen 8 kHz PCM ses kalıcı durumlu çeviriciyle 16 kHz'e yükseltilerek AI WebSocket'ine (kayan bağlam penceresi `24k→12k` ile) akar; AI'dan dönen 24 kHz ses 25-tap Blackman-sinc anti-aliasing FIR filtresi (76.9 dB bastırma), +1.6 dB göğüs tınısı sıcaklığı ve yumuşak RMS doygunluk dengeleyici (AGC) ile 8 kHz PCM'e indirilip 20 ms'lik paketlerle Asterisk hattına yazılır.",
           "4. Canlı Aksiyon & İsimle Transfer: AI konuşma sırasında randevu oluşturma, CRM webhook sorgusu veya `[ACTION: TRANSFER:1005]` etiketini ürettiğinde arka planda PostgreSQL/REST çağrısı veya Asterisk AMI `redirect_call_to_human()` komutu kesintisiz yürütülür."
         ]
       },

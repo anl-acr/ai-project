@@ -98,7 +98,7 @@ export const CHAPTERS_RAPORLAR_A = [
     ],
     fieldTable: [
       { field: "Çoklu Filtre Çubuğu", type: "Tarih / Numara / Yön / Durum / Kuyruk / Temsilci / DID / Sonuç Kodu", defaultVal: "Tam Metin & Kırılım", required: false, description: "Milyonlarca kayıt arasından tek bir müşterinin veya belirli bir kuyruğun çağrılarını milisaniyede süzer." },
-      { field: "Çağrı Bacakları & AI + Temsilci/GSM Birleşik CDR", type: "Tek Satır Birleşik Süre + 3 Parçalı Ses Kaydı", defaultVal: "Otomatik Birleştirme", required: false, description: "AI sesli asistanla başlayıp canlı temsilciye veya harici GSM'e aktarılan çağrılar CDR'da ikiye bölünmeden tek satırda toplam konuşma süresiyle gösterilir. Tabloda ilk görüşen temsilci adı ve yanında sade aktarım ikonu yer alır (yönlendirilen hedef fareyle üzerine gelince görünür). Detay ekranında ise 3 ses kaydı birden (Tam Birleşik Kayıt, 1. Bölüm AI Asistan, 2. Bölüm Canlı Temsilci/GSM) ayrı ayrı dinlenebilir/indirilebilir ve her iki bölümün birleşik transkripti okunur." },
+      { field: "Çağrı Bacakları & AI + Temsilci/GSM Birleşik CDR", type: "Tek Satır Birleşik Süre + 3 Parçalı Ses Kaydı", defaultVal: "Otomatik Birleştirme", required: false, description: "AI sesli asistanla başlayıp canlı temsilciye veya harici GSM'e aktarılan çağrılar CDR'da ikiye bölünmeden tek satırda toplam konuşma süresiyle gösterilir. IVR menüsünden seçilen gerçek AI temsilcisi (örn. Destek Temsilcisi) doğrudan 'Görüşen Kişi' sütununa işlenir ve AI ile aktif konuşulan görüşmeler kapanış SIP/Q.850 kodu nedeniyle yanlışlıkla 'Başarısız' durumuna düşürülmez. Aktarımlı çağrılarda satırda ilk görüşen temsilci adı ve sade aktarım ikonu yer alır; Detay ekranında ise 3 ses kaydı birden (Tam Birleşik Kayıt, 1. Bölüm AI Asistan, 2. Bölüm Canlı Temsilci/GSM) ayrı ayrı dinlenip indirilebilir." },
       { field: "Satır İçi Popup'lar (Transkript, AI Özet, QA Puanı, Temsilci Notları)", type: "4 Derin İnceleme Modalı", defaultVal: "Tek Tık", required: false, description: "Sayfadan çıkmadan görüşme kaydını dinlemenizi, dökümü okumanızı ve QA puan kartını incelemenizi sağlar." },
       { field: "Geçmiş Görsel Arama Akışı (CallFlow Trace)", type: "İkisi Birlikte / Görsel Akış / Liste + Tam Ekran", defaultVal: "Call.callflow_trace", required: false, description: "Çağrı tamamlandıktan sonra kaydedilen arama akışı izini görsel diyagram (LiveCallFlowCanvas) üzerinde tekrar görüntüler; müşterinin hangi IVR tuşlamalarından, zaman koşullarından ve kuyruklardan geçtiğini görsel olarak kanıtlar." },
       { field: "CSV / Excel Dışa Aktarım", type: "UTF-8 BOM Excel Uyumlu", defaultVal: "Filtrelenmiş Veri", required: false, description: "Türkçe karakter bozulması olmadan tüm sütunları muhasebe/BI analizine aktarır." }
@@ -126,36 +126,39 @@ export const CHAPTERS_RAPORLAR_A = [
     number: "36",
     groupId: "raporlar",
     category: "Çağrı Raporları & Analiz",
-    title: "Ses Kayıtları Arşivi (Çift Kanal RX/TX & Dalga Formu Oynatıcı)",
+    title: "Ses Kayıtları Arşivi (Stüdyo Dalga Popup Oynatıcı & Çift Kanal RX/TX)",
     shortTitle: "Ses Kayıtları",
     menuPath: "Çağrı Raporları & Analiz → Ses Kayıtları",
     pbxRoute: "/?tab=raporlar-ses-kayitlari",
     permissions: ["reports_audio:access"],
-    badge: "Rapor 4/48 • RX/TX Split • 2x Hız • WAV",
+    badge: "Rapor 4/48 • Gerçek Ses Dalgası • RX/TX Split • 2x Hız • WAV",
     readMinutes: 7,
     summary:
-      "Kaydedilen tüm görüşmeleri dalga formu görünümüyle dinleyebilir, müşteri ve temsilci sesini ayrı kanallardan kontrol edebilir, hızlandırabilir veya WAV olarak indirebilirsiniz.",
+      "Kaydedilen tüm görüşmeleri sade tablodaki Dinle butonuyla açılan Stüdyo Dalga Popup Oynatıcısında gerçek WAV dalga formu üzerinden dinleyebilir, AI/Temsilci bölümleri arasında geçiş yapabilir, 2x hızlandırabilir veya tek tıkla WAV olarak indirebilirsiniz.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-ses-kayitlari.jpg", caption: "Ses Kayıtları Arşivi — Dalga formu oynatıcı, hız kontrolü, filtreler ve WAV indirme", routeHint: "Çağrı Raporları & Analiz → Ses Kayıtları" }
+      { src: "/screenshots/reports/rapor-ses-kayitlari.jpg", caption: "Ses Kayıtları Arşivi — Geniş Stüdyo Dalga Popup Oynatıcısı (240 gerçek akustik iğne, zaman cetveli, çok bölümlü geçiş, ±10 sn, hız ve WAV indirme ikonu)", routeHint: "Çağrı Raporları & Analiz → Ses Kayıtları" }
     ],
     fieldTable: [
-      { field: "Dalga Formu (Waveform) & Oynatma Hızı", type: "0.75x / 1x / 1.25x / 1.5x / 2x", defaultVal: "1x + Atlama", required: false, description: "Uzun görüşmeleri 1.5x–2x hızda tarayıp sessizlik veya konuşma zirvelerine tek tıkla atlamanızı sağlar." },
-      { field: "Çift Kanal (RX Müşteri / TX Temsilci) İzolasyonu", type: "Stereo Split Kayıt", defaultVal: "Ses Kalitesi Teşhisi", required: false, description: "Yankı, mikrofon düşüklüğü veya karşılıklı konuşma çakışmalarında hangi tarafın sesinin sorunlu olduğunu netleştirir." },
-      { field: "WAV İndirme & KVKK Saklama Politikası", type: "Yerel SSD / Harici NAS-SMB-SFTP", defaultVal: "Yetki Kontrollü", required: false, description: "Harici NAS'a taşınan eski kayıtlar dahi bu ekrandan kesintisiz stream edilip dinlenir." }
+      { field: "Sade Tablo 'Dinle' Butonu & Stüdyo Dalga Popup Oynatıcısı", type: "Merkezi Popup Modal (Light/Dark + Dinamik Tema)", defaultVal: "240 Gerçek Akustik İğne", required: false, description: "Ses Kaydı sütununda yalnızca kompakt 'Dinle' butonu (çok bölümlü çağrılarda bölüm sayısı rozetiyle) görünür. Tıklandığında açılan geniş popup içinde Web Audio API (decodeAudioData) ile gerçek WAV kaydından çıkarılan 240 hassas ses iğnesi, üst zaman cetveli ve fare üzerinde gezerken çıkan manyetik saniye balonu sunulur." },
+      { field: "Çok Bölümlü Kayıt Seçici (Tüm Kayıt / AI / Canlı Temsilci)", type: "Tek Satır Segmented Kontrol + Süre Rozetleri", defaultVal: "Anlık Önbellekli Geçiş", required: false, description: "AI asistanla başlayıp canlı temsilciye veya harici GSM'e aktarılan görüşmelerde 'Tüm Kayıt', 'AI • Destek Temsilcisi' ve 'Temsilci • 0538...' sekmeleri arasında tek tıkla geçiş yaparak her bölümü ayrı ayrı dinleyip indirebilirsiniz." },
+      { field: "Oynatma Kontrolleri & Klavye Kısayolları", type: "±10 sn • 1x / 1.5x / 2x • Ses Düzeyi • İndirme İkonu", defaultVal: "Boşluk / ← → / ESC", required: false, description: "Uzun görüşmeleri 1.5x–2x hızda tarayabilir, Boşluk tuşuyla duraklatıp devam ettirebilir, yön tuşlarıyla ±5 sn veya butonlarla ±10 sn atlayabilir, sağ alttaki indirme ikonuyla yetkili WAV dosyasını kaydedebilirsiniz." },
+      { field: "Çift Kanal (RX Müşteri / TX Temsilci) İzolasyonu", type: "Detay Modalında Stereo Split", defaultVal: "Ses Kalitesi Teşhisi", required: false, description: "Çağrı Detay penceresinde Arayan (RX) ve Aranan (TX) ses kanalları ayrı ayrı dinlenerek tek yönlü ses, yankı veya mikrofon düşüklüğü saniyeler içinde teşhis edilir." },
+      { field: "WAV İndirme & KVKK Saklama Politikası", type: "Yerel SSD / Harici NAS-SMB-SFTP", defaultVal: "Yetki Kontrollü", required: false, description: "Harici NAS'a taşınan eski kayıtlar dahi bu ekrandan kesintisiz stream edilip dinlenir ve indirilir." }
     ],
     sections: [
       {
-        heading: "1. Kalite Denetimi & Hukuki Kayıt Çıkarma",
-        body: "İtiraz veya şikayet durumlarında ilgili görüşmenin ses kaydına numara, temsilci veya tarih filtresiyle saniyeler içinde ulaşıp WAV olarak arşivleyebilirsiniz.",
+        heading: "1. Stüdyo Dalga Popup Oynatıcısı ile Kalite Denetimi & Hukuki Kayıt Çıkarma",
+        body: "İtiraz veya şikayet durumlarında ilgili görüşmenin ses kaydına numara, temsilci veya tarih filtresiyle saniyeler içinde ulaşıp gerçek ses dalgası üzerinden konuşma anlarını görerek inceleyebilirsiniz.",
         steps: [
           "Tarih aralığı ve müşteri telefonu veya temsilci dahilisi ile filtreleyin.",
-          "Oynat butonuna tıklayıp dalga formu üzerinden kritik saniyeye atlayın.",
-          "Gerekirse 'WAV İndir' butonuyla orijinal ses dosyasını bilgisayarınıza kaydedin."
+          "İlgili satırdaki 'Dinle' butonuna tıklayın; merkezde Stüdyo Dalga Popup Oynatıcısı yumuşak animasyonla açılır ve kaydı gerçek WAV dalga formuyla yükler.",
+          "Çok bölümlü bir görüşmeyse üstteki sekmelerden 'Tüm Kayıt', 'AI' veya 'Temsilci' bölümünü seçin; üst zaman cetveli ve dalga üzerine tıklayarak kritik saniyeye atlayın.",
+          "Gerekirse sağ alttaki indirme ikonuna tıklayarak seçili bölümün orijinal WAV dosyasını bilgisayarınıza kaydedin."
         ]
       }
     ],
     troubleshooting: [
-      { problem: "Bazı çağrılarda ses kaydı ikonu görünmüyor", cause: "İlgili kullanıcının Ses Kayıt Modu 'Kapalı' veya çağrı cevaplanmadan kapandı.", solution: "Kullanıcılar → Düzenle → Özellikler sekmesinden Ses Kayıt Modunu 'Standart' veya 'Yapay Zeka (AI)' yapın." }
+      { problem: "Bazı çağrılarda ses kaydı ikonu pasif görünüyor", cause: "İlgili kullanıcının Ses Kayıt Modu 'Kapalı' veya çağrı cevaplanmadan kapandı.", solution: "Kullanıcılar → Düzenle → Özellikler sekmesinden Ses Kayıt Modunu 'Standart' veya 'Yapay Zeka (AI)' yapın." }
     ],
     relatedPages: ["rapor-cagri-transkripti", "bakim-yedekleme-ve-kayit-saklama", "rapor-cdr"],
     relatedApis: ["GET /api/v1/recordings/{call_id}"]
