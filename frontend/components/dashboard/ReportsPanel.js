@@ -297,6 +297,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [trunks, setTrunks] = useState([]);
   const [trunkStatuses, setTrunkStatuses] = useState({});
   const [queues, setQueues] = useState([]);
+  const [ringGroups, setRingGroups] = useState([]);
   const [inboundRules, setInboundRules] = useState([]);
   const [workflows, setWorkflows] = useState([]);
   const [selectedTrunkChartDate, setSelectedTrunkChartDate] = useState("ALL");
@@ -2008,6 +2009,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     callerNumber: "Numara",
     direction: "Yön",
     status: "Çağrı Durumu",
+    entryRoute: "Giriş Rotası",
     conversant: "Görüşen Kişi",
     durationTalk: "Görüşme Süresi",
     durationQueue: "Kuyruk Bekleme",
@@ -3583,6 +3585,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       "Numara",
       "Yön",
       "Çağrı Durumu",
+      "Giriş Rotası",
       "Görüşen Kişi",
       "Görüşme Süresi",
       "Kuyruk Bekleme",
@@ -3595,6 +3598,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     filteredCalls.forEach((call) => {
       const direction = getCallDirection(call);
       const statusLabel = getCallStatus(call);
+      const entryRouteInfo = resolveCallEntryRoute(call);
+      const entryRouteText = entryRouteInfo.sub ? `${entryRouteInfo.label} (${entryRouteInfo.sub})` : entryRouteInfo.label;
       const conversant = getConversant(call);
       const durations = getCallDurations(call);
       
@@ -3604,6 +3609,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         getCustomerNumber(call),
         direction,
         statusLabel,
+        entryRouteText,
         conversant,
         durations.talk,
         durations.queue,
@@ -3638,7 +3644,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       const protocol = window.location.protocol;
       const activeTenantId = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
       const storedUid = typeof window !== "undefined" ? String(localStorage.getItem("current_user_id") || "admin") : "admin";
-      const [uRes, aiRes, tRes, tsRes, qRes, irRes, wfRes, orRes] = await Promise.all([
+      const [uRes, aiRes, tRes, tsRes, qRes, irRes, wfRes, orRes, rgRes] = await Promise.all([
         fetch(`${protocol}//${backendHost}/api/settings/users`, { headers: { "X-Tenant-ID": activeTenantId } }),
         fetch(`${protocol}//${backendHost}/api/settings/ai-agents`, { headers: { "X-Tenant-ID": activeTenantId } }),
         fetch(`${protocol}//${backendHost}/api/settings/trunks`, { headers: { "X-Tenant-ID": activeTenantId } }),
@@ -3646,7 +3652,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         fetch(`${protocol}//${backendHost}/api/settings/queues`, { headers: { "X-Tenant-ID": activeTenantId } }),
         fetch(`${protocol}//${backendHost}/api/settings/inbound_rules`, { headers: { "X-Tenant-ID": activeTenantId } }),
         fetch(`${protocol}//${backendHost}/api/settings/call-flow/workflows`, { headers: { "X-Tenant-ID": activeTenantId } }),
-        fetch(`${protocol}//${backendHost}/api/settings/outbound_rules`, { headers: { "X-Tenant-ID": activeTenantId } })
+        fetch(`${protocol}//${backendHost}/api/settings/outbound_rules`, { headers: { "X-Tenant-ID": activeTenantId } }),
+        fetch(`${protocol}//${backendHost}/api/settings/ring-groups`, { headers: { "X-Tenant-ID": activeTenantId } }).catch(() => ({ ok: false }))
       ]);
 
       let allUsers = [];
@@ -3719,7 +3726,145 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         const orData = await orRes.json();
         setOutboundRules(Array.isArray(orData) ? orData : (orData?.outbound_rules || []));
       }
+      if (rgRes && rgRes.ok) {
+        const rgData = await rgRes.json();
+        setRingGroups(Array.isArray(rgData) ? rgData : (rgData?.ring_groups || []));
+      }
     } catch (err) {}
+  };
+
+  // Resolve how a call arrived / was routed: Direkt Dahili, Kuyruk, Çalma Grubu, IVR → ..., AI Temsilci, Sesli Posta or Dış Arama
+  const resolveCallEntryRoute = (call) => {
+    if (!call) return { kind: "direct", label: "Direkt Dahili", sub: "", tooltip: "" };
+    const direction = getCallDirection(call);
+    const hs = String(call.hangup_source || "").trim();
+    const hsLow = hs.toLowerCase();
+    const td = call.transfer_details && typeof call.transfer_details === "object" ? call.transfer_details : {};
+    const callee = String(call.callee_number || "").trim();
+    const ivrEvents = getCallIvrMenuEvents(call);
+    const hasIvr = ivrEvents.length > 0 || Number(call.ivr_duration || 0) > 0;
+
+    const findQueueObj = (key) => {
+      const k = String(key || "").trim();
+      if (!k) return null;
+      return queues.find(
+        (q) =>
+          String(q.extension || "").trim() === k ||
+          String(q.name || "").trim().toLowerCase() === k.toLowerCase() ||
+          String(q.queue_name || "").trim().toLowerCase() === k.toLowerCase()
+      ) || null;
+    };
+
+    const findRingGroupObj = (key) => {
+      const k = String(key || "").trim();
+      if (!k) return null;
+      return ringGroups.find(
+        (rg) =>
+          String(rg.extension || "").trim() === k ||
+          String(rg.name || "").trim().toLowerCase() === k.toLowerCase()
+      ) || null;
+    };
+
+    // Outbound external calls
+    if (direction.startsWith("Giden")) {
+      const trName = String(call.trunk_name || "").trim();
+      return {
+        kind: "outbound",
+        label: direction === "Giden (AI)" ? "AI Dış Arama" : "Dış Arama",
+        sub: trName,
+        tooltip: trName ? `Dış Hat (Trunk): ${trName}` : "Giden Dış Arama",
+      };
+    }
+
+    // 1. Queue (Kuyruk)
+    const qjSum = td.queue_journey_summary && typeof td.queue_journey_summary === "object" ? td.queue_journey_summary : null;
+    const hasQueueJourney = Array.isArray(td.queue_journey) && td.queue_journey.length > 0;
+    const hsQueueExt = hsLow.startsWith("queue:") ? hs.split(":")[1]?.trim() || "" : "";
+    const matchedQ =
+      findQueueObj(qjSum?.queue_ext) ||
+      findQueueObj(hsQueueExt) ||
+      findQueueObj(callee);
+
+    if (hsLow.startsWith("queue:") || hasQueueJourney || matchedQ) {
+      const qExt = qjSum?.queue_ext || hsQueueExt || matchedQ?.extension || "";
+      const qNm = qjSum?.queue_name || matchedQ?.name || matchedQ?.queue_name || qExt;
+      const subTxt = qNm && qExt && qNm !== qExt ? `${qNm} (${qExt})` : (qNm || qExt);
+      const lbl = hasIvr ? "IVR → Kuyruk" : "Kuyruk";
+      return {
+        kind: "queue",
+        label: lbl,
+        sub: subTxt,
+        tooltip: `${lbl}${subTxt ? `: ${subTxt}` : ""}`,
+      };
+    }
+
+    // 2. Ring Group (Çalma Grubu)
+    const hsRgExt = hsLow.startsWith("ring_group:") ? hs.split(":")[1]?.trim() || "" : "";
+    const matchedRg = findRingGroupObj(hsRgExt) || findRingGroupObj(callee);
+    if (hsLow.startsWith("ring_group:") || matchedRg) {
+      const rgExt = hsRgExt || matchedRg?.extension || "";
+      const rgNm = matchedRg?.name || rgExt;
+      const subTxt = rgNm && rgExt && rgNm !== rgExt ? `${rgNm} (${rgExt})` : (rgNm || rgExt);
+      const lbl = hasIvr ? "IVR → Çalma Grubu" : "Çalma Grubu";
+      return {
+        kind: "ring_group",
+        label: lbl,
+        sub: subTxt,
+        tooltip: `${lbl}${subTxt ? `: ${subTxt}` : ""}`,
+      };
+    }
+
+    // 3. Voicemail
+    if (isVoicemailCall(call)) {
+      return {
+        kind: "voicemail",
+        label: hasIvr ? "IVR → Sesli Posta" : "Sesli Posta",
+        sub: "",
+        tooltip: "Sesli Posta Kutusu",
+      };
+    }
+
+    // 4. AI Agent
+    const agNameLow = String(call.agent_name || "").trim().toLowerCase();
+    const isAiHit =
+      hsLow.startsWith("ai_") ||
+      Boolean(
+        aiAgents.find(
+          (a) =>
+            (call.agent_id && String(a.id) === String(call.agent_id)) ||
+            (agNameLow && String(a.name || "").trim().toLowerCase() === agNameLow)
+        )
+      ) ||
+      agNameLow === "ai asistan";
+    if (isAiHit) {
+      const lbl = hasIvr ? "IVR → AI Temsilci" : "AI Temsilci";
+      return {
+        kind: "ai",
+        label: lbl,
+        sub: String(call.agent_name || "").trim(),
+        tooltip: `${lbl}${call.agent_name ? `: ${call.agent_name}` : ""}`,
+      };
+    }
+
+    // 5. Internal extension-to-extension
+    if (direction === "Dahili") {
+      return {
+        kind: "direct",
+        label: "Direkt Dahili",
+        sub: "İç Arama",
+        tooltip: "Dahiliden Dahiliye Direkt Arama",
+      };
+    }
+
+    // 6. Direct Inbound to Subscriber Extension
+    const directExt = hsLow.startsWith("direct:") ? hs.split(":")[1]?.trim() || "" : (/^\d{2,6}$/.test(callee) ? callee : "");
+    const lbl = hasIvr ? "IVR → Direkt Dahili" : "Direkt Dahili";
+    return {
+      kind: "direct",
+      label: lbl,
+      sub: directExt ? `Dahili ${directExt}` : "",
+      tooltip: `${lbl}${directExt ? ` (${directExt})` : ""}`,
+    };
   };
 
   const fetchTrunkPackageUsage = async () => {
@@ -17371,6 +17516,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         {visibleColumns.callerNumber && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Numara</th>}
                         {visibleColumns.direction && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Yön</th>}
                         {visibleColumns.status && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Çağrı Durumu</th>}
+                        {visibleColumns.entryRoute && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Giriş Rotası</th>}
                         {visibleColumns.conversant && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Görüşen Kişi</th>}
                         {visibleColumns.durationTalk && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Görüşme Süresi</th>}
                         {visibleColumns.durationQueue && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Kuyruk Bekleme</th>}
@@ -17478,6 +17624,38 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     {pickupMeta && (
                                       <span className="px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60" title={`Cihaz: ${pickupMeta.deviceSource} | Yöntem: ${pickupMeta.pickupMethod}`}>
                                         Pickup ({pickupMeta.origCallee} → {pickupMeta.pickerExt}) • {pickupMeta.deviceSource}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+                            </td>
+                          )}
+                          {/* Giriş Rotası (Direkt Dahili / Kuyruk / Çalma Grubu / IVR / AI) */}
+                          {visibleColumns.entryRoute && (
+                            <td className="p-4 text-xs">
+                              {(() => {
+                                const rt = resolveCallEntryRoute(call);
+                                const badgeCls =
+                                  rt.kind === "queue"
+                                    ? "bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/60"
+                                    : rt.kind === "ring_group"
+                                    ? "bg-cyan-50 dark:bg-cyan-950/30 text-cyan-700 dark:text-cyan-300 border-cyan-200/80 dark:border-cyan-800/60"
+                                    : rt.kind === "ai"
+                                    ? "bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border-purple-200/80 dark:border-purple-800/60"
+                                    : rt.kind === "voicemail"
+                                    ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60"
+                                    : rt.kind === "outbound"
+                                    ? "bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                    : `${lightBg} ${text} ${borderLight}`;
+                                return (
+                                  <div className="flex flex-col items-start gap-0.5" title={rt.tooltip || rt.label}>
+                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${badgeCls}`}>
+                                      {rt.label}
+                                    </span>
+                                    {rt.sub && (
+                                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
+                                        {rt.sub}
                                       </span>
                                     )}
                                   </div>

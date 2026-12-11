@@ -59042,18 +59042,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.79",
+        "version": "v3.15.80",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.79",
+                "version": "v3.15.80",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Raporunda 'Giriş Rotası' Sütunu (Direkt Dahili / Kuyruk / Çalma Grubu / IVR / AI)",
+                "summary": "CDR tablosuna, sütun seçiciye ve CSV/Excel dışa aktarımına her çağrının direkt dahiliye mi, kuyruktan mı, çalma grubundan mı, IVR'dan mı yoksa AI temsilciden mi geldiğini alt detay adıyla (kuyruk/grup adı) gösteren 'Giriş Rotası' sütunu eklendi.",
+                "features": [
+                    {
+                        "title": "Giriş Rotası Sütunu & Alt Hedef Bilgisi",
+                        "desc": "Gelen çağrıların Direkt Dahili, Kuyruk (kuyruk adı/no), Çalma Grubu (grup adı/no), IVR → Kuyruk/Çalma Grubu/Direkt/AI veya Sesli Posta rotasını tek bakışta gösteren renkli rozet sütunu CDR tablosuna ve dışa aktarıma eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.79",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Kuyruk İçi Serüveni (Queue Journey: Giriş Sırası, Denenen Temsilciler, RONA & Hold)",
                 "summary": "Asterisk AMI kuyruk olayları (QueueCallerJoin, AgentCalled, AgentRingNoAnswer, AgentConnect, QueueCallerAbandon, QueueCallerLeave, Hold/Unhold) çağrı bazlı kronolojik serüven olarak kaydedilip CDR Çağrı Detayı → Arama Akışı sekmesine ve Excel dışa aktarımına eklendi.",
                 "features": [
