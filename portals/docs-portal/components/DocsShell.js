@@ -250,24 +250,59 @@ export default function DocsShell({ activeChapter = null, children }) {
             <span>Kılavuz Ana Sayfası</span>
           </Link>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {MANUAL_GROUPS.map((grp) => {
               const items = MANUAL_CHAPTERS.filter((c) => c.groupId === grp.id);
               const isOpen = openGroups[grp.id] !== false;
+              const groupHasActive = items.some((ch) => activeChapter && activeChapter.id === ch.id);
+              const groupBarColorMap = {
+                indigo: "bg-indigo-500",
+                cyan: "bg-cyan-500",
+                emerald: "bg-emerald-500",
+                purple: "bg-purple-500",
+                sky: "bg-sky-500",
+                amber: "bg-amber-500",
+                rose: "bg-rose-500",
+                slate: "bg-slate-500"
+              };
+              const grpAccentBar = groupBarColorMap[grp.color] || "bg-indigo-500";
+
               return (
-                <div key={grp.id} className="space-y-1">
+                <div key={grp.id} className="space-y-1.5">
                   <button
                     type="button"
                     onClick={() => setOpenGroups((prev) => ({ ...prev, [grp.id]: !isOpen }))}
-                    className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition cursor-pointer ${
+                      groupHasActive
+                        ? "bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800/70 text-indigo-950 dark:text-indigo-100 shadow-xs"
+                        : "bg-slate-100/90 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700/70 text-slate-900 dark:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                    }`}
                   >
-                    <span className="truncate">
-                      {grp.title} ({items.length})
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={`w-1.5 h-4 rounded-full shrink-0 ${grpAccentBar}`} />
+                      <span className="text-[13px] font-extrabold tracking-tight truncate">
+                        {grp.title}
+                      </span>
                     </span>
-                    {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded-md border ${
+                          groupHasActive
+                            ? "bg-white/90 dark:bg-indigo-900/60 border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-200"
+                            : "bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {items.length}
+                      </span>
+                      {isOpen ? (
+                        <ChevronDown size={14} className="text-slate-500 dark:text-slate-400" />
+                      ) : (
+                        <ChevronRight size={14} className="text-slate-400 dark:text-slate-500" />
+                      )}
+                    </span>
                   </button>
                   {isOpen && (
-                    <div className="space-y-0.5 pl-1">
+                    <div className="space-y-0.5 pl-2.5 ml-2.5 border-l-2 border-slate-200/80 dark:border-slate-800">
                       {Array.isArray(grp.subGroups) && grp.subGroups.length > 0 ? (
                         <>
                           {items
@@ -279,15 +314,15 @@ export default function DocsShell({ activeChapter = null, children }) {
                                   key={ch.id}
                                   href={`/${ch.id}/`}
                                   onClick={() => setMobileNavOpen(false)}
-                                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs transition ${
+                                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] transition ${
                                     isActive
-                                      ? "bg-indigo-600 text-white font-extrabold shadow-sm"
-                                      : "text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                                      ? "bg-indigo-600 text-white font-bold shadow-sm"
+                                      : "text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/90 dark:hover:bg-slate-800/70"
                                   }`}
                                 >
                                   <span
-                                    className={`text-[10px] font-mono font-black w-5 shrink-0 ${
-                                      isActive ? "text-indigo-200" : "text-indigo-500"
+                                    className={`text-[10px] font-mono font-bold w-5 shrink-0 ${
+                                      isActive ? "text-indigo-200" : "text-slate-400 dark:text-slate-500"
                                     }`}
                                   >
                                     {ch.number}
@@ -301,38 +336,51 @@ export default function DocsShell({ activeChapter = null, children }) {
                             if (sgItems.length === 0) return null;
                             const isSubOpen = openSubGroups[sg.id] !== false;
                             const subHasActive = sgItems.some((ch) => activeChapter && activeChapter.id === ch.id);
-                            const dotCls =
+                            const subTheme =
                               sg.color === "sky"
-                                ? "bg-sky-500"
+                                ? {
+                                    dot: "bg-sky-500",
+                                    btn: "bg-sky-50/90 dark:bg-sky-950/40 border-sky-200/80 dark:border-sky-800/60 text-sky-900 dark:text-sky-200 hover:bg-sky-100/80 dark:hover:bg-sky-950/60",
+                                    pill: "bg-white/90 dark:bg-sky-900/60 text-sky-700 dark:text-sky-200 border-sky-200/80 dark:border-sky-800",
+                                    line: "border-sky-200/70 dark:border-sky-900/60"
+                                  }
                                 : sg.color === "emerald"
-                                  ? "bg-emerald-500"
-                                  : "bg-purple-500";
+                                  ? {
+                                      dot: "bg-emerald-500",
+                                      btn: "bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60",
+                                      pill: "bg-white/90 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-200 border-emerald-200/80 dark:border-emerald-800",
+                                      line: "border-emerald-200/70 dark:border-emerald-900/60"
+                                    }
+                                  : {
+                                      dot: "bg-purple-500",
+                                      btn: "bg-purple-50/90 dark:bg-purple-950/40 border-purple-200/80 dark:border-purple-800/60 text-purple-900 dark:text-purple-200 hover:bg-purple-100/80 dark:hover:bg-purple-950/60",
+                                      pill: "bg-white/90 dark:bg-purple-900/60 text-purple-700 dark:text-purple-200 border-purple-200/80 dark:border-purple-800",
+                                      line: "border-purple-200/70 dark:border-purple-900/60"
+                                    };
                             return (
-                              <div key={sg.id} className="pt-1.5 space-y-0.5">
+                              <div key={sg.id} className="pt-2 space-y-1">
                                 <button
                                   type="button"
                                   onClick={() =>
                                     setOpenSubGroups((prev) => ({ ...prev, [sg.id]: !isSubOpen }))
                                   }
-                                  className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition cursor-pointer ${
-                                    subHasActive
-                                      ? "bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300"
-                                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                                  className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border text-[11.5px] font-extrabold tracking-tight transition cursor-pointer ${subTheme.btn} ${
+                                    subHasActive ? "ring-1 ring-inset ring-current/25 shadow-xs" : ""
                                   }`}
                                 >
-                                  <span className="flex items-center gap-1.5 min-w-0">
-                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <span className={`w-2 h-2 rounded-full shrink-0 ${subTheme.dot}`} />
                                     <span className="truncate">{sg.title}</span>
                                   </span>
                                   <span className="flex items-center gap-1 shrink-0">
-                                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                    <span className={`text-[9.5px] font-mono font-extrabold px-1.5 py-0.5 rounded-md border ${subTheme.pill}`}>
                                       {sgItems.length}
                                     </span>
-                                    {isSubOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                                    {isSubOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                                   </span>
                                 </button>
                                 {isSubOpen && (
-                                  <div className="space-y-0.5 pl-2 border-l border-slate-200/80 dark:border-slate-800 ml-2.5">
+                                  <div className={`space-y-0.5 pl-2 border-l ml-2.5 ${subTheme.line}`}>
                                     {sgItems.map((ch) => {
                                       const isActive = activeChapter && activeChapter.id === ch.id;
                                       return (
@@ -340,15 +388,15 @@ export default function DocsShell({ activeChapter = null, children }) {
                                           key={ch.id}
                                           href={`/${ch.id}/`}
                                           onClick={() => setMobileNavOpen(false)}
-                                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs transition ${
+                                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] transition ${
                                             isActive
-                                              ? "bg-indigo-600 text-white font-extrabold shadow-sm"
-                                              : "text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                                              ? "bg-indigo-600 text-white font-bold shadow-sm"
+                                              : "text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/90 dark:hover:bg-slate-800/70"
                                           }`}
                                         >
                                           <span
-                                            className={`text-[10px] font-mono font-black w-5 shrink-0 ${
-                                              isActive ? "text-indigo-200" : "text-indigo-500"
+                                            className={`text-[10px] font-mono font-bold w-5 shrink-0 ${
+                                              isActive ? "text-indigo-200" : "text-slate-400 dark:text-slate-500"
                                             }`}
                                           >
                                             {ch.number}
@@ -371,15 +419,15 @@ export default function DocsShell({ activeChapter = null, children }) {
                               key={ch.id}
                               href={`/${ch.id}/`}
                               onClick={() => setMobileNavOpen(false)}
-                              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs transition ${
+                              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] transition ${
                                 isActive
-                                  ? "bg-indigo-600 text-white font-extrabold shadow-sm"
-                                  : "text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                                  ? "bg-indigo-600 text-white font-bold shadow-sm"
+                                  : "text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/90 dark:hover:bg-slate-800/70"
                               }`}
                             >
                               <span
-                                className={`text-[10px] font-mono font-black w-5 shrink-0 ${
-                                  isActive ? "text-indigo-200" : "text-indigo-500"
+                                className={`text-[10px] font-mono font-bold w-5 shrink-0 ${
+                                  isActive ? "text-indigo-200" : "text-slate-400 dark:text-slate-500"
                                 }`}
                               >
                                 {ch.number}

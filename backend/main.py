@@ -58734,18 +58734,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.69",
+        "version": "v3.15.70",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.69",
+                "version": "v3.15.70",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Doküman Portalı Sol Menü Görsel Hiyerarşi & Başlık Vurgusu İyileştirmesi",
+                "summary": "Doküman portalı sol menüsünde ana bölüm başlıkları, rapor alt kategorileri ve sayfa öğeleri arasında net boyut, kontrast, renk ve girinti ayrımı oluşturuldu (Docs v3.19.3).",
+                "features": [
+                    {
+                        "title": "3 Katmanlı Sol Menü Görsel Ayrımı",
+                        "desc": "Ana grup başlıkları sol renk şeritli ve belirgin 13px koyu kart başlığına, rapor alt kategorileri (Santral / Çağrı Merkezi / Yapay Zeka) renkli vurgulu şeritlere, alt sayfa öğeleri ise kılavuz çizgili sakin 11.5px hiyerarşiye taşındı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.69",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Doküman Portalı Rapor Kategorilendirmesi (Santral / Çağrı Merkezi / Yapay Zeka)",
                 "summary": "Doküman portalındaki 48 rapor ve Zamanlanmış Raporlar, santral arayüzündeki birebir 3 kategori (Santral Raporları, Çağrı Merkezi Raporları, Yapay Zeka & Analitik) ve paket yapısıyla hizalandı (Docs v3.19.2).",
                 "features": [
