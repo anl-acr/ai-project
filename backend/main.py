@@ -9234,7 +9234,7 @@ same => n,Set(CALLERID(num)=908503607390)
 same => n,Set(CALLERID(name)=908503607390)
 same => n,Set(CONNECTEDLINE(num,i)=${{OB_CALLEE}})
 same => n,Set(CONNECTEDLINE(name)=${{OB_CALLEE}})
-same => n,Dial(PJSIP/Operator_Trunk/sip:${{OB_DIAL_NUM}}@ikonsip.com:5060,${{OB_TIMEOUT}},rI)
+same => n,Dial(PJSIP/Operator_Trunk/sip:${{OB_DIAL_NUM}}@ikonsip.com:5060,${{OB_TIMEOUT}},rTI)
 same => n,Return()
 same => n(ob_apply_cfg),Set(__OUT_TRUNK_NAME=${{CUT(OUT_CFG,|,2)}})
 same => n,Set(OUT_LIMIT_EN=${{CUT(OUT_CFG,|,3)}})
@@ -9261,7 +9261,7 @@ same => n(ob_do_dial),NoOp(Dis Hat Denemesi #${{OB_TRY_IDX}} [Transit=${{OB_IS_T
 same => n,GotoIf($["${{OB_IS_TRANSIT}}" = "1"]?ob_do_dial_transit)
 same => n,Set(CONNECTEDLINE(num,i)=${{OB_CALLEE}})
 same => n,Set(CONNECTEDLINE(name)=${{IF($["${{OUT_CALLEE_NAME}}" != ""]?${{OUT_CALLEE_NAME}}:${{OB_CALLEE}})}})
-same => n,Dial(${{OUT_DIAL_STR}},${{OB_TIMEOUT}},rIb(trunk-outbound-headers^s^1))
+same => n,Dial(${{OUT_DIAL_STR}},${{OB_TIMEOUT}},rTIb(trunk-outbound-headers^s^1))
 same => n,Goto(ob_after_dial)
 same => n(ob_do_dial_transit),Dial(${{OUT_DIAL_STR}},${{OB_TIMEOUT}},b(trunk-outbound-headers^s^1))
 same => n(ob_after_dial),GotoIf($["${{DIALSTATUS}}" = "CHANUNAVAIL" | "${{DIALSTATUS}}" = "CONGESTION"]?ob_next_trunk)
@@ -36673,8 +36673,9 @@ async def webrtc_attended_transfer_endpoint(payload: dict = Body(...)):
     target_ext = remote_2 if (remote_2 and len(remote_2) <= 6) else (remote_1 if (remote_1 and len(remote_1) <= 6) else remote_2)
     cust_num = remote_1 if target_ext == remote_2 else remote_2
 
+    recorded_cid = None
     try:
-        await record_call_transfer_event(
+        recorded_cid = await record_call_transfer_event(
             from_ext=agent_extension,
             target_ext=target_ext,
             remote_number=cust_num,
@@ -36686,7 +36687,7 @@ async def webrtc_attended_transfer_endpoint(payload: dict = Body(...)):
         print(f"[WebRTC Attended Transfer Pre-Record Warning]: {e_rec}")
 
     from backend.services.ami_manager import attended_transfer_agent_calls
-    ok = await attended_transfer_agent_calls(agent_extension, remote_1, remote_2)
+    ok = await attended_transfer_agent_calls(agent_extension, remote_1, remote_2, call_id=recorded_cid or call_id)
 
     set_live_extension_call_state(agent_extension, None)
     if remote_1 and len(remote_1) <= 5:
@@ -58733,18 +58734,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.66",
+        "version": "v3.15.67",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.66",
+                "version": "v3.15.67",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Masa Telefonu & Giden Çağrı Kontrollü/Kör Transfer Tam Rapor ve Ses Kaydı Güvencesi",
+                "summary": "Masa telefonlarından (SIP REFER, Cisco/Yealink/Fanvil/Grandstream, #1/*2) ve Web Phone'dan yapılan tüm gelen/giden, kör/kontrollü transferlerde raporlama ve ses kaydı sürekliliği güvence altına alındı.",
+                "features": [
+                    {
+                        "title": "Başarısız Transfer Filtresi & Harici GSM Kontrollü Transfer Desteği",
+                        "desc": "AMI BlindTransfer ve AttendedTransfer olaylarında Asterisk Result=Success doğrulaması eklendi (iptal/meşgul transferler raporu kirletmez). Masa telefonundan harici GSM numaralarına yapılan kontrollü transferlerde hedef numara otomatik yakalanır."
+                    },
+                    {
+                        "title": "Giden Çağrı Kontrollü Transferinde Kesintisiz 2. Bölüm Ses Kaydı",
+                        "desc": "Dışarıya açılan aramalarda aktaran dahili telefonu kapattığında hayatta kalan köprü kanalına AMI üzerinden append-mode MixMonitor otomatik bağlanır ve görüşme sonlandığında Ana Kayıt + 1. Bölüm + Ara Görüşme + 2. Bölüm eksiksiz birleştirilir."
+                    },
+                    {
+                        "title": "Giden Çağrılarda #1 / *2 DTMF Transfer Desteği (Dial T Bayrağı)",
+                        "desc": "outbound_failover_dial_sub dialplanına yalnızca iç kullanıcıya yetki veren T bayrağı eklendi; fiziksel transfer tuşu olmayan DECT/analog cihazlar da giden aramalarda #1 ve *2 ile aktarım yapabilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.66",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Abone Çağrı Özeti: Dahili Cevaplanan/Cevapsız Kırılımı & Popup Excel Dışa Aktarımı",
                 "summary": "Abone Çağrı Özeti raporunda dahili görüşmelere de cevaplanan/cevapsız kırılımı eklendi; detay popup penceresine filtrelenmiş çağrı listesini Excel olarak indirme butonu eklendi.",
                 "features": [

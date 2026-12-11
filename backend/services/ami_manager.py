@@ -953,6 +953,9 @@ def register_event_handlers(manager: Manager):
                 bridge_channels[old_bid].discard(old_ch)
                 if not bridge_channels[old_bid]:
                     bridge_channels.pop(old_bid, None)
+            post_tr_cid = post_transfer_recording_channels.pop(old_ch, None)
+            if post_tr_cid:
+                asyncio.create_task(_finalize_post_transfer_recording_after_hangup(post_tr_cid, old_ch))
         _record_first_hangup(
             uniqueid=uniqueid,
             linkedid=linkedid,
@@ -1231,6 +1234,10 @@ def register_event_handlers(manager: Manager):
     @manager.register_event('BlindTransfer')
     def handle_ami_blind_transfer(m, event):
         try:
+            res_str = str(event.get('Result') or "").strip().lower()
+            if res_str and res_str != "success":
+                print(f"[AMI BlindTransfer Skipped]: Result={res_str} (transfer basarisiz/iptal)")
+                return
             tr_chan = str(event.get('TransfererChannel') or event.get('Channel') or "").strip()
             from_ext = _extract_ext_from_channel(tr_chan) or _resolve_sip_peer_to_ext(str(event.get('TransfererCallerIDNum') or "").strip())
             target_ext = str(event.get('Extension') or "").strip()
@@ -1253,27 +1260,67 @@ def register_event_handlers(manager: Manager):
     @manager.register_event('AttendedTransfer')
     def handle_ami_attended_transfer(m, event):
         try:
+            import re as _re_at
+            res_str = str(event.get('Result') or "").strip().lower()
+            if res_str and res_str != "success":
+                print(f"[AMI AttendedTransfer Skipped]: Result={res_str} (transfer basarisiz/iptal)")
+                return
             orig_chan = str(event.get('OrigTransfererChannel') or event.get('SecondTransfererChannel') or "").strip()
+            second_chan = str(event.get('SecondTransfererChannel') or "").strip()
+            transferee_chan = str(event.get('TransfereeChannel') or "").strip()
             target_chan = str(event.get('TransferTargetChannel') or "").strip()
+            dest_bridge_uid = str(event.get('DestBridgeUniqueid') or event.get('OrigBridgeUniqueid') or "").strip()
+
             from_ext = (
                 _extract_ext_from_channel(orig_chan)
                 or _resolve_sip_peer_to_ext(str(event.get('OrigTransfererCallerIDNum') or event.get('SecondTransfererCallerIDNum') or "").strip())
             )
+            cust_num = str(event.get('TransfereeCallerIDNum') or event.get('OrigTransfererConnectedLineNum') or "").strip()
             target_ext = (
                 _extract_ext_from_channel(target_chan)
                 or _resolve_sip_peer_to_ext(str(event.get('TransferTargetCallerIDNum') or event.get('DestExten') or event.get('SecondTransfererConnectedLineNum') or "").strip())
             )
-            cust_num = str(event.get('TransfereeCallerIDNum') or event.get('OrigTransfererConnectedLineNum') or "").strip()
+            # Fallback for external GSM / PSTN numbers transferred via Attended Transfer from desk phones
+            if not target_ext:
+                for cand_raw in (
+                    event.get('TransferTargetCallerIDNum'),
+                    event.get('SecondTransfererConnectedLineNum'),
+                    event.get('DestExten'),
+                    event.get('SecondTransfererExten'),
+                    event.get('TransferTargetConnectedLineNum'),
+                ):
+                    cand_s = str(cand_raw or "").strip()
+                    cand_dig = _re_at.sub(r"\D", "", cand_s)
+                    if len(cand_dig) >= 3 and cand_s not in (from_ext, cust_num):
+                        target_ext = cand_s
+                        break
+            if not cust_num:
+                for c_raw in (
+                    event.get('OrigTransfererConnectedLineNum'),
+                    event.get('TransfereeConnectedLineNum'),
+                    event.get('OrigTransfererExten'),
+                ):
+                    c_s = str(c_raw or "").strip()
+                    c_dig = _re_at.sub(r"\D", "", c_s)
+                    if len(c_dig) >= 3 and c_s not in (from_ext, target_ext):
+                        cust_num = c_s
+                        break
+
             if from_ext or target_ext:
-                print(f"[AMI AttendedTransfer Event]: From={from_ext} -> Target={target_ext}, Customer={cust_num}, OrigChan={orig_chan}")
-                from backend.main import record_call_transfer_event
+                print(
+                    f"[AMI AttendedTransfer Event]: From={from_ext} -> Target={target_ext}, "
+                    f"Customer={cust_num}, OrigChan={orig_chan}, TransfereeChan={transferee_chan}, TargetChan={target_chan}"
+                )
+                surviving_cands = [ch for ch in (transferee_chan, target_chan) if ch and ch not in (orig_chan, second_chan)]
                 asyncio.create_task(
-                    record_call_transfer_event(
+                    _process_ami_attended_transfer_event(
                         from_ext=from_ext,
                         target_ext=target_ext,
-                        remote_number=cust_num,
-                        transfer_type="attended",
-                        channel=orig_chan
+                        cust_num=cust_num,
+                        orig_chan=orig_chan,
+                        second_chan=second_chan,
+                        surviving_candidates=surviving_cands,
+                        bridge_uniqueid=dest_bridge_uid,
                     )
                 )
         except Exception as e_at_ami:
@@ -2267,7 +2314,7 @@ async def blind_transfer_agent_call(agent_extension: str, target_extension: str,
     return False
 
 
-async def attended_transfer_agent_calls(agent_extension: str, remote_number_1: str, remote_number_2: str) -> bool:
+async def attended_transfer_agent_calls(agent_extension: str, remote_number_1: str, remote_number_2: str, call_id: str = "") -> bool:
     """
     Attended (Warm) Transfer:
     Finds the two peer channels currently connected to agent_extension (Line 1: remote_number_1, Line 2: remote_number_2)
@@ -2374,6 +2421,15 @@ async def attended_transfer_agent_calls(agent_extension: str, remote_number_1: s
                     await manager.send_action({"Action": "Hangup", "Channel": ag_ch, "Cause": "16"})
                 except Exception:
                     pass
+            if call_id:
+                asyncio.create_task(
+                    _ensure_outbound_attended_mixmonitor(
+                        call_id=call_id,
+                        from_ext=ag_ext,
+                        surviving_candidates=[peer_1, peer_2],
+                        exclude_channels=set(agent_channels),
+                    )
+                )
             return True
     except Exception as ex:
         print(f"[AMI] AttendedTransfer error: {ex}")
@@ -2557,6 +2613,177 @@ async def stop_call_mixmonitor(call_id: str, delete_files: bool = False) -> bool
             except Exception:
                 pass
     return stopped
+
+
+# Registry of surviving channels carrying post-transfer MixMonitor (for outbound attended transfers)
+post_transfer_recording_channels: dict[str, str] = {}
+
+
+async def _process_ami_attended_transfer_event(
+    from_ext: str = "",
+    target_ext: str = "",
+    cust_num: str = "",
+    orig_chan: str = "",
+    second_chan: str = "",
+    surviving_candidates: Optional[list] = None,
+    bridge_uniqueid: str = "",
+):
+    """
+    Records a desk-phone / DTMF Attended Transfer in DB and, if the original call was outbound
+    (where MixMonitor lived on the transferer's channel that just hung up), attaches append-mode
+    MixMonitor onto the surviving bridged channel so Leg 2 is recorded seamlessly.
+    """
+    try:
+        from backend.main import record_call_transfer_event
+        cid_main = await record_call_transfer_event(
+            from_ext=from_ext,
+            target_ext=target_ext,
+            remote_number=cust_num,
+            transfer_type="attended",
+            channel=orig_chan,
+        )
+        if cid_main:
+            exclude_set = {ch for ch in (orig_chan, second_chan) if ch}
+            await _ensure_outbound_attended_mixmonitor(
+                call_id=cid_main,
+                from_ext=from_ext,
+                surviving_candidates=list(surviving_candidates or []),
+                exclude_channels=exclude_set,
+                bridge_uniqueid=bridge_uniqueid,
+            )
+    except Exception as e_proc_at:
+        print(f"[AMI AttendedTransfer Post-Process Error]: {e_proc_at}")
+
+
+async def _ensure_outbound_attended_mixmonitor(
+    call_id: str,
+    from_ext: str = "",
+    surviving_candidates: Optional[list] = None,
+    exclude_channels: Optional[set] = None,
+    bridge_uniqueid: str = "",
+) -> bool:
+    """
+    On an OUTBOUND attended transfer (agent dialed external customer -> consulted colleague -> bridged),
+    MixMonitor was started on the transferer's channel which hangs up at transfer completion.
+    Re-attaches append-mode MixMonitor ('a') to a surviving channel in the bridged call and tracks it
+    so the final WAV and segments are finalized when the post-transfer leg actually hangs up.
+    On INBOUND calls, MixMonitor already stays alive on the customer's trunk channel so we skip.
+    """
+    cid_s = str(call_id or "").strip()
+    if not cid_s:
+        return False
+    try:
+        from backend.database.session import AsyncSessionLocal
+        from backend.database.models import Call
+        async with AsyncSessionLocal() as session:
+            db_call = await session.get(Call, cid_s)
+            if not db_call:
+                return False
+            c_dir = str(getattr(db_call, "direction", "") or "").strip().lower()
+            c_caller = str(getattr(db_call, "caller_number", "") or "").strip()
+            # Only outbound calls (or calls originated by from_ext) lose their original MixMonitor on transferer hangup
+            is_originated_by_transferer = bool(c_dir == "outbound" or (from_ext and c_caller == str(from_ext).strip()))
+            if not is_originated_by_transferer:
+                return False
+
+        # Wait briefly so transferer's channel finishes hanging up and flushes Leg 1 WAV header
+        await asyncio.sleep(0.25)
+
+        manager = await get_ami_manager()
+        if not manager:
+            return False
+
+        excl = set(exclude_channels or set())
+        chosen_ch = None
+
+        # 1) Check live channels in bridge_uniqueid or surviving_candidates via CoreShowChannels
+        live_set = set()
+        bridge_live = []
+        try:
+            res = await manager.send_action({"Action": "CoreShowChannels"})
+            for r in _iter_ami_responses(res):
+                if not hasattr(r, "get"):
+                    continue
+                ch = str(r.get("Channel") or "").strip()
+                if not ch or ch in excl:
+                    continue
+                live_set.add(ch)
+                if bridge_uniqueid and str(r.get("BridgeId") or "").strip() == bridge_uniqueid:
+                    bridge_live.append(ch)
+        except Exception:
+            pass
+
+        for cand in (surviving_candidates or []):
+            if cand and cand not in excl and (not live_set or cand in live_set):
+                chosen_ch = cand
+                break
+        if not chosen_ch and bridge_live:
+            chosen_ch = bridge_live[0]
+        if not chosen_ch and bridge_uniqueid and bridge_uniqueid in bridge_channels:
+            for bch in list(bridge_channels.get(bridge_uniqueid) or []):
+                if bch and bch not in excl:
+                    chosen_ch = bch
+                    break
+
+        if not chosen_ch:
+            print(f"[AMI Outbound Attended MixMonitor] Surviving channel not found for call_id={cid_s}")
+            return False
+
+        # Avoid duplicate attachment if already tracked
+        if post_transfer_recording_channels.get(chosen_ch) == cid_s:
+            return True
+
+        base_wav = f"/var/spool/asterisk/monitor/{cid_s}.wav"
+        rx_wav = f"/var/spool/asterisk/monitor/{cid_s}_rx.wav"
+        tx_wav = f"/var/spool/asterisk/monitor/{cid_s}_tx.wav"
+        opts = f"ar({rx_wav})t({tx_wav})"
+
+        res_mm = await manager.send_action({
+            "Action": "MixMonitor",
+            "Channel": chosen_ch,
+            "File": base_wav,
+            "Options": opts,
+        })
+        res_item = res_mm[0] if isinstance(res_mm, list) and len(res_mm) > 0 else res_mm
+        resp_val = res_item.get("Response") if hasattr(res_item, "get") else getattr(res_item, "Response", None)
+        ok = str(resp_val or "").lower() == "success"
+        if ok:
+            post_transfer_recording_channels[chosen_ch] = cid_s
+            call_to_channel[cid_s] = chosen_ch
+            print(f"[AMI Outbound Attended MixMonitor] Devam kaydi baslatildi: call_id={cid_s}, ch={chosen_ch}")
+        return ok
+    except Exception as e_oam:
+        print(f"[AMI Outbound Attended MixMonitor Error] ({cid_s}): {e_oam}")
+        return False
+
+
+async def _finalize_post_transfer_recording_after_hangup(call_id: str, channel_name: str = ""):
+    """
+    Runs when the surviving channel of an outbound attended transfer hangs up:
+    syncs the appended WAV to RECORDINGS_DIR and re-runs _finalize_transfer_audio_segments
+    so Leg 2 and full master duration are accurately reflected in Reports & Audio Player.
+    """
+    cid_s = str(call_id or "").strip()
+    if not cid_s:
+        return
+    try:
+        await asyncio.sleep(0.65)
+        import shutil
+        from backend.main import RECORDINGS_DIR, _finalize_transfer_audio_segments, _WAV_DURATION_CACHE
+        os.makedirs(RECORDINGS_DIR, exist_ok=True)
+        for suffix in (".wav", "_rx.wav", "_tx.wav"):
+            src_fp = f"/var/spool/asterisk/monitor/{cid_s}{suffix}"
+            dst_fp = os.path.join(RECORDINGS_DIR, f"{cid_s}{suffix}")
+            if os.path.exists(src_fp):
+                try:
+                    shutil.copy2(src_fp, dst_fp)
+                except Exception:
+                    pass
+        _WAV_DURATION_CACHE.clear()
+        await _finalize_transfer_audio_segments(cid_s)
+        print(f"[AMI Outbound Attended Finalized] call_id={cid_s}, ch={channel_name}")
+    except Exception as e_fin:
+        print(f"[AMI Outbound Attended Finalize Error] ({cid_s}): {e_fin}")
 
 
 async def start_call_mixmonitor(call_id: str, reset_existing: bool = True, append: bool = False) -> bool:
