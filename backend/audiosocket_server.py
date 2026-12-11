@@ -4977,17 +4977,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
         except Exception as e:
             print(f"[Custom API] Hata: {e}")
             
-        # Reinforce Kural & Senaryo Editörü rules at the end of system_instruction (after RAG chunks) so recency bias keeps them top priority
-        try:
-            from backend.services.prompt_manager import get_active_rules_list, build_mandatory_rules_block
-            active_rules_end = await get_active_rules_list()
-            if active_rules_end:
-                end_rules_block = build_mandatory_rules_block(active_rules_end, ai_agent)
-                if end_rules_block:
-                    system_instruction += "\n\n" + end_rules_block
-        except Exception as r_err:
-            print(f"[Rule Reinforce Warning]: {r_err}")
-
+        # NOTE: Mandatory rules & scenario flow are already compiled inside compile_system_prompt(ai_agent); avoid duplicating them twice
         system_instruction += "\n\n--- OPERASYONEL EYLEM VE ARAÇ SİSTEM TALİMATLARI ---\n"
         system_instruction += "Sen canlı sesli bir müşteri temsilcisisin. Müşteri bir soru sorduğunda ÖNCELİKLE yukarıdaki 'ZORUNLU SORU-CEVAP (FAQ) VE KESİN BİLGİ KURAL TABANI' ile 'ZORUNLU KARAKTER VE SENARYO KURALLARI' bölümüne bak; orada cevabı veya kuralı bulunan hiçbir soruya KESİNLİKLE 'bilmiyorum' deme ve doğrudan oradaki cevabı kullanarak Türkçe yanıtla. Ayrıca Bilgi Bankası dökümanlarındaki bilgileri de kullanarak yardımcı ol.\n"
         system_instruction += "Görüşme sırasında aşağıdaki durumlar gerçekleştiğinde cümlenin sonuna ilgili EYLEM VEYA ARAÇ KODUNU ekle:\n"
@@ -5061,6 +5051,15 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         }
                     ]
                 },
+                "realtimeInputConfig": {
+                    "automaticActivityDetection": {
+                        "disabled": False,
+                        "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
+                        "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
+                        "prefixPaddingMs": 150,
+                        "silenceDurationMs": max(400, min(900, int(vad_silence_timeout_ms or 600) - 200)),
+                    }
+                },
                 "contextWindowCompression": {
                     "triggerTokens": "24000",
                     "slidingWindow": {
@@ -5072,7 +5071,16 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             }
         }
         await safe_ws_send(setup_msg)
-        print("Gemini Kurulum mesaji gonderildi (contextWindowCompression=24k->12k, temp=%.2f)." % native_audio_temp)
+        print("Gemini Kurulum mesaji gonderildi (VAD=HIGH, contextWindowCompression=24k->12k, temp=%.2f)." % native_audio_temp)
+
+        # Wait briefly for Gemini setupComplete acknowledgement before sending greeting / realtime audio
+        try:
+            _setup_raw = await asyncio.wait_for(gemini_ws.recv(), timeout=3.0)
+            _setup_ack = json.loads(_setup_raw)
+            if "setupComplete" in _setup_ack:
+                print("[Gemini Live] setupComplete onayi alindi.")
+        except Exception as _ack_err:
+            print(f"[Gemini Live setupComplete info]: {_ack_err}")
 
         # Send initial greeting request to Gemini so it speaks first
         greeting_msg = {
@@ -5172,11 +5180,34 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 frame_count = 0
                 user_is_speaking = False
                 silence_frames = 0
+                turn_peak_amp = 0.0
+                turn_speech_frames = 0
                 audio_buffer = bytearray()
                 ratecv_up_state = [None]
                 vad_target_frames = max(10, int(vad_silence_timeout_ms / 20))
                 dtmf_digits_buf = []
                 dtmf_flush_task = None
+                vad_flush_task = None
+
+                async def _schedule_vad_flush_if_stalled(end_ts_snap: float, peak_snap: float, frames_snap: int):
+                    """If Gemini 2.5 Native Audio VAD stalls >2.4s after real customer speech, flush with audioStreamEnd."""
+                    try:
+                        await asyncio.sleep(2.4)
+                        if not gemini_ws or call_state.get("should_hangup") or call_state.get("handed_off"):
+                            return
+                        if call_state.get("model_is_speaking") or call_state.get("tool_call_in_progress"):
+                            return
+                        # If Gemini already started responding or transcribing since end_ts_snap, do nothing
+                        if float(call_state.get("last_model_turn_ts") or 0.0) > end_ts_snap:
+                            return
+                        if float(call_state.get("last_input_stt_ts") or 0.0) > end_ts_snap:
+                            return
+                        print(f"[Gemini VAD Flush] Musteri konusmasi (peak={peak_snap:.0f}, frames={frames_snap}) sonrasi 2.4sn yanit gelmedi -> audioStreamEnd gonderiliyor.")
+                        await safe_ws_send({"realtimeInput": {"audioStreamEnd": True}})
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as _vf_err:
+                        print(f"[Gemini VAD Flush Warning]: {_vf_err}")
 
                 async def _flush_dtmf_buffer():
                     await asyncio.sleep(1.5)
@@ -5290,17 +5321,37 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         
                         # Sunucu tarafında VAD durum takibi ve loglama
                         if avg_amplitude > 40:
+                            if not user_is_speaking:
+                                turn_peak_amp = 0.0
+                                turn_speech_frames = 0
                             user_is_speaking = True
+                            turn_speech_frames += 1
+                            if avg_amplitude > turn_peak_amp:
+                                turn_peak_amp = avg_amplitude
                             silence_frames = 0
                             call_state["last_activity_ts"] = asyncio.get_event_loop().time()
                         else:
                             if user_is_speaking:
                                 silence_frames += 1
                                 if silence_frames >= vad_target_frames:
-                                    print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik).")
-                                    call_state["last_user_end_ts"] = asyncio.get_event_loop().time()
+                                    _now_u_end = asyncio.get_event_loop().time()
+                                    print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik, peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
+                                    call_state["last_user_end_ts"] = _now_u_end
+                                    if (
+                                        not call_state.get("model_is_speaking", False)
+                                        and call_state.get("ai_turns_completed", 0) >= 1
+                                        and turn_peak_amp >= 140.0
+                                        and turn_speech_frames >= 8
+                                    ):
+                                        if vad_flush_task and not vad_flush_task.done():
+                                            vad_flush_task.cancel()
+                                        vad_flush_task = asyncio.create_task(
+                                            _schedule_vad_flush_if_stalled(_now_u_end, turn_peak_amp, turn_speech_frames)
+                                        )
                                     user_is_speaking = False
                                     silence_frames = 0
+                                    turn_peak_amp = 0.0
+                                    turn_speech_frames = 0
                                     
             except asyncio.IncompleteReadError:
                 print("Asterisk soket baglantisi koptu (IncompleteRead).")
@@ -5516,6 +5567,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         user_text = resp["serverContent"]["inputTranscription"].get("text", "")
                         if user_text:
                             current_user_text += user_text
+                            call_state["last_input_stt_ts"] = asyncio.get_event_loop().time()
                             print(f"[STT USER CHUNK]: {user_text}")
 
                     # 2. Capture AI Speech Transcription (outputTranscription)

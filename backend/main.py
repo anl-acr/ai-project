@@ -59078,18 +59078,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.81",
+        "version": "v3.15.82",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.81",
+                "version": "v3.15.82",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Gemini 2.5 Native Audio Giriş Sonrası Sessizlik Düzeltmesi (Yüksek VAD Hassasiyeti & audioStreamEnd Kurtarıcı)",
+                "summary": "Gemini Live API açılışında setupComplete onayı beklenerek, yüksek telefon VAD hassasiyeti (START_SENSITIVITY_HIGH / END_SENSITIVITY_HIGH) etkinleştirildi, çift eklenen sistem talimatı şişkinliği kaldırıldı ve müşteri konuşması sonrası 2.4sn içinde yanıt gelmezse otomatik audioStreamEnd tetikleyicisi eklendi.",
+                "features": [
+                    {
+                        "title": "setupComplete El Sıkışması & Yüksek Telefon VAD Hassasiyeti",
+                        "desc": "Kısa kişi isimlerinin (ör. 'Anıl Acar') ilk karşılama anonsundan hemen sonra kaçırılmaması için realtimeInputConfig.automaticActivityDetection yüksek hassasiyete alındı."
+                    },
+                    {
+                        "title": "Otomatik audioStreamEnd VAD Kurtarıcı & Genlik Tanılama",
+                        "desc": "Müşteri gerçek konuşma bitirdikten sonra 2.4 saniye içinde Gemini yanıt başlatmazsa audioStreamEnd sinyali gönderilerek oturumun sessizlikte takılması engellenir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.81",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Raporunda 'Çalma Süresi' Sütunu (Giden / Direkt Abone / Kuyruk Sonrası Ring Süresi)",
                 "summary": "CDR tablosuna, sütun seçiciye ve CSV/Excel dışa aktarımına giden aramalarda yanıtlanma süresini, direkt aboneye gelen çağrılarda abonede çalma süresini, kuyruktan gelen çağrılarda ise kuyruktan temsilciye düştükten sonra açılana kadar geçen çalma süresini gösteren 'Çalma Süresi' sütunu eklendi.",
                 "features": [
