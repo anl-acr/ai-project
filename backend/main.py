@@ -58734,18 +58734,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.70",
+        "version": "v3.15.71",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.70",
+                "version": "v3.15.71",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Santral Sol Menü Başlık & Alt Kategori Görsel Hiyerarşisi (Model A)",
+                "summary": "Santral arayüzü sol menüsünde ana grup başlıkları, rapor alt kategorileri ve alt modül öğeleri arasında kutusuz, sade ve yüksek kontrastlı görsel ayrım uygulandı.",
+                "features": [
+                    {
+                        "title": "Yüksek Kontrastlı Kalın Grup Başlıkları & Kılavuz Çizgisi",
+                        "desc": "Tüm ana menü başlıkları (İletişim, Panolar, Çağrı Merkezi, Yapay Zeka, IP Santral, Raporlar & Analiz, Yönetim & Ayarlar) 11.5px font-black koyu tipografi, ince sol vurgu çubuğu ve üst ayırıcı çizgi ile belirginleştirildi; Aydınlık, Karanlık, Executive ve tüm dinamik tema renkleriyle uyumludur."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.70",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Doküman Portalı Sol Menü Görsel Hiyerarşi & Başlık Vurgusu İyileştirmesi",
                 "summary": "Doküman portalı sol menüsünde ana bölüm başlıkları, rapor alt kategorileri ve sayfa öğeleri arasında net boyut, kontrast, renk ve girinti ayrımı oluşturuldu (Docs v3.19.3).",
                 "features": [

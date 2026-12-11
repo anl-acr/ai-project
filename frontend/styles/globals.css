@@ -847,16 +847,27 @@ html[data-ui-template="executive"] .aida-sidebar > div:first-child > button:hove
 }
 
 html[data-ui-template="executive"] .aida-sidebar .aida-sidebar-cat-btn {
-  color: #8fa1b9 !important;
+  color: #f1f5f9 !important;
+  font-weight: 900 !important;
 }
 
 html[data-ui-template="executive"] .aida-sidebar .aida-sidebar-cat-btn:hover {
-  color: #f1f5f9 !important;
+  color: #ffffff !important;
   background-color: rgba(255, 255, 255, 0.06) !important;
 }
 
+html[data-ui-template="executive"] .aida-sidebar .aida-sidebar-subcat-btn {
+  color: #e2e8f0 !important;
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+html[data-ui-template="executive"] .aida-sidebar .aida-sidebar-subcat-btn:hover {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.09) !important;
+}
+
 html[data-ui-template="executive"] .aida-sidebar .aida-sidebar-group-body > button.border-transparent {
-  color: #cbd5e1 !important;
+  color: #94a3b8 !important;
 }
 
 html[data-ui-template="executive"] .aida-sidebar .aida-sidebar-group-body > button.border-transparent:hover {

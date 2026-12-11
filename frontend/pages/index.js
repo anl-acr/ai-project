@@ -297,8 +297,14 @@ const SUPER_ADMIN = {
 export default function Home() {
   const router = useRouter();
   const { theme, colorCode, bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
-  const sidebarActiveItemCls = `${lightBg} ${text} border-primary/25 dark:border-primary/35 shadow-sm`;
-  const sidebarInactiveItemCls = "text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/40";
+  const sidebarActiveItemCls = `${lightBg} ${text} font-bold border-primary/25 dark:border-primary/35 shadow-sm`;
+  const sidebarInactiveItemCls = "font-medium text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/40";
+  const getSidebarCatBtnCls = (isActiveCat) =>
+    `aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[11.5px] font-black tracking-wider uppercase cursor-pointer whitespace-nowrap ${
+      isActiveCat
+        ? text
+        : "text-slate-900 dark:text-slate-100 hover:text-slate-950 dark:hover:text-white"
+    }`;
   const backendHost = getBackendHost();
   const [systemVersion, setSystemVersion] = useState("v3.10.11");
   const [availableUpdateVer, setAvailableUpdateVer] = useState("");
@@ -580,6 +586,8 @@ export default function Home() {
   const [openCategories, setOpenCategories] = useState(() => buildAccordionState("operations"));
   const [openReportBucket, setOpenReportBucket] = useState("pbx");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const sidebarGroupDividerCls = !isSidebarCollapsed ? "pt-2 mt-1 border-t border-slate-100 dark:border-slate-800/80" : "";
+  const sidebarGroupIndentCls = !isSidebarCollapsed ? "pl-1.5 ml-1.5 border-l border-slate-200/75 dark:border-slate-800/80" : "";
   const [sidebarTooltip, setSidebarTooltip] = useState(null);
   const lastHoveredSidebarElRef = React.useRef(null);
   const sidebarNavRef = React.useRef(null);
@@ -4742,22 +4750,19 @@ export default function Home() {
                     type="button"
                     aria-expanded={Boolean(openCategories.operations)}
                     onClick={() => toggleCategory("operations")}
-                    className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
-                      activeCategoryForTab === "operations"
-                        ? text
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                    }`}
+                    className={getSidebarCatBtnCls(activeCategoryForTab === "operations")}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <span>İletişim</span>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={`w-1 h-3.5 rounded-full shrink-0 ${activeCategoryForTab === "operations" ? bg : "bg-slate-400/70 dark:bg-slate-500/70"}`} />
+                      <span className="truncate">İletişim</span>
                       {activeCategoryForTab === "operations" && !openCategories.operations && (
                         <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
                       )}
                     </span>
                     <ChevronDown
-                      size={12}
+                      size={13}
                       className={`transform shrink-0 ${
-                        openCategories.operations ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                        openCategories.operations ? "text-slate-500 dark:text-slate-400" : "-rotate-90 text-slate-400 dark:text-slate-500"
                       }`}
                     />
                   </button>
@@ -4768,7 +4773,7 @@ export default function Home() {
                 <div
                   data-open={isSidebarCollapsed || openCategories.operations ? "true" : "false"}
                   {...(!isSidebarCollapsed && !openCategories.operations ? { inert: "" } : {})}
-                  className="aida-sidebar-group-body space-y-1"
+                  className={`aida-sidebar-group-body space-y-1 ${sidebarGroupIndentCls}`}
                 >
                   {showCallPanelBtn && (
                     <button
@@ -4816,28 +4821,25 @@ export default function Home() {
             const showSystemStatus = currentUser?.role === "admin" || hasPermPrefix("system_status", "system_settings");
             if (!showPbxBoard && !showWallboard && !showRealtimeCallsBtn && !showAiDashboard && !showSystemStatus) return null;
             return (
-              <div className="aida-sidebar-group flex flex-col gap-1">
+              <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
                 {!isSidebarCollapsed ? (
                   <button
                     type="button"
                     aria-expanded={Boolean(openCategories.panolar)}
                     onClick={() => toggleCategory("panolar")}
-                    className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
-                      activeCategoryForTab === "panolar"
-                        ? text
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                    }`}
+                    className={getSidebarCatBtnCls(activeCategoryForTab === "panolar")}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <span>Panolar</span>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={`w-1 h-3.5 rounded-full shrink-0 ${activeCategoryForTab === "panolar" ? bg : "bg-slate-400/70 dark:bg-slate-500/70"}`} />
+                      <span className="truncate">Panolar</span>
                       {activeCategoryForTab === "panolar" && !openCategories.panolar && (
                         <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
                       )}
                     </span>
                     <ChevronDown
-                      size={12}
+                      size={13}
                       className={`transform shrink-0 ${
-                        openCategories.panolar ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                        openCategories.panolar ? "text-slate-500 dark:text-slate-400" : "-rotate-90 text-slate-400 dark:text-slate-500"
                       }`}
                     />
                   </button>
@@ -4848,7 +4850,7 @@ export default function Home() {
                 <div
                   data-open={isSidebarCollapsed || openCategories.panolar ? "true" : "false"}
                   {...(!isSidebarCollapsed && !openCategories.panolar ? { inert: "" } : {})}
-                  className="aida-sidebar-group-body space-y-1"
+                  className={`aida-sidebar-group-body space-y-1 ${sidebarGroupIndentCls}`}
                 >
                   {showPbxBoard && (
                     <button
@@ -4943,28 +4945,25 @@ export default function Home() {
             const showCalendar = isFeatureVisibleInMenu("calendar") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "calendar" || p.startsWith("calendar:"))));
             if (!showQueues && !showDialer && !showCalendar) return null;
             return (
-              <div className="aida-sidebar-group flex flex-col gap-1">
+              <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
                 {!isSidebarCollapsed ? (
                   <button
                     type="button"
                     aria-expanded={Boolean(openCategories.callCenterGroup)}
                     onClick={() => toggleCategory("callCenterGroup")}
-                    className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
-                      activeCategoryForTab === "callCenterGroup"
-                        ? text
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                    }`}
+                    className={getSidebarCatBtnCls(activeCategoryForTab === "callCenterGroup")}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <span>Çağrı Merkezi</span>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={`w-1 h-3.5 rounded-full shrink-0 ${activeCategoryForTab === "callCenterGroup" ? bg : "bg-slate-400/70 dark:bg-slate-500/70"}`} />
+                      <span className="truncate">Çağrı Merkezi</span>
                       {activeCategoryForTab === "callCenterGroup" && !openCategories.callCenterGroup && (
                         <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
                       )}
                     </span>
                     <ChevronDown
-                      size={12}
+                      size={13}
                       className={`transform shrink-0 ${
-                        openCategories.callCenterGroup ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                        openCategories.callCenterGroup ? "text-slate-500 dark:text-slate-400" : "-rotate-90 text-slate-400 dark:text-slate-500"
                       }`}
                     />
                   </button>
@@ -4975,7 +4974,7 @@ export default function Home() {
                 <div
                   data-open={isSidebarCollapsed || openCategories.callCenterGroup ? "true" : "false"}
                   {...(!isSidebarCollapsed && !openCategories.callCenterGroup ? { inert: "" } : {})}
-                  className="aida-sidebar-group-body space-y-1"
+                  className={`aida-sidebar-group-body space-y-1 ${sidebarGroupIndentCls}`}
                 >
                   {showQueues && (
                     <button
@@ -5034,28 +5033,25 @@ export default function Home() {
 
           {/* Group 4: Yapay Zeka (Enterprise / AI Suite) */}
           {["ai_config_assistant", "ai_agents", "qa_triage", "omnichannel_chatbot", "rag_kb", "rule_editor", "api_budgets"].some((fid) => isFeatureVisibleInMenu(fid)) && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_agents:") || p.startsWith("qa_triage:") || p === "qa_triage" || p.startsWith("omnichannel_chatbot:") || p.startsWith("ai_config_assistant:") || p.startsWith("rag:") || p.startsWith("rag_kb:") || p.startsWith("knowledge_base:") || p.startsWith("rules:") || p.startsWith("rule_editor:") || p === "api_budgets" || p.startsWith("api_budgets:") || p.startsWith("budget:")))) && (
-          <div className="aida-sidebar-group flex flex-col gap-1">
+          <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
             {!isSidebarCollapsed ? (
               <button
                 type="button"
                 aria-expanded={Boolean(openCategories.ai)}
                 onClick={() => toggleCategory("ai")}
-                className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
-                  activeCategoryForTab === "ai"
-                    ? text
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                }`}
+                className={getSidebarCatBtnCls(activeCategoryForTab === "ai")}
               >
-                <span className="flex items-center gap-1.5">
-                  <span>Yapay Zeka (AI)</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className={`w-1 h-3.5 rounded-full shrink-0 ${activeCategoryForTab === "ai" ? bg : "bg-slate-400/70 dark:bg-slate-500/70"}`} />
+                  <span className="truncate">Yapay Zeka (AI)</span>
                   {activeCategoryForTab === "ai" && !openCategories.ai && (
                     <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
                   )}
                 </span>
                 <ChevronDown
-                  size={12}
+                  size={13}
                   className={`transform shrink-0 ${
-                    openCategories.ai ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                    openCategories.ai ? "text-slate-500 dark:text-slate-400" : "-rotate-90 text-slate-400 dark:text-slate-500"
                   }`}
                 />
               </button>
@@ -5066,7 +5062,7 @@ export default function Home() {
             <div
               data-open={isSidebarCollapsed || openCategories.ai ? "true" : "false"}
               {...(!isSidebarCollapsed && !openCategories.ai ? { inert: "" } : {})}
-              className="aida-sidebar-group-body space-y-1"
+              className={`aida-sidebar-group-body space-y-1 ${sidebarGroupIndentCls}`}
             >
               {isFeatureVisibleInMenu("ai_config_assistant") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p.startsWith("ai_config_assistant:")))) && (
                 <button
@@ -5196,28 +5192,25 @@ export default function Home() {
           )}
 
           {/* Group 4: IP Santral (PBX — Starter & Üzeri) */}
-          <div className="aida-sidebar-group flex flex-col gap-1">
+          <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
             {!isSidebarCollapsed ? (
               <button
                 type="button"
                 aria-expanded={Boolean(openCategories.pbxGroup)}
                 onClick={() => toggleCategory("pbxGroup")}
-                className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
-                  activeCategoryForTab === "pbxGroup"
-                    ? text
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                }`}
+                className={getSidebarCatBtnCls(activeCategoryForTab === "pbxGroup")}
               >
-                <span className="flex items-center gap-1.5">
-                  <span>IP Santral (PBX)</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className={`w-1 h-3.5 rounded-full shrink-0 ${activeCategoryForTab === "pbxGroup" ? bg : "bg-slate-400/70 dark:bg-slate-500/70"}`} />
+                  <span className="truncate">IP Santral (PBX)</span>
                   {activeCategoryForTab === "pbxGroup" && !openCategories.pbxGroup && (
                     <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
                   )}
                 </span>
                 <ChevronDown
-                  size={12}
+                  size={13}
                   className={`transform shrink-0 ${
-                    openCategories.pbxGroup ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                    openCategories.pbxGroup ? "text-slate-500 dark:text-slate-400" : "-rotate-90 text-slate-400 dark:text-slate-500"
                   }`}
                 />
               </button>
@@ -5228,7 +5221,7 @@ export default function Home() {
             <div
               data-open={isSidebarCollapsed || openCategories.pbxGroup ? "true" : "false"}
               {...(!isSidebarCollapsed && !openCategories.pbxGroup ? { inert: "" } : {})}
-              className="aida-sidebar-group-body space-y-1"
+              className={`aida-sidebar-group-body space-y-1 ${sidebarGroupIndentCls}`}
             >
               {hasUsersPermission && (
                 <button
@@ -5597,28 +5590,25 @@ export default function Home() {
             const showBucketHeaders = reportBuckets.length > 1;
 
             return (
-              <div className="aida-sidebar-group flex flex-col gap-1">
+              <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
                 {!isSidebarCollapsed ? (
                   <button
                     type="button"
                     aria-expanded={Boolean(openCategories.reportsGroup)}
                     onClick={() => toggleCategory("reportsGroup")}
-                    className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
-                      activeCategoryForTab === "reportsGroup"
-                        ? text
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                    }`}
+                    className={getSidebarCatBtnCls(activeCategoryForTab === "reportsGroup")}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <span>Raporlar & Analiz</span>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={`w-1 h-3.5 rounded-full shrink-0 ${activeCategoryForTab === "reportsGroup" ? bg : "bg-slate-400/70 dark:bg-slate-500/70"}`} />
+                      <span className="truncate">Raporlar & Analiz</span>
                       {activeCategoryForTab === "reportsGroup" && !openCategories.reportsGroup && (
                         <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
                       )}
                     </span>
                     <ChevronDown
-                      size={12}
+                      size={13}
                       className={`transform shrink-0 ${
-                        openCategories.reportsGroup ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                        openCategories.reportsGroup ? "text-slate-500 dark:text-slate-400" : "-rotate-90 text-slate-400 dark:text-slate-500"
                       }`}
                     />
                   </button>
@@ -5629,7 +5619,7 @@ export default function Home() {
                 <div
                   data-open={isSidebarCollapsed || openCategories.reportsGroup ? "true" : "false"}
                   {...(!isSidebarCollapsed && !openCategories.reportsGroup ? { inert: "" } : {})}
-                  className={`aida-sidebar-group-body aida-sidebar-group-body--scroll space-y-1 scrollbar-thin ${isSidebarCollapsed ? "pr-0" : "pr-1.5"}`}
+                  className={`aida-sidebar-group-body aida-sidebar-group-body--scroll space-y-1 scrollbar-thin ${isSidebarCollapsed ? "pr-0" : `pr-1.5 ${sidebarGroupIndentCls}`}`}
                 >
                   {hasScheduledReportsPermission && (
                     <button
@@ -5657,20 +5647,18 @@ export default function Home() {
                             type="button"
                             aria-expanded={Boolean(isBucketExpanded)}
                             onClick={() => toggleReportBucket(bucket.key)}
-                            className={`w-full flex items-center justify-between px-2.5 py-1.5 mt-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                            className={`aida-sidebar-subcat-btn w-full flex items-center justify-between px-2.5 py-1.5 mt-1.5 rounded-lg text-[11px] font-extrabold tracking-tight transition-colors cursor-pointer ${
                               bucketHasActive
-                                ? `${text} bg-slate-50 dark:bg-slate-800/60`
-                                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                                ? `${text} ${lightBg}`
+                                : "text-slate-800 dark:text-slate-200 bg-slate-50/90 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800"
                             }`}
                           >
                             <span className="flex items-center gap-1.5 truncate">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${bucketHasActive ? bg : "bg-slate-400 dark:bg-slate-500"}`} />
                               <span className="truncate">{bucket.title}</span>
-                              {bucketHasActive && !isBucketExpanded && (
-                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${bg}`} />
-                              )}
                             </span>
                             <span className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 tabular-nums">
+                              <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 tabular-nums">
                                 {bucket.items.length}
                               </span>
                               <ChevronDown
@@ -5683,7 +5671,7 @@ export default function Home() {
                           </button>
                         )}
                         {isBucketExpanded && (
-                          <div className={showBucketHeaders && !isSidebarCollapsed ? "space-y-1 pl-1" : "space-y-1"}>
+                          <div className={showBucketHeaders && !isSidebarCollapsed ? "space-y-1 pl-2 ml-1.5 border-l border-slate-200/75 dark:border-slate-800/80" : "space-y-1"}>
                             {bucket.items.map(({ tab, feat, label, title, Icon }) => (
                               <button
                                 key={tab}
@@ -5713,28 +5701,25 @@ export default function Home() {
 
           {/* Group 6: Yönetim & Ayarlar */}
           {(currentUser?.role === 'admin' || hasPermPrefix("system_settings", "roles", "pbx", "breaks", "channels", "storage", "qa", "smart_callback", "logs", "event_logs", "troubleshooting", "sip_debugger", "security")) && (
-          <div className="aida-sidebar-group flex flex-col gap-1">
+          <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
             {!isSidebarCollapsed ? (
               <button
                 type="button"
                 aria-expanded={Boolean(openCategories.system)}
                 onClick={() => toggleCategory("system")}
-                className={`aida-sidebar-cat-btn w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold tracking-wider uppercase cursor-pointer whitespace-nowrap ${
-                  activeCategoryForTab === "system"
-                    ? text
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                }`}
+                className={getSidebarCatBtnCls(activeCategoryForTab === "system")}
               >
-                <span className="flex items-center gap-1.5">
-                  <span>Yönetim & Ayarlar</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className={`w-1 h-3.5 rounded-full shrink-0 ${activeCategoryForTab === "system" ? bg : "bg-slate-400/70 dark:bg-slate-500/70"}`} />
+                  <span className="truncate">Yönetim & Ayarlar</span>
                   {activeCategoryForTab === "system" && !openCategories.system && (
                     <span className={`w-1.5 h-1.5 rounded-full ${bg}`} />
                   )}
                 </span>
                 <ChevronDown
-                  size={12}
+                  size={13}
                   className={`transform shrink-0 ${
-                    openCategories.system ? "" : "-rotate-90 text-slate-300 dark:text-slate-600"
+                    openCategories.system ? "text-slate-500 dark:text-slate-400" : "-rotate-90 text-slate-400 dark:text-slate-500"
                   }`}
                 />
               </button>
@@ -5745,7 +5730,7 @@ export default function Home() {
             <div
               data-open={isSidebarCollapsed || openCategories.system ? "true" : "false"}
               {...(!isSidebarCollapsed && !openCategories.system ? { inert: "" } : {})}
-              className="aida-sidebar-group-body space-y-1"
+              className={`aida-sidebar-group-body space-y-1 ${sidebarGroupIndentCls}`}
             >
               {(currentUser?.role === "admin" || hasPermPrefix("system_settings", "roles", "pbx", "breaks", "channels", "storage", "qa", "smart_callback", "voice_biometrics", "recording_retention", "universal_api", "canned_responses")) && (
               <button
