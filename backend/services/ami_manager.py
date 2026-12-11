@@ -2,6 +2,7 @@ import os
 import re
 import time
 import asyncio
+from typing import Optional
 from panoramisk import Manager
 
 AMI_HOST = os.getenv("AMI_HOST", "localhost")
@@ -2497,6 +2498,115 @@ async def toggle_call_recording_pause(
         "channels": matched_channels,
         "ami_connected": bool(manager),
     }
+
+
+async def _resolve_live_channel_for_call_id(call_id: str) -> Optional[str]:
+    """Resolves the active Asterisk channel name for a given call UUID using memory map + CoreShowChannels fallback."""
+    cid_s = str(call_id or "").strip()
+    if not cid_s:
+        return None
+    ast_uid = str(call_id_to_asterisk_id.get(cid_s) or "").strip()
+    if ast_uid and ast_uid in active_channels:
+        return active_channels.get(ast_uid)
+    if cid_s in active_channels:
+        return active_channels.get(cid_s)
+
+    manager = await get_ami_manager()
+    if not manager:
+        return None
+    try:
+        res = await manager.send_action({"Action": "CoreShowChannels"})
+        for r in _iter_ami_responses(res):
+            if not hasattr(r, "get"):
+                continue
+            ch_nm = str(r.get("Channel") or "").strip()
+            u_id = str(r.get("Uniqueid") or "").strip()
+            l_id = str(r.get("Linkedid") or "").strip()
+            if not ch_nm:
+                continue
+            if ast_uid and (u_id == ast_uid or l_id == ast_uid):
+                return ch_nm
+            if u_id == cid_s or l_id == cid_s:
+                return ch_nm
+    except Exception as e_res:
+        print(f"[AMI] _resolve_live_channel_for_call_id warning: {e_res}")
+    return None
+
+
+async def stop_call_mixmonitor(call_id: str, delete_files: bool = False) -> bool:
+    """Stops any active MixMonitor on a call channel (and optionally removes pre-IVR recording files)."""
+    cid_s = str(call_id or "").strip()
+    if not cid_s:
+        return False
+    ch_name = await _resolve_live_channel_for_call_id(cid_s)
+    manager = await get_ami_manager()
+    stopped = False
+    if manager and ch_name:
+        try:
+            await manager.send_action({"Action": "StopMixMonitor", "Channel": ch_name})
+            stopped = True
+        except Exception as e_sm:
+            print(f"[AMI] stop_call_mixmonitor warning ({cid_s}): {e_sm}")
+    if delete_files:
+        await asyncio.sleep(0.06)
+        for suffix in (".wav", "_rx.wav", "_tx.wav"):
+            fp = f"/var/spool/asterisk/monitor/{cid_s}{suffix}"
+            try:
+                if os.path.exists(fp):
+                    os.remove(fp)
+            except Exception:
+                pass
+    return stopped
+
+
+async def start_call_mixmonitor(call_id: str, reset_existing: bool = True, append: bool = False) -> bool:
+    """
+    Starts dual-channel (combined + RX/TX split) Asterisk MixMonitor via AMI precisely when
+    the AI Voice Agent answers (strictly AFTER IVR & pre-announcements complete).
+    """
+    cid_s = str(call_id or "").strip()
+    if not cid_s:
+        return False
+    ch_name = await _resolve_live_channel_for_call_id(cid_s)
+    manager = await get_ami_manager()
+    if not manager or not ch_name:
+        print(f"[AMI] start_call_mixmonitor skipped (channel not found for call_id={cid_s})")
+        return False
+
+    if reset_existing:
+        try:
+            await manager.send_action({"Action": "StopMixMonitor", "Channel": ch_name})
+        except Exception:
+            pass
+        await asyncio.sleep(0.06)
+        for suffix in (".wav", "_rx.wav", "_tx.wav"):
+            fp = f"/var/spool/asterisk/monitor/{cid_s}{suffix}"
+            try:
+                if os.path.exists(fp):
+                    os.remove(fp)
+            except Exception:
+                pass
+
+    base_wav = f"/var/spool/asterisk/monitor/{cid_s}.wav"
+    rx_wav = f"/var/spool/asterisk/monitor/{cid_s}_rx.wav"
+    tx_wav = f"/var/spool/asterisk/monitor/{cid_s}_tx.wav"
+    opts = f"{'a' if append else ''}r({rx_wav})t({tx_wav})"
+
+    try:
+        res = await manager.send_action({
+            "Action": "MixMonitor",
+            "Channel": ch_name,
+            "File": base_wav,
+            "Options": opts,
+        })
+        res_item = res[0] if isinstance(res, list) and len(res) > 0 else res
+        resp_val = res_item.get("Response") if hasattr(res_item, "get") else getattr(res_item, "Response", None)
+        ok = str(resp_val or "").lower() == "success"
+        print(f"[AMI] Post-IVR MixMonitor baslatildi: call_id={cid_s}, ch={ch_name}, ok={ok}")
+        return ok
+    except Exception as e_mm:
+        print(f"[AMI] start_call_mixmonitor error ({cid_s}): {e_mm}")
+        return False
 
 
 trunk_health_states = {}

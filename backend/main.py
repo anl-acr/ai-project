@@ -8465,7 +8465,7 @@ same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_
 same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?hangup_blocked_x)
 same => n,Progress()
 same => n,Answer()
-same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
+; IVR anonsları kaydedilmesin diye MixMonitor burada başlatılmaz; AI yanıtladığında AMI MixMonitor, dahili/kuyrukta webrtc_agents (b) başlatır
 same => n,AudioSocket(${{CALL_UUID}},{audiosocket_host})
 same => n,Hangup()
 same => n(hangup_blocked_x),NoOp(KARA LISTE / TANIMSIZ DID / GUVENLIK ENGELI: Arayan reddedildi -> ${{CALLERID(num)}})
@@ -8488,7 +8488,7 @@ same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_
 same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?hangup_blocked_plus)
 same => n,Progress()
 same => n,Answer()
-same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
+; IVR anonsları kaydedilmesin diye MixMonitor burada başlatılmaz; AI yanıtladığında AMI MixMonitor, dahili/kuyrukta webrtc_agents (b) başlatır
 same => n,AudioSocket(${{CALL_UUID}},{audiosocket_host})
 same => n,Hangup()
 same => n(hangup_blocked_plus),NoOp(KARA LISTE / TANIMSIZ DID / GUVENLIK ENGELI: Arayan reddedildi -> ${{CALLERID(num)}})
@@ -8515,7 +8515,7 @@ same => n,Set(CURL_RESULT=${{CURL(http://{backend_host}/api/calls/register?call_
 same => n,GotoIf($["${{CURL_RESULT}}" = "BLOCKED"]?hangup_blocked_s)
 same => n,Progress()
 same => n,Answer()
-same => n,MixMonitor(/var/spool/asterisk/monitor/${{CALL_UUID}}.wav,r(/var/spool/asterisk/monitor/${{CALL_UUID}}_rx.wav)t(/var/spool/asterisk/monitor/${{CALL_UUID}}_tx.wav))
+; IVR anonsları kaydedilmesin diye MixMonitor burada başlatılmaz; AI yanıtladığında AMI MixMonitor, dahili/kuyrukta webrtc_agents (b) başlatır
 same => n,AudioSocket(${{CALL_UUID}},{audiosocket_host})
 same => n,Hangup()
 same => n(hangup_blocked_s),NoOp(KARA LISTE / GUVENLIK ENGELI: Arayan reddedildi -> ${{CALLERID(num)}})
@@ -58627,18 +58627,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.63",
+        "version": "v3.15.64",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.63",
+                "version": "v3.15.64",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "IVR & Karşılama Anonslarının Ses Kaydından Hariç Tutulması (Post-IVR MixMonitor)",
+                "summary": "Gelen aramalarda IVR karşılama menüsü ve ön anonsların ses kaydına dahil edilmesi engellendi; kayıt artık yalnızca AI temsilcisi veya canlı temsilci/kuyruk çağrıyı yanıtladığı anda başlar.",
+                "features": [
+                    {
+                        "title": "Post-IVR Akıllı MixMonitor Başlatma (AMI + Dialplan)",
+                        "desc": "Asterisk [default] dialplanındaki IVR öncesi erken MixMonitor kaldırıldı. Çağrı IVR menüsünden geçtikten sonra AI Temsilciye bağlandığında AMI MixMonitor (çift kanal RX/TX) tam görüşme anında başlatılır; dahili/kuyruk/GSM aktarımlarında ise yalnızca karşı taraf cevapladığında kayıt alınır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.63",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Kararlı Sürüm",
+                "badge_type": "stable",
                 "title": "Kullanım Kılavuzu & Dokümantasyon Portalı Güncellemesi (v3.19.1) + Yeni Stüdyo Dalga Oynatıcı Görseli",
                 "summary": "dokuman.nornia.com.tr kılavuzu v3.19.1 sürümüne yükseltildi; Ses Kayıtları bölümü yeni 240 çubuklu Stüdyo Dalga Popup Oynatıcısı görseli ve anlatımıyla yenilendi, AI AudioSocket FIR/AGC ses işleme ve CDR korumaları eklendi.",
                 "features": [

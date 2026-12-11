@@ -2777,7 +2777,7 @@ same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/register?call_i
 same => n,GotoIf($["${CURL_RESULT}" = "BLOCKED"]?hangup_blocked_x)
 same => n,Progress()
 same => n,Answer()
-same => n,MixMonitor(/var/spool/asterisk/monitor/${CALL_UUID}.wav,r(/var/spool/asterisk/monitor/${CALL_UUID}_rx.wav)t(/var/spool/asterisk/monitor/${CALL_UUID}_tx.wav))
+; IVR anonsları kaydedilmesin diye MixMonitor burada başlatılmaz; AI yanıtladığında AMI MixMonitor, dahili/kuyrukta webrtc_agents (b) başlatır
 same => n,AudioSocket(${CALL_UUID},127.0.0.1:9092)
 same => n,Hangup()
 same => n(hangup_blocked_x),NoOp(KARA LISTE / TANIMSIZ DID / GUVENLIK ENGELI: Arayan reddedildi -> ${CALLERID(num)})
@@ -2800,7 +2800,7 @@ same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/register?call_i
 same => n,GotoIf($["${CURL_RESULT}" = "BLOCKED"]?hangup_blocked_plus)
 same => n,Progress()
 same => n,Answer()
-same => n,MixMonitor(/var/spool/asterisk/monitor/${CALL_UUID}.wav,r(/var/spool/asterisk/monitor/${CALL_UUID}_rx.wav)t(/var/spool/asterisk/monitor/${CALL_UUID}_tx.wav))
+; IVR anonsları kaydedilmesin diye MixMonitor burada başlatılmaz; AI yanıtladığında AMI MixMonitor, dahili/kuyrukta webrtc_agents (b) başlatır
 same => n,AudioSocket(${CALL_UUID},127.0.0.1:9092)
 same => n,Hangup()
 same => n(hangup_blocked_plus),NoOp(KARA LISTE / TANIMSIZ DID / GUVENLIK ENGELI: Arayan reddedildi -> ${CALLERID(num)})
@@ -2827,7 +2827,7 @@ same => n,Set(CURL_RESULT=${CURL(http://127.0.0.1:8000/api/calls/register?call_i
 same => n,GotoIf($["${CURL_RESULT}" = "BLOCKED"]?hangup_blocked_s)
 same => n,Progress()
 same => n,Answer()
-same => n,MixMonitor(/var/spool/asterisk/monitor/${CALL_UUID}.wav,r(/var/spool/asterisk/monitor/${CALL_UUID}_rx.wav)t(/var/spool/asterisk/monitor/${CALL_UUID}_tx.wav))
+; IVR anonsları kaydedilmesin diye MixMonitor burada başlatılmaz; AI yanıtladığında AMI MixMonitor, dahili/kuyrukta webrtc_agents (b) başlatır
 same => n,AudioSocket(${CALL_UUID},127.0.0.1:9092)
 same => n,Hangup()
 same => n(hangup_blocked_s),NoOp(KARA LISTE / TANIMSIZ DID / GUVENLIK ENGELI: Arayan reddedildi -> ${CALLERID(num)})

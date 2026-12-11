@@ -3996,6 +3996,11 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
             route_action = call_eval.get("action")
             if route_action == "already_hungup":
                 try:
+                    from backend.services.ami_manager import stop_call_mixmonitor
+                    await stop_call_mixmonitor(call_id, delete_files=True)
+                except Exception:
+                    pass
+                try:
                     writer.close()
                     await writer.wait_closed()
                 except Exception:
@@ -4079,7 +4084,11 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                     set_live_extension_call_state(target_ext, "ringing", caller_number=caller_for_ring, call_id=call_id)
                 except Exception:
                     pass
-            from backend.services.ami_manager import redirect_call_to_human
+            from backend.services.ami_manager import redirect_call_to_human, stop_call_mixmonitor
+            try:
+                await stop_call_mixmonitor(call_id, delete_files=True)
+            except Exception:
+                pass
             await asyncio.sleep(0.3)
             success = await redirect_call_to_human(call_id, extension=target_ext, context="webrtc_agents", is_direct_route=True)
             if not success:
@@ -4124,13 +4133,24 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
                             await session.commit()
                 except Exception as unm_err:
                     print(f"[Unmapped DID DB Update Warning]: {unm_err}")
-            from backend.services.ami_manager import hangup_call
+            from backend.services.ami_manager import hangup_call, stop_call_mixmonitor
+            try:
+                await stop_call_mixmonitor(call_id, delete_files=True)
+            except Exception:
+                pass
             await hangup_call(call_id)
             writer.close()
             await writer.wait_closed()
             return
 
         ai_agent = call_eval.get("agent")
+        # Start Asterisk MixMonitor ONLY now (strictly AFTER IVR & pre-announcements finish) so IVR audio is never recorded!
+        if not active_ai_slot_key:
+            try:
+                from backend.services.ami_manager import start_call_mixmonitor
+                await start_call_mixmonitor(call_id, reset_existing=True, append=False)
+            except Exception as _mm_err:
+                print(f"[AudioSocket Post-IVR MixMonitor Warning]: {_mm_err}")
         try:
             async with AsyncSessionLocal() as session:
                 db_call = await session.get(Call, call_id)
