@@ -80,6 +80,12 @@ const DEFAULT_SIP_HEADERS = {
   target_subnets: "",
   extra_match_dids: "",
   transit_pbx_mode: false,
+  teams_sbc_mode: false,
+  teams_sbc_label: "",
+  teams_sbc_target_mode: "prefix_extension",
+  teams_sbc_prefix: "",
+  teams_sbc_did_prefix: "",
+  teams_sbc_outbound_as_subscriber: true,
   use_tunnel_proxy: false
 };
 
@@ -1465,7 +1471,7 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                                     if (typeof sh === "string") {
                                       try { sh = JSON.parse(sh); } catch (e) { sh = {}; }
                                     }
-                                    if (sh && (sh.local_bind_enabled && sh.local_bind_cidr || sh.transit_pbx_mode)) {
+                                    if (sh && (sh.local_bind_enabled && sh.local_bind_cidr || sh.transit_pbx_mode || sh.teams_sbc_mode)) {
                                       return (
                                         <div className="flex flex-wrap items-center gap-1 mt-0.5">
                                           {sh.local_bind_enabled && sh.local_bind_cidr && (
@@ -1478,6 +1484,12 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                                           {sh.transit_pbx_mode && (
                                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 text-[9px] font-extrabold w-fit">
                                               Transit Santral (Diğer PBX)
+                                            </span>
+                                          )}
+                                          {sh.teams_sbc_mode && (
+                                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${lightBg} ${text} border ${borderLight} text-[9px] font-extrabold w-fit`}>
+                                              {sh.teams_sbc_label || "Microsoft Teams / SBC"}
+                                              {sh.teams_sbc_prefix ? ` (${sh.teams_sbc_prefix}+Dahili)` : ""}
                                             </span>
                                           )}
                                         </div>
@@ -2254,6 +2266,178 @@ export default function PBXSettings({ viewMode = "pbx", backendHost = "localhost
                           </button>
                         </div>
                       </div>
+                    </div>
+
+                    {/* MICROSOFT TEAMS / RIBBON SBC ENTEGRASYON MODU */}
+                    <div className={`p-4 rounded-2xl border transition-colors ${newTrunk.sip_headers?.teams_sbc_mode ? `${lightBg} ${borderLight}` : "bg-slate-50/70 dark:bg-slate-950/30 border-slate-200/80 dark:border-slate-800"}`}>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <div className={`p-2 rounded-xl shrink-0 mt-0.5 ${newTrunk.sip_headers?.teams_sbc_mode ? `${bg} text-white` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400"}`}>
+                            <Network size={16} />
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2 flex-wrap">
+                              <span>Microsoft Teams / SBC Entegrasyonu (Ribbon SBC)</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${lightBg} ${text} ${borderLight}`}>
+                                Paralel Çaldırma + Abone Vekili
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                              Aktif edildiğinde abone profillerindeki <strong>Çalacak Cihazlar</strong> listesinde <strong>Microsoft Teams</strong> seçeneği otomatik görünür. Gelen, dahili, kuyruk ve çalma grubu çağrıları abonenin kendi cihazlarıyla eşzamanlı Ribbon SBC&apos;ye gönderilir; Ribbon üzerinden gelen aramalar ise eşleşen dahili yapmış gibi dışarı çıkarılıp CDR&apos;a işlenir.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0 self-start sm:self-center">
+                          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                            {newTrunk.sip_headers?.teams_sbc_mode ? "Aktif" : "Kapalı"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleSipHeaderChange("teams_sbc_mode", !newTrunk.sip_headers?.teams_sbc_mode)
+                            }
+                            className={`transition-colors ${
+                              newTrunk.sip_headers?.teams_sbc_mode ? text : "text-slate-400"
+                            }`}
+                            title="Microsoft Teams / Ribbon SBC Entegrasyonunu Aç/Kapat"
+                          >
+                            {newTrunk.sip_headers?.teams_sbc_mode ? <ToggleRight size={26} /> : <ToggleLeft size={26} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {newTrunk.sip_headers?.teams_sbc_mode && (
+                        <div className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-3.5">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div>
+                              <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block mb-1">
+                                CDR &amp; Profil Cihaz Etiketi
+                              </label>
+                              <input
+                                type="text"
+                                value={newTrunk.sip_headers?.teams_sbc_label || ""}
+                                onChange={(e) => handleSipHeaderChange("teams_sbc_label", e.target.value)}
+                                placeholder={`Örn: Microsoft Teams (${newTrunk.trunk_name || "Ribbon SBC"})`}
+                                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-white outline-none"
+                              />
+                              <p className="text-[9.5px] text-slate-400 mt-1">
+                                CDR raporundaki <strong>Kullanılan Cihaz</strong> alanında ve abone profili cihaz listesinde görünür.
+                              </p>
+                            </div>
+
+                            <div>
+                              <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block mb-1">
+                                Ribbon&apos;a Gönderilecek Hedef Numara Modu
+                              </label>
+                              <select
+                                value={newTrunk.sip_headers?.teams_sbc_target_mode || "prefix_extension"}
+                                onChange={(e) => handleSipHeaderChange("teams_sbc_target_mode", e.target.value)}
+                                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-white outline-none"
+                              >
+                                <option value="prefix_extension">Önek + Dahili (Örn: 81000 veya 1000)</option>
+                                <option value="original_did">Gelen Dış DID ile Gönder (İç/Kuyrukta Önek + Dahili)</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div>
+                              <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block mb-1">
+                                Dahili Öneki (Prefix — Gönderim &amp; Dönüş Eşleme)
+                              </label>
+                              <input
+                                type="text"
+                                value={newTrunk.sip_headers?.teams_sbc_prefix || ""}
+                                onChange={(e) => handleSipHeaderChange("teams_sbc_prefix", e.target.value)}
+                                placeholder="Boş bırakılabilir veya örn: 8 / 0212555 / +90212555"
+                                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-white outline-none"
+                              />
+                              <p className="text-[9.5px] text-slate-400 mt-1">
+                                Giderken dahili önüne eklenir; Ribbon&apos;dan arama gelirken bu önek soyularak ilgili dahiliye eşlenir.
+                              </p>
+                            </div>
+
+                            {(newTrunk.sip_headers?.teams_sbc_target_mode || "prefix_extension") === "original_did" ? (
+                              <div>
+                                <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block mb-1">
+                                  Gelen DID Öneki (Opsiyonel)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={newTrunk.sip_headers?.teams_sbc_did_prefix || ""}
+                                  onChange={(e) => handleSipHeaderChange("teams_sbc_did_prefix", e.target.value)}
+                                  placeholder="Boş = DID aynen gider, örn: + veya 90"
+                                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-white outline-none"
+                                />
+                                <p className="text-[9.5px] text-slate-400 mt-1">
+                                  Dışarıdan gelen DID numarasını Ribbon&apos;a gönderirken başına eklenecek opsiyonel önek.
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <div>
+                                  <div className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200">
+                                    Ribbon&apos;dan Gelen Aramaları Dahili Olarak Çıkar
+                                  </div>
+                                  <div className="text-[9.5px] text-slate-400 mt-0.5">
+                                    Teams dış/iç aramaları eşleşen abonenin ACL, CallerID, kayıt ve CDR hesabına işlenir.
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSipHeaderChange(
+                                      "teams_sbc_outbound_as_subscriber",
+                                      newTrunk.sip_headers?.teams_sbc_outbound_as_subscriber === false
+                                    )
+                                  }
+                                  className={`transition-colors shrink-0 ${
+                                    newTrunk.sip_headers?.teams_sbc_outbound_as_subscriber !== false ? text : "text-slate-400"
+                                  }`}
+                                >
+                                  {newTrunk.sip_headers?.teams_sbc_outbound_as_subscriber !== false ? (
+                                    <ToggleRight size={24} />
+                                  ) : (
+                                    <ToggleLeft size={24} />
+                                  )}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {(newTrunk.sip_headers?.teams_sbc_target_mode || "prefix_extension") === "original_did" && (
+                            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                              <div>
+                                <div className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200">
+                                  Ribbon&apos;dan Gelen Aramaları Dahili Olarak Çıkar (Abone Vekili)
+                                </div>
+                                <div className="text-[9.5px] text-slate-400 mt-0.5">
+                                  Teams kullanıcısı arama yaptığında eşleşen Nornia dahilisinin ACL, CallerID, ses kaydı ve CDR raporlarına işlenir.
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSipHeaderChange(
+                                    "teams_sbc_outbound_as_subscriber",
+                                    newTrunk.sip_headers?.teams_sbc_outbound_as_subscriber === false
+                                  )
+                                }
+                                className={`transition-colors shrink-0 ${
+                                  newTrunk.sip_headers?.teams_sbc_outbound_as_subscriber !== false ? text : "text-slate-400"
+                                }`}
+                              >
+                                {newTrunk.sip_headers?.teams_sbc_outbound_as_subscriber !== false ? (
+                                  <ToggleRight size={24} />
+                                ) : (
+                                  <ToggleLeft size={24} />
+                                )}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

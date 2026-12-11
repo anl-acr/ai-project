@@ -5393,6 +5393,98 @@ def _sanitize_trunk_name(name: str) -> str:
     return clean or "trunk"
 
 
+def _get_active_teams_sbc_trunks(tenant_id: str = "tenant-default", extra_trunks: Optional[List[dict]] = None) -> List[Dict[str, Any]]:
+    """
+    Returns all active SIP Trunks configured with `sip_headers.teams_sbc_mode == True`
+    (e.g. Ribbon SBC for Microsoft Teams Direct Routing), strictly scoped to `tenant_id`.
+    """
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    is_def_tid = eff_tid in ("tenant-default", "default")
+    trunks_src: List[dict] = []
+    seen_names = set()
+
+    def _add_list(items):
+        for item in (items or []):
+            if not isinstance(item, dict):
+                continue
+            raw_nm = str(item.get("trunk_name") or item.get("name") or "").strip()
+            key_nm = raw_nm.lower() or str(item.get("id") or "")
+            if not key_nm or key_nm in seen_names:
+                continue
+            seen_names.add(key_nm)
+            trunks_src.append(item)
+
+    _add_list(extra_trunks)
+    _add_list(settings_db.get("trunks", []))
+
+    out: List[Dict[str, Any]] = []
+    for t in trunks_src:
+        if t.get("is_active") is False:
+            continue
+        t_tid = str(t.get("tenant_id") or "tenant-default").strip()
+        if eff_tid not in ("all", "global"):
+            if is_def_tid and t_tid not in ("tenant-default", "default", ""):
+                continue
+            if not is_def_tid and t_tid != eff_tid:
+                continue
+        sh = _parse_trunk_sip_headers(t)
+        if not bool(sh.get("teams_sbc_mode", False)):
+            continue
+        raw_nm = str(t.get("trunk_name") or t.get("name") or "").strip()
+        if not raw_nm:
+            continue
+        safe_nm = _sanitize_trunk_name(raw_nm)
+        t_mode = str(sh.get("teams_sbc_target_mode") or "prefix_extension").strip().lower()
+        if t_mode not in ("prefix_extension", "original_did"):
+            t_mode = "prefix_extension"
+        try:
+            tr_port = int(t.get("port") or 5060)
+        except Exception:
+            tr_port = 5060
+        custom_label = str(sh.get("teams_sbc_label") or "").strip()
+        eff_label = custom_label or f"Microsoft Teams ({raw_nm})"
+        out.append({
+            "id": str(t.get("id") or safe_nm),
+            "trunk_name": raw_nm,
+            "safe_name": safe_nm,
+            "host": str(t.get("host") or "").strip(),
+            "port": tr_port,
+            "trunk_type": str(t.get("trunk_type") or "peer").strip().lower(),
+            "tenant_id": t_tid or "tenant-default",
+            "label": eff_label,
+            "target_mode": t_mode,
+            "prefix": str(sh.get("teams_sbc_prefix") or "").strip(),
+            "did_prefix": str(sh.get("teams_sbc_did_prefix") or "").strip(),
+            "outbound_as_subscriber": bool(sh.get("teams_sbc_outbound_as_subscriber", True)),
+        })
+    return out
+
+
+def _user_has_teams_ring_enabled(user_obj: dict, any_profile: bool = False) -> bool:
+    """Returns True if the subscriber's active profile (or any profile when any_profile=True) includes 'teams'."""
+    if not isinstance(user_obj, dict):
+        return False
+    act_prof_id = str(user_obj.get("active_profile") or "available").strip()
+    raw_profs = user_obj.get("profiles")
+    if isinstance(raw_profs, str) and raw_profs.strip().startswith("["):
+        try:
+            raw_profs = json.loads(raw_profs)
+        except Exception:
+            raw_profs = None
+    if not isinstance(raw_profs, list):
+        return False
+    if any_profile:
+        return any(
+            isinstance(p, dict) and isinstance(p.get("devices"), list) and ("teams" in p.get("devices"))
+            for p in raw_profs
+        )
+    prof = next((p for p in raw_profs if isinstance(p, dict) and str(p.get("id") or "") == act_prof_id), None)
+    if not isinstance(prof, dict):
+        return False
+    devs = prof.get("devices")
+    return isinstance(devs, list) and ("teams" in devs)
+
+
 def _extract_trunk_local_bind_info(trunk_obj: dict) -> Optional[Dict[str, Any]]:
     """Extracts per-trunk /30 VLAN local IP binding & remote SBC/Media subnet info from sip_headers."""
     import ipaddress
@@ -7376,8 +7468,10 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
             and str(qd.get("trunk") or "").strip() != ""
             for qd in raw_q_devs
         )
+        u_tid_q = str(u_obj.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+        has_active_teams_sbc = _user_has_teams_ring_enabled(u_obj, any_profile=True) and bool(_get_active_teams_sbc_trunks(u_tid_q))
         pen_i = max(0, int(penalty_val or 0))
-        if has_active_vsub:
+        if has_active_vsub or has_active_teams_sbc:
             return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{raw_nm}\n"
         return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{raw_nm},hint:{ext_s}@webrtc_agents\n"
 
@@ -7661,9 +7755,10 @@ def _build_trunk_inbound_contexts(trunks_list: list, backend_host: str = "127.0.
             else:
                 lines.append("same => n,Set(RESOLVED_DID=${EXTEN})")
 
-            # Preserve original caller for forwarding / outbound headers
+            # Preserve original caller & inbound DID for forwarding / outbound headers / Teams SBC DID mode
             lines.append("same => n,Set(__ORIG_CALLER_NUM=${CALLERID(num)})")
             lines.append("same => n,Set(__ORIG_CALLER_NAME=${CALLERID(name)})")
+            lines.append("same => n,Set(__ORIG_INBOUND_DID=${RESOLVED_DID})")
 
             # 3. Call Limit Check (Inbound / Both)
             if limit_enabled and limit_dir in ("both", "inbound"):
@@ -7672,7 +7767,30 @@ def _build_trunk_inbound_contexts(trunks_list: list, backend_host: str = "127.0.
                 lines.append(f"same => n,GotoIf($[${{GROUP_COUNT({name}@trunk_limit)}} > {max_ch}]?limit_exceeded)")
 
             is_transit_pbx = bool(sip_hdrs.get("transit_pbx_mode", False))
-            if is_transit_pbx:
+            is_teams_sbc_out = bool(sip_hdrs.get("teams_sbc_mode", False)) and bool(sip_hdrs.get("teams_sbc_outbound_as_subscriber", True))
+            if is_teams_sbc_out:
+                lines.append("same => n,Set(SBC_PAI=${PJSIP_HEADER(read,P-Asserted-Identity)})")
+                lines.append("same => n,Set(SBC_RPID=${PJSIP_HEADER(read,Remote-Party-ID)})")
+                lines.append("same => n,Set(CURLOPT(conntimeout)=1)")
+                lines.append("same => n,Set(CURLOPT(httptimeout)=2)")
+                lines.append(f"same => n,Set(SBC_SUB=${{CURL(http://{backend_host}/api/sbc/resolve_subscriber?trunk={name}&caller=${{URIENCODE(${{CALLERID(num)}})}}&callee=${{URIENCODE(${{RESOLVED_DID}})}}&pai=${{URIENCODE(${{SBC_PAI}})}}&rpid=${{URIENCODE(${{SBC_RPID}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})")
+                lines.append("same => n,GotoIf($[\"${CUT(SBC_SUB,|,1)}\" = \"ALLOW\"]?sbc_sub_route)")
+                lines.append("same => n,GotoIf($[\"${SBC_SUB}\" = \"FALLBACK_TRANSIT\"]?sbc_sub_fb)")
+                lines.append("same => n,Hangup(21)")
+                lines.append("same => n(sbc_sub_route),Set(SBC_EXT=${CUT(SBC_SUB,|,2)})")
+                lines.append("same => n,Set(SBC_NAME=${CUT(SBC_SUB,|,3)})")
+                lines.append("same => n,Set(__SBC_DEVICE_LABEL=${CUT(SBC_SUB,|,4)})")
+                lines.append("same => n,Set(SBC_CALLEE=${CUT(SBC_SUB,|,5)})")
+                lines.append("same => n,Set(CALLERID(num)=${SBC_EXT})")
+                lines.append("same => n,Set(CALLERID(name)=${SBC_NAME})")
+                lines.append(f"same => n,NoOp(TEAMS SBC ABONE ARAMASI [{name}]: Dahili=${{SBC_EXT}} (${{SBC_NAME}}) -> Hedef=${{SBC_CALLEE}}, Cihaz=${{SBC_DEVICE_LABEL}})")
+                lines.append("same => n,Goto(webrtc_agents,${SBC_CALLEE},1)")
+                lines.append(f"same => n(sbc_sub_fb),NoOp(TEAMS SBC ESLESMEYEN ARAYAN [{name}]: ${{CALLERID(num)}} -> ${{RESOLVED_DID}})")
+                if is_transit_pbx:
+                    lines.append("same => n,Goto(trunk-transit-out,${RESOLVED_DID},1)")
+                else:
+                    lines.append("same => n,Goto(default,${RESOLVED_DID},1)")
+            elif is_transit_pbx:
                 lines.append(f"same => n,NoOp(TRANSIT SANTRAL TRUNK [{name}]: Dis arama istegi -> ${{RESOLVED_DID}} Arayan=${{CALLERID(num)}})")
                 lines.append("same => n,Goto(trunk-transit-out,${RESOLVED_DID},1)")
             else:
@@ -8334,7 +8452,7 @@ same => n(rg_after_join),GotoIf($["${{RG_ST}}" = "FAILOVER" | "${{RG_MEMBERS}}" 
 same => n,Set(RG_START_EP=${{EPOCH}})
 same => n,Set(RG_LAST_PER_EP=${{EPOCH}})
 same => n,GotoIf($["${{RG_STRAT}}" = "ringall"]?rg_do_ringall:rg_do_seq_init)
-same => n(rg_do_ringall),Set(RG_ALL_EPS=${{CURL(http://{backend_host}/api/ring-groups/resolve_dial_list?members=${{URIENCODE(${{RG_MEMBERS}})}}&skip_busy=${{RG_SKIP_BUSY}})}})
+same => n(rg_do_ringall),Set(RG_ALL_EPS=${{CURL(http://{backend_host}/api/ring-groups/resolve_dial_list?members=${{URIENCODE(${{RG_MEMBERS}})}}&skip_busy=${{RG_SKIP_BUSY}}&caller_channel=${{URIENCODE(${{CHANNEL(name)}})}}&incoming_did=${{URIENCODE(${{ORIG_INBOUND_DID}})}})}})
 same => n,GotoIf($["${{RG_ALL_EPS}}" = "" | "${{RG_ALL_EPS}}" = "NONE"]?rg_exec_failover)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{RG_ALL_EPS}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?rg_exec_failover)
@@ -8376,7 +8494,7 @@ same => n,GotoIf($["${{RG_PER_ANN}}" = "" | $[${{EPOCH}} - ${{RG_LAST_PER_EP}}] 
 same => n,Answer()
 same => n,Playback(/var/spool/asterisk/monitor/${{RG_PER_ANN}})
 same => n,Set(RG_LAST_PER_EP=${{EPOCH}})
-same => n(rg_seq_chk_mem),Set(RG_MEM_EPS=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{URIENCODE(${{RG_CUR_MEM}})}}&format=list&caller_channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
+same => n(rg_seq_chk_mem),Set(RG_MEM_EPS=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{URIENCODE(${{RG_CUR_MEM}})}}&format=list&caller_channel=${{URIENCODE(${{CHANNEL(name)}})}}&incoming_did=${{URIENCODE(${{ORIG_INBOUND_DID}})}})}})
 same => n,GotoIf($["${{RG_MEM_EPS}}" = "" | "${{RG_MEM_EPS}}" = "NONE"]?rg_seq_next)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{RG_MEM_EPS}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?rg_seq_next)
@@ -8856,7 +8974,7 @@ same => n,GotoIf($["${{FWD_STATUS}}"="LOOP"]?fwd_loop_blocked)
 same => n,GotoIf($["${{FWD_STATUS}}"="ALLOW"]?forward_call:dial_pjsip)
 
 ; 2. PJSIP Dahili Arama (WebPhone + Tüm Aktif SIP Cihazları Eşzamanlı + 2. Çağrı / Meşgul Anonsu)
-same => n(dial_pjsip),Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&caller_channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
+same => n(dial_pjsip),Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&caller_channel=${{URIENCODE(${{CHANNEL(name)}})}}&incoming_did=${{URIENCODE(${{ORIG_INBOUND_DID}})}})}})
 same => n,GotoIf($["${{AG_EP_LIST}}" = "NONE" | "${{AG_EP_LIST}}" = ""]?after_dial_pjsip)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = ""]?after_dial_pjsip)
@@ -9087,7 +9205,7 @@ exten => _[1-9]X.,1,NoOp(Kuyruk Temsilci Cihaz Dagitim: Dahili=${{EXTEN}}, Calle
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger){jb_dialplan_line}
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&for_queue=1&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}})}})
+same => n,Set(AG_EP_LIST=${{CURL(http://{backend_host}/api/subscriber/resolve_agent_ring_targets?extension=${{EXTEN}}&format=list&for_queue=1&queue_ext=${{URIENCODE(${{CUR_Q_EXT}})}}&incoming_did=${{URIENCODE(${{ORIG_INBOUND_DID}})}})}})
 same => n,GotoIf($["${{AG_EP_LIST}}" = "NONE" | "${{AG_EP_LIST}}" = ""]?ag_unavailable)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${{AG_EP_LIST}}))
 same => n,GotoIf($["${{MULTI_DIAL_STR}}" = "" | "${{MULTI_DIAL_STR}}" = "PJSIP/"]?ag_unavailable)
@@ -11027,18 +11145,31 @@ async def resolve_outbound_dial_endpoint(
             resolved_target_num = transform_info.get("trunk_dial_number") or dial_num or callee
 
         active_trunks = [t for t in trunks_list if t.get("is_active", True) is not False]
-        if is_transit_call:
-            # Anti-loop protection: never send a transit call back out via the peer PBX trunk it came from or any transit_pbx_mode trunk
-            filtered_transit = []
-            for t in active_trunks:
-                sh_t = _parse_trunk_sip_headers(t)
-                if sh_t.get("transit_pbx_mode"):
+        explicit_rule_trunk_low = ""
+        if isinstance(matched_rule, dict):
+            explicit_rule_trunk_low = str(matched_rule.get("trunk_name") or matched_rule.get("trunk") or "").strip().lower()
+        # Anti-loop protection:
+        # 1. Never send a call back out via the exact trunk it arrived from.
+        # 2. Never pick a `teams_sbc_mode` trunk as a generic PSTN operator trunk unless an outbound rule explicitly targets it.
+        # 3. For transit calls, also exclude any `transit_pbx_mode` trunk.
+        filtered_out_trunks = []
+        for t in active_trunks:
+            sh_t = _parse_trunk_sip_headers(t)
+            t_raw_nm = str(t.get("trunk_name") or t.get("name") or "")
+            t_safe_nm = _sanitize_trunk_name(t_raw_nm)
+            if src_trunk_low and (t_raw_nm.lower() == src_trunk_low or t_safe_nm.lower() == src_trunk_low):
+                continue
+            if is_transit_call and sh_t.get("transit_pbx_mode"):
+                continue
+            if sh_t.get("teams_sbc_mode"):
+                is_explicit_match = bool(
+                    explicit_rule_trunk_low
+                    and (t_raw_nm.lower() == explicit_rule_trunk_low or t_safe_nm.lower() == explicit_rule_trunk_low)
+                )
+                if not is_explicit_match:
                     continue
-                t_raw_nm = str(t.get("trunk_name") or t.get("name") or "")
-                if src_trunk_low and (t_raw_nm.lower() == src_trunk_low or _sanitize_trunk_name(t_raw_nm).lower() == src_trunk_low):
-                    continue
-                filtered_transit.append(t)
-            active_trunks = filtered_transit
+            filtered_out_trunks.append(t)
+        active_trunks = filtered_out_trunks
 
         if not active_trunks:
             if int(try_idx or 0) > 0 or is_transit_call:
@@ -25239,7 +25370,12 @@ async def check_outbound_call(
             if isinstance(hd_s_v, dict) and str(hd_s_v.get("extension") or "").strip() == caller_str:
                 allowed_dev_eps.add(str(hd_dev_k).strip().lower())
         chan_s = str(channel or "").strip().lower()
-        is_desk_endpoint_chan = any(
+        is_teams_sbc_chan = any(
+            chan_s.startswith(f"pjsip/{st['safe_name'].lower()}-")
+            or chan_s.startswith(f"pjsip/{st['trunk_name'].lower()}-")
+            for st in _get_active_teams_sbc_trunks(eff_out_tid)
+        )
+        is_desk_endpoint_chan = is_teams_sbc_chan or any(
             (chan_s.startswith(f"{ep_l}-") if "/" in ep_l else (
                 chan_s.startswith(f"pjsip/{ep_l}-")
                 or chan_s.startswith(f"sip/{ep_l}-")
@@ -25557,11 +25693,12 @@ async def log_invalid_dialplan_call(
     return Response(content="LOGGED", media_type="text/plain")
 
 @app.get("/api/subscriber/resolve_agent_ring_targets")
-async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_queue: int = 0, queue_ext: str = "", caller_channel: str = "", db: AsyncSession = Depends(get_db)):
+async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_queue: int = 0, queue_ext: str = "", caller_channel: str = "", incoming_did: str = "", db: AsyncSession = Depends(get_db)):
     """
-    Resolves the WebRTC endpoint and all active SIP Devices (`sip_devices`) for a subscriber
-    according to their active profile's enabled devices (`web_phone`, `desk_phone`, `pc_app`, `mobile_app`).
-    - When `format=list`: returns `&`-joined endpoint list (e.g. `1000&Ab8kP2x9&EvTel2`) or `NONE`.
+    Resolves the WebRTC endpoint, all active SIP Devices (`sip_devices`), and any enabled
+    Microsoft Teams / Ribbon SBC parallel ring targets for a subscriber according to their
+    active profile's enabled devices (`web_phone`, `desk_phone`, `pc_app`, `mobile_app`, `teams`).
+    - When `format=list`: returns `&`-joined endpoint list (e.g. `1000&Ab8kP2x9&Ribbon_SBC/sip:81000@10.0.0.5:5060`) or `NONE`.
     - Default legacy format: returns `<web_ep>:<primary_desk_ep>` or `NONE`.
     """
     from fastapi import Response
@@ -25863,6 +26000,47 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
                 if hd_ep_clean and hd_ep_clean not in active_sip_eps and hd_ep_clean != web_ep:
                     active_sip_eps.append(hd_ep_clean)
 
+    # Microsoft Teams / Ribbon SBC Parallel Forking when subscriber enabled "teams" in active profile
+    if "teams" in prof_devices:
+        u_tid_teams = str(user_dict.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+        if trunks_lookup is None:
+            trunks_lookup = []
+            try:
+                res_tr_t = await db.execute(select(Trunk).order_by(Trunk.id))
+                for row_tr_t in res_tr_t.scalars().all():
+                    trunks_lookup.append({c.name: getattr(row_tr_t, c.name) for c in row_tr_t.__table__.columns})
+            except Exception:
+                pass
+        teams_sbc_trunks = _get_active_teams_sbc_trunks(u_tid_teams, extra_trunks=trunks_lookup)
+        caller_chan_low = str(caller_channel or "").strip().lower()
+        clean_in_did = re.sub(r"[^0-9+]", "", str(incoming_did or "").strip())
+        for ts_tr in teams_sbc_trunks:
+            safe_ts_nm = ts_tr["safe_name"]
+            raw_ts_nm = ts_tr["trunk_name"]
+            # Anti-loop: never fork back to the same Ribbon SBC trunk that originated this call
+            if caller_chan_low and (
+                caller_chan_low.startswith(f"pjsip/{safe_ts_nm.lower()}-")
+                or caller_chan_low.startswith(f"pjsip/{raw_ts_nm.lower()}-")
+            ):
+                continue
+            ts_mode = ts_tr["target_mode"]
+            ts_pfx = re.sub(r"[^0-9a-zA-Z*#+_.-]", "", ts_tr["prefix"])
+            ts_did_pfx = re.sub(r"[^0-9a-zA-Z*#+_.-]", "", ts_tr["did_prefix"])
+            if ts_mode == "original_did" and len(re.sub(r"\D", "", clean_in_did)) >= 5:
+                ts_dial_num = f"{ts_did_pfx}{clean_in_did}"
+            else:
+                ts_dial_num = f"{ts_pfx}{ext_str}"
+            if not ts_dial_num:
+                continue
+            ts_host = ts_tr["host"]
+            ts_port = ts_tr["port"]
+            if ts_tr["trunk_type"] == "account" or not ts_host:
+                ts_ep_target = f"{ts_dial_num}@{safe_ts_nm}"
+            else:
+                ts_ep_target = f"{safe_ts_nm}/sip:{ts_dial_num}@{ts_host}:{ts_port}"
+            if ts_ep_target and ts_ep_target not in active_sip_eps:
+                active_sip_eps.append(ts_ep_target)
+
     if fmt_clean == "list":
         all_eps = ([web_ep] if web_ep else []) + active_sip_eps
         if caller_channel and len(all_eps) > 1:
@@ -25871,7 +26049,10 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
                 c_ep_low = m_cc.group(1).strip().lower()
                 filtered_eps = [
                     ep_x for ep_x in all_eps
-                    if ep_x.lower() != c_ep_low and ep_x.lower() != f"sip/{c_ep_low}" and ep_x.lower() != f"sccp/{c_ep_low}"
+                    if ep_x.lower() != c_ep_low
+                    and ep_x.lower() != f"sip/{c_ep_low}"
+                    and ep_x.lower() != f"sccp/{c_ep_low}"
+                    and not ep_x.lower().startswith(f"{c_ep_low}/")
                 ]
                 if filtered_eps:
                     all_eps = filtered_eps
@@ -25888,6 +26069,205 @@ async def resolve_agent_ring_targets(extension: str = "", format: str = "", for_
     if live_extension_call_state.get(ext_str, {}).get("state") != "busy":
         set_live_extension_call_state(ext_str, "ringing")
     return Response(content=f"{web_ep}:{desk_ep}", media_type="text/plain")
+
+
+@app.get("/api/trunks/teams-sbc-status")
+async def get_teams_sbc_status(request: Request, db: AsyncSession = Depends(get_db)):
+    """
+    Lightweight status endpoint accessible to both Admins and Agents/Subscribers so
+    Subscriber Profile screens know whether to reveal the 'Microsoft Teams' ring device option.
+    """
+    u_info = get_user_info(request)
+    eff_tid = str((u_info or {}).get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    db_trunks_list = []
+    try:
+        res_t = await db.execute(select(Trunk).order_by(Trunk.id))
+        for r_t in res_t.scalars().all():
+            db_trunks_list.append({c.name: getattr(r_t, c.name) for c in r_t.__table__.columns})
+    except Exception:
+        pass
+    active_ts = _get_active_teams_sbc_trunks(eff_tid, extra_trunks=db_trunks_list)
+    return {
+        "enabled": len(active_ts) > 0,
+        "trunks": [
+            {
+                "id": t["id"],
+                "trunk_name": t["trunk_name"],
+                "label": t["label"],
+                "target_mode": t["target_mode"],
+                "prefix": t["prefix"],
+                "outbound_as_subscriber": t["outbound_as_subscriber"],
+            }
+            for t in active_ts
+        ],
+    }
+
+
+@app.get("/api/sbc/resolve_subscriber", response_class=PlainTextResponse)
+async def resolve_sbc_subscriber(
+    trunk: str = "",
+    caller: str = "",
+    callee: str = "",
+    pai: str = "",
+    rpid: str = "",
+    channel: str = "",
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Resolves an inbound call arriving from a Ribbon SBC / Microsoft Teams trunk into the matching
+    active Nornia subscriber so outbound & internal calls execute under that exact extension's
+    ACL, CallerID, Outbound Rules, MixMonitor Recording, and CDR attribution.
+    Returns:
+      - `ALLOW|<ext>|<full_name>|<device_label>|<clean_callee>`
+      - `FALLBACK_TRANSIT` (if no subscriber matched and transit fallback is desired)
+      - `DENY` (if trunk is not an authorized active Teams/SBC trunk)
+    """
+    tr_key = str(trunk or "").strip()
+    if not tr_key:
+        return "DENY"
+
+    db_trunks_list = []
+    try:
+        res_t = await db.execute(select(Trunk).order_by(Trunk.id))
+        for r_t in res_t.scalars().all():
+            db_trunks_list.append({c.name: getattr(r_t, c.name) for c in r_t.__table__.columns})
+    except Exception:
+        pass
+
+    active_ts = _get_active_teams_sbc_trunks("all", extra_trunks=db_trunks_list)
+    tr_key_low = tr_key.lower()
+    matched_ts = next(
+        (
+            t for t in active_ts
+            if t["safe_name"].lower() == tr_key_low or t["trunk_name"].lower() == tr_key_low
+        ),
+        None,
+    )
+    if not matched_ts or not matched_ts.get("outbound_as_subscriber"):
+        return "DENY"
+
+    eff_tid = matched_ts["tenant_id"]
+    is_def_tid = eff_tid in ("tenant-default", "default")
+
+    # Collect tenant's active subscribers (DB + settings_db merged)
+    users_pool: List[dict] = []
+    seen_exts = set()
+    try:
+        res_u = await db.execute(select(SystemUser).where(SystemUser.is_active == True))
+        for u_row in res_u.scalars().all():
+            u_tid = str(getattr(u_row, "tenant_id", "") or "tenant-default").strip()
+            if is_def_tid and u_tid not in ("tenant-default", "default", ""):
+                continue
+            if not is_def_tid and u_tid != eff_tid:
+                continue
+            ext_u = str(getattr(u_row, "extension", "") or "").strip()
+            if ext_u and ext_u not in seen_exts:
+                seen_exts.add(ext_u)
+                users_pool.append({
+                    "extension": ext_u,
+                    "full_name": str(getattr(u_row, "full_name", "") or ext_u).strip(),
+                    "outbound_caller_id": str(getattr(u_row, "outbound_caller_id", "") or "").strip(),
+                })
+    except Exception:
+        pass
+    for u_s in (settings_db.get("users", []) or []):
+        if not isinstance(u_s, dict) or u_s.get("is_active") is False:
+            continue
+        u_tid = str(u_s.get("tenant_id") or "tenant-default").strip()
+        if is_def_tid and u_tid not in ("tenant-default", "default", ""):
+            continue
+        if not is_def_tid and u_tid != eff_tid:
+            continue
+        ext_u = str(u_s.get("extension") or "").strip()
+        if ext_u and ext_u not in seen_exts:
+            seen_exts.add(ext_u)
+            users_pool.append({
+                "extension": ext_u,
+                "full_name": str(u_s.get("full_name") or u_s.get("name") or ext_u).strip(),
+                "outbound_caller_id": str(u_s.get("outbound_caller_id") or "").strip(),
+            })
+
+    def _extract_sip_user_token(raw_val: str) -> str:
+        s = str(raw_val or "").strip()
+        if not s:
+            return ""
+        m_sip = re.search(r"(?:sips?:)([^@;>\s]+)", s, re.IGNORECASE)
+        if m_sip:
+            s = m_sip.group(1).strip()
+        return re.sub(r"[^0-9+]", "", s)
+
+    candidate_nums = []
+    for raw_c in (caller, pai, rpid):
+        tok = _extract_sip_user_token(raw_c)
+        if tok and tok not in candidate_nums:
+            candidate_nums.append(tok)
+
+    pfx_clean = re.sub(r"[^0-9+]", "", matched_ts.get("prefix") or "")
+    pfx_digits = re.sub(r"\D", "", pfx_clean)
+    did_pfx_digits = re.sub(r"\D", "", matched_ts.get("did_prefix") or "")
+
+    matched_user = None
+    # 1. Exact extension match (raw or after stripping configured prefix / DID prefix / leading +)
+    ext_map = {u["extension"]: u for u in users_pool}
+    for c_raw in candidate_nums:
+        c_digits = re.sub(r"\D", "", c_raw)
+        variants = [c_raw, c_digits]
+        if pfx_clean and c_raw.startswith(pfx_clean):
+            variants.append(c_raw[len(pfx_clean):])
+        if pfx_digits and c_digits.startswith(pfx_digits):
+            variants.append(c_digits[len(pfx_digits):])
+        if did_pfx_digits and c_digits.startswith(did_pfx_digits):
+            variants.append(c_digits[len(did_pfx_digits):])
+        for v in variants:
+            v_d = re.sub(r"\D", "", v)
+            if v_d and v_d in ext_map:
+                matched_user = ext_map[v_d]
+                break
+        if matched_user:
+            break
+
+    # 2. Match via subscriber's outbound_caller_id (exact or last 10 digits)
+    if not matched_user:
+        for c_raw in candidate_nums:
+            c_d = re.sub(r"\D", "", c_raw)
+            if len(c_d) < 7:
+                continue
+            for u in users_pool:
+                oc_d = re.sub(r"\D", "", u.get("outbound_caller_id") or "")
+                if oc_d and (oc_d == c_d or (len(oc_d) >= 10 and len(c_d) >= 10 and oc_d[-10:] == c_d[-10:])):
+                    matched_user = u
+                    break
+            if matched_user:
+                break
+
+    # 3. Unique suffix match (e.g., Ribbon sends full DID +902125551000 and unique subscriber ext is 1000)
+    if not matched_user:
+        for c_raw in candidate_nums:
+            c_d = re.sub(r"\D", "", c_raw)
+            if len(c_d) < 5:
+                continue
+            suffix_hits = [u for u in users_pool if len(u["extension"]) >= 3 and c_d.endswith(u["extension"])]
+            if len(suffix_hits) == 1:
+                matched_user = suffix_hits[0]
+                break
+
+    if not matched_user:
+        print(f"[Teams SBC Resolver] Eslesen dahili bulunamadi (trunk={tr_key}, caller={caller}, pai={pai}) -> FALLBACK_TRANSIT")
+        return "FALLBACK_TRANSIT"
+
+    # Normalize callee number (strip leading +90 -> 0 for Turkish PSTN dialing in webrtc_agents, or strip +)
+    callee_clean = re.sub(r"[^0-9+*#]", "", str(callee or "").strip())
+    if callee_clean.startswith("+90") and len(callee_clean) == 13:
+        callee_clean = "0" + callee_clean[3:]
+    elif callee_clean.startswith("90") and len(callee_clean) == 12:
+        callee_clean = "0" + callee_clean[2:]
+    elif callee_clean.startswith("+"):
+        callee_clean = callee_clean[1:]
+
+    safe_fn = matched_user["full_name"].replace("|", " ").replace("\r", "").replace("\n", "").strip()
+    safe_lbl = matched_ts["label"].replace("|", " ").replace("\r", "").replace("\n", "").strip()
+    print(f"[Teams SBC Resolver] Eslesme: Trunk={tr_key}, Caller={caller} -> Dahili={matched_user['extension']} ({safe_fn}), Hedef={callee_clean}, Cihaz={safe_lbl}")
+    return f"ALLOW|{matched_user['extension']}|{safe_fn}|{safe_lbl}|{callee_clean}"
 
 
 def _extract_active_fwd_rule_target(f_obj: Any) -> Optional[str]:
@@ -32755,6 +33135,19 @@ def _resolve_call_device_info_from_channel(channel_str: str = "", ext_hint: str 
     from backend.services.autoprovision_service import normalize_user_sip_devices
 
     ep_low = ep_name.lower()
+
+    # Check if channel belongs to a Microsoft Teams / Ribbon SBC trunk (shows clean Teams/Ribbon label in CDR!)
+    for ts_tr in _get_active_teams_sbc_trunks("all"):
+        if ep_low == ts_tr["safe_name"].lower() or ep_low == ts_tr["trunk_name"].lower():
+            return {
+                "label": ts_tr["label"],
+                "device_name": ts_tr["label"],
+                "device_type": "teams_sbc",
+                "brand_model": ts_tr["trunk_name"],
+                "sip_username": ep_name,
+                "channel": ch_s,
+            }
+
     is_legacy_sip_chan = ch_s.upper().startswith("SIP/")
     is_sccp_chan = ch_s.upper().startswith("SCCP/")
     matched_dev = None
@@ -59085,18 +59478,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.84",
+        "version": "v3.15.85",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.84",
+                "version": "v3.15.85",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Microsoft Teams / Ribbon SBC Entegrasyonu (Paralel Çaldırma, Abone Vekili Dış Arama & CDR Cihaz Etiketi)",
+                "summary": "Dış Hat (SIP Trunk) ayarlarına 'Microsoft Teams / SBC Entegrasyonu (Ribbon SBC)' modu eklendi. Aktif edildiğinde abone profillerindeki 'Çalacak Cihazlar' listesinde Microsoft Teams dinamik olarak belirir; direkt, dahili, kuyruk ve çalma grubu çağrıları önek+dahili veya gelen DID modunda Ribbon'a paralel çaldırılır. Ribbon'dan gelen dış/iç aramalar ilgili abonenin dahilisi yapmış gibi çıkarılır ve CDR 'Kullanılan Cihaz' alanında Teams/Ribbon etiketi gösterilir.",
+                "features": [
+                    {
+                        "title": "Dış Hat (Trunk) Microsoft Teams / Ribbon SBC Modu",
+                        "desc": "Önek + Dahili veya Gelen DID ile gönderim seçenekleri, özelleştirilebilir CDR/profil cihaz etiketi, anti-loop koruması ve Abone Vekili (Outbound as Subscriber) anahtarı eklendi."
+                    },
+                    {
+                        "title": "Abone Profillerinde Dinamik Microsoft Teams Cihaz Seçimi",
+                        "desc": "Tenant'ta aktif bir Teams/SBC dış hattı varsa hem yönetici hem kullanıcı profil ekranındaki 'Bu Profilde Çalacak Cihazlar' listesinde Microsoft Teams seçeneği otomatik görünür; direkt, kuyruk ve çalma grubu çağrılarında eşzamanlı çalar."
+                    },
+                    {
+                        "title": "Ribbon Üzerinden Abone Kimliğiyle Dış/İç Arama & CDR Cihaz Etiketi",
+                        "desc": "Ribbon SBC'den gelen aramalar prefix/CallerID eşlemesiyle ilgili Nornia dahilisinin ACL, CallerID, ses kaydı ve CDR raporlarına işlenir; hem gelen hem giden Teams görüşmelerinde 'Kullanılan Cihaz' alanında Ribbon/Teams etiketi görünür."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.84",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Ses Kesilme/Yanko Düzeltmesi, Tek Cümle Transfer Anonsu & Adaş (Aynı İsimde Çoklu Kişi) Ayrımı",
                 "summary": "Anons sonu erken mikrofon açılmasının yol açtığı GSM yanko kesilmesi giderilerek 120ms/80ms akıcı jitter ön tamponu eklendi; isimle transferde çift 'yönlendiriyorum' tekrarı kaldırıldı ve aynı isimde birden fazla personel (örn. 2x Anıl Acar) olduğunda departman/lokasyon/dahili sorarak ayırt etme desteği eklendi.",
                 "features": [
@@ -71543,9 +71959,11 @@ async def resolve_ring_group_dialplan(
 async def resolve_ring_group_dial_list(
     members: str = "",
     skip_busy: int = 1,
+    caller_channel: str = "",
+    incoming_did: str = "",
     db: AsyncSession = Depends(get_db),
 ):
-    """Combines all active endpoints (WebPhone + PJSIP + Cisco SCCP + Cisco SIP + Hot-Desk) for `ringall`."""
+    """Combines all active endpoints (WebPhone + PJSIP + Cisco SCCP + Cisco SIP + Hot-Desk + Microsoft Teams SBC) for `ringall`."""
     exts = [e.strip() for e in str(members or "").split(",") if e.strip()]
     if not exts:
         return "NONE"
@@ -71555,7 +71973,14 @@ async def resolve_ring_group_dial_list(
             st = str((live_extension_call_state.get(ext_i) or {}).get("state") or "").strip().lower()
             if st in ("busy", "inuse", "onhold"):
                 continue
-        resp = await resolve_agent_ring_targets(extension=ext_i, format="list", for_queue=0, caller_channel="", db=db)
+        resp = await resolve_agent_ring_targets(
+            extension=ext_i,
+            format="list",
+            for_queue=0,
+            caller_channel=caller_channel,
+            incoming_did=incoming_did,
+            db=db,
+        )
         body = resp.body.decode("utf-8", errors="ignore").strip() if hasattr(resp, "body") else ""
         if body and body != "NONE":
             for ep in body.split("&"):

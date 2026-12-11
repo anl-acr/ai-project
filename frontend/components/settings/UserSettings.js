@@ -53,6 +53,7 @@ import { PRESET_AVATARS, AVATAR_CATEGORIES, ALL_AVATAR_ITEMS } from "../../utils
 import {
   DEFAULT_USER_PROFILES,
   RING_DEVICES_METADATA,
+  buildRingDevicesList,
   normalizeUserProfiles
 } from "../../utils/userProfileDefaults";
 import {
@@ -701,6 +702,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
   // Associations Fields
   const [trunksList, setTrunksList] = useState([]);
+  const [teamsSbcStatus, setTeamsSbcStatus] = useState({ enabled: false, trunks: [] });
   const [outboundRules, setOutboundRules] = useState([]);
   const [callPickupGroups, setCallPickupGroups] = useState([]);
   const [selectedOutboundRules, setSelectedOutboundRules] = useState([]);
@@ -1023,7 +1025,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         resQueues,
         resRingGroups,
         resAgents,
-        resAnns
+        resAnns,
+        resTeamsSbc
       ] = await Promise.all([
         safeFetch(`/api/settings/tenants`).catch(() => null),
         safeFetch(`/api/settings/roles`).catch(() => null),
@@ -1036,7 +1039,8 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         safeFetch(`/api/settings/queues`).catch(() => null),
         safeFetch(`/api/settings/ring-groups`).catch(() => null),
         safeFetch(`/api/settings/ai-agents`).catch(() => null),
-        safeFetch(`/api/settings/announcements`).catch(() => null)
+        safeFetch(`/api/settings/announcements`).catch(() => null),
+        safeFetch(`/api/trunks/teams-sbc-status`).catch(() => null)
       ]);
 
       if (resTenants?.ok) {
@@ -1050,6 +1054,15 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
       if (resTrunks?.ok) {
         const dataTrunks = await resTrunks.json().catch(() => null);
         if (dataTrunks) setTrunksList(Array.isArray(dataTrunks) ? dataTrunks : (dataTrunks?.trunks || []));
+      }
+      if (resTeamsSbc?.ok) {
+        const dataTeamsSbc = await resTeamsSbc.json().catch(() => null);
+        if (dataTeamsSbc && typeof dataTeamsSbc === "object") {
+          setTeamsSbcStatus({
+            enabled: Boolean(dataTeamsSbc.enabled),
+            trunks: Array.isArray(dataTeamsSbc.trunks) ? dataTeamsSbc.trunks : []
+          });
+        }
       }
       if (resOut?.ok) {
         const dataOut = await resOut.json().catch(() => null);
@@ -5395,7 +5408,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                             <div className="flex items-center gap-3">
                                                 <button
                                                     type="button"
-                                                    onClick={() => updateCurrentProfile({ devices: ["desk_phone", "mobile_app", "web_phone", "pc_app"] })}
+                                                    onClick={() => updateCurrentProfile({ devices: buildRingDevicesList(teamsSbcStatus).map((d) => d.id) })}
                                                     className="text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:underline"
                                                 >
                                                     Tüm Cihazları Seç
@@ -5417,7 +5430,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                 1. Bu Profilde Çalacak Cihazlar (Device Seçimi)
                                             </label>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                                {RING_DEVICES_METADATA.map((dev) => {
+                                                {buildRingDevicesList(teamsSbcStatus).map((dev) => {
                                                     const checked = Array.isArray(currentProf.devices) && currentProf.devices.includes(dev.id);
                                                     return (
                                                         <div
@@ -5439,7 +5452,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                         >
                                                             <div className="flex items-center gap-3.5 min-w-0">
                                                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${checked ? `${lightBg} ${text}` : "bg-slate-100 dark:bg-slate-800 text-slate-400"}`}>
-                                                                    {dev.id === "mobile_app" ? <Smartphone size={18} /> : dev.id === "desk_phone" ? <Phone size={18} /> : <Monitor size={18} />}
+                                                                    {dev.id === "mobile_app" ? <Smartphone size={18} /> : dev.id === "desk_phone" ? <Phone size={18} /> : dev.id === "teams" ? <Users size={18} /> : <Monitor size={18} />}
                                                                 </div>
                                                                 <div className="min-w-0">
                                                                     <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{dev.label}</div>

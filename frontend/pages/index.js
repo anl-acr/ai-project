@@ -162,6 +162,7 @@ import dynamic from "next/dynamic";
 import {
   DEFAULT_USER_PROFILES,
   RING_DEVICES_METADATA,
+  buildRingDevicesList,
   normalizeUserProfiles
 } from "../utils/userProfileDefaults";
 import {
@@ -1207,6 +1208,7 @@ export default function Home() {
   const [topbarDropIndicator, setTopbarDropIndicator] = useState(null);
   const [pinCatalogSearch, setPinCatalogSearch] = useState("");
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [teamsSbcStatus, setTeamsSbcStatus] = useState({ enabled: false, trunks: [] });
   const [systemUsers, setSystemUsers] = useState([]);
   const [agentAvatar, setAgentAvatar] = useState("https://api.dicebear.com/7.x/avataaars/svg?seed=Felix");
   const [profileAvatarCategory, setProfileAvatarCategory] = useState("all");
@@ -1234,6 +1236,24 @@ export default function Home() {
   const [fwdNoAnswerTarget, setFwdNoAnswerTarget] = useState("");
   const [fwdNoAnswerTimeout, setFwdNoAnswerTimeout] = useState(30);
   const [agentRingtone, setAgentRingtone] = useState("classic");
+
+  useEffect(() => {
+    if (!settingsModalOpen || !isLoggedIn) return;
+    let cancelled = false;
+    const proto = typeof window !== "undefined" ? window.location.protocol : "http:";
+    fetch(`${proto}//${backendHost}/api/trunks/teams-sbc-status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d && typeof d === "object") {
+          setTeamsSbcStatus({
+            enabled: Boolean(d.enabled),
+            trunks: Array.isArray(d.trunks) ? d.trunks : []
+          });
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [settingsModalOpen, isLoggedIn, backendHost]);
 
   // Audio devices selection states
   const [audioDevices, setAudioDevices] = useState({ inputs: [], outputs: [] });
@@ -9240,7 +9260,7 @@ export default function Home() {
                           <div className="flex items-center gap-2.5 text-[11px]">
                             <button
                               type="button"
-                              onClick={() => updateCurProf({ devices: ["desk_phone", "mobile_app", "web_phone", "pc_app"] })}
+                              onClick={() => updateCurProf({ devices: buildRingDevicesList(teamsSbcStatus).map((d) => d.id) })}
                               className="font-bold text-slate-600 dark:text-slate-300 hover:underline"
                             >
                               Tümü
@@ -9262,7 +9282,7 @@ export default function Home() {
                             1. Çalacak Cihazlar (Device)
                           </label>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {RING_DEVICES_METADATA.map((dev) => {
+                            {buildRingDevicesList(teamsSbcStatus).map((dev) => {
                               const checked = Array.isArray(curProf.devices) && curProf.devices.includes(dev.id);
                               return (
                                 <div
@@ -9284,7 +9304,7 @@ export default function Home() {
                                 >
                                   <div className="flex items-center gap-3 min-w-0">
                                     <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${checked ? `${lightBg} ${text}` : "bg-slate-100 dark:bg-slate-800 text-slate-400"}`}>
-                                      {dev.id === "mobile_app" ? <Smartphone size={16} /> : dev.id === "desk_phone" ? <Phone size={16} /> : <Monitor size={16} />}
+                                      {dev.id === "mobile_app" ? <Smartphone size={16} /> : dev.id === "desk_phone" ? <Phone size={16} /> : dev.id === "teams" ? <Users size={16} /> : <Monitor size={16} />}
                                     </div>
                                     <div className="min-w-0">
                                       <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{dev.label}</div>

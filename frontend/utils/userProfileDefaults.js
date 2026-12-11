@@ -62,6 +62,30 @@ export const RING_DEVICES_METADATA = [
   { id: "pc_app", label: "PC Uygulaması", desc: "Masaüstü softphone uygulaması" }
 ];
 
+export const TEAMS_RING_DEVICE_META = {
+  id: "teams",
+  label: "Microsoft Teams",
+  desc: "Ribbon SBC üzerinden paralel çaldırma"
+};
+
+export const buildRingDevicesList = (teamsSbcStatus = null) => {
+  if (!teamsSbcStatus || !teamsSbcStatus.enabled) {
+    return RING_DEVICES_METADATA;
+  }
+  const trunks = Array.isArray(teamsSbcStatus.trunks) ? teamsSbcStatus.trunks : [];
+  const firstLbl = trunks.length > 0 && trunks[0]?.label ? trunks[0].label : "";
+  const extraCount = trunks.length > 1 ? ` (+${trunks.length - 1})` : "";
+  return [
+    ...RING_DEVICES_METADATA,
+    {
+      ...TEAMS_RING_DEVICE_META,
+      desc: firstLbl
+        ? `${firstLbl}${extraCount} üzerinden paralel çaldırma`
+        : TEAMS_RING_DEVICE_META.desc
+    }
+  ];
+};
+
 const normalizeForwardingRuleObj = (rawRule) => {
   let obj = rawRule;
   if (typeof obj === "string") {

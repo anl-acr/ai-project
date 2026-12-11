@@ -2283,11 +2283,35 @@ same => n,Hangup()
                 t_lines.append("same => n,Set(RESOLVED_DID=${EXTEN})")
             t_lines.append("same => n,Set(__ORIG_CALLER_NUM=${CALLERID(num)})")
             t_lines.append("same => n,Set(__ORIG_CALLER_NAME=${CALLERID(name)})")
+            t_lines.append("same => n,Set(__ORIG_INBOUND_DID=${RESOLVED_DID})")
             if limit_enabled and limit_dir in ("both", "inbound"):
                 t_lines.append(f"same => n,Set(GROUP(trunk_limit)={tname})")
                 t_lines.append(f"same => n,GotoIf($[${{GROUP_COUNT({tname}@trunk_limit)}} > {max_ch}]?limit_exceeded)")
             is_transit_pbx_s = bool(sh.get("transit_pbx_mode", False))
-            if is_transit_pbx_s:
+            is_teams_sbc_out_s = bool(sh.get("teams_sbc_mode", False)) and bool(sh.get("teams_sbc_outbound_as_subscriber", True))
+            if is_teams_sbc_out_s:
+                t_lines.append("same => n,Set(SBC_PAI=${PJSIP_HEADER(read,P-Asserted-Identity)})")
+                t_lines.append("same => n,Set(SBC_RPID=${PJSIP_HEADER(read,Remote-Party-ID)})")
+                t_lines.append("same => n,Set(CURLOPT(conntimeout)=1)")
+                t_lines.append("same => n,Set(CURLOPT(httptimeout)=2)")
+                t_lines.append(f"same => n,Set(SBC_SUB=${{CURL(http://127.0.0.1:8000/api/sbc/resolve_subscriber?trunk={tname}&caller=${{URIENCODE(${{CALLERID(num)}})}}&callee=${{URIENCODE(${{RESOLVED_DID}})}}&pai=${{URIENCODE(${{SBC_PAI}})}}&rpid=${{URIENCODE(${{SBC_RPID}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})")
+                t_lines.append("same => n,GotoIf($[\"${CUT(SBC_SUB,|,1)}\" = \"ALLOW\"]?sbc_sub_route)")
+                t_lines.append("same => n,GotoIf($[\"${SBC_SUB}\" = \"FALLBACK_TRANSIT\"]?sbc_sub_fb)")
+                t_lines.append("same => n,Hangup(21)")
+                t_lines.append("same => n(sbc_sub_route),Set(SBC_EXT=${CUT(SBC_SUB,|,2)})")
+                t_lines.append("same => n,Set(SBC_NAME=${CUT(SBC_SUB,|,3)})")
+                t_lines.append("same => n,Set(__SBC_DEVICE_LABEL=${CUT(SBC_SUB,|,4)})")
+                t_lines.append("same => n,Set(SBC_CALLEE=${CUT(SBC_SUB,|,5)})")
+                t_lines.append("same => n,Set(CALLERID(num)=${SBC_EXT})")
+                t_lines.append("same => n,Set(CALLERID(name)=${SBC_NAME})")
+                t_lines.append(f"same => n,NoOp(TEAMS SBC ABONE ARAMASI [{tname}]: Dahili=${{SBC_EXT}} (${{SBC_NAME}}) -> Hedef=${{SBC_CALLEE}}, Cihaz=${{SBC_DEVICE_LABEL}})")
+                t_lines.append("same => n,Goto(webrtc_agents,${SBC_CALLEE},1)")
+                t_lines.append(f"same => n(sbc_sub_fb),NoOp(TEAMS SBC ESLESMEYEN ARAYAN [{tname}]: ${{CALLERID(num)}} -> ${{RESOLVED_DID}})")
+                if is_transit_pbx_s:
+                    t_lines.append("same => n,Goto(trunk-transit-out,${RESOLVED_DID},1)")
+                else:
+                    t_lines.append("same => n,Goto(default,${RESOLVED_DID},1)")
+            elif is_transit_pbx_s:
                 t_lines.append(f"same => n,NoOp(TRANSIT SANTRAL TRUNK [{tname}]: Dis arama istegi -> ${{RESOLVED_DID}} Arayan=${{CALLERID(num)}})")
                 t_lines.append("same => n,Goto(trunk-transit-out,${RESOLVED_DID},1)")
             else:
@@ -2646,7 +2670,7 @@ same => n(rg_after_join),GotoIf($["${RG_ST}" = "FAILOVER" | "${RG_MEMBERS}" = ""
 same => n,Set(RG_START_EP=${EPOCH})
 same => n,Set(RG_LAST_PER_EP=${EPOCH})
 same => n,GotoIf($["${RG_STRAT}" = "ringall"]?rg_do_ringall:rg_do_seq_init)
-same => n(rg_do_ringall),Set(RG_ALL_EPS=${CURL(http://127.0.0.1:8000/api/ring-groups/resolve_dial_list?members=${URIENCODE(${RG_MEMBERS})}&skip_busy=${RG_SKIP_BUSY})})
+same => n(rg_do_ringall),Set(RG_ALL_EPS=${CURL(http://127.0.0.1:8000/api/ring-groups/resolve_dial_list?members=${URIENCODE(${RG_MEMBERS})}&skip_busy=${RG_SKIP_BUSY}&caller_channel=${URIENCODE(${CHANNEL(name)})}&incoming_did=${URIENCODE(${ORIG_INBOUND_DID})})})
 same => n,GotoIf($["${RG_ALL_EPS}" = "" | "${RG_ALL_EPS}" = "NONE"]?rg_exec_failover)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${RG_ALL_EPS}))
 same => n,GotoIf($["${MULTI_DIAL_STR}" = ""]?rg_exec_failover)
@@ -2688,7 +2712,7 @@ same => n,GotoIf($["${RG_PER_ANN}" = "" | $[${EPOCH} - ${RG_LAST_PER_EP}] < ${RG
 same => n,Answer()
 same => n,Playback(/var/spool/asterisk/monitor/${RG_PER_ANN})
 same => n,Set(RG_LAST_PER_EP=${EPOCH})
-same => n(rg_seq_chk_mem),Set(RG_MEM_EPS=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${URIENCODE(${RG_CUR_MEM})}&format=list&caller_channel=${URIENCODE(${CHANNEL(name)})})})
+same => n(rg_seq_chk_mem),Set(RG_MEM_EPS=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${URIENCODE(${RG_CUR_MEM})}&format=list&caller_channel=${URIENCODE(${CHANNEL(name)})}&incoming_did=${URIENCODE(${ORIG_INBOUND_DID})})})
 same => n,GotoIf($["${RG_MEM_EPS}" = "" | "${RG_MEM_EPS}" = "NONE"]?rg_seq_next)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${RG_MEM_EPS}))
 same => n,GotoIf($["${MULTI_DIAL_STR}" = ""]?rg_seq_next)
@@ -3141,7 +3165,7 @@ same => n,GotoIf($["${FWD_STATUS}"="LOOP"]?fwd_loop_blocked)
 same => n,GotoIf($["${FWD_STATUS}"="ALLOW"]?forward_call:dial_pjsip)
 
 ; 2. PJSIP Dahili Arama (WebPhone + Tüm Aktif SIP Cihazları Eşzamanlı + 2. Çağrı / Meşgul Anonsu)
-same => n(dial_pjsip),Set(AG_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${EXTEN}&format=list&caller_channel=${URIENCODE(${CHANNEL(name)})})})
+same => n(dial_pjsip),Set(AG_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${EXTEN}&format=list&caller_channel=${URIENCODE(${CHANNEL(name)})}&incoming_did=${URIENCODE(${ORIG_INBOUND_DID})})})
 same => n,GotoIf($["${AG_EP_LIST}" = "NONE" | "${AG_EP_LIST}" = ""]?after_dial_pjsip)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${AG_EP_LIST}))
 same => n,GotoIf($["${MULTI_DIAL_STR}" = ""]?after_dial_pjsip)
@@ -3372,7 +3396,7 @@ exten => _[1-9]X.,1,NoOp(Kuyruk Temsilci Cihaz Dagitim: Dahili=${EXTEN}, CallerI
 same => n,Set(__DYNAMIC_FEATURES=rec_pause_toggle#call_flip_trigger)__JB_DIALPLAN_LINE__
 same => n,Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
-same => n,Set(AG_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${EXTEN}&format=list&for_queue=1&queue_ext=${URIENCODE(${CUR_Q_EXT})})})
+same => n,Set(AG_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${EXTEN}&format=list&for_queue=1&queue_ext=${URIENCODE(${CUR_Q_EXT})}&incoming_did=${URIENCODE(${ORIG_INBOUND_DID})})})
 same => n,GotoIf($["${AG_EP_LIST}" = "NONE" | "${AG_EP_LIST}" = ""]?ag_unavailable)
 same => n,Gosub(build_multi_pjsip_dial_sub,s,1(${AG_EP_LIST}))
 same => n,GotoIf($["${MULTI_DIAL_STR}" = "" | "${MULTI_DIAL_STR}" = "PJSIP/"]?ag_unavailable)
@@ -4293,8 +4317,24 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
                 and str(qd.get("trunk") or "").strip() != ""
                 for qd in raw_qd
             )
+            raw_p_s = u_obj.get("profiles")
+            if isinstance(raw_p_s, str) and raw_p_s.strip().startswith("["):
+                try:
+                    raw_p_s = json.loads(raw_p_s)
+                except Exception:
+                    raw_p_s = None
+            has_teams_prof_s = isinstance(raw_p_s, list) and any(
+                isinstance(p, dict) and isinstance(p.get("devices"), list) and ("teams" in p.get("devices"))
+                for p in raw_p_s
+            )
+            has_teams_tr_s = any(
+                isinstance(tr_i, dict)
+                and tr_i.get("is_active") is not False
+                and bool((json.loads(tr_i.get("sip_headers")) if isinstance(tr_i.get("sip_headers"), str) and tr_i.get("sip_headers").strip().startswith("{") else (tr_i.get("sip_headers") or {})).get("teams_sbc_mode", False))
+                for tr_i in (sdata.get("trunks") or [])
+            )
             pen_i = max(0, int(penalty_val or 0))
-            if has_vsub_s:
+            if has_vsub_s or (has_teams_prof_s and has_teams_tr_s):
                 return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{nm}\n"
             return f"member => Local/{ext_s}@queue_agent_ring/n,{pen_i},{nm},hint:{ext_s}@webrtc_agents\n"
 
