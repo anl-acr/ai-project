@@ -58734,18 +58734,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.67",
+        "version": "v3.15.68",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.67",
+                "version": "v3.15.68",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Tüm Rapor Detay Pencerelerine Tek Tıkla Filtrelenmiş Excel İndirme Butonu",
+                "summary": "Sistemdeki tüm rapor detay/drilldown popup pencerelerinde kapatma (X) butonunun soluna dinamik tema renkli Excel indirme butonu eklendi.",
+                "features": [
+                    {
+                        "title": "8 Rapor Detay Penceresinde Birleşik Excel Dışa Aktarım",
+                        "desc": "Abone Çağrı Özeti, Acil Durum Bildirim Oturumu, Detaylı Arama Akışı & Transfer Zinciri, Görüşme Metni (Transkript), Görüşme Özet Detayı, Kalite Değerlendirme Analizi (QA), Temsilci Kronolojisi (filtreli), Temsilci Çağrı Detayları ve Kuyruk Çağrı Detayları pencerelerinin tamamında o anki filtrelenmiş/seçili içerik tek tıkla .xlsx olarak indirilebilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.67",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Masa Telefonu & Giden Çağrı Kontrollü/Kör Transfer Tam Rapor ve Ses Kaydı Güvencesi",
                 "summary": "Masa telefonlarından (SIP REFER, Cisco/Yealink/Fanvil/Grandstream, #1/*2) ve Web Phone'dan yapılan tüm gelen/giden, kör/kontrollü transferlerde raporlama ve ses kaydı sürekliliği güvence altına alındı.",
                 "features": [

@@ -63,6 +63,7 @@ import {
   Table as TableIcon
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
+import * as XLSX from "../../utils/excelHelper";
 import DateTimePickerInput from "../common/DateTimePickerInput";
 import WaveformAudioPlayer from "../common/WaveformAudioPlayer";
 import StudioAudioPlayerModal from "../common/StudioAudioPlayerModal";
@@ -7636,6 +7637,49 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               timelineCallFlowData?.trace
           );
 
+          const handleExportTimelineCallExcel = () => {
+            const wb = XLSX.utils.book_new();
+            const cust = getCustomerNumber(selectedTimelineCall) || "-";
+            const summaryRows = [
+              {
+                "Çağrı ID": selectedTimelineCall.id || "-",
+                "Tarih / Saat": formatDate(selectedTimelineCall.start_time),
+                "Numara": cust,
+                "Yön": modalDir,
+                "Durum": `${modalStatus}${modalVoicemail ? " (Sesli Posta)" : ""}`,
+                "Görüşen Abone / Temsilci": modalAgent.display || "-",
+                "Kapatan Taraf": hangupLabel || "-",
+                "Kullanılan Cihaz": modalDeviceLabel || "-",
+                "Görüşme Süresi (sn)": Number(selectedTimelineCall.talk_duration || 0),
+                "Toplam Süre (sn)": Number(selectedTimelineCall.duration || 0),
+              },
+            ];
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "Cagri_Ozeti");
+            if (Array.isArray(timelineSteps) && timelineSteps.length > 0) {
+              const stepRows = timelineSteps.map((st, idx) => ({
+                "Sıra": idx + 1,
+                "Zaman": st.time || "-",
+                "Adım": st.title || "-",
+                "Detay": st.desc || "-",
+              }));
+              XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stepRows), "Arama_Akisi");
+            }
+            if (modalTransfer?.chain?.length > 0) {
+              const trRows = modalTransfer.chain.map((h, idx) => ({
+                "Adım": idx + 1,
+                "Transfer Tipi": h.type_label || h.type || "-",
+                "Aktaran": `${h.from_name || ""} (${h.from_ext || ""})`.trim(),
+                "Hedef": `${h.to_name || ""} (${h.to_ext || ""})`.trim(),
+                "Cihaz": h.device_source || "-",
+                "Zaman": h.timestamp ? formatDate(h.timestamp) : "-",
+              }));
+              XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(trRows), "Transfer_Zinciri");
+            }
+            const safeNum = String(cust).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20) || "cagri";
+            const safeId = String(selectedTimelineCall.id || "").slice(0, 8) || "detay";
+            XLSX.writeFile(wb, `Cagri_Akisi_${safeNum}_${safeId}.xlsx`);
+          };
+
           return (
           <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200 p-4">
             <div
@@ -7654,15 +7698,29 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     <p className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider mt-0.5">Çağrı Yönlendirme, Transfer, Pickup ve Ses Kayıt Bölümleri</p>
                   </div>
                 </div>
-                <button 
-                  onClick={() => {
-                    setIsTimelineOpen(false);
-                    setSelectedTimelineCall(null);
-                  }}
-                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportTimelineCallExcel}
+                    title="Çağrı Akış Detayını Excel Olarak İndir"
+                    aria-label="Çağrı akış detayını indir"
+                    className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer`}
+                  >
+                    <Download size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsTimelineOpen(false);
+                      setSelectedTimelineCall(null);
+                    }}
+                    title="Kapat"
+                    aria-label="Kapat"
+                    className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               {/* Call Summary Panel */}
@@ -8163,15 +8221,52 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     <p className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider mt-0.5">Call Transcript Dialogue</p>
                   </div>
                 </div>
-                <button 
-                  onClick={() => {
-                    setIsTranscriptPopupOpen(false);
-                    setSelectedTranscriptCall(null);
-                  }}
-                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={popupLoading || popupTranscripts.length === 0}
+                    onClick={() => {
+                      if (!popupTranscripts.length) return;
+                      const cust = getCustomerNumber(selectedTranscriptCall) || "-";
+                      const rows = popupTranscripts.map((turn, idx) => {
+                        const isCust = turn.speaker === "customer" || turn.speaker === "user";
+                        const isAi = turn.speaker === "ai";
+                        const rawStr = String(turn.text || "");
+                        const origM = rawStr.match(/^(.*?)\n\[\[ORIG:([A-Z-]+)\]\]\s*(.*)$/s);
+                        const transM = !origM ? rawStr.match(/^(.*?)\n\[\[TRANS:([A-Z-]+)\]\]\s*(.*)$/s) : null;
+                        return {
+                          "Sıra": idx + 1,
+                          "Zaman": formatDate(turn.timestamp),
+                          "Konuşmacı": isAi ? "Yapay Zeka" : isCust ? "Müşteri" : "Müşteri Temsilcisi",
+                          "Konuşma Metni": origM ? origM[1].trim() : transM ? transM[1].trim() : rawStr,
+                          "Çeviri / Orijinal": origM ? origM[3].trim() : transM ? transM[3].trim() : "",
+                        };
+                      });
+                      const wb = XLSX.utils.book_new();
+                      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Gorusme_Metni");
+                      const safeNum = String(cust).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20) || "cagri";
+                      const safeId = String(selectedTranscriptCall.id || "").slice(0, 8) || "metin";
+                      XLSX.writeFile(wb, `Gorusme_Metni_${safeNum}_${safeId}.xlsx`);
+                    }}
+                    title={`Görüşme Metnini Excel Olarak İndir (${popupTranscripts.length} satır)`}
+                    aria-label="Görüşme metnini indir"
+                    className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+                  >
+                    <Download size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsTranscriptPopupOpen(false);
+                      setSelectedTranscriptCall(null);
+                    }}
+                    title="Kapat"
+                    aria-label="Kapat"
+                    className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               {/* Call Summary Panel */}
@@ -8273,15 +8368,49 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     <p className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider mt-0.5">Call Artificial Intelligence Summary</p>
                   </div>
                 </div>
-                <button 
-                  onClick={() => {
-                    setIsSummaryPopupOpen(false);
-                    setSelectedTranscriptCall(null);
-                  }}
-                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cust = getCustomerNumber(selectedTranscriptCall) || "-";
+                      const summaryText = !isInvalidSummaryText(selectedTranscriptCall.summary)
+                        ? selectedTranscriptCall.summary
+                        : buildClientFallbackSummary(popupTranscripts) || "Özet bulunmuyor.";
+                      const rows = [
+                        {
+                          "Çağrı ID": selectedTranscriptCall.id || "-",
+                          "Tarih / Saat": formatDate(selectedTranscriptCall.start_time),
+                          "Numara": cust,
+                          "Yön": getCallDirection(selectedTranscriptCall),
+                          "Durum": getCallStatus(selectedTranscriptCall),
+                          "Görüşme Özeti": summaryText,
+                        },
+                      ];
+                      const wb = XLSX.utils.book_new();
+                      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Gorusme_Ozeti");
+                      const safeNum = String(cust).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20) || "cagri";
+                      const safeId = String(selectedTranscriptCall.id || "").slice(0, 8) || "ozet";
+                      XLSX.writeFile(wb, `Gorusme_Ozeti_${safeNum}_${safeId}.xlsx`);
+                    }}
+                    title="Görüşme Özetini Excel Olarak İndir"
+                    aria-label="Görüşme özetini indir"
+                    className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer`}
+                  >
+                    <Download size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSummaryPopupOpen(false);
+                      setSelectedTranscriptCall(null);
+                    }}
+                    title="Kapat"
+                    aria-label="Kapat"
+                    className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               {/* Call Summary Panel */}
@@ -8345,16 +8474,59 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     <p className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider mt-0.5">Automated QA & Evaluation Correction</p>
                   </div>
                 </div>
-                <button 
-                  onClick={() => {
-                    setIsQAPopupOpen(false);
-                    setSelectedQACall(null);
-                    setQaModalData(null);
-                  }}
-                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cust = getCustomerNumber(selectedQACall) || "-";
+                      const wb = XLSX.utils.book_new();
+                      XLSX.utils.book_append_sheet(
+                        wb,
+                        XLSX.utils.json_to_sheet([
+                          {
+                            "Çağrı ID": selectedQACall.id || "-",
+                            "Numara": cust,
+                            "Temsilci": getConversant(selectedQACall) || "-",
+                            "Tarih / Saat": formatDate(selectedQACall.start_time),
+                            "Toplam Kalite Puanı": `${qaModalData.total_score ?? 0} / 100`,
+                          },
+                        ]),
+                        "QA_Ozeti"
+                      );
+                      const criteriaRows = (qaModalData.breakdown || []).map((rule, idx) => ({
+                        "Sıra": idx + 1,
+                        "Kriter / Soru": rule.question || "-",
+                        "Ağırlık (Ceza Puanı)": `-${rule.penalty || 10}`,
+                        "Değerlendirme": rule.satisfied ? "Evet (Uyumlu)" : "Hayır (Uyumsuz)",
+                        "Gerekçe / Not": rule.reason || rule.note || "-",
+                      }));
+                      if (criteriaRows.length > 0) {
+                        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(criteriaRows), "Kriter_Detaylari");
+                      }
+                      const safeNum = String(cust).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20) || "cagri";
+                      const safeId = String(selectedQACall.id || "").slice(0, 8) || "qa";
+                      XLSX.writeFile(wb, `Kalite_Analizi_${safeNum}_${safeId}.xlsx`);
+                    }}
+                    title="Kalite Değerlendirme Analizini Excel Olarak İndir"
+                    aria-label="Kalite değerlendirme analizini indir"
+                    className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer`}
+                  >
+                    <Download size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsQAPopupOpen(false);
+                      setSelectedQACall(null);
+                      setQaModalData(null);
+                    }}
+                    title="Kapat"
+                    aria-label="Kapat"
+                    className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               {/* Call QA Overview Panel */}
@@ -12723,7 +12895,62 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                       </div>
 
                       {/* Agent Timeline Detail Popup Modal (Opened via Magnifier Button) */}
-                      {modalAgent && (
+                      {modalAgent && (() => {
+                        const allModalEvents = modalAgent.events || [];
+                        const getEventFilterCategory = (type) => {
+                          if (type === "login" || type === "logout" || type === "profile_change") return "login_logout";
+                          if (type === "break_start" || type === "break_end") return "breaks";
+                          if (type === "call_inbound") return "inbound";
+                          if (type === "call_outbound" || type === "call_internal") return "outbound";
+                          if (type === "call_missed" || type === "call_missed_outbound" || type === "call_rejected") return "missed";
+                          return "actions";
+                        };
+                        const filterCategories = [
+                          { id: "login_logout", label: "Login / Logout", dot: "bg-emerald-500" },
+                          { id: "breaks", label: "Molalar", dot: "bg-amber-500" },
+                          { id: "inbound", label: "Gelen Çağrılar", dot: "bg-blue-500" },
+                          { id: "outbound", label: "Giden Çağrılar", dot: "bg-indigo-500" },
+                          { id: "missed", label: "Cevapsız Çağrılar", dot: "bg-rose-500" },
+                          { id: "actions", label: "Transfer / Diğer", dot: "bg-purple-500" }
+                        ];
+                        const isAllSelected = timelineModalEventFilters.length === 0 || timelineModalEventFilters.length === filterCategories.length;
+                        const filteredModalEvents = isAllSelected
+                          ? allModalEvents
+                          : allModalEvents.filter((ev) => timelineModalEventFilters.includes(getEventFilterCategory(ev.type)));
+
+                        const handleToggleTimelineCategory = (catId) => {
+                          setTimelineModalEventFilters((prev) => {
+                            if (prev.length === 0) return [catId];
+                            const exists = prev.includes(catId);
+                            const next = exists ? prev.filter((c) => c !== catId) : [...prev, catId];
+                            if (next.length === 0 || next.length === filterCategories.length) return [];
+                            return next;
+                          });
+                        };
+
+                        const handleExportAgentTimelineExcel = () => {
+                          if (!filteredModalEvents.length) return;
+                          const rows = filteredModalEvents.map((ev, idx) => {
+                            const st = getEventStyle(ev.type);
+                            return {
+                              "Sıra": idx + 1,
+                              "Tarih": formatDateOnly(timelineDate),
+                              "Saat": ev.time || "-",
+                              "Temsilci": modalAgent.agent_name || "-",
+                              "Dahili": modalAgent.extension || "-",
+                              "Kategori": st.tag || ev.type || "-",
+                              "Açıklama": ev.description || ev.title || "-",
+                              "Detay": ev.detail || "-",
+                              "Süre": ev.duration_label || "-",
+                            };
+                          });
+                          const wb = XLSX.utils.book_new();
+                          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), `Kronoloji_${modalAgent.extension || "Agent"}`.slice(0, 31));
+                          const filterTag = isAllSelected ? "Tumu" : timelineModalEventFilters.join("_");
+                          XLSX.writeFile(wb, `Temsilci_Kronolojisi_${modalAgent.extension || "agent"}_${filterTag}_${timelineDate}.xlsx`);
+                        };
+
+                        return (
                         <div
                           className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
                           onClick={() => setSelectedTimelineAgentModal(null)}
@@ -12766,13 +12993,27 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                 </div>
                               </div>
 
-                              <button
-                                onClick={() => setSelectedTimelineAgentModal(null)}
-                                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                                title="Kapat"
-                              >
-                                <X size={16} />
-                              </button>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={handleExportAgentTimelineExcel}
+                                  disabled={filteredModalEvents.length === 0}
+                                  title={`Filtrelenmiş Kronolojiyi Excel Olarak İndir (${filteredModalEvents.length} hareket)`}
+                                  aria-label="Filtrelenmiş temsilci kronolojisini indir"
+                                  className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+                                >
+                                  <Download size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTimelineAgentModal(null)}
+                                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                                  title="Kapat"
+                                  aria-label="Kapat"
+                                >
+                                  <X size={16} />
+                                </button>
+                              </div>
                             </div>
 
                             {/* Modal Summary Metrics Row */}
@@ -12803,7 +13044,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                               </div>
                             </div>
 
-                            {(modalAgent.events || []).length === 0 ? (
+                            {allModalEvents.length === 0 ? (
                               <div className="py-12 px-6 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col items-center gap-2">
                                 <Clock size={32} className="text-slate-300 dark:text-slate-600" />
                                 <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
@@ -12813,42 +13054,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   Kullanıcı sisteme giriş yaptığında, çağrı aldığında/yaptığında, çağrı transfer ettiğinde, çağrı topladığında (*8), beklemeye aldığında, profil veya mola değiştirdiğinde tüm hareketleri gerçek zamanlı olarak burada listelenir.
                                 </p>
                               </div>
-                            ) : (() => {
-                              const allModalEvents = modalAgent.events || [];
-                              const getEventFilterCategory = (type) => {
-                                if (type === "login" || type === "logout" || type === "profile_change") return "login_logout";
-                                if (type === "break_start" || type === "break_end") return "breaks";
-                                if (type === "call_inbound") return "inbound";
-                                if (type === "call_outbound" || type === "call_internal") return "outbound";
-                                if (type === "call_missed" || type === "call_missed_outbound" || type === "call_rejected") return "missed";
-                                return "actions";
-                              };
-
-                              const filterCategories = [
-                                { id: "login_logout", label: "Login / Logout", dot: "bg-emerald-500" },
-                                { id: "breaks", label: "Molalar", dot: "bg-amber-500" },
-                                { id: "inbound", label: "Gelen Çağrılar", dot: "bg-blue-500" },
-                                { id: "outbound", label: "Giden Çağrılar", dot: "bg-indigo-500" },
-                                { id: "missed", label: "Cevapsız Çağrılar", dot: "bg-rose-500" },
-                                { id: "actions", label: "Transfer / Diğer", dot: "bg-purple-500" }
-                              ];
-
-                              const isAllSelected = timelineModalEventFilters.length === 0 || timelineModalEventFilters.length === filterCategories.length;
-                              const filteredModalEvents = isAllSelected
-                                ? allModalEvents
-                                : allModalEvents.filter((ev) => timelineModalEventFilters.includes(getEventFilterCategory(ev.type)));
-
-                              const handleToggleTimelineCategory = (catId) => {
-                                setTimelineModalEventFilters((prev) => {
-                                  if (prev.length === 0) return [catId];
-                                  const exists = prev.includes(catId);
-                                  const next = exists ? prev.filter((c) => c !== catId) : [...prev, catId];
-                                  if (next.length === 0 || next.length === filterCategories.length) return [];
-                                  return next;
-                                });
-                              };
-
-                              return (
+                            ) : (
                                 <>
                                   {/* Event Category Filter Bar */}
                                   <div className={"p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2 " + borderLight + " " + lightBg}>
@@ -13035,11 +13241,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                     </div>
                                   </div>
                                 </>
-                              );
-                            })()}
+                            )}
                           </div>
                         </div>
-                      )}
+                        );
+                      })()}
                     </>
                   );
                 })()}
@@ -17660,12 +17866,61 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 />
                 <span>{selectedAgentDetails.agent} Çağrı Detayları</span>
               </h3>
-              <button 
-                onClick={() => setIsAgentDetailsOpen(false)}
-                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={
+                    (selectedAgentDetails.callsAnsweredList || []).length === 0 &&
+                    (selectedAgentDetails.callsMissedList || []).length === 0 &&
+                    (selectedAgentDetails.callsTotalList || []).length === 0
+                  }
+                  onClick={() => {
+                    const wb = XLSX.utils.book_new();
+                    const ansRows = (selectedAgentDetails.callsAnsweredList || []).map((c, i) => ({
+                      "Sıra": i + 1,
+                      "Temsilci": selectedAgentDetails.agent || "-",
+                      "Numara": c.number || "-",
+                      "Tarih / Saat": formatDate(c.time),
+                      "Yanıt Süresi (sn)": c.waitSec ?? "-",
+                      "SLA Uyumu": c.inSla === true ? "Uyumlu" : c.inSla === false ? "Aşıldı" : "-",
+                      "Durum": "Cevaplandı",
+                    }));
+                    const missRows = (selectedAgentDetails.callsMissedList || []).map((c, i) => ({
+                      "Sıra": i + 1,
+                      "Temsilci": selectedAgentDetails.agent || "-",
+                      "Numara": c.number || "-",
+                      "Tarih / Saat": formatDate(c.time),
+                      "Durum": "Kaçan / Başarısız",
+                    }));
+                    const totRows = (selectedAgentDetails.callsTotalList || []).map((c, i) => ({
+                      "Sıra": i + 1,
+                      "Temsilci": selectedAgentDetails.agent || "-",
+                      "Numara": c.number || "-",
+                      "Tarih / Saat": formatDate(c.time),
+                      "Yön": c.dir || "-",
+                    }));
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(totRows), "Toplam_Cagrilar");
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ansRows), "Cevaplanan_Cagrilar");
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(missRows), "Kacan_Cagrilar");
+                    const safeAgent = String(selectedAgentDetails.agent || "temsilci").replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]/g, "_").slice(0, 30);
+                    XLSX.writeFile(wb, `Temsilci_Cagri_Detaylari_${safeAgent}.xlsx`);
+                  }}
+                  title="Temsilci Çağrı Detaylarını Excel Olarak İndir"
+                  aria-label="Temsilci çağrı detaylarını indir"
+                  className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+                >
+                  <Download size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAgentDetailsOpen(false)}
+                  title="Kapat"
+                  aria-label="Kapat"
+                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
             
             <div className="flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 text-xs">
@@ -17790,12 +18045,64 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   {formatDateOnly(selectedQueueDetails.date)} — {selectedQueueDetails.queueName || "Kuyruk"} ({selectedQueueDetails.queueId || "-"}) Çağrı Detayları
                 </span>
               </h3>
-              <button 
-                onClick={() => setIsQueueDetailsOpen(false)}
-                className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={
+                    (selectedQueueDetails.callsQueuedList || []).length === 0 &&
+                    (selectedQueueDetails.callsAbandonedList || []).length === 0 &&
+                    (selectedQueueDetails.callsTotalList || []).length === 0
+                  }
+                  onClick={() => {
+                    const wb = XLSX.utils.book_new();
+                    const qName = `${selectedQueueDetails.queueName || "Kuyruk"} (${selectedQueueDetails.queueId || "-"})`;
+                    const qRows = (selectedQueueDetails.callsQueuedList || []).map((c, i) => ({
+                      "Sıra": i + 1,
+                      "Tarih": formatDateOnly(selectedQueueDetails.date),
+                      "Kuyruk": qName,
+                      "Numara": c.number || "-",
+                      "Saat / Zaman": formatDate(c.time),
+                      "Durum": "Kuyruğa Girdi",
+                    }));
+                    const abRows = (selectedQueueDetails.callsAbandonedList || []).map((c, i) => ({
+                      "Sıra": i + 1,
+                      "Tarih": formatDateOnly(selectedQueueDetails.date),
+                      "Kuyruk": qName,
+                      "Numara": c.number || "-",
+                      "Saat / Zaman": formatDate(c.time),
+                      "Durum": "Kuyrukta Kaçan",
+                    }));
+                    const totRows = (selectedQueueDetails.callsTotalList || []).map((c, i) => ({
+                      "Sıra": i + 1,
+                      "Tarih": formatDateOnly(selectedQueueDetails.date),
+                      "Kuyruk": qName,
+                      "Numara": c.number || "-",
+                      "Saat / Zaman": formatDate(c.time),
+                      "Yön": c.dir || "-",
+                    }));
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(totRows), "Toplam_Cagrilar");
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(qRows), "Kuyruga_Girenler");
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(abRows), "Kuyrukta_Kacanlar");
+                    const safeQ = String(selectedQueueDetails.queueId || selectedQueueDetails.queueName || "kuyruk").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 24);
+                    const safeDate = String(selectedQueueDetails.date || "tarih").replace(/[^0-9-]/g, "");
+                    XLSX.writeFile(wb, `Kuyruk_Cagri_Detaylari_${safeQ}_${safeDate}.xlsx`);
+                  }}
+                  title="Kuyruk Çağrı Detaylarını Excel Olarak İndir"
+                  aria-label="Kuyruk çağrı detaylarını indir"
+                  className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+                >
+                  <Download size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsQueueDetailsOpen(false)}
+                  title="Kapat"
+                  aria-label="Kapat"
+                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

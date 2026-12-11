@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { getApiBaseUrl, tenantFetch } from "../../utils/apiHost";
 import { useTheme } from "../../utils/theme";
+import * as XLSX from "../../utils/excelHelper";
 import TablePagination from "../ui/TablePagination";
 import TableColumnGearButton from "../common/TableColumnGearButton";
 import DateTimePickerInput from "../common/DateTimePickerInput";
@@ -860,6 +861,33 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
             ? detailRun.targets
             : (detailRun.attempts || []);
         const allAttempts = Array.isArray(detailRun.attempts) ? detailRun.attempts : summaryRows;
+        const activeDetailRows = detailTab === "summary" ? summaryRows : allAttempts;
+        const handleExportEmergencyDetailExcel = () => {
+          if (!activeDetailRows.length) return;
+          const rows = activeDetailRows.map((t) => {
+            const m = STATUS_META[t.status] || STATUS_META.queued;
+            return {
+              "Oturum ID": detailRun.id,
+              "Profil": `[${detailRun.profile_extension}] ${detailRun.profile_name || ""}`.trim(),
+              "Alıcı": t.target_name || "-",
+              "Numara": t.target_number || "-",
+              "Tür": t.target_type === "internal" ? "Dahili" : "GSM",
+              "Deneme No": Number(t.attempt_no || 1),
+              "Durum": m.label,
+              "Tuşlama (DTMF)": t.dtmf_digit ? `${t.dtmf_digit}${t.dtmf_label ? ` - ${t.dtmf_label}` : ""}` : "-",
+              "Konuşma (sn)": Number(t.talk_duration_sec || 0),
+              "Çalma (sn)": Number(t.ring_duration_sec || 0),
+              "Başlangıç": t.started_at || detailRun.started_at || "-",
+            };
+          });
+          const wb = XLSX.utils.book_new();
+          const ws = XLSX.utils.json_to_sheet(rows);
+          XLSX.utils.book_append_sheet(wb, ws, detailTab === "summary" ? "Alici_Sonuclari" : "Tum_Denemeler");
+          XLSX.writeFile(
+            wb,
+            `Acil_Durum_Oturum_${detailRun.id}_${detailTab === "summary" ? "Alici_Sonuclari" : "Tum_Denemeler"}.xlsx`
+          );
+        };
         return (
           <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
@@ -884,13 +912,27 @@ export default function EmergencyAlertReportPanel({ backendHost = "localhost:800
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDetailRun(null)}
-                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportEmergencyDetailExcel}
+                    disabled={activeDetailRows.length === 0}
+                    title={`Listeyi Excel Olarak İndir (${activeDetailRows.length} kayıt)`}
+                    aria-label="Oturum detayını Excel olarak indir"
+                    className={`h-8 w-8 rounded-full border ${lightBg} ${text} ${borderLight} hover:opacity-90 flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+                  >
+                    <Download size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDetailRun(null)}
+                    title="Kapat"
+                    aria-label="Kapat"
+                    className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               {/* Modal Body */}
