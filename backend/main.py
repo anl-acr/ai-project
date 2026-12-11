@@ -1803,6 +1803,8 @@ class AIAgentSchema(BaseModel):
     inbound_denoise_enabled: Optional[bool] = False
     dtmf_tools_enabled: Optional[bool] = False
     warm_transfer_whisper_enabled: Optional[bool] = False
+    block_transfer_after_hours: Optional[bool] = False
+    after_hours_transfer_message: Optional[str] = "Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Talebinizi kaydettim, mesai saatlerimiz içinde size geri dönüş yapılacaktır."
     tool_filler_enabled: Optional[bool] = False
     tool_filler_text: Optional[str] = "Bir saniye lütfen, hemen kontrol ediyorum..."
     pronunciation_dict_enabled: Optional[bool] = False
@@ -14525,6 +14527,12 @@ async def save_work_hours_endpoint(payload: dict, user_info: dict = Depends(get_
             )
         except Exception:
             pass
+    try:
+        regenerate_extensions_custom_conf()
+        import subprocess as _sp_wh
+        _sp_wh.run(["asterisk", "-rx", "dialplan reload"], stdout=_sp_wh.PIPE, stderr=_sp_wh.PIPE, timeout=2.0)
+    except Exception:
+        pass
     live_status = evaluate_system_work_hours(settings_db, target_tenant)
     return {
         "status": "success",
@@ -59732,18 +59740,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.87",
+        "version": "v3.15.88",
         "commit_hash": live_commit,
-        "release_date": "11 Aralık 2026",
+        "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
+                "version": "v3.15.88",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Canlı Sürüm (Güncel)",
+                "badge_type": "current",
+                "title": "AI Mesai Dışı Transfer Kilidi Kalıcılık (AIAgentSchema) & Otomatik Dialplan Yenileme Düzeltmesi",
+                "summary": "AIAgentSchema Pydantic modeline block_transfer_after_hours ve after_hours_transfer_message alanları eklenerek AI temsilci kaydedilirken mesai dışı kilidinin kalıcı saklanması sağlandı; ayrıca Mesai Saatleri kaydında Asterisk dialplan otomatik yenilenecek şekilde güncellendi.",
+                "features": [
+                    {
+                        "title": "AIAgentSchema Mesai Dışı Alanlarının Kalıcı Kaydı",
+                        "desc": "AI Temsilci kaydedilirken 'Mesai Dışında Canlı Aktarmayı Engelle' anahtarı ve özel geri dönüş mesajının düşmesi giderildi."
+                    },
+                    {
+                        "title": "Mesai Saatleri Kaydında Otomatik Asterisk Dialplan Senkronizasyonu",
+                        "desc": "Mesai Dışı Dahili Çağrı Anonsu açılıp kaydedildiğinde ayrıca 'Ayarları Uygula' beklenmeden dialplan anında güncellenir."
+                    }
+                ]
+            },
+            {
                 "version": "v3.15.87",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
-                "badge": "Canlı Sürüm (Güncel)",
-                "badge_type": "current",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "AI Mesai Dışı Canlı Aktarma Koruması & Direkt Dahili Mesai Dışı Anons + Cevapsız Çağrı Kaydı",
                 "summary": "AI temsilciler (Satış, Destek, Operatör) için merkezi mesai takvimine bağlı 'Mesai Dışında Canlı Aktarmayı Engelle' koruması ve direkt dahililere mesai dışı gelen çağrılarda otomatik Türkçe anons okuyup kullanıcının Web Telefon/Masaüstü/Mobil uygulamasına Cevapsız Çağrı etiketiyle düşüren akış eklendi.",
                 "features": [
