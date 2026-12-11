@@ -27,10 +27,91 @@ const ALL_EDIT_GUIDES = {
 
 export const MANUAL_META = {
   product: "Nornia IP PBX & AI Suite",
-  version: "v3.19.1",
+  version: "v3.19.2",
   updatedAt: "11 Aralık 2026",
   totalPages: 118,
   fullPdfPath: "/pdfs/nornia-kullanim-kilavuzu-tam.pdf"
+};
+
+export const REPORT_SUBGROUPS = [
+  {
+    id: "pbx",
+    title: "Santral Raporları",
+    badge: "Starter+",
+    color: "sky",
+    subtitle: "Temel IP santral çağrı trafiği, CDR, abone çağrı özeti, ses kayıtları, çalma grubu, dış hat, DID, VoIP ses kalitesi ve güvenlik raporları."
+  },
+  {
+    id: "cc",
+    title: "Çağrı Merkezi Raporları",
+    badge: "Professional+",
+    color: "emerald",
+    subtitle: "Kuyruk/bekleme ve SLA dilimleri, kaçan çağrılar, yoğunluk, temsilci performansı, kronoloji, mola/puantaj, anket, FCR, omnichannel ve kampanya raporları."
+  },
+  {
+    id: "ai",
+    title: "Yapay Zeka & Analitik",
+    badge: "Enterprise+",
+    color: "purple",
+    subtitle: "Özel rapor tasarımcısı, çağrı transkripti, duygu ve niyet analizi, otomatik QA, senaryo sadakati, akustik analiz, AI vs. İnsan ROI ve CEO özet raporları."
+  }
+];
+
+const REPORT_BUCKET_ORDER = {
+  pbx: [
+    "rapor-pano",
+    "rapor-cdr",
+    "rapor-abone-ozeti",
+    "rapor-direkt-cevapsiz",
+    "rapor-ses-kayitlari",
+    "rapor-calma-grubu",
+    "rapor-hat-kapasite",
+    "rapor-did",
+    "rapor-operator-dakika",
+    "rapor-hatali-cagri",
+    "rapor-ivr-terk",
+    "rapor-aktarma-bekletme",
+    "rapor-departman-toplama",
+    "rapor-yonlendirme-gsm",
+    "rapor-voip-kalite-mos",
+    "rapor-sesli-posta",
+    "rapor-konferans-kullanim",
+    "rapor-acil-durum-bildirim",
+    "rapor-engellenen-ihlal"
+  ],
+  cc: [
+    "rapor-kuyruk-bekleme",
+    "rapor-kuyruk-sla",
+    "rapor-kacan-cagri",
+    "rapor-yogunluk",
+    "rapor-temsilci-performans",
+    "rapor-temsilci-kronolojisi",
+    "rapor-mola-puantaj",
+    "rapor-temsilci-notlari",
+    "rapor-sonuc-kodlari",
+    "rapor-anket-csat",
+    "rapor-fcr",
+    "rapor-tekrar-arayanlar",
+    "rapor-supervizor-denetim",
+    "rapor-omnichannel-sla",
+    "rapor-kampanya-geri-arama"
+  ],
+  ai: [
+    "ozel-rapor-tasarimcisi",
+    "rapor-cagri-transkripti",
+    "rapor-duygu-analizi",
+    "rapor-duygu-isi-haritasi",
+    "rapor-niyet-raporu",
+    "rapor-kalite-degerlendirmeleri",
+    "rapor-kelime-bulutu",
+    "rapor-musteri-cile-noktalari",
+    "rapor-senaryo-sadakati",
+    "rapor-sessizlik-soz-kesme",
+    "rapor-ai-insan-roi",
+    "rapor-ceo-ozeti",
+    "rapor-ai-randevu-rag",
+    "rapor-verimlilik-ab"
+  ]
 };
 
 export const MANUAL_GROUPS = [
@@ -73,8 +154,9 @@ export const MANUAL_GROUPS = [
   {
     id: "raporlar",
     title: "Raporlar & Analiz",
-    subtitle: "Çağrı kayıtları, ses arşivleri, kuyruk ve temsilci performansları, kalite analizleri ve özel rapor tasarımcısı.",
-    color: "rose"
+    subtitle: "Santral Raporları (Starter+), Çağrı Merkezi Raporları (Professional+) ve Yapay Zeka & Analitik (Enterprise+) kategorilerine ayrılmış tüm kurumsal raporlar.",
+    color: "rose",
+    subGroups: REPORT_SUBGROUPS
   },
   {
     id: "yonetim",
@@ -90,15 +172,63 @@ export const MANUAL_GROUPS = [
   }
 ];
 
+const scheduledReportChapter = CHAPTERS_SANTRAL_B.find((c) => c.id === "zamanlanmis-raporlar");
+const SANTRAL_B_WITHOUT_SCHEDULED = CHAPTERS_SANTRAL_B.filter((c) => c.id !== "zamanlanmis-raporlar");
+
+const reportById = new Map(CHAPTERS_RAPORLAR.map((c) => [c.id, c]));
+const categorizedReportChapters = [];
+const assignedReportIds = new Set();
+
+if (scheduledReportChapter) {
+  categorizedReportChapters.push({
+    ...scheduledReportChapter,
+    groupId: "raporlar",
+    subGroupId: null,
+    category: "Raporlar & Analiz",
+    menuPath: "Raporlar & Analiz → Zamanlanmış Raporlar"
+  });
+}
+
+for (const sg of REPORT_SUBGROUPS) {
+  const orderedIds = REPORT_BUCKET_ORDER[sg.id] || [];
+  orderedIds.forEach((rid, rIdx) => {
+    const ch = reportById.get(rid);
+    if (!ch) return;
+    assignedReportIds.add(rid);
+    const leafLabel = ch.shortTitle || ch.title;
+    categorizedReportChapters.push({
+      ...ch,
+      groupId: "raporlar",
+      subGroupId: sg.id,
+      subGroupTitle: sg.title,
+      category: `Raporlar & Analiz → ${sg.title}`,
+      menuPath: `Raporlar & Analiz → ${sg.title} → ${leafLabel}`,
+      badge: `${sg.title} • ${sg.badge} (${rIdx + 1}/${orderedIds.length})`
+    });
+  });
+}
+
+// Safety net: keep any future report chapter that wasn't explicitly placed in REPORT_BUCKET_ORDER
+CHAPTERS_RAPORLAR.forEach((ch) => {
+  if (!assignedReportIds.has(ch.id)) {
+    categorizedReportChapters.push({
+      ...ch,
+      groupId: "raporlar",
+      subGroupId: "pbx",
+      subGroupTitle: "Santral Raporları"
+    });
+  }
+});
+
 const RAW_CHAPTERS = [
   ...CHAPTERS_BASLANGIC,
   ...CHAPTERS_TEMSILCI_PANELI,
   ...CHAPTERS_OPERASYON,
   ...CHAPTERS_YAPAY_ZEKA,
   ...CHAPTERS_SANTRAL_A,
-  ...CHAPTERS_SANTRAL_B,
+  ...SANTRAL_B_WITHOUT_SCHEDULED,
   ...CHAPTERS_CAGRI_YONLENDIRME,
-  ...CHAPTERS_RAPORLAR,
+  ...categorizedReportChapters,
   ...CHAPTERS_YONETIM_A,
   ...CHAPTERS_YONETIM_B,
   ...CHAPTERS_TEKNIK_MIMARI

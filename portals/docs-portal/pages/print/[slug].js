@@ -239,21 +239,71 @@ export default function PrintManualPage({ isAll, isComposite = false, compositeM
                     <div className="text-[11px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50/80 px-3 py-1.5 rounded-lg border border-indigo-100">
                       GRUP {gIdx + 1}: {grp.title} ({grpChapters.length} Bölüm)
                     </div>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 px-1">
-                      {grpChapters.map((c) => (
-                        <a
-                          key={c.id}
-                          href={`#chapter-${c.id}`}
-                          className="flex items-center justify-between gap-2 py-1 border-b border-slate-200/70 text-[10.5px] text-slate-800 hover:text-indigo-700"
-                        >
-                          <span className="truncate font-semibold">
-                            <span className="font-mono font-black text-indigo-600 mr-1.5">{c.number}.</span>
-                            {c.shortTitle || c.title}
-                          </span>
-                          <span className="text-[9px] text-indigo-500 font-bold shrink-0">→</span>
-                        </a>
-                      ))}
-                    </div>
+                    {Array.isArray(grp.subGroups) && grp.subGroups.length > 0 ? (
+                      <div className="space-y-2.5 pt-0.5">
+                        {grpChapters.filter((c) => !c.subGroupId).length > 0 && (
+                          <div className="grid grid-cols-2 gap-x-4 gap-y-1 px-1">
+                            {grpChapters
+                              .filter((c) => !c.subGroupId)
+                              .map((c) => (
+                                <a
+                                  key={c.id}
+                                  href={`#chapter-${c.id}`}
+                                  className="flex items-center justify-between gap-2 py-1 border-b border-slate-200/70 text-[10.5px] text-slate-800 hover:text-indigo-700"
+                                >
+                                  <span className="truncate font-semibold">
+                                    <span className="font-mono font-black text-indigo-600 mr-1.5">{c.number}.</span>
+                                    {c.shortTitle || c.title}
+                                  </span>
+                                  <span className="text-[9px] text-indigo-500 font-bold shrink-0">→</span>
+                                </a>
+                              ))}
+                          </div>
+                        )}
+                        {grp.subGroups.map((sg) => {
+                          const sgChapters = grpChapters.filter((c) => c.subGroupId === sg.id);
+                          if (sgChapters.length === 0) return null;
+                          return (
+                            <div key={sg.id} className="space-y-1">
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200/80">
+                                {sg.title} • {sg.badge} ({sgChapters.length} Rapor)
+                              </div>
+                              <div className="grid grid-cols-2 gap-x-4 gap-y-1 px-1">
+                                {sgChapters.map((c) => (
+                                  <a
+                                    key={c.id}
+                                    href={`#chapter-${c.id}`}
+                                    className="flex items-center justify-between gap-2 py-1 border-b border-slate-200/70 text-[10.5px] text-slate-800 hover:text-indigo-700"
+                                  >
+                                    <span className="truncate font-semibold">
+                                      <span className="font-mono font-black text-indigo-600 mr-1.5">{c.number}.</span>
+                                      {c.shortTitle || c.title}
+                                    </span>
+                                    <span className="text-[9px] text-indigo-500 font-bold shrink-0">→</span>
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1 px-1">
+                        {grpChapters.map((c) => (
+                          <a
+                            key={c.id}
+                            href={`#chapter-${c.id}`}
+                            className="flex items-center justify-between gap-2 py-1 border-b border-slate-200/70 text-[10.5px] text-slate-800 hover:text-indigo-700"
+                          >
+                            <span className="truncate font-semibold">
+                              <span className="font-mono font-black text-indigo-600 mr-1.5">{c.number}.</span>
+                              {c.shortTitle || c.title}
+                            </span>
+                            <span className="text-[9px] text-indigo-500 font-bold shrink-0">→</span>
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}

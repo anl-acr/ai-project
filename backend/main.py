@@ -58734,18 +58734,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.68",
+        "version": "v3.15.69",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.68",
+                "version": "v3.15.69",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Doküman Portalı Rapor Kategorilendirmesi (Santral / Çağrı Merkezi / Yapay Zeka)",
+                "summary": "Doküman portalındaki 48 rapor ve Zamanlanmış Raporlar, santral arayüzündeki birebir 3 kategori (Santral Raporları, Çağrı Merkezi Raporları, Yapay Zeka & Analitik) ve paket yapısıyla hizalandı (Docs v3.19.2).",
+                "features": [
+                    {
+                        "title": "Santral Arayüzü ile Birebir 3'lü Rapor Mimarisi",
+                        "desc": "Sol menü, ana sayfa dizini ve Tam Kılavuz PDF içindekiler tablosu Santral Raporları (19 • Starter+), Çağrı Merkezi Raporları (15 • Professional+) ve Yapay Zeka & Analitik (14 • Enterprise+) alt gruplarına ayrıldı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.68",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Tüm Rapor Detay Pencerelerine Tek Tıkla Filtrelenmiş Excel İndirme Butonu",
                 "summary": "Sistemdeki tüm rapor detay/drilldown popup pencerelerinde kapatma (X) butonunun soluna dinamik tema renkli Excel indirme butonu eklendi.",
                 "features": [
