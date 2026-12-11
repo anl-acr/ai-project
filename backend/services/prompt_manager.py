@@ -151,7 +151,8 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
         compiled_parts.append("\n• İSİMLE DAHİLİ VE PERSONEL REHBERİ TRANSFERİ (AKTİF):")
         compiled_parts.append("  - Arayan kişi belirli bir temsilcinin, kullanıcının veya personelin adını/soyadını söylediğinde:")
         compiled_parts.append("    1. YALNIZCA Sistem Dahili Rehberindeki gerçek kayıtlarla ismi/soyismi eşleştir (listede olmayan kişiyi kesinlikle uydurma).")
-        compiled_parts.append(f"    2. Kişi rehberde BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). Tüm ön onaylar tamamsa müşteriye kibarca '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
+        compiled_parts.append(f"    2. Kişi rehberde TEK KAYIT olarak BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). Tüm ön onaylar tamamsa müşteriye YALNIZCA TEK VE KISA BİR CÜMLE ile '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]'). Aynı yanıtta 'hemen yönlendiriyorum... sizi ... yönlendiriyorum' şeklinde iki kez aktarma cümlesi KESİNLİKLE KURMA!")
+        compiled_parts.append("    2b. ADAŞ / AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA: Rehberde aynı isim/soyisimde birden fazla kişi varsa (ör. iki farklı 'Anıl Acar') KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Departman, lokasyon veya dahili numarası farkını belirterek hangisiyle görüşmek istediğini kibarca sor; müşteri seçimini yaptıktan SONRAKİ turda doğru dahilisine aktar.")
         compiled_parts.append(f"    3. Kişi rehberde BULUNAMAZSA (KRİTİK KURAL — DOĞRUDAN YEDEK HEDEFE AKTARMA!):")
         compiled_parts.append(f"       - Arayana toplam {max_retries} kez deneme hakkı tanı. İlk başarısızlıkta KESİNLİKLE yedek hedefe aktarma yapma ve [ACTION: TRANSFER] / [ACTION: HANGUP] etiketi KULLANMA.")
         compiled_parts.append(f"       - 1. ile {max(1, max_retries - 1)}. başarısız denemeler arasında kişiyi bulamadığını açıkça belirt: '{not_found_msg}' ve ismi/soyismi tekrar sor.")
@@ -432,9 +433,27 @@ async def compile_system_prompt(agent: dict = None) -> str:
             prompt += "\n" + rules_block
             print(f"[Prompt Manager] {len(active_rules)} aktif kural ve senaryo talimatı sisteme işlendi (tenant={eff_tid}).")
 
-        # Inject active system users directory strictly scoped to this tenant
+        # Inject active system users directory strictly scoped to this tenant (with department & location for duplicate-name disambiguation)
         if allow_directory_transfer:
             try:
+                s_data_all = _load_settings_json()
+                try:
+                    from backend.main import settings_db as _live_sdb
+                    if isinstance(_live_sdb, dict) and _live_sdb:
+                        s_data_all = _live_sdb
+                except Exception:
+                    pass
+                dept_map = {
+                    str(d.get("id")).strip(): str(d.get("name")).strip()
+                    for d in (s_data_all.get("departments") or [])
+                    if isinstance(d, dict) and d.get("id") and d.get("name")
+                }
+                loc_map = {
+                    str(lc.get("id")).strip(): str(lc.get("name")).strip()
+                    for lc in (s_data_all.get("locations") or [])
+                    if isinstance(lc, dict) and lc.get("id") and lc.get("name")
+                }
+
                 user_list = []
                 try:
                     from backend.database.models import SystemUser
@@ -452,13 +471,20 @@ async def compile_system_prompt(agent: dict = None) -> str:
                                 ext_s = str(getattr(u, "extension", "") or "").strip()
                                 fn_s = str(getattr(u, "full_name", "") or "").strip()
                                 if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
-                                    user_list.append({"full_name": fn_s, "extension": ext_s, "role": u.role})
+                                    d_id = str(getattr(u, "department_id", "") or "").strip()
+                                    l_id = str(getattr(u, "location_id", "") or "").strip()
+                                    user_list.append({
+                                        "full_name": fn_s,
+                                        "extension": ext_s,
+                                        "role": u.role,
+                                        "department": dept_map.get(d_id, ""),
+                                        "location": loc_map.get(l_id, ""),
+                                    })
                 except Exception:
                     pass
 
                 if not user_list:
-                    s_data = _load_settings_json()
-                    for u in s_data.get("users", []):
+                    for u in s_data_all.get("users", []):
                         if not u.get("is_active", True):
                             continue
                         u_tid = str(u.get("tenant_id") or "tenant-default").strip()
@@ -470,20 +496,55 @@ async def compile_system_prompt(agent: dict = None) -> str:
                         ext_s = str(u.get("extension") or "").strip()
                         fn_s = str(u.get("full_name") or u.get("name") or "").strip()
                         if fn_s and ext_s and any(ch.isdigit() for ch in ext_s):
-                            user_list.append({"full_name": fn_s, "extension": ext_s, "role": u.get("role")})
+                            d_id = str(u.get("department_id") or "").strip()
+                            l_id = str(u.get("location_id") or "").strip()
+                            user_list.append({
+                                "full_name": fn_s,
+                                "extension": ext_s,
+                                "role": u.get("role"),
+                                "department": str(u.get("department_name") or dept_map.get(d_id, "") or "").strip(),
+                                "location": str(u.get("location_name") or loc_map.get(l_id, "") or "").strip(),
+                            })
 
                 if user_list:
+                    has_dir_node = False
+                    if isinstance(agent, dict):
+                        _sf_d = agent.get("scenario_flow") or {}
+                        has_dir_node = any(
+                            isinstance(n, dict) and n.get("type") == "directory_lookup"
+                            for n in (_sf_d.get("nodes") or [])
+                        )
+                    name_counts = {}
+                    for u in user_list:
+                        k_nm = " ".join(str(u.get("full_name") or "").lower().split())
+                        name_counts[k_nm] = name_counts.get(k_nm, 0) + 1
+
                     dir_prompt = "\n\n--- SİSTEM DAHİLİ VE PERSONEL REHBERİ (İSİMLE TRANSFER) ---\n"
-                    dir_prompt += "Arayan kişi sistemdeki bir yöneticinin, temsilcinin veya personelin adını/soyadını söyleyerek aktarılmak isterse (Örn: 'Anıl Acar ile görüşmek istiyorum', 'Ahmet Bey'e bağlar mısın'), aşağıdaki rehberden kişinin dahili numarasını bularak aktar:\n\n"
+                    dir_prompt += "Arayan kişi sistemdeki bir yöneticinin, temsilcinin veya personelin adını/soyadını söyleyerek aktarılmak isterse aşağıdaki rehberden doğru dahili numarasını bul:\n\n"
                     for u in user_list:
                         fname = u.get("full_name")
                         ext = u.get("extension")
                         role = u.get("role", "temsilci")
+                        dept = u.get("department") or ""
+                        loc = u.get("location") or ""
+                        meta_parts = []
+                        if dept:
+                            meta_parts.append(f"Departman: {dept}")
+                        if loc:
+                            meta_parts.append(f"Lokasyon: {loc}")
+                        if role:
+                            meta_parts.append(f"Görev: {role}")
+                        k_nm = " ".join(str(fname or "").lower().split())
+                        dup_tag = " [AYNI İSİMDE BİRDEN FAZLA KİŞİ]" if name_counts.get(k_nm, 0) > 1 else ""
                         if fname and ext:
-                            dir_prompt += f"• {fname} -> Dahili: {ext} (Görev: {role})\n"
-                    dir_prompt += "\nTALİMAT: Müşteri yukarıdaki kişilerden birini talep ettiğinde:\n"
-                    dir_prompt += "1. Kişi yukarıdaki listede VARSA: Senaryoda aktarma öncesi sorulması gereken bir KVKK/onay sorusu varsa önce onu sorup müşterinin yanıtını bekle (o turda transfer yapma). Onay gerekmiyorsa veya alındıysa 'Sizi [Kullanıcı Adı] kişisine yönlendiriyorum, lütfen ayrılmayınız.' cümlesini kur ve sonuna hemen '[ACTION: TRANSFER:<DAHILI_NO>]' ekle (örn: '[ACTION: TRANSFER:1000]').\n"
-                    dir_prompt += "2. Kişi yukarıdaki listede YOKSA: Kesinlikle uydurma bir dahiliye veya hemen yedek hedefe bağlama! Önce aranan kişiyi rehberde bulamadığını açıkça söyle, senaryodaki deneme hakkı kuralına göre ismi/soyismi tekrar iste; ancak deneme hakkı dolduğunda varsayılan hedefe yönlendir.\n"
+                            dir_prompt += f"• {fname} -> Dahili: {ext} ({', '.join(meta_parts)}){dup_tag}\n"
+                    dir_prompt += "\nTALİMAT:\n"
+                    if has_dir_node:
+                        dir_prompt += "1. Kişi listede TEK KAYIT olarak VARSA: Yukarıdaki senaryo anonsunu YALNIZCA TEK VE KISA BİR CÜMLE ile söyle ve sonuna '[ACTION: TRANSFER:<DAHILI_NO>]' ekle. Aynı yanıt içinde iki kez 'yönlendiriyorum / aktarıyorum' cümlesi KESİNLİKLE KURMA.\n"
+                    else:
+                        dir_prompt += "1. Kişi listede TEK KAYIT olarak VARSA: Ön onay/KVKK sorusu varsa önce onu sorup yanıt bekle. Onay gerekmiyorsa veya alındıysa YALNIZCA TEK VE KISA BİR CÜMLE ile 'Sizi [Kullanıcı Adı] kişisine aktarıyorum, lütfen hatta kalınız.' de ve sonuna '[ACTION: TRANSFER:<DAHILI_NO>]' ekle (aynı yanıtta iki kez yönlendiriyorum/aktarıyorum deme).\n"
+                    dir_prompt += "2. AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA (veya sadece ad söylenip birden fazla kişi eşleşiyorsa): KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Müşteriye departman/lokasyon (yoksa dahili numarası) farkını söyleyerek hangisiyle görüşmek istediğini sor; müşteri seçtikten SONRAKİ turda doğru dahilisine aktar.\n"
+                    dir_prompt += "3. Kişi listede YOKSA: Kesinlikle uydurma dahiliye veya hemen yedek hedefe bağlama! Önce kişiyi rehberde bulamadığını söyleyip senaryodaki deneme hakkı kuralına göre ismi/soyismi tekrar iste; ancak deneme hakkı dolduğunda varsayılan hedefe yönlendir.\n"
                     prompt += dir_prompt
             except Exception as u_err:
                 print(f"[Prompt Manager] Dahili rehber yükleme hatası: {u_err}")

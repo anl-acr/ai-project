@@ -29810,7 +29810,8 @@ def compile_agent_scenario_to_instruction(scenario_flow: dict) -> str:
         compiled_parts.append("\n• İSİMLE DAHİLİ VE PERSONEL REHBERİ TRANSFERİ (AKTİF):")
         compiled_parts.append("  - Arayan kişi belirli bir temsilcinin, kullanıcının veya personelin adını/soyadını söylediğinde (Örn: 'Anıl Acar ile görüşmek istiyorum', 'Ahmet Bey'e bağlar mısın'):")
         compiled_parts.append("    1. YALNIZCA Sistem Dahili Rehberindeki gerçek kayıtlarla ismi/soyismi eşleştir (listede olmayan kişiyi kesinlikle uydurma).")
-        compiled_parts.append(f"    2. Kişi rehberde BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). Tüm ön onaylar tamamsa müşteriye kibarca '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
+        compiled_parts.append(f"    2. Kişi rehberde TEK KAYIT olarak BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). Tüm ön onaylar tamamsa müşteriye YALNIZCA TEK VE KISA BİR CÜMLE ile '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]'). Aynı yanıtta 'hemen yönlendiriyorum... sizi ... yönlendiriyorum' şeklinde iki kez aktarma cümlesi KESİNLİKLE KURMA!")
+        compiled_parts.append("    2b. ADAŞ / AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA: Rehberde aynı isim/soyisimde birden fazla kişi varsa (ör. iki farklı 'Anıl Acar') KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Departman, lokasyon veya dahili numarası farkını belirterek hangisiyle görüşmek istediğini kibarca sor; müşteri seçimini yaptıktan SONRAKİ turda doğru dahilisine aktar.")
         compiled_parts.append(f"    3. Kişi rehberde BULUNAMAZSA (KRİTİK KURAL — DOĞRUDAN YEDEK HEDEFE AKTARMA!):")
         compiled_parts.append(f"       - Arayana toplam {max_retries} kez deneme hakkı tanı. İlk başarısızlıkta KESİNLİKLE yedek hedefe aktarma yapma ve [ACTION: TRANSFER] / [ACTION: HANGUP] etiketi KULLANMA.")
         compiled_parts.append(f"       - 1. ile {max(1, max_retries - 1)}. başarısız denemeler arasında kişiyi bulamadığını açıkça belirt: '{not_found_msg}' ve ismi/soyismi tekrar sor.")
@@ -59084,18 +59085,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.83",
+        "version": "v3.15.84",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.83",
+                "version": "v3.15.84",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Ses Kesilme/Yanko Düzeltmesi, Tek Cümle Transfer Anonsu & Adaş (Aynı İsimde Çoklu Kişi) Ayrımı",
+                "summary": "Anons sonu erken mikrofon açılmasının yol açtığı GSM yanko kesilmesi giderilerek 120ms/80ms akıcı jitter ön tamponu eklendi; isimle transferde çift 'yönlendiriyorum' tekrarı kaldırıldı ve aynı isimde birden fazla personel (örn. 2x Anıl Acar) olduğunda departman/lokasyon/dahili sorarak ayırt etme desteği eklendi.",
+                "features": [
+                    {
+                        "title": "Kesintisiz Ses Akışı & Gelişmiş Yanko Bastırma",
+                        "desc": "AI konuşması tamamen bitene kadar GSM kulaklık yankısı bloke edilir, konuşma sırasında barge-in eşiği güçlendirildi ve 120ms başlangıç / 80ms ara tampon ile kesik ses giderildi."
+                    },
+                    {
+                        "title": "Tek Cümle Yönlendirme Anonsu",
+                        "desc": "Senaryo ve rehber promptundaki çakışan ikinci yönlendirme kalıbı kaldırılarak 'hemen yönlendiriyorum... sizi ... yönlendiriyorum' tekrarı giderildi."
+                    },
+                    {
+                        "title": "Adaş / Aynı İsimde Birden Fazla Kişi Ayrımı",
+                        "desc": "Rehberde aynı isimde 2+ kişi varsa AI departman, lokasyon veya dahili farkını sorar; backend çözümleyicisi de belirsiz durumlarda ilk kişiye körü körüne aktarmak yerine seçim yapılmasını bekler."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.83",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "İlk Anons Sonu Ses Kırpılması Giderimi & KVKK / Onay Sorusu Erken Transfer Koruması",
                 "summary": "AI anonsunun son 280ms sessizlik kuyruğunda mikrofon kapısı erken açılarak müşterinin ilk söylediği kişi isminin kırpılması giderildi; ayrıca KVKK/onay veya teyit sorusu sorulan turda müşteri yanıtlamadan transfer veya kapatma tetiklenmesi kesin olarak engellendi.",
                 "features": [

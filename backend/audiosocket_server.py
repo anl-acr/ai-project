@@ -85,6 +85,23 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
         s_data = load_settings_local()
         users_raw = s_data.get("users", []) if isinstance(s_data, dict) else []
 
+    # Load department & location lookup maps so duplicate names can be disambiguated cleanly
+    dept_map = {}
+    loc_map = {}
+    try:
+        from backend.main import settings_db
+        _src_s = settings_db if isinstance(settings_db, dict) else {}
+    except Exception:
+        _src_s = {}
+    if not _src_s:
+        _src_s = load_settings_local() or {}
+    for _d in (_src_s.get("departments") or []):
+        if isinstance(_d, dict) and _d.get("id") and _d.get("name"):
+            dept_map[str(_d.get("id")).strip()] = str(_d.get("name")).strip()
+    for _lc in (_src_s.get("locations") or []):
+        if isinstance(_lc, dict) and _lc.get("id") and _lc.get("name"):
+            loc_map[str(_lc.get("id")).strip()] = str(_lc.get("name")).strip()
+
     directory = []
     for u in users_raw:
         if not isinstance(u, dict) or not u.get("is_active", True):
@@ -101,31 +118,74 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
                 continue
         norm_full = _normalize_tr_directory_text(fname)
         tokens = [t for t in norm_full.split() if len(t) >= 3]
+        dept_nm = str(u.get("department_name") or dept_map.get(str(u.get("department_id") or "").strip(), "") or "").strip()
+        loc_nm = str(u.get("location_name") or loc_map.get(str(u.get("location_id") or "").strip(), "") or "").strip()
+        role_nm = str(u.get("role") or "").strip()
+        meta_tokens = []
+        for _m_str in (dept_nm, loc_nm, role_nm):
+            for _mt in _normalize_tr_directory_text(_m_str).split():
+                if len(_mt) >= 3 and _mt not in meta_tokens:
+                    meta_tokens.append(_mt)
         if norm_full:
-            directory.append({"ext": ext, "full_name": fname, "norm_full": norm_full, "tokens": tokens})
+            directory.append({
+                "ext": ext,
+                "full_name": fname,
+                "norm_full": norm_full,
+                "tokens": tokens,
+                "meta_tokens": meta_tokens,
+            })
 
     if not directory:
         return "", ""
 
     ai_norm = _normalize_tr_directory_text(ai_text)
     user_norm = _normalize_tr_directory_text(user_text)
+    combined_norm = f"{ai_norm} {user_norm}".strip()
 
     def _word_matches(haystack: str, needle: str) -> bool:
         if not haystack or not needle:
             return False
         # Matches exact word or Turkish inflected stem (e.g., "anil" in "anila", "anil bey", "anil in")
-        return bool(re.search(rf"(?:^|\s){re.escape(needle)}(?:a|e|i|u|ya|ye|yi|yu|la|le|nin|nin|in|un|dan|den|tan|ten|da|de)?(?:\s|$)", haystack))
+        return bool(re.search(rf"(?:^|\s){re.escape(needle)}(?:a|e|i|u|ya|ye|yi|yu|la|le|nin|nin|in|un|dan|den|tan|ten|da|de|deki|daki)?(?:\s|$)", haystack))
 
-    # 1. Full name match in AI announcement, then in customer utterance
+    def _disambiguate(candidates: list) -> tuple:
+        if not candidates:
+            return "", ""
+        if len(candidates) == 1:
+            return candidates[0]["ext"], candidates[0]["full_name"]
+        # 1. Explicit extension mentioned in AI announcement or customer utterance
+        cand_by_ext = {c["ext"]: c for c in candidates}
+        for _m_ext in re.findall(r"\b(\d{3,5})\b", combined_norm):
+            if _m_ext in cand_by_ext:
+                _hit = cand_by_ext[_m_ext]
+                return _hit["ext"], _hit["full_name"]
+        # 2. Unique department / location / role match among the duplicate-name candidates
+        meta_hits = [
+            c for c in candidates
+            if c.get("meta_tokens") and any(_word_matches(combined_norm, mt) for mt in c["meta_tokens"])
+        ]
+        if len(meta_hits) == 1:
+            return meta_hits[0]["ext"], meta_hits[0]["full_name"]
+        # Still ambiguous (e.g., 2x "Anıl Acar" without department/location/ext chosen yet) -> DO NOT guess!
+        return "", ""
+
+    # 1. Full name match in AI announcement, then in customer utterance (handles duplicates safely)
     for text_src in (ai_norm, user_norm):
         if not text_src:
             continue
+        exact_matches = []
         for entry in directory:
             if len(entry["tokens"]) >= 2:
                 if all(_word_matches(text_src, tok) for tok in entry["tokens"]):
-                    return entry["ext"], entry["full_name"]
+                    exact_matches.append(entry)
             elif _word_matches(text_src, entry["norm_full"]):
-                return entry["ext"], entry["full_name"]
+                exact_matches.append(entry)
+        if exact_matches:
+            ext_res, name_res = _disambiguate(exact_matches)
+            if ext_res:
+                return ext_res, name_res
+            # If multiple people share this exact full name and none was disambiguated yet, stop here
+            return "", ""
 
     # 2. Unique first/last name token match (e.g., "Anıl Bey'e bağlar mısınız?" -> uniquely matches Anıl Acar)
     for text_src in (ai_norm, user_norm):
@@ -135,8 +195,12 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
         for entry in directory:
             if any(_word_matches(text_src, tok) for tok in entry["tokens"]):
                 matched_entries.append(entry)
-        if len(matched_entries) == 1:
-            return matched_entries[0]["ext"], matched_entries[0]["full_name"]
+        if matched_entries:
+            ext_res, name_res = _disambiguate(matched_entries)
+            if ext_res:
+                return ext_res, name_res
+            if len(matched_entries) > 1:
+                return "", ""
 
     # 3. Explicit spoken extension in AI announcement (e.g., "1001 dahili numaraya aktarıyorum")
     valid_exts = {e["ext"]: e["full_name"] for e in directory}
@@ -229,6 +293,13 @@ def _is_ai_asking_consent_or_question(clean_ai_text: str) -> bool:
         "adini ve soyadini",
         "baska bir konu var mi",
         "yardimci olabilecegim baska",
+        "hangisiyle",
+        "hangisine",
+        "hangi departman",
+        "hangi birim",
+        "hangi sube",
+        "birden fazla",
+        "iki farkli",
     )
     if any(p in norm for p in offer_phrases):
         return True
@@ -5265,19 +5336,19 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 vad_flush_task = None
 
                 async def _schedule_vad_flush_if_stalled(end_ts_snap: float, peak_snap: float, frames_snap: int):
-                    """If Gemini 2.5 Native Audio VAD stalls >1.6s after real customer speech, flush with audioStreamEnd."""
+                    """If Gemini 2.5 Native Audio VAD stalls >2.2s after real customer speech, flush with audioStreamEnd."""
                     try:
-                        await asyncio.sleep(1.6)
+                        await asyncio.sleep(2.2)
                         if not gemini_ws or call_state.get("should_hangup") or call_state.get("handed_off"):
                             return
-                        if call_state.get("model_is_speaking") or call_state.get("tool_call_in_progress"):
+                        if call_state.get("model_is_speaking") or call_state.get("tool_call_in_progress") or not asterisk_write_queue.empty():
                             return
                         # If Gemini already started responding or transcribing since end_ts_snap, do nothing
                         if float(call_state.get("last_model_turn_ts") or 0.0) > end_ts_snap:
                             return
                         if float(call_state.get("last_input_stt_ts") or 0.0) > end_ts_snap:
                             return
-                        print(f"[Gemini VAD Flush] Musteri konusmasi (peak={peak_snap:.0f}, frames={frames_snap}) sonrasi 1.6sn yanit gelmedi -> audioStreamEnd gonderiliyor.")
+                        print(f"[Gemini VAD Flush] Musteri konusmasi (peak={peak_snap:.0f}, frames={frames_snap}) sonrasi 2.2sn yanit gelmedi -> audioStreamEnd gonderiliyor.")
                         await safe_ws_send({"realtimeInput": {"audioStreamEnd": True}})
                     except asyncio.CancelledError:
                         pass
@@ -5366,7 +5437,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             
                             # Dynamic echo floor during AI speech prevents GSM earpiece echo from falsely chopping AI sentences
                             is_speaking = call_state.get("model_is_speaking", False)
-                            eff_barge_amp = max(barge_in_threshold_amp, 260) if is_speaking else barge_in_threshold_amp
+                            eff_barge_amp = max(barge_in_threshold_amp, 380) if is_speaking else barge_in_threshold_amp
+                            eff_min_barge_chunks = max(min_barge_chunks, 3) if is_speaking else min_barge_chunks
                             if buf_avg_amp >= eff_barge_amp:
                                 call_state["consecutive_voice_chunks"] = call_state.get("consecutive_voice_chunks", 0) + 1
                                 call_state["last_activity_ts"] = asyncio.get_event_loop().time()
@@ -5374,19 +5446,12 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 call_state["consecutive_voice_chunks"] = 0
                             
                             # Evaluate Barge-in & Echo Suppression while AI is speaking.
-                            # Once Gemini has sent turnComplete and only <=280ms (14 frames) of trailing
-                            # audio/silence tail remains in asterisk_write_queue, open the inbound audio
-                            # gate immediately so the customer's opening syllable (e.g. a short name right
-                            # after the greeting question) is NEVER clipped to zeros.
-                            is_tail_drain = (
-                                call_state.get("turn_complete_received", False)
-                                and asterisk_write_queue.qsize() <= 14
-                            )
+                            # Keep full echo suppression until AI audio has completely finished draining
+                            # so GSM earpiece echo never leaks back into Gemini's high-sensitivity VAD.
                             barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
                             if (
                                 is_speaking
-                                and not is_tail_drain
-                                and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks)
+                                and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < eff_min_barge_chunks)
                             ):
                                 pcm_16k = b'\x00' * 3200
                             else:
@@ -5425,10 +5490,11 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik, peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
                                     call_state["last_user_end_ts"] = _now_u_end
                                     if (
-                                        (not call_state.get("model_is_speaking", False) or (call_state.get("turn_complete_received", False) and asterisk_write_queue.qsize() <= 14))
+                                        not call_state.get("model_is_speaking", False)
+                                        and asterisk_write_queue.empty()
                                         and call_state.get("ai_turns_completed", 0) >= 1
-                                        and turn_peak_amp >= 110.0
-                                        and turn_speech_frames >= 5
+                                        and turn_peak_amp >= 170.0
+                                        and turn_speech_frames >= 7
                                     ):
                                         if vad_flush_task and not vad_flush_task.done():
                                             vad_flush_task.cancel()
@@ -5504,8 +5570,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
 
                     is_voice_frame = False
                     q_sz = asterisk_write_queue.qsize()
-                    # Lean 4-frame (80ms) start pre-buffer; only 2-frame (40ms) recovery on mid-sentence micro-gap so speech never stutters
-                    prebuf_target = 2 if (underrun_count > 0 and call_state.get("model_is_speaking", False)) else 4
+                    # Smooth 6-frame (120ms) start pre-buffer and 4-frame (80ms) mid-sentence recovery to prevent WAN stuttering
+                    prebuf_target = 4 if (underrun_count > 0 and call_state.get("model_is_speaking", False)) else 6
                     if not playing_burst:
                         if q_sz >= prebuf_target or (
                             q_sz > 0
@@ -5642,7 +5708,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     await asyncio.wait_for(q.join(), timeout=15.0)
                                 except asyncio.TimeoutError:
                                     pass
-                                await asyncio.sleep(0.04)
+                                await asyncio.sleep(0.12)
                                 if q.empty():
                                     state["model_is_speaking"] = False
                                     state["last_activity_ts"] = asyncio.get_event_loop().time()
