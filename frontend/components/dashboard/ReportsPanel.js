@@ -7656,6 +7656,44 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           const modalTransfer = getTransferMetadata(selectedTimelineCall);
           const modalVoicemail = isVoicemailCall(selectedTimelineCall);
           const modalAudioSegments = getCallAudioSegments(selectedTimelineCall);
+          const modalQueueJourneyRaw = Array.isArray(selectedTimelineCall?.transfer_details?.queue_journey)
+            ? selectedTimelineCall.transfer_details.queue_journey
+            : [];
+          const modalQueueSummary =
+            selectedTimelineCall?.transfer_details?.queue_journey_summary &&
+            typeof selectedTimelineCall.transfer_details.queue_journey_summary === "object"
+              ? selectedTimelineCall.transfer_details.queue_journey_summary
+              : null;
+
+          // Collapse consecutive agent_called + (ring_no_answer | connect) for the same agent into one clean attempt row
+          const modalQueueJourneySteps = (() => {
+            const out = [];
+            let attemptNo = 0;
+            for (let i = 0; i < modalQueueJourneyRaw.length; i++) {
+              const ev = modalQueueJourneyRaw[i];
+              if (!ev || typeof ev !== "object") continue;
+              const et = String(ev.event || "").toLowerCase();
+              const nextEv = modalQueueJourneyRaw[i + 1];
+              const nextEt = nextEv && typeof nextEv === "object" ? String(nextEv.event || "").toLowerCase() : "";
+              if (
+                et === "agent_called" &&
+                (nextEt === "ring_no_answer" || nextEt === "connect") &&
+                String(ev.agent_ext || "") === String(nextEv.agent_ext || "")
+              ) {
+                attemptNo += 1;
+                out.push({ ...nextEv, _attemptNo: attemptNo, _startedTs: ev.ts });
+                i += 1;
+                continue;
+              }
+              if (et === "agent_called" || et === "ring_no_answer" || et === "connect") {
+                attemptNo += 1;
+                out.push({ ...ev, _attemptNo: attemptNo });
+              } else {
+                out.push(ev);
+              }
+            }
+            return out;
+          })();
           const modalDeviceInfo =
             selectedTimelineCall?.device_info ||
             selectedTimelineCall?.transfer_details?.device_info ||
@@ -7725,6 +7763,36 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 "Zaman": h.timestamp ? formatDate(h.timestamp) : "-",
               }));
               XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(trRows), "Transfer_Zinciri");
+            }
+            if (modalQueueJourneySteps.length > 0) {
+              const qjRows = modalQueueJourneySteps.map((st, idx) => ({
+                "Adım": idx + 1,
+                "Zaman": st.ts ? formatDate(st.ts) : "-",
+                "Olay":
+                  st.event === "join"
+                    ? "Kuyruğa Giriş"
+                    : st.event === "ring_no_answer"
+                    ? "Cevapsız (RONA)"
+                    : st.event === "connect"
+                    ? "Temsilci Yanıtladı"
+                    : st.event === "agent_called"
+                    ? "Temsilci Çaldırıldı"
+                    : st.event === "abandon"
+                    ? "Müşteri Terk Etti"
+                    : st.event === "leave"
+                    ? "Kuyruktan Ayrıldı / Taşma"
+                    : st.event === "hold"
+                    ? "Beklemeye Alındı (Hold)"
+                    : st.event === "unhold"
+                    ? "Beklemeden Alındı"
+                    : st.event || "-",
+                "Kuyruk": st.queue_name ? `${st.queue_name}${st.queue_ext && st.queue_name !== st.queue_ext ? ` (${st.queue_ext})` : ""}` : st.queue_ext || "-",
+                "Temsilci": st.agent_ext ? `${st.agent_name || "Dahili"} (${st.agent_ext})` : "-",
+                "Sıra": st.position != null ? `${st.position}. sıra` : "-",
+                "Çalma Süresi (sn)": st.ring_sec != null ? st.ring_sec : "-",
+                "Bekleme Süresi (sn)": st.hold_sec != null ? st.hold_sec : "-",
+              }));
+              XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(qjRows), "Kuyruk_Seruveni");
             }
             const safeNum = String(cust).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20) || "cagri";
             const safeId = String(selectedTimelineCall.id || "").slice(0, 8) || "detay";
@@ -8197,6 +8265,172 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               {/* TAB 3: ARAMA AKIŞI & DTMF */}
               {timelineActiveTab === "flow" && (
               <>
+              {/* Kuyruk İçi Serüven (Queue Journey: Giriş Sırası, Denenen Temsilciler, RONA, Yanıtlayan & Hold) */}
+              {modalQueueJourneySteps.length > 0 && (
+                <div className="p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className={`h-7 w-7 rounded-xl border flex items-center justify-center shrink-0 ${lightBg} ${text} ${borderLight}`}>
+                        <Users size={13} />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                          Kuyruk Serüveni
+                          {modalQueueSummary?.queue_name
+                            ? ` — ${modalQueueSummary.queue_name}${
+                                modalQueueSummary.queue_ext && modalQueueSummary.queue_name !== modalQueueSummary.queue_ext
+                                  ? ` (${modalQueueSummary.queue_ext})`
+                                  : ""
+                              }`
+                            : ""}
+                        </h4>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+                          {modalQueueSummary?.strategy ? `Strateji: ${modalQueueSummary.strategy} • ` : ""}
+                          Kuyruğa giriş sırası, denenen temsilciler ve bekleme adımları
+                        </p>
+                      </div>
+                    </div>
+                    {modalQueueSummary?.outcome && (
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border shrink-0 ${
+                          modalQueueSummary.outcome === "answered"
+                            ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70"
+                            : modalQueueSummary.outcome === "abandoned"
+                            ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70"
+                            : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70"
+                        }`}
+                      >
+                        {modalQueueSummary.outcome === "answered"
+                          ? "Temsilci Yanıtladı"
+                          : modalQueueSummary.outcome === "abandoned"
+                          ? "Müşteri Terk Etti"
+                          : "Taşma / Yönlendi"}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Mini KPI Strip */}
+                  {modalQueueSummary && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                        <p className="text-[8.5px] font-bold uppercase text-slate-400">Giriş Sırası</p>
+                        <p className="text-xs font-black text-slate-800 dark:text-slate-100 mt-0.5">
+                          {modalQueueSummary.entry_position != null
+                            ? `${modalQueueSummary.entry_position}. sıra${modalQueueSummary.entry_count ? ` / ${modalQueueSummary.entry_count}` : ""}`
+                            : "—"}
+                        </p>
+                      </div>
+                      <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                        <p className="text-[8.5px] font-bold uppercase text-slate-400">Toplam Bekleme</p>
+                        <p className="text-xs font-black font-mono text-slate-800 dark:text-slate-100 mt-0.5">
+                          {modalQueueSummary.total_wait_sec != null ? `${modalQueueSummary.total_wait_sec} sn` : "—"}
+                        </p>
+                      </div>
+                      <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                        <p className="text-[8.5px] font-bold uppercase text-slate-400">Denenen Temsilci</p>
+                        <p className="text-xs font-black text-slate-800 dark:text-slate-100 mt-0.5">
+                          {modalQueueSummary.attempts_count || 0} Deneme
+                        </p>
+                      </div>
+                      <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                        <p className="text-[8.5px] font-bold uppercase text-slate-400">Açmayan (RONA)</p>
+                        <p className={`text-xs font-black mt-0.5 ${(modalQueueSummary.missed_attempts_count || 0) > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                          {modalQueueSummary.missed_attempts_count || 0} Kişi
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Chronological Queue Steps */}
+                  <div className="flex flex-col gap-1.5">
+                    {modalQueueJourneySteps.map((st, qIdx) => {
+                      const et = String(st.event || "").toLowerCase();
+                      const agDisp = st.agent_ext
+                        ? `${st.agent_name ? `${st.agent_name} ` : ""}(Dahili: ${st.agent_ext})`
+                        : "";
+                      const qDisp = st.queue_name
+                        ? `${st.queue_name}${st.queue_ext && st.queue_name !== st.queue_ext ? ` (${st.queue_ext})` : ""}`
+                        : st.queue_ext || "Kuyruk";
+                      const timeTxt = st.ts
+                        ? new Date(st.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+                        : "";
+
+                      let dotCls = `${bg}`;
+                      let rowCls = "bg-white dark:bg-slate-900 border-slate-200/70 dark:border-slate-800";
+                      let badgeTxt = "";
+                      let badgeCls = `${lightBg} ${text} ${borderLight}`;
+                      let descTxt = "";
+
+                      if (et === "join") {
+                        dotCls = `${bg}`;
+                        badgeTxt = st.position != null ? `${st.position}. Sıra` : "Giriş";
+                        descTxt = `${qDisp} kuyruğuna girdi${st.position != null ? ` (${st.position}. sırada` : ""}${st.queue_count ? `, toplam ${st.queue_count} bekleyen)` : st.position != null ? ")" : ""}`;
+                      } else if (et === "ring_no_answer") {
+                        dotCls = "bg-rose-500";
+                        rowCls = "bg-rose-50/50 dark:bg-rose-950/20 border-rose-200/80 dark:border-rose-800/60";
+                        badgeTxt = st.ring_sec ? `${st.ring_sec} sn • Cevapsız` : "Cevapsız (RONA)";
+                        badgeCls = "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70";
+                        descTxt = `${st._attemptNo ? `${st._attemptNo}. Deneme: ` : ""}${agDisp} çaldı ancak açmadı`;
+                      } else if (et === "connect") {
+                        dotCls = "bg-emerald-500";
+                        rowCls = "bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/60";
+                        badgeTxt = st.ring_sec ? `${st.ring_sec} sn • Yanıtladı` : "Yanıtladı";
+                        badgeCls = "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70";
+                        descTxt = `${st._attemptNo ? `${st._attemptNo}. Deneme: ` : ""}${agDisp} çağrıyı yanıtladı${st.hold_sec != null ? ` (Kuyruk bekleme: ${st.hold_sec} sn)` : ""}`;
+                      } else if (et === "agent_called") {
+                        dotCls = "bg-sky-500";
+                        badgeTxt = "Çaldırıldı";
+                        badgeCls = "bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/70";
+                        descTxt = `${st._attemptNo ? `${st._attemptNo}. Deneme: ` : ""}${agDisp} çaldırıldı`;
+                      } else if (et === "abandon") {
+                        dotCls = "bg-rose-500";
+                        rowCls = "bg-rose-50/50 dark:bg-rose-950/20 border-rose-200/80 dark:border-rose-800/60";
+                        badgeTxt = st.hold_sec != null ? `${st.hold_sec} sn • Terk` : "Terk";
+                        badgeCls = "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70";
+                        descTxt = `Müşteri kuyruktan ayrıldı${st.orig_position && st.position ? ` (${st.orig_position}. sıradan ${st.position}. sıraya kadar bekledi)` : st.position ? ` (${st.position}. sıradayken)` : ""}`;
+                      } else if (et === "leave") {
+                        dotCls = "bg-amber-500";
+                        badgeTxt = "Taşma / Çıkış";
+                        badgeCls = "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70";
+                        descTxt = `${qDisp} kuyruğundan ayrıldı / taşma hedefine yönlendi`;
+                      } else if (et === "hold") {
+                        dotCls = "bg-amber-500";
+                        badgeTxt = "Hold";
+                        badgeCls = "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70";
+                        descTxt = `${agDisp || "Temsilci"} görüşmeyi beklemeye (Hold) aldı`;
+                      } else if (et === "unhold") {
+                        dotCls = "bg-emerald-500";
+                        badgeTxt = "Devam";
+                        badgeCls = "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70";
+                        descTxt = `${agDisp || "Temsilci"} görüşmeyi beklemeden geri aldı`;
+                      } else {
+                        descTxt = `${et} — ${agDisp || qDisp}`;
+                      }
+
+                      return (
+                        <div
+                          key={qIdx}
+                          className={`px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${rowCls}`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${dotCls}`} />
+                            <span className="text-[10px] font-mono font-bold text-slate-400 shrink-0">{timeTxt}</span>
+                            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                              {descTxt}
+                            </span>
+                          </div>
+                          {badgeTxt && (
+                            <span className={`px-2 py-0.5 rounded-md text-[9.5px] font-extrabold border shrink-0 ${badgeCls}`}>
+                              {badgeTxt}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Arama Akış Yönetimi — Menü & Basılan Digit (DTMF) Özeti */}
               {modalIvrEvents.length > 0 && (
                 <div className={"p-3 rounded-2xl border flex flex-col gap-2 " + borderLight + " " + lightBg}>

@@ -33576,22 +33576,145 @@ def _get_queue_extensions_map() -> dict:
     return q_map
 
 
+_QUEUE_STRATEGY_TR = {
+    "ringall": "Hepsini Çaldır",
+    "leastrecent": "En Uzun Boşta Kalan",
+    "fewestcalls": "En Az Çağrı Alan",
+    "rrmemory": "Sıralı (Round Robin)",
+    "rrordered": "Sıralı (Öncelikli)",
+    "linear": "Doğrusal Sıra",
+    "random": "Rastgele",
+    "wrandom": "Ağırlıklı Rastgele",
+}
+
+
+def _build_queue_journey_summary(events: list, queue_ext: str = "", queue_name: str = "", strategy: str = "") -> dict:
+    """Computes a compact CDR summary of everything that happened inside the queue for this call."""
+    entry_pos = None
+    entry_count = None
+    attempts_count = 0
+    missed_agents = []
+    answered_by = None
+    total_wait_sec = None
+    outcome = "waiting"
+    hold_count = 0
+    total_hold_sec = 0
+    open_hold_ts = None
+    first_join_ts = None
+    last_q_ext = queue_ext
+    last_q_name = queue_name
+    last_strategy = strategy
+
+    for ev in (events or []):
+        if not isinstance(ev, dict):
+            continue
+        et = str(ev.get("event") or "").strip().lower()
+        if ev.get("queue_ext"):
+            last_q_ext = str(ev.get("queue_ext"))
+        if ev.get("queue_name"):
+            last_q_name = str(ev.get("queue_name"))
+        if ev.get("strategy"):
+            last_strategy = str(ev.get("strategy"))
+        ts_str = str(ev.get("ts") or "")
+        ev_dt = None
+        if ts_str:
+            try:
+                ev_dt = datetime.datetime.fromisoformat(ts_str.replace("Z", ""))
+            except Exception:
+                ev_dt = None
+
+        if et == "join":
+            if first_join_ts is None:
+                first_join_ts = ev_dt
+            if entry_pos is None and ev.get("position") is not None:
+                entry_pos = ev.get("position")
+            if entry_count is None and ev.get("queue_count") is not None:
+                entry_count = ev.get("queue_count")
+        elif et == "agent_called":
+            attempts_count += 1
+        elif et == "ring_no_answer":
+            missed_agents.append(
+                {
+                    "ext": str(ev.get("agent_ext") or ""),
+                    "name": str(ev.get("agent_name") or ""),
+                    "ring_sec": ev.get("ring_sec"),
+                }
+            )
+        elif et == "connect":
+            outcome = "answered"
+            answered_by = {
+                "ext": str(ev.get("agent_ext") or ""),
+                "name": str(ev.get("agent_name") or ""),
+                "ring_sec": ev.get("ring_sec"),
+            }
+            if ev.get("hold_sec") is not None:
+                total_wait_sec = int(ev.get("hold_sec") or 0)
+            elif first_join_ts and ev_dt:
+                total_wait_sec = max(0, int(round((ev_dt - first_join_ts).total_seconds())))
+        elif et == "abandon":
+            if outcome != "answered":
+                outcome = "abandoned"
+            if ev.get("hold_sec") is not None:
+                total_wait_sec = int(ev.get("hold_sec") or 0)
+            elif first_join_ts and ev_dt:
+                total_wait_sec = max(0, int(round((ev_dt - first_join_ts).total_seconds())))
+        elif et == "leave":
+            if outcome == "waiting":
+                outcome = "overflow"
+                if first_join_ts and ev_dt and total_wait_sec is None:
+                    total_wait_sec = max(0, int(round((ev_dt - first_join_ts).total_seconds())))
+        elif et == "hold":
+            hold_count += 1
+            open_hold_ts = ev_dt
+        elif et == "unhold":
+            if open_hold_ts and ev_dt:
+                total_hold_sec += max(0, int(round((ev_dt - open_hold_ts).total_seconds())))
+            open_hold_ts = None
+
+    effective_attempts = max(attempts_count, len(missed_agents) + (1 if answered_by else 0))
+    return {
+        "queue_ext": last_q_ext or "",
+        "queue_name": last_q_name or last_q_ext or "",
+        "strategy": last_strategy or "",
+        "entry_position": entry_pos,
+        "entry_count": entry_count,
+        "attempts_count": effective_attempts,
+        "missed_attempts_count": len(missed_agents),
+        "missed_agents": missed_agents,
+        "answered_by": answered_by,
+        "total_wait_sec": total_wait_sec,
+        "hold_count": hold_count,
+        "total_hold_sec": total_hold_sec,
+        "outcome": outcome,
+    }
+
+
 async def handle_ami_queue_call_event(
     event_type: str,
     queue_ext: str,
     caller_num: str = "",
     agent_ext: str = "",
-    uniqueid: str = ""
+    uniqueid: str = "",
+    meta: Optional[dict] = None,
 ):
     try:
         from backend.services.ami_manager import call_id_to_asterisk_id
+        from sqlalchemy.orm.attributes import flag_modified
         now_utc = datetime.datetime.utcnow()
+        meta_d = meta if isinstance(meta, dict) else {}
+        linkedid = str(meta_d.get("linkedid") or "").strip()
+
         matched_call_id = None
-        if uniqueid:
+        for uid_cand in (linkedid, str(uniqueid or "").strip()):
+            if not uid_cand:
+                continue
             for cid, aid in list(call_id_to_asterisk_id.items()):
-                if str(aid) == str(uniqueid) or str(uniqueid).startswith(str(aid)):
+                aid_s = str(aid or "").strip()
+                if aid_s and (aid_s == uid_cand or uid_cand.startswith(aid_s) or aid_s.startswith(uid_cand)):
                     matched_call_id = cid
                     break
+            if matched_call_id:
+                break
 
         async with AsyncSessionLocal() as session:
             db_call = None
@@ -33613,21 +33736,36 @@ async def handle_ami_queue_call_event(
                 return
 
             cur_hsrc = str(db_call.hangup_source or "").strip()
-            q_clean = str(queue_ext or "2000").strip()
+            q_clean = str(queue_ext or "").strip()
 
-            if event_type == "join":
+            # Resolve human-friendly Queue name & strategy from settings
+            q_display_name = q_clean
+            q_strategy_label = ""
+            if q_clean:
+                for q_cfg in (settings_db.get("queues", []) or []):
+                    if not isinstance(q_cfg, dict):
+                        continue
+                    if str(q_cfg.get("extension") or "").strip() == q_clean or str(q_cfg.get("name") or "").strip() == q_clean:
+                        q_display_name = str(q_cfg.get("name") or q_clean).strip()
+                        raw_strat = str(q_cfg.get("strategy") or "").strip().lower()
+                        q_strategy_label = _QUEUE_STRATEGY_TR.get(raw_strat, raw_strat)
+                        break
+
+            ag_ext_clean = str(agent_ext or "").strip()
+            ag_nm = resolve_user_name_by_ext_or_id(ag_ext_clean) if ag_ext_clean else ""
+
+            if event_type == "join" and q_clean:
                 db_call.callee_number = q_clean
                 if ":answered:" not in cur_hsrc:
                     db_call.hangup_source = f"queue:{q_clean}"
-            elif event_type == "connect":
+            elif event_type == "connect" and q_clean:
                 db_call.callee_number = q_clean
-                db_call.hangup_source = f"queue:{q_clean}:answered:{agent_ext}"
+                db_call.hangup_source = f"queue:{q_clean}:answered:{ag_ext_clean}"
                 db_call.status = "in_progress"
                 db_call.answered_at = now_utc
-                ag_nm = resolve_user_name_by_ext_or_id(agent_ext)
                 if ag_nm:
                     db_call.agent_name = ag_nm
-            elif event_type == "abandon":
+            elif event_type == "abandon" and q_clean:
                 if ":answered:" not in cur_hsrc:
                     db_call.callee_number = q_clean
                     db_call.hangup_source = f"queue:{q_clean}:abandoned"
@@ -33637,6 +33775,58 @@ async def handle_ami_queue_call_event(
                         db_call.ended_by = "customer"
                     if not db_call.end_time:
                         db_call.end_time = now_utc
+
+            # Record chronological Queue Journey event into transfer_details["queue_journey"]
+            cur_td = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+            journey = list(cur_td.get("queue_journey") or [])
+
+            # Skip standalone hold/unhold if this call has no queue journey yet? Still useful for all calls!
+            should_append = True
+            if event_type == "leave":
+                # Asterisk fires QueueCallerLeave right after AgentConnect or QueueCallerAbandon — skip redundant leave if already answered/abandoned
+                already_resolved = any(
+                    isinstance(e, dict) and e.get("event") in ("connect", "abandon") and (not q_clean or e.get("queue_ext") == q_clean)
+                    for e in journey
+                )
+                if already_resolved:
+                    should_append = False
+
+            if should_append and len(journey) < 60:
+                step_obj = {
+                    "event": event_type,
+                    "ts": now_utc.isoformat() + "Z",
+                    "queue_ext": q_clean,
+                    "queue_name": q_display_name,
+                    "strategy": q_strategy_label,
+                    "agent_ext": ag_ext_clean,
+                    "agent_name": ag_nm or "",
+                    "position": meta_d.get("position"),
+                    "orig_position": meta_d.get("orig_position"),
+                    "queue_count": meta_d.get("count"),
+                    "ring_sec": meta_d.get("ring_sec"),
+                    "hold_sec": meta_d.get("hold_sec"),
+                }
+                # Avoid exact duplicate consecutive events within 1s
+                if journey:
+                    prev = journey[-1]
+                    if (
+                        isinstance(prev, dict)
+                        and prev.get("event") == event_type
+                        and prev.get("queue_ext") == q_clean
+                        and prev.get("agent_ext") == ag_ext_clean
+                    ):
+                        should_append = False
+                if should_append:
+                    journey.append(step_obj)
+                    cur_td["queue_journey"] = journey
+                    cur_td["queue_journey_summary"] = _build_queue_journey_summary(
+                        journey,
+                        queue_ext=q_clean,
+                        queue_name=q_display_name,
+                        strategy=q_strategy_label,
+                    )
+                    db_call.transfer_details = cur_td
+                    flag_modified(db_call, "transfer_details")
 
             await session.commit()
     except Exception as e_ami_q:
@@ -58852,18 +59042,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.78",
+        "version": "v3.15.79",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.78",
+                "version": "v3.15.79",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Kuyruk İçi Serüveni (Queue Journey: Giriş Sırası, Denenen Temsilciler, RONA & Hold)",
+                "summary": "Asterisk AMI kuyruk olayları (QueueCallerJoin, AgentCalled, AgentRingNoAnswer, AgentConnect, QueueCallerAbandon, QueueCallerLeave, Hold/Unhold) çağrı bazlı kronolojik serüven olarak kaydedilip CDR Çağrı Detayı → Arama Akışı sekmesine ve Excel dışa aktarımına eklendi.",
+                "features": [
+                    {
+                        "title": "Kuyruk İçi Tüm Denemeler & RONA Görünürlüğü",
+                        "desc": "Çağrının kuyruğa kaçıncı sıradan girdiği, toplam kaç saniye beklediği, sırayla hangi temsilcilerin çaldığı, kimlerin kaç saniye açmadığı (RONA), kimin yanıtladığı ve görüşme içi Hold/Unhold adımları CDR Arama Akışı sekmesinde özet kartı ve adım listesiyle görünür."
+                    },
+                    {
+                        "title": "Excel Dışa Aktarımında 'Kuyruk_Seruveni' Sayfası",
+                        "desc": "CDR Detay popup'ındaki Excel indir butonuna basıldığında kuyruk serüveni adımları ayrı bir çalışma sayfası olarak indirilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.78",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Ses Kayıt Kanal Seçicisi Sadeleştirme (Birleşik / Arayan + Aranan Ayrı)",
                 "summary": "CDR Çağrı Detayındaki ses kayıt oynatıcısında tekrar eden 'Yalnız Arayan' ve 'Yalnız Aranan' sekmeleri kaldırılarak yalnızca 'Birleşik' ve 'Arayan + Aranan Ayrı' seçenekleri bırakıldı.",
                 "features": [

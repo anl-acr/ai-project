@@ -1369,10 +1369,26 @@ def register_event_handlers(manager: Manager):
         q_name = str(event.get('Queue') or "").strip()
         caller_num = str(event.get('CallerIDNum') or "").strip()
         uniqueid = str(event.get('Uniqueid') or "").strip()
+        linkedid = str(event.get('Linkedid') or "").strip()
+        pos_v = event.get('Position')
+        cnt_v = event.get('Count')
         if q_name:
             try:
                 from backend.main import handle_ami_queue_call_event
-                asyncio.create_task(handle_ami_queue_call_event("join", q_name, caller_num, "", uniqueid))
+                asyncio.create_task(
+                    handle_ami_queue_call_event(
+                        "join",
+                        q_name,
+                        caller_num,
+                        "",
+                        uniqueid,
+                        meta={
+                            "linkedid": linkedid,
+                            "position": int(pos_v) if str(pos_v or "").isdigit() else None,
+                            "count": int(cnt_v) if str(cnt_v or "").isdigit() else None,
+                        },
+                    )
+                )
             except Exception as e_qj:
                 print(f"[AMI QueueCallerJoin Hook Error]: {e_qj}")
 
@@ -1381,12 +1397,58 @@ def register_event_handlers(manager: Manager):
         q_name = str(event.get('Queue') or "").strip()
         caller_num = str(event.get('CallerIDNum') or "").strip()
         uniqueid = str(event.get('Uniqueid') or "").strip()
+        linkedid = str(event.get('Linkedid') or "").strip()
+        pos_v = event.get('Position')
+        orig_pos_v = event.get('OriginalPosition')
+        hold_v = event.get('HoldTime')
         if q_name:
             try:
                 from backend.main import handle_ami_queue_call_event
-                asyncio.create_task(handle_ami_queue_call_event("abandon", q_name, caller_num, "", uniqueid))
+                asyncio.create_task(
+                    handle_ami_queue_call_event(
+                        "abandon",
+                        q_name,
+                        caller_num,
+                        "",
+                        uniqueid,
+                        meta={
+                            "linkedid": linkedid,
+                            "position": int(pos_v) if str(pos_v or "").isdigit() else None,
+                            "orig_position": int(orig_pos_v) if str(orig_pos_v or "").isdigit() else None,
+                            "hold_sec": int(float(hold_v)) if str(hold_v or "").replace(".", "", 1).isdigit() else None,
+                        },
+                    )
+                )
             except Exception as e_qa:
                 print(f"[AMI QueueCallerAbandon Hook Error]: {e_qa}")
+
+    @manager.register_event('QueueCallerLeave')
+    def handle_queue_caller_leave(m, event):
+        q_name = str(event.get('Queue') or "").strip()
+        caller_num = str(event.get('CallerIDNum') or "").strip()
+        uniqueid = str(event.get('Uniqueid') or "").strip()
+        linkedid = str(event.get('Linkedid') or "").strip()
+        pos_v = event.get('Position')
+        cnt_v = event.get('Count')
+        if q_name:
+            try:
+                from backend.main import handle_ami_queue_call_event
+                asyncio.create_task(
+                    handle_ami_queue_call_event(
+                        "leave",
+                        q_name,
+                        caller_num,
+                        "",
+                        uniqueid,
+                        meta={
+                            "linkedid": linkedid,
+                            "position": int(pos_v) if str(pos_v or "").isdigit() else None,
+                            "count": int(cnt_v) if str(cnt_v or "").isdigit() else None,
+                        },
+                    )
+                )
+            except Exception:
+                pass
 
     _agent_ring_start_ts: dict = {}
 
@@ -1395,11 +1457,29 @@ def register_event_handlers(manager: Manager):
         import re as _re_ac
         iface = str(event.get('Interface') or event.get('MemberName') or "").strip()
         q_name = str(event.get('Queue') or "").strip()
+        caller_num = str(event.get('CallerIDNum') or "").strip()
+        uniqueid = str(event.get('Uniqueid') or "").strip()
+        linkedid = str(event.get('Linkedid') or "").strip()
         m_peer = _re_ac.search(r"(?:Local|PJSIP|SIP|SCCP|IAX2)/([^-\;@/\s]+)", iface, _re_ac.IGNORECASE)
         peer_raw = m_peer.group(1) if m_peer else iface
         ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
         if ext_val:
             _agent_ring_start_ts[(q_name, ext_val)] = time.time()
+            if q_name:
+                try:
+                    from backend.main import handle_ami_queue_call_event
+                    asyncio.create_task(
+                        handle_ami_queue_call_event(
+                            "agent_called",
+                            q_name,
+                            caller_num,
+                            ext_val,
+                            uniqueid,
+                            meta={"linkedid": linkedid},
+                        )
+                    )
+                except Exception:
+                    pass
 
     @manager.register_event('AgentRingNoAnswer')
     def handle_agent_ring_no_answer(m, event):
@@ -1409,6 +1489,7 @@ def register_event_handlers(manager: Manager):
         caller_num = str(event.get('CallerIDNum') or "").strip()
         caller_name = str(event.get('CallerIDName') or "").strip()
         uniqueid = str(event.get('Uniqueid') or "").strip()
+        linkedid = str(event.get('Linkedid') or "").strip()
         m_peer = re.search(r"(?:Local|PJSIP|SIP|SCCP|IAX2)/([^-\;@/\s]+)", iface, re.IGNORECASE)
         peer_raw = m_peer.group(1) if m_peer else iface
         ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
@@ -1448,7 +1529,16 @@ def register_event_handlers(manager: Manager):
             if q_name:
                 try:
                     from backend.main import handle_ami_queue_call_event
-                    asyncio.create_task(handle_ami_queue_call_event("ring_no_answer", q_name, caller_num, ext_val, uniqueid))
+                    asyncio.create_task(
+                        handle_ami_queue_call_event(
+                            "ring_no_answer",
+                            q_name,
+                            caller_num,
+                            ext_val,
+                            uniqueid,
+                            meta={"linkedid": linkedid, "ring_sec": ring_sec},
+                        )
+                    )
                 except Exception:
                     pass
 
@@ -1464,7 +1554,27 @@ def register_event_handlers(manager: Manager):
         m_peer = re.search(r"(?:Local|PJSIP|SIP|SCCP|IAX2)/([^-\;@/\s]+)", iface, re.IGNORECASE)
         peer_raw = m_peer.group(1) if m_peer else iface
         ext_val = _resolve_sip_peer_to_ext(peer_raw) or peer_raw
+
+        hold_sec = None
+        raw_ht = event.get('HoldTime') or event.get('Holdtime')
+        if raw_ht is not None and str(raw_ht).strip() != "":
+            try:
+                hold_sec = max(0, int(round(float(str(raw_ht).strip()))))
+            except Exception:
+                hold_sec = None
+
+        ring_sec = None
+        raw_rt = event.get('RingTime') or event.get('Ringtime')
+        if raw_rt is not None and str(raw_rt).strip() != "":
+            try:
+                rt_val = float(str(raw_rt).strip())
+                ring_sec = max(1, int(round(rt_val / 1000.0))) if rt_val >= 1000 else max(0, int(round(rt_val)))
+            except Exception:
+                ring_sec = None
         if ext_val:
+            started_ts = _agent_ring_start_ts.pop((q_name, ext_val), None)
+            if ring_sec is None and started_ts:
+                ring_sec = max(0, int(round(time.time() - started_ts)))
             try:
                 from backend.services.agent_presence import reset_agent_missed_calls
                 reset_agent_missed_calls(ext_val)
@@ -1473,9 +1583,62 @@ def register_event_handlers(manager: Manager):
             if q_name:
                 try:
                     from backend.main import handle_ami_queue_call_event
-                    asyncio.create_task(handle_ami_queue_call_event("connect", q_name, caller_num, ext_val, uniqueid))
+                    asyncio.create_task(
+                        handle_ami_queue_call_event(
+                            "connect",
+                            q_name,
+                            caller_num,
+                            ext_val,
+                            uniqueid,
+                            meta={"linkedid": linkedid, "hold_sec": hold_sec, "ring_sec": ring_sec},
+                        )
+                    )
                 except Exception as e_ac:
                     print(f"[AMI AgentConnect Hook Error]: {e_ac}")
+
+    @manager.register_event('Hold')
+    def handle_ami_hold(m, event):
+        ch_s = str(event.get('Channel') or "").strip()
+        uniqueid = str(event.get('Uniqueid') or "").strip()
+        linkedid = str(event.get('Linkedid') or "").strip()
+        caller_num = str(event.get('CallerIDNum') or "").strip()
+        ext_val = _extract_ext_from_channel(ch_s) or ""
+        try:
+            from backend.main import handle_ami_queue_call_event
+            asyncio.create_task(
+                handle_ami_queue_call_event(
+                    "hold",
+                    "",
+                    caller_num,
+                    ext_val,
+                    uniqueid,
+                    meta={"linkedid": linkedid},
+                )
+            )
+        except Exception:
+            pass
+
+    @manager.register_event('Unhold')
+    def handle_ami_unhold(m, event):
+        ch_s = str(event.get('Channel') or "").strip()
+        uniqueid = str(event.get('Uniqueid') or "").strip()
+        linkedid = str(event.get('Linkedid') or "").strip()
+        caller_num = str(event.get('CallerIDNum') or "").strip()
+        ext_val = _extract_ext_from_channel(ch_s) or ""
+        try:
+            from backend.main import handle_ami_queue_call_event
+            asyncio.create_task(
+                handle_ami_queue_call_event(
+                    "unhold",
+                    "",
+                    caller_num,
+                    ext_val,
+                    uniqueid,
+                    meta={"linkedid": linkedid},
+                )
+            )
+        except Exception:
+            pass
 
     @manager.register_event('Pickup')
     def handle_ami_pickup(m, event):
