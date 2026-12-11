@@ -35969,17 +35969,32 @@ async def record_call_transfer_event(
             )
             res_rec = await session.execute(stmt_recent)
             recent_calls = list(res_rec.scalars().all())
+            _rem_d10 = re.sub(r"\D", "", remote_s)[-10:] if remote_s else ""
             for rc in recent_calls:
                 rc_caller = str(rc.caller_number or "").strip()
                 rc_callee = str(rc.callee_number or "").strip()
                 rc_hsrc = str(rc.hangup_source or "").strip()
+                _rc_c_d10 = re.sub(r"\D", "", rc_caller)[-10:] if rc_caller else ""
+                _rc_e_d10 = re.sub(r"\D", "", rc_callee)[-10:] if rc_callee else ""
+                _rem_matched = bool(
+                    remote_s
+                    and (
+                        remote_s in (rc_caller, rc_callee)
+                        or (len(_rem_d10) >= 10 and _rem_d10 in (_rc_c_d10, _rc_e_d10))
+                    )
+                )
                 # Prefer external customer call or the earliest active leg involving from_s / remote_s
-                if remote_s and remote_s in (rc_caller, rc_callee):
+                if _rem_matched:
                     # Avoid picking the internal consultation call if another external call exists
                     if not (rc_caller in (from_s, target_s) and rc_callee in (from_s, target_s)):
                         db_call = rc
                         break
-                if from_s and (from_s in (rc_caller, rc_callee) or f":answered:{from_s}" in rc_hsrc or rc_hsrc == f"pickup:{from_s}"):
+                if from_s and (
+                    from_s in (rc_caller, rc_callee)
+                    or f":answered:{from_s}" in rc_hsrc
+                    or rc_hsrc == f"pickup:{from_s}"
+                    or rc_hsrc == f"transfer:{from_s}"
+                ):
                     if not (rc_caller in (from_s, target_s) and rc_callee in (from_s, target_s)):
                         db_call = rc
                         break
@@ -36166,36 +36181,84 @@ async def record_call_transfer_event(
         chain.append(hop_entry)
         td["transfer_chain"] = chain
 
-        # Build live audio_segments preview (will be finalized when call ends)
+        # Build live audio_segments preview across the entire chain (will be finalized when call ends)
         segs = []
         _is_ai_hop = (ttype == "ai_transfer" or from_s == "AI")
+        _has_any_ai = any(
+            isinstance(_h, dict) and (_h.get("type") == "ai_transfer" or str(_h.get("from_ext") or "") == "AI")
+            for _h in chain
+        )
+        _chain_path_parts = []
+        for _ci, _ch in enumerate(chain):
+            _cf_ext = str(_ch.get("from_ext") or "").strip()
+            _cf_name = str(_ch.get("from_name") or f"Dahili {_cf_ext}").strip()
+            _ct_ext = str(_ch.get("to_ext") or "").strip()
+            _ct_name = str(_ch.get("to_name") or f"Dahili {_ct_ext}").strip()
+            if _ci == 0:
+                _chain_path_parts.append(f"{_cf_name} ({_cf_ext})" if _cf_ext else _cf_name)
+            _chain_path_parts.append(
+                _ct_name if (_ct_ext and _ct_ext in _ct_name) else (f"{_ct_name} ({_ct_ext})" if _ct_ext else _ct_name)
+            )
+        _chain_path_str = " ➔ ".join(_chain_path_parts) if _chain_path_parts else f"{from_name} ({from_s}) ➔ {target_name} ({target_s})"
+        _cust_live = str(chain[0].get("customer_number") or remote_s or c_caller).strip()
+
         segs.append({
             "id": "master",
             "kind": "master",
-            "label": "Tüm Görüşme (AI + Temsilci Birleşik Ana Kayıt)" if _is_ai_hop else "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
-            "participants": f"{remote_s or c_caller} ↔ {from_name} ({from_s}) ➔ {target_name} ({target_s})",
+            "label": "Tüm Görüşme (AI + Temsilci Birleşik Ana Kayıt)" if _has_any_ai else "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
+            "participants": f"{_cust_live} ↔ {_chain_path_str}",
             "recording_path": f"/api/recordings/{cid_main}.wav",
             "duration_sec": int(cur_wav_total_sec) or int(db_call.talk_duration or 0),
         })
-        if seg1_path:
-            segs.append({
-                "id": f"seg{hop_idx}",
-                "kind": "leg1",
-                "label": f"{hop_idx}. Bölüm — AI Asistan Görüşmesi ({from_name})" if _is_ai_hop else f"{hop_idx}. Bölüm (Transfer Öncesi Görüşme: {from_name})",
-                "participants": f"{remote_s or c_caller} ↔ {from_name} ({from_s})",
-                "recording_path": seg1_path,
-                "duration_sec": seg1_dur,
-            })
-        if consult_rec_path:
-            segs.append({
-                "id": f"consult{hop_idx}",
-                "kind": "consult",
-                "label": f"Ara Görüşme (Ön Görüşme / Danışma: {from_s} ↔ {target_s})",
-                "participants": f"{from_name} ({from_s}) ↔ {target_name} ({target_s})",
-                "recording_path": consult_rec_path,
-                "duration_sec": consult_dur_sec,
-                "call_id": str(consult_call.id) if consult_call else None,
-            })
+        _live_seen = {"master"}
+        _multi_consult_live = sum(1 for _ch in chain if _ch.get("consult_recording_path")) > 1
+        for _ci, _ch in enumerate(chain):
+            _hn = _ci + 1
+            _cf_ext = str(_ch.get("from_ext") or "").strip()
+            _cf_name = str(_ch.get("from_name") or f"Dahili {_cf_ext}").strip()
+            _ct_ext = str(_ch.get("to_ext") or "").strip()
+            _ct_name = str(_ch.get("to_name") or f"Dahili {_ct_ext}").strip()
+            _ch_is_ai = (_ch.get("type") == "ai_transfer" or _cf_ext == "AI")
+            _l1_p = _ch.get("leg1_recording_path")
+            _l1_d = int(_ch.get("leg1_duration_sec") or 0)
+            _seg_id = f"seg{_hn}"
+            if _l1_p and _seg_id not in _live_seen:
+                _live_seen.add(_seg_id)
+                _l1_lbl = (
+                    f"{_hn}. Bölüm — AI Asistan Görüşmesi ({_cf_name})"
+                    if _ch_is_ai
+                    else (
+                        f"{_hn}. Bölüm (İlk Görüşme: {_cf_name} - {_cf_ext})"
+                        if _ci == 0
+                        else f"{_hn}. Bölüm (Ara Aktarım Görüşmesi: {_cf_name} - {_cf_ext})"
+                    )
+                )
+                segs.append({
+                    "id": _seg_id,
+                    "kind": "leg1" if _ci == 0 else "leg_mid",
+                    "label": _l1_lbl,
+                    "participants": f"{_cust_live} ↔ {_cf_name} ({_cf_ext})",
+                    "recording_path": _l1_p,
+                    "duration_sec": max(1, _l1_d),
+                })
+            _cp = _ch.get("consult_recording_path")
+            _cd = int(_ch.get("consult_duration_sec") or 0)
+            _cid_seg = f"consult{_hn}"
+            if _cp and _cid_seg not in _live_seen:
+                _live_seen.add(_cid_seg)
+                segs.append({
+                    "id": _cid_seg,
+                    "kind": "consult",
+                    "label": (
+                        f"{_hn}. Ara Görüşme (Danışma: {_cf_ext} ↔ {_ct_ext})"
+                        if _multi_consult_live
+                        else f"Ara Görüşme (Ön Görüşme / Danışma: {_cf_ext} ↔ {_ct_ext})"
+                    ),
+                    "participants": f"{_cf_name} ({_cf_ext}) ↔ {_ct_name} ({_ct_ext})",
+                    "recording_path": _cp,
+                    "duration_sec": max(1, _cd),
+                    "call_id": _ch.get("consult_call_id"),
+                })
         td["audio_segments"] = segs
         db_call.transfer_details = td
         try:
@@ -36207,7 +36270,7 @@ async def record_call_transfer_event(
         db_call.status = "transferred"
         if target_s:
             db_call.hangup_source = f"transfer:{target_s}"
-        db_call.agent_name = f"{from_name} ({from_s}) ➔ {target_name}" if _is_ai_hop else f"{from_name} ({from_s}) ➔ {target_name} ({target_s})"
+        db_call.agent_name = _chain_path_str
         type_tr = "AI Asistan Aktarımı" if _is_ai_hop else ("Ön Görüşmeli Transfer" if ttype == "attended" else "Kör Transfer")
         db_call.summary = (
             f"{type_tr} ({resolved_device}): {remote_s or c_caller} ile görüşen {from_name} ({from_s}), "
@@ -36280,10 +36343,16 @@ async def _finalize_transfer_audio_segments(call_id: str):
         to_name = str(last_hop.get("to_name") or f"Dahili {to_ext}").strip()
         cust_num = str(first_hop.get("customer_number") or c_caller).strip()
 
-        # Check each hop and extract post-transfer segments
+        # Check each hop and extract exact non-overlapping segments across 1..N transfers
         leg_segments = []
+        seen_seg_ids = set()
+        total_hops = len(chain)
+        multi_consult = sum(1 for _h in chain if (_h.get("consult_call_id") or _h.get("consult_recording_path"))) > 1
+        chain_path_parts = []
+
         for idx, hop in enumerate(chain):
             h_num = idx + 1
+            is_last_hop = (idx == total_hops - 1)
             h_from_ext = str(hop.get("from_ext") or "").strip()
             h_from_name = str(hop.get("from_name") or f"Dahili {h_from_ext}").strip()
             h_to_ext = str(hop.get("to_ext") or "").strip()
@@ -36291,7 +36360,13 @@ async def _finalize_transfer_audio_segments(call_id: str):
             offset_sec = float(hop.get("pre_transfer_wav_offset_sec") or 0.0)
             prev_off = float(chain[idx - 1].get("pre_transfer_wav_offset_sec") or 0.0) if idx > 0 else 0.0
 
-            # Ensure Leg 1 exists if src_wav has offset_sec > prev_off
+            if idx == 0:
+                chain_path_parts.append(f"{h_from_name} ({h_from_ext})" if h_from_ext else h_from_name)
+            chain_path_parts.append(
+                h_to_name if (h_to_ext and h_to_ext in h_to_name) else (f"{h_to_name} ({h_to_ext})" if h_to_ext else h_to_name)
+            )
+
+            # 1) Pre-transfer segment for this hop: [prev_off, offset_sec] -> seg{h_num}
             leg1_path = hop.get("leg1_recording_path")
             leg1_dur = int(hop.get("leg1_duration_sec") or 0)
             if not leg1_path and src_wav and offset_sec > prev_off + 0.4:
@@ -36305,18 +36380,31 @@ async def _finalize_transfer_audio_segments(call_id: str):
                 hop["leg1_recording_path"] = leg1_path
                 hop["leg1_duration_sec"] = leg1_dur
 
+            # Keep previous hop's leg2 metadata synchronized without duplicating audio_segments
+            if idx > 0 and leg1_path:
+                chain[idx - 1]["leg2_recording_path"] = leg1_path
+                chain[idx - 1]["leg2_duration_sec"] = leg1_dur
+
             _is_ai_h = (hop.get("type") == "ai_transfer" or h_from_ext == "AI")
-            if leg1_path:
+            seg_id_cur = f"seg{h_num}"
+            if leg1_path and seg_id_cur not in seen_seg_ids:
+                seen_seg_ids.add(seg_id_cur)
+                if _is_ai_h:
+                    seg_cur_label = f"{h_num}. Bölüm — AI Asistan Görüşmesi ({h_from_name})"
+                elif idx == 0:
+                    seg_cur_label = f"{h_num}. Bölüm (İlk Görüşme: {h_from_name} - {h_from_ext})"
+                else:
+                    seg_cur_label = f"{h_num}. Bölüm (Ara Aktarım Görüşmesi: {h_from_name} - {h_from_ext})"
                 leg_segments.append({
-                    "id": f"seg{h_num}",
-                    "kind": "leg1",
-                    "label": f"{h_num}. Bölüm — AI Asistan Görüşmesi ({h_from_name})" if _is_ai_h else f"{h_num}. Bölüm (İlk Görüşme: {h_from_name} - {h_from_ext})",
+                    "id": seg_id_cur,
+                    "kind": "leg1" if idx == 0 else "leg_mid",
+                    "label": seg_cur_label,
                     "participants": f"{cust_num} ↔ {h_from_name} ({h_from_ext})",
                     "recording_path": leg1_path,
                     "duration_sec": max(1, leg1_dur),
                 })
 
-            # Consultation (Ara Görüşme) leg if Attended Transfer
+            # 2) Consultation (Ara Görüşme) leg if Attended Transfer
             cons_cid = str(hop.get("consult_call_id") or "").strip()
             cons_path = hop.get("consult_recording_path")
             cons_dur = int(hop.get("consult_duration_sec") or 0)
@@ -36332,81 +36420,97 @@ async def _finalize_transfer_audio_segments(call_id: str):
                     )
                     hop["consult_recording_path"] = cons_path
                     hop["consult_duration_sec"] = cons_dur
-            if cons_path:
+            cons_seg_id = f"consult{h_num}"
+            if cons_path and cons_seg_id not in seen_seg_ids:
+                seen_seg_ids.add(cons_seg_id)
                 leg_segments.append({
-                    "id": f"consult{h_num}",
+                    "id": cons_seg_id,
                     "kind": "consult",
-                    "label": f"Ara Görüşme (Ön Görüşme / Danışma: {h_from_ext} ↔ {h_to_ext})",
+                    "label": (
+                        f"{h_num}. Ara Görüşme (Danışma: {h_from_ext} ↔ {h_to_ext})"
+                        if multi_consult
+                        else f"Ara Görüşme (Ön Görüşme / Danışma: {h_from_ext} ↔ {h_to_ext})"
+                    ),
                     "participants": f"{h_from_name} ({h_from_ext}) ↔ {h_to_name} ({h_to_ext})",
                     "recording_path": cons_path,
                     "duration_sec": max(1, cons_dur),
                     "call_id": cons_cid or None,
                 })
 
-            # Extract Post-Transfer Leg (from this hop's offset to next hop's offset or end of master WAV)
-            next_off = float(chain[idx + 1].get("pre_transfer_wav_offset_sec") or total_wav_sec) if (idx + 1 < len(chain)) else total_wav_sec
-            if src_wav and next_off > offset_sec + 0.4 and offset_sec > 0:
-                seg_next_idx = h_num + 1
-                leg2_path, leg2_dur = await asyncio.to_thread(
-                    _extract_wav_segment_sync,
-                    src_wav,
-                    f"{call_id}_seg{seg_next_idx}.wav",
-                    offset_sec,
-                    next_off
-                )
-                if leg2_path:
-                    hop["leg2_recording_path"] = leg2_path
-                    hop["leg2_duration_sec"] = leg2_dur
-                    leg_segments.append({
-                        "id": f"seg{seg_next_idx}",
-                        "kind": "leg2",
-                        "label": f"{seg_next_idx}. Bölüm — Canlı Temsilci Görüşmesi ({h_to_name})" if _is_ai_h else f"{seg_next_idx}. Bölüm (Transfer Sonrası Görüşme: {h_to_name} - {h_to_ext})",
-                        "participants": f"{cust_num} ↔ {h_to_name} ({h_to_ext})",
-                        "recording_path": leg2_path,
-                        "duration_sec": max(1, leg2_dur),
-                    })
-            elif cons_cid and (not src_wav or total_wav_sec <= offset_sec + 0.5):
-                # Attended transfer bridge fallback: if Asterisk bridged customer onto the consultation channel's MixMonitor,
-                # concatenate Leg 1 + Consultation/Post-Transfer WAV into the master {call_id}.wav so master recording is 100% unified!
-                c_wav = await asyncio.to_thread(_find_existing_wav_file_sync, cons_cid)
-                if src_wav and c_wav and src_wav != c_wav:
-                    if not leg1_path:
-                        leg1_path, leg1_dur = await asyncio.to_thread(
-                            _extract_wav_segment_sync,
-                            src_wav,
-                            f"{call_id}_seg{h_num}.wav",
-                            0.0,
-                            None
-                        )
-                        if leg1_path:
-                            hop["leg1_recording_path"] = leg1_path
-                            hop["leg1_duration_sec"] = leg1_dur
-                            leg_segments.insert(0, {
-                                "id": f"seg{h_num}",
-                                "kind": "leg1",
-                                "label": f"{h_num}. Bölüm (İlk Görüşme: {h_from_name} - {h_from_ext})",
-                                "participants": f"{cust_num} ↔ {h_from_name} ({h_from_ext})",
-                                "recording_path": leg1_path,
-                                "duration_sec": max(1, leg1_dur),
-                            })
-                    seg1_disk = await asyncio.to_thread(_find_existing_wav_file_sync, f"{call_id}_seg{h_num}")
-                    if seg1_disk:
-                        _, merged_dur = await asyncio.to_thread(
-                            _concat_wav_files_sync,
-                            [seg1_disk, c_wav],
-                            f"{call_id}.wav"
-                        )
-                        if merged_dur > 0:
-                            total_wav_sec = float(merged_dur)
-                            _WAV_DURATION_CACHE.clear()
+            # 3) Final Post-Transfer Leg: ONLY on the last hop!
+            #    For intermediate hops (idx < total_hops - 1), [offset_sec, next_off] is already captured
+            #    as seg{h_num + 1} by the next hop's pre-transfer slice above (prevents duplicate middle segments).
+            if is_last_hop:
+                if src_wav and total_wav_sec > offset_sec + 0.4 and offset_sec > 0:
+                    seg_final_idx = h_num + 1
+                    seg_final_id = f"seg{seg_final_idx}"
+                    leg2_path, leg2_dur = await asyncio.to_thread(
+                        _extract_wav_segment_sync,
+                        src_wav,
+                        f"{call_id}_seg{seg_final_idx}.wav",
+                        offset_sec,
+                        total_wav_sec
+                    )
+                    if leg2_path and seg_final_id not in seen_seg_ids:
+                        seen_seg_ids.add(seg_final_id)
+                        hop["leg2_recording_path"] = leg2_path
+                        hop["leg2_duration_sec"] = leg2_dur
+                        leg_segments.append({
+                            "id": seg_final_id,
+                            "kind": "leg2",
+                            "label": (
+                                f"{seg_final_idx}. Bölüm — Canlı Temsilci Görüşmesi ({h_to_name})"
+                                if _is_ai_h
+                                else f"{seg_final_idx}. Bölüm (Transfer Sonrası Görüşme: {h_to_name} - {h_to_ext})"
+                            ),
+                            "participants": f"{cust_num} ↔ {h_to_name} ({h_to_ext})",
+                            "recording_path": leg2_path,
+                            "duration_sec": max(1, leg2_dur),
+                        })
+                elif cons_cid and (not src_wav or total_wav_sec <= offset_sec + 0.5):
+                    # Attended transfer bridge fallback: if Asterisk bridged customer onto the consultation channel's MixMonitor,
+                    # concatenate pre-transfer WAV + Consultation/Post-Transfer WAV into the master {call_id}.wav so master recording is 100% unified!
+                    c_wav = await asyncio.to_thread(_find_existing_wav_file_sync, cons_cid)
+                    if src_wav and c_wav and src_wav != c_wav:
+                        if not leg1_path and seg_id_cur not in seen_seg_ids:
+                            leg1_path, leg1_dur = await asyncio.to_thread(
+                                _extract_wav_segment_sync,
+                                src_wav,
+                                f"{call_id}_seg{h_num}.wav",
+                                prev_off,
+                                None
+                            )
+                            if leg1_path:
+                                seen_seg_ids.add(seg_id_cur)
+                                hop["leg1_recording_path"] = leg1_path
+                                hop["leg1_duration_sec"] = leg1_dur
+                                leg_segments.insert(0 if idx == 0 else len(leg_segments), {
+                                    "id": seg_id_cur,
+                                    "kind": "leg1" if idx == 0 else "leg_mid",
+                                    "label": f"{h_num}. Bölüm (İlk Görüşme: {h_from_name} - {h_from_ext})" if idx == 0 else f"{h_num}. Bölüm (Ara Aktarım Görüşmesi: {h_from_name} - {h_from_ext})",
+                                    "participants": f"{cust_num} ↔ {h_from_name} ({h_from_ext})",
+                                    "recording_path": leg1_path,
+                                    "duration_sec": max(1, leg1_dur),
+                                })
+                        seg1_disk = await asyncio.to_thread(_find_existing_wav_file_sync, f"{call_id}_seg{h_num}")
+                        if seg1_disk:
+                            _, merged_dur = await asyncio.to_thread(
+                                _concat_wav_files_sync,
+                                [seg1_disk, c_wav],
+                                f"{call_id}.wav"
+                            )
+                            if merged_dur > 0:
+                                total_wav_sec = float(merged_dur)
+                                _WAV_DURATION_CACHE.clear()
 
         _has_ai_chain = any(isinstance(_h, dict) and (_h.get("type") == "ai_transfer" or str(_h.get("from_ext") or "") == "AI") for _h in chain)
         master_dur_int = max(1, int(round(total_wav_sec))) if total_wav_sec > 0 else int(db_call.talk_duration or 0)
+        full_chain_participants = " ➔ ".join(chain_path_parts) if chain_path_parts else f"{from_name} ({from_ext}) ➔ {to_name} ({to_ext})"
         segs.append({
             "id": "master",
             "kind": "master",
             "label": "Tüm Görüşme (AI + Temsilci Birleşik Ana Kayıt)" if _has_ai_chain else "Tüm Görüşme (Tek Birleşik Ana Kayıt)",
-            "participants": f"{cust_num} ↔ {from_name} ({from_ext}) ➔ {to_name} ({to_ext})",
+            "participants": f"{cust_num} ↔ {full_chain_participants}",
             "recording_path": f"/api/recordings/{call_id}.wav",
             "duration_sec": master_dur_int,
         })
@@ -36414,6 +36518,8 @@ async def _finalize_transfer_audio_segments(call_id: str):
         td["transfer_chain"] = chain
         td["audio_segments"] = segs
         db_call.transfer_details = td
+        if full_chain_participants:
+            db_call.agent_name = full_chain_participants
         try:
             from sqlalchemy.orm.attributes import flag_modified
             flag_modified(db_call, "transfer_details")
@@ -58627,18 +58733,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.64",
+        "version": "v3.15.65",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.64",
+                "version": "v3.15.65",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Çoklu (2+ Adımlı) Çağrı Transferi Ses Segmentasyonu & Zincir İyileştirmesi",
+                "summary": "Birden fazla ardışık aktarım (örn. AI → 1000 → 1001 → GSM) içeren çağrılarda ara bölümlerin mükerrer görünmesi giderildi; tüm transfer adımları tekil, sıralı ve net etiketli ses segmentleri olarak sunuluyor.",
+                "features": [
+                    {
+                        "title": "N-Adımlı Tekil Ses Segmentasyonu & Zincir Takibi",
+                        "desc": "_finalize_transfer_audio_segments ve record_call_transfer_event motorları çoklu transferlerde orta bölümlerin çift yazılmasını önleyecek şekilde güncellendi; 2. ve sonraki aktarımlarda kaynak çağrı eşleştirmesi (transfer:{ext} + 10 hane numara eşleşmesi) güçlendirildi."
+                    },
+                    {
+                        "title": "Çoklu Transfer Ses Oynatıcı Etiket & Tekilleştirme İyileştirmesi",
+                        "desc": "StudioAudioPlayerModal ve ReportsPanel üzerinde ardışık temsilci/danışma bölümleri numaralandırılmış sade etiketlerle (örn. 1. AI, 2. Temsilci, 1. Ara Görüşme) ve mükerrer korumalı olarak listelenir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.64",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "IVR & Karşılama Anonslarının Ses Kaydından Hariç Tutulması (Post-IVR MixMonitor)",
                 "summary": "Gelen aramalarda IVR karşılama menüsü ve ön anonsların ses kaydına dahil edilmesi engellendi; kayıt artık yalnızca AI temsilcisi veya canlı temsilci/kuyruk çağrıyı yanıtladığı anda başlar.",
                 "features": [

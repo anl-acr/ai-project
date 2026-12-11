@@ -5117,7 +5117,18 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       : Array.isArray(call.transfer_details?.audio_segments)
       ? call.transfer_details.audio_segments
       : [];
-    const validSegs = rawSegs.filter((s) => s && s.recording_path);
+    const seenIds = new Set();
+    const seenPaths = new Set();
+    const validSegs = rawSegs.filter((s) => {
+      if (!s || !s.recording_path) return false;
+      const sid = String(s.id || "").trim();
+      const spath = String(s.recording_path || "").trim();
+      if (sid && seenIds.has(sid)) return false;
+      if (spath && seenPaths.has(spath)) return false;
+      if (sid) seenIds.add(sid);
+      if (spath) seenPaths.add(spath);
+      return true;
+    });
     if (validSegs.length > 0) {
       const hasMaster = validSegs.some((s) => s.kind === "master" || s.id === "master");
       if (!hasMaster && call.recording_path && !String(call.recording_path).includes("DELETED") && !String(call.recording_path).includes("DISABLED")) {

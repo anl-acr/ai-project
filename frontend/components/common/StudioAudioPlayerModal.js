@@ -109,19 +109,48 @@ function getAuthHeaders() {
   return headers;
 }
 
-function getCompactSegmentLabel(seg, idx) {
+function getCompactSegmentLabel(seg, idx, allSegs = []) {
   if (seg.kind === "master" || seg.id === "master") return "Tüm Kayıt";
   const raw = String(seg.label || "").trim();
   if (seg.kind === "consult" || /ara görüşme|danışma/i.test(raw)) {
+    const consultCount = Array.isArray(allSegs)
+      ? allSegs.filter((s) => s && (s.kind === "consult" || /ara görüşme|danışma/i.test(String(s.label || "")))).length
+      : 0;
+    const prefixMatch = raw.match(/^(\d+)\.\s*Ara/i);
+    if (prefixMatch) return `${prefixMatch[1]}. Ara Görüşme`;
+    if (consultCount > 1) {
+      const cIdx = Array.isArray(allSegs)
+        ? allSegs
+            .filter((s) => s && (s.kind === "consult" || /ara görüşme|danışma/i.test(String(s.label || ""))))
+            .findIndex((s) => s.id === seg.id) + 1
+        : idx;
+      return `${cIdx || idx}. Ara Görüşme`;
+    }
     return "Ara Görüşme";
   }
+
+  const nonMasterCount = Array.isArray(allSegs)
+    ? allSegs.filter((s) => s && s.kind !== "master" && s.id !== "master" && s.kind !== "consult").length
+    : 0;
+  const stepMatch = raw.match(/^(\d+)\.\s*Bölüm/i);
+  const stepPrefix = nonMasterCount > 2 && stepMatch ? `${stepMatch[1]}. ` : "";
+
   const innerMatches = [...raw.matchAll(/\(([^()]+)\)/g)].map((m) => m[1].trim()).filter(Boolean);
   const detail = innerMatches.length > 0 ? innerMatches[innerMatches.length - 1] : "";
+
   if (/ai\s*asistan|yapay\s*zeka|\bai\b/i.test(raw)) {
-    return detail ? `AI • ${detail.slice(0, 18)}` : `${idx}. AI Asistan`;
+    return detail ? `${stepPrefix}AI • ${detail.slice(0, 18)}` : `${stepPrefix || `${idx}. `}AI Asistan`;
   }
+
+  // Handle "1. Bölüm (İlk Görüşme: Ad Soyad - 1000)" / "2. Bölüm (Ara Aktarım Görüşmesi: ...)" / "Transfer Sonrası Görüşme: ..."
+  const colonMatch = raw.match(/(?:İlk Görüşme|Ara Aktarım Görüşmesi|Transfer Sonrası Görüşme|Transfer Öncesi Görüşme)\s*:\s*([^)]+)/i);
+  if (colonMatch && colonMatch[1]) {
+    const cleaned = colonMatch[1].replace(/\s*-\s*$/, "").trim();
+    return `${stepPrefix}${cleaned.slice(0, 20)}${cleaned.length > 20 ? "…" : ""}`;
+  }
+
   if (/canlı\s*temsilci|gsm|harici|dahili|temsilci/i.test(raw)) {
-    return detail ? `Temsilci • ${detail.slice(0, 16)}` : `${idx}. Temsilci`;
+    return detail ? `${stepPrefix}Temsilci • ${detail.slice(0, 16)}` : `${stepPrefix || `${idx}. `}Temsilci`;
   }
   return raw.length > 22 ? `${raw.slice(0, 21)}…` : (raw || `Bölüm ${idx}`);
 }
@@ -684,7 +713,7 @@ export default function StudioAudioPlayerModal({
             <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/60 overflow-x-auto">
               {segments.map((seg, idx) => {
                 const isAct = activeSeg?.id === seg.id;
-                const shortLbl = getCompactSegmentLabel(seg, idx);
+                const shortLbl = getCompactSegmentLabel(seg, idx, segments);
                 const segDur = parseDurationSeconds(seg.duration_sec);
                 return (
                   <button
