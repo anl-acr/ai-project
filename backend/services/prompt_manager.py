@@ -151,7 +151,7 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
         compiled_parts.append("\n• İSİMLE DAHİLİ VE PERSONEL REHBERİ TRANSFERİ (AKTİF):")
         compiled_parts.append("  - Arayan kişi belirli bir temsilcinin, kullanıcının veya personelin adını/soyadını söylediğinde:")
         compiled_parts.append("    1. YALNIZCA Sistem Dahili Rehberindeki gerçek kayıtlarla ismi/soyismi eşleştir (listede olmayan kişiyi kesinlikle uydurma).")
-        compiled_parts.append(f"    2. Kişi rehberde BULUNURSA: Müşteriye kibarca '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
+        compiled_parts.append(f"    2. Kişi rehberde BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). Tüm ön onaylar tamamsa müşteriye kibarca '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
         compiled_parts.append(f"    3. Kişi rehberde BULUNAMAZSA (KRİTİK KURAL — DOĞRUDAN YEDEK HEDEFE AKTARMA!):")
         compiled_parts.append(f"       - Arayana toplam {max_retries} kez deneme hakkı tanı. İlk başarısızlıkta KESİNLİKLE yedek hedefe aktarma yapma ve [ACTION: TRANSFER] / [ACTION: HANGUP] etiketi KULLANMA.")
         compiled_parts.append(f"       - 1. ile {max(1, max_retries - 1)}. başarısız denemeler arasında kişiyi bulamadığını açıkça belirt: '{not_found_msg}' ve ismi/soyismi tekrar sor.")
@@ -166,7 +166,13 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
     for kn in kvkk_nodes:
         c_text = kn.get("data", {}).get("consent_text", "")
         if c_text:
-            compiled_parts.append(f"\n• KVKK & KİŞİSEL VERİ ONAYI: İşlem öncesinde müşteriye açıkça sor: '{c_text}' ve müşterinin sözlü onayını al.")
+            compiled_parts.append(
+                f"\n• KVKK & KİŞİSEL VERİ ONAYI (BEKLEME ZORUNLULUĞU): İşlem veya transfer öncesinde müşteriye açıkça sor: '{c_text}' "
+                f"ve SÖZÜ MÜŞTERİYE BIRAKARAK YANITINI BEKLE. Bu soruyu sorduğun konuşma turunda KESİNLİKLE '[ACTION: TRANSFER:...]', "
+                f"'[ACTION: TRANSFER_IVR:...]' veya '[ACTION: HANGUP]' etiketi YAZMA ve aktarma yapma! "
+                f"Müşteri 'Evet / Onaylıyorum / Kabul ediyorum' şeklinde sözlü onay verdikten SONRAKİ konuşma turunda aktarma veya sonraki adıma geç. "
+                f"Müşteri onay vermezse işlemi/aktarmayı başlatma."
+            )
     form_nodes = [n for n in nodes if n.get("type") == "form_capture"]
     for fn in form_nodes:
         fields = fn.get("data", {}).get("fields", [])
@@ -476,7 +482,7 @@ async def compile_system_prompt(agent: dict = None) -> str:
                         if fname and ext:
                             dir_prompt += f"• {fname} -> Dahili: {ext} (Görev: {role})\n"
                     dir_prompt += "\nTALİMAT: Müşteri yukarıdaki kişilerden birini talep ettiğinde:\n"
-                    dir_prompt += "1. Kişi yukarıdaki listede VARSA: 'Sizi [Kullanıcı Adı] kişisine yönlendiriyorum, lütfen ayrılmayınız.' cümlesini kur ve sonuna hemen '[ACTION: TRANSFER:<DAHILI_NO>]' ekle (örn: '[ACTION: TRANSFER:1000]').\n"
+                    dir_prompt += "1. Kişi yukarıdaki listede VARSA: Senaryoda aktarma öncesi sorulması gereken bir KVKK/onay sorusu varsa önce onu sorup müşterinin yanıtını bekle (o turda transfer yapma). Onay gerekmiyorsa veya alındıysa 'Sizi [Kullanıcı Adı] kişisine yönlendiriyorum, lütfen ayrılmayınız.' cümlesini kur ve sonuna hemen '[ACTION: TRANSFER:<DAHILI_NO>]' ekle (örn: '[ACTION: TRANSFER:1000]').\n"
                     dir_prompt += "2. Kişi yukarıdaki listede YOKSA: Kesinlikle uydurma bir dahiliye veya hemen yedek hedefe bağlama! Önce aranan kişiyi rehberde bulamadığını açıkça söyle, senaryodaki deneme hakkı kuralına göre ismi/soyismi tekrar iste; ancak deneme hakkı dolduğunda varsayılan hedefe yönlendir.\n"
                     prompt += dir_prompt
             except Exception as u_err:

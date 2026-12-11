@@ -29810,7 +29810,7 @@ def compile_agent_scenario_to_instruction(scenario_flow: dict) -> str:
         compiled_parts.append("\n• İSİMLE DAHİLİ VE PERSONEL REHBERİ TRANSFERİ (AKTİF):")
         compiled_parts.append("  - Arayan kişi belirli bir temsilcinin, kullanıcının veya personelin adını/soyadını söylediğinde (Örn: 'Anıl Acar ile görüşmek istiyorum', 'Ahmet Bey'e bağlar mısın'):")
         compiled_parts.append("    1. YALNIZCA Sistem Dahili Rehberindeki gerçek kayıtlarla ismi/soyismi eşleştir (listede olmayan kişiyi kesinlikle uydurma).")
-        compiled_parts.append(f"    2. Kişi rehberde BULUNURSA: Müşteriye kibarca '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
+        compiled_parts.append(f"    2. Kişi rehberde BULUNURSA: Eğer senaryoda aktarma öncesi KVKK/onay veya başka bir soru zorunluluğu varsa ÖNCE o soruyu sor ve müşterinin yanıtını bekle (o turda transfer etiketi YAZMA). Tüm ön onaylar tamamsa müşteriye kibarca '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
         compiled_parts.append(f"    3. Kişi rehberde BULUNAMAZSA (KRİTİK KURAL — DOĞRUDAN YEDEK HEDEFE AKTARMA!):")
         compiled_parts.append(f"       - Arayana toplam {max_retries} kez deneme hakkı tanı. İlk başarısızlıkta KESİNLİKLE yedek hedefe aktarma yapma ve [ACTION: TRANSFER] / [ACTION: HANGUP] etiketi KULLANMA.")
         compiled_parts.append(f"       - 1. ile {max(1, max_retries - 1)}. başarısız denemeler arasında kişiyi bulamadığını açıkça belirt: '{not_found_msg}' ve ismi/soyismi tekrar sor.")
@@ -29825,7 +29825,13 @@ def compile_agent_scenario_to_instruction(scenario_flow: dict) -> str:
     for kn in kvkk_nodes:
         c_text = kn.get("data", {}).get("consent_text", "")
         if c_text:
-            compiled_parts.append(f"\n• KVKK & KİŞİSEL VERİ ONAYI: İşlem öncesinde müşteriye açıkça sor: '{c_text}' ve müşterinin sözlü onayını al.")
+            compiled_parts.append(
+                f"\n• KVKK & KİŞİSEL VERİ ONAYI (BEKLEME ZORUNLULUĞU): İşlem veya transfer öncesinde müşteriye açıkça sor: '{c_text}' "
+                f"ve SÖZÜ MÜŞTERİYE BIRAKARAK YANITINI BEKLE. Bu soruyu sorduğun konuşma turunda KESİNLİKLE '[ACTION: TRANSFER:...]', "
+                f"'[ACTION: TRANSFER_IVR:...]' veya '[ACTION: HANGUP]' etiketi YAZMA ve aktarma yapma! "
+                f"Müşteri 'Evet / Onaylıyorum / Kabul ediyorum' şeklinde sözlü onay verdikten SONRAKİ konuşma turunda aktarma veya sonraki adıma geç. "
+                f"Müşteri onay vermezse işlemi/aktarmayı başlatma."
+            )
     form_nodes = [n for n in nodes if n.get("type") == "form_capture"]
     for fn in form_nodes:
         fields = fn.get("data", {}).get("fields", [])
@@ -59078,18 +59084,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.82",
+        "version": "v3.15.83",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.82",
+                "version": "v3.15.83",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "İlk Anons Sonu Ses Kırpılması Giderimi & KVKK / Onay Sorusu Erken Transfer Koruması",
+                "summary": "AI anonsunun son 280ms sessizlik kuyruğunda mikrofon kapısı erken açılarak müşterinin ilk söylediği kişi isminin kırpılması giderildi; ayrıca KVKK/onay veya teyit sorusu sorulan turda müşteri yanıtlamadan transfer veya kapatma tetiklenmesi kesin olarak engellendi.",
+                "features": [
+                    {
+                        "title": "Anons Sonu Erken Mikrofon Kapısı & Hızlı VAD Kurtarma",
+                        "desc": "turnComplete sonrası ses kuyruğunun son ≤280ms bölümünde müşteri sesi sıfırlanmadan Gemini'ye aktarılır ve 1.6sn hızlı audioStreamEnd kurtarıcı ile ilk seferde algılama oranı artırıldı."
+                    },
+                    {
+                        "title": "KVKK / Onay & Soru Turunda Erken Transfer Engeli",
+                        "desc": "AI aynı turda KVKK onayı veya teyit sorusu yöneltiyorsa hem senaryo derleyicisi hem AudioSocket güvenlik katmanı transfer/kapatmayı bloke eder; yalnızca müşteri onay verdikten sonraki turda aktarır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.82",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Gemini 2.5 Native Audio Giriş Sonrası Sessizlik Düzeltmesi (Yüksek VAD Hassasiyeti & audioStreamEnd Kurtarıcı)",
                 "summary": "Gemini Live API açılışında setupComplete onayı beklenerek, yüksek telefon VAD hassasiyeti (START_SENSITIVITY_HIGH / END_SENSITIVITY_HIGH) etkinleştirildi, çift eklenen sistem talimatı şişkinliği kaldırıldı ve müşteri konuşması sonrası 2.4sn içinde yanıt gelmezse otomatik audioStreamEnd tetikleyicisi eklendi.",
                 "features": [

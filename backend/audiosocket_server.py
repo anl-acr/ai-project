@@ -185,6 +185,68 @@ _DIR_RETRY_EXHAUSTED_PHRASES = (
 )
 
 
+def _is_ai_asking_consent_or_question(clean_ai_text: str) -> bool:
+    """
+    Returns True if the AI's current spoken turn is asking the customer for KVKK/consent,
+    confirmation, an offer, or clarification — meaning the backend MUST wait for the
+    customer's verbal reply and MUST NOT execute a transfer or hangup in this same turn.
+    """
+    txt = (clean_ai_text or "").strip()
+    if not txt:
+        return False
+    low = txt.lower()
+    norm = _normalize_tr_directory_text(txt)
+
+    # 1. Explicit KVKK / consent / confirmation phrases (always wait for verbal reply)
+    consent_phrases = (
+        "kisisel veri",
+        "kvkk",
+        "onay veriyor",
+        "onayliyor",
+        "onayiniz",
+        "kabul ediyor",
+        "izin veriyor",
+        "aydinlatma metni",
+        "acik riza",
+        "riza gosteriyor",
+    )
+    if any(p in norm for p in consent_phrases):
+        return True
+
+    # 2. Explicit offer / clarification / confirmation questions
+    offer_phrases = (
+        "ister misiniz",
+        "baglayayim mi",
+        "aktarayim mi",
+        "yonlendireyim mi",
+        "gorusmek ister",
+        "dogru mu",
+        "teyit eder misiniz",
+        "tekrarlar misiniz",
+        "tekrar eder misiniz",
+        "soyler misiniz",
+        "paylasir misiniz",
+        "adini ve soyadini",
+        "baska bir konu var mi",
+        "yardimci olabilecegim baska",
+    )
+    if any(p in norm for p in offer_phrases):
+        return True
+
+    # 3. Trailing question mark (excluding polite hold phrases like 'bekler misiniz?')
+    benign_hold_phrases = (
+        "bekler misiniz",
+        "kalir misiniz",
+        "ayrilmaz misiniz",
+        "hatta kalir",
+        "hatta bekler",
+    )
+    if txt.endswith("?") and not any(p in norm for p in benign_hold_phrases):
+        return True
+
+    return False
+
+
 def _evaluate_directory_lookup_turn(
     clean_ai_text: str,
     action_scan_text: str,
@@ -280,6 +342,19 @@ def _evaluate_directory_lookup_turn(
             }
         # Retries exhausted -> execute configured fallback destination
         return _build_fallback_decision(new_cnt, f"retries_exhausted_{new_cnt}_of_{max_retries}")
+
+    # Case 1b: AI is asking a KVKK/consent, offer, or confirmation question in this turn
+    # NEVER transfer or hangup before the customer gets a chance to answer!
+    if _is_ai_asking_consent_or_question(clean_ai_text):
+        return {
+            "action": "none",
+            "target": "",
+            "not_found_count": cnt,
+            "suppress_transfer": True,
+            "suppress_hangup": True,
+            "matched_name": "",
+            "reason": "awaiting_customer_consent_or_answer",
+        }
 
     # Case 2: Explicit [ACTION: TRANSFER_IVR:<wf_id>] emitted by AI
     if ivr_tag_match:
@@ -5190,9 +5265,9 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 vad_flush_task = None
 
                 async def _schedule_vad_flush_if_stalled(end_ts_snap: float, peak_snap: float, frames_snap: int):
-                    """If Gemini 2.5 Native Audio VAD stalls >2.4s after real customer speech, flush with audioStreamEnd."""
+                    """If Gemini 2.5 Native Audio VAD stalls >1.6s after real customer speech, flush with audioStreamEnd."""
                     try:
-                        await asyncio.sleep(2.4)
+                        await asyncio.sleep(1.6)
                         if not gemini_ws or call_state.get("should_hangup") or call_state.get("handed_off"):
                             return
                         if call_state.get("model_is_speaking") or call_state.get("tool_call_in_progress"):
@@ -5202,7 +5277,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             return
                         if float(call_state.get("last_input_stt_ts") or 0.0) > end_ts_snap:
                             return
-                        print(f"[Gemini VAD Flush] Musteri konusmasi (peak={peak_snap:.0f}, frames={frames_snap}) sonrasi 2.4sn yanit gelmedi -> audioStreamEnd gonderiliyor.")
+                        print(f"[Gemini VAD Flush] Musteri konusmasi (peak={peak_snap:.0f}, frames={frames_snap}) sonrasi 1.6sn yanit gelmedi -> audioStreamEnd gonderiliyor.")
                         await safe_ws_send({"realtimeInput": {"audioStreamEnd": True}})
                     except asyncio.CancelledError:
                         pass
@@ -5298,9 +5373,21 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             else:
                                 call_state["consecutive_voice_chunks"] = 0
                             
-                            # Evaluate Barge-in & Echo Suppression while AI is speaking
+                            # Evaluate Barge-in & Echo Suppression while AI is speaking.
+                            # Once Gemini has sent turnComplete and only <=280ms (14 frames) of trailing
+                            # audio/silence tail remains in asterisk_write_queue, open the inbound audio
+                            # gate immediately so the customer's opening syllable (e.g. a short name right
+                            # after the greeting question) is NEVER clipped to zeros.
+                            is_tail_drain = (
+                                call_state.get("turn_complete_received", False)
+                                and asterisk_write_queue.qsize() <= 14
+                            )
                             barge_in_blocked = (not barge_in_enabled) or (barge_in_protect_greeting and call_state.get("ai_turns_completed", 0) == 0)
-                            if is_speaking and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks):
+                            if (
+                                is_speaking
+                                and not is_tail_drain
+                                and (barge_in_blocked or buf_avg_amp < eff_barge_amp or call_state.get("consecutive_voice_chunks", 0) < min_barge_chunks)
+                            ):
                                 pcm_16k = b'\x00' * 3200
                             else:
                                 pcm_16k = resample_8k_to_16k(buf_bytes, state_holder=ratecv_up_state)
@@ -5338,10 +5425,10 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     print(f"[DEBUG] Musteri konusmasini bitirdi ({vad_silence_timeout_ms}ms sessizlik, peak_amp={turn_peak_amp:.1f}, frames={turn_speech_frames}).")
                                     call_state["last_user_end_ts"] = _now_u_end
                                     if (
-                                        not call_state.get("model_is_speaking", False)
+                                        (not call_state.get("model_is_speaking", False) or (call_state.get("turn_complete_received", False) and asterisk_write_queue.qsize() <= 14))
                                         and call_state.get("ai_turns_completed", 0) >= 1
-                                        and turn_peak_amp >= 140.0
-                                        and turn_speech_frames >= 8
+                                        and turn_peak_amp >= 110.0
+                                        and turn_speech_frames >= 5
                                     ):
                                         if vad_flush_task and not vad_flush_task.done():
                                             vad_flush_task.cancel()
@@ -5555,7 +5642,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     await asyncio.wait_for(q.join(), timeout=15.0)
                                 except asyncio.TimeoutError:
                                     pass
-                                await asyncio.sleep(0.15)
+                                await asyncio.sleep(0.04)
                                 if q.empty():
                                     state["model_is_speaking"] = False
                                     state["last_activity_ts"] = asyncio.get_event_loop().time()
