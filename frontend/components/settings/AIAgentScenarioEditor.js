@@ -138,10 +138,11 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
   const [connections, setConnections] = useState([]);
   const [selectedNodeId, setSelectedNodeId] = useState(null);
 
-  // System Users, Queues, Ring Groups, Trunks & Outbound Rules for Transfer Node Selection
+  // System Users, Queues, Ring Groups, IVR Workflows, Trunks & Outbound Rules for Transfer Node Selection
   const [systemUsers, setSystemUsers] = useState([]);
   const [systemQueues, setSystemQueues] = useState([]);
   const [systemRingGroups, setSystemRingGroups] = useState([]);
+  const [systemWorkflows, setSystemWorkflows] = useState([]);
   const [systemTrunks, setSystemTrunks] = useState([]);
   const [systemOutboundRules, setSystemOutboundRules] = useState([]);
   const [targetSearch, setTargetSearch] = useState("");
@@ -382,7 +383,15 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
             x: currentX,
             y: 160,
             title: `${currentStep}. İsimle Dahili Aktarımı`,
-            data: { announcement: line, fallback_target: "1000", fallback_name: "1000 - ANIL ACAR" }
+            data: {
+              announcement: line,
+              max_retries: 3,
+              not_found_message: "Üzgünüm, belirttiğiniz ismi sistem rehberimizde bulamadım. İsim veya soyismini tekrar paylaşabilir misiniz?",
+              fallback_type: "extension",
+              fallback_target: "1000",
+              fallback_name: "1000 - ANIL ACAR",
+              fallback_announcement: "Aradığınız kişiyi rehberde bulamadım, sizi ilgili birimimize aktarıyorum."
+            }
           });
         } else if (/form|kayıt|arıza|bilgi al/i.test(lineLower)) {
           const fields = ["Ad Soyad", "Telefon"];
@@ -493,6 +502,15 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
         setSystemOutboundRules(list.filter(r => r && r.is_active !== false));
       })
       .catch(err => console.error("OutboundRules fetch error:", err));
+
+    // Fetch IVR / CallFlow Workflows for Fallback Routing
+    tenantFetch(`${API_BASE}/api/settings/call-flow/workflows`)
+      .then(res => res.json())
+      .then(data => {
+        const list = Array.isArray(data) ? data : (Array.isArray(data?.workflows) ? data.workflows : []);
+        setSystemWorkflows(list);
+      })
+      .catch(err => console.error("Workflows fetch error:", err));
   }, [API_BASE]);
 
   useEffect(() => {
@@ -588,7 +606,18 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
           announcement: "Bilgilerinizi ilgili ekibimize e-posta ile ilettim, en kısa sürede size dönüş yapılacaktır."
         };
       case "directory_lookup":
-        return { announcement: "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.", fallback_target: "1000", fallback_name: "1000 - ANIL ACAR" };
+        return {
+          announcement: "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.",
+          max_retries: 3,
+          not_found_message: "Üzgünüm, belirttiğiniz ismi sistem rehberimizde bulamadım. İsim veya soyismini tekrar paylaşabilir misiniz?",
+          fallback_type: "extension",
+          fallback_target: "1000",
+          fallback_name: "1000 - ANIL ACAR",
+          fallback_announcement: "Aradığınız kişiyi rehberde bulamadım, sizi ilgili birimimize aktarıyorum.",
+          outbound_mode: "auto",
+          outbound_trunk_id: "",
+          outbound_rule_id: ""
+        };
       case "transfer":
         return { target_type: "extension", target: "1000", target_name: "1000 - ANIL ACAR", announcement: "Sizi ilgili birime aktarıyorum." };
       case "hangup":
@@ -743,6 +772,21 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
         fieldsText: Array.isArray(cloned.data?.fields)
           ? cloned.data.fields.join("\n")
           : String(cloned.data?.fields || "")
+      };
+    }
+    if (cloned.type === "directory_lookup") {
+      cloned.data = {
+        announcement: "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.",
+        max_retries: 3,
+        not_found_message: "Üzgünüm, belirttiğiniz ismi sistem rehberimizde bulamadım. İsim veya soyismini tekrar paylaşabilir misiniz?",
+        fallback_type: "extension",
+        fallback_target: "1000",
+        fallback_name: "1000 - ANIL ACAR",
+        fallback_announcement: "Aradığınız kişiyi rehberde bulamadım, sizi ilgili birimimize aktarıyorum.",
+        outbound_mode: "auto",
+        outbound_trunk_id: "",
+        outbound_rule_id: "",
+        ...(cloned.data || {})
       };
     }
     setEditingNode(cloned);
@@ -948,6 +992,14 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
     return (
       (rg.extension && String(rg.extension).toLowerCase().includes(query)) ||
       (rg.name && rg.name.toLowerCase().includes(query))
+    );
+  });
+
+  const filteredWorkflows = systemWorkflows.filter(wf => {
+    const query = targetSearch.toLowerCase();
+    return (
+      (wf.name && String(wf.name).toLowerCase().includes(query)) ||
+      (wf.id && String(wf.id).toLowerCase().includes(query))
     );
   });
 
@@ -1494,16 +1546,37 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                       })}
                     </div>
                   )}
-                  {node.type === "directory_lookup" && (
-                    <div className="space-y-1">
-                      <p className="text-emerald-600 dark:text-emerald-300 font-semibold truncate">
-                        Otomatik Rehber Eşleştirme
-                      </p>
-                      <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono border border-emerald-200/50 dark:border-emerald-900/40">
-                        Kişi İsmi → Dahili Aktarım
-                      </span>
-                    </div>
-                  )}
+                  {node.type === "directory_lookup" && (() => {
+                    const retries = Number(node.data?.max_retries) || 3;
+                    const fbType = node.data?.fallback_type || "extension";
+                    const fbTypeLabelMap = {
+                      extension: "Dahili",
+                      queue: "ACD Kuyruk",
+                      ring_group: "Çalma Grubu",
+                      ivr: "IVR / Akış",
+                      custom: "Özel / GSM",
+                      hangup: "Kapat"
+                    };
+                    const fbTypeLabel = fbTypeLabelMap[fbType] || "Dahili";
+                    const fbTargetLabel = fbType === "hangup"
+                      ? "Çağrıyı Sonlandır"
+                      : (node.data?.fallback_name || node.data?.fallback_target || "Belirtilmedi");
+                    return (
+                      <div className="space-y-1.5">
+                        <p className={`${text} font-semibold truncate`}>
+                          Otomatik Rehber Eşleştirme
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          <span className={`inline-block text-[9px] px-1.5 py-0.5 rounded ${lightBg} ${lightText} font-mono border ${borderLight}`}>
+                            {retries} Deneme Hakkı
+                          </span>
+                          <span className="inline-block text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-mono border border-slate-200 dark:border-slate-700 truncate max-w-[165px]">
+                            Yedek ({fbTypeLabel}): {fbTargetLabel}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {node.type === "transfer" && (
                     <div className="space-y-1">
                       <p className="text-indigo-600 dark:text-indigo-300 font-semibold truncate">
@@ -1794,17 +1867,28 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                 </div>
               )}
 
-              {editingNode.type === "directory_lookup" && (
-                <div className="space-y-3">
-                  <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300">
+              {editingNode.type === "directory_lookup" && (() => {
+                const fbType = editingNode.data?.fallback_type || "extension";
+                const maxRetries = Number(editingNode.data?.max_retries) || 3;
+                const fallbackTypeOptions = [
+                  { id: "extension", label: "Dahili" },
+                  { id: "queue", label: "ACD Kuyruk" },
+                  { id: "ring_group", label: "Çalma Grubu" },
+                  { id: "ivr", label: "IVR / Akış" },
+                  { id: "custom", label: "Özel / GSM" },
+                  { id: "hangup", label: "Kapat" }
+                ];
+                return (
+                <div className="space-y-3.5">
+                  <div className={`p-3 ${lightBg} border ${borderLight} rounded-xl text-xs ${lightText}`}>
                     <p className="font-bold mb-1">Dinamik İsimle Dahili Bağlama Rehberi</p>
-                    <p className="text-[11px] leading-relaxed">
-                      Arayan kişi sistemdeki herhangi bir personelin adını söylediğinde (Örn: "Anıl Acar ile görüşmek istiyorum", "Ahmet Bey'e bağlar mısın"), AI temsilci rehberdeki kullanıcı adlarını eşleştirerek çağrıyı doğrudan o kullanıcının dahili telefonuna aktarır.
+                    <p className="text-[11px] leading-relaxed opacity-90">
+                      Arayan kişi bir personelin adını söylediğinde AI rehberden eşleştirerek doğrudan o dahiliye aktarır. Kişi rehberde bulunamazsa doğrudan yedek hedefe bağlamaz; bulamadığını belirtip seçtiğiniz deneme hakkı kadar tekrar sorar, yine bulunamazsa varsayılan hedefe yönlendirir.
                     </p>
                   </div>
 
                   <div>
-                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Transfer Öncesi Anons Metni</label>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Kişi Bulunduğunda Transfer Öncesi Anons</label>
                     <input
                       type="text"
                       value={editingNode.data?.announcement || ""}
@@ -1814,52 +1898,394 @@ export default function AIAgentScenarioEditor({ agent, backendHost = "localhost:
                     />
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-slate-600 dark:text-slate-400 font-semibold">Bulunamassa Varsayılan Dahili</label>
-                      <span className="text-[10px] text-slate-400">{filteredUsers.length} Temsilci</span>
+                  {/* Max Retries Selector */}
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-slate-700 dark:text-slate-300 font-bold text-xs">
+                        Kişi Bulunamazsa Deneme Hakkı
+                      </label>
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg ${lightBg} ${lightText}`}>
+                        {maxRetries} Deneme
+                      </span>
                     </div>
-
-                    <div className="relative mb-2">
-                      <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
-                      <input
-                        type="text"
-                        value={targetSearch}
-                        onChange={(e) => setTargetSearch(e.target.value)}
-                        placeholder="Dahili veya isim ara..."
-                        className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="max-h-36 overflow-y-auto space-y-1 pr-1 border border-slate-200 dark:border-slate-800 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-950">
-                      {filteredUsers.map((u) => {
-                        const isSelected = editingNode.data?.fallback_target === str(u.extension);
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[1, 2, 3, 4, 5].map((cnt) => {
+                        const isAct = maxRetries === cnt;
                         return (
-                          <div
-                            key={u.id || u.extension}
-                            onClick={() => setEditingNode(prev => ({
-                              ...prev,
-                              data: {
-                                ...prev.data,
-                                fallback_target: str(u.extension),
-                                fallback_name: `${u.extension} - ${u.full_name}`
-                              }
-                            }))}
-                            className={`p-2 rounded-lg flex items-center justify-between cursor-pointer border text-xs transition-colors ${
-                              isSelected
-                                ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-bold shadow-sm"
-                                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300"
+                          <button
+                            key={cnt}
+                            type="button"
+                            onClick={() => setEditingNode(prev => ({ ...prev, data: { ...prev.data, max_retries: cnt } }))}
+                            className={`py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                              isAct
+                                ? `${bg} ${border} text-white shadow-sm`
+                                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700"
                             }`}
                           >
-                            <span className="font-mono font-bold text-xs">{u.extension} - {u.full_name}</span>
-                            <span className="text-[10px] text-slate-400 capitalize">{u.role}</span>
-                          </div>
+                            {cnt} Kez
+                          </button>
                         );
                       })}
                     </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Kişi rehberde bulunamadığında AI bunu açıkça bildirir ve {maxRetries} kez tekrar isim sorar; yalnızca {maxRetries}. denemede de bulunamazsa aşağıdaki varsayılan hedefe geçer.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Kişi Bulunamadığında Söylenecek Uyarı Mesajı</label>
+                    <input
+                      type="text"
+                      value={editingNode.data?.not_found_message || ""}
+                      onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, not_found_message: e.target.value } }))}
+                      placeholder="Örn: Üzgünüm, belirttiğiniz ismi sistem rehberimizde bulamadım. İsim veya soyismini tekrar paylaşabilir misiniz?"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Fallback Destination Type Switcher */}
+                  <div className="pt-1 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                    <div>
+                      <label className="block text-slate-700 dark:text-slate-300 font-bold text-xs mb-1.5">
+                        Deneme Hakkı Dolunca Yönlendirilecek Varsayılan Hedef
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
+                        {fallbackTypeOptions.map((opt) => {
+                          const isAct = fbType === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setTargetSearch("");
+                                setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    fallback_type: opt.id,
+                                    fallback_target: opt.id === "hangup" ? "" : (prev.data?.fallback_type === opt.id ? prev.data?.fallback_target : ""),
+                                    fallback_name: opt.id === "hangup" ? "Çağrıyı Sonlandır" : (prev.data?.fallback_type === opt.id ? prev.data?.fallback_name : "")
+                                  }
+                                }));
+                              }}
+                              className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                isAct
+                                  ? `${bg} text-white shadow-sm`
+                                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {fbType === "extension" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-600 dark:text-slate-400 font-semibold text-xs">Varsayılan Dahili Seçimi</label>
+                          <span className="text-[10px] text-slate-400">{filteredUsers.length} Temsilci</span>
+                        </div>
+                        <div className="relative mb-2">
+                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={targetSearch}
+                            onChange={(e) => setTargetSearch(e.target.value)}
+                            placeholder="Dahili veya isim ara..."
+                            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-1 border border-slate-200 dark:border-slate-800 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-950">
+                          {filteredUsers.map((u) => {
+                            const isSelected = editingNode.data?.fallback_target === str(u.extension);
+                            return (
+                              <div
+                                key={u.id || u.extension}
+                                onClick={() => setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    fallback_target: str(u.extension),
+                                    fallback_name: `${u.extension} - ${u.full_name}`
+                                  }
+                                }))}
+                                className={`p-2 rounded-lg flex items-center justify-between cursor-pointer border text-xs transition-colors ${
+                                  isSelected
+                                    ? `${lightBg} ${border} ${lightText} font-bold shadow-sm`
+                                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300"
+                                }`}
+                              >
+                                <span className="font-mono font-bold text-xs">{u.extension} - {u.full_name}</span>
+                                <span className="text-[10px] text-slate-400 capitalize">{u.role}</span>
+                              </div>
+                            );
+                          })}
+                          {filteredUsers.length === 0 && (
+                            <p className="text-center py-3 text-slate-400 text-[11px] italic">Eşleşen temsilci bulunamadı.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {fbType === "queue" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-600 dark:text-slate-400 font-semibold text-xs">Varsayılan ACD Kuyruk Seçimi</label>
+                          <span className="text-[10px] text-slate-400">{filteredQueues.length} Kuyruk</span>
+                        </div>
+                        <div className="relative mb-2">
+                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={targetSearch}
+                            onChange={(e) => setTargetSearch(e.target.value)}
+                            placeholder="Kuyruk adı veya numarası ara..."
+                            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-1 border border-slate-200 dark:border-slate-800 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-950">
+                          {filteredQueues.map((q) => {
+                            const qVal = q.extension ? str(q.extension) : str(q.name);
+                            const qLabel = q.extension ? `${q.extension} - ${q.name}` : q.name;
+                            const isSelected = editingNode.data?.fallback_target === qVal;
+                            return (
+                              <div
+                                key={q.id || qVal}
+                                onClick={() => setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    fallback_target: qVal,
+                                    fallback_name: qLabel
+                                  }
+                                }))}
+                                className={`p-2 rounded-lg flex items-center justify-between cursor-pointer border text-xs transition-colors ${
+                                  isSelected
+                                    ? `${lightBg} ${border} ${lightText} font-bold shadow-sm`
+                                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300"
+                                }`}
+                              >
+                                <span className="font-mono font-bold text-xs truncate">{qLabel}</span>
+                                <span className="text-[10px] text-slate-400 uppercase">{q.strategy || "ACD"}</span>
+                              </div>
+                            );
+                          })}
+                          {filteredQueues.length === 0 && (
+                            <p className="text-center py-3 text-slate-400 text-[11px] italic">Eşleşen kuyruk bulunamadı.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {fbType === "ring_group" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-600 dark:text-slate-400 font-semibold text-xs">Varsayılan Çalma Grubu Seçimi</label>
+                          <span className="text-[10px] text-slate-400">{filteredRingGroups.length} Grup</span>
+                        </div>
+                        <div className="relative mb-2">
+                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={targetSearch}
+                            onChange={(e) => setTargetSearch(e.target.value)}
+                            placeholder="Çalma grubu adı veya numarası ara..."
+                            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-1 border border-slate-200 dark:border-slate-800 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-950">
+                          {filteredRingGroups.map((rg) => {
+                            const rgVal = String(rg.extension || rg.name);
+                            const rgLabel = `${rg.extension} - ${rg.name}`;
+                            const isSelected = editingNode.data?.fallback_target === rgVal;
+                            return (
+                              <div
+                                key={rg.id || rgVal}
+                                onClick={() => setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    fallback_target: rgVal,
+                                    fallback_name: rgLabel
+                                  }
+                                }))}
+                                className={`p-2 rounded-lg flex items-center justify-between cursor-pointer border text-xs transition-colors ${
+                                  isSelected
+                                    ? `${lightBg} ${border} ${lightText} font-bold shadow-sm`
+                                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300"
+                                }`}
+                              >
+                                <span className="font-mono font-bold text-xs truncate">{rgLabel}</span>
+                                <span className="text-[10px] text-slate-400 uppercase">{rg.strategy || "ringall"}</span>
+                              </div>
+                            );
+                          })}
+                          {filteredRingGroups.length === 0 && (
+                            <p className="text-center py-3 text-slate-400 text-[11px] italic">Eşleşen çalma grubu bulunamadı.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {fbType === "ivr" && (
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-600 dark:text-slate-400 font-semibold text-xs">Varsayılan IVR / Çağrı Akışı Seçimi</label>
+                          <span className="text-[10px] text-slate-400">{filteredWorkflows.length} Akış</span>
+                        </div>
+                        <div className="relative mb-2">
+                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={targetSearch}
+                            onChange={(e) => setTargetSearch(e.target.value)}
+                            placeholder="IVR veya çağrı akışı adı ara..."
+                            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-1 border border-slate-200 dark:border-slate-800 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-950">
+                          {filteredWorkflows.map((wf) => {
+                            const wfId = String(wf.id || "");
+                            const wfName = wf.name || wfId;
+                            const isSelected = editingNode.data?.fallback_target === wfId;
+                            return (
+                              <div
+                                key={wfId}
+                                onClick={() => setEditingNode(prev => ({
+                                  ...prev,
+                                  data: {
+                                    ...prev.data,
+                                    fallback_target: wfId,
+                                    fallback_name: wfName
+                                  }
+                                }))}
+                                className={`p-2 rounded-lg flex items-center justify-between cursor-pointer border text-xs transition-colors ${
+                                  isSelected
+                                    ? `${lightBg} ${border} ${lightText} font-bold shadow-sm`
+                                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300"
+                                }`}
+                              >
+                                <span className="font-semibold text-xs truncate">{wfName}</span>
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${wf.status === "active" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-slate-200 dark:bg-slate-800 text-slate-500"}`}>
+                                  {wf.status === "active" ? "Aktif" : "Pasif"}
+                                </span>
+                              </div>
+                            );
+                          })}
+                          {filteredWorkflows.length === 0 && (
+                            <p className="text-center py-3 text-slate-400 text-[11px] italic">Kayıtlı IVR / çağrı akışı bulunamadı.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {fbType === "custom" && (
+                      <div className="space-y-2.5">
+                        <div>
+                          <label className="block text-slate-600 dark:text-slate-400 font-semibold text-xs mb-1">Harici Numara / GSM</label>
+                          <input
+                            type="text"
+                            value={editingNode.data?.fallback_target || ""}
+                            onChange={(e) => setEditingNode(prev => ({
+                              ...prev,
+                              data: {
+                                ...prev.data,
+                                fallback_target: e.target.value,
+                                fallback_name: e.target.value
+                              }
+                            }))}
+                            placeholder="Örn: 05071796372"
+                            className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none font-mono"
+                          />
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                          <label className="block text-slate-600 dark:text-slate-400 font-semibold text-[11px]">
+                            Dış Arama Çıkış Yöntemi
+                          </label>
+                          <div className="grid grid-cols-3 gap-1 p-0.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
+                            {[
+                              { id: "rule", label: "Giden Kural" },
+                              { id: "trunk", label: "SIP Trunk" },
+                              { id: "auto", label: "Otomatik" }
+                            ].map((opt) => {
+                              const activeMode = editingNode.data?.outbound_mode || "auto";
+                              const isAct = activeMode === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setEditingNode(prev => ({
+                                    ...prev,
+                                    data: {
+                                      ...prev.data,
+                                      outbound_mode: opt.id,
+                                      ...(opt.id === "auto" ? { outbound_trunk_id: "", outbound_rule_id: "" } : {})
+                                    }
+                                  }))}
+                                  className={`py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                                    isAct ? `${bg} text-white` : "text-slate-500 dark:text-slate-400"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {(editingNode.data?.outbound_mode || "auto") === "rule" && (
+                            <select
+                              value={editingNode.data?.outbound_rule_id || ""}
+                              onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, outbound_rule_id: e.target.value, outbound_trunk_id: "" } }))}
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white"
+                            >
+                              <option value="">-- Giden Arama Kuralı Seçin --</option>
+                              {systemOutboundRules.map((r) => (
+                                <option key={r.id || r.name} value={r.id || r.name}>{r.name} {r.prefix ? `(${r.prefix})` : ""}</option>
+                              ))}
+                            </select>
+                          )}
+                          {(editingNode.data?.outbound_mode || "auto") === "trunk" && (
+                            <select
+                              value={editingNode.data?.outbound_trunk_id || ""}
+                              onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, outbound_trunk_id: e.target.value, outbound_rule_id: "" } }))}
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white"
+                            >
+                              <option value="">-- SIP Trunk (Dış Hat) Seçin --</option>
+                              {systemTrunks.map((t) => (
+                                <option key={t.id || t.name} value={t.id || t.name}>{t.name}</option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {fbType === "hangup" && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400">
+                        Arayan kişi {maxRetries} denemede de rehberde bulunamadığında AI aşağıdaki vedalaşma cümlesini okuyarak çağrıyı nazikçe sonlandırır.
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1 text-xs">
+                        {fbType === "hangup" ? "Deneme Hakkı Dolunca Vedalaşma Mesajı" : "Deneme Hakkı Dolunca Varsayılan Hedefe Geçiş Anonsu"}
+                      </label>
+                      <input
+                        type="text"
+                        value={editingNode.data?.fallback_announcement || ""}
+                        onChange={(e) => setEditingNode(prev => ({ ...prev, data: { ...prev.data, fallback_announcement: e.target.value } }))}
+                        placeholder={fbType === "hangup"
+                          ? "Örn: Aradığınız kişiyi rehberde bulamadım, iyi günler dilerim."
+                          : "Örn: Aradığınız kişiyi rehberde bulamadım, sizi ilgili birimimize aktarıyorum."
+                        }
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {editingNode.type === "transfer" && (
                 <div className="space-y-3">

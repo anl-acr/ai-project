@@ -146,6 +146,198 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
 
     return "", ""
 
+
+_DIR_NOT_FOUND_PHRASES = (
+    "bulamadim",
+    "bulunamadi",
+    "bulunmamaktadir",
+    "bulunmuyor",
+    "kayitli degil",
+    "rehberde yok",
+    "rehberimizde yok",
+    "rehberde yer almiyor",
+    "rehberimizde yer almiyor",
+    "eslesen bir kisi",
+    "eslesen kisi",
+    "eslesme bulunamadi",
+    "boyle bir kisi",
+    "isimde bir kisi",
+    "isimde biri",
+    "listede yok",
+    "listemizde yok",
+    "sistemde yok",
+    "sistemimizde yok",
+    "boyle biri yok",
+    "kaydi yok",
+    "kaydini bulamadim",
+)
+
+_DIR_RETRY_EXHAUSTED_PHRASES = (
+    "deneme hakki",
+    "hakkiniz doldu",
+    "bulunamadigi icin",
+    "ilgili birimimize aktariyorum",
+    "ilgili birime aktariyorum",
+    "ana menuye aktariyorum",
+    "ana menuye yonlendiriyorum",
+    "operatore aktariyorum",
+    "operatore bagliyorum",
+)
+
+
+def _evaluate_directory_lookup_turn(
+    clean_ai_text: str,
+    action_scan_text: str,
+    last_user_phrase: str,
+    scenario_dir_node: dict,
+    allow_dir_tr: bool,
+    tenant_id: str,
+    current_not_found_count: int,
+    has_fixed_transfer_node: bool = False,
+) -> dict:
+    """Evaluates an AI turn for İsimle Dahili Transferi with configurable retry count & multi-type fallback.
+
+    Returns a decision dict:
+      {
+        "action": "none" | "transfer" | "ivr" | "hangup",
+        "target": str,
+        "not_found_count": int,
+        "suppress_transfer": bool,
+        "suppress_hangup": bool,
+        "matched_name": str,
+        "reason": str,
+      }
+    """
+    cnt = max(0, int(current_not_found_count or 0))
+    res = {
+        "action": "none",
+        "target": "",
+        "not_found_count": cnt,
+        "suppress_transfer": False,
+        "suppress_hangup": False,
+        "matched_name": "",
+        "reason": "",
+    }
+
+    dir_cfg = scenario_dir_node if isinstance(scenario_dir_node, dict) else None
+    try:
+        max_retries = max(1, min(5, int((dir_cfg or {}).get("max_retries") or 3)))
+    except Exception:
+        max_retries = 3
+    fb_type = str((dir_cfg or {}).get("fallback_type") or "extension").strip().lower()
+    fb_target = str((dir_cfg or {}).get("fallback_target") or ("1000" if (dir_cfg and fb_type == "extension") else "")).strip()
+
+    ai_norm = _normalize_tr_directory_text(clean_ai_text)
+    low_ai = (clean_ai_text or "").lower()
+    has_transfer_verb = any(
+        v in low_ai
+        for v in ("aktarıyorum", "bağlıyorum", "yönlendiriyorum", "aktaracağım", "bağlayacağım", "yönlendireceğim")
+    )
+    is_question_offer = (
+        "?" in (clean_ai_text or "")
+        or "ister misiniz" in low_ai
+        or "bağlayayım mı" in low_ai
+        or "aktarayım mı" in low_ai
+        or "bağlayabilirim" in low_ai
+    )
+    ai_says_not_found = any(p in ai_norm for p in _DIR_NOT_FOUND_PHRASES)
+    ai_says_exhausted = any(p in ai_norm for p in _DIR_RETRY_EXHAUSTED_PHRASES)
+
+    ivr_tag_match = re.search(r"\[ACTION:\s*TRANSFER_IVR:([^\]]+)\]", action_scan_text or "", re.IGNORECASE)
+    transfer_tag_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", action_scan_text or "", re.IGNORECASE)
+
+    def _build_fallback_decision(new_cnt: int, why: str) -> dict:
+        out = dict(res, not_found_count=new_cnt, reason=why)
+        if fb_type == "hangup":
+            out["action"] = "hangup"
+            out["suppress_transfer"] = True
+        elif fb_type == "ivr" and fb_target:
+            out["action"] = "ivr"
+            out["target"] = fb_target
+            out["suppress_transfer"] = True
+            out["suppress_hangup"] = True
+        elif fb_target:
+            out["action"] = "transfer"
+            out["target"] = fb_target
+            out["suppress_hangup"] = True
+        else:
+            out["action"] = "none"
+        return out
+
+    # Case 1: AI explicitly reports the requested person was NOT found in the directory
+    if dir_cfg and ai_says_not_found:
+        new_cnt = cnt + 1
+        if new_cnt < max_retries:
+            # Guard: do NOT transfer or hangup prematurely before max_retries is reached!
+            return {
+                "action": "none",
+                "target": "",
+                "not_found_count": new_cnt,
+                "suppress_transfer": True,
+                "suppress_hangup": True,
+                "matched_name": "",
+                "reason": f"retry_remaining_{new_cnt}_of_{max_retries}",
+            }
+        # Retries exhausted -> execute configured fallback destination
+        return _build_fallback_decision(new_cnt, f"retries_exhausted_{new_cnt}_of_{max_retries}")
+
+    # Case 2: Explicit [ACTION: TRANSFER_IVR:<wf_id>] emitted by AI
+    if ivr_tag_match:
+        wf_tgt = ivr_tag_match.group(1).strip() or fb_target
+        if dir_cfg and cnt < max_retries - 1 and not ai_says_exhausted:
+            # Premature IVR fallback before retry limit
+            new_cnt = cnt + 1
+            return {
+                "action": "none",
+                "target": "",
+                "not_found_count": new_cnt,
+                "suppress_transfer": True,
+                "suppress_hangup": True,
+                "matched_name": "",
+                "reason": f"premature_ivr_suppressed_{new_cnt}_of_{max_retries}",
+            }
+        return {
+            "action": "ivr",
+            "target": wf_tgt,
+            "not_found_count": max(cnt, max_retries) if dir_cfg else cnt,
+            "suppress_transfer": True,
+            "suppress_hangup": True,
+            "matched_name": "",
+            "reason": "explicit_ivr_action",
+        }
+
+    # Case 3: Real directory person match (works on ANY attempt and resets retry counter)
+    if (dir_cfg or allow_dir_tr) and ((has_transfer_verb and not is_question_offer) or transfer_tag_match):
+        dir_ext, dir_name = _resolve_directory_extension_from_text(clean_ai_text, last_user_phrase, tenant_id)
+        if dir_ext:
+            return {
+                "action": "transfer",
+                "target": dir_ext,
+                "not_found_count": 0,
+                "suppress_transfer": False,
+                "suppress_hangup": False,
+                "matched_name": dir_name,
+                "reason": "directory_name_matched",
+            }
+
+    # Case 4: Spoken transfer without a matched directory name when directory_lookup is active
+    if dir_cfg and not transfer_tag_match and has_transfer_verb and not is_question_offer:
+        if cnt >= max_retries or (ai_says_exhausted and (cnt + 1) >= max_retries):
+            return _build_fallback_decision(max(cnt, max_retries), "spoken_fallback_after_retries")
+        if not has_fixed_transfer_node:
+            # Do NOT jump straight to fallback on first miss without retries!
+            return {
+                "action": "none",
+                "target": "",
+                "not_found_count": cnt,
+                "suppress_transfer": True,
+                "suppress_hangup": False,
+                "matched_name": "",
+                "reason": "no_match_no_premature_fallback",
+            }
+
+    return res
+
 async def stream_elevenlabs_tts_to_asterisk(text: str, voice_id: str, stability: float, similarity: float, style: float, api_key: str, write_queue: asyncio.Queue):
     """Streams ElevenLabs TTS audio in real-time directly into Asterisk write_queue with sub-second latency."""
     import httpx
@@ -2766,7 +2958,7 @@ def evaluate_explicit_route_override(dest_type: str, dest_target: str) -> dict:
         if not agent and ai_agents:
             agent = next((a for a in ai_agents if a.get("status") != "disabled"), ai_agents[0])
         return {"action": "ai", "agent": agent, "agent_id": agent.get("id") if agent else None}
-    if dtype in ("call_flow", "workflow"):
+    if dtype in ("call_flow", "workflow", "ivr"):
         workflows = settings.get("workflows", [])
         wf = next((w for w in workflows if str(w.get("id")) == dtarget), None) if dtarget else None
         if wf:
@@ -3811,11 +4003,17 @@ async def listen_for_whispers(call_id: str, gemini_ws, ws_send_lock: Optional[as
         except Exception:
             pass
 
-async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+async def handle_audiosocket_connection(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    pre_call_id: str = None,
+    initial_call_eval: dict = None,
+):
     peer = writer.get_extra_info('peername')
-    print(f"Asterisk baglantisi alindi: {peer}")
+    if not pre_call_id:
+        print(f"Asterisk baglantisi alindi: {peer}")
 
-    call_id = None
+    call_id = pre_call_id
     gemini_ws = None
     asterisk_write_queue = asyncio.Queue()
 
@@ -3827,37 +4025,41 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
     silence_task = None
     call_state = None
     call_handed_off = False
+    skip_socket_close = False
 
     try:
-        # 1. Read Audiosocket UUID message
-        # Format: 1 byte msg_type (0x03 for UUID), 2 bytes length (16), 16 bytes UUID
-        header = await reader.readexactly(3)
-        msg_type = header[0]
-        payload_len = int.from_bytes(header[1:3], byteorder='big')
-        
-        if msg_type != 0x01 or payload_len != 16:
-            print(f"Hata: Ilk paket Audiosocket UUID paketi degil. Alinan msg_type={msg_type}, payload_len={payload_len}")
-            writer.close()
-            await writer.wait_closed()
-            return
+        if not call_id:
+            # 1. Read Audiosocket UUID message
+            # Format: 1 byte msg_type (0x01 for UUID), 2 bytes length (16), 16 bytes UUID
+            header = await reader.readexactly(3)
+            msg_type = header[0]
+            payload_len = int.from_bytes(header[1:3], byteorder='big')
             
-        uuid_bytes = await reader.readexactly(16)
-        # Convert UUID to string representation (can use direct decoding or hex)
-        # Asterisk UNIQUEID looks like "1719602410.23" (string). Sometimes it's padded.
-        # We try to decode it as ascii/utf-8 string.
-        try:
-            import uuid
-            call_id = str(uuid.UUID(bytes=uuid_bytes))
-        except Exception:
+            if msg_type != 0x01 or payload_len != 16:
+                print(f"Hata: Ilk paket Audiosocket UUID paketi degil. Alinan msg_type={msg_type}, payload_len={payload_len}")
+                writer.close()
+                await writer.wait_closed()
+                return
+                
+            uuid_bytes = await reader.readexactly(16)
+            # Convert UUID to string representation (can use direct decoding or hex)
+            # Asterisk UNIQUEID looks like "1719602410.23" (string). Sometimes it's padded.
+            # We try to decode it as ascii/utf-8 string.
             try:
-                call_id = uuid_bytes.decode('utf-8', errors='ignore').replace('\x00', '').strip()
-                if not call_id or any(ord(c) < 32 or ord(c) > 126 for c in call_id):
-                    call_id = uuid_bytes.hex()
+                import uuid
+                call_id = str(uuid.UUID(bytes=uuid_bytes))
             except Exception:
-                call_id = uuid_bytes.hex()
+                try:
+                    call_id = uuid_bytes.decode('utf-8', errors='ignore').replace('\x00', '').strip()
+                    if not call_id or any(ord(c) < 32 or ord(c) > 126 for c in call_id):
+                        call_id = uuid_bytes.hex()
+                except Exception:
+                    call_id = uuid_bytes.hex()
 
-        print(f"Arama Basladi. Benzersiz ID (call_id): {call_id}")
-        await register_call_db(call_id)
+            print(f"Arama Basladi. Benzersiz ID (call_id): {call_id}")
+            await register_call_db(call_id)
+        else:
+            print(f"[AudioSocket In-Band Handoff] Continuing call_id={call_id} with next route")
         
         # Check License verification (respecting active Grace Period) and Concurrent Call Channel Limit before initiating AI voice streams
         try:
@@ -3998,7 +4200,9 @@ async def handle_audiosocket_connection(reader: asyncio.StreamReader, writer: as
         override_cfg = _audiosocket_route_overrides.pop(str(call_id or "").strip(), None)
         active_ai_slot_key = str((override_cfg or {}).get("slot_key") or "").strip().upper()
         try:
-            if override_cfg:
+            if initial_call_eval is not None:
+                call_eval = initial_call_eval
+            elif override_cfg:
                 print(f"[AudioSocket Queue Fallback Override] Call {call_id} -> {override_cfg}")
                 call_eval = evaluate_explicit_route_override(override_cfg.get("type"), override_cfg.get("target"))
             else:
@@ -5470,13 +5674,55 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
 
                     # Save full AI response when turn is completed & trigger remaining ElevenLabs TTS if active
                     if "serverContent" in resp and resp["serverContent"].get("turnComplete"):
+                        pending_ivr_handoff_wf = ""
                         if current_ai_text.strip() or current_ai_model_text.strip():
                             clean_ai_text = current_ai_text.strip()
                             action_scan_text = f"{clean_ai_text}\n{current_ai_model_text.strip()}".strip()
-                            if "[ACTION: HANGUP]" in action_scan_text.upper():
-                                print("[Action Marker] Call hangup requested via [ACTION: HANGUP]")
+                            clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER_IVR:[^\]]+\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+
+                            # Helper: find default transfer node & directory_lookup node from visual scenario
+                            _scenario_transfer_node = None
+                            _scenario_dir_node = None
+                            if isinstance(ai_agent, dict):
+                                _sf_chk = ai_agent.get("scenario_flow") or {}
+                                for _snd in (_sf_chk.get("nodes") or []):
+                                    if not isinstance(_snd, dict):
+                                        continue
+                                    _sd = _snd.get("data") or {}
+                                    if _snd.get("type") == "transfer" and not _scenario_transfer_node:
+                                        if str(_sd.get("target") or "").strip():
+                                            _scenario_transfer_node = _sd
+                                    elif _snd.get("type") == "directory_lookup" and not _scenario_dir_node:
+                                        _scenario_dir_node = _sd
+
+                            _allow_dir_tr = True if not isinstance(ai_agent, dict) else bool(ai_agent.get("allow_directory_transfer", True))
+                            _last_u_txt = str(call_state.get("last_user_phrase") or "")
+                            _dir_decision = _evaluate_directory_lookup_turn(
+                                clean_ai_text=clean_ai_text,
+                                action_scan_text=action_scan_text,
+                                last_user_phrase=_last_u_txt,
+                                scenario_dir_node=_scenario_dir_node,
+                                allow_dir_tr=_allow_dir_tr,
+                                tenant_id=call_eff_tid,
+                                current_not_found_count=int(call_state.get("dir_not_found_count") or 0),
+                                has_fixed_transfer_node=bool(_scenario_transfer_node),
+                            )
+                            call_state["dir_not_found_count"] = _dir_decision["not_found_count"]
+                            if _dir_decision.get("reason"):
+                                print(
+                                    f"[Directory Lookup Engine] Call {call_id}: action={_dir_decision['action']}, "
+                                    f"target={_dir_decision['target'] or '-'}, retries={_dir_decision['not_found_count']}, "
+                                    f"reason={_dir_decision['reason']}"
+                                )
+
+                            if ("[ACTION: HANGUP]" in action_scan_text.upper() or _dir_decision["action"] == "hangup") and not _dir_decision["suppress_hangup"]:
+                                print(f"[Action Marker] Call hangup requested (dir_reason={_dir_decision.get('reason') or 'tag'})")
                                 call_state["should_hangup"] = True
                                 clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                            elif "[ACTION: HANGUP]" in action_scan_text.upper() and _dir_decision["suppress_hangup"]:
+                                print(f"[Directory Lookup Guard] Suppressed premature [ACTION: HANGUP] ({_dir_decision['reason']})")
+                                clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+
                             dtmf_out_match = re.search(r"\[ACTION:\s*DTMF:([0-9*#A-Da-d]+)\]", action_scan_text, re.IGNORECASE)
                             if dtmf_out_match and dtmf_tools_enabled:
                                 dtmf_digits_send = dtmf_out_match.group(1).strip()
@@ -5494,59 +5740,42 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     except Exception as _ed:
                                         print(f"[AI DTMF Send Warning]: {_ed}")
                                 asyncio.create_task(_send_ai_dtmf(call_id, dtmf_digits_send))
-                            # Helper: find default transfer node & directory_lookup node from visual scenario
-                            _scenario_transfer_node = None
-                            _scenario_dir_node = None
-                            if isinstance(ai_agent, dict):
-                                _sf_chk = ai_agent.get("scenario_flow") or {}
-                                for _snd in (_sf_chk.get("nodes") or []):
-                                    if not isinstance(_snd, dict):
-                                        continue
-                                    _sd = _snd.get("data") or {}
-                                    if _snd.get("type") == "transfer" and not _scenario_transfer_node:
-                                        if str(_sd.get("target") or "").strip():
-                                            _scenario_transfer_node = _sd
-                                    elif _snd.get("type") == "directory_lookup" and not _scenario_dir_node:
-                                        _scenario_dir_node = _sd
 
-                            _allow_dir_tr = True if not isinstance(ai_agent, dict) else bool(ai_agent.get("allow_directory_transfer", True))
+                            if _dir_decision["action"] == "ivr" and _dir_decision["target"] and not call_handed_off:
+                                pending_ivr_handoff_wf = _dir_decision["target"]
+                                call_handed_off = True
+                                call_state["handed_off"] = True
+                                print(f"[Directory Lookup Fallback -> IVR] Call {call_id} queued in-band handoff to Workflow '{pending_ivr_handoff_wf}'")
+
                             transfer_match = re.search(r"\[ACTION:\s*TRANSFER(?::([+\d\w\-\s()]+))?\]", action_scan_text, re.IGNORECASE)
                             spoken_transfer_fallback = False
                             spoken_dir_target = ""
-                            if not transfer_match and not call_handed_off and clean_ai_text and (_scenario_dir_node or _allow_dir_tr or _scenario_transfer_node):
-                                _low_ai = clean_ai_text.lower()
-                                _has_transfer_verb = any(
-                                    v in _low_ai
-                                    for v in ("aktarıyorum", "bağlıyorum", "yönlendiriyorum", "aktaracağım", "bağlayacağım", "yönlendireceğim")
-                                )
-                                _is_question_offer = (
-                                    "?" in clean_ai_text
-                                    or "ister misiniz" in _low_ai
-                                    or "bağlayayım mı" in _low_ai
-                                    or "aktarayım mı" in _low_ai
-                                    or "bağlayabilirim" in _low_ai
-                                )
-                                if _has_transfer_verb and not _is_question_offer:
-                                    # Priority 1: Match spoken person name / extension from tenant directory (İsimle Dahili Transferi)
-                                    if _scenario_dir_node or _allow_dir_tr:
-                                        _last_u_txt = str(call_state.get("last_user_phrase") or "")
-                                        _dir_ext, _dir_name = _resolve_directory_extension_from_text(clean_ai_text, _last_u_txt, call_eff_tid)
-                                        if _dir_ext:
-                                            spoken_dir_target = _dir_ext
-                                            spoken_transfer_fallback = True
-                                            print(f"[Spoken Directory Transfer] İsimle eşleşti -> {_dir_name} (Dahili: {_dir_ext})")
-                                        elif _scenario_dir_node and str(_scenario_dir_node.get("fallback_target") or "").strip():
-                                            spoken_dir_target = str(_scenario_dir_node.get("fallback_target")).strip()
-                                            spoken_transfer_fallback = True
-                                            print(f"[Spoken Directory Transfer Fallback] Rehber yedek hedefe yönlendiriliyor: {spoken_dir_target}")
-                                    # Priority 2: Fixed transfer node target
-                                    if not spoken_transfer_fallback and _scenario_transfer_node:
+                            if not call_handed_off and not pending_ivr_handoff_wf:
+                                if _dir_decision["action"] == "transfer" and _dir_decision["target"]:
+                                    spoken_dir_target = _dir_decision["target"]
+                                    spoken_transfer_fallback = True
+                                elif not transfer_match and not _dir_decision["suppress_transfer"] and clean_ai_text and _scenario_transfer_node:
+                                    _low_ai = clean_ai_text.lower()
+                                    _has_transfer_verb = any(
+                                        v in _low_ai
+                                        for v in ("aktarıyorum", "bağlıyorum", "yönlendiriyorum", "aktaracağım", "bağlayacağım", "yönlendireceğim")
+                                    )
+                                    _is_question_offer = (
+                                        "?" in clean_ai_text
+                                        or "ister misiniz" in _low_ai
+                                        or "bağlayayım mı" in _low_ai
+                                        or "aktarayım mı" in _low_ai
+                                        or "bağlayabilirim" in _low_ai
+                                    )
+                                    if _has_transfer_verb and not _is_question_offer:
                                         spoken_transfer_fallback = True
                                         print(f"[Spoken Transfer Fallback] AI transfer anonsu algılandı -> senaryo hedefi: {_scenario_transfer_node.get('target')}")
 
-                            if transfer_match or "[ACTION: TRANSFER]" in action_scan_text.upper() or spoken_transfer_fallback:
+                            if _dir_decision["suppress_transfer"]:
+                                clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER(?::[+\d\w\-\s()]+)?\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                            elif not pending_ivr_handoff_wf and (transfer_match or "[ACTION: TRANSFER]" in action_scan_text.upper() or spoken_transfer_fallback):
                                 raw_target = transfer_match.group(1).strip() if (transfer_match and transfer_match.group(1)) else ""
-                                if not raw_target and spoken_dir_target:
+                                if spoken_dir_target:
                                     raw_target = spoken_dir_target
                                 if not raw_target and _scenario_transfer_node:
                                     raw_target = str(_scenario_transfer_node.get("target") or "").strip()
@@ -5590,14 +5819,16 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         _tgt_d = re.sub(r"\D", "", str(_tgt or ""))
                                         _matched_nd = None
                                         for _nd in (_sf_t.get("nodes") or []):
-                                            if not isinstance(_nd, dict) or _nd.get("type") != "transfer":
+                                            if not isinstance(_nd, dict) or _nd.get("type") not in ("transfer", "directory_lookup"):
                                                 continue
                                             _nd_d = _nd.get("data") or {}
-                                            _nd_t = re.sub(r"\D", "", str(_nd_d.get("target") or ""))
+                                            _raw_nd_t = _nd_d.get("fallback_target") if _nd.get("type") == "directory_lookup" else _nd_d.get("target")
+                                            _nd_t = re.sub(r"\D", "", str(_raw_nd_t or ""))
                                             if _tgt_d and _nd_t and (_nd_t == _tgt_d or _nd_t[-10:] == _tgt_d[-10:]):
                                                 _matched_nd = _nd_d
                                                 break
-                                            if _matched_nd is None and _nd_d.get("target_type") == "custom":
+                                            _nd_ttype = _nd_d.get("fallback_type") if _nd.get("type") == "directory_lookup" else _nd_d.get("target_type")
+                                            if _matched_nd is None and _nd_ttype == "custom":
                                                 _matched_nd = _nd_d
                                         if isinstance(_matched_nd, dict):
                                             _om = str(_matched_nd.get("outbound_mode") or "auto").strip().lower()
@@ -5674,6 +5905,18 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         leftover_24k.clear()
                         ratecv_down_state[0] = None
 
+                        # If IVR / CallFlow fallback was triggered, wait for fallback announcement to finish playing, then exit Gemini loop
+                        if pending_ivr_handoff_wf:
+                            try:
+                                _wait_ivr_end = asyncio.get_running_loop().time() + 4.5
+                                while not asterisk_write_queue.empty() and asyncio.get_running_loop().time() < _wait_ivr_end:
+                                    await asyncio.sleep(0.1)
+                                await asyncio.sleep(0.25)
+                            except Exception:
+                                pass
+                            call_state["handoff_ivr_workflow_id"] = pending_ivr_handoff_wf
+                            return
+
                     # Check for Tool Calls (Gemini calls a function)
                     if "toolCall" in resp:
                         call_state["tool_call_in_progress"] = True
@@ -5729,6 +5972,72 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 print(f"[Task Exception] {t}: {t.exception()}")
             else:
                 print(f"[Task Completed] {t}")
+
+        # In-band IVR / CallFlow handoff (e.g. directory_lookup fallback_type == 'ivr')
+        if call_state and call_state.get("handoff_ivr_workflow_id"):
+            _handoff_wf_id = str(call_state.get("handoff_ivr_workflow_id") or "").strip()
+            print(f"[AudioSocket IVR Handoff] Call {call_id}: Gemini oturumu kapatılıyor, IVR akışına geçiliyor -> workflow_id={_handoff_wf_id}")
+            for _tk in (rec_asterisk_task, send_asterisk_task, write_asterisk_task, whisper_listener_task):
+                if _tk and not _tk.done():
+                    _tk.cancel()
+            await asyncio.gather(
+                *[t for t in (rec_asterisk_task, send_asterisk_task, write_asterisk_task, whisper_listener_task) if t],
+                return_exceptions=True,
+            )
+            rec_asterisk_task = send_asterisk_task = write_asterisk_task = whisper_listener_task = None
+            if gemini_ws:
+                try:
+                    await gemini_ws.close()
+                except Exception:
+                    pass
+                gemini_ws = None
+
+            _fb_eval = evaluate_explicit_route_override("ivr", _handoff_wf_id)
+            if _fb_eval.get("action") == "interactive_workflow":
+                _fb_wf = _fb_eval.get("workflow") or {}
+                _fb_mn = _fb_eval.get("menu_node") or {}
+                print(f"[AudioSocket IVR Handoff] Entering Workflow '{_fb_wf.get('name')}' -> Node '{_fb_mn.get('title')}'")
+                _fb_eval = await run_interactive_callflow_menus(
+                    call_id=call_id,
+                    did=did,
+                    workflow=_fb_wf,
+                    start_menu_node=_fb_mn,
+                    pre_announcements=_fb_eval.get("pre_announcements") or [],
+                    reader=reader,
+                    writer=writer,
+                    settings=load_settings(),
+                    flow_vars=_fb_eval.get("flow_vars"),
+                )
+            _fb_act = _fb_eval.get("action")
+            print(f"[AudioSocket IVR Handoff Result] Call {call_id} -> action={_fb_act}, target={_fb_eval.get('target') or _fb_eval.get('agent_id')}")
+            if _fb_act == "transfer":
+                _fb_tgt = str(_fb_eval.get("target") or "1000").strip()
+                try:
+                    from backend.main import record_call_transfer_event
+                    _ai_nm_iv = str((ai_agent or {}).get("name") or "AI Sesli Asistan").strip()
+                    await record_call_transfer_event(
+                        from_ext="AI",
+                        from_name_override=_ai_nm_iv,
+                        target_ext=_fb_tgt,
+                        transfer_type="ai_transfer",
+                        call_id=call_id,
+                        device_source="AI -> IVR",
+                    )
+                except Exception as _iv_tr_err:
+                    print(f"[IVR Handoff Segment Snapshot Warning]: {_iv_tr_err}")
+                from backend.services.ami_manager import redirect_call_to_human
+                await redirect_call_to_human(call_id, extension=_fb_tgt, context="webrtc_agents", tenant_id=call_eff_tid)
+                call_handed_off = True
+                call_state["handed_off"] = True
+            elif _fb_act == "ai":
+                skip_socket_close = True
+                call_handed_off = True
+                call_state["handed_off"] = True
+                await handle_audiosocket_connection(reader, writer, pre_call_id=call_id, initial_call_eval=_fb_eval)
+            else:
+                call_handed_off = False
+                call_state["handed_off"] = False
+                call_state["should_hangup"] = True
         
     except Exception as e:
         print(f"Audiosocket baglanti hatasi: {e}")
@@ -5747,16 +6056,17 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             except Exception:
                 pass
                 
-        # Close Asterisk TCP connection
-        writer.close()
-        try:
-            await writer.wait_closed()
-            print("Asterisk TCP baglantisi kapatildi.")
-        except Exception:
-            pass
+        # Close Asterisk TCP connection (unless handed off in-band to next AI session)
+        if not skip_socket_close:
+            writer.close()
+            try:
+                await writer.wait_closed()
+                print("Asterisk TCP baglantisi kapatildi.")
+            except Exception:
+                pass
 
         # Release virtual AI queue slot if this call came from [ai_queue_pool]
-        if locals().get("active_ai_slot_key"):
+        if not skip_socket_close and locals().get("active_ai_slot_key"):
             try:
                 _slot_k_rel = locals().get("active_ai_slot_key")
                 from backend.main import active_ai_queue_slots
@@ -5764,7 +6074,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             except Exception:
                 pass
 
-        if call_id:
+        if call_id and not skip_socket_close:
             if call_handed_off or (call_state and call_state.get("handed_off")):
                 print(f"[AudioSocket] Call {call_id} handed off to Asterisk dialplan; keeping Call active in DB.")
             else:

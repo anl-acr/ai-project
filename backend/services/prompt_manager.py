@@ -117,15 +117,51 @@ def _compile_scenario_flow(scenario_flow: dict) -> str:
                 else:
                     compiled_parts.append(f"  - Eğer {lbl}: Bu senaryo adımına uygun rehberliği takip et.")
     dir_nodes = [n for n in nodes if n.get("type") == "directory_lookup"]
+    _fb_type_labels = {
+        "extension": "Dahili",
+        "queue": "ACD Kuyruk",
+        "ring_group": "Çalma Grubu",
+        "ivr": "IVR / Çağrı Akışı",
+        "custom": "Harici / GSM",
+        "hangup": "Çağrıyı Sonlandır",
+    }
     for dn in dir_nodes:
-        announcement = dn.get("data", {}).get("announcement", "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.")
-        fallback = dn.get("data", {}).get("fallback_target", "1000")
+        dd = dn.get("data", {}) or {}
+        announcement = str(dd.get("announcement") or "Sizi aradığınız kişiye yönlendiriyorum, lütfen hatta kalınız.").strip()
+        try:
+            max_retries = max(1, min(5, int(dd.get("max_retries") or 3)))
+        except Exception:
+            max_retries = 3
+        not_found_msg = str(
+            dd.get("not_found_message")
+            or "Üzgünüm, belirttiğiniz ismi sistem rehberimizde bulamadım. İsim veya soyismini tekrar paylaşabilir misiniz?"
+        ).strip()
+        fb_type = str(dd.get("fallback_type") or "extension").strip().lower()
+        fb_target = str(dd.get("fallback_target") or ("1000" if fb_type == "extension" else "")).strip()
+        fb_name = str(dd.get("fallback_name") or fb_target or "Varsayılan Hedef").strip()
+        fb_label = _fb_type_labels.get(fb_type, "Dahili")
+        fb_ann = str(
+            dd.get("fallback_announcement")
+            or (
+                "Aradığınız kişiyi rehberde bulamadım, iyi günler dilerim."
+                if fb_type == "hangup"
+                else "Aradığınız kişiyi rehberde bulamadım, sizi ilgili birimimize aktarıyorum."
+            )
+        ).strip()
         compiled_parts.append("\n• İSİMLE DAHİLİ VE PERSONEL REHBERİ TRANSFERİ (AKTİF):")
         compiled_parts.append("  - Arayan kişi belirli bir temsilcinin, kullanıcının veya personelin adını/soyadını söylediğinde:")
-        compiled_parts.append("    1. Sistem Dahili Rehberindeki ismi eşleştir.")
-        compiled_parts.append(f"    2. Müşteriye kibarca '{announcement}' de.")
-        compiled_parts.append("    3. Hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
-        compiled_parts.append(f"    4. Eğer aranan kişi rehberde bulunamazsa '{fallback}' dahili numarasına aktar ('[ACTION: TRANSFER:{fallback}]').")
+        compiled_parts.append("    1. YALNIZCA Sistem Dahili Rehberindeki gerçek kayıtlarla ismi/soyismi eşleştir (listede olmayan kişiyi kesinlikle uydurma).")
+        compiled_parts.append(f"    2. Kişi rehberde BULUNURSA: Müşteriye kibarca '{announcement}' de ve hemen '[ACTION: TRANSFER:<DAHILI_NO>]' eylemini tetikle (örn: '[ACTION: TRANSFER:1000]').")
+        compiled_parts.append(f"    3. Kişi rehberde BULUNAMAZSA (KRİTİK KURAL — DOĞRUDAN YEDEK HEDEFE AKTARMA!):")
+        compiled_parts.append(f"       - Arayana toplam {max_retries} kez deneme hakkı tanı. İlk başarısızlıkta KESİNLİKLE yedek hedefe aktarma yapma ve [ACTION: TRANSFER] / [ACTION: HANGUP] etiketi KULLANMA.")
+        compiled_parts.append(f"       - 1. ile {max(1, max_retries - 1)}. başarısız denemeler arasında kişiyi bulamadığını açıkça belirt: '{not_found_msg}' ve ismi/soyismi tekrar sor.")
+        compiled_parts.append("       - Arayan yeni bir isim söylediğinde tekrar rehberden kontrol et; bulunursa hemen o kişinin dahilisine aktar.")
+        if fb_type == "hangup":
+            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan kişi rehberde bulunamadığında: '{fb_ann}' diyerek vedalaş ve çağrıyı sonlandır ('[ACTION: HANGUP]').")
+        elif fb_type == "ivr":
+            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan kişi rehberde bulunamadığında: '{fb_ann}' de ve çağrıyı varsayılan IVR / Çağrı Akışı hedefine ({fb_name}) yönlendir ('[ACTION: TRANSFER_IVR:{fb_target}]').")
+        else:
+            compiled_parts.append(f"       - YALNIZCA art arda {max_retries} kez aranan kişi rehberde bulunamadığında: '{fb_ann}' de ve çağrıyı varsayılan {fb_label} hedefine ({fb_name}) aktar ('[ACTION: TRANSFER:{fb_target}]').")
     kvkk_nodes = [n for n in nodes if n.get("type") == "kvkk"]
     for kn in kvkk_nodes:
         c_text = kn.get("data", {}).get("consent_text", "")
@@ -440,8 +476,8 @@ async def compile_system_prompt(agent: dict = None) -> str:
                         if fname and ext:
                             dir_prompt += f"• {fname} -> Dahili: {ext} (Görev: {role})\n"
                     dir_prompt += "\nTALİMAT: Müşteri yukarıdaki kişilerden birini talep ettiğinde:\n"
-                    dir_prompt += "1. 'Sizi [Kullanıcı Adı] kişisine yönlendiriyorum, lütfen ayrılmayınız.' cümlesini kur.\n"
-                    dir_prompt += "2. Cümlenin sonuna hemen transfer eylemini ekle: '[ACTION: TRANSFER:<DAHILI_NO>]' (örn: '[ACTION: TRANSFER:1000]').\n"
+                    dir_prompt += "1. Kişi yukarıdaki listede VARSA: 'Sizi [Kullanıcı Adı] kişisine yönlendiriyorum, lütfen ayrılmayınız.' cümlesini kur ve sonuna hemen '[ACTION: TRANSFER:<DAHILI_NO>]' ekle (örn: '[ACTION: TRANSFER:1000]').\n"
+                    dir_prompt += "2. Kişi yukarıdaki listede YOKSA: Kesinlikle uydurma bir dahiliye veya hemen yedek hedefe bağlama! Önce aranan kişiyi rehberde bulamadığını açıkça söyle, senaryodaki deneme hakkı kuralına göre ismi/soyismi tekrar iste; ancak deneme hakkı dolduğunda varsayılan hedefe yönlendir.\n"
                     prompt += dir_prompt
             except Exception as u_err:
                 print(f"[Prompt Manager] Dahili rehber yükleme hatası: {u_err}")
