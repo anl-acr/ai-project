@@ -2011,6 +2011,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     status: "Çağrı Durumu",
     entryRoute: "Giriş Rotası",
     conversant: "Görüşen Kişi",
+    durationRing: "Çalma Süresi",
     durationTalk: "Görüşme Süresi",
     durationQueue: "Kuyruk Bekleme",
     durationIvr: "IVR Süresi",
@@ -3587,6 +3588,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       "Çağrı Durumu",
       "Giriş Rotası",
       "Görüşen Kişi",
+      "Çalma Süresi",
       "Görüşme Süresi",
       "Kuyruk Bekleme",
       "IVR Süresi",
@@ -3611,6 +3613,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
         statusLabel,
         entryRouteText,
         conversant,
+        durations.ring,
         durations.talk,
         durations.queue,
         durations.ivr,
@@ -4940,7 +4943,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
   const getCallDurations = (call) => {
     if (!call) {
-      return { talk: "0:00", queue: "0:00", ivr: "0:00", total: "0:00", talkSecs: 0, queueSecs: 0, ivrSecs: 0, totalSecs: 0 };
+      return { talk: "0:00", ring: "0:00", queue: "0:00", ivr: "0:00", total: "0:00", talkSecs: 0, ringSecs: 0, queueSecs: 0, ivrSecs: 0, totalSecs: 0 };
     }
     const startDt = parseUtcSafeDate(call.start_time);
     const endDt = call.end_time ? parseUtcSafeDate(call.end_time) : new Date();
@@ -4952,7 +4955,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     );
 
     if (totalSeconds === 0 && call.talk_duration == null && call.duration_talk == null) {
-      return { talk: "0:00", queue: "0:00", ivr: "0:00", total: "0:00", talkSecs: 0, queueSecs: 0, ivrSecs: 0, totalSecs: 0 };
+      return { talk: "0:00", ring: "0:00", queue: "0:00", ivr: "0:00", total: "0:00", talkSecs: 0, ringSecs: 0, queueSecs: 0, ivrSecs: 0, totalSecs: 0 };
     }
 
     const formatSecs = (secs) => {
@@ -4965,14 +4968,58 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     const ivrSeconds = Math.max(0, Math.floor(Number(call.duration_ivr || 0)));
     const queueSeconds = Math.max(0, Math.floor(Number(call.duration_queue || 0)));
 
+    const td = call.transfer_details && typeof call.transfer_details === "object" ? call.transfer_details : {};
+    const qjSum = td.queue_journey_summary && typeof td.queue_journey_summary === "object" ? td.queue_journey_summary : null;
+    const isQueueCall =
+      String(call.hangup_source || "").toLowerCase().startsWith("queue:") ||
+      (Array.isArray(td.queue_journey) && td.queue_journey.length > 0);
+
+    const resolveRingSeconds = (talkS, isUnanswered) => {
+      // 1. Queue calls: exact post-queue agent ringing duration (from AMI AgentConnect.RingTime or last RONA attempt)
+      if (isQueueCall && qjSum) {
+        if (qjSum.answered_by && qjSum.answered_by.ring_sec != null) {
+          return Math.max(0, Math.floor(Number(qjSum.answered_by.ring_sec)));
+        }
+        if (Array.isArray(qjSum.missed_agents) && qjSum.missed_agents.length > 0) {
+          const lastM = qjSum.missed_agents[qjSum.missed_agents.length - 1];
+          if (lastM && lastM.ring_sec != null) {
+            return Math.max(0, Math.floor(Number(lastM.ring_sec)));
+          }
+        }
+      }
+      // 2. Exact persisted ring_duration_sec from Asterisk DIALEDTIME - ANSWEREDTIME
+      if (td.ring_duration_sec != null && Number.isFinite(Number(td.ring_duration_sec))) {
+        return Math.max(0, Math.floor(Number(td.ring_duration_sec)));
+      }
+      if (call.ring_duration != null && Number.isFinite(Number(call.ring_duration))) {
+        return Math.max(0, Math.floor(Number(call.ring_duration)));
+      }
+      // 3. Fallback for historical non-queue calls (outbound / direct inbound / internal)
+      if (!isQueueCall) {
+        if (isUnanswered) {
+          return Math.max(0, totalSeconds - ivrSeconds - queueSeconds);
+        }
+        if (call.answered_at && call.start_time) {
+          const ansDt = parseUtcSafeDate(call.answered_at);
+          const diffS = Math.floor((ansDt.getTime() - startDt.getTime()) / 1000) - ivrSeconds;
+          if (diffS >= 0) return diffS;
+        }
+        return Math.max(0, totalSeconds - talkS - ivrSeconds - queueSeconds);
+      }
+      return 0;
+    };
+
     const status = getCallStatus(call);
     if (status === "Başarısız") {
+      const ringUnans = resolveRingSeconds(0, true);
       return {
         talk: "0:00",
+        ring: formatSecs(ringUnans),
         queue: formatSecs(queueSeconds),
         ivr: formatSecs(ivrSeconds),
         total: formatSecs(totalSeconds),
         talkSecs: 0,
+        ringSecs: ringUnans,
         queueSecs: queueSeconds,
         ivrSecs: ivrSeconds,
         totalSecs: totalSeconds
@@ -4995,14 +5042,17 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
       talkSeconds = totalSeconds;
     }
 
-    const effectiveTotal = talkSeconds + queueSeconds + ivrSeconds;
+    const ringSeconds = resolveRingSeconds(talkSeconds, false);
+    const effectiveTotal = Math.max(totalSeconds, talkSeconds + queueSeconds + ivrSeconds);
 
     return {
       talk: formatSecs(talkSeconds),
+      ring: formatSecs(ringSeconds),
       queue: formatSecs(queueSeconds),
       ivr: formatSecs(ivrSeconds),
       total: formatSecs(effectiveTotal),
       talkSecs: talkSeconds,
+      ringSecs: ringSeconds,
       queueSecs: queueSeconds,
       ivrSecs: ivrSeconds,
       totalSecs: effectiveTotal
@@ -17518,6 +17568,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                         {visibleColumns.status && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Çağrı Durumu</th>}
                         {visibleColumns.entryRoute && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Giriş Rotası</th>}
                         {visibleColumns.conversant && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Görüşen Kişi</th>}
+                        {visibleColumns.durationRing && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Çalma Süresi</th>}
                         {visibleColumns.durationTalk && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Görüşme Süresi</th>}
                         {visibleColumns.durationQueue && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">Kuyruk Bekleme</th>}
                         {visibleColumns.durationIvr && <th className="p-4 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400">IVR Süresi</th>}
@@ -17705,6 +17756,21 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                                   </span>
                                 );
                               })()}
+                            </td>
+                          )}
+                          {/* Çalma Süresi (Ring Duration) */}
+                          {visibleColumns.durationRing && (
+                            <td
+                              className="p-4 text-xs text-slate-700 dark:text-slate-200 font-semibold font-mono"
+                              title={
+                                direction.startsWith("Giden")
+                                  ? "Giden çağrının yanıtlanana kadar çalma süresi"
+                                  : resolveCallEntryRoute(call).kind === "queue"
+                                  ? "Kuyruktan aboneye düştükten sonra yanıtlanana kadar çalma süresi"
+                                  : "Gelen çağrının abonede çalma (Ring) süresi"
+                              }
+                            >
+                              {durations.ring}
                             </td>
                           )}
                           {/* Görüşme Süresi */}

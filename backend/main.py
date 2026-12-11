@@ -34926,6 +34926,8 @@ async def end_call_endpoint(
             wall_sec = max(0, int(dur_sec))
             ast_ans_str = str(answeredtime or "").strip()
             ast_ans_sec = int(ast_ans_str) if ast_ans_str.isdigit() else None
+            ast_dial_str = str(dialedtime or "").strip()
+            ast_dial_sec = int(ast_dial_str) if ast_dial_str.isdigit() else None
             cur_rec_flag = str(db_call.recording_path or "").strip()
 
             if resolved_status == "voicemail":
@@ -34961,6 +34963,40 @@ async def end_call_endpoint(
                     if not db_call.answered_at and db_call.end_time:
                         inferred_ans = db_call.end_time - datetime.timedelta(seconds=db_call.talk_duration)
                         db_call.answered_at = max(db_call.start_time, inferred_ans) if db_call.start_time else inferred_ans
+
+            # Compute and persist exact Çalma Süresi (ring_duration_sec) for outbound, direct inbound & queue calls
+            try:
+                cur_td_ring = dict(db_call.transfer_details) if isinstance(db_call.transfer_details, dict) else {}
+                computed_ring_sec = None
+                qj_sum_end = cur_td_ring.get("queue_journey_summary") if isinstance(cur_td_ring.get("queue_journey_summary"), dict) else None
+                if is_queue_call and qj_sum_end:
+                    ans_by = qj_sum_end.get("answered_by") if isinstance(qj_sum_end.get("answered_by"), dict) else None
+                    if ans_by and ans_by.get("ring_sec") is not None:
+                        computed_ring_sec = max(0, int(ans_by.get("ring_sec") or 0))
+                    else:
+                        m_ags = qj_sum_end.get("missed_agents") or []
+                        if m_ags and isinstance(m_ags[-1], dict) and m_ags[-1].get("ring_sec") is not None:
+                            computed_ring_sec = max(0, int(m_ags[-1].get("ring_sec") or 0))
+                if computed_ring_sec is None and not is_queue_call:
+                    if ast_dial_sec is not None:
+                        if resolved_status in ("completed", "in_progress", "voicemail"):
+                            eff_a = ast_ans_sec if ast_ans_sec is not None else int(db_call.talk_duration or 0)
+                            computed_ring_sec = max(0, ast_dial_sec - eff_a)
+                        else:
+                            computed_ring_sec = max(0, ast_dial_sec)
+                    elif db_call.answered_at and db_call.start_time:
+                        ivr_s = int(getattr(db_call, "ivr_duration", 0) or 0)
+                        computed_ring_sec = max(0, int(round((db_call.answered_at - db_call.start_time).total_seconds())) - ivr_s)
+                    elif resolved_status in ("no_answer", "busy", "cancelled", "missed"):
+                        ivr_s = int(getattr(db_call, "ivr_duration", 0) or 0)
+                        computed_ring_sec = max(0, wall_sec - ivr_s)
+                if computed_ring_sec is not None:
+                    cur_td_ring["ring_duration_sec"] = int(computed_ring_sec)
+                    db_call.transfer_details = cur_td_ring
+                    from sqlalchemy.orm.attributes import flag_modified
+                    flag_modified(db_call, "transfer_details")
+            except Exception:
+                pass
 
             # Resolve who terminated the call (ended_by) if not already set by WebRTC or AudioSocket
             if not db_call.ended_by:
@@ -59042,18 +59078,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.80",
+        "version": "v3.15.81",
         "commit_hash": live_commit,
         "release_date": "11 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.80",
+                "version": "v3.15.81",
                 "commit_hash": live_commit,
                 "release_date": "11 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Raporunda 'Çalma Süresi' Sütunu (Giden / Direkt Abone / Kuyruk Sonrası Ring Süresi)",
+                "summary": "CDR tablosuna, sütun seçiciye ve CSV/Excel dışa aktarımına giden aramalarda yanıtlanma süresini, direkt aboneye gelen çağrılarda abonede çalma süresini, kuyruktan gelen çağrılarda ise kuyruktan temsilciye düştükten sonra açılana kadar geçen çalma süresini gösteren 'Çalma Süresi' sütunu eklendi.",
+                "features": [
+                    {
+                        "title": "Akıllı Çalma Süresi Hesaplama & CDR Sütunu",
+                        "desc": "Asterisk DIALEDTIME/ANSWEREDTIME ve AMI AgentConnect RingTime verileri birleştirilerek her çağrı türü için gerçek çalma süresi kaydedilir ve CDR tablosunda ayrı sütun olarak gösterilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.80",
+                "commit_hash": live_commit,
+                "release_date": "11 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Raporunda 'Giriş Rotası' Sütunu (Direkt Dahili / Kuyruk / Çalma Grubu / IVR / AI)",
                 "summary": "CDR tablosuna, sütun seçiciye ve CSV/Excel dışa aktarımına her çağrının direkt dahiliye mi, kuyruktan mı, çalma grubundan mı, IVR'dan mı yoksa AI temsilciden mi geldiğini alt detay adıyla (kuyruk/grup adı) gösteren 'Giriş Rotası' sütunu eklendi.",
                 "features": [
