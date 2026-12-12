@@ -273,7 +273,7 @@ const DualListBox = ({
   );
 };
 
-export default function ReportsPanel({ backendHost = "localhost:8000", viewMode = "cdr", allowedReportFeatures = null }) {
+export default function ReportsPanel({ backendHost = "localhost:8000", viewMode = "cdr", allowedReportFeatures = null, canViewTechnicalTrace = null }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const reportsStageRef = React.useRef(null);
   const getTodayDateString = () => {
@@ -1453,11 +1453,22 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [selectedCdrCallFlowData, setSelectedCdrCallFlowData] = useState(null);
 
   const canViewTechTrace = (() => {
+    if (typeof canViewTechnicalTrace === "boolean") return canViewTechnicalTrace;
     if (typeof window === "undefined") return false;
     try {
-      const u = JSON.parse(localStorage.getItem("user") || "{}");
-      const role = String(u?.role || "").toLowerCase();
-      if (role === "admin" || role === "superadmin") return true;
+      const uRaw =
+        localStorage.getItem("aida_user") ||
+        sessionStorage.getItem("aida_user") ||
+        localStorage.getItem("user") ||
+        "";
+      const u = uRaw ? JSON.parse(uRaw) : {};
+      const role = String(
+        u?.role ||
+        localStorage.getItem("user_role") ||
+        sessionStorage.getItem("user_role") ||
+        ""
+      ).toLowerCase();
+      if (role === "admin" || role === "superadmin" || role === "yönetici") return true;
       const perms = Array.isArray(u?.permissions) ? u.permissions : [];
       return perms.includes("cdr_technical_trace:access") || perms.includes("sip_debugger:access");
     } catch {
@@ -1474,7 +1485,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     }
     const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
     const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
-    const token = typeof window !== "undefined" ? (localStorage.getItem("token") || "") : "";
+    const token = typeof window !== "undefined" ? (localStorage.getItem("aida_token") || sessionStorage.getItem("aida_token") || localStorage.getItem("token") || "") : "";
     setTimelineTechTraceLoading(true);
     fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedTimelineCall.id)}/technical-trace`, {
       headers: {
@@ -8755,7 +8766,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
               {/* Görsel Arama Akışı (Geçmiş Çağrı İzi) & Görünüm Seçicisi */}
               {(hasTimelineVisualFlow || timelineCallFlowLoading) && (
-                <div className="flex flex-col gap-2.5">
+                <div className="shrink-0 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                       <GitMerge size={12} className={text} />

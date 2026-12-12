@@ -60411,18 +60411,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.03",
+        "version": "v3.16.04",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.03",
+                "version": "v3.16.04",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Detay: İkisi Birlikte Modu Kaydırma & Teknik İz Sekmesi Görünürlük Düzeltmesi",
+                "summary": "CDR Detay modalında 'İkisi Birlikte' görünümünde kronoloji tablosunun flex sıkışması nedeniyle gizlenmesi giderildi ve 'Teknik İz (SIP & Asterisk Log + .pcap)' 4. sekmesinin admin/yetkili kullanıcılarda her zaman görünmesi sağlandı.",
+                "features": [
+                    {
+                        "title": "İkisi Birlikte Modunda Tam Yükseklikte Kronoloji Tablosu",
+                        "desc": "Görsel akış ve adım adım kronoloji tablosuna shrink-0 eklendi; tablo satırları kesilmeden kaydırılarak eksiksiz görüntülenir."
+                    },
+                    {
+                        "title": "Teknik İz (SIP, .pcap & Asterisk Log) 4. Sekme Yetki Eşleşmesi",
+                        "desc": "CDR Detay sekme çubuğu aktif kullanıcı/rol yetkisini (canViewTechnicalTrace + aida_user) doğrudan okuyarak Teknik İz sekmesini yetkili kullanıcılara gösterir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.03",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CDR Çağrı Kronolojisi Tablosu & Teknik İz Arşivi (SIP Sinyalizasyon, .pcap & Asterisk Logu)",
                 "summary": "Her çağrının sonunda SIP sinyalizasyon paketleri (RTP hariç ~3 KB gzip) ve filtrelenmiş Asterisk olay logları (~1.5 KB gzip) ana CDR tablosunu yavaşlatmadan ayrı call_technical_traces tablosunda sürekli arşivlenir. CDR Detay modalında Arama Akışı satır görünümü 'Tarih | İşlem | Bilgi' kronoloji tablosuna yükseltildi ve yeni 'Teknik İz' sekmesi eklendi.",
                 "features": [

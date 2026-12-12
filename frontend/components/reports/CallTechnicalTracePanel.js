@@ -96,7 +96,7 @@ export function CallChronologyTable({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
+    <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
       <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <Clock size={13} className={text} />
@@ -263,7 +263,7 @@ export default function CallTechnicalTracePanel({
     try {
       const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
       const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
-      const token = typeof window !== "undefined" ? (localStorage.getItem("token") || "") : "";
+      const token = typeof window !== "undefined" ? (localStorage.getItem("aida_token") || sessionStorage.getItem("aida_token") || localStorage.getItem("token") || "") : "";
       const res = await fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(callId)}/technical-trace/pcap`, {
         headers: {
           "X-Tenant-ID": tid,
@@ -320,9 +320,9 @@ export default function CallTechnicalTracePanel({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="shrink-0 flex flex-col gap-4">
       {/* Top Technical Meta & PCAP Action Strip */}
-      <div className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
+      <div className="shrink-0 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className={`px-2 py-0.5 rounded-lg border font-extrabold ${lightBg} ${text} ${borderLight}`}>
             SIP Paketi: {sipPackets.length}
@@ -355,7 +355,7 @@ export default function CallTechnicalTracePanel({
       </div>
 
       {/* SECTION 1: SIP SIGNALING LADDER (INVITE / 180 / 200 OK / ACK / BYE) */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Network size={13} className={text} />
@@ -452,7 +452,7 @@ export default function CallTechnicalTracePanel({
       </div>
 
       {/* SECTION 2: FILTERED ASTERISK / DIALPLAN LOGS */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Terminal size={13} className={text} />

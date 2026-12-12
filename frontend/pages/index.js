@@ -6892,7 +6892,16 @@ export default function Home() {
           )}
 
           {activeTab === "reports-cdr" && (
-            <ReportsPanel backendHost={backendHost} viewMode="cdr" />
+            <ReportsPanel
+              backendHost={backendHost}
+              viewMode="cdr"
+              canViewTechnicalTrace={
+                currentUser?.role === "admin" ||
+                !Array.isArray(currentRolePermissions) ||
+                currentRolePermissions.includes("cdr_technical_trace:access") ||
+                currentRolePermissions.includes("sip_debugger:access")
+              }
+            />
           )}
 
           {activeTab === "reports-audio" && (
