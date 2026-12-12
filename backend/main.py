@@ -37731,6 +37731,8 @@ async def list_calls(
                 Call.callee_number == extension,
                 Call.hangup_source == f"pickup:{extension}",
                 Call.hangup_source == f"transfer:{extension}",
+                Call.hangup_source == f"after_hours_missed:{extension}",
+                Call.hangup_source == f"after_hours_ai_missed:{extension}",
                 Call.hangup_source.like(f"queue:%:answered:{extension}"),
                 Call.agent_name.ilike(f"%({extension})%")
             )
@@ -59740,18 +59742,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.90",
+        "version": "v3.15.91",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.90",
+                "version": "v3.15.91",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kişisel Çağrı Geçmişinde Mesai Dışı Yanıtsız Çağrı Kaydı & Rozeti Düzeltmesi",
+                "summary": "AI temsilcilerin mesai dışı engellediği görüşmelerde (Operatör isim eşleşmesi, Satış/Destek sabit transfer hedefleri ve GSM ters eşlemesi dahil) ilgili aboneye PostgreSQL rehberi üzerinden kesin cevapsız çağrı kaydı düşülmesi ve Kişisel Çağrı Geçmişim ekranında 'GELEN (CEVAPSIZ) + MESAİ DIŞI' etiketiyle gösterilmesi sağlandı.",
+                "features": [
+                    {
+                        "title": "Tam Kapsamlı Mesai Dışı Hedef Abone Çözümleme",
+                        "desc": "PostgreSQL kullanıcı rehberi, tüm görüşme içi müşteri/AI cümleleri, senaryo transfer hedefi ve GSM ters eşlemesi ile mesai dışı cevapsız kayıt çağrı kapanışında da garanti altına alındı."
+                    },
+                    {
+                        "title": "Kişisel Çağrı Geçmişim 'MESAİ DIŞI' & 'Yanıtlanmadı' Gösterimi",
+                        "desc": "GET /api/calls filtresi ve AgentHistoryTab ekranı after_hours_missed / after_hours_ai_missed kayıtlarını 'Yanıtlanmadı' ve 'MESAİ DIŞI' rozetiyle tek tıkla geri aranabilir şekilde gösterir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.90",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Gemini 2.5 Native Audio 1007 CONTENT_TYPE_AUDIO Düzeltmesi (realtimeInput.audio & Akıllı Kuyruk Sessizlik Kilidi)",
                 "summary": "Gemini Live API v1beta ses akışı eski mediaChunks yerine resmi realtimeInput.audio formatına geçirildi, 1007 CONTENT_TYPE_AUDIO kopmasına yol açan audioStreamEnd enjeksiyonu kaldırıldı ve AI anonsu sonundaki gerçek sessizlik tespit edilerek müşterinin ilk hecelerinin kırpılması önlendi.",
                 "features": [

@@ -66,7 +66,7 @@ def _normalize_tr_directory_text(text: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", tenant_id: str = "tenant-default") -> tuple:
+def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", tenant_id: str = "tenant-default", extra_users: Optional[list] = None) -> tuple:
     """
     Resolves a spoken person's name or extension from Gemini Native Audio's spoken transfer announcement
     (and/or customer's last utterance) against the tenant's active user directory.
@@ -75,10 +75,22 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
     eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
     is_def_tid = eff_tid in ("tenant-default", "default")
     users_raw = []
+    seen_u_exts = set()
+    for _eu in (extra_users or []):
+        if isinstance(_eu, dict):
+            _e_ext = str(_eu.get("extension") or "").strip()
+            if _e_ext and _e_ext not in seen_u_exts:
+                seen_u_exts.add(_e_ext)
+                users_raw.append(_eu)
     try:
         from backend.main import settings_db
         if isinstance(settings_db, dict) and isinstance(settings_db.get("users"), list):
-            users_raw = settings_db.get("users")
+            for _su in settings_db.get("users"):
+                if isinstance(_su, dict):
+                    _s_ext = str(_su.get("extension") or "").strip()
+                    if _s_ext and _s_ext not in seen_u_exts:
+                        seen_u_exts.add(_s_ext)
+                        users_raw.append(_su)
     except Exception:
         pass
     if not users_raw:
@@ -5057,6 +5069,80 @@ async def handle_audiosocket_connection(
             except Exception as _wh_err:
                 print(f"[AI Work Hours Guard Warning]: {_wh_err}")
 
+        # Preload active tenant users from PostgreSQL so directory & after-hours missed-call matching never misses DB-only users
+        call_dir_users = []
+        try:
+            from backend.database.models import SystemUser as _SU_Dir
+            async with AsyncSessionLocal() as _s_dir:
+                _res_du = await _s_dir.execute(select(_SU_Dir).where(_SU_Dir.is_active == True))
+                for _du in _res_du.scalars().all():
+                    call_dir_users.append({
+                        "extension": str(getattr(_du, "extension", "") or "").strip(),
+                        "full_name": str(getattr(_du, "full_name", "") or "").strip(),
+                        "is_active": True,
+                        "tenant_id": str(getattr(_du, "tenant_id", "") or "tenant-default").strip(),
+                        "department_id": str(getattr(_du, "department_id", "") or "").strip(),
+                        "location_id": str(getattr(_du, "location_id", "") or "").strip(),
+                        "role": str(getattr(_du, "role", "") or "").strip(),
+                        "gsm_number": str(getattr(_du, "gsm_number", "") or "").strip(),
+                    })
+        except Exception:
+            pass
+
+        def _resolve_after_hours_missed_ext(
+            ai_txt: str = "",
+            user_txt: str = "",
+            explicit_tgt: str = "",
+            scenario_tr_node: dict = None,
+        ) -> str:
+            """Resolves the subscriber extension that should receive an after-hours missed-call record."""
+            # 1. Explicit target from transfer tag / directory decision
+            cand_raw = re.sub(r"[\s\-()]+", "", str(explicit_tgt or "").strip())
+            # 2. Spoken directory match across user & AI conversation text
+            if not cand_raw and (ai_txt or user_txt):
+                _d_ext, _ = _resolve_directory_extension_from_text(ai_txt, user_txt, call_eff_tid, extra_users=call_dir_users)
+                if _d_ext:
+                    cand_raw = _d_ext
+            # 3. Fixed transfer node / agent transfer_target fallback (only if AI spoke after-hours or explicit target)
+            if not cand_raw:
+                _norm_ai_ah = _normalize_tr_directory_text(ai_txt)
+                _ai_mentioned_ah = any(
+                    k in _norm_ai_ah
+                    for k in ("mesai", "geri donus", "baglanti saglayamiyoruz", "baglayamiyorum", "aktaramiyorum", "ulasamiyoruz", "kapali")
+                )
+                if _ai_mentioned_ah:
+                    if isinstance(scenario_tr_node, dict) and str(scenario_tr_node.get("target") or "").strip():
+                        cand_raw = re.sub(r"[\s\-()]+", "", str(scenario_tr_node.get("target")).strip())
+                    elif isinstance(ai_agent, dict) and str(ai_agent.get("transfer_target") or "").strip():
+                        cand_raw = re.sub(r"[\s\-()]+", "", str(ai_agent.get("transfer_target")).strip())
+            if not cand_raw or cand_raw == "transfer_to_human":
+                return ""
+            # If cand_raw is a 10+ digit GSM number, reverse-map to subscriber extension via gsm_number / follow_me
+            cand_digits = re.sub(r"\D", "", cand_raw)
+            if len(cand_digits) >= 10:
+                tail10 = cand_digits[-10:]
+                pool_u = list(call_dir_users)
+                try:
+                    from backend.main import settings_db as _s_ah_u
+                    pool_u.extend(_s_ah_u.get("users") or [])
+                except Exception:
+                    pass
+                for _pu in pool_u:
+                    if not isinstance(_pu, dict) or _pu.get("is_active") is False:
+                        continue
+                    _u_ext = str(_pu.get("extension") or "").strip()
+                    if not _u_ext:
+                        continue
+                    _g_d = re.sub(r"\D", "", str(_pu.get("gsm_number") or ""))
+                    _fm = _pu.get("follow_me") if isinstance(_pu.get("follow_me"), dict) else {}
+                    _fm_d = re.sub(r"\D", "", str(_fm.get("mobile_number") or ""))
+                    if (_g_d and _g_d[-10:] == tail10) or (_fm_d and _fm_d[-10:] == tail10):
+                        return _u_ext
+                return ""
+            if 2 <= len(cand_digits) <= 6:
+                return cand_digits
+            return ""
+
         dynamic_live_rag_enabled = False
         injected_rag_hashes = set()
         if use_rag_kb:
@@ -5755,6 +5841,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                         if current_user_text.strip():
                             user_phrase = current_user_text.strip()
                             call_state["last_user_phrase"] = user_phrase
+                            call_state["all_user_phrases"] = (str(call_state.get("all_user_phrases") or "") + " " + user_phrase).strip()[-1200:]
                             asyncio.create_task(write_db_transcript(call_id, "customer", user_phrase))
                             # NOTE: Do NOT inject unclosed clientContent(turnComplete=False) mid-turn for Live RAG —
                             # Gemini 2.5 Flash Native Audio VAD stalls waiting for turnComplete=True after ~60-90s.
@@ -5988,16 +6075,21 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         print(f"[Spoken Transfer Fallback] AI transfer anonsu algılandı -> senaryo hedefi: {_scenario_transfer_node.get('target')}")
 
                             # After-hours AI transfer guard: block live transfer & log missed call for requested subscriber
+                            if clean_ai_text:
+                                call_state["all_ai_phrases"] = (str(call_state.get("all_ai_phrases") or "") + " " + clean_ai_text).strip()[-1500:]
                             if after_hours_transfer_blocked:
-                                _ah_req_ext = ""
-                                if transfer_match and transfer_match.group(1):
-                                    _ah_req_ext = re.sub(r"[\s\-()]+", "", transfer_match.group(1).strip())
-                                elif spoken_dir_target:
-                                    _ah_req_ext = spoken_dir_target
-                                elif _allow_dir_tr and (_last_u_txt or clean_ai_text):
-                                    _ah_d_ext, _ = _resolve_directory_extension_from_text(clean_ai_text, _last_u_txt, call_eff_tid)
-                                    if _ah_d_ext:
-                                        _ah_req_ext = _ah_d_ext
+                                _combined_u_ah = f"{call_state.get('all_user_phrases', '')} {_last_u_txt} {current_user_text}".strip()
+                                _combined_ai_ah = f"{call_state.get('all_ai_phrases', '')} {clean_ai_text}".strip()
+                                _exp_tgt_ah = (
+                                    (transfer_match.group(1).strip() if (transfer_match and transfer_match.group(1)) else "")
+                                    or spoken_dir_target
+                                )
+                                _ah_req_ext = _resolve_after_hours_missed_ext(
+                                    ai_txt=_combined_ai_ah,
+                                    user_txt=_combined_u_ah,
+                                    explicit_tgt=_exp_tgt_ah,
+                                    scenario_tr_node=_scenario_transfer_node,
+                                )
                                 if _ah_req_ext and not call_state.get("after_hours_missed_logged"):
                                     call_state["after_hours_missed_logged"] = True
                                     async def _log_ah_ai_missed(_cid: str, _ext: str):
@@ -6218,6 +6310,34 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 print(f"[Task Exception] {t}: {t.exception()}")
             else:
                 print(f"[Task Completed] {t}")
+
+        # Final safety pass: if call was after-hours blocked and caller hung up before turnComplete logged missed call
+        if after_hours_transfer_blocked and call_state and not call_state.get("after_hours_missed_logged"):
+            try:
+                _end_tr_nd = None
+                if isinstance(ai_agent, dict):
+                    for _end_n in ((ai_agent.get("scenario_flow") or {}).get("nodes") or []):
+                        if isinstance(_end_n, dict) and _end_n.get("type") == "transfer":
+                            _end_d = _end_n.get("data") or {}
+                            if str(_end_d.get("target") or "").strip():
+                                _end_tr_nd = _end_d
+                                break
+                _final_ah_ext = _resolve_after_hours_missed_ext(
+                    ai_txt=str(call_state.get("all_ai_phrases") or ""),
+                    user_txt=f"{call_state.get('all_user_phrases', '')} {call_state.get('last_user_phrase', '')}".strip(),
+                    explicit_tgt="",
+                    scenario_tr_node=_end_tr_nd,
+                )
+                if _final_ah_ext:
+                    call_state["after_hours_missed_logged"] = True
+                    from backend.main import mark_after_hours_missed_call_internal
+                    await mark_after_hours_missed_call_internal(
+                        call_id=call_id,
+                        extension=_final_ah_ext,
+                        source_tag="after_hours_ai_missed",
+                    )
+            except Exception as _fah_err:
+                print(f"[AI After-Hours Teardown Missed Warning]: {_fah_err}")
 
         # In-band IVR / CallFlow handoff (e.g. directory_lookup fallback_type == 'ivr')
         if call_state and call_state.get("handoff_ivr_workflow_id"):

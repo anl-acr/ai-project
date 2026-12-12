@@ -203,10 +203,13 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
             return false;
           }
           const isPickedByMe = c.picked_up_by_ext === ext || hs === `pickup:${ext}`;
+          const isAfterHoursForMe =
+            hs === `after_hours_missed:${ext}` || hs === `after_hours_ai_missed:${ext}`;
           const matchesExt =
             c.caller_number === ext ||
             c.callee_number === ext ||
             isPickedByMe ||
+            isAfterHoursForMe ||
             isAnsweredQueueByMe ||
             isTransferredToMe;
           if (!matchesExt) return false;
@@ -335,7 +338,7 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
     if (s === "in_progress") return "Aktif";
     if (s === "blocked") return "Engellendi";
     if (s === "busy") return "Meşgul";
-    if (s === "no_answer" || s === "no answer" || s === "noanswer" || s === "unanswered") return "Yanıtlanmadı";
+    if (s === "no_answer" || s === "no answer" || s === "noanswer" || s === "unanswered" || s === "missed") return "Yanıtlanmadı";
     if (s === "cancelled" || s === "cancel") return "İptal Edildi";
     if (s === "failed" || s === "voicemail") return "Başarısız";
     return status.toUpperCase();
@@ -677,6 +680,11 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
                               {isOutbound ? <PhoneOutgoing size={12} /> : <PhoneIncoming size={12} />}
                               {isOutbound ? "GİDEN" : isDirectMissed ? "GELEN (CEVAPSIZ)" : "GELEN"}
                             </div>
+                            {hsLower.startsWith("after_hours_") && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 w-max">
+                                {hsLower.startsWith("after_hours_ai_") ? "MESAİ DIŞI • AI" : "MESAİ DIŞI"}
+                              </span>
+                            )}
                             {isPickedUp && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 w-max">
                                 PICKUP ({call.callee_number} → {pickedUpByExt})
