@@ -30,6 +30,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 _CONCIERGE_COMMAND_SESSIONS: Dict[str, Dict[str, Any]] = {}
 _CONCIERGE_OUTBOUND_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_ACTIVE_CONCIERGE_BY_EXEC: Dict[str, Dict[str, Any]] = {}
+_EXEC_LOCK_TTL_SEC = 180
 
 
 def _prune_dict(store: Dict[str, Dict[str, Any]], ttl_sec: int = 1200) -> None:
@@ -37,6 +39,212 @@ def _prune_dict(store: Dict[str, Dict[str, Any]], ttl_sec: int = 1200) -> None:
     stale = [k for k, v in store.items() if now_ts - float(v.get("created_ts") or 0) > ttl_sec]
     for k in stale:
         store.pop(k, None)
+
+
+def _prune_exec_locks() -> None:
+    now_ts = datetime.datetime.utcnow().timestamp()
+    stale = [
+        k for k, v in _ACTIVE_CONCIERGE_BY_EXEC.items()
+        if now_ts - float(v.get("started_ts") or 0) > _EXEC_LOCK_TTL_SEC
+    ]
+    for k in stale:
+        _ACTIVE_CONCIERGE_BY_EXEC.pop(k, None)
+
+
+def get_active_concierge_for_exec(exec_ext: str) -> Optional[Dict[str, Any]]:
+    _prune_exec_locks()
+    ext_s = str(exec_ext or "").strip()
+    return _ACTIVE_CONCIERGE_BY_EXEC.get(ext_s) if ext_s else None
+
+
+def acquire_exec_concierge_lock(
+    exec_ext: str,
+    call_id: str,
+    stage: str = "command",
+    target_name: str = "",
+) -> Tuple[bool, Optional[Dict[str, Any]]]:
+    """Enforces at most 1 active AI Concierge workflow per subscriber at a time."""
+    _prune_exec_locks()
+    ext_s = str(exec_ext or "").strip()
+    cid = str(call_id or "").strip()
+    if not ext_s or not cid:
+        return True, None
+    existing = _ACTIVE_CONCIERGE_BY_EXEC.get(ext_s)
+    if existing and str(existing.get("call_id") or "") != cid:
+        return False, existing
+    entry = {
+        "exec_ext": ext_s,
+        "call_id": cid,
+        "stage": stage,
+        "target_name": target_name,
+        "started_ts": datetime.datetime.utcnow().timestamp(),
+    }
+    _ACTIVE_CONCIERGE_BY_EXEC[ext_s] = entry
+    return True, entry
+
+
+def transfer_exec_concierge_lock(
+    exec_ext: str,
+    from_call_id: str,
+    to_call_id: str,
+    target_name: str = "",
+) -> None:
+    """Moves the executive's active lock cleanly from Phase 1 (command) to Phase 2 (outbound)."""
+    _prune_exec_locks()
+    ext_s = str(exec_ext or "").strip()
+    to_cid = str(to_call_id or "").strip()
+    if not ext_s or not to_cid:
+        return
+    _ACTIVE_CONCIERGE_BY_EXEC[ext_s] = {
+        "exec_ext": ext_s,
+        "call_id": to_cid,
+        "command_call_id": str(from_call_id or "").strip(),
+        "stage": "outbound",
+        "target_name": str(target_name or "").strip(),
+        "started_ts": datetime.datetime.utcnow().timestamp(),
+    }
+
+
+def release_exec_concierge_lock(exec_ext: str = "", call_id: str = "") -> None:
+    """Releases an executive's AI Concierge lock if it matches exec_ext and/or call_id."""
+    _prune_exec_locks()
+    ext_s = str(exec_ext or "").strip()
+    cid = str(call_id or "").strip()
+    if ext_s:
+        cur = _ACTIVE_CONCIERGE_BY_EXEC.get(ext_s)
+        if cur and (not cid or str(cur.get("call_id") or "") == cid):
+            _ACTIVE_CONCIERGE_BY_EXEC.pop(ext_s, None)
+            return
+    if cid:
+        for k, v in list(_ACTIVE_CONCIERGE_BY_EXEC.items()):
+            if str(v.get("call_id") or "") == cid:
+                _ACTIVE_CONCIERGE_BY_EXEC.pop(k, None)
+
+
+def extract_concierge_voice_profile(ai_agent: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Extracts voice, TTS provider (Google / ElevenLabs), barge-in, bg noise, and pronunciation settings from a chosen AI Agent."""
+    if not isinstance(ai_agent, dict) or not ai_agent:
+        return {}
+    tts_prov = str(ai_agent.get("tts_provider") or ("elevenlabs" if ai_agent.get("elevenlabs_voice_id") else "google")).strip().lower()
+    profile: Dict[str, Any] = {
+        "agent_id": str(ai_agent.get("id") or "").strip(),
+        "agent_name": str(ai_agent.get("name") or "").strip(),
+        "tts_provider": tts_prov or "google",
+        "voice": str(ai_agent.get("voice") or "Aoede").strip() or "Aoede",
+        "model": str(ai_agent.get("model") or "models/gemini-2.5-flash-native-audio-latest").strip(),
+        "temperature": float(ai_agent.get("temperature", 0.4) or 0.4),
+        "barge_in_enabled": bool(ai_agent.get("barge_in_enabled", True)),
+        "barge_in_threshold_amp": int(ai_agent.get("barge_in_threshold_amp", ai_agent.get("barge_in_threshold", 250)) or 250),
+        "barge_in_min_duration_ms": int(ai_agent.get("barge_in_min_duration_ms", 200) or 200),
+        "barge_in_min_words": max(1, int(ai_agent.get("barge_in_min_words", 1) or 1)),
+        "vad_silence_timeout_ms": int(ai_agent.get("vad_silence_timeout_ms", 800) or 800),
+        "bg_noise_enabled": bool(ai_agent.get("bg_noise_enabled", False)),
+        "bg_noise_type": str(ai_agent.get("bg_noise_type") or "call_center").strip(),
+        "bg_noise_volume": float(ai_agent.get("bg_noise_volume", 0.15) or 0.15),
+        "bg_noise_mode": str(ai_agent.get("bg_noise_mode") or "always").strip(),
+        "inbound_denoise_enabled": bool(ai_agent.get("inbound_denoise_enabled", False)),
+        "pronunciation_enabled": bool(ai_agent.get("pronunciation_enabled", False)),
+        "pronunciation_rules": list(ai_agent.get("pronunciation_rules") or []) if isinstance(ai_agent.get("pronunciation_rules"), list) else [],
+    }
+    if tts_prov == "elevenlabs" or ai_agent.get("elevenlabs_voice_id"):
+        profile["elevenlabs_voice_id"] = str(ai_agent.get("elevenlabs_voice_id") or "").strip()
+        profile["elevenlabs_stability"] = float(ai_agent.get("elevenlabs_stability", 0.5) or 0.5)
+        profile["elevenlabs_similarity"] = float(ai_agent.get("elevenlabs_similarity", 0.75) or 0.75)
+        profile["elevenlabs_style"] = float(ai_agent.get("elevenlabs_style", 0.0) or 0.0)
+    return profile
+
+
+def _apply_voice_profile_to_virtual_agent(virtual_agent: Dict[str, Any], voice_profile: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    if not isinstance(voice_profile, dict) or not voice_profile:
+        return virtual_agent
+    for k in (
+        "tts_provider",
+        "voice",
+        "model",
+        "temperature",
+        "elevenlabs_voice_id",
+        "elevenlabs_stability",
+        "elevenlabs_similarity",
+        "elevenlabs_style",
+        "barge_in_enabled",
+        "barge_in_threshold_amp",
+        "barge_in_min_duration_ms",
+        "barge_in_min_words",
+        "vad_silence_timeout_ms",
+        "bg_noise_enabled",
+        "bg_noise_type",
+        "bg_noise_volume",
+        "bg_noise_mode",
+        "inbound_denoise_enabled",
+        "pronunciation_enabled",
+        "pronunciation_rules",
+    ):
+        if k in voice_profile and voice_profile[k] is not None and voice_profile[k] != "":
+            virtual_agent[k] = voice_profile[k]
+    if "barge_in_threshold_amp" in virtual_agent:
+        virtual_agent["barge_in_threshold"] = virtual_agent["barge_in_threshold_amp"]
+    return virtual_agent
+
+
+def is_executive_physically_busy(exec_ext: str, exclude_channel: str = "") -> bool:
+    """
+    Returns True if any real SIP/PJSIP device belonging to `exec_ext` is currently in an active
+    (Up / Ring / Ringing / Dialing) call. Deliberately ignores `Local/` channels so AI Concierge's
+    own outbound screening leg never causes a false busy.
+    """
+    ext_s = str(exec_ext or "").strip()
+    excl_l = str(exclude_channel or "").strip().lower()
+    if not ext_s:
+        return False
+    prefixes: Tuple[str, ...] = (f"pjsip/{ext_s.lower()}-", f"sip/{ext_s.lower()}-")
+    try:
+        from backend.services.ami_manager import (
+            _get_ext_channel_prefixes,
+            channel_states,
+            active_channels,
+        )
+        raw_p = _get_ext_channel_prefixes(ext_s)
+        if raw_p:
+            prefixes = tuple(str(p).lower() for p in raw_p if str(p).strip())
+
+        for _uid, info in list(channel_states.items()):
+            ch_l = str(info.get("channel") or "").strip().lower()
+            if not ch_l or ch_l == excl_l or ch_l.startswith("local/"):
+                continue
+            if ch_l.startswith(prefixes):
+                return True
+
+        for _uid, ch_val in list(active_channels.items()):
+            ch_s = ch_val.get("channel") if isinstance(ch_val, dict) else ch_val
+            ch_l = str(ch_s or "").strip().lower()
+            if not ch_l or ch_l == excl_l or ch_l.startswith("local/"):
+                continue
+            if ch_l.startswith(prefixes):
+                return True
+    except Exception:
+        pass
+
+    # Fallback check directly against Asterisk core show channels concise
+    try:
+        import subprocess
+        out_chs = subprocess.check_output(
+            ["asterisk", "-rx", "core show channels concise"],
+            text=True,
+            timeout=1.5,
+        )
+        for line in out_chs.splitlines():
+            parts = line.split("!")
+            if len(parts) < 5:
+                continue
+            ch_l = parts[0].strip().lower()
+            st_l = parts[4].strip().lower()
+            if not ch_l or ch_l == excl_l or ch_l.startswith("local/"):
+                continue
+            if ch_l.startswith(prefixes) and st_l in ("up", "ring", "ringing", "dialing", "busy"):
+                return True
+    except Exception:
+        pass
+    return False
 
 
 def register_concierge_command_session(call_id: str, ctx: Dict[str, Any]) -> None:
@@ -193,6 +401,7 @@ def build_concierge_command_agent_and_prompt(ctx: Dict[str, Any]) -> Tuple[Dict[
         "block_transfer_after_hours": False,
         "scenario_flow": {},
     }
+    _apply_voice_profile_to_virtual_agent(virtual_agent, ctx.get("voice_profile"))
     return virtual_agent, prompt
 
 
@@ -247,47 +456,80 @@ def build_concierge_outbound_agent_and_prompt(ctx: Dict[str, Any]) -> Tuple[Dict
         "block_transfer_after_hours": False,
         "scenario_flow": {},
     }
+    _apply_voice_profile_to_virtual_agent(virtual_agent, ctx.get("voice_profile"))
     return virtual_agent, prompt
 
 
-def _ensure_concierge_tts_wav(text_str: str, stem_prefix: str = "ai_concierge") -> str:
-    """Generates a cached 8kHz mono PCM WAV in /var/spool/asterisk/monitor for executive whisper / fallback announcements."""
-    try:
-        import hashlib
-        clean_txt = " ".join(str(text_str or "").split()).strip()
-        if not clean_txt:
-            return ""
-        h = hashlib.md5(clean_txt.encode("utf-8")).hexdigest()[:12]
-        stem = f"{stem_prefix}_{h}"
-        mon_dir = "/var/spool/asterisk/monitor"
-        wav_path = os.path.join(mon_dir, f"{stem}.wav")
-        if os.path.exists(wav_path) and os.path.getsize(wav_path) > 1000:
-            return stem
-        from backend.main import _ensure_after_hours_extension_wav
-        # Reuse existing Google/edge/espeak TTS->8kHz wav generator helper
-        generated = _ensure_after_hours_extension_wav(clean_txt, custom_stem=stem)
-        if generated:
-            return generated
-    except Exception:
-        pass
-    # Fallback direct synthesis via gTTS + ffmpeg if helper signature differs
+def _ensure_concierge_tts_wav(
+    text_str: str,
+    stem_prefix: str = "ai_concierge",
+    voice_profile: Optional[Dict[str, Any]] = None,
+) -> str:
+    """
+    Generates a cached 8kHz mono PCM WAV in /var/spool/asterisk/monitor for executive whisper / fallback announcements.
+    Uses the chosen AI Agent's ElevenLabs voice when configured, falling back seamlessly to Turkish gTTS.
+    """
     try:
         import hashlib
         import subprocess
         import tempfile
         clean_txt = " ".join(str(text_str or "").split()).strip()
-        h = hashlib.md5(clean_txt.encode("utf-8")).hexdigest()[:12]
+        if not clean_txt:
+            return ""
+        vp = voice_profile if isinstance(voice_profile, dict) else {}
+        el_vid = str(vp.get("elevenlabs_voice_id") or "").strip()
+        use_el = bool(el_vid and str(vp.get("tts_provider") or "").lower() == "elevenlabs")
+        hash_key = f"{clean_txt}|el:{el_vid}" if use_el else clean_txt
+        h = hashlib.md5(hash_key.encode("utf-8")).hexdigest()[:12]
         stem = f"{stem_prefix}_{h}"
         mon_dir = "/var/spool/asterisk/monitor"
         os.makedirs(mon_dir, exist_ok=True)
         wav_path = os.path.join(mon_dir, f"{stem}.wav")
         if os.path.exists(wav_path) and os.path.getsize(wav_path) > 1000:
             return stem
-        from gtts import gTTS
+
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
             mp3_path = tf.name
+        synthesized = False
         try:
-            gTTS(text=clean_txt, lang="tr").save(mp3_path)
+            if use_el:
+                try:
+                    import urllib.request
+                    from backend.main import settings_db as _s_tts
+                    el_key = str((_s_tts.get("ai_providers") or {}).get("elevenlabs_api_key") or os.getenv("ELEVENLABS_API_KEY", "")).strip()
+                    if el_key:
+                        req_body = json.dumps({
+                            "text": clean_txt,
+                            "model_id": "eleven_multilingual_v2",
+                            "voice_settings": {
+                                "stability": float(vp.get("elevenlabs_stability", 0.5) or 0.5),
+                                "similarity_boost": float(vp.get("elevenlabs_similarity", 0.75) or 0.75),
+                                "style": float(vp.get("elevenlabs_style", 0.0) or 0.0),
+                            },
+                        }).encode("utf-8")
+                        req = urllib.request.Request(
+                            f"https://api.elevenlabs.io/v1/text-to-speech/{el_vid}",
+                            data=req_body,
+                            headers={
+                                "xi-api-key": el_key,
+                                "Content-Type": "application/json",
+                                "Accept": "audio/mpeg",
+                            },
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req, timeout=8) as r_el:
+                            audio_bytes = r_el.read()
+                            if audio_bytes and len(audio_bytes) > 500:
+                                with open(mp3_path, "wb") as f_mp3:
+                                    f_mp3.write(audio_bytes)
+                                synthesized = True
+                except Exception as e_el:
+                    print(f"[AI Concierge ElevenLabs Whisper Fallback -> gTTS]: {e_el}")
+
+            if not synthesized:
+                from gtts import gTTS
+                gTTS(text=clean_txt, lang="tr").save(mp3_path)
+
             subprocess.run(
                 ["ffmpeg", "-y", "-i", mp3_path, "-ar", "8000", "-ac", "1", "-c:a", "pcm_s16le", wav_path],
                 stdout=subprocess.DEVNULL,
@@ -327,10 +569,13 @@ async def notify_executive_concierge_result(
         "voicemail": "Telesekreter / Ulaşılamadı",
         "no_answer": "Yanıt Vermedi",
         "busy": "Hat Meşgul",
+        "exec_busy": "Yönetici Başka Görüşmedeydi",
         "exec_no_answer": "Yönetici Telefonu Açmadı",
         "acl_denied": "Giden Arama Yetkisi Yok",
         "failed": "Arama Başarısız",
     }
+    if outcome != "bridged":
+        release_exec_concierge_lock(exec_ext=exec_ext, call_id=out_call_id)
     lbl = outcome_labels.get(outcome, outcome)
     summary_msg = f"{target_name} ({target_num}) — {lbl}" + (f": {note_text}" if note_text else "")
     now_utc = datetime.datetime.utcnow()
@@ -351,7 +596,7 @@ async def notify_executive_concierge_result(
                     db_call.status = "no_answer" if outcome != "acl_denied" else "blocked"
                 elif outcome == "busy":
                     db_call.status = "busy"
-                elif outcome in ("bridged", "unavailable", "exec_no_answer"):
+                elif outcome in ("bridged", "unavailable", "exec_no_answer", "exec_busy"):
                     db_call.status = "completed"
                 if outcome != "bridged" and not db_call.end_time:
                     db_call.end_time = now_utc
@@ -470,6 +715,7 @@ async def launch_concierge_outbound_call(
     tenant_id = str(command_ctx.get("tenant_id") or "tenant-default").strip() or "tenant-default"
     clean_num = clean_concierge_dial_number(target_number)
     if not clean_num:
+        release_exec_concierge_lock(exec_ext=exec_ext)
         return {"ok": False, "reason": "invalid_number"}
 
     out_call_id = str(uuid.uuid4())
@@ -490,6 +736,7 @@ async def launch_concierge_outbound_call(
             from backend.main import _match_and_transform_outbound_number, settings_db
             t_inf = _match_and_transform_outbound_number(clean_num, caller_ext=exec_ext, users_list=settings_db.get("users", []))
             if t_inf.get("has_defined_patterns") and not t_inf.get("pattern_matched_allowed_rule"):
+                release_exec_concierge_lock(exec_ext=exec_ext)
                 await notify_executive_concierge_result(out_ctx, out_call_id, "acl_denied", "Dış arama kuralı bu numaraya izin vermiyor.")
                 return {"ok": False, "reason": "acl_denied"}
         except Exception as acl_e:
@@ -526,7 +773,8 @@ async def launch_concierge_outbound_call(
     except Exception as db_e:
         print(f"[AI Concierge CDR Create Warning]: {db_e}")
 
-    # 3. Register outbound screening session for AudioSocket
+    # 3. Transfer executive's concurrency lock from command call -> outbound call & register screening session
+    transfer_exec_concierge_lock(exec_ext, out_ctx["command_call_id"], out_call_id, out_ctx["target_name"])
     register_concierge_outbound_session(out_call_id, out_ctx)
 
     # 4. Originate via Asterisk AMI (uses executive's CallerID & multi-trunk failover context)
@@ -569,9 +817,11 @@ async def bridge_concierge_callee_to_executive(out_call_id: str, ctx: Dict[str, 
     then originates a ring to the executive with a short Turkish TTS whisper before joining them together.
     """
     exec_ext = str(ctx.get("exec_ext") or "").strip()
+    exec_name = str(ctx.get("exec_name") or f"Dahili {exec_ext}").strip()
     target_name = str(ctx.get("target_name") or ctx.get("target_number") or "Arayan").strip()
     target_num = str(ctx.get("target_number") or "").strip()
     room_name = str(ctx.get("room_name") or f"concierge_{out_call_id[:8]}").strip()
+    voice_profile = ctx.get("voice_profile") if isinstance(ctx.get("voice_profile"), dict) else {}
 
     try:
         from backend.services.ami_manager import (
@@ -609,6 +859,38 @@ async def bridge_concierge_callee_to_executive(out_call_id: str, ctx: Dict[str, 
 
         if not callee_ch:
             print(f"[AI Concierge Bridge Error] Callee channel not found for Call={out_call_id}")
+            release_exec_concierge_lock(exec_ext=exec_ext, call_id=out_call_id)
+            return False
+
+        # Guard #2: If executive is currently on another active call, do NOT interrupt/double-ring!
+        # Politely inform the callee and leave a report for the executive.
+        if await asyncio.to_thread(is_executive_physically_busy, exec_ext, callee_ch):
+            print(f"[AI Concierge Exec Busy Guard] Executive {exec_ext} is currently in another call -> politely informing callee ({target_name})")
+            busy_stem = await asyncio.to_thread(
+                _ensure_concierge_tts_wav,
+                f"Kusura bakmayın, {exec_name} şu an başka bir görüşmede. Kısa süre içinde sizi geri arayacaktır. İyi günler.",
+                "ai_concierge_exec_busy",
+                voice_profile,
+            )
+            await ami.send_action({
+                "Action": "Setvar",
+                "Channel": callee_ch,
+                "Variable": "CONCIERGE_MISS_AUDIO",
+                "Value": busy_stem,
+            })
+            await ami.send_action({
+                "Action": "Redirect",
+                "Channel": callee_ch,
+                "Context": "ai_concierge_exec_missed",
+                "Exten": "s",
+                "Priority": "1",
+            })
+            await notify_executive_concierge_result(
+                ctx,
+                out_call_id,
+                "exec_busy",
+                f"{target_name} müsaitti ancak başka bir görüşmede olduğunuz için bağlantı kurulmadı; kısa süre içinde geri dönüş yapacağınız bilgisi iletildi.",
+            )
             return False
 
         # Generate whisper wav for executive ("{target_name} hatta, bağlıyorum")
@@ -616,11 +898,13 @@ async def bridge_concierge_callee_to_executive(out_call_id: str, ctx: Dict[str, 
             _ensure_concierge_tts_wav,
             f"{target_name} hatta, bağlıyorum.",
             "ai_concierge_whisper",
+            voice_profile,
         )
         miss_stem = await asyncio.to_thread(
             _ensure_concierge_tts_wav,
             "Şu an bağlantı kuramadım, size tekrar dönüş yapılacaktır. İyi günler.",
             "ai_concierge_exec_miss",
+            voice_profile,
         )
 
         # 1. Redirect callee into ConfBridge waiting room (plays hold music while executive rings)

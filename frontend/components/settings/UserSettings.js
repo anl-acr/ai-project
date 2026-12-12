@@ -497,6 +497,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     max_duration_sec: 60
   });
   const [aiConciergeEnabled, setAiConciergeEnabled] = useState(false);
+  const [aiConciergeAgentId, setAiConciergeAgentId] = useState("");
   const [transport, setTransport] = useState("UDP");
   const [bossSecretary, setBossSecretary] = useState({
     enabled: false,
@@ -2460,6 +2461,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setThemeMode("light");
     setMobileTransferEnabled(false);
     setAiConciergeEnabled(false);
+    setAiConciergeAgentId("");
     setAutoLogoutEnabled(false);
     setAutoLogoutDuration(1);
     setPasswordExpiryEnabled(false);
@@ -2799,6 +2801,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setThemeMode(u.theme_mode === "dark" ? "dark" : "light");
     setMobileTransferEnabled(Boolean(u.mobile_transfer_enabled));
     setAiConciergeEnabled(Boolean(u.ai_concierge_enabled));
+    setAiConciergeAgentId(String(u.ai_concierge_agent_id || ""));
     setAutoLogoutEnabled(Boolean(u.auto_logout_enabled ?? secPol.auto_logout_enabled ?? false));
     setAutoLogoutDuration(Number(u.auto_logout_duration ?? secPol.auto_logout_duration ?? 1) || 1);
     setPasswordExpiryEnabled(Boolean(u.password_expiry_enabled ?? secPol.password_expiry_enabled ?? false));
@@ -3125,6 +3128,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         max_duration_sec: Math.max(20, Math.min(180, parseInt(aiSecretary.max_duration_sec, 10) || 60))
       },
       ai_concierge_enabled: Boolean(aiConciergeEnabled),
+      ai_concierge_agent_id: String(aiConciergeAgentId || "").trim(),
       transport: primarySipDev?.transport || transport || "UDP",
       two_factor_enabled: twoFactorEnabled,
       two_factor_method: primarySave2faMethod,
@@ -5881,8 +5885,55 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                     </button>
                                                 </div>
                                                 {aiConciergeEnabled && (
-                                                    <div className={`p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
-                                                        Bu özellik yalnızca yönetici tarafından buradan açılabilir. Yapay zekânın yapacağı giden aramalar bu abonenin <strong>Giden Arama Yetkisi (ACL)</strong> ve <strong>CallerID</strong> kurallarına tabidir; aranan kişi müsait değilse yöneticiye Bildirim Merkezi / E-posta / WhatsApp üzerinden rapor iletilir.
+                                                    <div className="space-y-3 pt-1">
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                            <div>
+                                                                <label className="block text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                                                                    AI Temsilci / Ses Profili
+                                                                </label>
+                                                                <select
+                                                                    value={aiConciergeAgentId}
+                                                                    onChange={(e) => setAiConciergeAgentId(e.target.value)}
+                                                                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none"
+                                                                >
+                                                                    <option value="">Varsayılan Sistem Sesi (Google — Aoede)</option>
+                                                                    {(aiAgentsList || []).map((ag) => {
+                                                                        const isEl = String(ag.tts_provider || "").toLowerCase() === "elevenlabs" || Boolean(ag.elevenlabs_voice_id);
+                                                                        const provLabel = isEl ? "ElevenLabs" : "Google";
+                                                                        const voiceShort = isEl
+                                                                            ? (ag.elevenlabs_voice_name || ag.voice || "Özel Ses")
+                                                                            : (String(ag.voice || "Aoede").split("(")[0].trim());
+                                                                        return (
+                                                                            <option key={ag.id} value={String(ag.id)}>
+                                                                                {ag.name} ({provLabel} — {voiceShort})
+                                                                            </option>
+                                                                        );
+                                                                    })}
+                                                                </select>
+                                                            </div>
+                                                            <div className="flex items-end">
+                                                                {(() => {
+                                                                    const selAg = (aiAgentsList || []).find((a) => String(a.id) === String(aiConciergeAgentId));
+                                                                    const isElSel = selAg && (String(selAg.tts_provider || "").toLowerCase() === "elevenlabs" || Boolean(selAg.elevenlabs_voice_id));
+                                                                    return (
+                                                                        <div className={`w-full p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
+                                                                            {selAg ? (
+                                                                                <>
+                                                                                    Seçili Profil: <strong>{selAg.name}</strong> ({isElSel ? "ElevenLabs TTS" : "Google Live"} • {String(selAg.voice || "Aoede").split("(")[0].trim()}). Hem komut hem dış arama ses tonu bu temsilciden alınır.
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    Varsayılan <strong>Google Aoede</strong> sesi kullanılır. Dilerseniz mevcut bir AI Temsilci seçerek onun ses tonu, TTS motoru ve akustik ayarlarını devralabilirsiniz.
+                                                                                </>
+                                                                            )}
+                                                                        </div>
+                                                                    );
+                                                                })()}
+                                                            </div>
+                                                        </div>
+                                                        <div className={`p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
+                                                            Bu özellik yalnızca yönetici tarafından açılabilir. Abone başına aynı anda <strong>maks. 1 aktif arama</strong> yürütülür; yönetici o an başka bir görüşmedeyse karşı tarafa nazikçe geri dönüş bilgisi verilir ve Bildirim Merkezi / E-posta / WhatsApp raporu iletilir.
+                                                        </div>
                                                     </div>
                                                 )}
                                             </div>

@@ -6629,6 +6629,14 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
             except Exception as _p_fin_err:
                 print(f"[Personal AI Secretary Finalize Warning]: {_p_fin_err}")
 
+        # AI Concierge Command fallback: if executive hung up without issuing a dial command, release concurrency lock immediately
+        if concierge_cmd_ctx is not None and call_state and not call_state.get("concierge_dialed"):
+            try:
+                from backend.services.ai_concierge_service import release_exec_concierge_lock
+                release_exec_concierge_lock(exec_ext=str(concierge_cmd_ctx.get("exec_ext") or ""), call_id=call_id)
+            except Exception:
+                pass
+
         # AI Concierge Outbound fallback: if callee hung up before an explicit outcome tag was emitted, notify executive
         if concierge_out_ctx is not None and call_state and not call_state.get("concierge_outcome"):
             try:

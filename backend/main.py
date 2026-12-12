@@ -1370,6 +1370,7 @@ def ensure_user_profiles(u: dict) -> dict:
     except Exception:
         pass
     u["ai_concierge_enabled"] = bool(u.get("ai_concierge_enabled", False))
+    u["ai_concierge_agent_id"] = str(u.get("ai_concierge_agent_id") or "").strip()
 
     raw_fm = u.get("follow_me")
     if isinstance(raw_fm, str):
@@ -1497,6 +1498,7 @@ class UserSchema(BaseModel):
     missed_call_notify: Optional[dict] = None
     ai_secretary: Optional[dict] = None
     ai_concierge_enabled: Optional[bool] = False
+    ai_concierge_agent_id: Optional[str] = ""
     transport: Optional[str] = "UDP"
     active_sessions: Optional[List[Any]] = []
     location_id: Optional[Union[str, int]] = None
@@ -2953,6 +2955,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("missed_call_notify", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';"),
                     ("ai_secretary", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';"),
                     ("ai_concierge_enabled", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_concierge_enabled BOOLEAN DEFAULT FALSE;"),
+                    ("ai_concierge_agent_id", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_concierge_agent_id VARCHAR DEFAULT '';"),
                     ("contacts_is_vip", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_vip BOOLEAN DEFAULT FALSE;"),
                     ("contacts_vip_priority", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_priority INTEGER DEFAULT 10;"),
                     ("contacts_vip_assigned_ext", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_assigned_extension VARCHAR;"),
@@ -8811,10 +8814,20 @@ same => n,Set(__CALL_UUID=${{MD5_VAL:0:8}}-${{MD5_VAL:8:4}}-4${{MD5_VAL:13:3}}-a
 same => n,Set(CURLOPT(conntimeout)=2)
 same => n,Set(CURLOPT(httptimeout)=3)
 same => n,Set(AC_CMD_RES=${{CURL(http://{backend_host}/api/calls/register_ai_concierge_command?call_id=${{URIENCODE(${{CALL_UUID}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&channel=${{URIENCODE(${{CHANNEL(name)}})}})}})
-same => n,GotoIf($["${{AC_CMD_RES}}" = "ALLOW"]?ac_cmd_allow:ac_cmd_deny)
+same => n,Set(AC_CMD_ST=${{CUT(AC_CMD_RES,|,1)}})
+same => n,GotoIf($["${{AC_CMD_ST}}" = "ALLOW"]?ac_cmd_allow)
+same => n,GotoIf($["${{AC_CMD_ST}}" = "BUSY"]?ac_cmd_busy:ac_cmd_deny)
 same => n(ac_cmd_allow),Answer()
 same => n,AudioSocket(${{CALL_UUID}},{audiosocket_host})
 same => n,Hangup()
+same => n(ac_cmd_busy),Set(AC_BUSY_WAV=${{CUT(AC_CMD_RES,|,2)}})
+same => n,Answer()
+same => n,Wait(0.2)
+same => n,GotoIf($["${{AC_BUSY_WAV}}" = ""]?ac_cmd_busy_beep)
+same => n,Playback(/var/spool/asterisk/monitor/${{AC_BUSY_WAV}})
+same => n,Hangup(17)
+same => n(ac_cmd_busy_beep),Playback(beeperr)
+same => n,Hangup(17)
 same => n(ac_cmd_deny),Answer()
 same => n,Wait(0.2)
 same => n,Playback(/var/spool/asterisk/monitor/tr_yetkisiz_arama)
@@ -35590,7 +35603,12 @@ async def register_ai_concierge_command_endpoint(
     prepares tenant company name + Sistem Rehberi (`contacts` + `system_users`), and registers
     the AI Concierge command AudioSocket session. Returns ALLOW or DENY.
     """
-    from backend.services.ai_concierge_service import register_concierge_command_session
+    from backend.services.ai_concierge_service import (
+        register_concierge_command_session,
+        acquire_exec_concierge_lock,
+        extract_concierge_voice_profile,
+        _ensure_concierge_tts_wav,
+    )
     from backend.services.personal_ai_secretary_service import normalize_ai_secretary_config
 
     cid = str(call_id or "").strip()
@@ -35614,6 +35632,7 @@ async def register_ai_concierge_command_endpoint(
                     "tenant_id": str(getattr(su, "tenant_id", "") or "tenant-default").strip(),
                     "ai_secretary": getattr(su, "ai_secretary", None),
                     "ai_concierge_enabled": bool(getattr(su, "ai_concierge_enabled", False)),
+                    "ai_concierge_agent_id": str(getattr(su, "ai_concierge_agent_id", "") or "").strip(),
                 }
     except Exception:
         pass
@@ -35627,6 +35646,8 @@ async def register_ai_concierge_command_endpoint(
     elif user_info_obj and disk_u:
         if not user_info_obj.get("ai_concierge_enabled") and bool(disk_u.get("ai_concierge_enabled", False)):
             user_info_obj["ai_concierge_enabled"] = True
+        if not user_info_obj.get("ai_concierge_agent_id") and disk_u.get("ai_concierge_agent_id"):
+            user_info_obj["ai_concierge_agent_id"] = str(disk_u.get("ai_concierge_agent_id") or "").strip()
         for k_m in ("full_name", "email", "gsm_number", "department_id", "ai_secretary"):
             if not user_info_obj.get(k_m) and disk_u.get(k_m):
                 user_info_obj[k_m] = disk_u.get(k_m)
@@ -35635,7 +35656,26 @@ async def register_ai_concierge_command_endpoint(
         print(f"[AI Concierge Command DENY] Yetkisiz dahili: {caller_ext} (Call={cid})")
         return "DENY"
 
+    # Guard #1: Max 1 active AI Concierge workflow per subscriber at a time
     t_id = str(user_info_obj.get("tenant_id") or "tenant-default").strip() or "tenant-default"
+    chosen_agent_id = str(user_info_obj.get("ai_concierge_agent_id") or "").strip()
+    voice_profile = {}
+    if chosen_agent_id:
+        for ag in (settings_db.get("ai_agents", []) or []):
+            if isinstance(ag, dict) and str(ag.get("id") or "").strip() == chosen_agent_id:
+                voice_profile = extract_concierge_voice_profile(ag)
+                break
+
+    ok_lock, existing_lock = acquire_exec_concierge_lock(caller_ext, cid, stage="command")
+    if not ok_lock:
+        print(f"[AI Concierge Command BUSY] Dahili {caller_ext} icin zaten aktif bir Concierge aramasi var: {existing_lock}")
+        busy_wav = await asyncio.to_thread(
+            _ensure_concierge_tts_wav,
+            "Devam eden bir yapay zeka sekreter aramanız bulunuyor. Mevcut arama tamamlandıktan sonra tekrar deneyiniz.",
+            "ai_concierge_lock_busy",
+            voice_profile,
+        )
+        return f"BUSY|{busy_wav}"
     # Resolve Tenant / Company Display Name
     company_name = ""
     try:
@@ -35724,6 +35764,8 @@ async def register_ai_concierge_command_endpoint(
             "tenant_id": t_id,
             "company_name": company_name,
             "ai_secretary": normalize_ai_secretary_config(user_info_obj.get("ai_secretary")),
+            "ai_concierge_agent_id": chosen_agent_id,
+            "voice_profile": voice_profile,
             "contacts": contacts_list,
             "internal_users": internal_users_list,
             "channel": str(channel or "").strip(),
@@ -35807,6 +35849,11 @@ async def end_call_endpoint(
     try:
         from backend.services.ami_manager import recording_paused_state
         recording_paused_state.pop(str(call_id), None)
+    except Exception:
+        pass
+    try:
+        from backend.services.ai_concierge_service import release_exec_concierge_lock
+        release_exec_concierge_lock(call_id=str(call_id))
     except Exception:
         pass
     async with AsyncSessionLocal() as session:
@@ -54957,9 +55004,12 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                 u["ai_secretary"] = disk_u.get("ai_secretary")
             if u.get("ai_concierge_enabled") is None and disk_u.get("ai_concierge_enabled") is not None:
                 u["ai_concierge_enabled"] = bool(disk_u.get("ai_concierge_enabled"))
+            if not u.get("ai_concierge_agent_id") and disk_u.get("ai_concierge_agent_id"):
+                u["ai_concierge_agent_id"] = str(disk_u.get("ai_concierge_agent_id") or "").strip()
         if u.get("call_waiting") is None:
             u["call_waiting"] = True
         u["ai_concierge_enabled"] = bool(u.get("ai_concierge_enabled", False))
+        u["ai_concierge_agent_id"] = str(u.get("ai_concierge_agent_id") or "").strip()
         u["missed_call_notify"] = _normalize_missed_call_notify(u.get("missed_call_notify"))
         try:
             from backend.services.personal_ai_secretary_service import normalize_ai_secretary_config
@@ -55776,6 +55826,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_concierge_enabled BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_concierge_agent_id VARCHAR DEFAULT '';",
                 "ALTER TABLE system_users ALTER COLUMN avatar TYPE TEXT;",
             ):
                 try:
@@ -55868,6 +55919,11 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 if (hasattr(item, "model_fields_set") and "ai_concierge_enabled" in getattr(item, "model_fields_set", set()))
                 else (item.get("ai_concierge_enabled") if isinstance(item, dict) and "ai_concierge_enabled" in item else None)
             )
+            raw_ai_concierge_ag_in = (
+                getattr(item, "ai_concierge_agent_id", None)
+                if (hasattr(item, "model_fields_set") and "ai_concierge_agent_id" in getattr(item, "model_fields_set", set()))
+                else (item.get("ai_concierge_agent_id") if isinstance(item, dict) and "ai_concierge_agent_id" in item else None)
+            )
             raw_profiles_in = item.profiles if hasattr(item, "profiles") else (item.get("profiles") if isinstance(item, dict) else None)
             data = item.model_dump()
             for loc_dep_k in ("location_id", "department_id"):
@@ -55928,6 +55984,13 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 data["ai_concierge_enabled"] = bool(prev_ac)
             else:
                 data["ai_concierge_enabled"] = bool(raw_ai_concierge_in)
+            if raw_ai_concierge_ag_in is None:
+                prev_ac_ag = getattr(target_user, "ai_concierge_agent_id", None) if target_user else None
+                if prev_ac_ag is None:
+                    prev_ac_ag = prev_disk.get("ai_concierge_agent_id", "")
+                data["ai_concierge_agent_id"] = str(prev_ac_ag or "").strip()
+            else:
+                data["ai_concierge_agent_id"] = str(raw_ai_concierge_ag_in or "").strip()
             methods_map_save = _extract_2fa_methods_map(target_user, prev_disk) if (target_user or prev_disk) else _extract_2fa_methods_map(data)
             prev_act_save, prev_mode_save = _extract_2fa_active_config(target_user, prev_disk) if (target_user or prev_disk) else _extract_2fa_active_config(data)
             raw_act_in_save = item.two_factor_active_methods if hasattr(item, "two_factor_active_methods") else (item.get("two_factor_active_methods") if isinstance(item, dict) else None)
@@ -60223,18 +60286,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.00",
+        "version": "v3.16.01",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.00",
+                "version": "v3.16.01",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Yönetici AI Sekreter — Tek Aktif Çağrı Kilidi, Meşguliyet Koruması & AI Agent Ses Profili Seçimi",
+                "summary": "Yönetici AI Sekreter (AI Concierge) modülüne abone başına aynı anda 1 aktif arama sınırı, yönetici başka bir görüşmedeyken karşı tarafa nazik geri dönüş anonsu iletme koruması ve Kullanıcı Ayarları'ndan mevcut AI Temsilcilerinden ses profili (Google / ElevenLabs, barge-in, ortam gürültüsü, telaffuz) seçme özelliği eklendi.",
+                "features": [
+                    {
+                        "title": "Abone Başına Eş Zamanlı 1 Aktif AI Concierge Kilidi",
+                        "desc": "Yönetici devam eden bir AI Concierge araması varken tekrar özellik kodunu tuşlarsa Türkçe uyarı anonsuyla bilgilendirilir; arama tamamlandığında, başarısız olduğunda veya vazgeçildiğinde kilit anında açılır."
+                    },
+                    {
+                        "title": "Yönetici Meşguliyet Koruması (Bağlamadan Önce Gerçek Hat Kontrolü)",
+                        "desc": "Karşı taraf müsait olduğunu belirttiğinde yöneticinin fiziksel/WebPhone/mobil cihazlarında aktif başka bir çağrı varsa çift çaldırma yapılmaz; karşı tarafa kısa süre içinde geri aranacağı söylenip yöneticiye rapor bırakılır."
+                    },
+                    {
+                        "title": "AI Temsilci / Ses Profili Kalıtımı (Google & ElevenLabs)",
+                        "desc": "Kullanıcı Ayarları'ndaki Yönetici AI Sekreter kartından mevcut herhangi bir AI Temsilci seçilebilir; komut, dış arama ve fısıltı anonsları seçilen temsilcinin ses profili ve TTS motoruyla çalışır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.00",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Yönetici AI Sekreter (AI Concierge — Giden Arama, Uygunluk Sorgulama & ConfBridge Bağlama)",
                 "summary": "Yalnızca yöneticinin kullanıcı ayarlarından yetkilendirebildiği abonelere özel AI Concierge eklendi. Abone Numara Planı'ndan değiştirilebilen prefixi (varsayılan *90) tuşlayıp aramak istediği kişiyi söyler ve kapatır; AI sistem rehberinden numarayı bulup arar, kurum ve yönetici adını iletip uygunluk sorar, uygunsa yöneticiyi fısıltı anonsuyla hatta bağlar. Tüm arama trafiği CDR, Abone Çağrı Özeti, Departman & Abone Grubu Raporu ve Ses Kayıtlarına eksiksiz işlenir.",
                 "features": [

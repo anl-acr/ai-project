@@ -284,6 +284,7 @@ class SystemUser(Base):
     missed_call_notify = Column(JSON, default=dict)
     ai_secretary = Column(JSON, default=dict)
     ai_concierge_enabled = Column(Boolean, default=False)
+    ai_concierge_agent_id = Column(String, nullable=True)
     transport = Column(String, default="UDP")
     active_sessions = Column(JSON, default=list)
     location_id = Column(String, nullable=True)
