@@ -1482,9 +1482,15 @@ export default function AgentWebphoneTab({
   return (
     <div className="w-full h-full p-4 lg:p-6 overflow-hidden flex flex-col relative">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full">
-        {/* Left Column: Sleek Dialpad (only shown while Idle; during Ringing/InCall use full workspace + compact DTMF popover) */}
-        {!hideLeftDialpad && (
-        <div className="lg:col-span-4 xl:col-span-4 flex flex-col gap-4 h-full overflow-y-auto hide-scrollbar">
+        {/* Left Column: Sleek Dialpad (kept mounted with CSS hidden while hideLeftDialpad so mobile WebView :first-child/:nth-child(2) & in-call keypad work reliably) */}
+        <div
+          data-aida-dialpad-col="1"
+          className={
+            hideLeftDialpad
+              ? "hidden"
+              : "lg:col-span-4 xl:col-span-4 flex flex-col gap-4 h-full overflow-y-auto hide-scrollbar"
+          }
+        >
           <div
             className={`p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col items-center justify-between flex-1`}
           >
@@ -1689,7 +1695,6 @@ export default function AgentWebphoneTab({
             </div>
           </div>
         </div>
-        )}
 
         {/* Right Column: Active Call Workspace OR Idle Quick-Access Workspace */}
         <div

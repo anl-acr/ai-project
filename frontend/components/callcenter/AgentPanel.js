@@ -1322,15 +1322,70 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
       )}
 
       {/* Tab Content Area */}
-      <div className="flex-1 h-full flex flex-col min-w-0 overflow-hidden">
-        <AgentSupervisorBar backendHost={backendHost} currentUser={currentUser} />
+      <div
+        ref={agentStageRef}
+        data-aida-agent-stage="1"
+        className={`flex-1 h-full min-w-0 flex flex-col overflow-hidden relative rounded-3xl bg-white dark:bg-slate-900 shadow-sm border ${borderLight}`}
+      >
         <div
-          ref={agentStageRef}
-          className={`flex-1 min-h-0 overflow-hidden relative rounded-3xl bg-white dark:bg-slate-900 shadow-sm border ${borderLight}`}
+          data-aida-webphone-wrapper="1"
+          className={activeTab === "webphone" ? "flex-1 min-h-0 w-full h-full aida-panel-enter" : "hidden"}
         >
+          <AgentWebphoneTab
+            backendHost={host}
+            currentUser={currentUser}
+            activeCallId={activeCallId}
+            pendingDial={pendingDial}
+            setPendingDial={setPendingDial}
+            isWebphoneScreenActive={isWebphoneScreenActive}
+            callPanelPerms={callPanelPerms}
+          />
+        </div>
+        {activeTab !== "webphone" && (
+          <div key={activeTab} className="flex-1 min-h-0 w-full h-full aida-panel-enter">
+            {activeTab === "dashboard" && <AgentDashboardTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} showBreaks={callPanelPerms.hasQueueModLicensed} />}
+            {activeTab === "agents" && <AgentQueuePeersTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "speeddial" && <AgentSpeedDialTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "missed" && <AgentMissedCallsTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "directory" && <AgentDirectoryTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "history" && <AgentHistoryTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
+            {activeTab === "voicemail" && (
+              <AgentVoicemailTab
+                backendHost={host}
+                currentUser={currentUser}
+                callPanelPerms={callPanelPerms}
+                panelPrefs={panelPrefs}
+                onUnreadCountChange={setUnreadVoicemailCount}
+              />
+            )}
+            {activeTab === "chat" && (
+              <AgentChatTab
+                backendHost={host}
+                currentUser={currentUser}
+                callPanelPerms={callPanelPerms}
+                panelPrefs={panelPrefs}
+                isVisible={Boolean(isVisible && activeTab === "chat")}
+                allowCustomerChat={callPanelPerms.hasOmnichannelLicensed}
+                openPeerRequest={openInternalPeerReq}
+                onPeerOpened={() => {
+                  setOpenInternalPeerReq(null);
+                  if (typeof window !== "undefined") {
+                    window.__AIDA_PENDING_CHAT_PEER__ = null;
+                    window.__AIDA_PENDING_NOTIF_NAV__ = null;
+                  }
+                }}
+              />
+            )}
+            {activeTab === "deskphone" && <AgentDeskphoneTab backendHost={host} currentUser={currentUser} />}
+          </div>
+        )}
+        {/* Supervisor Broadcast / Screen Consent Bar rendered visually on top via order-first while keeping WebPhone wrapper as firstElementChild */}
+        <section className="order-first shrink-0 empty:hidden">
+          <AgentSupervisorBar backendHost={host} currentUser={currentUser} />
+        </section>
         {/* Global Runa Desktop / Mobile / Agent Panel Group Pickup Alert Banner (visible across all non-webphone tabs) */}
         {activeTab !== "webphone" && groupRingingCalls.length > 0 && (
-          <div className="absolute top-3 left-3 right-3 z-40 space-y-2 pointer-events-none">
+          <section className="absolute top-3 left-3 right-3 z-40 space-y-2 pointer-events-none">
             {groupRingingCalls.slice(0, 2).map((rc) => {
               const callerTxt = rc.caller_name
                 ? `${rc.caller_name} (${rc.caller_number || ""})`
@@ -1393,58 +1448,8 @@ export default function AgentPanel({ backendHost, currentUser, activeCallId, isV
                 </div>
               );
             })}
-          </div>
+          </section>
         )}
-        <div className={activeTab === "webphone" ? "w-full h-full aida-panel-enter" : "hidden"}>
-          <AgentWebphoneTab
-            backendHost={host}
-            currentUser={currentUser}
-            activeCallId={activeCallId}
-            pendingDial={pendingDial}
-            setPendingDial={setPendingDial}
-            isWebphoneScreenActive={isWebphoneScreenActive}
-            callPanelPerms={callPanelPerms}
-          />
-        </div>
-        {activeTab !== "webphone" && (
-          <div key={activeTab} className="w-full h-full aida-panel-enter">
-            {activeTab === "dashboard" && <AgentDashboardTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} showBreaks={callPanelPerms.hasQueueModLicensed} />}
-            {activeTab === "agents" && <AgentQueuePeersTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "speeddial" && <AgentSpeedDialTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "missed" && <AgentMissedCallsTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "directory" && <AgentDirectoryTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "history" && <AgentHistoryTab backendHost={host} currentUser={currentUser} callPanelPerms={callPanelPerms} panelPrefs={panelPrefs} />}
-            {activeTab === "voicemail" && (
-              <AgentVoicemailTab
-                backendHost={host}
-                currentUser={currentUser}
-                callPanelPerms={callPanelPerms}
-                panelPrefs={panelPrefs}
-                onUnreadCountChange={setUnreadVoicemailCount}
-              />
-            )}
-            {activeTab === "chat" && (
-              <AgentChatTab
-                backendHost={host}
-                currentUser={currentUser}
-                callPanelPerms={callPanelPerms}
-                panelPrefs={panelPrefs}
-                isVisible={Boolean(isVisible && activeTab === "chat")}
-                allowCustomerChat={callPanelPerms.hasOmnichannelLicensed}
-                openPeerRequest={openInternalPeerReq}
-                onPeerOpened={() => {
-                  setOpenInternalPeerReq(null);
-                  if (typeof window !== "undefined") {
-                    window.__AIDA_PENDING_CHAT_PEER__ = null;
-                    window.__AIDA_PENDING_NOTIF_NAV__ = null;
-                  }
-                }}
-              />
-            )}
-            {activeTab === "deskphone" && <AgentDeskphoneTab backendHost={host} currentUser={currentUser} />}
-          </div>
-        )}
-      </div>
       </div>
     </div>
   );

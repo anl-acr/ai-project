@@ -22,6 +22,15 @@ export default function WebPhoneAlertButton() {
 
   if (!mounted || !wpState) return null;
 
+  // Hide desktop browser diagnostics warning button inside iOS / Android Runa Mobile WebView
+  if (
+    typeof window !== "undefined" &&
+    (sessionStorage.getItem("aida_mobile_mode") === "1" ||
+      document.documentElement.classList.contains("aida-ios-mobile"))
+  ) {
+    return null;
+  }
+
   const curUser = wpState.currentUser;
   const report = wpState.healthReport;
   if (!curUser || !report) return null;

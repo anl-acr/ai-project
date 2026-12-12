@@ -391,6 +391,8 @@
 
               /* Hide WebPhone System Diagnostics Warning Modal & Trigger on Mobile */
               html.aida-ios-mobile [data-aida-hide-diagnostics="1"],
+              html.aida-ios-mobile button.nornia-alert-heartbeat,
+              html.aida-ios-mobile button[title*="Web Telefon Sistem Uyarısı"],
               html.aida-ios-mobile button[title*="Web Telefon sorunlarını görüntülemek"] {
                 display: none !important;
                 opacity: 0 !important;
@@ -442,7 +444,8 @@
               }
 
               /* Full-bleed Tab Content Area all the way to the bottom edge */
-              html.aida-ios-mobile .aida-stage-active > div.aida-panel-enter > div.flex.h-full.w-full > div.flex-1 {
+              html.aida-ios-mobile .aida-stage-active > div.aida-panel-enter > div.flex.h-full.w-full > div.flex-1,
+              html.aida-ios-mobile [data-aida-mobile-stage="1"] {
                 flex: 1 1 0% !important;
                 min-height: 0 !important;
                 width: 100% !important;
@@ -454,6 +457,9 @@
                 overflow-y: auto !important;
                 overflow-x: hidden !important;
                 -webkit-overflow-scrolling: touch !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-stage="1"] > .hidden {
+                display: none !important;
               }
 
               /* ==============================================================
@@ -774,11 +780,15 @@
                 flex: 1 1 auto !important;
               }
               /* Hide Dialpad during incoming ringing OR active call (unless keypad toggle is open) OR during Post-Call ACW screen */
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-keypad="1"]) > div.grid > div:first-child,
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="0"][data-acw-active="1"] > div.grid > div:first-child {
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-keypad="1"]) > div.grid > div:first-child:not(:last-child),
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="0"][data-acw-active="1"] > div.grid > div:first-child:not(:last-child) {
                 display: none !important;
               }
-              /* When in-call keypad is open, hide the call card so keypad fits cleanly on screen */
+              /* When in-call keypad is open, show dialpad (even if React added .hidden) and hide the call card so keypad fits cleanly on screen */
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-keypad="1"] > div.grid > div:first-child:not(:last-child) {
+                display: flex !important;
+                flex-direction: column !important;
+              }
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-keypad="1"] > div.grid > div:nth-child(2) {
                 display: none !important;
               }
@@ -2140,7 +2150,8 @@
               /* ==============================================================
                  7. ALL OTHER TABS BOTTOM PADDING FOR FLOATING BUBBLE BAR
                  ============================================================== */
-              html.aida-ios-mobile .aida-stage-active > div.aida-panel-enter > div.flex.h-full.w-full > div.flex-1 > div > div:not([data-aida-mobile-chat-root="1"]) {
+              html.aida-ios-mobile [data-aida-mobile-stage="1"] > div > div:not([data-aida-mobile-chat-root="1"]),
+              html.aida-ios-mobile .aida-stage-active > div.aida-panel-enter > div.flex.h-full.w-full > div.flex-1:not([data-aida-mobile-outer="1"]) > div > div:not([data-aida-mobile-chat-root="1"]) {
                 padding: 12px 12px calc(92px + env(safe-area-inset-bottom, 16px)) 12px !important;
               }
               html.aida-ios-mobile .aida-stagger-grid.grid-cols-2 {
@@ -4519,10 +4530,34 @@
               }
             });
 
-            // 2. Tag Telefon Tab root, strip "Web Telefon" labels, colorize Audio Mode button & suppress noise banner
-            const stage = document.querySelector('.aida-stage-active > div.aida-panel-enter > div.flex.h-full.w-full > div.flex-1');
+            // 2. Tag Telefon Tab root (resilient to both direct stage & nested AgentSupervisorBar wrapper), strip "Web Telefon" labels, colorize Audio Mode button & suppress noise banner
+            const outerStage = document.querySelector('.aida-stage-active > div.aida-panel-enter > div.flex.h-full.w-full > div.flex-1');
+            let stage = outerStage;
+            if (outerStage) {
+              const nestedStage =
+                outerStage.querySelector(':scope > [data-aida-agent-stage="1"]') ||
+                (!outerStage.classList.contains('rounded-3xl') ? outerStage.querySelector(':scope > div.flex-1.rounded-3xl') : null);
+              if (nestedStage) {
+                if (outerStage.getAttribute('data-aida-mobile-outer') !== '1') {
+                  outerStage.setAttribute('data-aida-mobile-outer', '1');
+                }
+                stage = nestedStage;
+              }
+              if (stage.getAttribute('data-aida-mobile-stage') !== '1') {
+                stage.setAttribute('data-aida-mobile-stage', '1');
+              }
+            }
             if (stage) {
-              const wpWrapper = stage.firstElementChild;
+              // Clean up any stale data-aida-mobile-webphone accidentally attached to a wrapper div
+              const wpWrapper =
+                stage.querySelector(':scope > [data-aida-webphone-wrapper="1"]') ||
+                Array.from(stage.children).find(function(ch) {
+                  return ch.tagName === 'DIV' && ch.firstElementChild && ch.firstElementChild.querySelector(':scope > div.grid');
+                }) ||
+                stage.firstElementChild;
+              if (wpWrapper && wpWrapper.getAttribute('data-aida-mobile-webphone') === '1') {
+                wpWrapper.removeAttribute('data-aida-mobile-webphone');
+              }
               if (wpWrapper && wpWrapper.firstElementChild) {
                 const wpRoot = wpWrapper.firstElementChild;
                 if (wpRoot.getAttribute('data-aida-mobile-webphone') !== '1') {

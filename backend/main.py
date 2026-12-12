@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.12",
+        "version": "v3.16.13",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.12",
+                "version": "v3.16.13",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Alt Sekme Geçişi, Telefon Tuş Takımı ve Üst Bar Düzeltmesi",
+                "summary": "AgentPanel'e eklenen dış kapsayıcının iOS/Android Runa Mobil WebView'da alt sekmelerin açılmasını engellemesi ve Telefon ekranı tuş takımını kesmesi giderildi; aktif çağrıda sol kolon DOM koruması sağlandı ve masaüstü kırmızı uyarı ikonu mobil üst bardan gizlendi.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Alt Sekme Geçişi & Tam Ekran iPhone Tuş Takımı Düzeltmesi",
+                        "desc": "AgentPanel sahne katmanı ve AgentWebphoneTab DOM sırası hem kurulu tüm mobil uygulamalarla geriye dönük uyumlu hale getirildi hem de iOS (PBXWebView.swift) ve Android (runa_mobile_ui.js) seçicileri güçlendirildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.12",
+                "commit_hash": "8379dbb6",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Dokümantasyon Portalı (v3.20.0), Kurumsal Satış Kataloğu PDF & Web Portalı Güncellemesi",
                 "summary": "Son dönemde geliştirilen tüm kurumsal özellikler ve yeni ekran görüntüleri dokümantasyon portalına (v3.20.0), 12 sayfalık Kurumsal Satış & Tanıtım Kataloğu PDF'ine ve web portalına işlenip ön-derlenmiş paketler güncellendi.",
                 "features": [
