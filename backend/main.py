@@ -59742,18 +59742,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.91",
+        "version": "v3.15.92",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.91",
+                "version": "v3.15.92",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Mesai Dışı Adaş (Aynı İsimde Çoklu Kişi) Seçim Bekleme & Erken Kapatma Koruması",
+                "summary": "Mesai saatleri dışında aynı isimde birden fazla personel (ör. iki farklı Anıl Acar) bulunduğunda AI'ın müşteri departman/dahili seçmeden 'bildirim gönderiyorum' deyip çağrıyı kapatmasını engelleyen prompt kuralı ve deterministik backend koruması eklendi.",
+                "features": [
+                    {
+                        "title": "Mesai Dışı Adaş Ayrımı Zorunluluğu",
+                        "desc": "Aynı isimde 2+ personel varsa AI önce departman/lokasyon/dahili sorup müşterinin seçimini bekler; yalnızca seçim netleştikten sonra o aboneye cevapsız çağrı bildirimi bırakır."
+                    },
+                    {
+                        "title": "Belirsiz Adaşta Erken [ACTION: HANGUP] Blokesi",
+                        "desc": "Hedef personel henüz netleşmeden erken kapatma sinyali üretilirse backend çağrıyı kapatmaz ve AI'a eksik seçimi tekrar sordurur."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.91",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kişisel Çağrı Geçmişinde Mesai Dışı Yanıtsız Çağrı Kaydı & Rozeti Düzeltmesi",
                 "summary": "AI temsilcilerin mesai dışı engellediği görüşmelerde (Operatör isim eşleşmesi, Satış/Destek sabit transfer hedefleri ve GSM ters eşlemesi dahil) ilgili aboneye PostgreSQL rehberi üzerinden kesin cevapsız çağrı kaydı düşülmesi ve Kişisel Çağrı Geçmişim ekranında 'GELEN (CEVAPSIZ) + MESAİ DIŞI' etiketiyle gösterilmesi sağlandı.",
                 "features": [

@@ -223,6 +223,88 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
     return "", ""
 
 
+def _find_unresolved_duplicate_directory_matches(ai_text: str, user_text: str = "", tenant_id: str = "tenant-default", extra_users: Optional[list] = None) -> list:
+    """
+    Returns a list of 2+ matching user dicts when the caller/AI mentioned a person's name
+    that matches multiple active subscribers AND has NOT yet been disambiguated by department,
+    location, role, or extension. Returns [] if unique, resolved, or no match.
+    """
+    resolved_ext, _ = _resolve_directory_extension_from_text(ai_text, user_text, tenant_id, extra_users=extra_users)
+    if resolved_ext:
+        return []
+    eff_tid = str(tenant_id or "tenant-default").strip() or "tenant-default"
+    is_def_tid = eff_tid in ("tenant-default", "default")
+    users_raw = []
+    seen_exts = set()
+    for _eu in (extra_users or []):
+        if isinstance(_eu, dict):
+            _e_ext = str(_eu.get("extension") or "").strip()
+            if _e_ext and _e_ext not in seen_exts:
+                seen_exts.add(_e_ext)
+                users_raw.append(_eu)
+    try:
+        from backend.main import settings_db
+        _src_s = settings_db if isinstance(settings_db, dict) else {}
+    except Exception:
+        _src_s = {}
+    if not _src_s:
+        _src_s = load_settings_local() or {}
+    for _su in (_src_s.get("users") or []):
+        if isinstance(_su, dict):
+            _s_ext = str(_su.get("extension") or "").strip()
+            if _s_ext and _s_ext not in seen_exts:
+                seen_exts.add(_s_ext)
+                users_raw.append(_su)
+    dept_map = {str(d.get("id")).strip(): str(d.get("name")).strip() for d in (_src_s.get("departments") or []) if isinstance(d, dict) and d.get("id") and d.get("name")}
+    loc_map = {str(lc.get("id")).strip(): str(lc.get("name")).strip() for lc in (_src_s.get("locations") or []) if isinstance(lc, dict) and lc.get("id") and lc.get("name")}
+
+    combined_norm = _normalize_tr_directory_text(f"{user_text or ''} {ai_text or ''}")
+    if not combined_norm:
+        return []
+
+    def _wm(hay: str, ndl: str) -> bool:
+        if not hay or not ndl:
+            return False
+        return bool(re.search(rf"(?:^|\s){re.escape(ndl)}(?:a|e|i|u|ya|ye|yi|yu|la|le|nin|in|un|dan|den|tan|ten|da|de|deki|daki)?(?:\s|$)", hay))
+
+    exact_hits = []
+    token_hits = []
+    for u in users_raw:
+        if not isinstance(u, dict) or u.get("is_active") is False:
+            continue
+        ext = str(u.get("extension") or "").strip()
+        fname = str(u.get("full_name") or u.get("name") or "").strip()
+        if not ext or not fname or not any(ch.isdigit() for ch in ext):
+            continue
+        u_tid = str(u.get("tenant_id") or "tenant-default").strip()
+        if eff_tid not in ("all", "global"):
+            if is_def_tid and u_tid not in ("tenant-default", "default", ""):
+                continue
+            if not is_def_tid and u_tid != eff_tid:
+                continue
+        norm_full = _normalize_tr_directory_text(fname)
+        tokens = [t for t in norm_full.split() if len(t) >= 3]
+        if not tokens:
+            continue
+        entry = {
+            "ext": ext,
+            "full_name": fname,
+            "department": str(u.get("department_name") or dept_map.get(str(u.get("department_id") or "").strip(), "") or "").strip(),
+            "location": str(u.get("location_name") or loc_map.get(str(u.get("location_id") or "").strip(), "") or "").strip(),
+            "role": str(u.get("role") or "").strip(),
+        }
+        if len(tokens) >= 2 and all(_wm(combined_norm, tok) for tok in tokens):
+            exact_hits.append(entry)
+        elif any(_wm(combined_norm, tok) for tok in tokens):
+            token_hits.append(entry)
+
+    if len(exact_hits) >= 2:
+        return exact_hits
+    if len(token_hits) >= 2:
+        return token_hits
+    return []
+
+
 _DIR_NOT_FOUND_PHRASES = (
     "bulamadim",
     "bulunamadi",
@@ -307,9 +389,11 @@ def _is_ai_asking_consent_or_question(clean_ai_text: str) -> bool:
         "yardimci olabilecegim baska",
         "hangisiyle",
         "hangisine",
+        "hangisi",
         "hangi departman",
         "hangi birim",
         "hangi sube",
+        "hangi dahili",
         "birden fazla",
         "iki farkli",
     )
@@ -5247,9 +5331,13 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 f"Şu an MESAİ SAATLERİ DIŞINDAYIZ ({after_hours_reason_str or 'Mesai dışı / Tatil'}).\n"
                 "1. Müşteriyi normal şekilde karşıla, sorularını yanıtla, form/bilgi toplama ve e-posta gönderimi adımlarını eksiksiz tamamla.\n"
                 "2. ANCAK gerçek bir kişiye, dahiliye, kuyruğa veya cep telefonuna (GSM) aktarma aşamasına geldiğinde (veya müşteri belirli bir personelle / canlı temsilciyle görüşmek istediğinde) KESİNLİKLE aktarma yapma ve '[ACTION: TRANSFER]' etiketini KULLANMA!\n"
-                f"3. Bunun yerine müşteriye kibarca şu bilgiyi ver: \"{after_hours_transfer_msg}\"\n"
-                "   - Eğer müşteri belirli bir çalışanın adını söylediyse (Operatör senaryosu), kişinin adını anarak mesai dışında olduğumuz için bağlantı sağlayamadığını ve kendisine cevapsız çağrı / geri dönüş notu bırakıldığını söyle.\n"
-                "4. Müşterinin başka bir sorusu veya talebi yoksa kibarca vedalaşıp çağrıyı sonlandır ('[ACTION: HANGUP]').\n"
+                "3. ÖNEMLİ — AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA (MESAİ DIŞINDA DA ZORUNLU):\n"
+                "   - Müşterinin söylediği isimde rehberde 2 veya daha fazla kişi varsa (ör. iki farklı 'Anıl Acar'), KESİNLİKLE bu turda 'bildirim gönderiyorum / geri dönüş notu bırakıyorum' DEME ve '[ACTION: HANGUP]' YAZMA!\n"
+                "   - Önce departman, lokasyon veya dahili numarası farkını söyleyerek hangi kişiye geri dönüş bildirimi bırakılacağını sor ve sözü müşteriye bırakıp seçimini BEKLE.\n"
+                "   - YALNIZCA müşteri hangi departman veya dahili olduğunu NET olarak seçtikten SONRAKİ turda o seçilen kişiye bildirim bıraktığını söyle.\n"
+                f"4. Tek bir kişi netleştiğinde (veya sabit birime/temsilciye yönlendirme aşamasında) müşteriye kibarca şu bilgiyi ver: \"{after_hours_transfer_msg}\"\n"
+                "   - Eğer belirli bir çalışan netleştiyse (Operatör senaryosu), o kişinin adını ve departmanını/dahilisini anarak mesai dışında olduğumuz için bağlantı sağlayamadığını ve kendisine cevapsız çağrı bildirimi bırakıldığını söyle.\n"
+                "5. Yalnızca hedef kişi netleştikten ve müşterinin başka bir sorusu kalmadıktan sonra kibarca vedalaşıp çağrıyı sonlandır ('[ACTION: HANGUP]').\n"
             )
         print(f"Sistem talimatlari derlendi: {len(system_instruction)} karakter.")
 
@@ -6019,9 +6107,39 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                 )
 
                             if ("[ACTION: HANGUP]" in action_scan_text.upper() or _dir_decision["action"] == "hangup") and not _dir_decision["suppress_hangup"]:
-                                print(f"[Action Marker] Call hangup requested (dir_reason={_dir_decision.get('reason') or 'tag'})")
-                                call_state["should_hangup"] = True
-                                clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                                # Guard: NEVER hang up while a duplicate directory name (e.g. 2x Anıl Acar) is still unresolved!
+                                _u_all_h = f"{call_state.get('all_user_phrases', '')} {_last_u_txt} {current_user_text}".strip()
+                                _ai_all_h = f"{call_state.get('all_ai_phrases', '')} {clean_ai_text}".strip()
+                                _u_norm_h = _normalize_tr_directory_text(_last_u_txt or current_user_text)
+                                _user_wants_exit = any(w in _u_norm_h for w in ("vazgectim", "gerek yok", "kapat", "iyi gunler", "iyi aksamlar", "iyi geceler", "hosca kal"))
+                                _unresolved_dups = (
+                                    _find_unresolved_duplicate_directory_matches(_ai_all_h, _u_all_h, call_eff_tid, extra_users=call_dir_users)
+                                    if (_allow_dir_tr and not _user_wants_exit and int(call_state.get("dup_hangup_guards", 0)) < 2)
+                                    else []
+                                )
+                                if _unresolved_dups:
+                                    call_state["dup_hangup_guards"] = int(call_state.get("dup_hangup_guards", 0)) + 1
+                                    _dup_opts = ", ".join(
+                                        f"{d['full_name']} (Dahili {d['ext']}" + (f", {d['department']}" if d.get("department") else (f", {d['location']}" if d.get("location") else "")) + ")"
+                                        for d in _unresolved_dups[:4]
+                                    )
+                                    print(f"[Directory Disambiguation Guard] Suppressed premature [ACTION: HANGUP] — unresolved duplicates: {_dup_opts}")
+                                    clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                                    asyncio.create_task(safe_ws_send({
+                                        "clientContent": {
+                                            "turns": [{
+                                                "role": "user",
+                                                "parts": [{
+                                                    "text": f"[SİSTEM NOTU: Müşteri henüz aynı isimdeki şu kişilerden hangisini seçtiğini belirtmedi: {_dup_opts}. Lütfen çağrıyı kapatmadan müşteriye kısaca departman veya dahili farkını sorup yanıtını bekle. Bu turda '[ACTION: HANGUP]' yazma.]"
+                                                }]
+                                            }],
+                                            "turnComplete": True,
+                                        }
+                                    }))
+                                else:
+                                    print(f"[Action Marker] Call hangup requested (dir_reason={_dir_decision.get('reason') or 'tag'})")
+                                    call_state["should_hangup"] = True
+                                    clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
                             elif "[ACTION: HANGUP]" in action_scan_text.upper() and _dir_decision["suppress_hangup"]:
                                 print(f"[Directory Lookup Guard] Suppressed premature [ACTION: HANGUP] ({_dir_decision['reason']})")
                                 clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
