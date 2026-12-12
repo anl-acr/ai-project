@@ -280,6 +280,7 @@ const PreCallReadinessCard = dynamic(() => import("../components/common/PreCallR
 const APIBudgetSettings = dynamicPanel(() => import("../components/settings/APIBudgetSettings"));
 const QueueSurveyReportPanel = dynamicPanel(() => import("../components/reports/QueueSurveyReportPanel"));
 const EnterpriseReportsPanel = dynamicPanel(() => import("../components/reports/EnterpriseReportsPanel"));
+const DepartmentGroupReportPanel = dynamicPanel(() => import("../components/reports/DepartmentGroupReportPanel"));
 const CustomReportBuilderPanel = dynamicPanel(() => import("../components/reports/CustomReportBuilderPanel"));
 const ScheduledReportsPanel = dynamicPanel(() => import("../components/settings/ScheduledReportsPanel"));
 const AIConfigAssistantPanel = dynamicPanel(() => import("../components/settings/AIConfigAssistantPanel"));
@@ -5533,7 +5534,7 @@ export default function Home() {
               { tab: "reports-invalid-calls", feat: "reports_invalid_calls", bucket: "pbx", label: "Hatalı & Eşleşmeyen Çağrı", title: "Raporlar: Hatalı & Eşleşmeyen Çağrı Raporu", Icon: AlertTriangle },
               { tab: "reports-ivr-drop", feat: "reports_ivr_drop", bucket: "pbx", label: "IVR Terk Oranı", Icon: Shuffle },
               { tab: "reports-transfer-hold", feat: "reports_transfer_hold", bucket: "pbx", label: "Aktarma & Bekletme", Icon: PhoneForwarded },
-              { tab: "reports-dept-pickup", feat: "reports_dept_pickup", bucket: "pbx", label: "Departman & Çağrı Toplama", Icon: Building2 },
+              { tab: "reports-dept-pickup", feat: "reports_dept_pickup", bucket: "pbx", label: "Departman & Abone Grubu", title: "Raporlar: Departman, Abone Grubu, Lokasyon & Çağrı Toplama", Icon: Building2 },
               { tab: "reports-forwarding-gsm", feat: "reports_forwarding_gsm", bucket: "pbx", label: "Yönlendirme (Follow-Me / GSM)", Icon: PhoneForwarded },
               { tab: "reports-voip-quality", feat: "reports_voip_quality", bucket: "pbx", label: "VoIP & Ses Kalitesi (MOS)", Icon: Wifi },
               { tab: "reports-voicemail", feat: "reports_voicemail", bucket: "pbx", label: "Sesli Posta (Voicemail)", Icon: Mail },
@@ -6989,6 +6990,15 @@ export default function Home() {
             <ReportsPanel backendHost={backendHost} viewMode="ceo-summary" />
           )}
 
+          {activeTab === "reports-dept-pickup" && (
+            currentUser?.role === "admin" ||
+            !Array.isArray(currentRolePermissions) ||
+            currentRolePermissions.includes("reports_dept_pickup:access") ||
+            currentRolePermissions.includes("reports:access")
+          ) && (
+            <DepartmentGroupReportPanel backendHost={backendHost} />
+          )}
+
           {[
             { tab: "reports-breaks-attendance", perm: "reports_breaks_attendance:access", type: "breaks-attendance" },
             { tab: "reports-omnichannel", perm: "reports_omnichannel:access", type: "omnichannel" },
@@ -6996,7 +7006,6 @@ export default function Home() {
             { tab: "reports-dialer-callback", perm: "reports_dialer_callback:access", type: "dialer-callback" },
             { tab: "reports-queue-sla", perm: "reports_queue_sla:access", type: "queue-sla" },
             { tab: "reports-repeat-callers", perm: "reports_repeat_callers:access", type: "repeat-callers" },
-            { tab: "reports-dept-pickup", perm: "reports_dept_pickup:access", type: "dept-pickup" },
             { tab: "reports-voip-quality", perm: "reports_voip_quality:access", type: "voip-quality" },
             { tab: "reports-forwarding-gsm", perm: "reports_forwarding_gsm:access", type: "forwarding-gsm" },
             { tab: "reports-supervisor-audit", perm: "reports_supervisor_audit:access", type: "supervisor-audit" },

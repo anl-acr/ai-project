@@ -4986,7 +4986,7 @@ SCHEDULE_REPORT_TYPES_LABELS: Dict[str, str] = {
     "reports_dialer_callback": "Kampanya & Geri Arama",
     "reports_queue_sla": "Kuyruk SLA & Hız Dilimleri",
     "reports_repeat_callers": "Tekrar Eden Arayanlar",
-    "reports_dept_pickup": "Departman & Çağrı Toplama",
+    "reports_dept_pickup": "Departman & Abone Grubu Raporu",
     "reports_voip_quality": "VoIP & Ses Kalitesi (MOS)",
     "reports_forwarding_gsm": "Çağrı Yönlendirme (Follow-Me / GSM)",
     "reports_supervisor_audit": "Süpervizör Dinleme & Müdahale",
@@ -5563,10 +5563,12 @@ async def _build_scheduled_report_bundle(
             )
         elif code == "reports_dept_pickup":
             pickup_cnt = sum(1 for c in calls if "pickup" in str(c.hangup_source or "").lower())
+            dept_cnt = len([d for d in (settings_db.get("departments", []) or []) if isinstance(d, dict)])
+            sg_cnt = len([g for g in (settings_db.get("subscriber_groups", []) or []) if isinstance(g, dict)])
             _add_module_row(
                 code,
-                f"Çağrı Toplama (*8) Adedi: {pickup_cnt} | Toplam Cevaplanan: {len(ans_calls)}",
-                f"Çağrı Toplama (*8): <b>{pickup_cnt}</b> | Toplam Cevaplanan: <b>{len(ans_calls)}</b>",
+                f"Departman: {dept_cnt} | Abone Grubu: {sg_cnt} | Çağrı Toplama (*8): {pickup_cnt} | Toplam Cevaplanan: {len(ans_calls)}",
+                f"Departman: <b>{dept_cnt}</b> | Abone Grubu: <b>{sg_cnt}</b> | Çağrı Toplama (*8): <b>{pickup_cnt}</b> | Toplam Cevaplanan: <b>{len(ans_calls)}</b>",
             )
         elif code == "reports_voip_quality":
             avg_mos = round(sum(float(q.mos_score or 4.4) for q in qos_logs) / len(qos_logs), 2) if qos_logs else 4.40

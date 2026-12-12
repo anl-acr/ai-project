@@ -250,7 +250,7 @@ const SYSTEM_FEATURES = [
   { id: "reports_dialer_callback", name: "Kampanya & Geri Arama", icon: ArrowUpRight, type: "access", color: "blue" },
   { id: "reports_queue_sla", name: "Kuyruk SLA & Hız Dilimleri", icon: Clock, type: "access", color: "emerald" },
   { id: "reports_repeat_callers", name: "Tekrar Eden Arayanlar", icon: Shuffle, type: "access", color: "rose" },
-  { id: "reports_dept_pickup", name: "Departman & Çağrı Toplama", icon: MapPin, type: "access", color: "indigo" },
+  { id: "reports_dept_pickup", name: "Departman & Abone Grubu Raporu", icon: MapPin, type: "access", color: "indigo" },
   { id: "reports_voip_quality", name: "VoIP & Ses Kalitesi (MOS)", icon: Activity, type: "access", color: "emerald" },
   { id: "reports_forwarding_gsm", name: "Çağrı Yönlendirme (Follow-Me / GSM)", icon: Smartphone, type: "access", color: "blue" },
   { id: "reports_supervisor_audit", name: "Süpervizör Dinleme & Müdahale", icon: Headphones, type: "access", color: "amber" },

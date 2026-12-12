@@ -273,6 +273,7 @@ export default function SubscriberSummaryReportPanel() {
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
   const [department, setDepartment] = useState("");
+  const [subscriberGroup, setSubscriberGroup] = useState("");
   const [direction, setDirection] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedExtensions, setSelectedExtensions] = useState([]);
@@ -282,6 +283,7 @@ export default function SubscriberSummaryReportPanel() {
   const [draftStart, setDraftStart] = useState(defaultStart);
   const [draftEnd, setDraftEnd] = useState(defaultEnd);
   const [draftDept, setDraftDept] = useState("");
+  const [draftSubGroup, setDraftSubGroup] = useState("");
   const [draftDir, setDraftDir] = useState("all");
   const [draftSearch, setDraftSearch] = useState("");
   const [draftExtensions, setDraftExtensions] = useState([]);
@@ -308,6 +310,7 @@ export default function SubscriberSummaryReportPanel() {
     setDraftStart(startDate);
     setDraftEnd(endDate);
     setDraftDept(department);
+    setDraftSubGroup(subscriberGroup);
     setDraftDir(direction);
     setDraftSearch(searchQuery);
     setDraftExtensions(selectedExtensions);
@@ -344,6 +347,7 @@ export default function SubscriberSummaryReportPanel() {
     setStartDate(draftStart);
     setEndDate(draftEnd);
     setDepartment(draftDept);
+    setSubscriberGroup(draftSubGroup);
     setDirection(draftDir);
     setSearchQuery(draftSearch);
     setSelectedExtensions(draftExtensions);
@@ -355,12 +359,14 @@ export default function SubscriberSummaryReportPanel() {
     setDraftStart(defaultStart);
     setDraftEnd(defaultEnd);
     setDraftDept("");
+    setDraftSubGroup("");
     setDraftDir("all");
     setDraftSearch("");
     setDraftExtensions([]);
     setStartDate(defaultStart);
     setEndDate(defaultEnd);
     setDepartment("");
+    setSubscriberGroup("");
     setDirection("all");
     setSearchQuery("");
     setSelectedExtensions([]);
@@ -372,6 +378,7 @@ export default function SubscriberSummaryReportPanel() {
     startDate !== defaultStart ||
       endDate !== defaultEnd ||
       department ||
+      subscriberGroup ||
       direction !== "all" ||
       selectedExtensions.length > 0 ||
       searchQuery.trim()
@@ -431,6 +438,7 @@ export default function SubscriberSummaryReportPanel() {
         end_date: endDate,
         direction,
         ...(department ? { department } : {}),
+        ...(subscriberGroup ? { subscriber_group: subscriberGroup } : {}),
         ...(selectedExtensions.length > 0 ? { extensions: selectedExtensions.join(",") } : {}),
         ...(searchQuery.trim() ? { search: searchQuery.trim() } : {})
       });
@@ -443,7 +451,7 @@ export default function SubscriberSummaryReportPanel() {
     } finally {
       setLoading(false);
     }
-  }, [API_BASE, startDate, endDate, department, direction, selectedExtensions, searchQuery]);
+  }, [API_BASE, startDate, endDate, department, subscriberGroup, direction, selectedExtensions, searchQuery]);
 
   useEffect(() => {
     fetchReport();
@@ -487,6 +495,7 @@ export default function SubscriberSummaryReportPanel() {
       "Dahili": r.extension,
       "Abone Adı": r.name,
       "Departman": r.department || "-",
+      "Abone Grupları": Array.isArray(r.subscriber_groups) && r.subscriber_groups.length ? r.subscriber_groups.join(", ") : "-",
       "Durum": r.is_online ? "Çevrimiçi" : "Çevrimdışı",
       "Gelen Toplam": r.inbound_total,
       "Gelen Cevaplanan": r.inbound_answered,
@@ -609,6 +618,7 @@ export default function SubscriberSummaryReportPanel() {
   };
 
   const departments = report?.departments || [];
+  const subscriberGroups = report?.subscriber_groups || [];
 
   useStageRevealObserver(panelRef, `subscriber-summary-${showCharts ? "charts" : "table"}-${loading ? "loading" : "ready"}`);
 
@@ -690,6 +700,11 @@ export default function SubscriberSummaryReportPanel() {
             {department && (
               <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
                 Departman: {department}
+              </span>
+            )}
+            {subscriberGroup && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Abone Grubu: {subscriberGroups.find((g) => String(g.id) === String(subscriberGroup) || g.name === subscriberGroup)?.name || subscriberGroup}
               </span>
             )}
             {selectedExtensions.length > 0 && (
@@ -1255,8 +1270,8 @@ export default function SubscriberSummaryReportPanel() {
                 />
               </div>
 
-              {/* Direction & Department */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Direction, Department & Subscriber Group */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                     Çağrı Yönü
@@ -1284,6 +1299,23 @@ export default function SubscriberSummaryReportPanel() {
                     {departments.map((d) => (
                       <option key={d} value={d}>
                         {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Abone Grubu
+                  </label>
+                  <select
+                    value={draftSubGroup}
+                    onChange={(e) => setDraftSubGroup(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${ring}`}
+                  >
+                    <option value="">Tüm Abone Grupları</option>
+                    {subscriberGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} ({g.member_count || 0})
                       </option>
                     ))}
                   </select>

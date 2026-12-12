@@ -446,7 +446,7 @@ export default function EventLogsPanel({ backendHost }) {
     "reports-dialer-callback": "Raporlar: Kampanya & Geri Arama",
     "reports-queue-sla": "Raporlar: Kuyruk SLA & Hız Dilimleri",
     "reports-repeat-callers": "Raporlar: Tekrar Eden Arayanlar",
-    "reports-dept-pickup": "Raporlar: Departman & Çağrı Toplama",
+    "reports-dept-pickup": "Raporlar: Departman & Abone Grubu Raporu",
     "reports-voip-quality": "Raporlar: VoIP & Ses Kalitesi (MOS)",
     "reports-forwarding-gsm": "Raporlar: Yönlendirme (Follow-Me / GSM)",
     "reports-supervisor-audit": "Raporlar: Süpervizör Dinleme & Müdahale",

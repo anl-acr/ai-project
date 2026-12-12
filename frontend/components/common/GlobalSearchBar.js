@@ -728,6 +728,16 @@ export default function GlobalSearchBar({
         run: () => navigateTo("reports-subscriber-summary")
       },
       {
+        id: "menu-reports-dept-pickup",
+        category: "menu",
+        groupLabel: "Raporlar & Analitik",
+        title: "Departman & Abone Grubu Raporu",
+        subtitle: "Departman, abone grubu, lokasyon ve çağrı toplama (*8) bazlı çağrı analitiği",
+        keywords: "departman abone grubu lokasyon çağrı toplama pickup rapor",
+        icon: Users,
+        run: () => navigateTo("reports-dept-pickup")
+      },
+      {
         id: "menu-reports-direct-missed",
         category: "menu",
         groupLabel: "Raporlar & Analitik",

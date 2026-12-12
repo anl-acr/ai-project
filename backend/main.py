@@ -59705,18 +59705,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.94",
+        "version": "v3.15.95",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.94",
+                "version": "v3.15.95",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Birleşik Departman & Abone Grubu Raporu + Pickup-Farkındalıklı Hesaplama & Abone Grubu Filtresi",
+                "summary": "Santral Raporları altına Departmanlar, Abone Grupları, Lokasyonlar ve Çağrı Toplama (*8) sekmelerini tek çatıda toplayan gelişmiş rapor ekranı eklendi; pickup ile çekilen çağrıların cevaplandı sayılması, üye bazlı açılır kırılım, tıklanabilir detay popup'ları + Excel dışa aktarma ve Abone Çağrı Özeti'ne Abone Grubu filtresi eklendi.",
+                "features": [
+                    {
+                        "title": "Departman, Abone Grubu, Lokasyon & Pickup (*8) Tek Rapor Motoru",
+                        "desc": "GET /api/reports/group-summary ile tüm birimlerin gelen/giden/dahili (cevaplanan & cevapsız), ortalama konuşma/çalma süresi, aktif/pasif üye durumu ve 0 çağrılı pasif birimleri raporlanır."
+                    },
+                    {
+                        "title": "Pickup (*8 / **Dahili) Cevaplandı Garantisi",
+                        "desc": "Bir departmandaki aboneye gelen çağrı başka bir abone tarafından çekilip açıldığında çağrı cevapsız yazılmaz; cevaplayan departman/üyeye Cevaplandı + Pickup (*8) olarak işlenir."
+                    },
+                    {
+                        "title": "Üye Kırılımı, Tıklanabilir Detay Popup'ı & Abone Grubu Filtresi",
+                        "desc": "Satır tıklamayla birim içi üye dağılımı açılır, tüm rakamlardan filtrelenmiş çağrı detayı popup + Excel indirilebilir; Abone Çağrı Özeti ekranına da Abone Grubu filtresi eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.94",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kayıp Çağrılar Ekranı Sadece Kuyruk Çağrılarına Ayrıldı",
                 "summary": "Mesai dışı kişisel/AI cevapsız çağrılar artık yalnızca Kişisel Çağrı Geçmişim ekranında listelenir; Kayıp Çağrılar & Geri Arama Planlayıcı listesi yalnızca kuyruktan düşen yanıtlanmamış çağrılar için temiz tutuldu.",
                 "features": [
@@ -72480,11 +72503,112 @@ async def get_ring_groups_report_endpoint(
     )
 
 
+async def _load_merged_tenant_users_for_pbx_reports(db: AsyncSession, target_tenant: str) -> List[Dict[str, Any]]:
+    """Merges PostgreSQL SystemUser rows + settings_db['users'] with resolved department/location names."""
+    all_deps = [
+        d for d in (settings_db.get("departments", []) or [])
+        if isinstance(d, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(d.get("tenant_id"), target_tenant))
+    ]
+    all_locs = [
+        lc for lc in (settings_db.get("locations", []) or [])
+        if isinstance(lc, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(lc.get("tenant_id"), target_tenant))
+    ]
+    dept_map = {str(d.get("id")): str(d.get("name") or "").strip() for d in all_deps if d.get("id") is not None}
+    loc_map = {str(lc.get("id")): str(lc.get("name") or "").strip() for lc in all_locs if lc.get("id") is not None}
+
+    merged_by_ext: Dict[str, Dict[str, Any]] = {}
+    try:
+        stmt_u = select(SystemUser)
+        if not is_global_tenant(target_tenant):
+            if is_default_tenant(target_tenant):
+                stmt_u = stmt_u.where(or_(SystemUser.tenant_id == "tenant-default", SystemUser.tenant_id == "default", SystemUser.tenant_id.is_(None)))
+            else:
+                stmt_u = stmt_u.where(SystemUser.tenant_id == target_tenant)
+        res_u = await db.execute(stmt_u)
+        for su in res_u.scalars().all():
+            ext_s = str(getattr(su, "extension", "") or "").strip()
+            if not ext_s:
+                continue
+            d_id = str(getattr(su, "department_id", "") or "").strip()
+            l_id = str(getattr(su, "location_id", "") or "").strip()
+            merged_by_ext[ext_s] = {
+                "id": getattr(su, "id", None),
+                "extension": ext_s,
+                "name": str(getattr(su, "full_name", "") or "").strip() or f"Dahili {ext_s}",
+                "full_name": str(getattr(su, "full_name", "") or "").strip() or f"Dahili {ext_s}",
+                "username": str(getattr(su, "email", "") or "").strip(),
+                "role": str(getattr(su, "role", "") or "user"),
+                "department_id": d_id,
+                "department": dept_map.get(d_id, ""),
+                "department_name": dept_map.get(d_id, ""),
+                "location_id": l_id,
+                "location": loc_map.get(l_id, ""),
+                "location_name": loc_map.get(l_id, ""),
+                "tenant_id": getattr(su, "tenant_id", target_tenant),
+            }
+    except Exception:
+        pass
+
+    for u in (settings_db.get("users", []) or []):
+        if not isinstance(u, dict):
+            continue
+        if not is_global_tenant(target_tenant) and not _tenant_owns_record(u.get("tenant_id"), target_tenant):
+            continue
+        ext_s = str(u.get("extension") or "").strip()
+        if not ext_s:
+            continue
+        d_id = str(u.get("department_id") or "").strip()
+        l_id = str(u.get("location_id") or "").strip()
+        d_nm = str(u.get("department_name") or "").strip() or dept_map.get(d_id, "") or str(u.get("department") or "").strip()
+        l_nm = str(u.get("location_name") or "").strip() or loc_map.get(l_id, "") or str(u.get("location") or "").strip()
+        if ext_s in merged_by_ext:
+            cur = merged_by_ext[ext_s]
+            if not cur.get("department") and d_nm:
+                cur["department"] = d_nm
+                cur["department_name"] = d_nm
+                cur["department_id"] = d_id
+            if not cur.get("location") and l_nm:
+                cur["location"] = l_nm
+                cur["location_name"] = l_nm
+                cur["location_id"] = l_id
+            for extra_k in ("mac_address", "phone_mac", "phone_model", "device_model"):
+                if u.get(extra_k) and not cur.get(extra_k):
+                    cur[extra_k] = u.get(extra_k)
+        else:
+            merged_by_ext[ext_s] = {
+                **u,
+                "extension": ext_s,
+                "department": d_nm,
+                "department_name": d_nm,
+                "location": l_nm,
+                "location_name": l_nm,
+            }
+    return list(merged_by_ext.values())
+
+
+def _collect_live_reg_endpoints(tenant_users: List[Dict[str, Any]]) -> Dict[str, Any]:
+    reg_endpoints = {}
+    try:
+        from backend.services.ami_manager import registered_endpoints as _sub_reg_eps
+        _raw_map = getattr(_sub_reg_eps, "_endpoints", None) or getattr(_sub_reg_eps, "endpoints", None)
+        if isinstance(_raw_map, dict):
+            reg_endpoints = dict(_raw_map)
+        else:
+            for u_t in tenant_users:
+                e_s = str(u_t.get("extension") or "").strip()
+                if e_s and e_s in _sub_reg_eps:
+                    reg_endpoints[e_s] = {"ip": _sub_reg_eps.get_ip(e_s) or "", "registered": True}
+    except Exception:
+        reg_endpoints = {}
+    return reg_endpoints
+
+
 @app.get("/api/reports/subscriber-summary")
 async def get_subscriber_summary_report_endpoint(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     department: Optional[str] = "",
+    subscriber_group: Optional[str] = "",
     direction: Optional[str] = "all",
     search: Optional[str] = "",
     extensions: Optional[str] = "",
@@ -72516,48 +72640,125 @@ async def get_subscriber_summary_report_endpoint(
     stmt = select(Call).where(Call.start_time >= start_utc, Call.start_time <= end_utc).order_by(Call.start_time.desc())
     if not is_global_tenant(target_tenant):
         if is_default_tenant(target_tenant):
-            stmt = stmt.where(or_(Call.tenant_id == "tenant-default", Call.tenant_id.is_(None)))
+            stmt = stmt.where(or_(Call.tenant_id == "tenant-default", Call.tenant_id == "default", Call.tenant_id.is_(None)))
         else:
             stmt = stmt.where(Call.tenant_id == target_tenant)
     stmt = stmt.limit(20000)
     res = await db.execute(stmt)
     calls_rows = res.scalars().all()
 
-    # Scope subscribers & contacts to active tenant
-    all_users = settings_db.get("users", []) or []
-    tenant_users = [
-        u for u in all_users
-        if isinstance(u, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(u.get("tenant_id"), target_tenant))
-    ]
+    tenant_users = await _load_merged_tenant_users_for_pbx_reports(db, target_tenant)
     all_contacts = settings_db.get("contacts", []) or []
     tenant_contacts = [
         c for c in all_contacts
         if isinstance(c, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(c.get("tenant_id"), target_tenant))
     ]
-
-    reg_endpoints = {}
-    try:
-        from backend.services.ami_manager import registered_endpoints as _sub_reg_eps
-        _raw_map = getattr(_sub_reg_eps, "_endpoints", None) or getattr(_sub_reg_eps, "endpoints", None)
-        if isinstance(_raw_map, dict):
-            reg_endpoints = dict(_raw_map)
-        else:
-            for u_t in tenant_users:
-                e_s = str(u_t.get("extension") or "").strip()
-                if e_s and e_s in _sub_reg_eps:
-                    reg_endpoints[e_s] = {"ip": _sub_reg_eps.get_ip(e_s) or "", "registered": True}
-    except Exception:
-        reg_endpoints = {}
+    tenant_sub_groups = [
+        g for g in (settings_db.get("subscriber_groups", []) or [])
+        if isinstance(g, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(g.get("tenant_id"), target_tenant))
+    ]
+    reg_endpoints = _collect_live_reg_endpoints(tenant_users)
 
     return build_subscriber_summary_report(
         calls=calls_rows,
         users=tenant_users,
         registered_endpoints=reg_endpoints,
         department=str(department or ""),
+        subscriber_group=str(subscriber_group or ""),
+        subscriber_groups=tenant_sub_groups,
         direction=str(direction or "all"),
         search=str(search or ""),
         extensions=str(extensions or ""),
         contacts=tenant_contacts,
+    )
+
+
+@app.get("/api/reports/group-summary")
+async def get_group_summary_report_endpoint(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    start_time: Optional[str] = "00:00",
+    end_time: Optional[str] = "23:59",
+    direction: Optional[str] = "all",
+    search: Optional[str] = "",
+    group_ids: Optional[str] = "",
+    user_info: dict = Depends(get_user_info),
+    db: AsyncSession = Depends(get_db),
+):
+    """Unified Department, Subscriber Group, Location & Call Pickup (*8) Summary Report."""
+    from backend.services.pbx_reports_service import build_group_summary_report
+
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+
+    def _parse_dt_tr(raw_d: Optional[str], raw_t: Optional[str], end_of_day: bool = False) -> datetime.datetime:
+        hh, mm, ss = (23, 59, 59) if end_of_day else (0, 0, 0)
+        if raw_t and ":" in str(raw_t):
+            try:
+                parts = str(raw_t).strip().split(":")
+                hh = max(0, min(23, int(parts[0])))
+                mm = max(0, min(59, int(parts[1])))
+                ss = 59 if end_of_day else 0
+            except Exception:
+                pass
+        if raw_d:
+            s = str(raw_d).strip()[:10]
+            try:
+                dt = datetime.datetime.strptime(s, "%Y-%m-%d").replace(hour=hh, minute=mm, second=ss)
+                return dt - datetime.timedelta(hours=3)
+            except Exception:
+                pass
+        base = now_tr.replace(hour=hh, minute=mm, second=ss) if end_of_day else (now_tr - datetime.timedelta(days=30)).replace(hour=hh, minute=mm, second=ss)
+        return base - datetime.timedelta(hours=3)
+
+    start_utc = _parse_dt_tr(start_date, start_time, end_of_day=False)
+    end_utc = _parse_dt_tr(end_date, end_time, end_of_day=True)
+
+    stmt = select(Call).where(Call.start_time >= start_utc, Call.start_time <= end_utc).order_by(Call.start_time.desc())
+    if not is_global_tenant(target_tenant):
+        if is_default_tenant(target_tenant):
+            stmt = stmt.where(or_(Call.tenant_id == "tenant-default", Call.tenant_id == "default", Call.tenant_id.is_(None)))
+        else:
+            stmt = stmt.where(Call.tenant_id == target_tenant)
+    stmt = stmt.limit(25000)
+    res = await db.execute(stmt)
+    calls_rows = res.scalars().all()
+
+    tenant_users = await _load_merged_tenant_users_for_pbx_reports(db, target_tenant)
+    tenant_depts = [
+        d for d in (settings_db.get("departments", []) or [])
+        if isinstance(d, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(d.get("tenant_id"), target_tenant))
+    ]
+    tenant_sub_groups = [
+        g for g in (settings_db.get("subscriber_groups", []) or [])
+        if isinstance(g, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(g.get("tenant_id"), target_tenant))
+    ]
+    tenant_locs = [
+        lc for lc in (settings_db.get("locations", []) or [])
+        if isinstance(lc, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(lc.get("tenant_id"), target_tenant))
+    ]
+    tenant_pickup_groups = [
+        pg for pg in (settings_db.get("call_pickup_groups", []) or [])
+        if isinstance(pg, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(pg.get("tenant_id"), target_tenant))
+    ]
+    tenant_contacts = [
+        c for c in (settings_db.get("contacts", []) or [])
+        if isinstance(c, dict) and (is_global_tenant(target_tenant) or _tenant_owns_record(c.get("tenant_id"), target_tenant))
+    ]
+    reg_endpoints = _collect_live_reg_endpoints(tenant_users)
+
+    return build_group_summary_report(
+        calls=calls_rows,
+        users=tenant_users,
+        departments_cfg=tenant_depts,
+        subscriber_groups_cfg=tenant_sub_groups,
+        locations_cfg=tenant_locs,
+        pickup_groups_cfg=tenant_pickup_groups,
+        registered_endpoints=reg_endpoints,
+        contacts=tenant_contacts,
+        direction=str(direction or "all"),
+        search=str(search or ""),
+        group_ids=str(group_ids or ""),
     )
 
 

@@ -64,7 +64,7 @@ const DEFAULT_REPORT_MODULES = {
   reports_dialer_callback: "Kampanya & Geri Arama",
   reports_queue_sla: "Kuyruk SLA & Hız Dilimleri",
   reports_repeat_callers: "Tekrar Eden Arayanlar",
-  reports_dept_pickup: "Departman & Çağrı Toplama",
+  reports_dept_pickup: "Departman & Abone Grubu Raporu",
   reports_voip_quality: "VoIP & Ses Kalitesi (MOS)",
   reports_forwarding_gsm: "Çağrı Yönlendirme (Follow-Me / GSM)",
   reports_supervisor_audit: "Süpervizör Dinleme & Müdahale",
