@@ -59705,18 +59705,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.96",
+        "version": "v3.15.97",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.96",
+                "version": "v3.15.97",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Departman & Abone Grubu Raporu Tam Genişlik (w-full) Düzeni",
+                "summary": "Çağrı Toplama (*8) sekmesine geçildiğinde kapsayıcı genişliğinin daralmasına neden olan eksik w-full sınıfı giderildi; tüm sekmeler sabit tam genişlikte açılır.",
+                "features": [
+                    {
+                        "title": "Sekmeler Arası Sabit Tam Genişlik",
+                        "desc": "Departmanlar, Abone Grupları, Lokasyonlar ve Çağrı Toplama (*8) sekmeleri arasında geçiş yapılırken panel genişliği sabit kalır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.96",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Departman & Abone Grubu Raporu Standart Büyüteç Detay Popup'ı",
                 "summary": "Departman & Abone Grubu Raporu tablosundaki satır içi aşağı açılır ok kaldırılarak diğer tüm santral raporlarıyla tutarlı şekilde en sağa Detay (büyüteç) butonu ve Üye Kırılımı / Çağrı Listesi sekmeli + Excel indirmeli popup eklendi.",
                 "features": [

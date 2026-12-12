@@ -576,7 +576,7 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
       : { total: summary.departments_total || 0, active: summary.departments_active || 0, label: "Departman" };
 
   return (
-    <div ref={panelRef} className="space-y-5">
+    <div ref={panelRef} className="w-full min-w-0 space-y-5 aida-panel-enter">
       {/* Header Card */}
       <div className={`bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm p-4 sm:p-5`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -876,7 +876,7 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
         )
       ) : activeTab === "pickup" ? (
         /* 4th Tab: Call Pickup (*8) Leaderboard + Detailed Log */
-        <div className="space-y-4">
+        <div className="w-full space-y-4">
           <div className={`bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-sm overflow-hidden`}>
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
