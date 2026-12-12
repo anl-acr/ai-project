@@ -217,6 +217,7 @@ export default function CallTechnicalTracePanel({
   const [copiedRawSip, setCopiedRawSip] = useState(false);
   const [downloadingPcap, setDownloadingPcap] = useState(false);
   const [isLogFullscreen, setIsLogFullscreen] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState("diagnostics"); // "diagnostics" | "sip" | "core_log"
   const [aiDiagState, setAiDiagState] = useState(null);
   const [aiDiagLoading, setAiDiagLoading] = useState(false);
   const [aiDiagError, setAiDiagError] = useState("");
@@ -228,6 +229,11 @@ export default function CallTechnicalTracePanel({
     setAiDiagError("");
     setAiDiagLoading(false);
   }, [callId, traceData?.ai_diagnosis]);
+
+  useEffect(() => {
+    setActiveSubTab("diagnostics");
+    setSelectedPacketIdx(null);
+  }, [callId]);
 
   const diagnostics = traceData?.diagnostics || null;
   const activeAiDiag = aiDiagState || traceData?.ai_diagnosis || null;
@@ -525,43 +531,97 @@ export default function CallTechnicalTracePanel({
     );
   }
 
+  const diagDotCls =
+    diagnostics?.severity === "error"
+      ? "bg-rose-500"
+      : diagnostics?.severity === "warning"
+      ? "bg-amber-500"
+      : diagnostics?.severity === "ok"
+      ? "bg-emerald-500"
+      : "bg-sky-500";
+
   return (
-    <div className="shrink-0 flex flex-col gap-4">
-      {/* Top Technical Meta & PCAP Action Strip */}
-      <div className="shrink-0 px-3.5 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] min-w-0">
-          <span className={`px-2 py-0.5 rounded-lg border font-extrabold ${lightBg} ${text} ${borderLight}`}>
-            SIP Paketi: {sipPackets.length}
-          </span>
-          <span className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-300">
-            Asterisk Log: {asteriskLogs.length} satır
-          </span>
+    <div className="flex flex-col h-full min-h-0">
+      {/* Top 3 Sub-Tabs for Teknik İz */}
+      <div className="shrink-0 flex items-center justify-between gap-2 flex-wrap border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-4 pt-2">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("diagnostics")}
+            className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeSubTab === "diagnostics"
+                ? `${border} ${text} bg-white dark:bg-slate-900`
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            }`}
+          >
+            <Sparkles size={13} />
+            <span>Otomatik Sorun Tespit Sistemi</span>
+            {diagnostics && (
+              <span className={`w-2 h-2 rounded-full ${diagDotCls} shrink-0`} title={diagnostics.title} />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("sip")}
+            className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeSubTab === "sip"
+                ? `${border} ${text} bg-white dark:bg-slate-900`
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            }`}
+          >
+            <Network size={13} />
+            <span>SIP Sinyalleşmesi</span>
+            <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${activeSubTab === "sip" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+              {sipPackets.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab("core_log")}
+            className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeSubTab === "core_log"
+                ? `${border} ${text} bg-white dark:bg-slate-900`
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            }`}
+          >
+            <Terminal size={13} />
+            <span>Core Logu</span>
+            <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${activeSubTab === "core_log" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+              {asteriskLogs.length}
+            </span>
+          </button>
+        </div>
+
+        {/* Compact UID + Arşiv + [↓ pcap] on right of sub-tab bar */}
+        <div className="flex items-center gap-2 pb-1.5 shrink-0">
           {Number(traceData?.stored_bytes || 0) > 0 && (
-            <span className="px-2 py-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300" title="Sıkıştırılmış (gzip) arşiv boyutu — RTP hariç">
-              Arşiv: {formatBytes(traceData.stored_bytes)}
+            <span className="px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-800 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300" title="Sıkıştırılmış (gzip) arşiv boyutu — RTP hariç">
+              {formatBytes(traceData.stored_bytes)}
             </span>
           )}
           {traceData?.asterisk_uniqueid && (
-            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="hidden sm:inline font-mono text-[10px] text-slate-400">
               UID: {traceData.asterisk_uniqueid}
             </span>
           )}
+          <button
+            type="button"
+            onClick={handleDownloadPcap}
+            disabled={!traceData?.has_pcap || downloadingPcap}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-white ${bg} ${hover} shadow-xs flex items-center gap-1.5 shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+            title="SIP sinyalizasyon paketlerini .pcap (Wireshark / sngrep) olarak indir"
+          >
+            <Download size={12} />
+            <span>{downloadingPcap ? "..." : "pcap"}</span>
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={handleDownloadPcap}
-          disabled={!traceData?.has_pcap || downloadingPcap}
-          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-white ${bg} ${hover} shadow-xs flex items-center gap-1.5 shrink-0 ml-auto transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
-          title="SIP sinyalizasyon paketlerini .pcap (Wireshark / sngrep) olarak indir"
-        >
-          <Download size={12} />
-          <span>{downloadingPcap ? "..." : "pcap"}</span>
-        </button>
       </div>
 
-      {/* SECTION 0: INSTANT TELECOM DIAGNOSTICS + ON-DEMAND AI DEEP DIAGNOSIS */}
-      {diagnostics && (() => {
+      {/* Scrollable Sub-Tab Body */}
+      <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+
+      {/* SUB-TAB 1: OTOMATİK SORUN TESPİT SİSTEMİ */}
+      {activeSubTab === "diagnostics" && diagnostics && (() => {
         const dt = getDiagTheme(diagnostics.severity);
         const StatusIcon = dt.Icon;
         return (
@@ -761,7 +821,8 @@ export default function CallTechnicalTracePanel({
         );
       })()}
 
-      {/* SECTION 1: SIP SIGNALING LADDER (INVITE / 180 / 200 OK / ACK / BYE) */}
+      {/* SUB-TAB 2: SIP SİNYALLEŞMESİ (INVITE / 180 / 200 OK / ACK / BYE) */}
+      {activeSubTab === "sip" && (
       <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 shrink-0">
@@ -857,14 +918,16 @@ export default function CallTechnicalTracePanel({
                 <span>{copiedRawSip ? "Kopyalandı" : "Kopyala"}</span>
               </button>
             </div>
-            <pre className="text-[10px] font-mono leading-relaxed text-emerald-300/95 whitespace-pre-wrap break-all max-h-[210px] overflow-y-auto">
+            <pre className="text-[10.5px] font-mono leading-relaxed text-emerald-300/95 whitespace-pre-wrap break-all max-h-[280px] overflow-y-auto">
               {activePacket.raw || activePacket.raw_text || "Ham paket gövdesi bulunamadı."}
             </pre>
           </div>
         )}
       </div>
+      )}
 
-      {/* SECTION 2: FILTERED ASTERISK / DIALPLAN LOGS */}
+      {/* SUB-TAB 3: CORE LOGU (ASTERISK -RVVVV) */}
+      {activeSubTab === "core_log" && (
       <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -925,7 +988,7 @@ export default function CallTechnicalTracePanel({
               : "Arama kriterine uyan log satırı bulunamadı."}
           </div>
         ) : (
-          <div className="bg-slate-950 text-slate-200 p-3 font-mono text-[10.5px] leading-relaxed max-h-[440px] overflow-auto space-y-0.5">
+          <div className="bg-slate-950 text-slate-200 p-3 font-mono text-[11px] leading-relaxed max-h-[560px] overflow-auto space-y-0.5">
             {filteredLogs.map((ln, i) => (
               <div key={i} className="flex gap-2.5 hover:bg-slate-900/80 px-1 rounded whitespace-pre">
                 <span className="text-slate-600 select-none w-7 text-right shrink-0">{i + 1}</span>
@@ -934,6 +997,8 @@ export default function CallTechnicalTracePanel({
             ))}
           </div>
         )}
+      </div>
+      )}
       </div>
 
       {/* Fullscreen Asterisk Console Log Viewer Modal */}

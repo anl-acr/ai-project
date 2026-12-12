@@ -306,7 +306,9 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   const [selectedCall, setSelectedCall] = useState(null);
   const [timelineQualityData, setTimelineQualityData] = useState(null);
   const [timelineQualityLoading, setTimelineQualityLoading] = useState(false);
-  const [timelineActiveTab, setTimelineActiveTab] = useState("overview"); // "overview" | "quality" | "flow"
+  const [timelineActiveTab, setTimelineActiveTab] = useState("overview"); // "overview" | "quality" | "flow" | "technical"
+  const [timelineOverviewSubTab, setTimelineOverviewSubTab] = useState("summary"); // "summary" | "recordings"
+  const [timelineFlowSubTab, setTimelineFlowSubTab] = useState("chronology"); // "chronology" | "visual" | "queue"
   const [transcripts, setTranscripts] = useState([]);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isColumnSelectOpen, setIsColumnSelectOpen] = useState(false);
@@ -1552,6 +1554,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     setTimelineQualityLoading(true);
     setTimelineQualityData(null);
     setTimelineActiveTab("overview");
+    setTimelineOverviewSubTab("summary");
+    setTimelineFlowSubTab("chronology");
     const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
     const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
     fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedTimelineCall.id)}/quality`, {
@@ -8067,12 +8071,10 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl w-full ${
-                timelineActiveTab === "flow" && hasTimelineVisualFlow && cdrFlowViewMode !== "list" ? "max-w-4xl" : "max-w-2xl"
-              } max-h-[88vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 transition-all`}
+              className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl w-[95vw] max-w-6xl h-[88vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 transition-all"
             >
               {/* Fixed Header */}
-              <div className="px-6 pt-5 pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-slate-50/40 dark:bg-slate-950/40">
+              <div className="px-6 pt-4 pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-slate-50/40 dark:bg-slate-950/40">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 border ${lightBg} ${text} ${borderLight}`}>
                     <Search size={16} />
@@ -8111,83 +8113,46 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               </div>
 
-              {/* Clean 3/4-Tab Navigation Bar */}
-              <div className={`grid ${canViewTechTrace ? "grid-cols-4" : "grid-cols-3"} border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 shrink-0 px-3 pt-1.5 gap-1`}>
-                <button
-                  type="button"
-                  onClick={() => setTimelineActiveTab("overview")}
-                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
-                    timelineActiveTab === "overview"
-                      ? `${border} ${text} bg-white dark:bg-slate-900`
-                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                  }`}
-                >
-                  <Play size={13} />
-                  <span>Özet &amp; Kayıtlar</span>
-                  {modalAudioSegments.length > 0 && (
-                    <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono ${timelineActiveTab === "overview" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
-                      {modalAudioSegments.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTimelineActiveTab("quality")}
-                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
-                    timelineActiveTab === "quality"
-                      ? `${border} ${text} bg-white dark:bg-slate-900`
-                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                  }`}
-                >
-                  <Activity size={13} />
-                  <span>Ses Kalitesi &amp; Hat</span>
-                  {timelineQualityData?.has_quality_data && (
-                    <span className={`w-2 h-2 rounded-full ${qualityDotColor} shrink-0`} title={timelineQualityData.overall_label} />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTimelineActiveTab("flow")}
-                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
-                    timelineActiveTab === "flow"
-                      ? `${border} ${text} bg-white dark:bg-slate-900`
-                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                  }`}
-                >
-                  <GitMerge size={13} />
-                  <span>Arama Akışı</span>
-                  {(timelineTechTraceData?.chronology?.length || timelineSteps.length) > 0 && (
-                    <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono ${timelineActiveTab === "flow" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
-                      {timelineTechTraceData?.chronology?.length || timelineSteps.length}
-                    </span>
-                  )}
-                </button>
-                {canViewTechTrace && (
-                <button
-                  type="button"
-                  onClick={() => setTimelineActiveTab("technical")}
-                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
-                    timelineActiveTab === "technical"
-                      ? `${border} ${text} bg-white dark:bg-slate-900`
-                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                  }`}
-                >
-                  <Terminal size={13} />
-                  <span>Teknik İz</span>
-                  {Number(timelineTechTraceData?.sip_packet_count || 0) > 0 && (
-                    <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono ${timelineActiveTab === "technical" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
-                      {timelineTechTraceData.sip_packet_count}
-                    </span>
-                  )}
-                </button>
-                )}
-              </div>
+              {/* Spacious 2-Column Workspace: Main Content (Left) + Primary Navigation Rail (Right) */}
+              <div className="flex-1 min-h-0 flex flex-col-reverse md:flex-row overflow-hidden">
 
-              {/* Scrollable Tab Body */}
-              <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+              {/* LEFT MAIN CONTENT AREA */}
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
 
-              {/* TAB 1: ÖZET & SES KAYITLARI */}
+              {/* TAB 1: ÖZET & SES KAYITLARI (2 Top Sub-Tabs: Çağrı Özeti | Ses Kayıtları) */}
               {timelineActiveTab === "overview" && (
+              <>
+              <div className="shrink-0 flex items-center gap-1 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-4 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setTimelineOverviewSubTab("summary")}
+                  className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+                    timelineOverviewSubTab === "summary"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <FileText size={13} />
+                  <span>Çağrı Özeti &amp; Detaylar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimelineOverviewSubTab("recordings")}
+                  className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+                    timelineOverviewSubTab === "recordings"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Volume2 size={13} />
+                  <span>Ses Kayıtları</span>
+                  <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${timelineOverviewSubTab === "recordings" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                    {modalAudioSegments.length}
+                  </span>
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+              {timelineOverviewSubTab === "summary" && (
               <>
               {/* Call Summary Panel */}
               <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50/50 dark:bg-slate-955/20 border border-slate-100 dark:border-slate-850 rounded-2xl">
@@ -8341,9 +8306,12 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               )}
 
-              {/* Görüşme Ses Kayıtları (Tek Birleşik Ana Kayıt + Bölüm & Ara Görüşme Kayıtları) */}
-              {modalAudioSegments.length > 0 && (
-                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex flex-col gap-3">
+              {/* Görüşme Ses Kayıtları Sub-Tab */}
+              </>
+              )}
+              {timelineOverviewSubTab === "recordings" && (
+              modalAudioSegments.length > 0 ? (
+                <div className="shrink-0 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <div className={"h-7 w-7 rounded-xl flex items-center justify-center text-white shrink-0 " + bg}>
@@ -8527,23 +8495,80 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                     ))}
                   </div>
                 </div>
+              ) : (
+                <div className="p-8 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 text-center text-xs font-semibold text-slate-400">
+                  Bu çağrıya ait ses kaydı bulunmamaktadır.
+                </div>
+              )
               )}
+              </div>
               </>
               )}
 
               {/* TAB 2: SES KALİTESİ & HAT TEŞHİSİ */}
               {timelineActiveTab === "quality" && (
-                <DualLegCallQualityCard
-                  qualityData={timelineQualityData}
-                  loading={timelineQualityLoading}
-                />
+                <div className="flex-1 overflow-y-auto p-5">
+                  <DualLegCallQualityCard
+                    qualityData={timelineQualityData}
+                    loading={timelineQualityLoading}
+                  />
+                </div>
               )}
 
-              {/* TAB 3: ARAMA AKIŞI & DTMF */}
+              {/* TAB 3: ARAMA AKIŞI & DTMF (Top Sub-Tabs: Kronoloji Listesi | Görsel Akış Şeması | Kuyruk Serüveni) */}
               {timelineActiveTab === "flow" && (
               <>
-              {/* Kuyruk İçi Serüven (Queue Journey: Giriş Sırası, Denenen Temsilciler, RONA, Yanıtlayan & Hold) */}
-              {modalQueueJourneySteps.length > 0 && (
+              <div className="shrink-0 flex items-center gap-1 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-4 pt-2 overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => setTimelineFlowSubTab("chronology")}
+                  className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                    timelineFlowSubTab === "chronology"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <ListChecks size={13} />
+                  <span>Kronoloji Listesi</span>
+                  {(timelineTechTraceData?.chronology?.length || timelineSteps.length) > 0 && (
+                    <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${timelineFlowSubTab === "chronology" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                      {timelineTechTraceData?.chronology?.length || timelineSteps.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimelineFlowSubTab("visual")}
+                  className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                    timelineFlowSubTab === "visual"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <GitMerge size={13} />
+                  <span>Görsel Akış Şeması</span>
+                </button>
+                {modalQueueJourneySteps.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTimelineFlowSubTab("queue")}
+                  className={`px-3.5 py-2 rounded-t-xl text-xs font-extrabold flex items-center gap-1.5 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                    timelineFlowSubTab === "queue"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Users size={13} />
+                  <span>Kuyruk Serüveni</span>
+                  <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${timelineFlowSubTab === "queue" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                    {modalQueueJourneySteps.length}
+                  </span>
+                </button>
+                )}
+              </div>
+              <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+              {/* Kuyruk İçi Serüven Sub-Tab */}
+              {timelineFlowSubTab === "queue" && modalQueueJourneySteps.length > 0 && (
                 <div className="p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 min-w-0">
@@ -8709,7 +8734,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
               )}
 
               {/* Arama Akış Yönetimi — Menü & Basılan Digit (DTMF) Özeti */}
-              {modalIvrEvents.length > 0 && (
+              {timelineFlowSubTab === "chronology" && modalIvrEvents.length > 0 && (
                 <div className={"p-3 rounded-2xl border flex flex-col gap-2 " + borderLight + " " + lightBg}>
                   <div className="flex items-center justify-between">
                     <span className={"text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 " + text}>
@@ -8764,54 +8789,31 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               )}
 
-              {/* Görsel Arama Akışı (Geçmiş Çağrı İzi) & Görünüm Seçicisi */}
-              {(hasTimelineVisualFlow || timelineCallFlowLoading) && (
+              {/* Görsel Arama Akışı (Geçmiş Çağrı İzi) Sub-Tab */}
+              {timelineFlowSubTab === "visual" && (
                 <div className="shrink-0 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                      <GitMerge size={12} className={text} />
-                      Arama Akış Yolculuğu
-                    </span>
-                    <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700">
-                      {[
-                        { id: "both", label: "İkisi Birlikte" },
-                        { id: "visual", label: "Görsel Akış" },
-                        { id: "list", label: "Liste" },
-                      ].map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => handleChangeCdrFlowViewMode(opt.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
-                            cdrFlowViewMode === opt.id
-                              ? `${bg} text-white shadow-xs`
-                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {timelineCallFlowLoading && !hasTimelineVisualFlow && cdrFlowViewMode !== "list" && (
-                    <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                  {timelineCallFlowLoading && !hasTimelineVisualFlow ? (
+                    <div className="p-8 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
                       <RefreshCw size={13} className="animate-spin" />
                       <span>Geçmiş arama akışı görseli yükleniyor...</span>
                     </div>
-                  )}
-                  {hasTimelineVisualFlow && cdrFlowViewMode !== "list" && (
+                  ) : hasTimelineVisualFlow ? (
                     <LiveCallFlowCanvas
                       workflow={timelineCallFlowData.workflow}
                       trace={timelineCallFlowData.trace}
                       isLive={false}
-                      heightClass={cdrFlowViewMode === "visual" ? "h-[460px]" : "h-[340px]"}
+                      heightClass="h-[540px]"
                     />
+                  ) : (
+                    <div className="p-8 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 text-center text-xs font-semibold text-slate-400">
+                      Bu çağrı için görsel arama akışı şeması bulunamadı.
+                    </div>
                   )}
                 </div>
               )}
 
-              {/* Chronological Step Table (`Tarih | İşlem | Bilgi`) */}
-              {(!hasTimelineVisualFlow || cdrFlowViewMode !== "visual") && (
+              {/* Chronological Step Table (`Tarih | İşlem | Bilgi`) Sub-Tab */}
+              {timelineFlowSubTab === "chronology" && (
                 <CallChronologyTable
                   chronology={timelineTechTraceData?.chronology}
                   fallbackSteps={timelineSteps}
@@ -8820,18 +8822,136 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                   loading={timelineTechTraceLoading}
                 />
               )}
+              </div>
               </>
               )}
 
-              {/* TAB 4: TEKNİK İZ (SIP SİNYALİZASYON, .PCAP & ASTERISK LOGU) */}
+              {/* TAB 4: TEKNİK İZ (3 Top Sub-Tabs: Otomatik Sorun Tespit | SIP Sinyalleşmesi | Core Logu) */}
               {timelineActiveTab === "technical" && canViewTechTrace && (
-                <CallTechnicalTracePanel
-                  traceData={timelineTechTraceData}
-                  loading={timelineTechTraceLoading}
-                  callId={selectedTimelineCall?.id}
-                  backendHost={backendHost}
-                />
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                  <CallTechnicalTracePanel
+                    traceData={timelineTechTraceData}
+                    loading={timelineTechTraceLoading}
+                    callId={selectedTimelineCall?.id}
+                    backendHost={backendHost}
+                  />
+                </div>
               )}
+              </div>
+
+              {/* RIGHT VERTICAL NAVIGATION RAIL */}
+              <div className="w-full md:w-56 shrink-0 border-b md:border-b-0 md:border-l border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 flex md:flex-col justify-between gap-3 overflow-x-auto md:overflow-y-auto">
+                <div className="flex md:flex-col gap-1.5 w-full">
+                  <div className="hidden md:block px-2.5 pb-1 text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Çağrı Bölümleri
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTimelineActiveTab("overview")}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between gap-2 transition-all cursor-pointer shrink-0 border ${
+                      timelineActiveTab === "overview"
+                        ? `${lightBg} ${text} ${borderLight} shadow-xs`
+                        : "border-transparent text-slate-600 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-slate-900/70 hover:text-slate-900 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <Play size={14} className="shrink-0" />
+                      <span>Özet &amp; Kayıtlar</span>
+                    </span>
+                    {modalAudioSegments.length > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${timelineActiveTab === "overview" ? `${bg} text-white` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                        {modalAudioSegments.length}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTimelineActiveTab("quality")}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between gap-2 transition-all cursor-pointer shrink-0 border ${
+                      timelineActiveTab === "quality"
+                        ? `${lightBg} ${text} ${borderLight} shadow-xs`
+                        : "border-transparent text-slate-600 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-slate-900/70 hover:text-slate-900 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <Activity size={14} className="shrink-0" />
+                      <span>Ses Kalitesi &amp; Hat</span>
+                    </span>
+                    {timelineQualityData?.has_quality_data && (
+                      <span className={`w-2.5 h-2.5 rounded-full ${qualityDotColor} shrink-0`} title={timelineQualityData.overall_label} />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTimelineActiveTab("flow")}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between gap-2 transition-all cursor-pointer shrink-0 border ${
+                      timelineActiveTab === "flow"
+                        ? `${lightBg} ${text} ${borderLight} shadow-xs`
+                        : "border-transparent text-slate-600 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-slate-900/70 hover:text-slate-900 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <GitMerge size={14} className="shrink-0" />
+                      <span>Arama Akışı</span>
+                    </span>
+                    {(timelineTechTraceData?.chronology?.length || timelineSteps.length) > 0 && (
+                      <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${timelineActiveTab === "flow" ? `${bg} text-white` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                        {timelineTechTraceData?.chronology?.length || timelineSteps.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {canViewTechTrace && (
+                  <button
+                    type="button"
+                    onClick={() => setTimelineActiveTab("technical")}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between gap-2 transition-all cursor-pointer shrink-0 border ${
+                      timelineActiveTab === "technical"
+                        ? `${lightBg} ${text} ${borderLight} shadow-xs`
+                        : "border-transparent text-slate-600 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-slate-900/70 hover:text-slate-900 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <Terminal size={14} className="shrink-0" />
+                      <span>Teknik İz</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {timelineTechTraceData?.diagnostics?.severity === "error" && (
+                        <span className="w-2 h-2 rounded-full bg-rose-500" title={timelineTechTraceData.diagnostics.title} />
+                      )}
+                      {timelineTechTraceData?.diagnostics?.severity === "warning" && (
+                        <span className="w-2 h-2 rounded-full bg-amber-500" title={timelineTechTraceData.diagnostics.title} />
+                      )}
+                      {Number(timelineTechTraceData?.sip_packet_count || 0) > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-mono ${timelineActiveTab === "technical" ? `${bg} text-white` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                          {timelineTechTraceData.sip_packet_count}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  )}
+                </div>
+
+                {/* Quick Call Context Card at bottom of right rail */}
+                <div className="hidden md:flex flex-col gap-1.5 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[10px]">
+                  <div className="font-extrabold uppercase tracking-wider text-[9px] text-slate-400">Hızlı Bilgiler</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Konuşma</span>
+                    <span className="font-mono font-bold text-slate-700 dark:text-slate-200">{Number(selectedTimelineCall.talk_duration || 0)} sn</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Durum</span>
+                    <span className={`font-bold truncate max-w-[115px] ${text}`}>{modalStatus}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Tarih</span>
+                    <span className="font-mono font-semibold text-slate-600 dark:text-slate-300 text-[9.5px]">{formatDate(selectedTimelineCall.start_time)}</span>
+                  </div>
+                </div>
+              </div>
+
               </div>
             </div>
           </div>

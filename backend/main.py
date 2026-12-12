@@ -60496,18 +60496,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.08",
+        "version": "v3.16.09",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.08",
+                "version": "v3.16.09",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Detay Yeni Geniş Workspace: Sağ Dikey Menü & Bölüm Bazlı Üst Alt Sekmeler",
+                "summary": "CDR Çağrı Detayı penceresi genişletildi (max-w-6xl / 88vh), ana bölümler sağ dikey menüye taşındı ve her bölümün içine düzenli üst alt sekmeler (Teknik İz: Otomatik Sorun Tespit Sistemi / SIP Sinyalleşmesi / Core Logu; Özet & Kayıtlar: Çağrı Özeti / Ses Kayıtları; Arama Akışı: Kronoloji Listesi / Görsel Akış Şeması / Kuyruk Serüveni) eklendi.",
+                "features": [
+                    {
+                        "title": "Geniş Popup & Sağ Dikey Navigasyon Menüsü",
+                        "desc": "Özet & Kayıtlar, Ses Kalitesi & Hat, Arama Akışı ve Teknik İz bölümleri sağ dikey menüye ve altındaki Hızlı Bilgiler kartına taşındı."
+                    },
+                    {
+                        "title": "Bölüm İçi Üst Alt Sekmeler",
+                        "desc": "Teknik İz (Otomatik Sorun Tespit Sistemi, SIP Sinyalleşmesi, Core Logu), Özet & Kayıtlar (Çağrı Özeti & Detaylar, Ses Kayıtları) ve Arama Akışı (Kronoloji Listesi, Görsel Akış Şeması, Kuyruk Serüveni) üst sekmelere ayrıldı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.08",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CDR Teknik İz: 2 Katmanlı Otomatik Telekom Hata Teşhisi & AI Derin Kök Neden Analizi",
                 "summary": "Teknik log okumayı bilmeyen destek ekipleri için CDR Detay > Teknik İz sekmesinin en üstüne anında çalışan otomatik telekom teşhis kartı (0 maliyet, 40+ SIP/Q.850/NAT/RTP/Asterisk kuralı) ve karmaşık vakalar için tek tıkla çalışan önbellekli 'AI ile Derin Analiz Et' motoru eklendi.",
                 "features": [
