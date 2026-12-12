@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   Clipboard,
   Check,
@@ -10,7 +11,10 @@ import {
   FileText,
   ChevronRight,
   ChevronLeft,
-  Clock
+  Clock,
+  Maximize2,
+  Minimize2,
+  X
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import * as XLSX from "../../utils/excelHelper";
@@ -207,6 +211,78 @@ export default function CallTechnicalTracePanel({
   const [copiedLogs, setCopiedLogs] = useState(false);
   const [copiedRawSip, setCopiedRawSip] = useState(false);
   const [downloadingPcap, setDownloadingPcap] = useState(false);
+  const [isLogFullscreen, setIsLogFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!isLogFullscreen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setIsLogFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isLogFullscreen]);
+
+  // Real Asterisk CLI colorizer: [exten@ctx:prio] & Dialplan Apps in purple/magenta,
+  // channels in cyan, string args in amber, timestamps in slate, WARNING/ERROR in amber/rose.
+  const renderAsteriskLine = (rawLine) => {
+    const s = String(rawLine || "");
+    const low = s.toLowerCase();
+    if (low.includes("error[") || low.includes("] error")) {
+      return <span className="text-rose-400">{s}</span>;
+    }
+    if (low.includes("warning[") || low.includes("] warning")) {
+      return <span className="text-amber-300">{s}</span>;
+    }
+
+    // Match Asterisk Executing line (both `pbx.c: Executing [...]` and `    -- Executing [...]`)
+    const execM = s.match(
+      /^((?:\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\]\s+)?(?:(?:VERBOSE|NOTICE)\[\d+\](?:\[C-[0-9a-fA-F]+\])?:\s+\S+:\s+)?(?:\s*--\s*)?)(Executing\s+)(\[[^\]]+\])(\s+)([A-Za-z0-9_]+)(\()("[^"]+")(,\s*)(.*)(\)\s+in new stack.*)$/
+    );
+    if (execM) {
+      return (
+        <>
+          <span className="text-slate-500">{execM[1]}</span>
+          <span className="text-slate-300">{execM[2]}</span>
+          <span className="text-fuchsia-400 font-semibold">{execM[3]}</span>
+          <span>{execM[4]}</span>
+          <span className="text-purple-400 font-bold">{execM[5]}</span>
+          <span className="text-slate-400">{execM[6]}</span>
+          <span className="text-cyan-300">{execM[7]}</span>
+          <span className="text-slate-400">{execM[8]}</span>
+          <span className="text-amber-200">{execM[9]}</span>
+          <span className="text-slate-400">{execM[10]}</span>
+        </>
+      );
+    }
+
+    // Match Goto / MixMonitor / Bridge / Strict RTP / Channel status lines with inline token highlights
+    const parts = [];
+    const tokenRe = /(\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\]|(?:VERBOSE|NOTICE)\[\d+\](?:\[C-[0-9a-fA-F]+\])?:|(?:\[[^\]]+@[^\]]+\])|(?:PJSIP|SIP|Local)\/[^\s",'()<>]+|basic-bridge\s+<[^>]+>|Goto\s+\([^)]+\)|(?:Begin|End)\s+MixMonitor\s+Recording|Strict RTP[^\n]*)/g;
+    let lastIdx = 0;
+    let m;
+    let keyIdx = 0;
+    while ((m = tokenRe.exec(s)) !== null) {
+      if (m.index > lastIdx) {
+        parts.push(<span key={keyIdx++} className="text-slate-300">{s.slice(lastIdx, m.index)}</span>);
+      }
+      const tok = m[0];
+      let cls = "text-slate-300";
+      if (/^\[\d{4}-/.test(tok)) cls = "text-slate-500";
+      else if (/^(?:VERBOSE|NOTICE)\[/.test(tok)) cls = "text-emerald-400/75";
+      else if (tok.startsWith("[") && tok.includes("@")) cls = "text-fuchsia-400 font-semibold";
+      else if (/^(?:PJSIP|SIP|Local)\//.test(tok)) cls = "text-cyan-300";
+      else if (tok.startsWith("Goto ")) cls = "text-purple-400 font-semibold";
+      else if (tok.startsWith("basic-bridge")) cls = "text-fuchsia-300";
+      else if (tok.includes("MixMonitor")) cls = "text-emerald-300 font-semibold";
+      else if (tok.startsWith("Strict RTP")) cls = "text-purple-300";
+      parts.push(<span key={keyIdx++} className={cls}>{tok}</span>);
+      lastIdx = m.index + tok.length;
+    }
+    if (lastIdx < s.length) {
+      parts.push(<span key={keyIdx++} className="text-slate-300">{s.slice(lastIdx)}</span>);
+    }
+    return parts.length > 0 ? parts : <span className="text-slate-300">{s}</span>;
+  };
 
   const sipPackets = Array.isArray(traceData?.sip_packets) ? traceData.sip_packets : [];
   const sipNodes = useMemo(() => {
@@ -478,19 +554,29 @@ export default function CallTechnicalTracePanel({
               type="button"
               onClick={handleCopyLogs}
               disabled={!filteredLogs.length}
-              className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              title={copiedLogs ? "Kopyalandı" : "Asterisk Loglarını Kopyala"}
+              className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer disabled:opacity-40 transition-all"
             >
-              {copiedLogs ? <Check size={11} className="text-emerald-500" /> : <Clipboard size={11} />}
-              <span>{copiedLogs ? "Kopyalandı" : "Kopyala"}</span>
+              {copiedLogs ? <Check size={12} className="text-emerald-500" /> : <Clipboard size={12} />}
             </button>
             <button
               type="button"
               onClick={handleDownloadLogs}
               disabled={!filteredLogs.length}
-              className={`px-2 py-1 rounded-lg border ${borderLight} ${lightBg} ${text} text-[10px] font-bold hover:opacity-90 flex items-center gap-1 cursor-pointer disabled:opacity-40`}
+              title="Asterisk Logunu .log Olarak İndir"
+              className={`h-7 px-2 rounded-lg border ${borderLight} ${lightBg} ${text} text-[10px] font-bold hover:opacity-90 flex items-center gap-1 cursor-pointer disabled:opacity-40 transition-all`}
             >
               <FileText size={11} />
               <span>.log</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsLogFullscreen(true)}
+              disabled={!asteriskLogs.length}
+              title="Asterisk Logunu Tam Ekran İncele"
+              className={`h-7 w-7 rounded-lg text-white ${bg} ${hover} flex items-center justify-center cursor-pointer disabled:opacity-40 transition-all shadow-xs`}
+            >
+              <Maximize2 size={12} />
             </button>
           </div>
         </div>
@@ -503,36 +589,96 @@ export default function CallTechnicalTracePanel({
           </div>
         ) : (
           <div className="bg-slate-950 text-slate-200 p-3 font-mono text-[10.5px] leading-relaxed max-h-[440px] overflow-auto space-y-0.5">
-            {filteredLogs.map((ln, i) => {
-              const s = String(ln || "");
-              const low = s.toLowerCase();
-              const tr = s.trim();
-              const lineColor =
-                low.includes("error[") || low.includes("failed") || low.includes("rejected")
-                  ? "text-rose-400"
-                  : low.includes("warning[") || low.includes("busy") || low.includes("noanswer")
-                  ? "text-amber-300"
-                  : tr.startsWith("== ")
-                  ? "text-emerald-300"
-                  : tr.startsWith("> 0x")
-                  ? "text-purple-300/90"
-                  : tr.startsWith("-- goto ")
-                  ? "text-indigo-300"
-                  : tr.startsWith("-- executing ")
-                  ? "text-sky-300"
-                  : tr.startsWith("-- ")
-                  ? "text-cyan-200"
-                  : "text-slate-300";
-              return (
-                <div key={i} className="flex gap-2.5 hover:bg-slate-900/80 px-1 rounded whitespace-pre">
-                  <span className="text-slate-600 select-none w-7 text-right shrink-0">{i + 1}</span>
-                  <span className={lineColor}>{s}</span>
-                </div>
-              );
-            })}
+            {filteredLogs.map((ln, i) => (
+              <div key={i} className="flex gap-2.5 hover:bg-slate-900/80 px-1 rounded whitespace-pre">
+                <span className="text-slate-600 select-none w-7 text-right shrink-0">{i + 1}</span>
+                <span>{renderAsteriskLine(ln)}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>
+
+      {/* Fullscreen Asterisk Console Log Viewer Modal */}
+      {isLogFullscreen && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-150"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsLogFullscreen(false);
+          }}
+        >
+          <div className="w-full h-full max-w-[96vw] max-h-[94vh] rounded-2xl border border-slate-700/80 bg-slate-950 shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className={`h-8 w-8 rounded-xl flex items-center justify-center ${lightBg} ${text}`}>
+                  <Terminal size={15} />
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold text-white tracking-wide flex items-center gap-2">
+                    <span>Asterisk Konsol Logu (Tam Ekran)</span>
+                    <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono text-[10px]">
+                      {filteredLogs.length}/{asteriskLogs.length} satır
+                    </span>
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                    Call ID: {callId || "-"}{traceData?.asterisk_uniqueid ? `  •  UID: ${traceData.asterisk_uniqueid}` : ""}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    placeholder="Log içinde ara (örn. PJSIP/, Queue, Dial)..."
+                    className="pl-7 pr-3 py-1.5 rounded-xl border border-slate-700 bg-slate-950 text-xs font-semibold text-slate-100 focus:outline-none w-[240px]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyLogs}
+                  disabled={!filteredLogs.length}
+                  title={copiedLogs ? "Kopyalandı" : "Kopyala"}
+                  className="h-8 w-8 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 flex items-center justify-center cursor-pointer disabled:opacity-40"
+                >
+                  {copiedLogs ? <Check size={14} className="text-emerald-400" /> : <Clipboard size={14} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadLogs}
+                  disabled={!filteredLogs.length}
+                  title=".log indir"
+                  className={`h-8 px-2.5 rounded-xl border ${borderLight} ${lightBg} ${text} text-[11px] font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-40`}
+                >
+                  <FileText size={12} />
+                  <span>.log</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsLogFullscreen(false)}
+                  title="Tam Ekrandan Çık (ESC)"
+                  className="h-8 w-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
+                >
+                  <Minimize2 size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto p-4 font-mono text-[11.5px] leading-relaxed space-y-0.5 bg-slate-950">
+              {filteredLogs.map((ln, i) => (
+                <div key={i} className="flex gap-3 hover:bg-slate-900/90 px-1.5 py-0.5 rounded whitespace-pre">
+                  <span className="text-slate-600 select-none w-8 text-right shrink-0">{i + 1}</span>
+                  <span>{renderAsteriskLine(ln)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

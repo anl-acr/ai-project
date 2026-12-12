@@ -60416,18 +60416,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.05",
+        "version": "v3.16.06",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.05",
+                "version": "v3.16.06",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Teknik İz: Gerçek Asterisk CLI Renklendirmesi & Tam Ekran Log Görüntüleyici",
+                "summary": "Asterisk olay loglarına gerçek CLI sözdizimi renklendirmesi (exten@context ve dialplan uygulamaları mor/magenta, kanallar cyan, parametreler kehribar) eklendi; Kopyala butonu ikon haline getirilerek yanına geniş ekranlı Tam Ekran inceleme modu eklendi.",
+                "features": [
+                    {
+                        "title": "Gerçek Asterisk CLI Renklendirmesi (Mor / Cyan / Kehribar)",
+                        "desc": "Executing [exten@context:prio], NoOp/Set/Dial/Queue/GotoIf uygulamaları mor-magenta, PJSIP/Local kanalları cyan ve argümanlar açık sarı renklendirilerek okunabilirlik artırıldı."
+                    },
+                    {
+                        "title": "İkon Kopyala & Tam Ekran Log Penceresi (ESC Destekli)",
+                        "desc": "Kopyala butonu kompakt ikon haline getirildi; yanına eklenen Tam Ekran butonuyla tüm çağrı logları kesilmeden geniş terminal penceresinde aranıp incelenebilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.05",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CDR Teknik İz: Birebir 'asterisk -rvvvv' Tam Çağrı Konsol Logu & Kompakt PCAP Butonu",
                 "summary": "Asterisk canlı konsol (-rvvvv) tampon toplayıcısı ve çok adımlı çağrı-kanal genişleticisi eklendi. Artık her çağrıya ait ana trunk kanalı, türeyen Local/kuyruk bacakları, temsilci PJSIP bacakları, simple_bridge köprüleri ve WARNING/ERROR satırları birebir 'asterisk -rvvvv' görünümüyle arşivlenir; üst bardaki indirme butonu UID satırının en sağına kompakt 'pcap' olarak yerleştirildi.",
                 "features": [
