@@ -9,7 +9,6 @@ import {
   PhoneForwarded,
   Clock,
   Download,
-  RefreshCw,
   Search,
   Filter,
   ArrowUpDown,
@@ -251,18 +250,6 @@ const TAB_ITEMS = [
   { id: "pickup", label: "Çağrı Toplama (*8)", icon: PhoneForwarded },
 ];
 
-const GROUP_COLUMNS = [
-  { id: "name", label: "Birim / Grup", defaultVisible: true },
-  { id: "members", label: "Üye Durumu", defaultVisible: true },
-  { id: "inbound", label: "Gelen", defaultVisible: true },
-  { id: "outbound", label: "Giden", defaultVisible: true },
-  { id: "internal", label: "Dahili", defaultVisible: true },
-  { id: "total_calls", label: "Toplam", defaultVisible: true },
-  { id: "answer_rate_pct", label: "Cevaplama %", defaultVisible: true },
-  { id: "total_talk_sec", label: "Konuşma Süresi", defaultVisible: true },
-  { id: "avg_ring_sec", label: "Ort. Çalma", defaultVisible: true },
-];
-
 export default function DepartmentGroupReportPanel({ backendHost }) {
   const { bg, hover, text, border, ring, lightBg, lightText, borderLight } = useTheme();
   const API_BASE = getApiBaseUrl(backendHost);
@@ -298,14 +285,6 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
   const [detailGroupModal, setDetailGroupModal] = useState(null);
   const [detailGroupTab, setDetailGroupTab] = useState("members");
   const [drilldownModal, setDrilldownModal] = useState(null);
-
-  const [visibleCols, setVisibleCols] = useState(() => {
-    const obj = {};
-    GROUP_COLUMNS.forEach((c) => {
-      obj[c.id] = c.defaultVisible;
-    });
-    return obj;
-  });
 
   const fetchReport = useCallback(async () => {
     setLoading(true);
@@ -595,80 +574,72 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <ReportChartToggleButton active={showCharts} onToggle={() => setShowCharts((v) => !v)} />
+            {/* 1. Grafik İkonu (En Sol) */}
+            <ReportChartToggleButton
+              showCharts={showCharts}
+              onToggle={() => setShowCharts((v) => !v)}
+              titleOff="Grafik Görünümü"
+            />
 
-            <button
-              type="button"
-              onClick={openFilterModal}
-              className={`relative h-9 px-3 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-all cursor-pointer ${
-                activeFilterCount > 0
-                  ? `${lightBg} ${lightText} ${border}`
-                  : `bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 ${borderLight} hover:bg-slate-50 dark:hover:bg-slate-800`
-              }`}
-              title="Tarih, Yön ve Birim Filtreleri"
-            >
-              <Filter size={14} />
-              <span>Filtrele</span>
-              {activeFilterCount > 0 && (
-                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-white ${bg}`}>
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {activeTab !== "pickup" && (
+            {/* 2. Sütunlar İkonu */}
+            {!showCharts && (
               <TableColumnGearButton
+                containerRef={panelRef}
                 storageKey={`group_summary_cols_${activeTab}`}
-                columns={GROUP_COLUMNS}
-                visibleCols={visibleCols}
-                onChangeVisibleCols={setVisibleCols}
+                refreshKey={`${activeTab}_${Boolean(report)}_${loading}_${sortedRows.length}`}
               />
             )}
 
+            {/* 3. Excel İndirme İkonu */}
             <button
               type="button"
               onClick={handleExportMainExcel}
               disabled={loading || !report}
-              className={`h-9 px-3 rounded-xl text-xs font-bold border ${borderLight} bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40`}
-              title="Tüm Sekmeleri Excel Olarak İndir"
+              title="Excel'e Dışa Aktar"
+              className="h-8 w-8 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-40"
             >
               <Download size={14} />
-              <span className="hidden sm:inline">Excel</span>
             </button>
 
+            {/* 4. Filtre İkonu (En Sağ) */}
             <button
               type="button"
-              onClick={fetchReport}
-              disabled={loading}
-              className={`h-9 w-9 rounded-xl ${bg} ${hover} text-white flex items-center justify-center shadow-sm transition-all cursor-pointer disabled:opacity-50`}
-              title="Raporu Yenile"
+              onClick={openFilterModal}
+              title="Filtrele"
+              className={`relative h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                activeFilterCount > 0
+                  ? `${bg} ${hover} text-white ${border} shadow-sm`
+                  : `${lightBg} ${text} ${borderLight} ${hover} hover:text-white`
+              }`}
             >
-              <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+              <Filter size={14} />
+              {activeFilterCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold bg-amber-400 text-slate-900 flex items-center justify-center shadow">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
 
-        {/* Active Filter Summary Strip */}
-        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
-            Tarih: {startDate} {startTime} — {endDate} {endTime}
-          </span>
-          {direction !== "all" && (
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
-              Yön: {direction === "external" ? "Sadece Dış Hat" : "Sadece Dahili"}
-            </span>
-          )}
-          {selectedGroupIds.length > 0 && (
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
-              Seçili Birim/Grup: {selectedGroupIds.length}
-            </span>
-          )}
-          {searchQuery.trim() && (
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
-              Arama: &ldquo;{searchQuery.trim()}&rdquo;
-            </span>
-          )}
-          {activeFilterCount > 0 && (
+        {/* Active Filter Summary Strip (only shown when non-date custom filters are active) */}
+        {(direction !== "all" || selectedGroupIds.length > 0 || searchQuery.trim()) && (
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-2 text-[11px]">
+            {direction !== "all" && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Yön: {direction === "external" ? "Sadece Dış Hat" : "Sadece Dahili"}
+              </span>
+            )}
+            {selectedGroupIds.length > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Seçili Birim/Grup: {selectedGroupIds.length}
+              </span>
+            )}
+            {searchQuery.trim() && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+                Arama: &ldquo;{searchQuery.trim()}&rdquo;
+              </span>
+            )}
             <button
               type="button"
               onClick={resetFilters}
@@ -676,8 +647,8 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
             >
               Filtreleri Temizle
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* KPI Strip */}
@@ -1009,51 +980,33 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {visibleCols.name && (
-                      <th className="px-4 py-3 cursor-pointer select-none" onClick={() => handleSort("name")}>
-                        {tabMeta.label} {renderSortIcon("name")}
-                      </th>
-                    )}
-                    {visibleCols.members && (
-                      <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("member_count")}>
-                        Üye (Aktif/Top.) {renderSortIcon("member_count")}
-                      </th>
-                    )}
-                    {visibleCols.inbound && (
-                      <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("inbound_total")}>
-                        Gelen (Cevap / Cevapsız) {renderSortIcon("inbound_total")}
-                      </th>
-                    )}
-                    {visibleCols.outbound && (
-                      <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("outbound_total")}>
-                        Giden (Cevap / Cevapsız) {renderSortIcon("outbound_total")}
-                      </th>
-                    )}
-                    {visibleCols.internal && (
-                      <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("internal_total")}>
-                        Dahili (Cevap / Cevapsız) {renderSortIcon("internal_total")}
-                      </th>
-                    )}
-                    {visibleCols.total_calls && (
-                      <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("total_calls")}>
-                        Toplam {renderSortIcon("total_calls")}
-                      </th>
-                    )}
-                    {visibleCols.answer_rate_pct && (
-                      <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("answer_rate_pct")}>
-                        Cevaplama % {renderSortIcon("answer_rate_pct")}
-                      </th>
-                    )}
-                    {visibleCols.total_talk_sec && (
-                      <th className="px-3 py-3 text-right cursor-pointer select-none" onClick={() => handleSort("total_talk_sec")}>
-                        Konuşma {renderSortIcon("total_talk_sec")}
-                      </th>
-                    )}
-                    {visibleCols.avg_ring_sec && (
-                      <th className="px-3 py-3 text-right cursor-pointer select-none" onClick={() => handleSort("avg_ring_sec")}>
-                        Ort. Çalma {renderSortIcon("avg_ring_sec")}
-                      </th>
-                    )}
+                    <th className="px-4 py-3 cursor-pointer select-none" onClick={() => handleSort("name")}>
+                      {tabMeta.label} {renderSortIcon("name")}
+                    </th>
+                    <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("member_count")}>
+                      Üye (Aktif/Top.) {renderSortIcon("member_count")}
+                    </th>
+                    <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("inbound_total")}>
+                      Gelen (Cevap / Cevapsız) {renderSortIcon("inbound_total")}
+                    </th>
+                    <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("outbound_total")}>
+                      Giden (Cevap / Cevapsız) {renderSortIcon("outbound_total")}
+                    </th>
+                    <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("internal_total")}>
+                      Dahili (Cevap / Cevapsız) {renderSortIcon("internal_total")}
+                    </th>
+                    <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("total_calls")}>
+                      Toplam {renderSortIcon("total_calls")}
+                    </th>
+                    <th className="px-3 py-3 text-center cursor-pointer select-none" onClick={() => handleSort("answer_rate_pct")}>
+                      Cevaplama % {renderSortIcon("answer_rate_pct")}
+                    </th>
+                    <th className="px-3 py-3 text-right cursor-pointer select-none" onClick={() => handleSort("total_talk_sec")}>
+                      Konuşma {renderSortIcon("total_talk_sec")}
+                    </th>
+                    <th className="px-3 py-3 text-right cursor-pointer select-none" onClick={() => handleSort("avg_ring_sec")}>
+                      Ort. Çalma {renderSortIcon("avg_ring_sec")}
+                    </th>
                     <th className="px-3 py-3 text-center w-16">Detay</th>
                   </tr>
                 </thead>
@@ -1071,185 +1024,167 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
 
                     return (
                       <tr key={row.id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                        {visibleCols.name && (
-                          <td className="px-4 py-3">
-                            <div className="font-bold text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
-                              <span>{row.name}</span>
-                              {row.is_passive && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
-                                  Pasif (0)
-                                </span>
-                              )}
-                              {(row.pickup_count || 0) > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => openDrilldown(row, "pickup", "Pickup (*8) İle Kurtarılan Çağrılar")}
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${lightBg} ${lightText} hover:underline cursor-pointer`}
-                                  title="Bu birimde *8 / **dahili ile çekilerek cevaplanan çağrıları gör"
-                                >
-                                  Pickup: {row.pickup_count}
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        )}
-
-                          {visibleCols.members && (
-                            <td className="px-3 py-3 text-center whitespace-nowrap">
-                              <span className="font-bold text-slate-800 dark:text-white">{row.active_member_count}</span>
-                              <span className="text-slate-400"> / {row.member_count}</span>
-                              {row.online_member_count > 0 && (
-                                <span className="ml-1.5 inline-flex items-center gap-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-bold" title="Çevrimiçi abone">
-                                  <Wifi size={10} /> {row.online_member_count}
-                                </span>
-                              )}
-                            </td>
-                          )}
-
-                          {visibleCols.inbound && (
-                            <td className="px-3 py-3 text-center whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => openDrilldown(row, "inbound_total", "Gelen Çağrılar (Tümü)")}
-                                disabled={!row.inbound_total}
-                                className="font-extrabold text-slate-800 dark:text-white hover:underline cursor-pointer disabled:cursor-default disabled:no-underline"
-                              >
-                                {row.inbound_total}
-                              </button>
-                              <div className="text-[10px] mt-0.5 flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openDrilldown(row, "inbound_answered", "Gelen — Cevaplanan")}
-                                  disabled={!row.inbound_answered}
-                                  className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
-                                >
-                                  ✓ {row.inbound_answered}
-                                </button>
-                                <span className="text-slate-300">/</span>
-                                <button
-                                  type="button"
-                                  onClick={() => openDrilldown(row, "inbound_missed", "Gelen — Cevapsız")}
-                                  disabled={!row.inbound_missed}
-                                  className="text-rose-500 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
-                                >
-                                  ✕ {row.inbound_missed}
-                                </button>
-                              </div>
-                            </td>
-                          )}
-
-                          {visibleCols.outbound && (
-                            <td className="px-3 py-3 text-center whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => openDrilldown(row, "outbound_total", "Giden Çağrılar (Tümü)")}
-                                disabled={!row.outbound_total}
-                                className="font-extrabold text-slate-800 dark:text-white hover:underline cursor-pointer disabled:cursor-default disabled:no-underline"
-                              >
-                                {row.outbound_total}
-                              </button>
-                              <div className="text-[10px] mt-0.5 flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openDrilldown(row, "outbound_answered", "Giden — Cevaplanan")}
-                                  disabled={!row.outbound_answered}
-                                  className="text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
-                                >
-                                  ✓ {row.outbound_answered}
-                                </button>
-                                <span className="text-slate-300">/</span>
-                                <button
-                                  type="button"
-                                  onClick={() => openDrilldown(row, "outbound_missed", "Giden — Cevapsız")}
-                                  disabled={!row.outbound_missed}
-                                  className="text-slate-500 dark:text-slate-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
-                                >
-                                  ✕ {row.outbound_missed}
-                                </button>
-                              </div>
-                            </td>
-                          )}
-
-                          {visibleCols.internal && (
-                            <td className="px-3 py-3 text-center whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => openDrilldown(row, "internal_total", "Dahili Görüşmeler (Tümü)")}
-                                disabled={!row.internal_total}
-                                className="font-extrabold text-slate-800 dark:text-white hover:underline cursor-pointer disabled:cursor-default disabled:no-underline"
-                              >
-                                {row.internal_total}
-                              </button>
-                              <div className="text-[10px] mt-0.5 flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openDrilldown(row, "internal_answered", "Dahili — Cevaplanan")}
-                                  disabled={!row.internal_answered}
-                                  className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
-                                >
-                                  ✓ {row.internal_answered}
-                                </button>
-                                <span className="text-slate-300">/</span>
-                                <button
-                                  type="button"
-                                  onClick={() => openDrilldown(row, "internal_missed", "Dahili — Cevapsız")}
-                                  disabled={!row.internal_missed}
-                                  className="text-rose-500 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
-                                >
-                                  ✕ {row.internal_missed}
-                                </button>
-                              </div>
-                            </td>
-                          )}
-
-                          {visibleCols.total_calls && (
-                            <td className="px-3 py-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => openDrilldown(row, "all", "Tüm Çağrılar")}
-                                disabled={!row.total_calls}
-                                className={`px-2.5 py-1 rounded-lg font-extrabold ${lightBg} ${lightText} hover:opacity-85 cursor-pointer disabled:opacity-40 disabled:cursor-default`}
-                              >
-                                {row.total_calls}
-                              </button>
-                            </td>
-                          )}
-
-                          {visibleCols.answer_rate_pct && (
-                            <td className="px-3 py-3 text-center">
-                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${rateBadgeCls}`}>
-                                %{row.answer_rate_pct}
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
+                            <span>{row.name}</span>
+                            {row.is_passive && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+                                Pasif (0)
                               </span>
-                            </td>
-                          )}
+                            )}
+                            {(row.pickup_count || 0) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openDrilldown(row, "pickup", "Pickup (*8) İle Kurtarılan Çağrılar")}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${lightBg} ${lightText} hover:underline cursor-pointer`}
+                                title="Bu birimde *8 / **dahili ile çekilerek cevaplanan çağrıları gör"
+                              >
+                                Pickup: {row.pickup_count}
+                              </button>
+                            )}
+                          </div>
+                        </td>
 
-                          {visibleCols.total_talk_sec && (
-                            <td className="px-3 py-3 text-right whitespace-nowrap">
-                              <div className="font-mono font-bold text-slate-800 dark:text-white">{fmtShortClock(row.total_talk_sec)}</div>
-                              <div className="text-[10px] text-slate-400">Ort: {fmtDur(row.avg_talk_sec)}</div>
-                            </td>
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          <span className="font-bold text-slate-800 dark:text-white">{row.active_member_count}</span>
+                          <span className="text-slate-400"> / {row.member_count}</span>
+                          {row.online_member_count > 0 && (
+                            <span className="ml-1.5 inline-flex items-center gap-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-bold" title="Çevrimiçi abone">
+                              <Wifi size={10} /> {row.online_member_count}
+                            </span>
                           )}
+                        </td>
 
-                          {visibleCols.avg_ring_sec && (
-                            <td className="px-3 py-3 text-right font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                              {row.avg_ring_sec || 0} sn
-                            </td>
-                          )}
-
-                          <td className="px-3 py-3 text-center">
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openDrilldown(row, "inbound_total", "Gelen Çağrılar (Tümü)")}
+                            disabled={!row.inbound_total}
+                            className="font-extrabold text-slate-800 dark:text-white hover:underline cursor-pointer disabled:cursor-default disabled:no-underline"
+                          >
+                            {row.inbound_total}
+                          </button>
+                          <div className="text-[10px] mt-0.5 flex items-center justify-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => {
-                                setDetailGroupModal(row);
-                                setDetailGroupTab("members");
-                              }}
-                              title="Üye Kırılımı ve Çağrı Detayını Görüntüle"
-                              className={`inline-flex items-center justify-center h-7 w-7 rounded-lg border transition cursor-pointer ${borderLight} ${lightBg} ${text} ${hover} hover:text-white`}
+                              onClick={() => openDrilldown(row, "inbound_answered", "Gelen — Cevaplanan")}
+                              disabled={!row.inbound_answered}
+                              className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
                             >
-                              <Search size={13} />
+                              ✓ {row.inbound_answered}
                             </button>
-                          </td>
-                        </tr>
+                            <span className="text-slate-300">/</span>
+                            <button
+                              type="button"
+                              onClick={() => openDrilldown(row, "inbound_missed", "Gelen — Cevapsız")}
+                              disabled={!row.inbound_missed}
+                              className="text-rose-500 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
+                            >
+                              ✕ {row.inbound_missed}
+                            </button>
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openDrilldown(row, "outbound_total", "Giden Çağrılar (Tümü)")}
+                            disabled={!row.outbound_total}
+                            className="font-extrabold text-slate-800 dark:text-white hover:underline cursor-pointer disabled:cursor-default disabled:no-underline"
+                          >
+                            {row.outbound_total}
+                          </button>
+                          <div className="text-[10px] mt-0.5 flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openDrilldown(row, "outbound_answered", "Giden — Cevaplanan")}
+                              disabled={!row.outbound_answered}
+                              className="text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
+                            >
+                              ✓ {row.outbound_answered}
+                            </button>
+                            <span className="text-slate-300">/</span>
+                            <button
+                              type="button"
+                              onClick={() => openDrilldown(row, "outbound_missed", "Giden — Cevapsız")}
+                              disabled={!row.outbound_missed}
+                              className="text-slate-500 dark:text-slate-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
+                            >
+                              ✕ {row.outbound_missed}
+                            </button>
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openDrilldown(row, "internal_total", "Dahili Görüşmeler (Tümü)")}
+                            disabled={!row.internal_total}
+                            className="font-extrabold text-slate-800 dark:text-white hover:underline cursor-pointer disabled:cursor-default disabled:no-underline"
+                          >
+                            {row.internal_total}
+                          </button>
+                          <div className="text-[10px] mt-0.5 flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openDrilldown(row, "internal_answered", "Dahili — Cevaplanan")}
+                              disabled={!row.internal_answered}
+                              className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
+                            >
+                              ✓ {row.internal_answered}
+                            </button>
+                            <span className="text-slate-300">/</span>
+                            <button
+                              type="button"
+                              onClick={() => openDrilldown(row, "internal_missed", "Dahili — Cevapsız")}
+                              disabled={!row.internal_missed}
+                              className="text-rose-500 font-bold hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:no-underline"
+                            >
+                              ✕ {row.internal_missed}
+                            </button>
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => openDrilldown(row, "all", "Tüm Çağrılar")}
+                            disabled={!row.total_calls}
+                            className={`px-2.5 py-1 rounded-lg font-extrabold ${lightBg} ${lightText} hover:opacity-85 cursor-pointer disabled:opacity-40 disabled:cursor-default`}
+                          >
+                            {row.total_calls}
+                          </button>
+                        </td>
+
+                        <td className="px-3 py-3 text-center">
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${rateBadgeCls}`}>
+                            %{row.answer_rate_pct}
+                          </span>
+                        </td>
+
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <div className="font-mono font-bold text-slate-800 dark:text-white">{fmtShortClock(row.total_talk_sec)}</div>
+                          <div className="text-[10px] text-slate-400">Ort: {fmtDur(row.avg_talk_sec)}</div>
+                        </td>
+
+                        <td className="px-3 py-3 text-right font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {row.avg_ring_sec || 0} sn
+                        </td>
+
+                        <td className="px-3 py-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailGroupModal(row);
+                              setDetailGroupTab("members");
+                            }}
+                            title="Üye Kırılımı ve Çağrı Detayını Görüntüle"
+                            className={`inline-flex items-center justify-center h-7 w-7 rounded-lg border transition cursor-pointer ${borderLight} ${lightBg} ${text} ${hover} hover:text-white`}
+                          >
+                            <Search size={13} />
+                          </button>
+                        </td>
+                      </tr>
                     );
                   })}
                 </tbody>

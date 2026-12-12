@@ -59705,18 +59705,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.97",
+        "version": "v3.15.98",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.97",
+                "version": "v3.15.98",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Departman & Abone Grubu Raporu Üst Araç Çubuğu ve Sütun Seçici Düzeltmesi",
+                "summary": "Başlık altındaki sabit tarih şeridi ve yenileme butonu kaldırıldı; sağ üst araç çubuğu soldan sağa Grafik → Sütunlar → Excel → Filtre (sadece ikon) düzenine hizalandı ve Sütunlar menüsünün tablo sütunlarını otomatik doldurması sağlandı.",
+                "features": [
+                    {
+                        "title": "Standart İkon Araç Çubuğu & Çalışan Sütunlar Menüsü",
+                        "desc": "TableColumnGearButton bileşenine containerRef bağlanarak tüm sekmelerdeki rapor sütunlarının açılır menüde listelenmesi ve gizlenip gösterilebilmesi düzeltildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.97",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Departman & Abone Grubu Raporu Tam Genişlik (w-full) Düzeni",
                 "summary": "Çağrı Toplama (*8) sekmesine geçildiğinde kapsayıcı genişliğinin daralmasına neden olan eksik w-full sınıfı giderildi; tüm sekmeler sabit tam genişlikte açılır.",
                 "features": [
