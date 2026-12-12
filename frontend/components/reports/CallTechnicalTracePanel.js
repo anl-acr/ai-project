@@ -14,7 +14,12 @@ import {
   Clock,
   Maximize2,
   Minimize2,
-  X
+  X,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldAlert,
+  Info
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import * as XLSX from "../../utils/excelHelper";
@@ -212,6 +217,112 @@ export default function CallTechnicalTracePanel({
   const [copiedRawSip, setCopiedRawSip] = useState(false);
   const [downloadingPcap, setDownloadingPcap] = useState(false);
   const [isLogFullscreen, setIsLogFullscreen] = useState(false);
+  const [aiDiagState, setAiDiagState] = useState(null);
+  const [aiDiagLoading, setAiDiagLoading] = useState(false);
+  const [aiDiagError, setAiDiagError] = useState("");
+  const [copiedDiag, setCopiedDiag] = useState(false);
+  const [copiedReply, setCopiedReply] = useState(false);
+
+  useEffect(() => {
+    setAiDiagState(traceData?.ai_diagnosis || null);
+    setAiDiagError("");
+    setAiDiagLoading(false);
+  }, [callId, traceData?.ai_diagnosis]);
+
+  const diagnostics = traceData?.diagnostics || null;
+  const activeAiDiag = aiDiagState || traceData?.ai_diagnosis || null;
+
+  const handleRunAiDiagnosis = async (force = false) => {
+    if (!callId || aiDiagLoading) return;
+    setAiDiagLoading(true);
+    setAiDiagError("");
+    try {
+      const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+      const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
+      const token = typeof window !== "undefined" ? (localStorage.getItem("aida_token") || sessionStorage.getItem("aida_token") || localStorage.getItem("token") || "") : "";
+      const res = await fetch(
+        `${proto}//${backendHost}/api/calls/${encodeURIComponent(callId)}/technical-trace/ai-diagnose${force ? "?force=true" : ""}`,
+        {
+          method: "POST",
+          headers: {
+            "X-Tenant-ID": tid,
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          }
+        }
+      );
+      if (!res.ok) throw new Error("AI teşhis servisi yanıt vermedi.");
+      const data = await res.json();
+      if (data?.ai_diagnosis) {
+        setAiDiagState(data.ai_diagnosis);
+      }
+    } catch (err) {
+      setAiDiagError(err?.message || "Analiz sırasında hata oluştu.");
+    } finally {
+      setAiDiagLoading(false);
+    }
+  };
+
+  const handleCopyDiagnosisReport = () => {
+    const src = activeAiDiag || diagnostics;
+    if (!src) return;
+    const lines = [
+      `Çağrı Kök Neden Teşhisi (Call ID: ${callId || "-"})`,
+      `Durum / Kök Neden: ${activeAiDiag ? activeAiDiag.root_cause : diagnostics?.title}`,
+      `Sorumlu Taraf: ${src.responsible_party || "-"}`,
+      `Özet: ${src.summary || "-"}`,
+    ];
+    const steps = activeAiDiag?.solution_steps || diagnostics?.recommended_actions || [];
+    if (steps.length > 0) {
+      lines.push("Önerilen Adımlar:");
+      steps.forEach((st, i) => lines.push(`  ${i + 1}. ${st}`));
+    }
+    if (activeAiDiag?.customer_reply_draft) {
+      lines.push("", `Müşteri / Ticket Açıklaması: ${activeAiDiag.customer_reply_draft}`);
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(lines.join("\n")).then(() => {
+        setCopiedDiag(true);
+        setTimeout(() => setCopiedDiag(false), 1800);
+      }).catch(() => {});
+    }
+  };
+
+  const getDiagTheme = (sev) => {
+    switch (sev) {
+      case "error":
+        return {
+          wrap: "border-rose-200/90 dark:border-rose-900/70 bg-rose-50/40 dark:bg-rose-950/20",
+          badge: "bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70",
+          Icon: ShieldAlert,
+          iconCls: "text-rose-600 dark:text-rose-400",
+          label: "Hata Tespit Edildi"
+        };
+      case "warning":
+        return {
+          wrap: "border-amber-200/90 dark:border-amber-900/70 bg-amber-50/40 dark:bg-amber-950/20",
+          badge: "bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70",
+          Icon: AlertTriangle,
+          iconCls: "text-amber-600 dark:text-amber-400",
+          label: "Uyarı / İnceleme"
+        };
+      case "ok":
+        return {
+          wrap: "border-emerald-200/90 dark:border-emerald-900/70 bg-emerald-50/35 dark:bg-emerald-950/20",
+          badge: "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70",
+          Icon: CheckCircle2,
+          iconCls: "text-emerald-600 dark:text-emerald-400",
+          label: "Sorunsuz"
+        };
+      default:
+        return {
+          wrap: "border-sky-200/90 dark:border-sky-900/70 bg-sky-50/35 dark:bg-sky-950/20",
+          badge: "bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/70",
+          Icon: Info,
+          iconCls: "text-sky-600 dark:text-sky-400",
+          label: "Bilgi"
+        };
+    }
+  };
 
   useEffect(() => {
     if (!isLogFullscreen) return;
@@ -448,6 +559,207 @@ export default function CallTechnicalTracePanel({
           <span>{downloadingPcap ? "..." : "pcap"}</span>
         </button>
       </div>
+
+      {/* SECTION 0: INSTANT TELECOM DIAGNOSTICS + ON-DEMAND AI DEEP DIAGNOSIS */}
+      {diagnostics && (() => {
+        const dt = getDiagTheme(diagnostics.severity);
+        const StatusIcon = dt.Icon;
+        return (
+          <div className={`shrink-0 rounded-2xl border overflow-hidden ${dt.wrap}`}>
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap border-b border-slate-200/60 dark:border-slate-800/70">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <StatusIcon size={15} className={`${dt.iconCls} shrink-0`} />
+                <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                  {diagnostics.title}
+                </span>
+                <span className={`px-2 py-0.5 rounded-full border text-[9.5px] font-extrabold ${dt.badge}`}>
+                  {dt.label}
+                </span>
+                {diagnostics.responsible_party && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700 text-[9.5px] font-bold text-slate-600 dark:text-slate-300">
+                    Sorumlu: {diagnostics.responsible_party}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyDiagnosisReport}
+                  title={copiedDiag ? "Teşhis Kopyalandı" : "Teşhis Raporunu Kopyala"}
+                  className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer transition-all"
+                >
+                  {copiedDiag ? <Check size={12} className="text-emerald-500" /> : <Clipboard size={12} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRunAiDiagnosis(Boolean(activeAiDiag))}
+                  disabled={aiDiagLoading}
+                  className={`h-7 px-2.5 rounded-lg text-[10.5px] font-extrabold text-white ${bg} ${hover} shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-all`}
+                  title="SIP paketleri ve Asterisk loglarını yapay zekâya detaylı analiz ettir"
+                >
+                  {aiDiagLoading ? <RefreshCw size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                  <span>{aiDiagLoading ? "Analiz Ediliyor..." : activeAiDiag ? "AI Yenile" : "AI ile Derin Analiz Et"}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3.5 space-y-2.5 bg-white/70 dark:bg-slate-900/60">
+              <p className="text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">
+                {diagnostics.summary}
+              </p>
+
+              {Array.isArray(diagnostics.findings) && diagnostics.findings.length > 0 && (
+                <div className="space-y-1.5">
+                  {diagnostics.findings.map((f, fIdx) => {
+                    const fTheme = getDiagTheme(f.severity);
+                    return (
+                      <div
+                        key={fIdx}
+                        className="p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900/90 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`px-1.5 py-0.5 rounded border font-mono text-[9.5px] font-extrabold ${fTheme.badge}`}>
+                              {f.code}
+                            </span>
+                            <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                              {f.title}
+                            </span>
+                          </div>
+                          <span className="text-[9.5px] font-bold text-slate-400">
+                            {f.responsible_party}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] font-medium text-slate-600 dark:text-slate-300 leading-snug">
+                          {f.detail}
+                        </p>
+                        {f.action && (
+                          <p className={`text-[10.5px] font-bold ${text}`}>
+                            Öneri: {f.action}
+                          </p>
+                        )}
+                        {f.evidence && (
+                          <div className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 px-2 py-1 rounded-lg truncate" title={f.evidence}>
+                            Kanıt: {f.evidence}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(!diagnostics.findings || diagnostics.findings.length === 0) &&
+                Array.isArray(diagnostics.recommended_actions) &&
+                diagnostics.recommended_actions.length > 0 && (
+                <div className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                  {diagnostics.recommended_actions[0]}
+                </div>
+              )}
+
+              {aiDiagError && (
+                <div className="p-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-[10.5px] font-bold text-rose-600 dark:text-rose-400">
+                  {aiDiagError}
+                </div>
+              )}
+
+              {/* Layer 2: Cached AI Deep Diagnosis Result */}
+              {activeAiDiag && (
+                <div className={`mt-2 p-3.5 rounded-xl border ${borderLight} ${lightBg} space-y-2.5`}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles size={13} className={text} />
+                      <span className={`text-[11px] font-extrabold uppercase tracking-wider ${text}`}>
+                        AI Derin Kök Neden Raporu
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/80 text-[9.5px] font-bold text-slate-600 dark:text-slate-300">
+                        Sorumlu: {activeAiDiag.responsible_party}
+                      </span>
+                    </div>
+                    {activeAiDiag.analyzed_at && (
+                      <span className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400">
+                        {activeAiDiag.analyzed_at}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-950/80 border border-slate-200/70 dark:border-slate-800 space-y-2">
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Ne Oldu?</div>
+                      <p className="text-[11.5px] font-semibold text-slate-800 dark:text-slate-100 mt-0.5 leading-relaxed">
+                        {activeAiDiag.summary}
+                      </p>
+                    </div>
+
+                    {activeAiDiag.root_cause && (
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Kesin Kök Neden</div>
+                        <p className="text-[11px] font-extrabold text-slate-800 dark:text-white mt-0.5">
+                          {activeAiDiag.root_cause}
+                        </p>
+                      </div>
+                    )}
+
+                    {Array.isArray(activeAiDiag.solution_steps) && activeAiDiag.solution_steps.length > 0 && (
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Çözüm Adımları</div>
+                        <ol className="list-decimal list-inside space-y-0.5 mt-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                          {activeAiDiag.solution_steps.map((st, sIdx) => (
+                            <li key={sIdx}>{st}</li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+
+                    {Array.isArray(activeAiDiag.evidence) && activeAiDiag.evidence.length > 0 && (
+                      <div>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Teknik Kanıtlar</div>
+                        <div className="mt-1 space-y-1">
+                          {activeAiDiag.evidence.map((ev, eIdx) => (
+                            <div key={eIdx} className="font-mono text-[9.5px] text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-900 px-2 py-1 rounded-lg break-all">
+                              {ev}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeAiDiag.customer_reply_draft && (
+                      <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                            Müşteri / Ticket Cevap Taslağı
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (typeof navigator !== "undefined" && navigator.clipboard) {
+                                navigator.clipboard.writeText(activeAiDiag.customer_reply_draft).then(() => {
+                                  setCopiedReply(true);
+                                  setTimeout(() => setCopiedReply(false), 1600);
+                                }).catch(() => {});
+                              }
+                            }}
+                            title="Cevap taslağını kopyala"
+                            className="h-6 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedReply ? <Check size={10} className="text-emerald-500" /> : <Clipboard size={10} />}
+                            <span>{copiedReply ? "Kopyalandı" : "Kopyala"}</span>
+                          </button>
+                        </div>
+                        <p className="text-[11px] italic font-medium text-slate-600 dark:text-slate-300 mt-1">
+                          &ldquo;{activeAiDiag.customer_reply_draft}&rdquo;
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SECTION 1: SIP SIGNALING LADDER (INVITE / 180 / 200 OK / ACK / BYE) */}
       <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">

@@ -40237,13 +40237,32 @@ def _serialize_call_for_trace(db_call: Call) -> Dict[str, Any]:
     }
 
 
+async def _load_quality_summary_for_trace(db: AsyncSession, call_id: str) -> Optional[Dict[str, Any]]:
+    try:
+        res_q = await db.execute(select(VoipQualityLog).where(VoipQualityLog.call_id == call_id))
+        q_rows = res_q.scalars().all()
+        if not q_rows:
+            return None
+        jitters = [float(getattr(r, "jitter_ms", 0) or 0) for r in q_rows]
+        losses = [float(getattr(r, "packet_loss_pct", 0) or 0) for r in q_rows]
+        moss = [float(getattr(r, "mos_score", 0) or 0) for r in q_rows if float(getattr(r, "mos_score", 0) or 0) > 0]
+        return {
+            "sample_count": len(q_rows),
+            "max_jitter_ms": round(max(jitters) if jitters else 0.0, 2),
+            "max_packet_loss_pct": round(max(losses) if losses else 0.0, 2),
+            "min_mos": round(min(moss) if moss else 0.0, 2),
+        }
+    except Exception:
+        return None
+
+
 @app.get("/api/calls/{call_id}/technical-trace")
 async def get_call_technical_trace_endpoint(
     call_id: str,
     db: AsyncSession = Depends(get_db),
     user_info: dict = Depends(get_user_info),
 ):
-    """Returns second-by-second Call Chronology, archived SIP signaling packets (no RTP), and Asterisk logs."""
+    """Returns second-by-second Call Chronology, archived SIP signaling packets (no RTP), Asterisk logs, and instant diagnostics."""
     from backend.services.call_trace_archive_service import deserialize_technical_trace_payload
 
     tenant_id = user_info.get("tenant_id", "tenant-default")
@@ -40264,7 +40283,67 @@ async def get_call_technical_trace_endpoint(
         trace_row = await db.get(CallTechnicalTrace, cid)
     except Exception:
         trace_row = None
-    return deserialize_technical_trace_payload(_serialize_call_for_trace(db_call), trace_row)
+    q_metrics = await _load_quality_summary_for_trace(db, cid)
+    return deserialize_technical_trace_payload(_serialize_call_for_trace(db_call), trace_row, quality_metrics=q_metrics)
+
+
+@app.post("/api/calls/{call_id}/technical-trace/ai-diagnose")
+async def ai_diagnose_call_technical_trace_endpoint(
+    call_id: str,
+    force: bool = False,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """Runs on-demand AI deep root-cause diagnosis on SIP + Asterisk + Chronology + Quality data and caches the result."""
+    from backend.services.call_trace_archive_service import (
+        deserialize_technical_trace_payload,
+        run_ai_deep_call_diagnosis,
+    )
+
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    cid = str(call_id or "").strip()
+    db_call = await db.get(Call, cid)
+    if not db_call:
+        raise HTTPException(status_code=404, detail="Çağrı kaydı bulunamadı.")
+    if not is_global_tenant(tenant_id):
+        c_tid = getattr(db_call, "tenant_id", None) or "tenant-default"
+        if is_default_tenant(tenant_id):
+            if c_tid not in ("tenant-default", "default", None, ""):
+                raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+        elif c_tid != tenant_id:
+            raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+
+    trace_row = None
+    try:
+        trace_row = await db.get(CallTechnicalTrace, cid)
+    except Exception:
+        trace_row = None
+
+    if trace_row is not None and not force and isinstance(getattr(trace_row, "ai_diagnosis", None), dict) and trace_row.ai_diagnosis.get("summary"):
+        return {"status": "cached", "ai_diagnosis": trace_row.ai_diagnosis}
+
+    call_dict = _serialize_call_for_trace(db_call)
+    q_metrics = await _load_quality_summary_for_trace(db, cid)
+    payload = deserialize_technical_trace_payload(call_dict, trace_row, quality_metrics=q_metrics)
+    ai_diag = await run_ai_deep_call_diagnosis(call_dict, payload, quality_metrics=q_metrics)
+
+    try:
+        if trace_row is not None:
+            trace_row.ai_diagnosis = ai_diag
+        else:
+            db.add(CallTechnicalTrace(
+                call_id=cid,
+                tenant_id=str(getattr(db_call, "tenant_id", None) or "tenant-default"),
+                chronology=payload.get("chronology") or [],
+                ai_diagnosis=ai_diag,
+                stored_bytes=0,
+                created_at=datetime.datetime.utcnow(),
+            ))
+        await db.commit()
+    except Exception as e_cache:
+        print(f"[AI Call Diagnosis Cache Warning]: {e_cache}")
+
+    return {"status": "ok", "ai_diagnosis": ai_diag}
 
 
 @app.get("/api/calls/{call_id}/technical-trace/pcap")
@@ -54037,6 +54116,7 @@ async def startup_event():
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
             ddl_statements = [
+                "ALTER TABLE call_technical_traces ADD COLUMN IF NOT EXISTS ai_diagnosis JSON;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_routing_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_destination_type VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS all_busy_destination_target VARCHAR DEFAULT '';",
@@ -60416,18 +60496,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.07",
+        "version": "v3.16.08",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.07",
+                "version": "v3.16.08",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Teknik İz: 2 Katmanlı Otomatik Telekom Hata Teşhisi & AI Derin Kök Neden Analizi",
+                "summary": "Teknik log okumayı bilmeyen destek ekipleri için CDR Detay > Teknik İz sekmesinin en üstüne anında çalışan otomatik telekom teşhis kartı (0 maliyet, 40+ SIP/Q.850/NAT/RTP/Asterisk kuralı) ve karmaşık vakalar için tek tıkla çalışan önbellekli 'AI ile Derin Analiz Et' motoru eklendi.",
+                "features": [
+                    {
+                        "title": "Anında Otomatik Telekom Teşhis Kartı (0 Maliyet)",
+                        "desc": "SIP 4xx/5xx/6xx yanıt kodları, Q.850 neden başlıkları, 200 OK sonrası ACK eksikliği (NAT), kodek uyuşmazlığı, çevrimdışı cihazlar, MOH eksikliği, ACL engeli ve yüksek Jitter/Paket Kaybı anında sade Türkçe özet ve sorumlu taraf etiketiyle gösterilir."
+                    },
+                    {
+                        "title": "Tek Tıkla AI Derin Analiz & Müşteri Cevap Taslağı (Önbellekli)",
+                        "desc": "POST /api/calls/{call_id}/technical-trace/ai-diagnose ile Kronoloji + SIP + Asterisk Log + Jitter birleştirilip Gemini'ye yorumlatılır; kök neden, kanıt satırları, çözüm adımları ve kopyalanabilir müşteri/ticket açıklama taslağı üretilip veritabanında önbelleklenir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.07",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CDR Teknik İz: Sabit Sütunlu SIP Sinyalizasyon Hizalaması & Gerçek SIP Durum Kodları",
                 "summary": "SIP Sinyalizasyon Akışı tablosundaki IP kaymaları sabit 5 sütunlu CSS Grid yapısıyla giderildi; ham SIP başlığından gerçek yanıt kodları (100 Trying, 180 Ringing, 200 OK, BYE) doğrudan çözümlenerek hizalı şekilde gösterilir.",
                 "features": [

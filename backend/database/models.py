@@ -1083,6 +1083,7 @@ class CallTechnicalTrace(Base):
     log_line_count = Column(Integer, default=0)
     asterisk_logs_gz = Column(LargeBinary, nullable=True)
     chronology = Column(JSON, default=list)
+    ai_diagnosis = Column(JSON, nullable=True)
     stored_bytes = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
