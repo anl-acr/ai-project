@@ -525,37 +525,39 @@ export const CHAPTERS_RAPORLAR_B = [
     number: "69",
     groupId: "raporlar",
     category: "Çağrı Raporları & Analiz",
-    title: "Departman & Çağrı Toplama (*8 Pickup) Raporu",
-    shortTitle: "Departman & Çağrı Toplama",
-    menuPath: "Çağrı Raporları & Analiz → Departman & Çağrı Toplama",
+    title: "Departman & Abone Grubu Raporu (*8 Çağrı Toplama Dahil)",
+    shortTitle: "Departman & Abone Grubu",
+    menuPath: "Raporlar & Analiz → Santral Raporları → Departman & Abone Grubu Raporu",
     pbxRoute: "/?tab=raporlar-departman-toplama",
     permissions: ["reports_dept_pickup:access"],
-    badge: "Rapor 37/48 • Departman • *8 Pickup",
-    readMinutes: 6,
+    badge: "Rapor 37/48 • 4 Sekme • Pickup Duyarlı • Büyüteç Detay",
+    readMinutes: 7,
     summary:
-      "Departman ve lokasyon bazlı çağrı performansını, ayrıca Çağrı Toplama (*8 / BLF) ile hangi kullanıcının arkadaşının çağrısını kaç kez yanıtladığını gösterir.",
+      "Departman, Abone Grubu ve Lokasyon bazlı gelen/giden/dahili çağrı performansını (cevaplanan/cevapsız kırılımıyla) ve Çağrı Toplama (*8 / **Dahili) liderlik ile detay kayıtlarını tek ekranda sunar.",
     screenshots: [
-      { src: "/screenshots/reports/rapor-departman-toplama.jpg", caption: "Departman & Çağrı Toplama — Departman/lokasyon kırılımı ve *8 çağrı toplama başarı istatistikleri", routeHint: "Çağrı Raporları & Analiz → Departman & Çağrı Toplama" }
+      { src: "/screenshots/reports/rapor-departman-toplama.jpg", caption: "Departman & Abone Grubu Raporu — Departmanlar, Abone Grupları, Lokasyonlar ve Çağrı Toplama (*8) liderlik ile detay tablosu", routeHint: "Raporlar & Analiz → Santral Raporları → Departman & Abone Grubu Raporu" }
     ],
     fieldTable: [
-      { field: "Departman & Lokasyon Bazlı Çağrı Özeti", type: "Gelen / Giden / Cevaplanan / Cevapsız", defaultVal: "Organizasyon Kırılımı", required: false, description: "Satış, Muhasebe, Teknik Destek veya Ankara/İstanbul şubelerinin trafik yükünü kıyaslar." },
-      { field: "*8 / BLF Çağrı Toplama (Pickup) İstatistikleri", type: "Çeken Dahili ↔ Asıl Çalan Dahili", defaultVal: "Takım İşbirliği", required: false, description: "Masasında olmayan arkadaşının telefonunu *8 ile çekerek müşteriyi kurtaran ekip üyelerini ödüllendirmenizi sağlar." }
+      { field: "4 Görünüm Sekmesi", type: "Departmanlar • Abone Grupları • Lokasyonlar • Çağrı Toplama (*8)", defaultVal: "Tam Genişlik KPI + Tablo", required: false, description: "Kurum içi tüm organizasyon birimlerini ve abone gruplarını gelen/giden/dahili cevaplanan-cevapsız adetleri ve toplam konuşma süresiyle kıyaslar." },
+      { field: "Pickup-Duyarlı Atribüsyon (*8 / **Dahili)", type: "Grup Arkadaşı Kurtarma Takibi", defaultVal: "Cevaplandı Olarak İşlenir", required: false, description: "Örneğin Satış departmanından Destek departmanındaki 1000'e gelen çağrıyı 1001 dahili *8 ile çekip açtığında çağrı Destek departmanına cevapsız değil 'Cevaplandı' olarak yazılır; Çağrı Toplama sekmesinde ise hem liderlik tablosu hem de orijinal hedef ↔ çağrıyı çeken personel detayları listelenir." },
+      { field: "Standart Sağ Büyüteç Detay Popup'ı & Araç Çubuğu", type: "Grafik • Sütunlar • Excel • Filtrele", defaultVal: "Tek Tık Excel İndir", required: false, description: "Her departman veya abone grubu satırının en sağındaki büyüteç ikonuyla ilgili birimin çağrı/personel detayları ortalanmış popup'ta açılır ve filtrelenmiş veri tek tıkla Excel'e indirilebilir. Üst çubuktaki Sütunlar ikonuyla görünür sütunlar özelleştirilebilir." }
     ],
     sections: [
       {
-        heading: "1. Departmanlar Arası İş Yükü Dengesi",
-        body: "Hangi departmanda veya şubede cevapsız çağrıların arttığını görüp *8 çağrı toplama gruplarını doğru biçimde kurgulayabilirsiniz.",
+        heading: "1. Departman ve Abone Grubu Bazlı İş Yükü & *8 Kurtarma Analizi",
+        body: "Hangi departmanda veya abone grubunda gelen/dahili cevapsız çağrıların arttığını görüp *8 çağrı toplama gruplarını ve personel dağılımını net verilerle optimize edebilirsiniz.",
         steps: [
-          "Kullanıcı kartlarında Lokasyon ve Departman alanlarının dolu olduğundan emin olun.",
-          "Bu rapordan departmanların cevaplama oranını ve *8 kurtarma adetlerini aylık takip edin."
+          "Üst araç çubuğundaki Filtrele ikonundan tarih aralığını, Grafik ikonundan görsel özetleri ve Sütunlar ikonundan görmek istediğiniz sütunları seçin.",
+          "Departmanlar, Abone Grupları veya Lokasyonlar sekmesinde bir satırın sağındaki büyüteç ikonuna tıklayarak alt kırılımları inceleyip Excel'e aktarın.",
+          "Çağrı Toplama (*8) sekmesine geçerek arkadaşının çalan telefonunu çekip yanıtlayan personellerin liderlik tablosunu ve çekilen çağrı detaylarını izleyin."
         ]
       }
     ],
     troubleshooting: [
       { problem: "Tüm kullanıcılar 'Departman Tanımsız' altında görünüyor", cause: "Kullanıcı profillerine departman atanmamış.", solution: "Toplu Konfigürasyon ekranından saniyeler içinde kullanıcı gruplarına Departman ve Lokasyon atayın." }
     ],
-    relatedPages: ["cagri-toplama-grubu", "roller-kvkk-ve-ldap", "toplu-konfigurasyon"],
-    relatedApis: ["GET /api/v1/reports/cdr"]
+    relatedPages: ["cagri-toplama-grubu", "abone-grubu", "rapor-abone-ozeti", "toplu-konfigurasyon"],
+    relatedApis: ["GET /api/reports/department-summary"]
   },
   {
     id: "rapor-voip-kalite-mos",
@@ -578,6 +580,7 @@ export const CHAPTERS_RAPORLAR_B = [
       { field: "MOS Puanı (1.0–4.5)", type: "4.0+ Mükemmel / 3.5–4.0 İyi / <3.5 Sorunlu", defaultVal: "ITU-T E-Model", required: false, description: "Ses kalitesinin uluslararası standarttaki objektif puanı; Gelen (Download) ve Giden (Upload) yönlerin en kötü değerine göre hesaplanır." },
       { field: "Çift Yönlü Jitter & Paket Kaybı (↓ İndirme / ↑ Yükleme)", type: "WebRTC RTCP + Asterisk RTCP", defaultVal: "İki Yön Ayrı", required: false, description: "Temsilci müşteriyi net duyuyor ama temsilcinin sesi müşteriye kesik gidiyorsa '↑ Yükleme (Upload)' sütununda kayıp ve jitter netçe yakalanır." },
       { field: "Arayüz / Yol (NIC & Tünel Eşleştirme)", type: "wg0 (Tünel) / ens224 (Trunk) / ens192 (LAN)", defaultVal: "Otomatik ip route get", required: false, description: "Çoklu ağ kartına sahip santrallerde her çağrının hangi Linux ethernet kartından veya Nornia Connect tünelinden geçtiğini gösterir; tünel çağrılarında 'Santral ↔ Tünel' ile 'Kullanıcı Bacağı' jitter değerlerini ayırır." },
+      { field: "Çift Bacaklı (Dual-Leg) Operatör vs Temsilci RTP Analizi & Süpervizör Kalite Popup'ı", type: "Trunk Bacağı ↔ Temsilci Bacağı", defaultVal: "CDR + Süpervizör Popup", required: false, description: "Her çağrının Operatör/Trunk bacağı ile Temsilci/Abone bacağını ayrı ayrı ölçer (AMI RTCP IAJitter milisaniye hassasiyetinde). Süpervizörler Temsilci Ses Kalitesi popup'ından sorunlu temsilcinin son çağrılarını ve hangi bacakta bozulma yaşandığını anında görür." },
       { field: "Hat Teşhisi & Tek Yönlü / Sıfır RTP Tespiti", type: "Kullanıcı (Upload/Download) • Tünel • Trunk • Tek Yönlü / Sıfır RTP", defaultVal: "Otomatik Kök Neden", required: false, description: "Açılan çağrıda bir yönde veya çift yönde hiç RTP ses paketi akmadıysa (rxcount=0 veya txcount=0) otomatik 'Tek Yönlü (Gelen/Giden Yok)' veya 'Sıfır RTP (Sessiz)' kırmızı rozetiyle uyarır ve Paket Kaybı KPI kartında toplam sayıyı gösterir." }
     ],
     sections: [
@@ -871,8 +874,8 @@ export const CHAPTERS_RAPORLAR_B = [
       "Her dahilinin gelen, giden ve dahili çağrı toplamlarını özetler; ayrıca seçilen dönemde hiç kayıt olmamış veya hiç arama almamış pasif dahilileri ayırır.",
     screenshots: [],
     fieldTable: [
-      { field: "Sekme 1: Abone Çağrı Adetleri", type: "Gelen (Cvp/Cvpsız) • Giden • Dahili • Toplam Süre", defaultVal: "Admin Hariç", required: false, description: "Her sayısal abone için gelen/giden/dahili çağrı kırılımı, cevaplama oranı ve toplam konuşma dakikasını listeler." },
-      { field: "Ortalanmış 'Çağrı Detayları' Popup Modalı", type: "4 Mini KPI + Yön Filtresi + Arama + Sayfalama", defaultVal: "Satıra Tıklayınca", required: false, description: "Herhangi bir abonenin detayına tıklandığında o aboneye ait tüm çağrılar şık cam efektli popup içinde gelen/giden/cevapsız filtreleri ve sayfalama ile açılır." },
+      { field: "Sekme 1: Abone Çağrı Adetleri (Dahili Cevaplanan/Cevapsız Dahil)", type: "Gelen (Cvp/Cvpsız) • Giden (Cvp/Cvpsız) • Dahili (Cvp/Cvpsız) • Toplam Süre", defaultVal: "Admin Hariç", required: false, description: "Her sayısal abone için gelen, giden ve dahili çağrıların cevaplanan/cevapsız kırılımını, cevaplama oranını ve toplam konuşma dakikasını listeler; Abone Grubu filtresiyle grup bazlı süzme destekler." },
+      { field: "Ortalanmış 'Çağrı Detayları' Popup Modalı & Tek Tık Excel İndirme", type: "4 Mini KPI + Yön Filtresi + Arama + Sayfalama + Excel", defaultVal: "Sayılara Tıklayınca", required: false, description: "Herhangi bir abonenin çağrı sayısına tıklandığında ilgili filtrelenmiş çağrı listesi şık cam efektli popup içinde açılır; sağ üstteki Kapat (X) butonunun solundaki İndir ikonuyla o filtrelenmiş liste doğrudan Excel olarak indirilir." },
       { field: "Sekme 2: Pasif Dahililer & Cihaz Durumu", type: "Hiç Çağrı Almayan / Çevrimdışı Aboneler", defaultVal: "SIP & WebPhone Durumu", required: false, description: "Kullanılmayan lisansları, bağlantısı kopmuş masa telefonlarını veya uzun süredir arama yapmayan ofis hatlarını anında ortaya çıkarır." },
       { field: "Sağ Üst 'Detaylı Filtreleme' Penceresi & Zamanlanmış Rapor Desteği", type: "Tarih + Departman + Arama + Excel/CSV", defaultVal: "Son 30 Gün", required: false, description: "Zamanlanmış Raporlar ekranından da düzenli e-posta olarak gönderilebilir." }
     ],

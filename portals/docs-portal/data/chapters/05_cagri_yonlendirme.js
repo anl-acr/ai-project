@@ -102,8 +102,8 @@ export const CHAPTERS_CAGRI_YONLENDIRME = [
     ],
     sections: [
       {
-        heading: "1. Hem Sesli Santral Hem WhatsApp AI ile Ortak Kullanım",
-        body: "Burada belirlediğiniz mesai ve tatil saatleri hem Arama Akışı (CallFlow) Mesai Kontrol düğümünde hem de WhatsApp Mesai Dışı Otomatik Yanıtlayıcıda (After-Hours Auto-Responder) tek merkezden kullanılır."
+        heading: "1. Hem Sesli Santral, Hem AI Mesai Koruması Hem WhatsApp AI ile Ortak Kullanım",
+        body: "Burada belirlediğiniz mesai ve tatil saatleri tek merkezden üç noktayı yönetir: (1) Arama Akışı (CallFlow) Mesai Kontrol düğümü, (2) AI Sesli Asistan Mesai Dışı Canlı Aktarım Koruması ve direkt dahili mesai dışı anonsu (abonenin kişisel çağrı geçmişine cevapsız kayıt + bildirim düşerek, kuyruk kayıp çağrılarını kirletmeden), (3) WhatsApp Mesai Dışı Otomatik Yanıtlayıcı (After-Hours Auto-Responder)."
       }
     ],
     troubleshooting: [

@@ -74,6 +74,7 @@ export const COMPATIBILITY_BADGES = [
   "Grandstream",
   "Fanvil",
   "Cisco IP",
+  "Microsoft Teams / Ribbon SBC",
   "Asterisk PJSIP",
   "WebRTC WSS",
   "WhatsApp Cloud API",
@@ -96,10 +97,10 @@ export const PLATFORM_TABS = [
     screenshotAlt: "Nornia Yapay Zeka Temsilcileri ve görsel diyalog senaryo editörü",
     docUrl: "https://dokuman.nornia.com.tr/ai-temsilcileri/",
     bullets: [
-      "Doğal ve akıcı Türkçe konuşma, akıllı söz kesme algılama ve çağrılar arası müşteri hafızası",
-      "Web siteniz, PDF ve fiyat listelerinizle otomatik güncel kalan kurumsal bilgi bankası",
-      "Görüşme sırasında randevu oluşturma, canlı CRM/API sorgusu ve sıcak transferde temsilciye özet fısıldama",
-      "Bulut AI sağlayıcıları (Gemini / OpenAI / ElevenLabs / Deepgram) veya tam gizlilik için yerel Ollama",
+      "Doğal Türkçe konuşma, çoklu isim ayrıştırmalı personel aktarımı ve mesai dışı akıllı koruma",
+      "Yönetici AI Sekreter (*90): Yönetici bağlanmak istediği kişiyi söyler, AI karşı tarafı arayıp uygunluk alır ve bağlar",
+      "Kişisel AI Asistan (Not Al & İlet): Cevapsız/meşgul aramalarda mesaj alıp WhatsApp ve e-postayla aboneye iletir",
+      "Görüşme sırasında randevu oluşturma, canlı CRM/API sorgusu ve tam gizlilik için yerel Ollama veya bulut LLM",
     ],
   },
   {
@@ -164,10 +165,10 @@ export const PLATFORM_TABS = [
     screenshotAlt: "Nornia Kuyruk SLA ve Kurumsal Analitik Rapor ekranı",
     docUrl: "https://dokuman.nornia.com.tr/rapor-kuyruk-sla/",
     bullets: [
-      "48 hazır kurumsal raporun tamamında tek tıkla Grafik Modu ve otomatik sabah e-posta gönderimi",
-      "Duygu ısı haritası, şikayet radarı, sessizlik/söz kesme analizi ve otomatik + hibrit manuel QA puanlama",
-      "Vardiya ve kapasite planlama (WFM / Erlang-C), temsilci verimliliği (Utilization) ve gerçek FCR ölçümü",
-      "Kuyruk bazlı kısa bekleyen çağrı filtresi, VoIP MOS ses kalitesi ve dahili Web sngrep / PCAP inceleyici",
+      "48 kurumsal raporun tamamında Grafik Modu, Departman / Abone Grubu / *8 Çağrı Toplama analitiği ve sabah e-posta özeti",
+      "Geniş CDR Detay: Saniye saniye kronoloji, görsel akış izi, kuyruk serüveni (RONA/sıra), giriş rotası ve çalma süresi",
+      "2 Katmanlı Otomatik Sorun Tespit Sistemi (40+ anlık kural + AI derin kök neden) ve kalıcı SIP/PCAP + Core Log arşivi",
+      "Çift bacaklı (Operatör vs Temsilci) RTP/MOS ses kalitesi teşhisi, duygu ısı haritası, WFM vardiya hesabı ve hibrit QA",
     ],
   },
   {
@@ -199,7 +200,7 @@ export const PLATFORM_TABS = [
     docUrl: "https://dokuman.nornia.com.tr/arama-akis-yonetimi/",
     bullets: [
       "Görsel düğüm tabanlı IVR: Anons, DTMF tuşlama, mesai/tatil kontrolü, AI Asistan ve ACD kuyruk",
-      "Her zaman, meşgulde ve cevapsızda dinamik süreli GSM/dahili yönlendirme ve DFKS telefon senkronizasyonu",
+      "Her zaman, meşgulde ve cevapsızda dinamik süreli GSM/dahili/Kişisel AI Asistan yönlendirmesi ve DFKS senkronizasyonu",
       "Yapay zeka seslendirme ile saniyeler içinde kurumsal karşılama ve bekleme anonsu üretme",
       "Otomatik dış arama kampanyaları (Power / Auto-Dialer) ve çağrı sonu memnuniyet anketi",
     ],
@@ -215,8 +216,8 @@ export const PLATFORM_TABS = [
     screenshotAlt: "Nornia IP Telefon Oto-Provizyon ekranı",
     docUrl: "https://dokuman.nornia.com.tr/oto-provizyon/",
     bullets: [
-      "MAC tabanlı sıfır dokunuşlu IP telefon kurulumu, özel şablon editörü ve telefona giden dosya inceleyici",
-      "Merkezi IP Telefon Firmware deposu: Aktif çağrı korumalı, model bazlı güvenli uzaktan güncelleme",
+      "MAC tabanlı sıfır dokunuşlu IP telefon kurulumu, özel şablon editörü ve merkezi firmware deposu",
+      "Microsoft Teams / Ribbon SBC Entegrasyonu: Paralel çaldırma, abone bazlı dış arama vekili ve CDR cihaz gösterimi",
       "DFKS çift yönlü anlık senkronizasyon: Masa telefonundaki DND ve yönlendirme web panelle anında eşleşir",
       "Arayüzden Sunucu & Servis Yönetimi (Asterisk, PM2, PostgreSQL, Nginx, Reboot), Fail2Ban ve Multi-Tenant",
     ],

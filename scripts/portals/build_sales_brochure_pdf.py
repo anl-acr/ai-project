@@ -675,9 +675,9 @@ def build_html() -> str:
             <td class="nornia-cell">Runa Mobil, Runa Masaüstü ve tarayıcı Web Telefon ile evden ve sahadan HD kesintisiz erişim.</td>
           </tr>
           <tr>
-            <td class="feat-col">Yönetici Raporlaması</td>
-            <td>Yalnızca kimin kimi aradığını gösteren karmaşık ham listeler.</td>
-            <td class="nornia-cell">48 görsel ve grafik destekli rapor: duygu analizi, çağrı özeti, kalite puanı ve sabah e-posta özeti.</td>
+            <td class="feat-col">Yönetici Raporlaması &amp; Arıza Teşhisi</td>
+            <td>Yalnızca kimin kimi aradığını gösteren karmaşık ham listeler ve uzman gerektiren log incelemesi.</td>
+            <td class="nornia-cell">48 grafik rapor, kuyruk serüveni, çift bacaklı ses kalitesi ve tek tıkla AI destekli otomatik arıza kök neden teşhisi.</td>
           </tr>
           <tr>
             <td class="feat-col">Veri Güvenliği &amp; Sahiplik</td>
@@ -746,17 +746,17 @@ def build_html() -> str:
         </div>
       </div>
       <div class="card">
-        <div class="card-title">İsimle Aktarım &amp; Temsilciye Fısıltı Özeti</div>
+        <div class="card-title">Akıllı İsimle Aktarım &amp; Mesai Dışı Koruma</div>
         <div class="card-desc">
-          Müşteri &ldquo;Muhasebeden Selin Hanım&rsquo;a bağlar mısınız?&rdquo; dediğinde dahili bilmesine gerek
-          kalmaz. Çağrıyı bağlamadan önce temsilciye müşterinin ne istediğini kısaca fısıldar; müşteri derdini tekrar anlatmaz.
+          Müşteri sadece isim söyler; aynı isimde birden fazla kişi varsa AI departman veya dahili teyidi
+          alır, bulamazsa yedek kuyruk/IVR&apos;a yönlendirir. Mesai dışında canlı aktarımı engelleyip aboneye cevapsız bildirim bırakır.
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Otomatik Dış Arama &amp; Kurumsal Üslup</div>
+        <div class="card-title">Yönetici AI Sekreter (*90) &amp; Kişisel AI Asistan</div>
         <div class="card-desc">
-          Gelen çağrıların yanında randevu teyidi, anket veya hatırlatma için müşterilerinizi otomatik arar;
-          telesekreteri algılar, KVKK onayını sesli alır ve markanıza uygun tonla konuşur.
+          Yönetici *90 ile &ldquo;Bana X kişisini bağla&rdquo; deyip kapatır; AI karşı tarafı arayıp uygunluğunu
+          sorar ve yöneticiyi geri bağlar. Cevapsız çağrılarda Kişisel AI Asistan not alıp WhatsApp veya e-postayla anında iletir.
         </div>
       </div>
     </div>
@@ -1086,12 +1086,11 @@ def build_html() -> str:
     <div class="card" style="margin-top: 14px; padding: 14px 16px; display: flex; align-items: center; gap: 16px;">
       <div style="flex: 1;">
         <div class="eyebrow amber" style="margin-bottom: 6px;">Mevcut Yatırımınızı Koruyun</div>
-        <div class="card-title" style="font-size: 11pt;">Masa Telefonlarınızla Sıfır Dokunuşlu Uyum</div>
+        <div class="card-title" style="font-size: 11pt;">Masa Telefonları &amp; Microsoft Teams / SBC ile Tam Uyum</div>
         <div class="card-desc" style="margin-top: 4px;">
-          Elinizdeki <strong>Yealink, Cisco, Fanvil ve Grandstream</strong> IP masa telefonlarını
-          değiştirmenize gerek yok. Nornia telefonlarınızı otomatik tanır, tuşlarını ve kurumsal
-          rehberini uzaktan yapılandırır. Çalışanlarınız masa telefonu, bilgisayar ve cep telefonunu
-          birlikte uyumlu biçimde kullanabilir.
+          Elinizdeki <strong>Yealink, Cisco, Fanvil ve Grandstream</strong> IP telefonlarını ve mevcut
+          <strong>Microsoft Teams / Ribbon SBC</strong> altyapınızı değiştirmenize gerek yok. Nornia masa telefonlarını
+          otomatik tanır; SBC entegrasyonuyla çağrıları Teams ile paralel çaldırır ve tüm dış aramaları tek santral raporunda birleştirir.
         </div>
       </div>
       <div style="width: 175px; flex-shrink: 0;">
@@ -1160,17 +1159,17 @@ def build_html() -> str:
         </div>
       </div>
       <div class="card soft">
-        <div class="card-title">Kaçan Çağrı &amp; Kısa Bekleme Filtresi</div>
+        <div class="card-title">Departman, *8 Toplama &amp; Kuyruk Serüveni</div>
         <div class="card-desc">
-          Cevapsız kalan ve geri dönülmemiş müşterileri kırmızı listede yakalayın; kısa sürede kapatılan
-          aramaları dilerseniz kuyruk bazında kayıp hesabından hariç tutun.
+          Departman, abone grubu ve *8 çağrı toplama performansını takip edin; her çağrının kuyruk içi
+          serüvenini, saniye saniye kronolojisini, giriş rotasını ve çalma süresini tek tıkla görün.
         </div>
       </div>
       <div class="card soft">
-        <div class="card-title">Özel Rapor Tasarımcısı &amp; ROI</div>
+        <div class="card-title">Otomatik Sorun Tespiti &amp; Çift Bacaklı Ses Kalitesi</div>
         <div class="card-desc">
-          Hazır 48 rapora ek olarak kendi tablolarınızı oluşturun ve yapay zeka asistanlarının işletmenize
-          sağladığı net zaman ve maliyet kazancını izleyin.
+          Operatör ve temsilci bacaklarını ayrı ölçen RTP/MOS teşhisi, sürekli SIP/PCAP ile Core Log arşivi ve
+          tek tıkla AI kök neden analizi sayesinde uzmanlık gerektirmeden çağrı sorunlarını anında çözün.
         </div>
       </div>
     </div>
@@ -1250,9 +1249,9 @@ def build_html() -> str:
         </div>
       </div>
       <div class="card soft" style="padding: 12px;">
-        <div class="card-title">Ülke Kısıtlama &amp; Veri Güvenliği</div>
+        <div class="card-title">Otomatik Arıza Teşhisi &amp; Çift Bacaklı Hat</div>
         <div class="card-desc" style="margin-top: 4px;">
-          Sadece belirlediğiniz ülkelerden erişime izin verin; tüm parolalar, ses kayıtları ve entegrasyon anahtarları şifreli kasada güvenle korunur.
+          2 katmanlı <strong>Otomatik Sorun Tespit Sistemi</strong> (anlık kural + AI derin analiz) sorunun Operatör, Ağ/NAT veya Cihaz kaynaklı olduğunu 1 tıkta belirler; hazır cevap taslağı üretir.
         </div>
       </div>
     </div>
@@ -1546,18 +1545,18 @@ def build_html() -> str:
         </div>
         <div class="grid-2" style="gap: 8px 18px;">
           <ul class="feat-list">
-            <li><span class="check">✓</span><span>7/24 Doğal Konuşan AI Sesli Asistan &amp; Bilgi Bankası</span></li>
+            <li><span class="check">✓</span><span>7/24 AI Sesli Asistan, Yönetici AI Sekreter (*90) &amp; Kişisel AI Not Alma</span></li>
             <li><span class="check">✓</span><span>6 Dilde Çift Yönlü Canlı Çağrı Çevirisi (Simultane)</span></li>
             <li><span class="check">✓</span><span>Web Telefon, Gömülü CRM &amp; 3 Saniyede Ses Biyometrisi</span></li>
-            <li><span class="check">✓</span><span>Runa Mobil (iOS/Android) &amp; Runa Masaüstü</span></li>
+            <li><span class="check">✓</span><span>Runa Mobil (iOS/Android), Masaüstü &amp; Microsoft Teams / SBC Uyumu</span></li>
             <li><span class="check">✓</span><span>Akıllı ACW, Canlı Kuyruk Dengeleme &amp; Ekip Duyurusu</span></li>
           </ul>
           <ul class="feat-list">
             <li><span class="check">✓</span><span>WhatsApp 0850, Web Sohbet, Instagram, Telegram &amp; E-Posta</span></li>
-            <li><span class="check">✓</span><span>48 Grafik Destekli Rapor, Duygu Analizi &amp; Hibrit QA</span></li>
-            <li><span class="check">✓</span><span>AI Kalite Triyaj, Anomali Radarı &amp; Canlı Ekran İzleme</span></li>
-            <li><span class="check">✓</span><span>Yealink, Cisco, Fanvil, Grandstream &amp; Otel PMS Uyumu</span></li>
-            <li><span class="check">✓</span><span>KVKK Uyumlu Kendi Sunucunuzda veya Yönetilen Bulut</span></li>
+            <li><span class="check">✓</span><span>48 Rapor, Departman / *8 Toplama, Kuyruk Serüveni &amp; Hibrit QA</span></li>
+            <li><span class="check">✓</span><span>2 Katmanlı Otomatik AI Çağrı Sorun Tespiti, SIP/PCAP &amp; Core Log</span></li>
+            <li><span class="check">✓</span><span>AI Kalite Triyaj, Çift Bacaklı Ses Kalitesi &amp; Canlı Ekran İzleme</span></li>
+            <li><span class="check">✓</span><span>KVKK Uyumlu Kendi Sunucunuzda (Spark/Midgard/Odin) veya Bulut</span></li>
           </ul>
         </div>
       </div>

@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.11",
+        "version": "v3.16.12",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.11",
+                "version": "v3.16.12",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Dokümantasyon Portalı (v3.20.0), Kurumsal Satış Kataloğu PDF & Web Portalı Güncellemesi",
+                "summary": "Son dönemde geliştirilen tüm kurumsal özellikler ve yeni ekran görüntüleri dokümantasyon portalına (v3.20.0), 12 sayfalık Kurumsal Satış & Tanıtım Kataloğu PDF'ine ve web portalına işlenip ön-derlenmiş paketler güncellendi.",
+                "features": [
+                    {
+                        "category": "Dokümantasyon & Satış Kataloğu",
+                        "title": "Yeni Özellikler & 6 Güncel Ekran Görüntüsü İşlendi",
+                        "desc": "CDR 4 Bölümlü Sol Menülü Workspace, 2 Katmanlı Otomatik Çağrı Sorun Tespit Sistemi (Anlık Kural + AI), SIP/PCAP & Core Log, Kuyruk Serüveni, Çift Bacaklı Ses Kalitesi, Departman & Abone Grubu / *8 Çağrı Toplama Raporu, Yönetici AI Sekreter (*90), Kişisel AI Asistan, SBC/Teams Entegrasyonu ve Mesai Dışı AI Koruması dokümantasyona ve satış kataloğuna eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.11",
+                "commit_hash": "448134b8",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Ses Kayıtları Raporu Sade Çoklu Kayıt Popup'ı (Teknik Detaylar Sadece CDR'da)",
                 "summary": "Ses Kayıtları Raporu'ndaki büyüteç detayı CDR teknik sekmelerinden ayrıldı; tıklandığında sekmesiz, sade bir pencerede yalnızca transfer / ara görüşme gibi çoklu ses kayıt bölümleri (veya tek kayıt bilgisi) gösterilir.",
                 "features": [
