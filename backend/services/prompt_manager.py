@@ -514,10 +514,10 @@ async def compile_system_prompt(agent: dict = None) -> str:
                             isinstance(n, dict) and n.get("type") == "directory_lookup"
                             for n in (_sf_d.get("nodes") or [])
                         )
-                    name_counts = {}
+                    name_groups = {}
                     for u in user_list:
                         k_nm = " ".join(str(u.get("full_name") or "").lower().split())
-                        name_counts[k_nm] = name_counts.get(k_nm, 0) + 1
+                        name_groups.setdefault(k_nm, []).append(u)
 
                     dir_prompt = "\n\n--- SİSTEM DAHİLİ VE PERSONEL REHBERİ (İSİMLE TRANSFER) ---\n"
                     dir_prompt += "Arayan kişi sistemdeki bir yöneticinin, temsilcinin veya personelin adını/soyadını söyleyerek aktarılmak isterse aşağıdaki rehberden doğru dahili numarasını bul:\n\n"
@@ -535,15 +535,56 @@ async def compile_system_prompt(agent: dict = None) -> str:
                         if role:
                             meta_parts.append(f"Görev: {role}")
                         k_nm = " ".join(str(fname or "").lower().split())
-                        dup_tag = " [AYNI İSİMDE BİRDEN FAZLA KİŞİ]" if name_counts.get(k_nm, 0) > 1 else ""
+                        dup_tag = " [AYNI İSİMDE BİRDEN FAZLA KİŞİ]" if len(name_groups.get(k_nm, [])) > 1 else ""
                         if fname and ext:
                             dir_prompt += f"• {fname} -> Dahili: {ext} ({', '.join(meta_parts)}){dup_tag}\n"
+
+                    # Pre-compute exact differentiating attribute for duplicate-name groups so AI asks ONCE with the right question
+                    dup_guidance_lines = []
+                    for k_nm, grp in name_groups.items():
+                        if len(grp) < 2:
+                            continue
+                        disp_nm = grp[0].get("full_name") or k_nm
+                        depts = [str(x.get("department") or "").strip() for x in grp]
+                        locs = [str(x.get("location") or "").strip() for x in grp]
+                        non_empty_depts = [d for d in depts if d]
+                        non_empty_locs = [l for l in locs if l]
+                        if len(non_empty_depts) == len(grp) and len({d.lower() for d in non_empty_depts}) == len(grp):
+                            opts = " / ".join(f"{x.get('department')} (Dahili {x.get('extension')})" for x in grp)
+                            dup_guidance_lines.append(
+                                f"- '{disp_nm}' adında {len(grp)} kişi var ({opts}). Departmanları FARKLI olduğu için doğrudan departman seçeneklerini sor."
+                            )
+                        elif len(non_empty_locs) == len(grp) and len({l.lower() for l in non_empty_locs}) == len(grp):
+                            opts = " / ".join(f"{x.get('location')} (Dahili {x.get('extension')})" for x in grp)
+                            dup_guidance_lines.append(
+                                f"- '{disp_nm}' adında {len(grp)} kişi var ({opts}). Lokasyonları FARKLI olduğu için doğrudan lokasyon seçeneklerini sor."
+                            )
+                        elif len({(d.lower(), l.lower()) for d, l in zip(depts, locs) if d or l}) == len(grp):
+                            opts = " / ".join(
+                                f"{' - '.join(p for p in [x.get('department'), x.get('location')] if p)} (Dahili {x.get('extension')})"
+                                for x in grp
+                            )
+                            dup_guidance_lines.append(
+                                f"- '{disp_nm}' adında {len(grp)} kişi var ({opts}). İlk soruda doğrudan departman/lokasyon kombinasyonunu sor."
+                            )
+                        else:
+                            same_dept_lbl = non_empty_depts[0] if (non_empty_depts and len({d.lower() for d in non_empty_depts}) == 1) else ""
+                            ext_list_str = ", ".join(f"Dahili {x.get('extension')}" for x in grp)
+                            dept_ctx = f" ({same_dept_lbl} departmanında)" if same_dept_lbl else ""
+                            dup_guidance_lines.append(
+                                f"- ⚠️ '{disp_nm}' adında AYNI departmanda/bilgide {len(grp)} kişi var{dept_ctx}: {ext_list_str}. "
+                                f"Bu kişiler için KESİNLİKLE 'hangi departman?' diye SORMA (ikisi de aynı departmanda olduğu için boşa zaman kaybı olur)! "
+                                f"İlk seferde TEK SORUDA doğrudan dahili numaralarını söyleyerek hangisini istediğini sor (Örn: \"{same_dept_lbl + ' departmanında ' if same_dept_lbl else ''}iki farklı {disp_nm} görünüyor: {ext_list_str}. Hangisine ulaşmak istiyorsunuz?\")."
+                            )
+                    if dup_guidance_lines:
+                        dir_prompt += "\nADAŞ / AYNI İSİM AYRIŞTIRMA KURALLARI (TEK SORUDA NETLEŞTİR):\n" + "\n".join(dup_guidance_lines) + "\n"
+
                     dir_prompt += "\nTALİMAT:\n"
                     if has_dir_node:
                         dir_prompt += "1. Kişi listede TEK KAYIT olarak VARSA: Yukarıdaki senaryo anonsunu YALNIZCA TEK VE KISA BİR CÜMLE ile söyle ve sonuna '[ACTION: TRANSFER:<DAHILI_NO>]' ekle. Aynı yanıt içinde iki kez 'yönlendiriyorum / aktarıyorum' cümlesi KESİNLİKLE KURMA.\n"
                     else:
                         dir_prompt += "1. Kişi listede TEK KAYIT olarak VARSA: Ön onay/KVKK sorusu varsa önce onu sorup yanıt bekle. Onay gerekmiyorsa veya alındıysa YALNIZCA TEK VE KISA BİR CÜMLE ile 'Sizi [Kullanıcı Adı] kişisine aktarıyorum, lütfen hatta kalınız.' de ve sonuna '[ACTION: TRANSFER:<DAHILI_NO>]' ekle (aynı yanıtta iki kez yönlendiriyorum/aktarıyorum deme).\n"
-                    dir_prompt += "2. AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA (veya sadece ad söylenip birden fazla kişi eşleşiyorsa): KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Müşteriye departman/lokasyon (yoksa dahili numarası) farkını söyleyerek hangisiyle görüşmek istediğini sor; müşteri seçtikten SONRAKİ turda doğru dahilisine aktar.\n"
+                    dir_prompt += "2. AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA (veya sadece ad söylenip birden fazla kişi eşleşiyorsa): KESİNLİKLE tahmini birine aktarma yapma ve o turda '[ACTION: TRANSFER]' YAZMA! Yukarıdaki ADAŞ AYRIŞTIRMA kuralına göre gerçekten farklı olan bilgiyi (departmanları farklıysa departmanı, aynı departmandaysalar doğrudan dahili numaralarını) TEK SORUDA sor; müşteri seçtikten SONRAKİ turda işlem yap.\n"
                     dir_prompt += "3. Kişi listede YOKSA: Kesinlikle uydurma dahiliye veya hemen yedek hedefe bağlama! Önce kişiyi rehberde bulamadığını söyleyip senaryodaki deneme hakkı kuralına göre ismi/soyismi tekrar iste; ancak deneme hakkı dolduğunda varsayılan hedefe yönlendir.\n"
                     prompt += dir_prompt
             except Exception as u_err:

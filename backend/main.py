@@ -59742,18 +59742,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.92",
+        "version": "v3.15.93",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.92",
+                "version": "v3.15.93",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Mesai Dışı Hedef Abone Cevapsız Kayıt Kesinleştirme, Aynı Departman Adaş Tek-Soru Ayrımı & İfade Koruması",
+                "summary": "AI Operatör adaş seçimi netleşmeden varsayılan yedek hedefe (örn. 200) erken cevapsız kayıt yazıp seçilen abonenin (örn. 1000) Kişisel Çağrı Geçmişim ekranını boş bırakması giderildi; aynı departmandaki adaşlar için doğrudan dahili soran tek-adım rehber talimatı ve 'mesai saatleri içinde geri dönüş' ifade koruması eklendi.",
+                "features": [
+                    {
+                        "title": "Seçilen Aboneye Kesin Mesai Dışı Cevapsız Kayıt & Bildirim Hedefi",
+                        "desc": "Adaş seçimi netleşmeden varsayılan transfer_target'a erken kayıt atılması engellendi; müşteri dahili/departman seçtiğinde cevapsız kayıt doğrudan seçilen dahiliye (Kişisel Çağrı Geçmişim + Bildirim Merkezi) yazılır."
+                    },
+                    {
+                        "title": "Aynı Departmandaki Adaşlar İçin Tek Soruda Dahili Ayrımı",
+                        "desc": "Sistem rehberi aynı isim ve aynı departmandaki kullanıcıları önceden tespit ederek AI'ın gereksiz departman sorusu yerine ilk seferde doğrudan dahili numaralarını (örn. 1000 vs ...) sormasını sağlar."
+                    },
+                    {
+                        "title": "Doğru Mesai İçi Geri Dönüş İfade Koruması",
+                        "desc": "Kapanış anonsunda 'mesai saatleri dışında geri dönüş' hatası yasaklandı ve hem prompt hem metin sanitizasyonu ile 'mesai saatlerimiz içinde geri dönüş yapılacaktır' şeklinde garanti altına alındı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.92",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Mesai Dışı Adaş (Aynı İsimde Çoklu Kişi) Seçim Bekleme & Erken Kapatma Koruması",
                 "summary": "Mesai saatleri dışında aynı isimde birden fazla personel (ör. iki farklı Anıl Acar) bulunduğunda AI'ın müşteri departman/dahili seçmeden 'bildirim gönderiyorum' deyip çağrıyı kapatmasını engelleyen prompt kuralı ve deterministik backend koruması eklendi.",
                 "features": [

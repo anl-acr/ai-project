@@ -165,20 +165,35 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
             return "", ""
         if len(candidates) == 1:
             return candidates[0]["ext"], candidates[0]["full_name"]
-        # 1. Explicit extension mentioned in AI announcement or customer utterance
         cand_by_ext = {c["ext"]: c for c in candidates}
-        for _m_ext in re.findall(r"\b(\d{3,5})\b", combined_norm):
+        # 1a. Explicit extension spoken by the CUSTOMER (check latest spoken extension first)
+        for _m_ext in reversed(re.findall(r"\b(\d{3,5})\b", user_norm)):
             if _m_ext in cand_by_ext:
                 _hit = cand_by_ext[_m_ext]
                 return _hit["ext"], _hit["full_name"]
-        # 2. Unique department / location / role match among the duplicate-name candidates
-        meta_hits = [
-            c for c in candidates
-            if c.get("meta_tokens") and any(_word_matches(combined_norm, mt) for mt in c["meta_tokens"])
-        ]
-        if len(meta_hits) == 1:
-            return meta_hits[0]["ext"], meta_hits[0]["full_name"]
-        # Still ambiguous (e.g., 2x "Anıl Acar" without department/location/ext chosen yet) -> DO NOT guess!
+        # 1b. Explicit extension in AI speech ONLY if AI mentioned a single unique candidate (not a multi-option question)
+        ai_cand_exts = list(dict.fromkeys(_e for _e in re.findall(r"\b(\d{3,5})\b", ai_norm) if _e in cand_by_ext))
+        if len(ai_cand_exts) == 1:
+            _hit = cand_by_ext[ai_cand_exts[0]]
+            return _hit["ext"], _hit["full_name"]
+        # 2a. Unique department / location / role match spoken by the CUSTOMER FIRST
+        # (prevents AI's own question listing all options from cancelling out the customer's choice!)
+        if user_norm:
+            u_meta_hits = [
+                c for c in candidates
+                if c.get("meta_tokens") and any(_word_matches(user_norm, mt) for mt in c["meta_tokens"])
+            ]
+            if len(u_meta_hits) == 1:
+                return u_meta_hits[0]["ext"], u_meta_hits[0]["full_name"]
+        # 2b. Fallback: unique department / location / role match in AI confirmation (only if unique)
+        if ai_norm:
+            a_meta_hits = [
+                c for c in candidates
+                if c.get("meta_tokens") and any(_word_matches(ai_norm, mt) for mt in c["meta_tokens"])
+            ]
+            if len(a_meta_hits) == 1:
+                return a_meta_hits[0]["ext"], a_meta_hits[0]["full_name"]
+        # Still ambiguous (e.g., 2x "Anıl Acar" in same department without ext chosen yet) -> DO NOT guess!
         return "", ""
 
     # 1. Full name match in AI announcement, then in customer utterance (handles duplicates safely)
@@ -214,11 +229,14 @@ def _resolve_directory_extension_from_text(ai_text: str, user_text: str = "", te
             if len(matched_entries) > 1:
                 return "", ""
 
-    # 3. Explicit spoken extension in AI announcement (e.g., "1001 dahili numaraya aktarıyorum")
+    # 3. Explicit spoken extension in customer utterance (latest first) or unique extension in AI speech
     valid_exts = {e["ext"]: e["full_name"] for e in directory}
-    for m_ext in re.findall(r"\b(\d{3,5})\b", ai_norm):
+    for m_ext in reversed(re.findall(r"\b(\d{3,5})\b", user_norm)):
         if m_ext in valid_exts:
             return m_ext, valid_exts[m_ext]
+    ai_valid_exts = list(dict.fromkeys(_e for _e in re.findall(r"\b(\d{3,5})\b", ai_norm) if _e in valid_exts))
+    if len(ai_valid_exts) == 1:
+        return ai_valid_exts[0], valid_exts[ai_valid_exts[0]]
 
     return "", ""
 
@@ -5140,6 +5158,12 @@ async def handle_audiosocket_connection(
             (ai_agent or {}).get("after_hours_transfer_message")
             or "Şu an mesai saatleri dışındayız, bu nedenle canlı temsilcimize bağlantı sağlayamıyoruz. Talebinizi kaydettim, mesai saatlerimiz içinde size geri dönüş yapılacaktır."
         ).strip()
+        # Guard against accidental phrasing error ("mesai saatleri dışında geri dönüş" -> "mesai saatlerimiz içinde geri dönüş")
+        after_hours_transfer_msg = re.sub(
+            r"(?i)mesai\s+saat(?:leri|lerimiz)?\s+d[ıi][şs][ıi]nda\s+(size\s+)?geri\s+d[öo]n[üu][şs]",
+            "mesai saatlerimiz içinde size geri dönüş",
+            after_hours_transfer_msg,
+        )
         after_hours_transfer_blocked = False
         after_hours_reason_str = ""
         if block_transfer_after_hours:
@@ -5178,6 +5202,7 @@ async def handle_audiosocket_connection(
             user_txt: str = "",
             explicit_tgt: str = "",
             scenario_tr_node: dict = None,
+            allow_agent_default_fallback: bool = True,
         ) -> str:
             """Resolves the subscriber extension that should receive an after-hours missed-call record."""
             # 1. Explicit target from transfer tag / directory decision
@@ -5187,8 +5212,9 @@ async def handle_audiosocket_connection(
                 _d_ext, _ = _resolve_directory_extension_from_text(ai_txt, user_txt, call_eff_tid, extra_users=call_dir_users)
                 if _d_ext:
                     cand_raw = _d_ext
-            # 3. Fixed transfer node / agent transfer_target fallback (only if AI spoke after-hours or explicit target)
-            if not cand_raw:
+            # 3. Fixed transfer node / agent transfer_target fallback
+            # NEVER fall back to default transfer_target (e.g. "200") while directory lookup is active or duplicates are unresolved!
+            if not cand_raw and allow_agent_default_fallback:
                 _norm_ai_ah = _normalize_tr_directory_text(ai_txt)
                 _ai_mentioned_ah = any(
                     k in _norm_ai_ah
@@ -5333,10 +5359,11 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 "2. ANCAK gerçek bir kişiye, dahiliye, kuyruğa veya cep telefonuna (GSM) aktarma aşamasına geldiğinde (veya müşteri belirli bir personelle / canlı temsilciyle görüşmek istediğinde) KESİNLİKLE aktarma yapma ve '[ACTION: TRANSFER]' etiketini KULLANMA!\n"
                 "3. ÖNEMLİ — AYNI İSİMDE BİRDEN FAZLA KİŞİ VARSA (MESAİ DIŞINDA DA ZORUNLU):\n"
                 "   - Müşterinin söylediği isimde rehberde 2 veya daha fazla kişi varsa (ör. iki farklı 'Anıl Acar'), KESİNLİKLE bu turda 'bildirim gönderiyorum / geri dönüş notu bırakıyorum' DEME ve '[ACTION: HANGUP]' YAZMA!\n"
-                "   - Önce departman, lokasyon veya dahili numarası farkını söyleyerek hangi kişiye geri dönüş bildirimi bırakılacağını sor ve sözü müşteriye bırakıp seçimini BEKLE.\n"
-                "   - YALNIZCA müşteri hangi departman veya dahili olduğunu NET olarak seçtikten SONRAKİ turda o seçilen kişiye bildirim bıraktığını söyle.\n"
+                "   - Önce rehberdeki bu kişilerin gerçek farkını kontrol et: eğer departmanları FARKLI ise departman farkını sor; ANCAK aynı departmanda birden fazla aynı isimli kişi varsa (ör. ikisi de Teknik Destek'teyse) 'hangi departman?' diye SORMA — ilk seferde DOĞRUDAN dahili numaralarını (ve varsa lokasyon/görev farkını) söyleyerek tek soruda hangisini istediğini sor ve sözü müşteriye bırakıp seçimini BEKLE.\n"
+                "   - YALNIZCA müşteri tek bir kişiyi/dahiliyi NET olarak seçtikten SONRAKİ turda o seçilen kişiye cevapsız çağrı bildirimi bıraktığını söyle.\n"
                 f"4. Tek bir kişi netleştiğinde (veya sabit birime/temsilciye yönlendirme aşamasında) müşteriye kibarca şu bilgiyi ver: \"{after_hours_transfer_msg}\"\n"
-                "   - Eğer belirli bir çalışan netleştiyse (Operatör senaryosu), o kişinin adını ve departmanını/dahilisini anarak mesai dışında olduğumuz için bağlantı sağlayamadığını ve kendisine cevapsız çağrı bildirimi bırakıldığını söyle.\n"
+                "   - İFADE KURALI (KRİTİK): Kapanışta veya bilgilendirmede KESİNLİKLE 'mesai saatleri dışında geri dönüş yapılacaktır' veya 'mesai dışında dönüş yapılacaktır' DEME! Doğru ifade HER ZAMAN 'Şu an mesai saatleri dışındayız, ancak mesai saatlerimiz İÇİNDE (ilk mesai gününde) size geri dönüş yapılacaktır' olmalıdır.\n"
+                "   - Eğer belirli bir çalışan netleştiyse (Operatör senaryosu), o kişinin adını ve dahilisini anarak şu an mesai dışında olduğumuz için bağlantı sağlayamadığını, kendisine cevapsız çağrı bildirimi bırakıldığını ve mesai saatlerimiz İÇİNDE geri dönüş yapılacağını söyle.\n"
                 "5. Yalnızca hedef kişi netleştikten ve müşterinin başka bir sorusu kalmadıktan sonra kibarca vedalaşıp çağrıyı sonlandır ('[ACTION: HANGUP]').\n"
             )
         print(f"Sistem talimatlari derlendi: {len(system_instruction)} karakter.")
@@ -6106,15 +6133,21 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     f"reason={_dir_decision['reason']}"
                                 )
 
+                            _u_all_turn = f"{call_state.get('all_user_phrases', '')} {_last_u_txt} {current_user_text}".strip()
+                            _ai_all_turn = f"{call_state.get('all_ai_phrases', '')} {clean_ai_text}".strip()
+                            _unresolved_dups_turn = (
+                                _find_unresolved_duplicate_directory_matches(_ai_all_turn, _u_all_turn, call_eff_tid, extra_users=call_dir_users)
+                                if _allow_dir_tr
+                                else []
+                            )
+
                             if ("[ACTION: HANGUP]" in action_scan_text.upper() or _dir_decision["action"] == "hangup") and not _dir_decision["suppress_hangup"]:
                                 # Guard: NEVER hang up while a duplicate directory name (e.g. 2x Anıl Acar) is still unresolved!
-                                _u_all_h = f"{call_state.get('all_user_phrases', '')} {_last_u_txt} {current_user_text}".strip()
-                                _ai_all_h = f"{call_state.get('all_ai_phrases', '')} {clean_ai_text}".strip()
                                 _u_norm_h = _normalize_tr_directory_text(_last_u_txt or current_user_text)
                                 _user_wants_exit = any(w in _u_norm_h for w in ("vazgectim", "gerek yok", "kapat", "iyi gunler", "iyi aksamlar", "iyi geceler", "hosca kal"))
                                 _unresolved_dups = (
-                                    _find_unresolved_duplicate_directory_matches(_ai_all_h, _u_all_h, call_eff_tid, extra_users=call_dir_users)
-                                    if (_allow_dir_tr and not _user_wants_exit and int(call_state.get("dup_hangup_guards", 0)) < 2)
+                                    _unresolved_dups_turn
+                                    if (not _user_wants_exit and int(call_state.get("dup_hangup_guards", 0)) < 2)
                                     else []
                                 )
                                 if _unresolved_dups:
@@ -6123,6 +6156,12 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                         f"{d['full_name']} (Dahili {d['ext']}" + (f", {d['department']}" if d.get("department") else (f", {d['location']}" if d.get("location") else "")) + ")"
                                         for d in _unresolved_dups[:4]
                                     )
+                                    _dup_depts_set = {str(d.get("department") or "").strip().lower() for d in _unresolved_dups if str(d.get("department") or "").strip()}
+                                    _same_dept_hint = (
+                                        " Bu kişiler AYNI departmanda olduğu için departman sorma, doğrudan dahili numaralarını sor."
+                                        if len(_dup_depts_set) <= 1
+                                        else " Departman veya dahili farkını sor."
+                                    )
                                     print(f"[Directory Disambiguation Guard] Suppressed premature [ACTION: HANGUP] — unresolved duplicates: {_dup_opts}")
                                     clean_ai_text = re.sub(r"\[ACTION:\s*HANGUP\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
                                     asyncio.create_task(safe_ws_send({
@@ -6130,7 +6169,7 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                             "turns": [{
                                                 "role": "user",
                                                 "parts": [{
-                                                    "text": f"[SİSTEM NOTU: Müşteri henüz aynı isimdeki şu kişilerden hangisini seçtiğini belirtmedi: {_dup_opts}. Lütfen çağrıyı kapatmadan müşteriye kısaca departman veya dahili farkını sorup yanıtını bekle. Bu turda '[ACTION: HANGUP]' yazma.]"
+                                                    "text": f"[SİSTEM NOTU: Müşteri henüz aynı isimdeki şu kişilerden hangisini seçtiğini belirtmedi: {_dup_opts}.{_same_dept_hint} Lütfen çağrıyı kapatmadan müşteriden net seçimini iste ve yanıtını bekle. Bu turda '[ACTION: HANGUP]' yazma.]"
                                                 }]
                                             }],
                                             "turnComplete": True,
@@ -6202,13 +6241,21 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     (transfer_match.group(1).strip() if (transfer_match and transfer_match.group(1)) else "")
                                     or spoken_dir_target
                                 )
-                                _ah_req_ext = _resolve_after_hours_missed_ext(
-                                    ai_txt=_combined_ai_ah,
-                                    user_txt=_combined_u_ah,
-                                    explicit_tgt=_exp_tgt_ah,
-                                    scenario_tr_node=_scenario_transfer_node,
+                                # Do NOT log a fallback missed call while duplicate directory candidates are still unresolved!
+                                _ah_req_ext = (
+                                    ""
+                                    if _unresolved_dups_turn
+                                    else _resolve_after_hours_missed_ext(
+                                        ai_txt=_combined_ai_ah,
+                                        user_txt=_combined_u_ah,
+                                        explicit_tgt=_exp_tgt_ah,
+                                        scenario_tr_node=_scenario_transfer_node,
+                                        allow_agent_default_fallback=(not _allow_dir_tr),
+                                    )
                                 )
-                                if _ah_req_ext and not call_state.get("after_hours_missed_logged"):
+                                _logged_ah_exts = call_state.setdefault("after_hours_missed_exts", set())
+                                if _ah_req_ext and _ah_req_ext not in _logged_ah_exts:
+                                    _logged_ah_exts.add(_ah_req_ext)
                                     call_state["after_hours_missed_logged"] = True
                                     async def _log_ah_ai_missed(_cid: str, _ext: str):
                                         try:
@@ -6430,23 +6477,28 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 print(f"[Task Completed] {t}")
 
         # Final safety pass: if call was after-hours blocked and caller hung up before turnComplete logged missed call
-        if after_hours_transfer_blocked and call_state and not call_state.get("after_hours_missed_logged"):
+        if after_hours_transfer_blocked and call_state:
             try:
                 _end_tr_nd = None
+                _end_has_dir = False
                 if isinstance(ai_agent, dict):
                     for _end_n in ((ai_agent.get("scenario_flow") or {}).get("nodes") or []):
+                        if isinstance(_end_n, dict) and _end_n.get("type") == "directory_lookup":
+                            _end_has_dir = True
                         if isinstance(_end_n, dict) and _end_n.get("type") == "transfer":
                             _end_d = _end_n.get("data") or {}
                             if str(_end_d.get("target") or "").strip():
                                 _end_tr_nd = _end_d
-                                break
                 _final_ah_ext = _resolve_after_hours_missed_ext(
                     ai_txt=str(call_state.get("all_ai_phrases") or ""),
                     user_txt=f"{call_state.get('all_user_phrases', '')} {call_state.get('last_user_phrase', '')}".strip(),
                     explicit_tgt="",
                     scenario_tr_node=_end_tr_nd,
+                    allow_agent_default_fallback=(not _end_has_dir),
                 )
-                if _final_ah_ext:
+                _end_logged_exts = call_state.setdefault("after_hours_missed_exts", set())
+                if _final_ah_ext and _final_ah_ext not in _end_logged_exts:
+                    _end_logged_exts.add(_final_ah_ext)
                     call_state["after_hours_missed_logged"] = True
                     from backend.main import mark_after_hours_missed_call_internal
                     await mark_after_hours_missed_call_internal(

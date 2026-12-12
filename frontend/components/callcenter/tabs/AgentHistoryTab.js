@@ -132,7 +132,7 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
   const searchInputRef = React.useRef(null);
   const filterPopoverRef = React.useRef(null);
 
-  const ext = currentUser?.extension || "1000";
+  const ext = String(currentUser?.extension || "1000").trim();
 
   // Close filter popover when clicking outside
   useEffect(() => {
@@ -202,12 +202,14 @@ export default function AgentHistoryTab({ backendHost, currentUser, callPanelPer
           if (isQueue && c.caller_number !== ext && !isAnsweredQueueByMe && !isTransferredToMe) {
             return false;
           }
-          const isPickedByMe = c.picked_up_by_ext === ext || hs === `pickup:${ext}`;
+          const callerNorm = String(c.caller_number || "").trim();
+          const calleeNorm = String(c.callee_number || "").trim();
+          const isPickedByMe = String(c.picked_up_by_ext || "").trim() === ext || hs === `pickup:${ext}`;
           const isAfterHoursForMe =
             hs === `after_hours_missed:${ext}` || hs === `after_hours_ai_missed:${ext}`;
           const matchesExt =
-            c.caller_number === ext ||
-            c.callee_number === ext ||
+            callerNorm === ext ||
+            calleeNorm === ext ||
             isPickedByMe ||
             isAfterHoursForMe ||
             isAnsweredQueueByMe ||

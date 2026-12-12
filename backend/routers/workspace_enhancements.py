@@ -1280,6 +1280,11 @@ async def get_in_app_notifications(
     res_missed = await db.execute(stmt_missed)
     seen_missed_phones = set()
     for mc in res_missed.scalars().all():
+        mc_hsrc = str(getattr(mc, "hangup_source", "") or "").strip()
+        is_ah_mc = mc_hsrc.startswith("after_hours_missed:") or mc_hsrc.startswith("after_hours_ai_missed:")
+        ah_target_ext = mc_hsrc.split(":", 1)[1].strip() if (is_ah_mc and ":" in mc_hsrc) else str(mc.callee_number or "").strip()
+        if is_ah_mc and not is_privileged and ext and ah_target_ext and ah_target_ext != ext:
+            continue
         norm_p = _normalize_phone_10(mc.caller_number) or mc.caller_number
         if norm_p in seen_missed_phones:
             continue
@@ -1291,16 +1296,20 @@ async def get_in_app_notifications(
         nid = f"missed::{mc.id}"
         if nid in user_read_ids:
             continue
+        ah_detail = ""
+        if is_ah_mc and ah_target_ext:
+            ag_lbl_mc = str(getattr(mc, "agent_name", "") or "").strip()
+            ah_detail = f" • Hedef: {ag_lbl_mc} ({ah_target_ext}) • Mesai Dışı" if ag_lbl_mc else f" • Dahili: {ah_target_ext} • Mesai Dışı"
         notifications.append({
             "id": nid,
             "category": "call",
             "severity": "warning",
-            "title": f"Geri Dönüş Bekleyen Cevapsız Çağrı",
-            "body": f"Arayan: {mc.caller_number}" + (f" ({claim_entry.get('agent_name')} inceliyor)" if claim_entry else ""),
+            "title": "Mesai Dışı Cevapsız Çağrı" if is_ah_mc else "Geri Dönüş Bekleyen Cevapsız Çağrı",
+            "body": f"Arayan: {mc.caller_number}{ah_detail}" + (f" ({claim_entry.get('agent_name')} inceliyor)" if claim_entry else ""),
             "timestamp": ts_iso,
             "unread": True,
             "target_tab": "call-center",
-            "target_subtab": "missed",
+            "target_subtab": "history" if is_ah_mc else "missed",
             "phone": mc.caller_number,
         })
         if len(seen_missed_phones) >= 5:
