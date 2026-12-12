@@ -60416,18 +60416,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.06",
+        "version": "v3.16.07",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.06",
+                "version": "v3.16.07",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Teknik İz: Sabit Sütunlu SIP Sinyalizasyon Hizalaması & Gerçek SIP Durum Kodları",
+                "summary": "SIP Sinyalizasyon Akışı tablosundaki IP kaymaları sabit 5 sütunlu CSS Grid yapısıyla giderildi; ham SIP başlığından gerçek yanıt kodları (100 Trying, 180 Ringing, 200 OK, BYE) doğrudan çözümlenerek hizalı şekilde gösterilir.",
+                "features": [
+                    {
+                        "title": "Sabit Sütunlu Kaynak / Sinyal / Hedef Hizalaması",
+                        "desc": "Saat, Kaynak IP, Sinyal, Hedef IP ve Protokol sütunları sabit grid genişlikleriyle hizalanarak satırlar arası IP kayması tamamen ortadan kaldırıldı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.06",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CDR Teknik İz: Gerçek Asterisk CLI Renklendirmesi & Tam Ekran Log Görüntüleyici",
                 "summary": "Asterisk olay loglarına gerçek CLI sözdizimi renklendirmesi (exten@context ve dialplan uygulamaları mor/magenta, kanallar cyan, parametreler kehribar) eklendi; Kopyala butonu ikon haline getirilerek yanına geniş ekranlı Tam Ekran inceleme modu eklendi.",
                 "features": [

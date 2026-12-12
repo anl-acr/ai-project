@@ -318,19 +318,38 @@ export default function CallTechnicalTracePanel({
     return `${(n / 1024).toFixed(1)} KB`;
   };
 
+  const getSipLabel = (pkt) => {
+    const rawFirst = String(pkt?.raw || pkt?.raw_text || "").split(/\r?\n/)[0]?.trim() || "";
+    const respM = rawFirst.match(/^SIP\/2\.0\s+(\d{3}\s+.+)$/i);
+    if (respM) return respM[1].trim();
+    const reqM = rawFirst.match(/^([A-Z]+)\s+sip:/i);
+    if (reqM) return reqM[1].toUpperCase();
+    if (pkt?.is_response && pkt?.status_code) {
+      return `${pkt.status_code} ${pkt.status_text || ""}`.trim();
+    }
+    return String(pkt?.method || pkt?.status_text || "SIP").trim();
+  };
+
   const getSipBadgeStyle = (pkt) => {
-    const m = String(pkt?.method || pkt?.status_text || "").toUpperCase();
-    const code = parseInt(pkt?.status_code || 0, 10);
-    if (code >= 400 || m.startsWith("4") || m.startsWith("5") || m.startsWith("6")) {
+    const lbl = getSipLabel(pkt).toUpperCase();
+    const code = parseInt(pkt?.status_code || (lbl.match(/^(\d{3})\b/)?.[1] || 0), 10);
+    if (code >= 400 || lbl.startsWith("4") || lbl.startsWith("5") || lbl.startsWith("6")) {
       return "bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/70";
     }
-    if ((code >= 200 && code < 300) || m.startsWith("200")) {
+    if ((code >= 200 && code < 300) || lbl.startsWith("200")) {
       return "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70";
     }
-    if ((code >= 100 && code < 200) || m.startsWith("100") || m.startsWith("180") || m.startsWith("183")) {
+    if ((code >= 100 && code < 200) || lbl.startsWith("100") || lbl.startsWith("180") || lbl.startsWith("183")) {
       return "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/70";
     }
     return `${lightBg} ${text} ${borderLight}`;
+  };
+
+  const formatEndpoint = (ip, port) => {
+    const ipStr = String(ip || "").trim();
+    if (!ipStr) return "-";
+    if (ipStr.includes(":")) return ipStr;
+    return port ? `${ipStr}:${port}` : ipStr;
   };
 
   const handleDownloadPcap = async () => {
@@ -432,16 +451,16 @@ export default function CallTechnicalTracePanel({
 
       {/* SECTION 1: SIP SIGNALING LADDER (INVITE / 180 / 200 OK / ACK / BYE) */}
       <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 shrink-0">
             <Network size={13} className={text} />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
               SIP Sinyalizasyon Akışı (RTP Hariç)
             </span>
           </div>
           {sipNodes.length > 0 && (
-            <span className="text-[10px] font-mono text-slate-400">
-              {sipNodes.join("  ↔  ")}
+            <span className="text-[10px] font-mono text-slate-400 truncate max-w-[360px]" title={sipNodes.join(" ↔ ")}>
+              {sipNodes.join(" ↔ ")}
             </span>
           )}
         </div>
@@ -451,48 +470,54 @@ export default function CallTechnicalTracePanel({
             Bu çağrı için arşivlenmiş SIP sinyalizasyon paketi bulunamadı (eski çağrı veya yerel kanal olabilir).
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[290px] overflow-y-auto">
-            {sipPackets.map((pkt, idx) => {
-              const isSelected = selectedPacketIdx === idx;
-              const srcIdx = sipNodes.indexOf(pkt.src_ip);
-              const dstIdx = sipNodes.indexOf(pkt.dst_ip);
-              const goingRight = srcIdx <= dstIdx;
-              const label = pkt.is_response
-                ? `${pkt.status_code || ""} ${pkt.status_text || pkt.method || ""}`.trim()
-                : `${pkt.method || "SIP"}`.trim();
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setSelectedPacketIdx(isSelected ? null : idx)}
-                  className={`w-full text-left px-3.5 py-2 flex items-center justify-between gap-2 text-[11px] transition-colors cursor-pointer ${
-                    isSelected
-                      ? `${lightBg}`
-                      : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                  }`}
-                >
-                  <span className="font-mono text-[10px] text-slate-400 w-[64px] shrink-0">
-                    {pkt.timestamp || `#${idx + 1}`}
-                  </span>
-                  <span className="font-mono text-[10px] text-slate-600 dark:text-slate-300 truncate max-w-[140px]">
-                    {pkt.src_ip}:{pkt.src_port}
-                  </span>
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    {!goingRight && <ChevronLeft size={12} className="text-slate-400" />}
-                    <span className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-extrabold ${getSipBadgeStyle(pkt)}`}>
-                      {label}
+          <div className="overflow-x-auto">
+            {/* Fixed-column header so IPs never shift horizontally */}
+            <div className="min-w-[580px] grid grid-cols-[76px_minmax(0,1fr)_168px_minmax(0,1fr)_46px] items-center gap-2 px-3.5 py-1.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+              <span>Saat</span>
+              <span className="text-right">Kaynak</span>
+              <span className="text-center">Sinyal</span>
+              <span className="text-left">Hedef</span>
+              <span className="text-right">Proto</span>
+            </div>
+            <div className="min-w-[580px] divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[290px] overflow-y-auto">
+              {sipPackets.map((pkt, idx) => {
+                const isSelected = selectedPacketIdx === idx;
+                const srcDisp = formatEndpoint(pkt.src_ip, pkt.src_port);
+                const dstDisp = formatEndpoint(pkt.dst_ip, pkt.dst_port);
+                const label = getSipLabel(pkt);
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedPacketIdx(isSelected ? null : idx)}
+                    className={`w-full grid grid-cols-[76px_minmax(0,1fr)_168px_minmax(0,1fr)_46px] items-center gap-2 px-3.5 py-2 text-[11px] transition-colors cursor-pointer ${
+                      isSelected
+                        ? `${lightBg}`
+                        : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    }`}
+                  >
+                    <span className="font-mono text-[10px] text-slate-400 text-left tabular-nums truncate">
+                      {pkt.timestamp || `#${idx + 1}`}
                     </span>
-                    {goingRight && <ChevronRight size={12} className="text-slate-400" />}
-                  </span>
-                  <span className="font-mono text-[10px] text-slate-600 dark:text-slate-300 truncate max-w-[140px] text-right">
-                    {pkt.dst_ip}:{pkt.dst_port}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[9px] font-bold text-slate-500 shrink-0">
-                    {pkt.protocol || "UDP"}
-                  </span>
-                </button>
-              );
-            })}
+                    <span className="font-mono text-[10.5px] text-slate-600 dark:text-slate-300 text-right tabular-nums truncate" title={srcDisp}>
+                      {srcDisp}
+                    </span>
+                    <span className="flex items-center justify-center gap-1 min-w-0">
+                      <span className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-extrabold truncate max-w-[144px] ${getSipBadgeStyle(pkt)}`} title={label}>
+                        {label}
+                      </span>
+                      <ChevronRight size={12} className="text-slate-400 shrink-0" />
+                    </span>
+                    <span className="font-mono text-[10.5px] text-slate-600 dark:text-slate-300 text-left tabular-nums truncate" title={dstDisp}>
+                      {dstDisp}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[9px] font-bold text-slate-500 text-center justify-self-end">
+                      {pkt.protocol || "UDP"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
