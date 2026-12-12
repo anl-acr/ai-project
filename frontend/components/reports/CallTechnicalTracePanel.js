@@ -617,8 +617,8 @@ export default function CallTechnicalTracePanel({
         </div>
       </div>
 
-      {/* Scrollable Sub-Tab Body */}
-      <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+      {/* Sub-Tab Body: diagnostics scrolls naturally; sip & core_log stretch full-height with zero bottom gap */}
+      <div className={activeSubTab === "diagnostics" ? "flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-4" : "flex-1 min-h-0 p-4 flex flex-col overflow-hidden"}>
 
       {/* SUB-TAB 1: OTOMATİK SORUN TESPİT SİSTEMİ */}
       {activeSubTab === "diagnostics" && diagnostics && (() => {
@@ -823,8 +823,8 @@ export default function CallTechnicalTracePanel({
 
       {/* SUB-TAB 2: SIP SİNYALLEŞMESİ (INVITE / 180 / 200 OK / ACK / BYE) */}
       {activeSubTab === "sip" && (
-      <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 shrink-0">
             <Network size={13} className={text} />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
@@ -839,20 +839,20 @@ export default function CallTechnicalTracePanel({
         </div>
 
         {sipPackets.length === 0 ? (
-          <div className="p-6 text-center text-xs font-semibold text-slate-400">
+          <div className="flex-1 flex items-center justify-center p-6 text-center text-xs font-semibold text-slate-400">
             Bu çağrı için arşivlenmiş SIP sinyalizasyon paketi bulunamadı (eski çağrı veya yerel kanal olabilir).
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="flex-1 min-h-0 flex flex-col overflow-x-auto">
             {/* Fixed-column header so IPs never shift horizontally */}
-            <div className="min-w-[580px] grid grid-cols-[76px_minmax(0,1fr)_168px_minmax(0,1fr)_46px] items-center gap-2 px-3.5 py-1.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+            <div className="shrink-0 min-w-[580px] grid grid-cols-[76px_minmax(0,1fr)_168px_minmax(0,1fr)_46px] items-center gap-2 px-3.5 py-1.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
               <span>Saat</span>
               <span className="text-right">Kaynak</span>
               <span className="text-center">Sinyal</span>
               <span className="text-left">Hedef</span>
               <span className="text-right">Proto</span>
             </div>
-            <div className="min-w-[580px] divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[290px] overflow-y-auto">
+            <div className="flex-1 min-h-0 min-w-[580px] divide-y divide-slate-100 dark:divide-slate-800/70 overflow-y-auto">
               {sipPackets.map((pkt, idx) => {
                 const isSelected = selectedPacketIdx === idx;
                 const srcDisp = formatEndpoint(pkt.src_ip, pkt.src_port);
@@ -896,7 +896,7 @@ export default function CallTechnicalTracePanel({
 
         {/* Raw SIP Packet Header / SDP Inspector */}
         {activePacket && (
-          <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-100 p-3.5">
+          <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-100 p-3.5">
             <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                 Ham SIP Başlık &amp; SDP — Paket #{selectedPacketIdx + 1} ({activePacket.src_ip}:{activePacket.src_port} → {activePacket.dst_ip}:{activePacket.dst_port})
@@ -918,7 +918,7 @@ export default function CallTechnicalTracePanel({
                 <span>{copiedRawSip ? "Kopyalandı" : "Kopyala"}</span>
               </button>
             </div>
-            <pre className="text-[10.5px] font-mono leading-relaxed text-emerald-300/95 whitespace-pre-wrap break-all max-h-[280px] overflow-y-auto">
+            <pre className="text-[10.5px] font-mono leading-relaxed text-emerald-300/95 whitespace-pre-wrap break-all max-h-[220px] overflow-y-auto">
               {activePacket.raw || activePacket.raw_text || "Ham paket gövdesi bulunamadı."}
             </pre>
           </div>
@@ -928,8 +928,8 @@ export default function CallTechnicalTracePanel({
 
       {/* SUB-TAB 3: CORE LOGU (ASTERISK -RVVVV) */}
       {activeSubTab === "core_log" && (
-      <div className="shrink-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Terminal size={13} className={text} />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
@@ -982,13 +982,13 @@ export default function CallTechnicalTracePanel({
         </div>
 
         {filteredLogs.length === 0 ? (
-          <div className="p-6 text-center text-xs font-semibold text-slate-400">
+          <div className="flex-1 flex items-center justify-center p-6 text-center text-xs font-semibold text-slate-400">
             {asteriskLogs.length === 0
               ? "Bu çağrı için arşivlenmiş Asterisk log satırı bulunamadı."
               : "Arama kriterine uyan log satırı bulunamadı."}
           </div>
         ) : (
-          <div className="bg-slate-950 text-slate-200 p-3 font-mono text-[11px] leading-relaxed max-h-[560px] overflow-auto space-y-0.5">
+          <div className="flex-1 min-h-0 bg-slate-950 text-slate-200 p-3 font-mono text-[11px] leading-relaxed overflow-auto space-y-0.5">
             {filteredLogs.map((ln, i) => (
               <div key={i} className="flex gap-2.5 hover:bg-slate-900/80 px-1 rounded whitespace-pre">
                 <span className="text-slate-600 select-none w-7 text-right shrink-0">{i + 1}</span>

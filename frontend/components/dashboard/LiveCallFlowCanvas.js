@@ -220,6 +220,7 @@ function CanvasInner({
   trace,
   isLive = true,
   heightClass = "h-[360px]",
+  fillHeight = false,
   isFullscreen = false,
   onToggleFullscreen,
 }) {
@@ -453,7 +454,7 @@ function CanvasInner({
   const isAbandoned = currentStatus === "abandoned" || currentStatus === "missed" || currentStatus === "error";
 
   return (
-    <div className={`flex flex-col rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950 overflow-hidden ${isFullscreen ? "h-full" : ""}`}>
+    <div className={`flex flex-col rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950 overflow-hidden ${isFullscreen || fillHeight ? "h-full flex-1 min-h-0" : ""}`}>
       {/* Top Toolbar */}
       <div className="px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 flex items-center justify-between gap-2 flex-wrap shrink-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -536,7 +537,7 @@ function CanvasInner({
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
         onWheel={handleWheel}
-        className={`relative w-full ${isFullscreen ? "flex-1 min-h-0" : heightClass} overflow-hidden select-none ${
+        className={`relative w-full ${isFullscreen || fillHeight ? "flex-1 min-h-0" : heightClass} overflow-hidden select-none ${
           isPanning ? "cursor-grabbing" : "cursor-grab"
         }`}
         style={{
@@ -1155,6 +1156,7 @@ export default function LiveCallFlowCanvas({
   trace,
   isLive = true,
   heightClass = "h-[360px]",
+  fillHeight = false,
 }) {
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -1169,6 +1171,7 @@ export default function LiveCallFlowCanvas({
         trace={trace}
         isLive={isLive}
         heightClass={heightClass}
+        fillHeight={fillHeight}
         isFullscreen={false}
         onToggleFullscreen={() => setFullscreen(true)}
       />

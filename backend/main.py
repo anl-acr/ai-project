@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.09",
+        "version": "v3.16.10",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.09",
+                "version": "v3.16.10",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Detay Sol Dikey Menü & Tam Yükseklik (Boşluksuz) Görünüm Düzeltmesi",
+                "summary": "CDR Çağrı Detayı ana bölümleri sol dikey menüye taşındı; Core Logu, SIP Sinyalleşmesi ve Görsel Akış Şeması panellerindeki sabit yükseklik kısıtları kaldırılarak pencere sonuna kadar boşluksuz esnemesi sağlandı.",
+                "features": [
+                    {
+                        "category": "Arayüz & Yerleşim",
+                        "title": "Sol Dikey Navigasyon & Tam Yükseklik Esnek Paneller",
+                        "desc": "Çağrı Bölümleri menüsü sol tarafa alındı. SIP Sinyalleşmesi (max-h-290px), Core Logu (max-h-560px) ve Görsel Akış Şeması (h-540px) sabit yükseklik limitleri kaldırılarak tüm alanın verimli kullanılması sağlandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.09",
+                "commit_hash": "c8ddb71e",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Detay Yeni Geniş Workspace: Sağ Dikey Menü & Bölüm Bazlı Üst Alt Sekmeler",
                 "summary": "CDR Çağrı Detayı penceresi genişletildi (max-w-6xl / 88vh), ana bölümler sağ dikey menüye taşındı ve her bölümün içine düzenli üst alt sekmeler (Teknik İz: Otomatik Sorun Tespit Sistemi / SIP Sinyalleşmesi / Core Logu; Özet & Kayıtlar: Çağrı Özeti / Ses Kayıtları; Arama Akışı: Kronoloji Listesi / Görsel Akış Şeması / Kuyruk Serüveni) eklendi.",
                 "features": [
