@@ -215,6 +215,7 @@ const SYSTEM_FEATURES = [
   { id: "reports_custom_builder", name: "Özel Rapor Tasarımcısı & AI Rapor Üretici", icon: Sparkles, type: "crud", color: "purple" },
   { id: "reports_pano", name: "Pano", icon: Monitor, type: "access", color: "purple" },
   { id: "reports_cdr", name: "CDR", icon: FileText, type: "access", color: "emerald" },
+  { id: "cdr_technical_trace", name: "CDR Teknik İz (SIP Sinyalizasyon, .pcap & Asterisk Logu)", icon: Terminal, type: "access", color: "indigo" },
   { id: "reports_audio", name: "Ses Kayıtları", icon: Volume2, type: "access", color: "emerald" },
   { id: "reports_transcripts", name: "Çağrı Transkripti", icon: MessageSquare, type: "access", color: "emerald" },
   { id: "reports_sentiment", name: "Duygu Analizi", icon: Sparkles, type: "access", color: "emerald" },

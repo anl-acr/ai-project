@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Boolean, JSON, Float, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Boolean, JSON, Float, UniqueConstraint, LargeBinary
 from sqlalchemy.orm import relationship
 from pgvector.sqlalchemy import Vector
 from backend.database.config import Base
@@ -1060,6 +1060,30 @@ class ScreenCapture(Base):
     duration_sec = Column(Integer, default=0)
     captured_by = Column(String, default="Otomatik")
     note = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+class CallTechnicalTrace(Base):
+    """
+    Lightweight per-call technical archive stored outside the main `calls` table so CDR & report queries
+    stay zero-overhead. Holds gzipped SIP signaling packets (no RTP -> ~3 KB/call), gzipped filtered
+    Asterisk/dialplan logs (~1.5 KB/call), and structured chronology rows for instant lookup & on-demand .pcap export.
+    """
+    __tablename__ = "call_technical_traces"
+
+    call_id = Column(String, primary_key=True, index=True)
+    tenant_id = Column(String, default="tenant-default", index=True)
+    asterisk_uniqueid = Column(String, default="", index=True)
+    channel = Column(String, default="")
+    peer_channel = Column(String, default="")
+    sip_call_ids = Column(JSON, default=list)
+    sip_nodes = Column(JSON, default=list)
+    sip_packet_count = Column(Integer, default=0)
+    sip_packets_gz = Column(LargeBinary, nullable=True)
+    log_line_count = Column(Integer, default=0)
+    asterisk_logs_gz = Column(LargeBinary, nullable=True)
+    chronology = Column(JSON, default=list)
+    stored_bytes = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 

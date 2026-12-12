@@ -53,7 +53,7 @@ def add_system_log(source: str, level: str, message: str):
 add_system_log("SYSTEM", "INFO", "FastAPI Sunucusu başlatıldı.")
 add_system_log("DATABASE", "INFO", "Veritabanı bağlantısı kuruldu.")
 from backend.database.config import get_db, Base, engine, AsyncSessionLocal
-from backend.database.models import Rule, Call, Transcript, Appointment, ChatSession, ChatMessage, Contact, CannedResponse, BlacklistItem, BlockWord, SystemUser, SystemRole, PBXQueue, RingGroup, Trunk, AIAgent, BreakType, AgentBreakLog, SystemSetting, EventLog, QueueSurveyResponse, VoipQualityLog, VoicemailMessage, UserConsentLog, BreakApprovalRequest, AgentSessionLog, EmergencyAlertProfile, EmergencyAlertRun, EmergencyAlertAttempt
+from backend.database.models import Rule, Call, Transcript, Appointment, ChatSession, ChatMessage, Contact, CannedResponse, BlacklistItem, BlockWord, SystemUser, SystemRole, PBXQueue, RingGroup, Trunk, AIAgent, BreakType, AgentBreakLog, SystemSetting, EventLog, QueueSurveyResponse, VoipQualityLog, VoicemailMessage, UserConsentLog, BreakApprovalRequest, AgentSessionLog, EmergencyAlertProfile, EmergencyAlertRun, EmergencyAlertAttempt, CallTechnicalTrace
 from backend.services.agent_presence import get_agent_state
 from backend.services.rag_service import index_pdf_file, index_website_url, query_vector_search, index_manual_text, delete_indexed_source, get_genai_client
 from backend.services.license_service import verify_license_key, generate_license_key, generate_tenant_serial_number
@@ -3560,6 +3560,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 if r.get("role_code") == "admin" and "ai_concierge:access" not in new_perms and not r.get("_ai_concierge_migrated"):
                     new_perms.append("ai_concierge:access")
                     r["_ai_concierge_migrated"] = True
+                    changed = True
+                if r.get("role_code") == "admin" and "cdr_technical_trace:access" not in new_perms and not r.get("_cdr_tech_trace_migrated"):
+                    new_perms.append("cdr_technical_trace:access")
+                    r["_cdr_tech_trace_migrated"] = True
                     changed = True
             elif "reports_trunk:access" in new_perms or "reports_missed:access" in new_perms or "reports_cdr:access" in new_perms or "reports:access" in new_perms:
                 for rep_perm in [
@@ -36184,6 +36188,38 @@ async def end_call_endpoint(
             try:
                 import asyncio
                 asyncio.create_task(process_call_recording_and_retention(call_id))
+                try:
+                    from backend.services.call_trace_archive_service import capture_and_store_call_technical_trace
+                    _trace_snap = {
+                        "id": str(call_id),
+                        "tenant_id": str(getattr(db_call, "tenant_id", None) or "tenant-default"),
+                        "caller_number": str(getattr(db_call, "caller_number", None) or ""),
+                        "callee_number": str(getattr(db_call, "callee_number", None) or ""),
+                        "status": str(getattr(db_call, "status", None) or resolved_status or ""),
+                        "start_time": getattr(db_call, "start_time", None),
+                        "answered_at": getattr(db_call, "answered_at", None),
+                        "end_time": getattr(db_call, "end_time", None),
+                        "talk_duration": int(getattr(db_call, "talk_duration", 0) or 0),
+                        "agent_name": str(getattr(db_call, "agent_name", None) or ""),
+                        "ended_by": str(getattr(db_call, "ended_by", None) or ""),
+                        "trunk_name": str(getattr(db_call, "trunk_name", None) or trunk or ""),
+                        "hangup_source": str(getattr(db_call, "hangup_source", None) or ""),
+                        "ivr_events": getattr(db_call, "ivr_events", None),
+                        "callflow_trace": getattr(db_call, "callflow_trace", None),
+                        "transfer_details": copy.deepcopy(getattr(db_call, "transfer_details", None)) if isinstance(getattr(db_call, "transfer_details", None), dict) else {},
+                    }
+                    asyncio.create_task(
+                        capture_and_store_call_technical_trace(
+                            call_id=str(call_id),
+                            call_snapshot=_trace_snap,
+                            channel=str(channel or ""),
+                            peer_channel=str(peer_channel or ""),
+                            dialstatus=str(dialstatus or ""),
+                            hangupcause=str(hangupcause or ""),
+                        )
+                    )
+                except Exception as _tr_bg_err:
+                    print(f"[Call Technical Trace Spawn Warning]: {_tr_bg_err}")
                 if rtpqos and str(rtpqos).strip():
                     from backend.services.advanced_reports_service import record_asterisk_rtcp_quality
                     _rtcp_trunk = str(db_call.trunk_name or trunk or "").strip()
@@ -40178,6 +40214,95 @@ async def get_call_callflow_trace_endpoint(
         "workflow": wf_payload,
         "trace": trace,
     }
+
+
+def _serialize_call_for_trace(db_call: Call) -> Dict[str, Any]:
+    return {
+        "id": str(db_call.id),
+        "tenant_id": str(getattr(db_call, "tenant_id", None) or "tenant-default"),
+        "caller_number": str(getattr(db_call, "caller_number", None) or ""),
+        "callee_number": str(getattr(db_call, "callee_number", None) or ""),
+        "status": str(getattr(db_call, "status", None) or ""),
+        "start_time": getattr(db_call, "start_time", None),
+        "answered_at": getattr(db_call, "answered_at", None),
+        "end_time": getattr(db_call, "end_time", None),
+        "talk_duration": int(getattr(db_call, "talk_duration", 0) or 0),
+        "agent_name": str(getattr(db_call, "agent_name", None) or ""),
+        "ended_by": str(getattr(db_call, "ended_by", None) or ""),
+        "trunk_name": str(getattr(db_call, "trunk_name", None) or ""),
+        "hangup_source": str(getattr(db_call, "hangup_source", None) or ""),
+        "ivr_events": getattr(db_call, "ivr_events", None),
+        "callflow_trace": getattr(db_call, "callflow_trace", None),
+        "transfer_details": getattr(db_call, "transfer_details", None) or {},
+    }
+
+
+@app.get("/api/calls/{call_id}/technical-trace")
+async def get_call_technical_trace_endpoint(
+    call_id: str,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """Returns second-by-second Call Chronology, archived SIP signaling packets (no RTP), and Asterisk logs."""
+    from backend.services.call_trace_archive_service import deserialize_technical_trace_payload
+
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    cid = str(call_id or "").strip()
+    db_call = await db.get(Call, cid)
+    if not db_call:
+        raise HTTPException(status_code=404, detail="Çağrı kaydı bulunamadı.")
+    if not is_global_tenant(tenant_id):
+        c_tid = getattr(db_call, "tenant_id", None) or "tenant-default"
+        if is_default_tenant(tenant_id):
+            if c_tid not in ("tenant-default", "default", None, ""):
+                raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+        elif c_tid != tenant_id:
+            raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+
+    trace_row = None
+    try:
+        trace_row = await db.get(CallTechnicalTrace, cid)
+    except Exception:
+        trace_row = None
+    return deserialize_technical_trace_payload(_serialize_call_for_trace(db_call), trace_row)
+
+
+@app.get("/api/calls/{call_id}/technical-trace/pcap")
+async def download_call_technical_trace_pcap_endpoint(
+    call_id: str,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """Generates and downloads a Wireshark/sngrep-compatible .pcap file from archived SIP signaling packets."""
+    from backend.services.call_trace_archive_service import generate_pcap_bytes_from_trace
+
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    cid = str(call_id or "").strip()
+    db_call = await db.get(Call, cid)
+    if not db_call:
+        raise HTTPException(status_code=404, detail="Çağrı kaydı bulunamadı.")
+    if not is_global_tenant(tenant_id):
+        c_tid = getattr(db_call, "tenant_id", None) or "tenant-default"
+        if is_default_tenant(tenant_id):
+            if c_tid not in ("tenant-default", "default", None, ""):
+                raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+        elif c_tid != tenant_id:
+            raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+
+    trace_row = None
+    try:
+        trace_row = await db.get(CallTechnicalTrace, cid)
+    except Exception:
+        trace_row = None
+    pcap_bytes = generate_pcap_bytes_from_trace(_serialize_call_for_trace(db_call), trace_row)
+    if not pcap_bytes:
+        raise HTTPException(status_code=404, detail="Bu çağrı için arşivlenmiş SIP paketi bulunamadı.")
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", cid)[:16] or "call"
+    return Response(
+        content=pcap_bytes,
+        media_type="application/vnd.tcpdump.pcap",
+        headers={"Content-Disposition": f'attachment; filename="nornia_sip_{safe_id}.pcap"'},
+    )
 
 
 @app.post("/api/calls/{call_id}/hangup")
@@ -60286,18 +60411,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.02",
+        "version": "v3.16.03",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.02",
+                "version": "v3.16.03",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Çağrı Kronolojisi Tablosu & Teknik İz Arşivi (SIP Sinyalizasyon, .pcap & Asterisk Logu)",
+                "summary": "Her çağrının sonunda SIP sinyalizasyon paketleri (RTP hariç ~3 KB gzip) ve filtrelenmiş Asterisk olay logları (~1.5 KB gzip) ana CDR tablosunu yavaşlatmadan ayrı call_technical_traces tablosunda sürekli arşivlenir. CDR Detay modalında Arama Akışı satır görünümü 'Tarih | İşlem | Bilgi' kronoloji tablosuna yükseltildi ve yeni 'Teknik İz' sekmesi eklendi.",
+                "features": [
+                    {
+                        "title": "Adım Adım Çağrı Kronolojisi Tablosu (Arama Akışı Sekmesi)",
+                        "desc": "Çağrının girişi, senaryo/CallFlow, IVR karşılama menüleri, tuşlanan rakamlar, kuyruk girişi, çaldırılan/cevaplayan temsilci süreleri, transfer/AI adımları ve kapanış bilgisi tek tabloda saniyesi saniyesine listelenir; Kopyala ve Excel indirme desteği sunar."
+                    },
+                    {
+                        "title": "Teknik İz Sekmesi — SIP Akış Diyagramı, Anlık .pcap İndirme & Asterisk Logu",
+                        "desc": "Sıkıştırılmış SIP paketlerinden INVITE/180/200 OK/BYE akışı, ham SIP başlık/SDP inceleyici, tek tıkla Wireshark/sngrep uyumlu .pcap indirme ve aranabilir Asterisk olay logları eklendi."
+                    },
+                    {
+                        "title": "Granüler Yetkilendirme & Sıfır CDR Yavaşlaması",
+                        "desc": "cdr_technical_trace rol yetkisi (varsayılan Admin'de açık) ve ana calls tablosundan izole call_technical_traces arşivi ile yüksek hacimli sistemlerde sıfır performans kaybı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.02",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Profil Yönlendirmede AI Asistan (Not Al & İlet) Tip Seçimi State Düzeltmesi",
                 "summary": "Kullanıcı Ayarları ve Temsilci Profil Ayarları'ndaki Her Zaman / Meşgul / Zaman Aşımında yönlendirme satırlarında 'AI Asistan (Not Al & İlet)' seçildiğinde tipin eski değerine dönmesine neden olan state ezilmesi düzeltildi.",
                 "features": [

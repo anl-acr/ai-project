@@ -1044,6 +1044,99 @@ class SipTrapper:
             messages = list(self.calls.get(call_id, {}).get("messages", []))
         return self.generate_multi_packet_pcap_bytes(messages)
 
+    def find_packets_for_cdr_call(
+        self,
+        call_id: str = "",
+        caller: str = "",
+        callee: str = "",
+        uniqueid: str = "",
+        linkedid: str = "",
+        channel: str = "",
+        max_packets: int = 80,
+    ) -> Dict[str, Any]:
+        """
+        Matches captured SIP signaling dialogs (INVITE/BYE/REFER/CANCEL, excluding REGISTER/OPTIONS)
+        belonging to a CDR call using Call-ID, Uniqueid/Linkedid, channel token, or phone digits.
+        Returns deduplicated chronological messages, unique SIP node IPs, and matched SIP Call-IDs.
+        """
+        def _digits_tail(v: str) -> str:
+            d = re.sub(r"\D", "", str(v or ""))
+            return d[-10:] if len(d) >= 10 else d
+
+        cid_l = str(call_id or "").strip().lower()
+        uid_l = str(uniqueid or "").strip().lower()
+        lid_l = str(linkedid or "").strip().lower()
+        ch_tok = ""
+        if channel:
+            # e.g. PJSIP/1000-0000001b -> 1000
+            m_ch = re.match(r"^(?:PJSIP|SIP)/([^-@/]+)", str(channel).strip(), re.IGNORECASE)
+            if m_ch:
+                ch_tok = m_ch.group(1).strip().lower()
+        caller_d = _digits_tail(caller)
+        callee_d = _digits_tail(callee)
+
+        matched_msgs: List[Dict[str, Any]] = []
+        matched_sip_cids: List[str] = []
+        nodes_ordered: List[str] = []
+        seen_seq = set()
+
+        with self._lock:
+            calls_snapshot = list(self.calls.items())
+
+        # Sort newest first so recent matching dialogs win
+        calls_snapshot.sort(key=lambda kv: kv[1].get("updated_seq", 0), reverse=True)
+
+        for sip_cid, c_obj in calls_snapshot:
+            init_m = str(c_obj.get("initial_method") or "").upper()
+            if init_m in ("REGISTER", "OPTIONS", "SUBSCRIBE", "NOTIFY", "PUBLISH"):
+                continue
+            sip_cid_l = str(sip_cid or "").lower()
+            c_caller_d = _digits_tail(c_obj.get("caller") or "")
+            c_callee_d = _digits_tail(c_obj.get("callee") or "")
+            c_caller_raw = str(c_obj.get("caller") or "").lower()
+            c_callee_raw = str(c_obj.get("callee") or "").lower()
+
+            score = 0
+            if cid_l and cid_l in sip_cid_l:
+                score += 10
+            if uid_l and uid_l in sip_cid_l:
+                score += 10
+            if lid_l and lid_l in sip_cid_l:
+                score += 10
+            if caller_d and len(caller_d) >= 3 and (caller_d == c_caller_d or caller_d == c_callee_d):
+                score += 3
+            if callee_d and len(callee_d) >= 3 and (callee_d == c_callee_d or callee_d == c_caller_d):
+                score += 3
+            if ch_tok and (ch_tok in c_caller_raw or ch_tok in c_callee_raw):
+                score += 2
+
+            # Require either an ID match or BOTH caller+callee match (or caller+channel) to avoid false matches
+            if score < 5:
+                continue
+
+            matched_sip_cids.append(sip_cid)
+            for nd in (c_obj.get("nodes") or []):
+                if nd and nd not in nodes_ordered:
+                    nodes_ordered.append(nd)
+            for msg in (c_obj.get("messages") or []):
+                seq_k = msg.get("seq")
+                if seq_k is not None and seq_k in seen_seq:
+                    continue
+                if seq_k is not None:
+                    seen_seq.add(seq_k)
+                matched_msgs.append(dict(msg))
+            if len(matched_sip_cids) >= 3:
+                break
+
+        matched_msgs.sort(key=lambda m: (m.get("seq") or 0, str(m.get("timestamp") or "")))
+        if len(matched_msgs) > max_packets:
+            matched_msgs = matched_msgs[:max_packets]
+        return {
+            "sip_call_ids": matched_sip_cids,
+            "nodes": nodes_ordered,
+            "messages": matched_msgs,
+        }
+
     def save_pcap_snapshot(self, label: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Saves a .pcap capture snapshot to disk and returns metadata."""
         safe_label = re.sub(r"[^a-zA-Z0-9_\-]", "_", (label or "sip_capture").strip())[:36] or "sip_capture"

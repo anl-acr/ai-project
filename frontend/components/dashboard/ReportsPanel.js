@@ -60,7 +60,8 @@ import {
   Tag,
   Check,
   Hash,
-  Table as TableIcon
+  Table as TableIcon,
+  Terminal
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import * as XLSX from "../../utils/excelHelper";
@@ -70,6 +71,7 @@ import StudioAudioPlayerModal, { InlineStudioWaveformPlayer } from "../common/St
 import DualLegCallQualityCard from "../common/DualLegCallQualityCard";
 import TablePagination from "../ui/TablePagination";
 import LiveCallFlowCanvas from "./LiveCallFlowCanvas";
+import CallTechnicalTracePanel, { CallChronologyTable } from "../reports/CallTechnicalTracePanel";
 import ReportsPanelPbxCharts from "../reports/ReportsPanelPbxCharts";
 import ReportsPanelCcAiCharts, { REPORTS_PANEL_CC_AI_CHART_MODES } from "../reports/ReportsPanelCcAiCharts";
 import {
@@ -1446,7 +1448,57 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
   };
   const [timelineCallFlowData, setTimelineCallFlowData] = useState(null);
   const [timelineCallFlowLoading, setTimelineCallFlowLoading] = useState(false);
+  const [timelineTechTraceData, setTimelineTechTraceData] = useState(null);
+  const [timelineTechTraceLoading, setTimelineTechTraceLoading] = useState(false);
   const [selectedCdrCallFlowData, setSelectedCdrCallFlowData] = useState(null);
+
+  const canViewTechTrace = (() => {
+    if (typeof window === "undefined") return false;
+    try {
+      const u = JSON.parse(localStorage.getItem("user") || "{}");
+      const role = String(u?.role || "").toLowerCase();
+      if (role === "admin" || role === "superadmin") return true;
+      const perms = Array.isArray(u?.permissions) ? u.permissions : [];
+      return perms.includes("cdr_technical_trace:access") || perms.includes("sip_debugger:access");
+    } catch {
+      return false;
+    }
+  })();
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isTimelineOpen || !selectedTimelineCall?.id) {
+      setTimelineTechTraceData(null);
+      setTimelineTechTraceLoading(false);
+      return;
+    }
+    const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+    const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
+    const token = typeof window !== "undefined" ? (localStorage.getItem("token") || "") : "";
+    setTimelineTechTraceLoading(true);
+    fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(selectedTimelineCall.id)}/technical-trace`, {
+      headers: {
+        "X-Tenant-ID": tid,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setTimelineTechTraceData(data || null);
+          setTimelineTechTraceLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTimelineTechTraceData(null);
+          setTimelineTechTraceLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost]);
 
   useEffect(() => {
     let cancelled = false;
@@ -8048,8 +8100,8 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               </div>
 
-              {/* Clean 3-Tab Navigation Bar */}
-              <div className="grid grid-cols-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 shrink-0 px-3 pt-1.5 gap-1">
+              {/* Clean 3/4-Tab Navigation Bar */}
+              <div className={`grid ${canViewTechTrace ? "grid-cols-4" : "grid-cols-3"} border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 shrink-0 px-3 pt-1.5 gap-1`}>
                 <button
                   type="button"
                   onClick={() => setTimelineActiveTab("overview")}
@@ -8093,12 +8145,31 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 >
                   <GitMerge size={13} />
                   <span>Arama Akışı</span>
-                  {timelineSteps.length > 0 && (
+                  {(timelineTechTraceData?.chronology?.length || timelineSteps.length) > 0 && (
                     <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono ${timelineActiveTab === "flow" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
-                      {timelineSteps.length}
+                      {timelineTechTraceData?.chronology?.length || timelineSteps.length}
                     </span>
                   )}
                 </button>
+                {canViewTechTrace && (
+                <button
+                  type="button"
+                  onClick={() => setTimelineActiveTab("technical")}
+                  className={`py-2.5 px-3 rounded-t-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border-b-2 transition-all cursor-pointer ${
+                    timelineActiveTab === "technical"
+                      ? `${border} ${text} bg-white dark:bg-slate-900`
+                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <Terminal size={13} />
+                  <span>Teknik İz</span>
+                  {Number(timelineTechTraceData?.sip_packet_count || 0) > 0 && (
+                    <span className={`px-1.5 py-0.2 rounded-md text-[9px] font-mono ${timelineActiveTab === "technical" ? `${lightBg} ${text}` : "bg-slate-200/70 dark:bg-slate-800 text-slate-500"}`}>
+                      {timelineTechTraceData.sip_packet_count}
+                    </span>
+                  )}
+                </button>
+                )}
               </div>
 
               {/* Scrollable Tab Body */}
@@ -8728,39 +8799,27 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 </div>
               )}
 
-              {/* Timeline Container */}
+              {/* Chronological Step Table (`Tarih | İşlem | Bilgi`) */}
               {(!hasTimelineVisualFlow || cdrFlowViewMode !== "visual") && (
-              <div className="flex-1 flex flex-col gap-4 mt-2 pr-1">
-                {timelineSteps.map((step, idx) => {
-                  const circleColor = "bg-primary text-white";
-                  return (
-                    <div key={idx} className="flex gap-3 relative">
-                      {/* Timeline line connector */}
-                      {idx !== timelineSteps.length - 1 && (
-                        <div className="absolute left-[13px] top-[24px] bottom-[-20px] w-0.5 bg-slate-100 dark:bg-slate-800"></div>
-                      )}
-                      
-                      {/* Left icon circle */}
-                      <div className={`h-7 w-7 rounded-full shrink-0 flex items-center justify-center text-[10px] font-bold ${circleColor} shadow-sm z-10 font-mono`}>
-                        {idx + 1}
-                      </div>
-
-                      {/* Right content box */}
-                      <div className="flex-1 flex flex-col gap-0.5">
-                        <div className="flex justify-between items-baseline gap-2">
-                          <h4 className="font-extrabold text-xs text-slate-800 dark:text-slate-200">{step.title}</h4>
-                          <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 font-mono shrink-0">{step.time}</span>
-                        </div>
-                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
-                          {step.description}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                <CallChronologyTable
+                  chronology={timelineTechTraceData?.chronology}
+                  fallbackSteps={timelineSteps}
+                  callId={selectedTimelineCall?.id}
+                  customerNumber={getCustomerNumber(selectedTimelineCall)}
+                  loading={timelineTechTraceLoading}
+                />
               )}
               </>
+              )}
+
+              {/* TAB 4: TEKNİK İZ (SIP SİNYALİZASYON, .PCAP & ASTERISK LOGU) */}
+              {timelineActiveTab === "technical" && canViewTechTrace && (
+                <CallTechnicalTracePanel
+                  traceData={timelineTechTraceData}
+                  loading={timelineTechTraceLoading}
+                  callId={selectedTimelineCall?.id}
+                  backendHost={backendHost}
+                />
               )}
               </div>
             </div>
