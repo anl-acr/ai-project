@@ -49272,44 +49272,7 @@ async def get_agent_missed_queue_calls(
         is_q_call = bool(hsrc.startswith("queue:") or (callee_str in queue_lookup))
         is_ah_missed = bool(hsrc.startswith("after_hours_missed:") or hsrc.startswith("after_hours_ai_missed:"))
 
-        if is_ah_missed:
-            ah_ext = hsrc.split(":", 1)[1].strip() if ":" in hsrc else callee_str
-            req_ext_val = str((users_map.get(req_key) or {}).get("extension") or req_key or "").strip()
-            p_key = norm_phone(caller_str)
-            if not p_key or not ah_ext or (req_ext_val and ah_ext != req_ext_val):
-                continue
-            ah_q_id = "after_hours_ai" if hsrc.startswith("after_hours_ai_missed:") else "after_hours_direct"
-            ah_q_name = "Mesai Dışı • AI (Cevapsız)" if hsrc.startswith("after_hours_ai_missed:") else "Mesai Dışı (Cevapsız)"
-            if queue_id and queue_id not in ("all", "undefined", "null"):
-                if str(queue_id) not in (ah_q_id, ah_ext):
-                    continue
-            if p_key in missed_map:
-                missed_map[p_key]["id"] = str(c.id)
-                missed_map[p_key]["call_id"] = str(c.id)
-                missed_map[p_key]["caller_number"] = caller_str
-                missed_map[p_key]["queue_id"] = ah_q_id
-                missed_map[p_key]["queue_ext"] = ah_ext
-                missed_map[p_key]["queue_name"] = ah_q_name
-                missed_map[p_key]["last_missed_time"] = c.start_time
-                missed_map[p_key]["missed_count"] += 1
-            else:
-                missed_map[p_key] = {
-                    "id": str(c.id),
-                    "call_id": str(c.id),
-                    "caller_number": caller_str,
-                    "phone_key": p_key,
-                    "queue_id": ah_q_id,
-                    "queue_ext": ah_ext,
-                    "queue_name": ah_q_name,
-                    "first_missed_time": c.start_time,
-                    "last_missed_time": c.start_time,
-                    "missed_count": 1,
-                    "callback_count": 0,
-                    "last_callback_time": None,
-                    "last_callback_agent": None,
-                    "last_callback_status": None,
-                }
-        elif is_q_call:
+        if is_q_call and not is_ah_missed:
             q_raw = (
                 hsrc.split(":")[1].strip()
                 if (hsrc.startswith("queue:") and ":" in hsrc)
@@ -59742,18 +59705,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.93",
+        "version": "v3.15.94",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.93",
+                "version": "v3.15.94",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kayıp Çağrılar Ekranı Sadece Kuyruk Çağrılarına Ayrıldı",
+                "summary": "Mesai dışı kişisel/AI cevapsız çağrılar artık yalnızca Kişisel Çağrı Geçmişim ekranında listelenir; Kayıp Çağrılar & Geri Arama Planlayıcı listesi yalnızca kuyruktan düşen yanıtlanmamış çağrılar için temiz tutuldu.",
+                "features": [
+                    {
+                        "title": "Kuyruk Odaklı Kayıp Çağrı Listesi",
+                        "desc": "GET /api/agent/missed_queue_calls içinden after_hours_missed ve after_hours_ai_missed kayıtları çıkarıldı; bu çağrılar sadece ilgili abonenin Kişisel Çağrı Geçmişim ekranında görünür."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.93",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Mesai Dışı Hedef Abone Cevapsız Kayıt Kesinleştirme, Aynı Departman Adaş Tek-Soru Ayrımı & İfade Koruması",
                 "summary": "AI Operatör adaş seçimi netleşmeden varsayılan yedek hedefe (örn. 200) erken cevapsız kayıt yazıp seçilen abonenin (örn. 1000) Kişisel Çağrı Geçmişim ekranını boş bırakması giderildi; aynı departmandaki adaşlar için doğrudan dahili soran tek-adım rehber talimatı ve 'mesai saatleri içinde geri dönüş' ifade koruması eklendi.",
                 "features": [
