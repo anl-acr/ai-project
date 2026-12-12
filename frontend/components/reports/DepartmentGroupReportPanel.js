@@ -15,7 +15,6 @@ import {
   ArrowUpDown,
   ArrowDown,
   ArrowUp,
-  ChevronDown,
   ChevronRight,
   ChevronLeft,
   X,
@@ -296,7 +295,8 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
   const [sortDir, setSortDir] = useState("desc");
   const [tablePage, setTablePage] = useState(1);
   const [tablePageSize, setTablePageSize] = useState(25);
-  const [expandedRowId, setExpandedRowId] = useState(null);
+  const [detailGroupModal, setDetailGroupModal] = useState(null);
+  const [detailGroupTab, setDetailGroupTab] = useState("members");
   const [drilldownModal, setDrilldownModal] = useState(null);
 
   const [visibleCols, setVisibleCols] = useState(() => {
@@ -336,7 +336,6 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
 
   useEffect(() => {
     setTablePage(1);
-    setExpandedRowId(null);
   }, [activeTab, sortBy, sortDir, searchQuery, selectedGroupIds]);
 
   useStageRevealObserver(panelRef, `group-report-${activeTab}-${showCharts ? "charts" : "table"}-${loading ? "loading" : "ready"}`);
@@ -454,6 +453,44 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
       metricLabel: titleLabel,
       calls: filtered,
     });
+  };
+
+  const handleExportGroupDetailExcel = () => {
+    if (!detailGroupModal) return;
+    const wb = XLSX.utils.book_new();
+    const memberRows = (detailGroupModal.members || []).map((m) => ({
+      "Dahili": m.extension,
+      "Abone Adı": m.name,
+      "Durum": m.is_online ? "Çevrimiçi" : "Çevrimdışı",
+      "Gelen Toplam": m.inbound_total,
+      "Gelen Cevaplanan": m.inbound_answered,
+      "Gelen Cevapsız": m.inbound_missed,
+      "Giden Toplam": m.outbound_total,
+      "Giden Cevaplanan": m.outbound_answered,
+      "Giden Cevapsız": m.outbound_missed,
+      "Dahili Toplam": m.internal_total,
+      "Dahili Cevaplanan": m.internal_answered,
+      "Dahili Cevapsız": m.internal_missed,
+      "Pickup (*8)": m.pickup_count || 0,
+      "Toplam Çağrı": m.total_calls,
+      "Cevaplama (%)": m.answer_rate_pct,
+      "Konuşma": fmtDur(m.total_talk_sec),
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(memberRows.length ? memberRows : [{ Bilgi: "Üye yok" }]), "Üye Kırılımı");
+    const dirLabel = (d) =>
+      d === "inbound" ? "Gelen" : d === "outbound" ? "Giden" : d === "internal_in" ? "Dahili (Gelen)" : d === "internal_out" ? "Dahili (Giden)" : "Dahili (Grup İçi)";
+    const callRows = (detailGroupModal.recent_calls || []).map((c) => ({
+      "Tarih / Saat": c.start_time || "-",
+      "Yön": dirLabel(c.direction),
+      "Grup Üyesi": c.member_name ? `${c.member_name} (${c.member_ext})` : c.member_ext || "-",
+      "Karşı Taraf": c.peer_name ? `${c.peer_name} (${c.peer_number})` : c.peer_number || "-",
+      "Durum": c.answered ? (c.is_pickup ? "Cevaplandı (Pickup *8)" : "Cevaplandı") : "Cevapsız",
+      "Çalma (sn)": c.ring_duration || 0,
+      "Konuşma": fmtDur(c.talk_duration),
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(callRows.length ? callRows : [{ Bilgi: "Çağrı yok" }]), "Çağrı Detayları");
+    const safeName = String(detailGroupModal.name || "grup").replace(/[^\w\u00C0-\u024F-]+/g, "_");
+    XLSX.writeFile(wb, `detay_${safeName}_${startDate}_${endDate}.xlsx`);
   };
 
   const handleExportDrilldownExcel = () => {
@@ -1017,11 +1054,11 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
                         Ort. Çalma {renderSortIcon("avg_ring_sec")}
                       </th>
                     )}
+                    <th className="px-3 py-3 text-center w-16">Detay</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                   {pagedRows.map((row) => {
-                    const isExpanded = expandedRowId === row.id;
                     const rate = Number(row.answer_rate_pct || 0);
                     const rateBadgeCls =
                       row.total_calls === 0
@@ -1032,47 +1069,30 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
                         ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400"
                         : "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400";
 
-                    const colCount = Object.values(visibleCols).filter(Boolean).length;
-
                     return (
-                      <React.Fragment key={row.id}>
-                        <tr className={`transition-colors ${isExpanded ? lightBg : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"}`}>
-                          {visibleCols.name && (
-                            <td className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => setExpandedRowId(isExpanded ? null : row.id)}
-                                className="flex items-center gap-2 text-left group cursor-pointer"
-                              >
-                                <span className="text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white">
-                                  {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                      <tr key={row.id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                        {visibleCols.name && (
+                          <td className="px-4 py-3">
+                            <div className="font-bold text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
+                              <span>{row.name}</span>
+                              {row.is_passive && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+                                  Pasif (0)
                                 </span>
-                                <div>
-                                  <div className="font-bold text-slate-800 dark:text-white flex items-center gap-2 flex-wrap">
-                                    <span>{row.name}</span>
-                                    {row.is_passive && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
-                                        Pasif (0)
-                                      </span>
-                                    )}
-                                    {(row.pickup_count || 0) > 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          openDrilldown(row, "pickup", "Pickup (*8) İle Kurtarılan Çağrılar");
-                                        }}
-                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${lightBg} ${lightText} hover:underline cursor-pointer`}
-                                        title="Bu birimde *8 / **dahili ile çekilerek cevaplanan çağrıları gör"
-                                      >
-                                        Pickup: {row.pickup_count}
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              </button>
-                            </td>
-                          )}
+                              )}
+                              {(row.pickup_count || 0) > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => openDrilldown(row, "pickup", "Pickup (*8) İle Kurtarılan Çağrılar")}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${lightBg} ${lightText} hover:underline cursor-pointer`}
+                                  title="Bu birimde *8 / **dahili ile çekilerek cevaplanan çağrıları gör"
+                                >
+                                  Pickup: {row.pickup_count}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
 
                           {visibleCols.members && (
                             <td className="px-3 py-3 text-center whitespace-nowrap">
@@ -1215,82 +1235,21 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
                               {row.avg_ring_sec || 0} sn
                             </td>
                           )}
-                        </tr>
 
-                        {/* Expandable Per-Member Breakdown */}
-                        {isExpanded && (
-                          <tr className="bg-slate-50/70 dark:bg-slate-950/60">
-                            <td colSpan={Math.max(1, colCount)} className="px-5 py-3.5">
-                              <div className={`rounded-xl border ${borderLight} bg-white dark:bg-slate-900 overflow-hidden`}>
-                                <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-                                    {row.name} — Üye Bazlı Kırılım ({(row.members || []).length} Abone)
-                                  </span>
-                                  <span className="text-[10px] text-slate-400">
-                                    Pickup (*8) ile çekilen çağrılar cevaplayan üyeye yazılır
-                                  </span>
-                                </div>
-                                {(row.members || []).length === 0 ? (
-                                  <div className="p-4 text-center text-xs text-slate-400">Bu birimde tanımlı abone yok.</div>
-                                ) : (
-                                  <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse text-[11px]">
-                                      <thead>
-                                        <tr className="border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-400">
-                                          <th className="px-3 py-2">Abone / Dahili</th>
-                                          <th className="px-2 py-2 text-center">Gelen</th>
-                                          <th className="px-2 py-2 text-center">Giden</th>
-                                          <th className="px-2 py-2 text-center">Dahili</th>
-                                          <th className="px-2 py-2 text-center">Pickup (*8)</th>
-                                          <th className="px-2 py-2 text-center">Toplam</th>
-                                          <th className="px-2 py-2 text-center">Cevap %</th>
-                                          <th className="px-3 py-2 text-right">Konuşma</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                                        {row.members.map((m) => (
-                                          <tr key={m.extension} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                            <td className="px-3 py-2 font-semibold text-slate-800 dark:text-white flex items-center gap-1.5">
-                                              {m.is_online ? (
-                                                <Wifi size={11} className="text-emerald-500 shrink-0" />
-                                              ) : (
-                                                <WifiOff size={11} className="text-slate-300 dark:text-slate-600 shrink-0" />
-                                              )}
-                                              <span>{m.name}</span>
-                                              <span className="text-slate-400 font-mono">({m.extension})</span>
-                                            </td>
-                                            <td className="px-2 py-2 text-center">
-                                              <span className="font-bold">{m.inbound_total}</span>{" "}
-                                              <span className="text-[10px] text-emerald-600">({m.inbound_answered}</span>/
-                                              <span className="text-[10px] text-rose-500">{m.inbound_missed})</span>
-                                            </td>
-                                            <td className="px-2 py-2 text-center">
-                                              <span className="font-bold">{m.outbound_total}</span>{" "}
-                                              <span className="text-[10px] text-sky-600">({m.outbound_answered}</span>/
-                                              <span className="text-[10px] text-slate-400">{m.outbound_missed})</span>
-                                            </td>
-                                            <td className="px-2 py-2 text-center">
-                                              <span className="font-bold">{m.internal_total}</span>{" "}
-                                              <span className="text-[10px] text-indigo-600">({m.internal_answered}</span>/
-                                              <span className="text-[10px] text-rose-500">{m.internal_missed})</span>
-                                            </td>
-                                            <td className="px-2 py-2 text-center font-bold">
-                                              {m.pickup_count > 0 ? <span className={text}>{m.pickup_count}</span> : <span className="text-slate-300">-</span>}
-                                            </td>
-                                            <td className="px-2 py-2 text-center font-extrabold text-slate-800 dark:text-white">{m.total_calls}</td>
-                                            <td className="px-2 py-2 text-center font-bold text-emerald-600 dark:text-emerald-400">%{m.answer_rate_pct}</td>
-                                            <td className="px-3 py-2 text-right font-mono">{fmtDur(m.total_talk_sec)}</td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
+                          <td className="px-3 py-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailGroupModal(row);
+                                setDetailGroupTab("members");
+                              }}
+                              title="Üye Kırılımı ve Çağrı Detayını Görüntüle"
+                              className={`inline-flex items-center justify-center h-7 w-7 rounded-lg border transition cursor-pointer ${borderLight} ${lightBg} ${text} ${hover} hover:text-white`}
+                            >
+                              <Search size={13} />
+                            </button>
+                          </td>
+                        </tr>
                     );
                   })}
                 </tbody>
@@ -1427,6 +1386,226 @@ export default function DepartmentGroupReportPanel({ backendHost }) {
                   Filtreyi Uygula
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Magnifying Glass Detail Popup Modal (Üye Kırılımı & Çağrı Detayı) */}
+      {detailGroupModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+          onClick={() => setDetailGroupModal(null)}
+        >
+          <div
+            className={`w-full max-w-5xl bg-white dark:bg-slate-900 rounded-2xl border ${borderLight} shadow-2xl overflow-hidden flex flex-col max-h-[88vh]`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/50">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
+                    {detailGroupModal.name}
+                  </h3>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${lightBg} ${lightText}`}>
+                    {detailGroupModal.active_member_count}/{detailGroupModal.member_count} Aktif Üye
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
+                    Cevaplama: %{detailGroupModal.answer_rate_pct}
+                  </span>
+                  {(detailGroupModal.pickup_count || 0) > 0 && (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${lightBg} ${lightText}`}>
+                      Pickup (*8): {detailGroupModal.pickup_count}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Toplam <strong>{detailGroupModal.total_calls}</strong> çağrı • Konuşma:{" "}
+                  <strong>{fmtDur(detailGroupModal.total_talk_sec)}</strong> ({startDate} — {endDate})
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportGroupDetailExcel}
+                  title="Üye Kırılımı ve Çağrıları Excel Olarak İndir"
+                  className={`h-8 w-8 rounded-xl border ${borderLight} ${lightBg} ${lightText} flex items-center justify-center hover:opacity-85 transition-opacity cursor-pointer`}
+                >
+                  <Download size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailGroupModal(null)}
+                  title="Kapat"
+                  className="h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            {/* Popup Inner Tabs */}
+            <div className="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-white dark:bg-slate-900">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800/70">
+                <button
+                  type="button"
+                  onClick={() => setDetailGroupTab("members")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    detailGroupTab === "members"
+                      ? `${bg} text-white shadow-sm`
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  Üye Kırılımı ({(detailGroupModal.members || []).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailGroupTab("calls")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    detailGroupTab === "calls"
+                      ? `${bg} text-white shadow-sm`
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  Çağrı Listesi ({(detailGroupModal.recent_calls || []).length})
+                </button>
+              </div>
+              <span className="text-[11px] text-slate-400 hidden sm:inline">
+                Pickup (*8) ile çekilen çağrılar cevaplayan üyeye yazılır
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-auto">
+              {detailGroupTab === "members" ? (
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 text-[10px] font-extrabold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2.5">Abone / Dahili</th>
+                      <th className="px-3 py-2.5 text-center">Gelen (Cevap/Cevapsız)</th>
+                      <th className="px-3 py-2.5 text-center">Giden (Cevap/Cevapsız)</th>
+                      <th className="px-3 py-2.5 text-center">Dahili (Cevap/Cevapsız)</th>
+                      <th className="px-3 py-2.5 text-center">Pickup (*8)</th>
+                      <th className="px-3 py-2.5 text-center">Toplam</th>
+                      <th className="px-3 py-2.5 text-center">Cevap %</th>
+                      <th className="px-4 py-2.5 text-right">Konuşma</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {(detailGroupModal.members || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                          Bu birimde tanımlı abone yok.
+                        </td>
+                      </tr>
+                    ) : (
+                      detailGroupModal.members.map((m) => (
+                        <tr key={m.extension} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-3 font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+                            {m.is_online ? (
+                              <Wifi size={12} className="text-emerald-500 shrink-0" />
+                            ) : (
+                              <WifiOff size={12} className="text-slate-300 dark:text-slate-600 shrink-0" />
+                            )}
+                            <span>{m.name}</span>
+                            <span className="text-slate-400 font-mono text-[11px]">({m.extension})</span>
+                          </td>
+                          <td className="px-3 py-3 text-center whitespace-nowrap">
+                            <span className="font-bold">{m.inbound_total}</span>{" "}
+                            <span className="text-[11px] text-emerald-600 font-semibold">({m.inbound_answered}</span>/
+                            <span className="text-[11px] text-rose-500 font-semibold">{m.inbound_missed})</span>
+                          </td>
+                          <td className="px-3 py-3 text-center whitespace-nowrap">
+                            <span className="font-bold">{m.outbound_total}</span>{" "}
+                            <span className="text-[11px] text-sky-600 font-semibold">({m.outbound_answered}</span>/
+                            <span className="text-[11px] text-slate-400 font-semibold">{m.outbound_missed})</span>
+                          </td>
+                          <td className="px-3 py-3 text-center whitespace-nowrap">
+                            <span className="font-bold">{m.internal_total}</span>{" "}
+                            <span className="text-[11px] text-indigo-600 font-semibold">({m.internal_answered}</span>/
+                            <span className="text-[11px] text-rose-500 font-semibold">{m.internal_missed})</span>
+                          </td>
+                          <td className="px-3 py-3 text-center font-bold">
+                            {m.pickup_count > 0 ? <span className={text}>{m.pickup_count}</span> : <span className="text-slate-300">-</span>}
+                          </td>
+                          <td className="px-3 py-3 text-center font-extrabold text-slate-800 dark:text-white">{m.total_calls}</td>
+                          <td className="px-3 py-3 text-center font-bold text-emerald-600 dark:text-emerald-400">%{m.answer_rate_pct}</td>
+                          <td className="px-4 py-3 text-right font-mono font-semibold">{fmtDur(m.total_talk_sec)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 text-[10px] font-extrabold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2.5">Tarih / Saat</th>
+                      <th className="px-3 py-2.5">Yön</th>
+                      <th className="px-3 py-2.5">Grup Üyesi</th>
+                      <th className="px-3 py-2.5">Karşı Taraf</th>
+                      <th className="px-3 py-2.5">Durum</th>
+                      <th className="px-3 py-2.5 text-right">Çalma</th>
+                      <th className="px-4 py-2.5 text-right">Konuşma</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {(detailGroupModal.recent_calls || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                          Bu birim için çağrı kaydı bulunamadı.
+                        </td>
+                      </tr>
+                    ) : (
+                      detailGroupModal.recent_calls.map((c, idx) => (
+                        <tr key={`${c.id}-${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">{c.start_time || "-"}</td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            {c.direction === "inbound" ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">Gelen</span>
+                            ) : c.direction === "outbound" ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-400">Giden</span>
+                            ) : c.direction === "internal_in" ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-400">Dahili (Gelen)</span>
+                            ) : c.direction === "internal_out" ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-400">Dahili (Giden)</span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-400">Grup İçi</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-slate-800 dark:text-white">
+                            {c.member_name || c.member_ext}
+                            {c.member_ext && !String(c.member_name || "").includes(c.member_ext) && (
+                              <span className="text-[10px] text-slate-400 font-mono ml-1">({c.member_ext})</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">
+                            {c.peer_name ? `${c.peer_name} (${c.peer_number})` : c.peer_number || "-"}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            {c.answered ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
+                                <CheckCircle2 size={10} />
+                                {c.is_pickup
+                                  ? `Cevaplandı (Pickup${c.original_callee ? `: ${c.original_callee}` : ""})`
+                                  : "Cevaplandı"}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400">
+                                <PhoneMissed size={10} />
+                                Cevapsız
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-slate-500">{c.ring_duration || 0} sn</td>
+                          <td className="px-4 py-2.5 text-right font-mono font-bold text-slate-800 dark:text-white">
+                            {fmtDur(c.talk_duration)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
         </div>

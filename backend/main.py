@@ -59705,18 +59705,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.95",
+        "version": "v3.15.96",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.95",
+                "version": "v3.15.96",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Departman & Abone Grubu Raporu Standart Büyüteç Detay Popup'ı",
+                "summary": "Departman & Abone Grubu Raporu tablosundaki satır içi aşağı açılır ok kaldırılarak diğer tüm santral raporlarıyla tutarlı şekilde en sağa Detay (büyüteç) butonu ve Üye Kırılımı / Çağrı Listesi sekmeli + Excel indirmeli popup eklendi.",
+                "features": [
+                    {
+                        "title": "Standart Sağ Sütun Büyüteç (Detay) Butonu & Popup",
+                        "desc": "Tablo düzeni kaymadan en sağdaki büyüteç ikonuyla birim üye kırılımı ve çağrı geçmişi sekmeli popup'ta açılır ve tek tıkla Excel olarak indirilebilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.95",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Birleşik Departman & Abone Grubu Raporu + Pickup-Farkındalıklı Hesaplama & Abone Grubu Filtresi",
                 "summary": "Santral Raporları altına Departmanlar, Abone Grupları, Lokasyonlar ve Çağrı Toplama (*8) sekmelerini tek çatıda toplayan gelişmiş rapor ekranı eklendi; pickup ile çekilen çağrıların cevaplandı sayılması, üye bazlı açılır kırılım, tıklanabilir detay popup'ları + Excel dışa aktarma ve Abone Çağrı Özeti'ne Abone Grubu filtresi eklendi.",
                 "features": [
