@@ -5355,10 +5355,11 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                 setUserProfiles(prev => prev.map(p => p.id === currentProf.id ? { ...p, ...patch } : p));
                             };
                             const updateProfileForwarding = (ruleKey, patch) => {
-                                const curRule = currentProf[ruleKey] || { active: false, type: "internal", target: "" };
-                                updateCurrentProfile({
-                                    [ruleKey]: { ...curRule, ...patch }
-                                });
+                                setUserProfiles(prev => prev.map(p => {
+                                    if (p.id !== currentProf.id) return p;
+                                    const curRule = p[ruleKey] || { active: false, type: "internal", target: "" };
+                                    return { ...p, [ruleKey]: { ...curRule, ...patch } };
+                                }));
                             };
                             const toggleProfileDevice = (devId) => {
                                 const curDevs = Array.isArray(currentProf.devices) ? currentProf.devices : [];

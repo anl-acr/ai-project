@@ -9057,10 +9057,12 @@ export default function Home() {
                     setAgentProfiles(prev => prev.map(p => p.id === curProf.id ? { ...p, ...patch } : p));
                   };
                   const updateCurProfForwarding = (ruleKey, patch) => {
-                    const curRule = curProf[ruleKey] || { active: false, type: "internal", target: "" };
-                    updateCurProf({
-                      [ruleKey]: { ...curRule, ...patch }
-                    });
+                    userTouchedProfilesInModalRef.current = true;
+                    setAgentProfiles(prev => prev.map(p => {
+                      if (p.id !== curProf.id) return p;
+                      const curRule = p[ruleKey] || { active: false, type: "internal", target: "" };
+                      return { ...p, [ruleKey]: { ...curRule, ...patch } };
+                    }));
                   };
                   const toggleProfDevice = (devId) => {
                     const curDevs = Array.isArray(curProf.devices) ? curProf.devices : [];

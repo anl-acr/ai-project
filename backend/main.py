@@ -60286,18 +60286,33 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.01",
+        "version": "v3.16.02",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.01",
+                "version": "v3.16.02",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Profil Yönlendirmede AI Asistan (Not Al & İlet) Tip Seçimi State Düzeltmesi",
+                "summary": "Kullanıcı Ayarları ve Temsilci Profil Ayarları'ndaki Her Zaman / Meşgul / Zaman Aşımında yönlendirme satırlarında 'AI Asistan (Not Al & İlet)' seçildiğinde tipin eski değerine dönmesine neden olan state ezilmesi düzeltildi.",
+                "features": [
+                    {
+                        "title": "Atomik Fonksiyonel Profil Yönlendirme Güncellemesi",
+                        "desc": "updateProfileForwarding ve updateCurProfForwarding fonksiyonları en güncel React state üzerinden (prev => ...) çalışacak şekilde güncellendi; AI Asistan seçimi ve diğer tiplere geçiş sorunsuz çalışır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.01",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Yönetici AI Sekreter — Tek Aktif Çağrı Kilidi, Meşguliyet Koruması & AI Agent Ses Profili Seçimi",
                 "summary": "Yönetici AI Sekreter (AI Concierge) modülüne abone başına aynı anda 1 aktif arama sınırı, yönetici başka bir görüşmedeyken karşı tarafa nazik geri dönüş anonsu iletme koruması ve Kullanıcı Ayarları'ndan mevcut AI Temsilcilerinden ses profili (Google / ElevenLabs, barge-in, ortam gürültüsü, telaffuz) seçme özelliği eklendi.",
                 "features": [
