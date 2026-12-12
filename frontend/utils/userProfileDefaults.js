@@ -86,6 +86,44 @@ export const buildRingDevicesList = (teamsSbcStatus = null) => {
   ];
 };
 
+export const DEFAULT_AI_SECRETARY_CONFIG = {
+  notify_email: true,
+  notify_whatsapp: false,
+  notify_panel: true,
+  email_address: "",
+  whatsapp_number: "",
+  custom_greeting: "",
+  include_internal: true,
+  include_external: true,
+  max_duration_sec: 60
+};
+
+export const normalizeAiSecretaryConfig = (raw) => {
+  let obj = raw;
+  if (typeof obj === "string") {
+    try {
+      obj = JSON.parse(obj);
+    } catch (e) {
+      obj = null;
+    }
+  }
+  if (!obj || typeof obj !== "object") {
+    return { ...DEFAULT_AI_SECRETARY_CONFIG };
+  }
+  const maxDur = parseInt(obj.max_duration_sec, 10);
+  return {
+    notify_email: obj.notify_email !== false,
+    notify_whatsapp: Boolean(obj.notify_whatsapp),
+    notify_panel: obj.notify_panel !== false,
+    email_address: String(obj.email_address || "").trim(),
+    whatsapp_number: String(obj.whatsapp_number || "").trim(),
+    custom_greeting: String(obj.custom_greeting || "").trim(),
+    include_internal: obj.include_internal !== false,
+    include_external: obj.include_external !== false,
+    max_duration_sec: Number.isFinite(maxDur) ? Math.max(20, Math.min(180, maxDur)) : 60
+  };
+};
+
 const normalizeForwardingRuleObj = (rawRule) => {
   let obj = rawRule;
   if (typeof obj === "string") {
@@ -98,10 +136,16 @@ const normalizeForwardingRuleObj = (rawRule) => {
   if (!obj || typeof obj !== "object") {
     return { active: false, type: "internal", target: "" };
   }
-  const target = String(obj.target || obj.number || obj.destination || "").trim();
+  const rawType = String(obj.type || "internal").trim().toLowerCase();
+  const safeType = ["internal", "external", "ring_group", "queue", "ai_assistant"].includes(rawType)
+    ? rawType
+    : "internal";
+  const target = safeType === "ai_assistant"
+    ? "AI_ASSISTANT"
+    : String(obj.target || obj.number || obj.destination || "").trim();
   return {
-    active: Boolean(obj.active && target),
-    type: obj.type === "external" ? "external" : "internal",
+    active: safeType === "ai_assistant" ? Boolean(obj.active) : Boolean(obj.active && target),
+    type: safeType,
     target
   };
 };

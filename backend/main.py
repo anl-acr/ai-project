@@ -1261,10 +1261,13 @@ def _normalize_profile_fwd_rule(raw_rule: Any) -> dict:
             raw_rule = None
     if not isinstance(raw_rule, dict):
         return {"active": False, "type": "internal", "target": ""}
-    tgt = str(raw_rule.get("target") or "").strip()
+    raw_type = str(raw_rule.get("type") or "internal").strip().lower()
+    if raw_type not in ("internal", "external", "ring_group", "queue", "ai_assistant"):
+        raw_type = "internal"
+    tgt = "AI_ASSISTANT" if raw_type == "ai_assistant" else str(raw_rule.get("target") or "").strip()
     return {
-        "active": bool(raw_rule.get("active") and tgt),
-        "type": "external" if raw_rule.get("type") == "external" else "internal",
+        "active": bool(raw_rule.get("active")) if raw_type == "ai_assistant" else bool(raw_rule.get("active") and tgt),
+        "type": raw_type,
         "target": tgt
     }
 
@@ -1360,6 +1363,11 @@ def ensure_user_profiles(u: dict) -> dict:
     u["boss_secretary"] = normalize_boss_secretary_config(u.get("boss_secretary"))
     u["hotdesk_config"] = normalize_hotdesk_config(u.get("hotdesk_config"))
     u["missed_call_notify"] = _normalize_missed_call_notify(u.get("missed_call_notify"))
+    try:
+        from backend.services.personal_ai_secretary_service import normalize_ai_secretary_config
+        u["ai_secretary"] = normalize_ai_secretary_config(u.get("ai_secretary"))
+    except Exception:
+        pass
 
     raw_fm = u.get("follow_me")
     if isinstance(raw_fm, str):
@@ -1485,6 +1493,7 @@ class UserSchema(BaseModel):
     recording_active: Optional[bool] = True
     call_waiting: Optional[bool] = True
     missed_call_notify: Optional[dict] = None
+    ai_secretary: Optional[dict] = None
     transport: Optional[str] = "UDP"
     active_sessions: Optional[List[Any]] = []
     location_id: Optional[Union[str, int]] = None
@@ -2938,6 +2947,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     ("hotdesk_config", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';"),
                     ("call_waiting", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;"),
                     ("missed_call_notify", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';"),
+                    ("ai_secretary", "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';"),
                     ("contacts_is_vip", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS is_vip BOOLEAN DEFAULT FALSE;"),
                     ("contacts_vip_priority", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_priority INTEGER DEFAULT 10;"),
                     ("contacts_vip_assigned_ext", "ALTER TABLE contacts ADD COLUMN IF NOT EXISTS vip_assigned_extension VARCHAR;"),
@@ -3076,7 +3086,7 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                 for u in db_users:
                     u_dict = {col.name: getattr(u, col.name) for col in SystemUser.__table__.columns}
                     du = disk_u_map.get(str(u_dict.get("id"))) or disk_ext_map.get(str(u_dict.get("extension") or ""))
-                    for jcol in ("cti_config", "call_panel_prefs", "wallboard_layout", "follow_me", "boss_secretary", "hotdesk_config", "missed_call_notify", "forwarding_always", "forwarding_busy", "forwarding_no_answer"):
+                    for jcol in ("cti_config", "call_panel_prefs", "wallboard_layout", "follow_me", "boss_secretary", "hotdesk_config", "missed_call_notify", "ai_secretary", "forwarding_always", "forwarding_busy", "forwarding_no_answer"):
                         jval = u_dict.get(jcol)
                         if isinstance(jval, str) and jval.strip().startswith("{"):
                             try:
@@ -3525,7 +3535,8 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
                     "reports_custom_builder:read", "reports_custom_builder:write",
                     "ai_config_assistant:read", "ai_config_assistant:write",
-                    "ring_groups:read", "ring_groups:write"
+                    "ring_groups:read", "ring_groups:write",
+                    "personal_ai_secretary:access"
                 ]:
                     if rep_perm not in new_perms:
                         new_perms.append(rep_perm)
@@ -3553,6 +3564,10 @@ def load_settings(force_reload: bool = False, persist: bool = False):
             
             # Auto assign omnichannel to admin, supervisor, and agent if missing
             if r.get("role_code") in ["admin", "supervisor", "agent"]:
+                if "personal_ai_secretary:access" not in new_perms and not r.get("_personal_ai_sec_migrated"):
+                    new_perms.append("personal_ai_secretary:access")
+                    r["_personal_ai_sec_migrated"] = True
+                    changed = True
                 if "omnichannel:access" not in new_perms:
                     new_perms.append("omnichannel:access")
 
@@ -9021,6 +9036,7 @@ same => n(forward_call),NoOp(Yonlendirme Aktif [Adim=${{FWD_STEP}}]! Hedef: ${{F
 same => n,GotoIf($["${{FWD_TARGET}}"="BUSY"]?mark_omni_busy)
 same => n,GotoIf($["${{FWD_TARGET}}"="HANGUP" | "${{FWD_TARGET}}"="NONE"]?end_call)
 same => n,GotoIf($["${{FWD_TARGET}}"="VOICEMAIL"]?voicemail_fwd)
+same => n,GotoIf($["${{FWD_TARGET}}"="AI_ASSISTANT"]?ai_assistant_fwd)
 same => n,GotoIf($["${{FWD_TARGET:0:6}}"="QUEUE_"]?queue_fwd)
 same => n,GotoIf($["${{FWD_TARGET:0:10}}"="RINGGROUP_"]?ringgroup_fwd)
 same => n,Set(RAW_NUM=${{IF($["${{FWD_TARGET:0:1}}"="0"]?90${{FWD_TARGET:1}}:${{FWD_TARGET}})}})
@@ -9037,6 +9053,14 @@ same => n,Goto(end_call)
 
 same => n(voicemail_fwd),NoOp(Sesli Mesaj / Voicemail Kaydi Baslatiliyor: ${{ORIG_EXTEN}})
 same => n,Gosub(voicemail_record_sub,s,1(${{IF($["${{ORIG_EXTEN}}" != ""]?${{ORIG_EXTEN}}:${{EXTEN}})}}))
+same => n,Hangup()
+
+same => n(ai_assistant_fwd),NoOp(KISISEL AI SEKRETER BASLATILIYOR: CallID=${{CALL_UUID}}, Abone=${{ORIG_EXTEN}}, Arayan=${{CALLERID(num)}}, Durum=${{DIALSTATUS}})
+same => n,Set(CURLOPT(conntimeout)=2)
+same => n,Set(CURLOPT(httptimeout)=3)
+same => n,Set(AI_SEC_REG=${{CURL(http://{backend_host}/api/calls/register_personal_ai_secretary?call_id=${{URIENCODE(${{CALL_UUID}})}}&extension=${{URIENCODE(${{IF($["${{ORIG_EXTEN}}" != ""]?${{ORIG_EXTEN}}:${{EXTEN}})}})}}&caller=${{URIENCODE(${{CALLERID(num)}})}}&reason=${{URIENCODE(${{DIALSTATUS}})}})}})
+same => n,Answer()
+same => n,AudioSocket(${{CALL_UUID}},{audiosocket_host})
 same => n,Hangup()
 
 same => n(dial_internal_fwd),NoOp(Ic Dahili / SIP Cihazlari Yonlendirme: ${{FWD_TARGET}} Timeout=${{STEP_TIMEOUT}}s Chain=${{FWD_CHAIN}} Hop=${{FWD_HOP}})
@@ -16704,6 +16728,7 @@ class ProfileUpdateSchema(BaseModel):
     hotdesk_config: Optional[dict] = None
     call_waiting: Optional[bool] = None
     missed_call_notify: Optional[dict] = None
+    ai_secretary: Optional[dict] = None
 
 @app.post("/api/agent/profile/{user_id}")
 async def update_agent_profile_endpoint(user_id: Union[int, str], payload: ProfileUpdateSchema):
@@ -16851,6 +16876,9 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
         user["call_waiting"] = bool(payload.call_waiting)
     if payload.missed_call_notify is not None and isinstance(payload.missed_call_notify, dict):
         user["missed_call_notify"] = _normalize_missed_call_notify(payload.missed_call_notify)
+    if payload.ai_secretary is not None and isinstance(payload.ai_secretary, dict):
+        from backend.services.personal_ai_secretary_service import normalize_ai_secretary_config
+        user["ai_secretary"] = normalize_ai_secretary_config(payload.ai_secretary)
 
     touched_profiles = payload.active_profile is not None or payload.profiles is not None
     if payload.active_profile is not None:
@@ -17128,6 +17156,9 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
                 if payload.missed_call_notify is not None and isinstance(user.get("missed_call_notify"), dict):
                     target_db_u.missed_call_notify = copy.deepcopy(user["missed_call_notify"])
                     flag_modified(target_db_u, "missed_call_notify")
+                if payload.ai_secretary is not None and isinstance(user.get("ai_secretary"), dict):
+                    target_db_u.ai_secretary = copy.deepcopy(user["ai_secretary"])
+                    flag_modified(target_db_u, "ai_secretary")
                 if payload.active_profile is not None:
                     target_db_u.active_profile = user["active_profile"]
                 if payload.profiles is not None:
@@ -17180,9 +17211,12 @@ async def update_agent_profile_endpoint(user_id: Union[int, str], payload: Profi
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ui_language VARCHAR DEFAULT 'tr';",
                 ):
                     try:
@@ -26672,6 +26706,14 @@ async def resolve_subscriber_forwarding(
                     
                 target = f_obj.get("target") or f_obj.get("number") or f_obj.get("destination") or f_obj.get("value")
                 f_type = str(f_obj.get("type") or "").strip().lower()
+                if f_type == "ai_assistant":
+                    try:
+                        from backend.services.personal_ai_secretary_service import should_trigger_ai_secretary_for_caller
+                        if not should_trigger_ai_secretary_for_caller(user_dict.get("ai_secretary") or {}, caller or ""):
+                            return None
+                    except Exception:
+                        pass
+                    return "AI_ASSISTANT"
                 if target and str(target).strip() and str(target).strip() not in ["Seçiniz...", "select", "none", "null", "undefined"]:
                     t_clean = str(target).strip()
                     if f_type == "ring_group" and not t_clean.startswith("RINGGROUP_"):
@@ -26735,6 +26777,13 @@ async def resolve_subscriber_forwarding(
             elif prof_action == "voicemail":
                 if bool(user_dict.get("voicemail_active", False)) or (active_prof_id != "available" and raw_prof_target):
                     prof_target = raw_prof_target or "VOICEMAIL"
+            elif prof_action == "ai_assistant":
+                try:
+                    from backend.services.personal_ai_secretary_service import should_trigger_ai_secretary_for_caller
+                    if should_trigger_ai_secretary_for_caller(user_dict.get("ai_secretary") or {}, caller or ""):
+                        prof_target = "AI_ASSISTANT"
+                except Exception:
+                    prof_target = "AI_ASSISTANT"
 
         # If Follow Me (Beni Takip Et) is enabled, use Follow Me timeout for initial desk phone ring
         if fm_enabled:
@@ -35294,6 +35343,93 @@ async def mark_after_hours_missed_endpoint(
         source_tag="after_hours_missed",
     )
     return "OK" if ok else "SKIP"
+
+
+@app.get("/api/calls/register_personal_ai_secretary", response_class=PlainTextResponse)
+async def register_personal_ai_secretary_endpoint(
+    call_id: str = "",
+    extension: str = "",
+    caller: str = "",
+    reason: str = "NOANSWER",
+):
+    """Called by Asterisk dialplan right before AudioSocket when a subscriber forwards to Personal AI Secretary."""
+    from backend.services.personal_ai_secretary_service import (
+        normalize_ai_secretary_config,
+        register_personal_ai_session,
+    )
+    cid = str(call_id or "").strip()
+    ext_s = str(extension or "").strip()
+    caller_s = str(caller or "").strip()
+    if not cid or not ext_s:
+        return "SKIP"
+
+    user_info_obj = None
+    try:
+        async with AsyncSessionLocal() as db:
+            res_u = await db.execute(select(SystemUser).where(SystemUser.extension == ext_s))
+            su = res_u.scalars().first()
+            if su:
+                user_info_obj = {
+                    "id": getattr(su, "id", None),
+                    "extension": ext_s,
+                    "full_name": str(getattr(su, "full_name", "") or "").strip(),
+                    "email": str(getattr(su, "email", "") or "").strip(),
+                    "gsm_number": str(getattr(su, "gsm_number", "") or "").strip(),
+                    "department_id": str(getattr(su, "department_id", "") or "").strip(),
+                    "active_profile": str(getattr(su, "active_profile", "") or "available").strip(),
+                    "tenant_id": str(getattr(su, "tenant_id", "") or "tenant-default").strip(),
+                    "ai_secretary": getattr(su, "ai_secretary", None),
+                }
+    except Exception:
+        pass
+
+    disk_u = next(
+        (u for u in (settings_db.get("users", []) or []) if isinstance(u, dict) and str(u.get("extension") or "").strip() == ext_s),
+        None,
+    )
+    if not user_info_obj and disk_u:
+        user_info_obj = dict(disk_u)
+    elif user_info_obj and disk_u:
+        if not user_info_obj.get("ai_secretary") and disk_u.get("ai_secretary"):
+            user_info_obj["ai_secretary"] = disk_u.get("ai_secretary")
+        for k_m in ("full_name", "email", "gsm_number", "department_id", "active_profile"):
+            if not user_info_obj.get(k_m) and disk_u.get(k_m):
+                user_info_obj[k_m] = disk_u.get(k_m)
+
+    if not user_info_obj:
+        user_info_obj = {"extension": ext_s, "full_name": f"Dahili {ext_s}", "tenant_id": "tenant-default"}
+
+    dept_id = str(user_info_obj.get("department_id") or "").strip()
+    dept_name = next(
+        (str(d.get("name") or "").strip() for d in (settings_db.get("departments", []) or []) if isinstance(d, dict) and str(d.get("id")) == dept_id),
+        "",
+    )
+    caller_name = ""
+    try:
+        caller_name = str(await resolve_contact_name_by_phone(caller_s, tenant_id=user_info_obj.get("tenant_id") or "tenant-default") or "").strip()
+    except Exception:
+        caller_name = ""
+    if not caller_name and caller_s.isdigit() and len(caller_s) <= 6:
+        caller_name = str(resolve_user_name_by_ext_or_id(caller_s) or "").strip()
+
+    register_personal_ai_session(
+        cid,
+        {
+            "extension": ext_s,
+            "full_name": str(user_info_obj.get("full_name") or f"Dahili {ext_s}").strip(),
+            "email": str(user_info_obj.get("email") or "").strip(),
+            "gsm_number": str(user_info_obj.get("gsm_number") or "").strip(),
+            "department": dept_name,
+            "active_profile": str(user_info_obj.get("active_profile") or "available").strip(),
+            "tenant_id": str(user_info_obj.get("tenant_id") or "tenant-default").strip(),
+            "ai_secretary": normalize_ai_secretary_config(user_info_obj.get("ai_secretary")),
+            "caller_number": caller_s,
+            "caller_name": caller_name,
+            "reason": str(reason or "NOANSWER").strip(),
+        },
+    )
+    print(f"[Personal AI Secretary Registered] Call={cid}, Ext={ext_s} ({user_info_obj.get('full_name')}), Caller={caller_s}, Reason={reason}")
+    return "OK"
 
 
 @app.get("/api/calls/end")
@@ -51060,9 +51196,12 @@ def _sync_user_2fa_to_db(user_dict: dict, explicit_methods_map: Optional[Dict[st
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                     "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ui_language VARCHAR DEFAULT 'tr';",
                 ):
                     try:
@@ -53495,6 +53634,7 @@ async def startup_event():
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS max_channels INTEGER DEFAULT 30;",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS codecs JSON DEFAULT '[\"alaw\", \"ulaw\", \"g722\", \"g729\"]';",
                 "ALTER TABLE trunks ADD COLUMN IF NOT EXISTS call_limit_enabled BOOLEAN DEFAULT FALSE;",
@@ -54466,9 +54606,16 @@ async def new_get_users_endpoint(request: Request, user_info: dict = Depends(get
                 u["call_waiting"] = bool(disk_u.get("call_waiting"))
             if not u.get("missed_call_notify") and disk_u.get("missed_call_notify"):
                 u["missed_call_notify"] = disk_u.get("missed_call_notify")
+            if not u.get("ai_secretary") and disk_u.get("ai_secretary"):
+                u["ai_secretary"] = disk_u.get("ai_secretary")
         if u.get("call_waiting") is None:
             u["call_waiting"] = True
         u["missed_call_notify"] = _normalize_missed_call_notify(u.get("missed_call_notify"))
+        try:
+            from backend.services.personal_ai_secretary_service import normalize_ai_secretary_config
+            u["ai_secretary"] = normalize_ai_secretary_config(u.get("ai_secretary"))
+        except Exception:
+            pass
         curr_tf_meta = (u.get("call_panel_prefs") or {}).get("twoFactorMeta") if isinstance(u.get("call_panel_prefs"), dict) else None
         if isinstance(curr_tf_meta, dict):
             meta_ts = _norm_2fa_ts(curr_tf_meta.get("updatedTs"))
@@ -55277,6 +55424,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS hotdesk_config JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS call_waiting BOOLEAN DEFAULT TRUE;",
                 "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS missed_call_notify JSON DEFAULT '{}';",
+                "ALTER TABLE system_users ADD COLUMN IF NOT EXISTS ai_secretary JSON DEFAULT '{}';",
                 "ALTER TABLE system_users ALTER COLUMN avatar TYPE TEXT;",
             ):
                 try:
@@ -55363,6 +55511,7 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
             raw_boss_sec_in = item.boss_secretary if hasattr(item, "boss_secretary") else (item.get("boss_secretary") if isinstance(item, dict) else None)
             raw_hotdesk_in = item.hotdesk_config if hasattr(item, "hotdesk_config") else (item.get("hotdesk_config") if isinstance(item, dict) else None)
             raw_missed_notify_in = item.missed_call_notify if hasattr(item, "missed_call_notify") else (item.get("missed_call_notify") if isinstance(item, dict) else None)
+            raw_ai_sec_in = item.ai_secretary if hasattr(item, "ai_secretary") else (item.get("ai_secretary") if isinstance(item, dict) else None)
             raw_profiles_in = item.profiles if hasattr(item, "profiles") else (item.get("profiles") if isinstance(item, dict) else None)
             data = item.model_dump()
             for loc_dep_k in ("location_id", "department_id"):
@@ -55410,6 +55559,12 @@ async def new_save_users_endpoint(payload: Union[List[UserSchema], UserSchema], 
                 data["missed_call_notify"] = _normalize_missed_call_notify(prev_mcn)
             else:
                 data["missed_call_notify"] = _normalize_missed_call_notify(raw_missed_notify_in)
+            from backend.services.personal_ai_secretary_service import normalize_ai_secretary_config as _norm_aisec_save
+            if raw_ai_sec_in is None:
+                prev_ais = (getattr(target_user, "ai_secretary", None) if target_user else None) or prev_disk.get("ai_secretary")
+                data["ai_secretary"] = _norm_aisec_save(prev_ais)
+            else:
+                data["ai_secretary"] = _norm_aisec_save(raw_ai_sec_in)
             methods_map_save = _extract_2fa_methods_map(target_user, prev_disk) if (target_user or prev_disk) else _extract_2fa_methods_map(data)
             prev_act_save, prev_mode_save = _extract_2fa_active_config(target_user, prev_disk) if (target_user or prev_disk) else _extract_2fa_active_config(data)
             raw_act_in_save = item.two_factor_active_methods if hasattr(item, "two_factor_active_methods") else (item.get("two_factor_active_methods") if isinstance(item, dict) else None)
@@ -59705,18 +59860,41 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.15.98",
+        "version": "v3.15.99",
         "commit_hash": live_commit,
         "release_date": "12 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.15.98",
+                "version": "v3.15.99",
                 "commit_hash": live_commit,
                 "release_date": "12 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kişisel AI Sekreter (Not Al & İlet) — Profil Bazlı Yönlendirme, Özetleme & E-posta/WhatsApp Bildirimi",
+                "summary": "Abone profillerindeki Her Zaman, Meşgul ve Cevapsız yönlendirme seçeneklerine 'AI Asistan (Not Al & İlet)' eklendi. Arayan kişiyle abonenin aktif profiline göre (Toplantıda / Dışarıda / Meşgul) doğal şekilde konuşarak not alan, aciliyet ve geri arama tercihini çıkaran ve sonucu E-posta, WhatsApp (otomatik E-posta yedekli) ve Panel Bildirim Merkezi üzerinden ileten Kişisel AI Sekreter motoru eklendi.",
+                "features": [
+                    {
+                        "title": "Profil & Durum Farkındalıklı Kişisel AI Sekreter",
+                        "desc": "Abone Toplantı, Dışarıda, Meşgul veya Cevapsız durumundayken Asterisk çağrıyı AudioSocket Kişisel AI Sekreter'e devreder; arayanla kısa ve doğal bir görüşmeyle ad, konu, aciliyet ve geri dönüş saatini alır."
+                    },
+                    {
+                        "title": "E-posta, WhatsApp & Bildirim Merkezi Teslimatı",
+                        "desc": "Çağrı sonunda not yapılandırılmış özet haline getirilip aboneye E-posta, WhatsApp (24 saat penceresi reddederse otomatik E-posta fallback) ve yalnızca ilgili aboneye özel Bildirim Merkezi kartıyla iletilir."
+                    },
+                    {
+                        "title": "Maliyet Koruması, Özel Karşılama & Rol Yetkisi",
+                        "desc": "Maksimum görüşme süresi (30-90 sn), sessizlik kapanışı, Dış/Dahili çağrı kapsam filtresi, özel karşılama notu ve personal_ai_secretary rol yetkisi eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.15.98",
+                "commit_hash": live_commit,
+                "release_date": "12 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Departman & Abone Grubu Raporu Üst Araç Çubuğu ve Sütun Seçici Düzeltmesi",
                 "summary": "Başlık altındaki sabit tarih şeridi ve yenileme butonu kaldırıldı; sağ üst araç çubuğu soldan sağa Grafik → Sütunlar → Excel → Filtre (sadece ikon) düzenine hizalandı ve Sütunlar menüsünün tablo sütunlarını otomatik doldurması sağlandı.",
                 "features": [

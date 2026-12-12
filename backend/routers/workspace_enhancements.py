@@ -1176,6 +1176,55 @@ async def get_in_app_notifications(
         except Exception:
             pass
 
+    # A5) Personal AI Secretary Notes (strictly scoped to the target subscriber's extension)
+    if ext:
+        try:
+            ai_notes_key = f"personal_ai_notes::{tenant_key}"
+            ai_notes_list = list(await _load_json_setting(db, ai_notes_key, list) or [])
+            since_48h = now_utc - datetime.timedelta(hours=48)
+            shown_ai_notes = 0
+            for note_item in ai_notes_list:
+                if not isinstance(note_item, dict):
+                    continue
+                if str(note_item.get("target_extension") or "").strip() != ext:
+                    continue
+                n_ts_raw = str(note_item.get("created_at") or "")
+                try:
+                    n_dt = datetime.datetime.fromisoformat(n_ts_raw.replace("Z", ""))
+                    if n_dt < since_48h:
+                        continue
+                except Exception:
+                    pass
+                nid = f"ai_sec_note::{note_item.get('call_id') or note_item.get('id')}"
+                if nid in user_read_ids:
+                    continue
+                is_urg = str(note_item.get("urgency") or "").lower() == "acil"
+                caller_disp = str(note_item.get("caller_name") or note_item.get("caller_number") or "Arayan").strip()
+                cb_pref = str(note_item.get("callback_preference") or "").strip()
+                body_note = str(note_item.get("summary") or "").strip()[:180]
+                if cb_pref:
+                    body_note = f"{body_note} • Geri Arama: {cb_pref}"
+                notifications.append({
+                    "id": nid,
+                    "category": "call",
+                    "alert_type": "personal_ai_note",
+                    "severity": "critical" if is_urg else "warning",
+                    "title": f"{'[ACİL] ' if is_urg else ''}AI Sekreter Notu — {caller_disp}",
+                    "body": body_note,
+                    "timestamp": n_ts_raw or now_utc.isoformat(),
+                    "unread": True,
+                    "target_tab": "call-center",
+                    "target_subtab": "history",
+                    "phone": str(note_item.get("caller_number") or ""),
+                    "call_id": str(note_item.get("call_id") or ""),
+                    "alert_sound": is_urg,
+                })
+                shown_ai_notes += 1
+                if shown_ai_notes >= 8:
+                    break
+        except Exception:
+            pass
+
     # B) Scheduled Callbacks (Due now or within 30 mins)
     cb_key = f"callback_tasks::{tenant_key}"
     cb_items = list(await _load_json_setting(db, cb_key, list) or [])

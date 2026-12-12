@@ -282,6 +282,7 @@ class SystemUser(Base):
     auto_answer_enabled = Column(Boolean, default=False)
     auto_answer_delay_sec = Column(Integer, default=1)
     missed_call_notify = Column(JSON, default=dict)
+    ai_secretary = Column(JSON, default=dict)
     transport = Column(String, default="UDP")
     active_sessions = Column(JSON, default=list)
     location_id = Column(String, nullable=True)

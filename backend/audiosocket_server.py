@@ -4459,8 +4459,30 @@ async def handle_audiosocket_connection(
         did = await get_call_did(call_id)
         override_cfg = _audiosocket_route_overrides.pop(str(call_id or "").strip(), None)
         active_ai_slot_key = str((override_cfg or {}).get("slot_key") or "").strip().upper()
+        personal_ai_ctx = None
+        personal_ai_prompt_override = ""
         try:
-            if initial_call_eval is not None:
+            from backend.services.personal_ai_secretary_service import (
+                pop_personal_ai_session,
+                build_personal_ai_agent_and_prompt,
+            )
+            personal_ai_ctx = pop_personal_ai_session(call_id)
+        except Exception as _pais_err:
+            print(f"[Personal AI Secretary Pop Warning]: {_pais_err}")
+        try:
+            if personal_ai_ctx is not None:
+                _p_vagent, personal_ai_prompt_override = build_personal_ai_agent_and_prompt(personal_ai_ctx)
+                print(
+                    f"[Personal AI Secretary] Call {call_id} -> Abone: {personal_ai_ctx.get('full_name')} "
+                    f"(Dahili {personal_ai_ctx.get('extension')}, Profil={personal_ai_ctx.get('active_profile')}, Sebep={personal_ai_ctx.get('reason')})"
+                )
+                call_eval = {
+                    "action": "ai",
+                    "agent": _p_vagent,
+                    "agent_id": _p_vagent.get("id"),
+                    "greeting": _p_vagent.get("greeting_prompt"),
+                }
+            elif initial_call_eval is not None:
                 call_eval = initial_call_eval
             elif override_cfg:
                 print(f"[AudioSocket Queue Fallback Override] Call {call_id} -> {override_cfg}")
@@ -5365,6 +5387,13 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 "   - İFADE KURALI (KRİTİK): Kapanışta veya bilgilendirmede KESİNLİKLE 'mesai saatleri dışında geri dönüş yapılacaktır' veya 'mesai dışında dönüş yapılacaktır' DEME! Doğru ifade HER ZAMAN 'Şu an mesai saatleri dışındayız, ancak mesai saatlerimiz İÇİNDE (ilk mesai gününde) size geri dönüş yapılacaktır' olmalıdır.\n"
                 "   - Eğer belirli bir çalışan netleştiyse (Operatör senaryosu), o kişinin adını ve dahilisini anarak şu an mesai dışında olduğumuz için bağlantı sağlayamadığını, kendisine cevapsız çağrı bildirimi bırakıldığını ve mesai saatlerimiz İÇİNDE geri dönüş yapılacağını söyle.\n"
                 "5. Yalnızca hedef kişi netleştikten ve müşterinin başka bir sorusu kalmadıktan sonra kibarca vedalaşıp çağrıyı sonlandır ('[ACTION: HANGUP]').\n"
+            )
+        if personal_ai_ctx is not None and personal_ai_prompt_override:
+            system_instruction = (
+                personal_ai_prompt_override
+                + "\n\n--- EYLEM KODU ---\n"
+                + "Notu aldığında veya arayan kişi not bırakmak istemediğinde kibarca vedalaş ve cümlenin sonuna '[ACTION: HANGUP]' yaz. "
+                + "Bu etiketi sesli okuma, sadece metne ekle. KESİNLİKLE '[ACTION: TRANSFER]' kullanma.\n"
             )
         print(f"Sistem talimatlari derlendi: {len(system_instruction)} karakter.")
 
@@ -6475,6 +6504,21 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 print(f"[Task Exception] {t}: {t.exception()}")
             else:
                 print(f"[Task Completed] {t}")
+
+        # Personal AI Secretary: summarize caller's note and deliver via Panel / Email / WhatsApp
+        if personal_ai_ctx is not None and call_state:
+            try:
+                from backend.services.personal_ai_secretary_service import finalize_and_deliver_personal_ai_note
+                _p_u_txt = f"{call_state.get('all_user_phrases', '')} {call_state.get('last_user_phrase', '')}".strip()
+                _p_ai_txt = str(call_state.get("all_ai_phrases") or "").strip()
+                await finalize_and_deliver_personal_ai_note(
+                    call_id=call_id,
+                    session_ctx=personal_ai_ctx,
+                    user_text=_p_u_txt,
+                    ai_text=_p_ai_txt,
+                )
+            except Exception as _p_fin_err:
+                print(f"[Personal AI Secretary Finalize Warning]: {_p_fin_err}")
 
         # Final safety pass: if call was after-hours blocked and caller hung up before turnComplete logged missed call
         if after_hours_transfer_blocked and call_state:

@@ -3207,6 +3207,7 @@ same => n(forward_call),NoOp(Yonlendirme Aktif [Adim=${FWD_STEP}]! Hedef: ${FWD_
 same => n,GotoIf($["${FWD_TARGET}"="BUSY"]?mark_omni_busy)
 same => n,GotoIf($["${FWD_TARGET}"="HANGUP" | "${FWD_TARGET}"="NONE"]?end_call)
 same => n,GotoIf($["${FWD_TARGET}"="VOICEMAIL"]?voicemail_fwd)
+same => n,GotoIf($["${FWD_TARGET}"="AI_ASSISTANT"]?ai_assistant_fwd)
 same => n,GotoIf($["${FWD_TARGET:0:6}"="QUEUE_"]?queue_fwd)
 same => n,GotoIf($["${FWD_TARGET:0:10}"="RINGGROUP_"]?ringgroup_fwd)
 same => n,Set(RAW_NUM=${IF($["${FWD_TARGET:0:1}"="0"]?90${FWD_TARGET:1}:${FWD_TARGET})})
@@ -3223,6 +3224,14 @@ same => n,Goto(end_call)
 
 same => n(voicemail_fwd),NoOp(Sesli Mesaj / Voicemail Kaydi Baslatiliyor: ${ORIG_EXTEN})
 same => n,Gosub(voicemail_record_sub,s,1(${IF($["${ORIG_EXTEN}" != ""]?${ORIG_EXTEN}:${EXTEN})}))
+same => n,Hangup()
+
+same => n(ai_assistant_fwd),NoOp(KISISEL AI SEKRETER BASLATILIYOR: CallID=${CALL_UUID}, Abone=${ORIG_EXTEN}, Arayan=${CALLERID(num)}, Durum=${DIALSTATUS})
+same => n,Set(CURLOPT(conntimeout)=2)
+same => n,Set(CURLOPT(httptimeout)=3)
+same => n,Set(AI_SEC_REG=${CURL(http://127.0.0.1:8000/api/calls/register_personal_ai_secretary?call_id=${URIENCODE(${CALL_UUID})}&extension=${URIENCODE(${IF($["${ORIG_EXTEN}" != ""]?${ORIG_EXTEN}:${EXTEN})})}&caller=${URIENCODE(${CALLERID(num)})}&reason=${URIENCODE(${DIALSTATUS})})})
+same => n,Answer()
+same => n,AudioSocket(${CALL_UUID},127.0.0.1:9092)
 same => n,Hangup()
 
 same => n(dial_internal_fwd),NoOp(Ic Dahili / SIP Cihazlari Yonlendirme: ${FWD_TARGET} Timeout=${STEP_TIMEOUT}s Chain=${FWD_CHAIN} Hop=${FWD_HOP})

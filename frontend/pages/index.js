@@ -1228,6 +1228,17 @@ export default function Home() {
     include_internal: true,
     include_external: true
   });
+  const [userAiSecretary, setUserAiSecretary] = useState({
+    notify_email: true,
+    notify_whatsapp: false,
+    notify_panel: true,
+    email_address: "",
+    whatsapp_number: "",
+    custom_greeting: "",
+    include_internal: true,
+    include_external: true,
+    max_duration_sec: 60
+  });
   const [liveEmergencyAlerts, setLiveEmergencyAlerts] = useState([]);
   const [fwdBusyType, setFwdBusyType] = useState("internal");
   const [fwdBusyTarget, setFwdBusyTarget] = useState("");
@@ -1960,6 +1971,18 @@ export default function Home() {
       include_internal: initMcn.include_internal !== false,
       include_external: initMcn.include_external !== false
     });
+    const initAis = currentUser.ai_secretary && typeof currentUser.ai_secretary === "object" ? currentUser.ai_secretary : {};
+    setUserAiSecretary({
+      notify_email: initAis.notify_email !== false,
+      notify_whatsapp: Boolean(initAis.notify_whatsapp),
+      notify_panel: initAis.notify_panel !== false,
+      email_address: String(initAis.email_address || ""),
+      whatsapp_number: String(initAis.whatsapp_number || ""),
+      custom_greeting: String(initAis.custom_greeting || ""),
+      include_internal: initAis.include_internal !== false,
+      include_external: initAis.include_external !== false,
+      max_duration_sec: Math.max(20, Math.min(180, parseInt(initAis.max_duration_sec, 10) || 60))
+    });
 
     setFwdNoAnswerActive(currentUser.forwarding_no_answer?.active || false);
     setFwdNoAnswerType(currentUser.forwarding_no_answer?.type || "internal");
@@ -2089,6 +2112,20 @@ export default function Home() {
               whatsapp_number: String(fmcn.whatsapp_number || ""),
               include_internal: fmcn.include_internal !== false,
               include_external: fmcn.include_external !== false
+            });
+          }
+          if (freshU.ai_secretary && typeof freshU.ai_secretary === "object") {
+            const fais = freshU.ai_secretary;
+            setUserAiSecretary({
+              notify_email: fais.notify_email !== false,
+              notify_whatsapp: Boolean(fais.notify_whatsapp),
+              notify_panel: fais.notify_panel !== false,
+              email_address: String(fais.email_address || ""),
+              whatsapp_number: String(fais.whatsapp_number || ""),
+              custom_greeting: String(fais.custom_greeting || ""),
+              include_internal: fais.include_internal !== false,
+              include_external: fais.include_external !== false,
+              max_duration_sec: Math.max(20, Math.min(180, parseInt(fais.max_duration_sec, 10) || 60))
             });
           }
           if (freshU.forwarding_no_answer && typeof freshU.forwarding_no_answer === "object") {
@@ -4075,24 +4112,38 @@ export default function Home() {
         <div className="col-span-12 flex items-center justify-between mb-1 pb-2 border-b border-slate-100 dark:border-slate-800/60">
             <label className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">{label}</label>
             <button type="button" onClick={() => setActive(!active)} className="text-slate-400 hover:text-slate-700 transition-colors focus:outline-none">
-                {active ? <ToggleRight size={24} className="text-violet-500" /> : <ToggleLeft size={24} />}
+                {active ? <ToggleRight size={24} className={text} /> : <ToggleLeft size={24} />}
             </button>
         </div>
-        <div className="col-span-12 sm:col-span-3">
+        <div className="col-span-12 sm:col-span-4">
             <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Tip</label>
             <select
                 disabled={!active}
                 value={type}
-                onChange={e => setType(e.target.value)}
+                onChange={e => {
+                    const nextType = e.target.value;
+                    setType(nextType);
+                    if (nextType === "ai_assistant") {
+                        setTarget("AI_ASSISTANT");
+                    } else if (target === "AI_ASSISTANT") {
+                        setTarget("");
+                    }
+                }}
                 className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none disabled:opacity-50"
             >
                 <option value="internal">Dahili Hat</option>
                 <option value="external">Dış Numara</option>
+                <option value="ai_assistant">AI Asistan (Not Al &amp; İlet)</option>
             </select>
         </div>
-        <div className="col-span-12 sm:col-span-6">
+        <div className={setTimeoutVal ? "col-span-12 sm:col-span-5" : "col-span-12 sm:col-span-8"}>
             <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Hedef</label>
-            {type === "internal" ? (
+            {type === "ai_assistant" ? (
+                <div className={`w-full text-xs px-3 py-1.5 rounded-lg border font-semibold flex items-center justify-between ${lightBg} ${text} ${borderLight}`}>
+                    <span>Kişisel AI Sekreter — Not Alır ve İletir</span>
+                    <span className="text-[10px] opacity-80 shrink-0 ml-2">Otomatik</span>
+                </div>
+            ) : type === "internal" ? (
                 <select
                     disabled={!active}
                     value={target}
@@ -9459,6 +9510,118 @@ export default function Home() {
                               null
                             )}
                           </div>
+                          {((pAlways.active && pAlways.type === "ai_assistant") ||
+                            (pBusy.active && pBusy.type === "ai_assistant") ||
+                            (pNoAns.active && pNoAns.type === "ai_assistant")) && (
+                            <div className={`mt-3 p-3.5 rounded-xl border ${borderLight} bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5`}>
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-extrabold text-slate-800 dark:text-white uppercase tracking-wide">
+                                  Kişisel AI Sekreter Bildirim Ayarları
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${lightBg} ${text}`}>Not Al &amp; İlet</span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs">
+                                <label className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={userAiSecretary.notify_email !== false}
+                                    onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, notify_email: e.target.checked }))}
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span>E-posta</span>
+                                </label>
+                                <label className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(userAiSecretary.notify_whatsapp)}
+                                    onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, notify_whatsapp: e.target.checked }))}
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span>WhatsApp</span>
+                                </label>
+                                <label className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={userAiSecretary.notify_panel !== false}
+                                    onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, notify_panel: e.target.checked }))}
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span>Panel Bildirimi</span>
+                                </label>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {userAiSecretary.notify_email !== false && (
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Alıcı E-posta</label>
+                                    <input
+                                      type="email"
+                                      value={userAiSecretary.email_address || ""}
+                                      onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, email_address: e.target.value }))}
+                                      placeholder={currentUser?.email || "ornek@firma.com"}
+                                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
+                                    />
+                                  </div>
+                                )}
+                                {userAiSecretary.notify_whatsapp && (
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">WhatsApp Numarası</label>
+                                    <input
+                                      type="text"
+                                      value={userAiSecretary.whatsapp_number || ""}
+                                      onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, whatsapp_number: e.target.value }))}
+                                      placeholder={userGsmNumber || "905XXXXXXXXX"}
+                                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                                <div className="sm:col-span-2">
+                                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Özel Karşılama Notu (Opsiyonel)</label>
+                                  <input
+                                    type="text"
+                                    value={userAiSecretary.custom_greeting || ""}
+                                    onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, custom_greeting: e.target.value }))}
+                                    placeholder="Örn: Toplantıdayım, 15:00 sonrası döneceğim."
+                                    className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Maks. Süre</label>
+                                  <select
+                                    value={userAiSecretary.max_duration_sec || 60}
+                                    onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, max_duration_sec: parseInt(e.target.value, 10) || 60 }))}
+                                    className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
+                                  >
+                                    <option value={30}>30 sn</option>
+                                    <option value={45}>45 sn</option>
+                                    <option value={60}>60 sn</option>
+                                    <option value={90}>90 sn</option>
+                                  </select>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-4 text-[11px]">
+                                <label className="flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={userAiSecretary.include_external !== false}
+                                    onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, include_external: e.target.checked }))}
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span>Dış Çağrılar</span>
+                                </label>
+                                <label className="flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={userAiSecretary.include_internal !== false}
+                                    onChange={(e) => setUserAiSecretary((prev) => ({ ...prev, include_internal: e.target.checked }))}
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span>Dahili Çağrılar</span>
+                                </label>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Akıllı Mobil Aktarım (AI GSM) */}
@@ -12188,9 +12351,22 @@ export default function Home() {
                                 ...mobileTransferPayload,
                                 theme_color: safeSavedColor,
                                 theme_mode: isDarkMode ? "dark" : "light",
-                                forwarding_always: { active: Boolean(saveAlways.active && saveAlways.target), type: saveAlways.type || "internal", target: String(saveAlways.target || "").trim() },
-                                forwarding_busy: { active: Boolean(saveBusy.active && saveBusy.target), type: saveBusy.type || "internal", target: String(saveBusy.target || "").trim() },
-                                forwarding_no_answer: { active: Boolean(saveNoAns.active && saveNoAns.target), type: saveNoAns.type || "internal", target: String(saveNoAns.target || "").trim(), timeout: saveRingTimeout },
+                                forwarding_always: {
+                                  active: saveAlways.type === "ai_assistant" ? Boolean(saveAlways.active) : Boolean(saveAlways.active && saveAlways.target),
+                                  type: saveAlways.type || "internal",
+                                  target: saveAlways.type === "ai_assistant" ? "AI_ASSISTANT" : String(saveAlways.target || "").trim()
+                                },
+                                forwarding_busy: {
+                                  active: saveBusy.type === "ai_assistant" ? Boolean(saveBusy.active) : Boolean(saveBusy.active && saveBusy.target),
+                                  type: saveBusy.type || "internal",
+                                  target: saveBusy.type === "ai_assistant" ? "AI_ASSISTANT" : String(saveBusy.target || "").trim()
+                                },
+                                forwarding_no_answer: {
+                                  active: saveNoAns.type === "ai_assistant" ? Boolean(saveNoAns.active) : Boolean(saveNoAns.active && saveNoAns.target),
+                                  type: saveNoAns.type || "internal",
+                                  target: saveNoAns.type === "ai_assistant" ? "AI_ASSISTANT" : String(saveNoAns.target || "").trim(),
+                                  timeout: saveRingTimeout
+                                },
                                 call_waiting: Boolean(userCallWaiting),
                                 missed_call_notify: {
                                   enabled: Boolean(userMissedCallNotify.enabled),
@@ -12199,6 +12375,17 @@ export default function Home() {
                                   whatsapp_number: String(userMissedCallNotify.whatsapp_number || "").trim(),
                                   include_internal: userMissedCallNotify.include_internal !== false,
                                   include_external: userMissedCallNotify.include_external !== false
+                                },
+                                ai_secretary: {
+                                  notify_email: userAiSecretary.notify_email !== false,
+                                  notify_whatsapp: Boolean(userAiSecretary.notify_whatsapp),
+                                  notify_panel: userAiSecretary.notify_panel !== false,
+                                  email_address: String(userAiSecretary.email_address || "").trim(),
+                                  whatsapp_number: String(userAiSecretary.whatsapp_number || "").trim(),
+                                  custom_greeting: String(userAiSecretary.custom_greeting || "").trim(),
+                                  include_internal: userAiSecretary.include_internal !== false,
+                                  include_external: userAiSecretary.include_external !== false,
+                                  max_duration_sec: Math.max(20, Math.min(180, parseInt(userAiSecretary.max_duration_sec, 10) || 60))
                                 },
                                 active_profile: agentActiveProfile,
                                 profiles: sanitizedAgentProfiles,
@@ -12278,6 +12465,17 @@ export default function Home() {
                                   whatsapp_number: String(userMissedCallNotify.whatsapp_number || "").trim(),
                                   include_internal: userMissedCallNotify.include_internal !== false,
                                   include_external: userMissedCallNotify.include_external !== false
+                                },
+                                ai_secretary: {
+                                  notify_email: userAiSecretary.notify_email !== false,
+                                  notify_whatsapp: Boolean(userAiSecretary.notify_whatsapp),
+                                  notify_panel: userAiSecretary.notify_panel !== false,
+                                  email_address: String(userAiSecretary.email_address || "").trim(),
+                                  whatsapp_number: String(userAiSecretary.whatsapp_number || "").trim(),
+                                  custom_greeting: String(userAiSecretary.custom_greeting || "").trim(),
+                                  include_internal: userAiSecretary.include_internal !== false,
+                                  include_external: userAiSecretary.include_external !== false,
+                                  max_duration_sec: Math.max(20, Math.min(180, parseInt(userAiSecretary.max_duration_sec, 10) || 60))
                                 },
                                 avatar: agentAvatar,
                                 call_panel_prefs: {
