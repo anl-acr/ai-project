@@ -41,7 +41,8 @@ const DEFAULT_FEATURE_CODES = {
   boss_secretary_toggle: "*74",
   hotdesk_login: "*75",
   hotdesk_logout: "*76",
-  call_flip: "*11"
+  call_flip: "*11",
+  ai_concierge: "*90"
 };
 
 export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
@@ -171,7 +172,11 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
               call_flip:
                 data.pbx_features?.call_flip ||
                 data.feature_codes?.call_flip ||
-                DEFAULT_FEATURE_CODES.call_flip
+                DEFAULT_FEATURE_CODES.call_flip,
+              ai_concierge:
+                data.pbx_features?.ai_concierge ||
+                data.feature_codes?.ai_concierge ||
+                DEFAULT_FEATURE_CODES.ai_concierge
             }
           }));
         }
@@ -497,6 +502,13 @@ export default function NumberingPlanPanel({ backendHost = "localhost:8000" }) {
       placeholder: "*11",
       desc: "Aktif görüşme sırasında masa telefonundan tuşlandığında kullanıcının diğer tüm cihazlarını çaldırır; hangisi açılırsa görüşme kesintisiz o cihaza geçer ve diğerleri susar. Boştaki masa telefonundan tuşlanırsa aktif görüşmeyi doğrudan o cihaza çeker.",
       example: plan.pbx_features?.call_flip || "*11"
+    },
+    {
+      field: "ai_concierge",
+      label: "Yönetici AI Sekreter (Giden Arama & Bağlama)",
+      placeholder: "*90",
+      desc: "Yönetici yetkisi verilmiş abonenin telefonundan tuşlandığında AI Asistan açılır; abone aranacak kişiyi söyleyip kapatır. AI rehberden kişiyi arar, kurum ve yönetici adını iletip uygunluk sorar, uygunsa yöneticiyi çaldırıp bağlar.",
+      example: plan.pbx_features?.ai_concierge || "*90"
     }
   ];
 

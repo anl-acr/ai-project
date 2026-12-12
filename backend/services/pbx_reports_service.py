@@ -332,8 +332,11 @@ def build_subscriber_summary_report(
         q_ans_ext = _extract_queue_answered_ext(c, ext_set, name_to_ext)
 
         callee_ext = pickup_ext or q_ans_ext or orig_callee_ext
-        if not callee_ext and agent_raw:
-            callee_ext = _resolve_ext_from_text(agent_raw, ext_set, name_to_ext)
+        _callee_is_ext_phone = bool(caller_ext and len(re.sub(r"\D", "", callee_raw)) >= 7)
+        if not callee_ext and agent_raw and not _callee_is_ext_phone:
+            _cand_ag_ext = _resolve_ext_from_text(agent_raw, ext_set, name_to_ext)
+            if _cand_ag_ext and _cand_ag_ext != caller_ext:
+                callee_ext = _cand_ag_ext
 
         if not caller_ext and not callee_ext:
             continue
@@ -1022,8 +1025,11 @@ def build_group_summary_report(
 
         is_pickup = bool(pickup_ext)
         eff_callee_ext = pickup_ext or q_ans_ext or orig_callee_ext
-        if not eff_callee_ext and agent_raw:
-            eff_callee_ext = _resolve_ext_from_text(agent_raw, ext_set, name_to_ext)
+        _callee_is_ext_phone = bool(caller_ext and len(re.sub(r"\D", "", callee_raw)) >= 7)
+        if not eff_callee_ext and agent_raw and not _callee_is_ext_phone:
+            _cand_ag_ext = _resolve_ext_from_text(agent_raw, ext_set, name_to_ext)
+            if _cand_ag_ext and _cand_ag_ext != caller_ext:
+                eff_callee_ext = _cand_ag_ext
 
         if not caller_ext and not eff_callee_ext:
             continue

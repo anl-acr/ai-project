@@ -496,6 +496,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     include_external: true,
     max_duration_sec: 60
   });
+  const [aiConciergeEnabled, setAiConciergeEnabled] = useState(false);
   const [transport, setTransport] = useState("UDP");
   const [bossSecretary, setBossSecretary] = useState({
     enabled: false,
@@ -2458,6 +2459,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setThemeColor("225, 29, 72");
     setThemeMode("light");
     setMobileTransferEnabled(false);
+    setAiConciergeEnabled(false);
     setAutoLogoutEnabled(false);
     setAutoLogoutDuration(1);
     setPasswordExpiryEnabled(false);
@@ -2796,6 +2798,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
     setThemeColor(getSafeThemeColor(u.theme_color || "rose"));
     setThemeMode(u.theme_mode === "dark" ? "dark" : "light");
     setMobileTransferEnabled(Boolean(u.mobile_transfer_enabled));
+    setAiConciergeEnabled(Boolean(u.ai_concierge_enabled));
     setAutoLogoutEnabled(Boolean(u.auto_logout_enabled ?? secPol.auto_logout_enabled ?? false));
     setAutoLogoutDuration(Number(u.auto_logout_duration ?? secPol.auto_logout_duration ?? 1) || 1);
     setPasswordExpiryEnabled(Boolean(u.password_expiry_enabled ?? secPol.password_expiry_enabled ?? false));
@@ -3121,6 +3124,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
         include_external: aiSecretary.include_external !== false,
         max_duration_sec: Math.max(20, Math.min(180, parseInt(aiSecretary.max_duration_sec, 10) || 60))
       },
+      ai_concierge_enabled: Boolean(aiConciergeEnabled),
       transport: primarySipDev?.transport || transport || "UDP",
       two_factor_enabled: twoFactorEnabled,
       two_factor_method: primarySave2faMethod,
@@ -5840,6 +5844,47 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
                                                         </div>
                                                     </div>
                                                 </div>
+                                            </div>
+                                        </div>
+                                        )}
+
+                                        {/* 6. Yönetici AI Sekreter — Giden Arama & Bağlama (Yalnızca Admin Yetkilendirmeli) */}
+                                        {hasAiModLicensed && (
+                                        <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800">
+                                            <div className={`p-4 bg-white dark:bg-slate-900 rounded-xl border transition-all space-y-2.5 ${aiConciergeEnabled ? border : "border-slate-200/80 dark:border-slate-800"}`}>
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className={`p-2 rounded-lg shrink-0 ${aiConciergeEnabled ? `${lightBg} ${text}` : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
+                                                            <Sparkles size={16} />
+                                                        </div>
+                                                        <div>
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <span className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
+                                                                    6. Yönetici AI Sekreter (Giden Arama &amp; Bağlama)
+                                                                </span>
+                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${aiConciergeEnabled ? `${lightBg} ${text} border ${border}` : "bg-slate-100 dark:bg-slate-800 text-slate-500"}`}>
+                                                                    {aiConciergeEnabled ? "Yetkili" : "Kapalı"}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[11px] text-slate-400 mt-0.5">
+                                                                Bu aboneye özel AI Concierge yetkisi verir. Abone santral özellik kodunu (varsayılan <strong>*90</strong>, Numara Planı&apos;ndan değiştirilebilir) çevirip aramak istediği kişiyi söyler ve kapatır; AI rehberden kişiyi arar, kurum ve yönetici adını iletip uygunluk sorar, uygunsa yöneticiye bağlar. Tüm trafik CDR, Abone ve Departman raporlarına işlenir.
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setAiConciergeEnabled(!aiConciergeEnabled)}
+                                                        className={`transition-colors shrink-0 ${aiConciergeEnabled ? text : "text-slate-400"}`}
+                                                        title={aiConciergeEnabled ? "Yönetici AI Sekreter Yetkisini Kapat" : "Yönetici AI Sekreter Yetkisini Aç"}
+                                                    >
+                                                        {aiConciergeEnabled ? <ToggleRight size={30} /> : <ToggleLeft size={30} />}
+                                                    </button>
+                                                </div>
+                                                {aiConciergeEnabled && (
+                                                    <div className={`p-2.5 rounded-xl border ${lightBg} ${borderLight} text-[10px] font-semibold ${text}`}>
+                                                        Bu özellik yalnızca yönetici tarafından buradan açılabilir. Yapay zekânın yapacağı giden aramalar bu abonenin <strong>Giden Arama Yetkisi (ACL)</strong> ve <strong>CallerID</strong> kurallarına tabidir; aranan kişi müsait değilse yöneticiye Bildirim Merkezi / E-posta / WhatsApp üzerinden rapor iletilir.
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                         )}

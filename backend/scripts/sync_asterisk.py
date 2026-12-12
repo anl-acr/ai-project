@@ -1980,6 +1980,7 @@ hotline_enabled = no
     pbx_feat_sync = num_plan.get("pbx_features", {}) if isinstance(num_plan.get("pbx_features"), dict) else {}
     rec_pause_code = str(pbx_feat_sync.get("recording_pause") or "*9").strip() or "*9"
     call_flip_code = str(pbx_feat_sync.get("call_flip") or "*11").strip() or "*11"
+    ai_concierge_code = str(pbx_feat_sync.get("ai_concierge") or "*90").strip() or "*90"
 
     def _build_chanspy_exten(pat_str: str, mode_str: str, comment_str: str) -> str:
         return f"""; {comment_str} ({pat_str})
@@ -2046,7 +2047,7 @@ same => n(play_canc),Playback(/var/spool/asterisk/monitor/tr_yonlendirme_iptal)
 same => n,Hangup()
 """
 
-    reserved_pats = {pickup_group, f"_{pickup_directed}X.", call_flip_code}
+    reserved_pats = {pickup_group, f"_{pickup_directed}X.", call_flip_code, ai_concierge_code}
     feat_blocks = []
     seen_pats = set(reserved_pats)
 
@@ -2963,6 +2964,23 @@ same => n,Wait(0.2)
 same => n,Playback(beeperr)
 same => n,Hangup()
 
+; Yönetici AI Sekreter — Giden Arama & Bağlama (__AI_CONCIERGE_CODE__)
+exten => __AI_CONCIERGE_CODE__,1,NoOp(Yonetici AI Sekreter Komut Cagrisi [__AI_CONCIERGE_CODE__]: Kanal=${CHANNEL(name)}, Arayan=${CALLERID(num)})
+same => n,Gosub(hotdesk_cid_sub,s,1)
+same => n,Set(MD5_VAL=${MD5(${UNIQUEID}${EPOCH})})
+same => n,Set(__CALL_UUID=${MD5_VAL:0:8}-${MD5_VAL:8:4}-4${MD5_VAL:13:3}-a${MD5_VAL:17:3}-${MD5_VAL:20:12})
+same => n,Set(CURLOPT(conntimeout)=2)
+same => n,Set(CURLOPT(httptimeout)=3)
+same => n,Set(AC_CMD_RES=${CURL(http://127.0.0.1:8000/api/calls/register_ai_concierge_command?call_id=${URIENCODE(${CALL_UUID})}&caller=${URIENCODE(${CALLERID(num)})}&channel=${URIENCODE(${CHANNEL(name)})})})
+same => n,GotoIf($["${AC_CMD_RES}" = "ALLOW"]?ac_cmd_allow:ac_cmd_deny)
+same => n(ac_cmd_allow),Answer()
+same => n,AudioSocket(${CALL_UUID},127.0.0.1:9092)
+same => n,Hangup()
+same => n(ac_cmd_deny),Answer()
+same => n,Wait(0.2)
+same => n,Playback(/var/spool/asterisk/monitor/tr_yetkisiz_arama)
+same => n,Hangup(21)
+
 ; Ses ve Yankı Testi (Echo Test — *43)
 exten => *43,1,NoOp(Ses ve Yanki Testi [*43]: Kanal=${CHANNEL(name)}, Arayan=${CALLERID(num)})
 same => n,Answer()
@@ -2979,7 +2997,7 @@ exten => _0.,1,Set(CONNECTEDLINE(num,i)=${EXTEN})
 same => n,Set(CONNECTEDLINE(name,i)=${EXTEN})
 same => n,Gosub(hotdesk_cid_sub,s,1)
 same => n,NoOp(Dis arama guvenlik kontrolu: Arayan=${CALLERID(num)}, Aranan=${EXTEN})"""
-    ext_content = ext_content.replace("__TRUNK_INBOUND_BLOCK__", trunk_inbound_str).replace("__WEBRTC_FEATURES_BLOCK__", webrtc_header_and_features).replace("__CALL_FLIP_CODE__", call_flip_code) + """
+    ext_content = ext_content.replace("__TRUNK_INBOUND_BLOCK__", trunk_inbound_str).replace("__WEBRTC_FEATURES_BLOCK__", webrtc_header_and_features).replace("__CALL_FLIP_CODE__", call_flip_code).replace("__AI_CONCIERGE_CODE__", ai_concierge_code) + """
 same => n(outbound_start),Set(CURLOPT(conntimeout)=1)
 same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(GROUP(sub_out)=${CALLERID(num)})
@@ -3813,6 +3831,103 @@ same => n,Set(CURLOPT(httptimeout)=2)
 same => n,Set(CURL_CF_H=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${CALL_UUID}&dialstatus=ANSWER&hangupcause=${HANGUPCAUSE}&hangupsource=${URIENCODE(${CHANNEL(hangupsource)})}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CF_B_ANS_CH})}&peer_channel=${URIENCODE(${CF_B_PEER})})})
 same => n(cf_h_done),NoOp(Cihaz Degistir Hangup Tamamlandi)
 
+; ==========================================
+; YÖNETİCİ AI SEKRETER (AI CONCIERGE) BAĞLAMLARI
+; ==========================================
+[ai_concierge_dial_out]
+exten => _X.,1,NoOp(AI Concierge Dis Arama: Exec=${CONCIERGE_EXEC}, Hedef=${EXTEN}, CallID=${CALL_UUID})
+same => n,Set(CALLERID(num)=${CONCIERGE_EXEC})
+same => n,Gosub(outbound_failover_dial_sub,s,1(${EXTEN},${EXTEN},35,0,0))
+same => n,Hangup()
+
+exten => h,1,NoOp(AI Concierge Dis Arama Hangup: CallID=${CALL_UUID}, DialStatus=${DIALSTATUS})
+same => n,GotoIf($["${DIALSTATUS}" = "ANSWER" | "${CALL_UUID}" = ""]?ac_out_h_done)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AC_FAIL_RES=${CURL(http://127.0.0.1:8000/api/calls/ai_concierge_dial_failed?call_id=${URIENCODE(${CALL_UUID})}&dialstatus=${URIENCODE(${DIALSTATUS})})})
+same => n(ac_out_h_done),NoOp(AI Concierge Dis Arama Hangup Tamamlandi)
+
+[ai_concierge_dial_internal]
+exten => _X.,1,NoOp(AI Concierge Dahili Arama: Exec=${CONCIERGE_EXEC}, Hedef=${EXTEN}, CallID=${CALL_UUID})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=3)
+same => n,Set(AC_INT_EP=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${URIENCODE(${EXTEN})}&format=list)})
+same => n,GotoIf($["${AC_INT_EP}" != "" & "${AC_INT_EP}" != "NONE"]?ac_int_multi)
+same => n,Set(AC_INT_EP=${EXTEN})
+same => n(ac_int_multi),Gosub(build_multi_pjsip_dial_sub,s,1(${AC_INT_EP}))
+same => n,GotoIf($["${MULTI_DIAL_STR}" != "" & "${MULTI_DIAL_STR}" != "PJSIP/"]?ac_int_dial)
+same => n,Set(MULTI_DIAL_STR=PJSIP/${EXTEN})
+same => n(ac_int_dial),Dial(${MULTI_DIAL_STR},30,tTg)
+same => n,Hangup()
+
+exten => h,1,NoOp(AI Concierge Dahili Arama Hangup: CallID=${CALL_UUID}, DialStatus=${DIALSTATUS})
+same => n,GotoIf($["${DIALSTATUS}" = "ANSWER" | "${CALL_UUID}" = ""]?ac_int_h_done)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AC_INT_FAIL=${CURL(http://127.0.0.1:8000/api/calls/ai_concierge_dial_failed?call_id=${URIENCODE(${CALL_UUID})}&dialstatus=${URIENCODE(${DIALSTATUS})})})
+same => n(ac_int_h_done),NoOp(AI Concierge Dahili Arama Hangup Tamamlandi)
+
+[ai_concierge_ai_screen]
+exten => s,1,NoOp(AI Concierge Giden Arama Tarama Basladi: CallID=${CALL_UUID}, Exec=${CONCIERGE_EXEC}, Hedef=${CONCIERGE_TGT})
+same => n,Answer()
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AC_SCR=${CURL(http://127.0.0.1:8000/api/calls/ai_concierge_screen_channel?call_id=${URIENCODE(${CALL_UUID})}&channel=${URIENCODE(${CHANNEL(name)})}&uniqueid=${URIENCODE(${UNIQUEID})})})
+same => n,MixMonitor(/var/spool/asterisk/monitor/${CALL_UUID}.wav,abr(/var/spool/asterisk/monitor/${CALL_UUID}_rx.wav)t(/var/spool/asterisk/monitor/${CALL_UUID}_tx.wav))
+same => n,AudioSocket(${CALL_UUID},127.0.0.1:9092)
+same => n,Hangup()
+
+exten => h,1,NoOp(AI Concierge Tarama Kanali Kapandi: CallID=${CALL_UUID}, DialStatus=${DIALSTATUS})
+same => n,StopMixMonitor()
+same => n,GotoIf($["${CALL_UUID}" = ""]?ac_scr_h_done)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AC_END=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${URIENCODE(${CALL_UUID})}&dialstatus=ANSWER&hangupcause=${HANGUPCAUSE}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})})})
+same => n(ac_scr_h_done),NoOp(AI Concierge Tarama Hangup Tamamlandi)
+
+[ai_concierge_callee_hold]
+exten => s,1,NoOp(AI Concierge Bekleme Odasi: CallID=${CALL_UUID}, Room=${CONCIERGE_ROOM})
+same => n,ConfBridge(${CONCIERGE_ROOM},default_bridge,concierge_callee_user)
+same => n,Hangup()
+
+exten => h,1,NoOp(AI Concierge Bekleme Odasi Sonlandi: CallID=${CALL_UUID})
+same => n,StopMixMonitor()
+same => n,GotoIf($["${CALL_UUID}" = ""]?ac_hold_h_done)
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=2)
+same => n,Set(AC_H_END=${CURL(http://127.0.0.1:8000/api/calls/end?call_id=${URIENCODE(${CALL_UUID})}&dialstatus=ANSWER&hangupcause=${HANGUPCAUSE}&answeredtime=${ANSWEREDTIME}&dialedtime=${DIALEDTIME}&channel=${URIENCODE(${CHANNEL(name)})})})
+same => n(ac_hold_h_done),NoOp(AI Concierge Hold Hangup Tamamlandi)
+
+[ai_concierge_exec_ring]
+exten => _X.,1,NoOp(AI Concierge Yonetici Caldiriliyor: Exec=${EXTEN}, CallID=${CALL_UUID})
+same => n,Set(CURLOPT(conntimeout)=1)
+same => n,Set(CURLOPT(httptimeout)=3)
+same => n,Set(AC_EP_LIST=${CURL(http://127.0.0.1:8000/api/subscriber/resolve_agent_ring_targets?extension=${URIENCODE(${EXTEN})}&format=list)})
+same => n,GotoIf($["${AC_EP_LIST}" != "" & "${AC_EP_LIST}" != "NONE"]?ac_build_multi)
+same => n,Set(AC_EP_LIST=${EXTEN})
+same => n(ac_build_multi),Gosub(build_multi_pjsip_dial_sub,s,1(${AC_EP_LIST}))
+same => n,GotoIf($["${MULTI_DIAL_STR}" != "" & "${MULTI_DIAL_STR}" != "PJSIP/"]?ac_do_dial)
+same => n,Set(MULTI_DIAL_STR=PJSIP/${EXTEN})
+same => n(ac_do_dial),Dial(${MULTI_DIAL_STR},22,tTg)
+same => n,Hangup()
+
+[ai_concierge_exec_join]
+exten => s,1,NoOp(AI Concierge Yonetici Odaya Katiliyor: Exec=${CONCIERGE_EXEC}, Room=${CONCIERGE_ROOM})
+same => n,Answer()
+same => n,Wait(0.25)
+same => n,GotoIf($["${CONCIERGE_WHISPER}" = ""]?ac_join_room)
+same => n,Playback(/var/spool/asterisk/monitor/${CONCIERGE_WHISPER})
+same => n(ac_join_room),ConfBridge(${CONCIERGE_ROOM},default_bridge,concierge_exec_user)
+same => n,Hangup()
+
+[ai_concierge_exec_missed]
+exten => s,1,NoOp(AI Concierge Yonetici Cevapsiz -> Karsi Taraf Ugurlaniyor: CallID=${CALL_UUID})
+same => n,GotoIf($["${CONCIERGE_MISS_AUDIO}" = ""]?ac_miss_beep)
+same => n,Playback(/var/spool/asterisk/monitor/${CONCIERGE_MISS_AUDIO})
+same => n,Hangup()
+same => n(ac_miss_beep),Playback(beep)
+same => n,Hangup()
+
 [conference_bridge_sub]
 ; ARG1 = room_number, ARG2 = rec_enabled (0/1), ARG3 = pin
 exten => s,1,Set(CONF_ROOM=${ARG1})
@@ -4047,6 +4162,29 @@ announce_only_user=yes
 announce_join_leave=no
 announce_user_count=no
 music_on_hold_when_empty=yes
+
+[concierge_callee_user]
+type=user
+dsp_drop_silence=yes
+denoise=yes
+announce_only_user=no
+announce_join_leave=no
+announce_user_count=no
+music_on_hold_when_empty=yes
+wait_marked=yes
+end_marked=yes
+quiet=yes
+
+[concierge_exec_user]
+type=user
+dsp_drop_silence=yes
+denoise=yes
+announce_only_user=no
+announce_join_leave=no
+announce_user_count=no
+music_on_hold_when_empty=no
+marked=yes
+quiet=yes
 
 [default_bridge]
 type=bridge

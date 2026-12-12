@@ -4461,6 +4461,9 @@ async def handle_audiosocket_connection(
         active_ai_slot_key = str((override_cfg or {}).get("slot_key") or "").strip().upper()
         personal_ai_ctx = None
         personal_ai_prompt_override = ""
+        concierge_cmd_ctx = None
+        concierge_out_ctx = None
+        concierge_prompt_override = ""
         try:
             from backend.services.personal_ai_secretary_service import (
                 pop_personal_ai_session,
@@ -4469,6 +4472,19 @@ async def handle_audiosocket_connection(
             personal_ai_ctx = pop_personal_ai_session(call_id)
         except Exception as _pais_err:
             print(f"[Personal AI Secretary Pop Warning]: {_pais_err}")
+        if personal_ai_ctx is None:
+            try:
+                from backend.services.ai_concierge_service import (
+                    pop_concierge_command_session,
+                    pop_concierge_outbound_session,
+                    build_concierge_command_agent_and_prompt,
+                    build_concierge_outbound_agent_and_prompt,
+                )
+                concierge_cmd_ctx = pop_concierge_command_session(call_id)
+                if concierge_cmd_ctx is None:
+                    concierge_out_ctx = pop_concierge_outbound_session(call_id)
+            except Exception as _ac_pop_err:
+                print(f"[AI Concierge Pop Warning]: {_ac_pop_err}")
         try:
             if personal_ai_ctx is not None:
                 _p_vagent, personal_ai_prompt_override = build_personal_ai_agent_and_prompt(personal_ai_ctx)
@@ -4481,6 +4497,30 @@ async def handle_audiosocket_connection(
                     "agent": _p_vagent,
                     "agent_id": _p_vagent.get("id"),
                     "greeting": _p_vagent.get("greeting_prompt"),
+                }
+            elif concierge_cmd_ctx is not None:
+                _ac_vagent, concierge_prompt_override = build_concierge_command_agent_and_prompt(concierge_cmd_ctx)
+                print(
+                    f"[AI Concierge COMMAND] Call {call_id} -> Yönetici: {concierge_cmd_ctx.get('exec_name')} "
+                    f"(Dahili {concierge_cmd_ctx.get('exec_ext')}, Kurum={concierge_cmd_ctx.get('company_name')})"
+                )
+                call_eval = {
+                    "action": "ai",
+                    "agent": _ac_vagent,
+                    "agent_id": _ac_vagent.get("id"),
+                    "greeting": _ac_vagent.get("greeting_prompt"),
+                }
+            elif concierge_out_ctx is not None:
+                _ac_vagent, concierge_prompt_override = build_concierge_outbound_agent_and_prompt(concierge_out_ctx)
+                print(
+                    f"[AI Concierge OUTBOUND] Call {call_id} -> Yönetici: {concierge_out_ctx.get('exec_name')} ({concierge_out_ctx.get('exec_ext')}) "
+                    f"-> Hedef: {concierge_out_ctx.get('target_name')} ({concierge_out_ctx.get('target_number')})"
+                )
+                call_eval = {
+                    "action": "ai",
+                    "agent": _ac_vagent,
+                    "agent_id": _ac_vagent.get("id"),
+                    "greeting": _ac_vagent.get("greeting_prompt"),
                 }
             elif initial_call_eval is not None:
                 call_eval = initial_call_eval
@@ -5188,7 +5228,7 @@ async def handle_audiosocket_connection(
         )
         after_hours_transfer_blocked = False
         after_hours_reason_str = ""
-        if block_transfer_after_hours:
+        if block_transfer_after_hours and concierge_cmd_ctx is None and concierge_out_ctx is None and personal_ai_ctx is None:
             try:
                 from backend.main import settings_db as _wh_sdb, evaluate_system_work_hours
                 _wh_eval = evaluate_system_work_hours(_wh_sdb, tenant_id=call_eff_tid)
@@ -5395,6 +5435,8 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 + "Notu aldığında veya arayan kişi not bırakmak istemediğinde kibarca vedalaş ve cümlenin sonuna '[ACTION: HANGUP]' yaz. "
                 + "Bu etiketi sesli okuma, sadece metne ekle. KESİNLİKLE '[ACTION: TRANSFER]' kullanma.\n"
             )
+        elif (concierge_cmd_ctx is not None or concierge_out_ctx is not None) and concierge_prompt_override:
+            system_instruction = concierge_prompt_override
         print(f"Sistem talimatlari derlendi: {len(system_instruction)} karakter.")
 
         # Flexible voice resolution for Gemini voices (Puck, Charon, Kore, Fenrir, Aoede)
@@ -6122,10 +6164,57 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                     # Save full AI response when turn is completed & trigger remaining ElevenLabs TTS if active
                     if "serverContent" in resp and resp["serverContent"].get("turnComplete"):
                         pending_ivr_handoff_wf = ""
+                        pending_concierge_bridge = False
                         if current_ai_text.strip() or current_ai_model_text.strip():
                             clean_ai_text = current_ai_text.strip()
                             action_scan_text = f"{clean_ai_text}\n{current_ai_model_text.strip()}".strip()
                             clean_ai_text = re.sub(r"\[ACTION:\s*TRANSFER_IVR:[^\]]+\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+
+                            # AI Concierge Action Handler (Command Mode & Outbound Screening Mode)
+                            if concierge_cmd_ctx is not None:
+                                _ac_dial_m = re.search(r"\[ACTION:\s*CONCIERGE_DIAL([^\]]*)\]", action_scan_text, re.IGNORECASE)
+                                if _ac_dial_m and not call_state.get("concierge_dialed"):
+                                    _ac_attrs = _ac_dial_m.group(1) or ""
+                                    _num_m = re.search(r'number=(?:"([^"]+)"|\'([^\']+)\'|([^\s\]]+))', _ac_attrs, re.IGNORECASE)
+                                    _nam_m = re.search(r'name=(?:"([^"]+)"|\'([^\']+)\')', _ac_attrs, re.IGNORECASE)
+                                    _d_num = ((_num_m.group(1) or _num_m.group(2) or _num_m.group(3)) if _num_m else "").strip()
+                                    _d_nam = ((_nam_m.group(1) or _nam_m.group(2)) if _nam_m else _d_num).strip()
+                                    if _d_num:
+                                        call_state["concierge_dialed"] = True
+                                        call_state["should_hangup"] = True
+                                        print(f"[AI Concierge COMMAND -> DIAL] Exec={concierge_cmd_ctx.get('exec_ext')} -> {_d_nam} ({_d_num})")
+                                        from backend.services.ai_concierge_service import launch_concierge_outbound_call
+                                        asyncio.create_task(launch_concierge_outbound_call(concierge_cmd_ctx, _d_num, _d_nam))
+                                clean_ai_text = re.sub(r"\[ACTION:\s*CONCIERGE_DIAL[^\]]*\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+                            elif concierge_out_ctx is not None:
+                                if "[ACTION: CONCIERGE_BRIDGE]" in action_scan_text.upper() and not call_state.get("concierge_outcome"):
+                                    call_state["concierge_outcome"] = "bridged"
+                                    call_handed_off = True
+                                    call_state["handed_off"] = True
+                                    pending_concierge_bridge = True
+                                    print(f"[AI Concierge OUTBOUND -> BRIDGE] Call {call_id} queued for ConfBridge handoff to Exec {concierge_out_ctx.get('exec_ext')}")
+                                clean_ai_text = re.sub(r"\[ACTION:\s*CONCIERGE_BRIDGE\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+
+                                _ac_unav_m = re.search(r"\[ACTION:\s*CONCIERGE_UNAVAILABLE([^\]]*)\]", action_scan_text, re.IGNORECASE)
+                                if _ac_unav_m and not call_state.get("concierge_outcome"):
+                                    _u_attrs = _ac_unav_m.group(1) or ""
+                                    _nt_m = re.search(r'note=(?:"([^"]*)"|\'([^\']*)\')', _u_attrs, re.IGNORECASE)
+                                    _ac_note = ((_nt_m.group(1) or _nt_m.group(2)) if _nt_m else "").strip()
+                                    call_state["concierge_outcome"] = "unavailable"
+                                    call_state["concierge_note"] = _ac_note
+                                    call_state["should_hangup"] = True
+                                    print(f"[AI Concierge OUTBOUND -> UNAVAILABLE] Call {call_id}, Note='{_ac_note}'")
+                                    from backend.services.ai_concierge_service import notify_executive_concierge_result
+                                    asyncio.create_task(notify_executive_concierge_result(concierge_out_ctx, call_id, "unavailable", _ac_note))
+                                clean_ai_text = re.sub(r"\[ACTION:\s*CONCIERGE_UNAVAILABLE[^\]]*\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
+
+                                if "[ACTION: CONCIERGE_VOICEMAIL]" in action_scan_text.upper() and not call_state.get("concierge_outcome"):
+                                    call_state["concierge_outcome"] = "voicemail"
+                                    call_state["should_hangup"] = True
+                                    print(f"[AI Concierge OUTBOUND -> VOICEMAIL] Call {call_id}")
+                                    from backend.services.ai_concierge_service import notify_executive_concierge_result
+                                    asyncio.create_task(notify_executive_concierge_result(concierge_out_ctx, call_id, "voicemail", "Telesekreter veya ulaşılamıyor anonsu algılandı."))
+                                clean_ai_text = re.sub(r"\[ACTION:\s*CONCIERGE_VOICEMAIL\]", "", clean_ai_text, flags=re.IGNORECASE).strip()
 
                             # Helper: find default transfer node & directory_lookup node from visual scenario
                             _scenario_transfer_node = None
@@ -6142,7 +6231,11 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                                     elif _snd.get("type") == "directory_lookup" and not _scenario_dir_node:
                                         _scenario_dir_node = _sd
 
-                            _allow_dir_tr = True if not isinstance(ai_agent, dict) else bool(ai_agent.get("allow_directory_transfer", True))
+                            _allow_dir_tr = (
+                                False
+                                if (concierge_cmd_ctx is not None or concierge_out_ctx is not None or personal_ai_ctx is not None)
+                                else (True if not isinstance(ai_agent, dict) else bool(ai_agent.get("allow_directory_transfer", True)))
+                            )
                             _last_u_txt = str(call_state.get("last_user_phrase") or "")
                             _dir_decision = _evaluate_directory_lookup_turn(
                                 clean_ai_text=clean_ai_text,
@@ -6449,6 +6542,22 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                             call_state["handoff_ivr_workflow_id"] = pending_ivr_handoff_wf
                             return
 
+                        # If AI Concierge outbound screening approved bridge, drain closing phrase, redirect to ConfBridge, and ring executive
+                        if pending_concierge_bridge and concierge_out_ctx is not None:
+                            try:
+                                _wait_cb_end = asyncio.get_running_loop().time() + 4.5
+                                while not asterisk_write_queue.empty() and asyncio.get_running_loop().time() < _wait_cb_end:
+                                    await asyncio.sleep(0.1)
+                                await asyncio.sleep(0.25)
+                            except Exception:
+                                pass
+                            try:
+                                from backend.services.ai_concierge_service import bridge_concierge_callee_to_executive
+                                await bridge_concierge_callee_to_executive(call_id, concierge_out_ctx)
+                            except Exception as _ac_br_err:
+                                print(f"[AI Concierge Bridge Execution Error]: {_ac_br_err}")
+                            return
+
                     # Check for Tool Calls (Gemini calls a function)
                     if "toolCall" in resp:
                         call_state["tool_call_in_progress"] = True
@@ -6519,6 +6628,19 @@ Eğer müşteri üst üste 2 kez sinirli/öfkeli tepki vermeye devam ederse veya
                 )
             except Exception as _p_fin_err:
                 print(f"[Personal AI Secretary Finalize Warning]: {_p_fin_err}")
+
+        # AI Concierge Outbound fallback: if callee hung up before an explicit outcome tag was emitted, notify executive
+        if concierge_out_ctx is not None and call_state and not call_state.get("concierge_outcome"):
+            try:
+                from backend.services.ai_concierge_service import notify_executive_concierge_result
+                await notify_executive_concierge_result(
+                    concierge_out_ctx,
+                    call_id,
+                    "unavailable",
+                    "Karşı taraf görüşmeyi tamamlamadan sonlandırdı.",
+                )
+            except Exception as _ac_end_err:
+                print(f"[AI Concierge Teardown Warning]: {_ac_end_err}")
 
         # Final safety pass: if call was after-hours blocked and caller hung up before turnComplete logged missed call
         if after_hours_transfer_blocked and call_state:

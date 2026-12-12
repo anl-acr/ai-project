@@ -174,6 +174,7 @@ const SYSTEM_FEATURES = [
   // 2. Yapay Zeka & Bilgi
   { id: "ai_agents", name: "AI Temsilcileri", icon: Bot, type: "crud", color: "purple" },
   { id: "personal_ai_secretary", name: "Kişisel AI Sekreter (Not Al & İlet)", icon: Bot, type: "access", color: "purple" },
+  { id: "ai_concierge", name: "Yönetici AI Sekreter (Giden Arama & Bağlama)", icon: Bot, type: "access", color: "purple" },
   { id: "omnichannel_chatbot", name: "Omnichannel Chatbot Stüdyosu (WhatsApp, Web Widget & Sosyal Medya Botları)", icon: MessageSquare, type: "crud", color: "indigo" },
   { id: "ai_config_assistant", name: "AI Konfigürasyon Asistanı (Doğal Dil & Sesli Dikte ile Santral Yönetimi)", icon: Sparkles, type: "crud_partial", color: "indigo" },
   { id: "rag_kb", name: "Bilgi Bankası (RAG)", icon: Database, type: "crud", color: "blue" },
