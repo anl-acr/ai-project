@@ -1480,7 +1480,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
 
   useEffect(() => {
     let cancelled = false;
-    if (!isTimelineOpen || !selectedTimelineCall?.id) {
+    if (!isTimelineOpen || !selectedTimelineCall?.id || viewMode === "audio") {
       setTimelineTechTraceData(null);
       setTimelineTechTraceLoading(false);
       return;
@@ -1511,11 +1511,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return () => {
       cancelled = true;
     };
-  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost]);
+  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost, viewMode]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!isTimelineOpen || !selectedTimelineCall?.id) {
+    if (!isTimelineOpen || !selectedTimelineCall?.id || viewMode === "audio") {
       setTimelineCallFlowData(null);
       setTimelineCallFlowLoading(false);
       return;
@@ -1542,11 +1542,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return () => {
       cancelled = true;
     };
-  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost]);
+  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost, viewMode]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!isTimelineOpen || !selectedTimelineCall?.id) {
+    if (!isTimelineOpen || !selectedTimelineCall?.id || viewMode === "audio") {
       setTimelineQualityData(null);
       setTimelineQualityLoading(false);
       return;
@@ -1577,11 +1577,11 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
     return () => {
       cancelled = true;
     };
-  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost]);
+  }, [isTimelineOpen, selectedTimelineCall?.id, backendHost, viewMode]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!selectedCall?.id) {
+    if (!selectedCall?.id || viewMode === "audio") {
       setSelectedCdrCallFlowData(null);
       return;
     }
@@ -8060,6 +8060,201 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
             const safeId = String(selectedTimelineCall.id || "").slice(0, 8) || "detay";
             XLSX.writeFile(wb, `Cagri_Akisi_${safeNum}_${safeId}.xlsx`);
           };
+
+          // Ses Kayıtları Raporu için sade, sekmesiz Çoklu Ses Kayıtları / Transfer Bölümleri popup'ı (teknik detaylar sadece CDR'da)
+          if (isAudioMode) {
+            return (
+              <div
+                onClick={() => {
+                  setIsTimelineOpen(false);
+                  setSelectedTimelineCall(null);
+                }}
+                className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center animate-in fade-in duration-200 p-4"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl w-[94vw] max-w-2xl max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+                >
+                  {/* Compact Header */}
+                  <div className="px-5 pt-4 pb-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-slate-50/40 dark:bg-slate-950/40">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 border ${lightBg} ${text} ${borderLight}`}>
+                        <Volume2 size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 truncate">
+                          Ses Kayıtları Detayı — {getCustomerNumber(selectedTimelineCall)}
+                        </h3>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 truncate">
+                          {modalDir} • {modalStatus} • {modalAgent.display} • {formatDate(selectedTimelineCall.start_time)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTimelineOpen(false);
+                        setSelectedTimelineCall(null);
+                      }}
+                      title="Kapat"
+                      aria-label="Kapat"
+                      className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  {/* Body: Tab-free Audio Segments List */}
+                  <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-3">
+                    {modalAudioSegments.length > 1 ? (
+                      <div className={`px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 flex-wrap ${borderLight} ${lightBg}`}>
+                        <span className={`text-[11px] font-extrabold ${text}`}>
+                          Bu çağrıda {modalAudioSegments.length} adet ses kaydı bölümü bulunuyor (Transfer / Ara Görüşme)
+                        </span>
+                        {modalTransfer && (
+                          <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                            {modalTransfer.fromDisplay ? `${modalTransfer.fromDisplay} ➔ ` : ""}{modalTransfer.toDisplay}
+                          </span>
+                        )}
+                      </div>
+                    ) : modalAudioSegments.length === 1 ? (
+                      <div className="px-3.5 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Bu çağrıda transfer veya ara görüşmeden oluşan ek ses kaydı bulunmamaktadır (tek parça kayıt).
+                      </div>
+                    ) : null}
+
+                    {modalAudioSegments.length > 0 ? (
+                      <div className="flex flex-col gap-2.5">
+                        {modalAudioSegments.map((seg, sIdx) => (
+                          <div
+                            key={seg.id || sIdx}
+                            className={`p-3 rounded-2xl border flex flex-col gap-2 ${
+                              seg.kind === "master"
+                                ? `${borderLight} ${lightBg}`
+                                : seg.kind === "consult"
+                                ? "border-amber-300/70 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/25"
+                                : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase ${
+                                    seg.kind === "master"
+                                      ? `text-white ${bg}`
+                                      : seg.kind === "consult"
+                                      ? "bg-amber-500 text-white"
+                                      : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                                  }`}
+                                >
+                                  {seg.kind === "master"
+                                    ? "Tek Birleşik Kayıt"
+                                    : seg.kind === "consult"
+                                    ? "Ara Görüşme"
+                                    : `Bölüm ${sIdx}`}
+                                </span>
+                                <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                  {seg.label}
+                                </span>
+                              </div>
+                              {seg.participants && (
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                  {seg.participants}
+                                </span>
+                              )}
+                            </div>
+
+                            {seg.kind === "master" && timelineSplitChannels?.available ? (
+                              <div className="flex flex-col gap-2.5">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/80 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
+                                    {[
+                                      { id: "combined", label: "Birleşik" },
+                                      { id: "split", label: "Arayan + Aranan Ayrı" },
+                                    ].map((tab) => (
+                                      <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setTimelineAudioView(tab.id)}
+                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
+                                          timelineAudioView === tab.id
+                                            ? `text-white shadow-sm ${bg}`
+                                            : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                        }`}
+                                      >
+                                        {tab.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                {timelineAudioView === "combined" && (
+                                  <InlineStudioWaveformPlayer
+                                    key={`aud-${seg.id || "master"}-combined`}
+                                    src={`${window.location.protocol}//${backendHost}${seg.recording_path}`}
+                                    initialDuration={seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
+                                    title={seg.label}
+                                    downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-birlesik`}
+                                    className="w-full"
+                                  />
+                                )}
+
+                                {timelineAudioView === "split" && timelineSplitChannels.rx && (
+                                  <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex flex-col gap-1.5">
+                                    <span className={"text-[10px] font-extrabold uppercase tracking-wider " + text}>
+                                      Arayan Kanalı (RX — Başlatan Taraf)
+                                    </span>
+                                    <InlineStudioWaveformPlayer
+                                      key={`aud-${seg.id || "master"}-rx`}
+                                      src={`${window.location.protocol}//${backendHost}${timelineSplitChannels.rx.url}`}
+                                      initialDuration={timelineSplitChannels.rx.duration_sec || seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
+                                      title="Arayan Kanalı (RX)"
+                                      downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-arayan-rx`}
+                                      compact
+                                      className="w-full"
+                                    />
+                                  </div>
+                                )}
+
+                                {timelineAudioView === "split" && timelineSplitChannels.tx && (
+                                  <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex flex-col gap-1.5">
+                                    <span className={"text-[10px] font-extrabold uppercase tracking-wider " + text}>
+                                      Aranan Kanalı (TX — Karşı Taraf)
+                                    </span>
+                                    <InlineStudioWaveformPlayer
+                                      key={`aud-${seg.id || "master"}-tx`}
+                                      src={`${window.location.protocol}//${backendHost}${timelineSplitChannels.tx.url}`}
+                                      initialDuration={timelineSplitChannels.tx.duration_sec || seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
+                                      title="Aranan Kanalı (TX)"
+                                      downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-aranan-tx`}
+                                      compact
+                                      className="w-full"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <InlineStudioWaveformPlayer
+                                src={`${window.location.protocol}//${backendHost}${seg.recording_path}`}
+                                initialDuration={seg.duration_sec || selectedTimelineCall.talk_duration || selectedTimelineCall.duration}
+                                title={seg.label}
+                                downloadFilename={`cagri-${getCustomerNumber(selectedTimelineCall) || "kayit"}-${seg.id || sIdx}`}
+                                className="w-full"
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-8 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 text-center text-xs font-semibold text-slate-400">
+                        Bu çağrıya ait ses kaydı bulunmamaktadır.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          }
 
           return (
           <div
@@ -18045,16 +18240,16 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                           {/* Detay/Akış Magnifier Column */}
                           {!isTranscriptsMode && !isSentimentMode && !isQAMode && !isNotesMode && visibleColumns.detail && (
                             <td className="p-4 text-xs text-center animate-in fade-in duration-100">
-                              <button
-                                onClick={() => {
-                                  setSelectedTimelineCall(call);
-                                  setIsTimelineOpen(true);
-                                }}
-                                className="p-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-primary dark:text-purple-400 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer hover:scale-105 active:scale-95 duration-150 inline-flex items-center justify-center shadow-sm"
-                                title="Arama Akış Detayını Görüntüle"
-                              >
-                                <Search size={12} />
-                              </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedTimelineCall(call);
+                                    setIsTimelineOpen(true);
+                                  }}
+                                  className="p-2 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-primary dark:text-purple-400 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer hover:scale-105 active:scale-95 duration-150 inline-flex items-center justify-center shadow-sm"
+                                  title={isAudioMode ? "Çoklu Ses Kayıtları & Transfer Bölümlerini Görüntüle" : "Arama Akış Detayını Görüntüle"}
+                                >
+                                  <Search size={12} />
+                                </button>
                             </td>
                           )}
                           {/* Transcript/Summary Action Buttons (Only for Transcripts view mode) */}
@@ -18309,7 +18504,7 @@ export default function ReportsPanel({ backendHost = "localhost:8000", viewMode 
                 )}
 
                 {/* Visual CallFlow Journey Replay in CDR Detail Panel */}
-                {selectedCdrCallFlowData?.has_callflow && selectedCdrCallFlowData?.workflow?.nodes?.length > 0 && (
+                {viewMode === "cdr" && selectedCdrCallFlowData?.has_callflow && selectedCdrCallFlowData?.workflow?.nodes?.length > 0 && (
                   <div className="space-y-2">
                     <LiveCallFlowCanvas
                       workflow={selectedCdrCallFlowData.workflow}

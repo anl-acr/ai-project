@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.10",
+        "version": "v3.16.11",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.10",
+                "version": "v3.16.11",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Ses Kayıtları Raporu Sade Çoklu Kayıt Popup'ı (Teknik Detaylar Sadece CDR'da)",
+                "summary": "Ses Kayıtları Raporu'ndaki büyüteç detayı CDR teknik sekmelerinden ayrıldı; tıklandığında sekmesiz, sade bir pencerede yalnızca transfer / ara görüşme gibi çoklu ses kayıt bölümleri (veya tek kayıt bilgisi) gösterilir.",
+                "features": [
+                    {
+                        "category": "Raporlama & Ses Kayıtları",
+                        "title": "Ses Kayıtları Detay Popup Ayrımı",
+                        "desc": "Ses Kayıtları Raporu'ndan büyütece basıldığında Ses Kalitesi, Arama Akışı veya Teknik İz sekmeleri yerine yalnızca ilgili çağrının ana + transfer/ara görüşme ses kayıtları sade pencerede açılır; gereksiz teknik API sorguları atlanır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.10",
+                "commit_hash": "5bc7fef2",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "CDR Detay Sol Dikey Menü & Tam Yükseklik (Boşluksuz) Görünüm Düzeltmesi",
                 "summary": "CDR Çağrı Detayı ana bölümleri sol dikey menüye taşındı; Core Logu, SIP Sinyalleşmesi ve Görsel Akış Şeması panellerindeki sabit yükseklik kısıtları kaldırılarak pencere sonuna kadar boşluksuz esnemesi sağlandı.",
                 "features": [
