@@ -322,8 +322,8 @@ export default function CallTechnicalTracePanel({
   return (
     <div className="shrink-0 flex flex-col gap-4">
       {/* Top Technical Meta & PCAP Action Strip */}
-      <div className="shrink-0 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+      <div className="shrink-0 px-3.5 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] min-w-0">
           <span className={`px-2 py-0.5 rounded-lg border font-extrabold ${lightBg} ${text} ${borderLight}`}>
             SIP Paketi: {sipPackets.length}
           </span>
@@ -346,11 +346,11 @@ export default function CallTechnicalTracePanel({
           type="button"
           onClick={handleDownloadPcap}
           disabled={!traceData?.has_pcap || downloadingPcap}
-          className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold text-white ${bg} ${hover} shadow-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
-          title="Sadece SIP sinyalizasyonundan anlık Wireshark/sngrep uyumlu .pcap dosyası indir"
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-white ${bg} ${hover} shadow-xs flex items-center gap-1.5 shrink-0 ml-auto transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+          title="SIP sinyalizasyon paketlerini .pcap (Wireshark / sngrep) olarak indir"
         >
-          <Download size={13} />
-          <span>{downloadingPcap ? "Hazırlanıyor..." : ".pcap İndir (Wireshark)"}</span>
+          <Download size={12} />
+          <span>{downloadingPcap ? "..." : "pcap"}</span>
         </button>
       </div>
 
@@ -502,21 +502,31 @@ export default function CallTechnicalTracePanel({
               : "Arama kriterine uyan log satırı bulunamadı."}
           </div>
         ) : (
-          <div className="bg-slate-950 text-slate-200 p-3 font-mono text-[10px] leading-relaxed max-h-[260px] overflow-y-auto space-y-0.5">
+          <div className="bg-slate-950 text-slate-200 p-3 font-mono text-[10.5px] leading-relaxed max-h-[440px] overflow-auto space-y-0.5">
             {filteredLogs.map((ln, i) => {
-              const low = String(ln || "").toLowerCase();
+              const s = String(ln || "");
+              const low = s.toLowerCase();
+              const tr = s.trim();
               const lineColor =
-                low.includes("error") || low.includes("failed") || low.includes("rejected")
+                low.includes("error[") || low.includes("failed") || low.includes("rejected")
                   ? "text-rose-400"
-                  : low.includes("warning") || low.includes("busy") || low.includes("noanswer")
+                  : low.includes("warning[") || low.includes("busy") || low.includes("noanswer")
                   ? "text-amber-300"
-                  : low.includes("dial(") || low.includes("queue(") || low.includes("audiosocket(") || low.includes("confbridge(")
+                  : tr.startsWith("== ")
+                  ? "text-emerald-300"
+                  : tr.startsWith("> 0x")
+                  ? "text-purple-300/90"
+                  : tr.startsWith("-- goto ")
+                  ? "text-indigo-300"
+                  : tr.startsWith("-- executing ")
                   ? "text-sky-300"
+                  : tr.startsWith("-- ")
+                  ? "text-cyan-200"
                   : "text-slate-300";
               return (
-                <div key={i} className="flex gap-2 hover:bg-slate-900/80 px-1 rounded">
-                  <span className="text-slate-600 select-none w-6 text-right shrink-0">{i + 1}</span>
-                  <span className={`break-all ${lineColor}`}>{ln}</span>
+                <div key={i} className="flex gap-2.5 hover:bg-slate-900/80 px-1 rounded whitespace-pre">
+                  <span className="text-slate-600 select-none w-7 text-right shrink-0">{i + 1}</span>
+                  <span className={lineColor}>{s}</span>
                 </div>
               );
             })}

@@ -10,15 +10,94 @@ and filtered Asterisk / Dialplan log lines (~1-1.5 KB/call) into the dedicated
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import datetime
 import gzip
 import json
 import os
 import re
+import shutil
+import subprocess
+import threading
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 TR_TZ = datetime.timezone(datetime.timedelta(hours=3))
 TR_WEEKDAYS = ("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+
+# Rolling live `asterisk -r -n -vvvv` console ring buffer (zero disk I/O, ~1 MB RAM)
+_AST_CONSOLE_RING: "deque[str]" = deque(maxlen=6000)
+_AST_CONSOLE_LOCK = threading.Lock()
+_AST_CONSOLE_THREAD: Optional[threading.Thread] = None
+
+_ANSI_ESC_RE = re.compile(r"\x1b\[[0-9;]*m")
+_AST_NOISE_SUBSTRS = (
+    "-- Remote UNIX connection",
+    "Connect attempt from '127.0.0.1' unable to authenticate",
+    "res_security_log.c:",
+    "OPTIONS sip:",
+    "Asterisk comes with ABSOLUTELY NO WARRANTY",
+    "Created by Mark Spencer",
+    "This is free software",
+    "Running as user ",
+    "Running under group ",
+    "Connected to Asterisk ",
+    "=========================================================================",
+)
+
+
+def start_asterisk_console_collector() -> None:
+    """
+    Starts a single lightweight background thread attached to `asterisk -r -n -vvvv`
+    (WITHOUT enabling pjsip logger -> zero OPTIONS spam) so every call gets verbatim
+    `asterisk -rvvvv` CLI output archived cleanly at call end.
+    """
+    global _AST_CONSOLE_THREAD
+    if _AST_CONSOLE_THREAD is not None and _AST_CONSOLE_THREAD.is_alive():
+        return
+    ast_bin = shutil.which("asterisk")
+    if not ast_bin:
+        return
+
+    def _worker():
+        while True:
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    [ast_bin, "-r", "-n", "-vvvv"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    bufsize=0,
+                )
+                fd = proc.stdout.fileno()
+                buf = ""
+                while proc.poll() is None:
+                    chunk = os.read(fd, 8192)
+                    if not chunk:
+                        break
+                    buf += chunk.decode("utf-8", errors="replace")
+                    while "\n" in buf:
+                        raw_ln, buf = buf.split("\n", 1)
+                        ln = _ANSI_ESC_RE.sub("", raw_ln.rstrip("\r"))
+                        stripped = ln.strip()
+                        if not stripped or stripped.endswith("*CLI>"):
+                            continue
+                        if any(ns in ln for ns in _AST_NOISE_SUBSTRS):
+                            continue
+                        with _AST_CONSOLE_LOCK:
+                            _AST_CONSOLE_RING.append(ln[:800])
+            except Exception:
+                pass
+            finally:
+                if proc is not None:
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+            time.sleep(3.0)
+
+    _AST_CONSOLE_THREAD = threading.Thread(target=_worker, name="asterisk-cli-trace-collector", daemon=True)
+    _AST_CONSOLE_THREAD.start()
 
 
 def _parse_dt_utc(val: Any) -> Optional[datetime.datetime]:
@@ -326,6 +405,98 @@ def build_call_chronology(
     return [r[2] for r in rows]
 
 
+_CH_TOKEN_RE = re.compile(r"(?:PJSIP|SIP|Local)/[^\s\",'()<>]+", re.IGNORECASE)
+_BRIDGE_TOKEN_RE = re.compile(r"<([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})>")
+_CALLREF_TOKEN_RE = re.compile(r"\[C-[0-9a-fA-F]+\]")
+_THREAD_ID_RE = re.compile(r"(?:VERBOSE|WARNING|ERROR|NOTICE)\[(\d+)\]")
+
+
+def _filter_console_lines_for_call(
+    all_lines: List[str],
+    seed_tokens: List[str],
+    max_lines: int = 850,
+) -> List[str]:
+    """
+    Performs multi-hop call-graph expansion over verbatim `asterisk -rvvvv` lines:
+      1. Finds the call's primary channel from `call_id` / `uniqueid` / `channel` seeds.
+      2. Expands across spawned child channels (`Local/...;1`, `Local/...;2`, `PJSIP/agent-...`),
+         `basic-bridge <uuid>`, and Asterisk call-refs (`[C-xxxxxxxx]`).
+      3. Preserves immediate continuation lines (`-- Goto (...)`, `-- Channel will hangup at ...`,
+         `== MixMonitor close filestream`, `> 0x... -- Strict RTP ...`) belonging to the same call.
+    """
+    if not all_lines or not seed_tokens:
+        return []
+
+    tokens = set(t for t in seed_tokens if t and len(t) >= 5)
+    # Normalize Local/...;1 / ;2 to base channel stem so both halves match!
+    def _add_chan_token(ch_str: str):
+        c = str(ch_str or "").strip().rstrip(".,;:")
+        if not c or len(c) < 6:
+            return
+        # Skip generic dial strings like Local/1000@queue_agent_ring/n without unique suffix
+        if c.endswith("/n") or "-" not in c:
+            return
+        base = c.split(";")[0]
+        if len(base) >= 6:
+            tokens.add(base)
+
+    # Multi-pass token discovery (3 passes covers Trunk -> Local/Queue -> Agent PJSIP -> Bridge)
+    for _pass in range(3):
+        prev_cnt = len(tokens)
+        for ln in all_lines:
+            if not any(tok in ln for tok in tokens):
+                continue
+            for m_ch in _CH_TOKEN_RE.findall(ln):
+                _add_chan_token(m_ch)
+            for m_br in _BRIDGE_TOKEN_RE.findall(ln):
+                tokens.add(m_br)
+            for m_cr in _CALLREF_TOKEN_RE.findall(ln):
+                tokens.add(m_cr)
+        if len(tokens) == prev_cnt:
+            break
+
+    # Collect matching lines in exact chronological order (+ immediate continuation & sandwiched WARNING/ERROR lines)
+    matched: List[str] = []
+    matched_idx_set = set()
+    n_all = len(all_lines)
+    for idx, ln in enumerate(all_lines):
+        if any(tok in ln for tok in tokens):
+            matched_idx_set.add(idx)
+            # Capture immediate Asterisk CLI continuation lines right below a matched line
+            j = idx + 1
+            while j < n_all and j <= idx + 4:
+                nxt = all_lines[j]
+                nxt_s = nxt.strip()
+                if (
+                    nxt_s.startswith("-- Goto (")
+                    or nxt_s.startswith("-- Channel will hangup at ")
+                    or nxt_s.startswith("== MixMonitor close filestream")
+                    or nxt_s.startswith("-- Called ")
+                    or nxt_s.startswith("> 0x")
+                ):
+                    matched_idx_set.add(j)
+                    j += 1
+                elif (
+                    ("WARNING[" in nxt_s or "ERROR[" in nxt_s)
+                    and j + 1 < n_all
+                    and any(tok in all_lines[j + 1] for tok in tokens)
+                ):
+                    matched_idx_set.add(j)
+                    for m_cr in _CALLREF_TOKEN_RE.findall(nxt):
+                        tokens.add(m_cr)
+                    j += 1
+                else:
+                    break
+
+    for idx in sorted(matched_idx_set):
+        matched.append(all_lines[idx])
+
+    if len(matched) > max_lines:
+        half = max_lines // 2
+        matched = matched[:half] + [f"    ... ({len(matched) - max_lines} ara satır kısaltıldı) ..."] + matched[-half:]
+    return matched
+
+
 def extract_asterisk_logs_for_call(
     call_id: str,
     uniqueid: str = "",
@@ -334,65 +505,63 @@ def extract_asterisk_logs_for_call(
     peer_channel: str = "",
     caller: str = "",
     callee: str = "",
-    max_lines: int = 220,
+    max_lines: int = 850,
 ) -> List[str]:
     """
-    Scans the tail (~2 MB) of Asterisk log files for lines matching this call's UUID,
-    Uniqueid, Linkedid, or channel names. Never blocks long and caps output cleanly.
+    Collects verbatim `asterisk -rvvvv` console output for a specific call from the live
+    Asterisk CLI ring buffer (primary, full verbose dialplan trace) with `/var/log/asterisk/full`
+    file fallback. Expands across primary channel, child `Local/` legs, agent `PJSIP/` legs,
+    bridges, and `[C-...]` call references.
     """
-    tokens = []
+    seed_tokens: List[str] = []
     for tok in (call_id, uniqueid, linkedid, channel, peer_channel):
         t = str(tok or "").strip()
-        if t and len(t) >= 6 and t not in tokens:
-            tokens.append(t)
-    # Also match channel without trailing ;1/;2
+        if t and len(t) >= 6 and t not in seed_tokens:
+            seed_tokens.append(t)
     for ch in (channel, peer_channel):
         c_s = str(ch or "").strip().split(";")[0]
-        if c_s and len(c_s) >= 6 and c_s not in tokens:
-            tokens.append(c_s)
+        if c_s and len(c_s) >= 6 and c_s not in seed_tokens:
+            seed_tokens.append(c_s)
 
-    if not tokens:
+    if not seed_tokens:
         return []
 
+    # 1. Primary source: live `asterisk -r -n -vvvv` console ring buffer
+    with _AST_CONSOLE_LOCK:
+        ring_snapshot = list(_AST_CONSOLE_RING)
+    if ring_snapshot:
+        cli_matched = _filter_console_lines_for_call(ring_snapshot, seed_tokens, max_lines=max_lines)
+        if cli_matched:
+            return cli_matched
+
+    # 2. Fallback source: tail (~3 MB) of Asterisk log files
     log_candidates = [
         "/var/log/asterisk/full",
         "/var/log/asterisk/messages",
         "/opt/ai-project/logs/asterisk.log",
     ]
-    matched: List[str] = []
-    seen = set()
-
     for path in log_candidates:
         if not os.path.isfile(path):
             continue
         try:
             fsize = os.path.getsize(path)
-            read_bytes = min(fsize, 2 * 1024 * 1024)
+            read_bytes = min(fsize, 3 * 1024 * 1024)
             with open(path, "rb") as f:
                 if fsize > read_bytes:
                     f.seek(fsize - read_bytes)
                 raw = f.read().decode("utf-8", errors="replace")
-            for line in raw.splitlines():
-                if not line:
-                    continue
-                if any(tok in line for tok in tokens):
-                    # Skip noisy OPTIONS lines if any
-                    if "OPTIONS sip:" in line:
-                        continue
-                    clean_ln = line.strip()[:500]
-                    if clean_ln and clean_ln not in seen:
-                        seen.add(clean_ln)
-                        matched.append(clean_ln)
-            if matched:
-                break
+            file_lines = [
+                _ANSI_ESC_RE.sub("", ln.rstrip("\r"))
+                for ln in raw.splitlines()
+                if ln.strip() and not any(ns in ln for ns in _AST_NOISE_SUBSTRS)
+            ]
+            file_matched = _filter_console_lines_for_call(file_lines, seed_tokens, max_lines=max_lines)
+            if file_matched:
+                return file_matched
         except Exception:
             continue
 
-    if len(matched) > max_lines:
-        # Keep first 110 + last 110 lines so call setup AND hangup causes are always preserved
-        half = max_lines // 2
-        matched = matched[:half] + [f"... ({len(matched) - max_lines} ara satır kısaltıldı) ..."] + matched[-half:]
-    return matched
+    return []
 
 
 def _gzip_json(obj: Any) -> Optional[bytes]:

@@ -54008,6 +54008,11 @@ async def startup_event():
     from backend.database.config import engine, AsyncSessionLocal, Base
     from backend.database.models import Call, SystemUser, SystemRole, SystemSetting, QAQuestion, EventLog
     from backend.services.ami_manager import start_ami_listener
+    try:
+        from backend.services.call_trace_archive_service import start_asterisk_console_collector
+        start_asterisk_console_collector()
+    except Exception as _e_ast_cli:
+        print(f"[Asterisk CLI Trace Collector Warning]: {_e_ast_cli}")
     
     # 1. Ensure all tables and columns are created in PostgreSQL
     try:
@@ -60411,18 +60416,37 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.04",
+        "version": "v3.16.05",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.04",
+                "version": "v3.16.05",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "CDR Teknik İz: Birebir 'asterisk -rvvvv' Tam Çağrı Konsol Logu & Kompakt PCAP Butonu",
+                "summary": "Asterisk canlı konsol (-rvvvv) tampon toplayıcısı ve çok adımlı çağrı-kanal genişleticisi eklendi. Artık her çağrıya ait ana trunk kanalı, türeyen Local/kuyruk bacakları, temsilci PJSIP bacakları, simple_bridge köprüleri ve WARNING/ERROR satırları birebir 'asterisk -rvvvv' görünümüyle arşivlenir; üst bardaki indirme butonu UID satırının en sağına kompakt 'pcap' olarak yerleştirildi.",
+                "features": [
+                    {
+                        "title": "Canlı 'asterisk -rvvvv' Tam Konsol Arşivi (Tüm Bacaklar Dahil)",
+                        "desc": "Çağrıya ait UUID, kanal, alt Local/PJSIP kanalları, bridge UUID ve [C-...] referansları otomatik bağlanarak tüm dialplan adımları (-- Executing, -- Goto, == MixMonitor, > Strict RTP, WARNING/ERROR) eksiksiz kaydedilir."
+                    },
+                    {
+                        "title": "Kompakt Tek Satır Meta Bar & Terminal Renklendirmesi",
+                        "desc": "PCAP indirme butonu UID satırının en sağına kompakt '[↓ pcap]' olarak taşındı; Asterisk log görüntüleyici gerçek konsol girintileri ve sözdizimi renklendirmesiyle büyütüldü."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.04",
+                "commit_hash": live_commit,
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "CDR Detay: İkisi Birlikte Modu Kaydırma & Teknik İz Sekmesi Görünürlük Düzeltmesi",
                 "summary": "CDR Detay modalında 'İkisi Birlikte' görünümünde kronoloji tablosunun flex sıkışması nedeniyle gizlenmesi giderildi ve 'Teknik İz (SIP & Asterisk Log + .pcap)' 4. sekmesinin admin/yetkili kullanıcılarda her zaman görünmesi sağlandı.",
                 "features": [
