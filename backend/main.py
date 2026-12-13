@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.15",
+        "version": "v3.16.16",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.15",
+                "version": "v3.16.16",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Üst Bar Sadeleştirme, Logo Eşitleme ve Daha Fazlası Profil Seçici",
+                "summary": "Yalnızca iOS ve Android mobil uygulamalarına özel olarak dil seçici kaldırıldı, Android üst barından bildirim/tema/bilgi/avatar ikonları gizlendi, sol üst Runa logosu tıklanamaz yapılıp iOS'taki dairesel kırpılma giderildi ve Daha Fazlası menüsüne canlı Profiller seçicisi eklendi.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Sade Üst Bar, Doğal Runa Logosu & Daha Fazlası Profil Seçici",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js güncellenerek web/desktop arayüzüne dokunulmadan mobil üst bar sadeleştirildi, iOS Bento şablonunun logoyu daireye çevirmesi önlendi ve Daha Fazlası menüsü içine POST /api/users/{uid}/active-profile ile senkron çalışan Profiller seçici eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.15",
+                "commit_hash": "e98faa12",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil Android WebView Tam Ekran Yüksekliği (0px) ve GPU Çizim Düzeltmesi",
                 "summary": "Android Compose AndroidView içindeki WebView bileşenine MATCH_PARENT eklendiği için 100vh/100dvh yüksekliğinin 0px hesaplanıp içerik alanının boş görünmesi giderildi; Android Chromium WebView'da backdrop-filter kaynaklı üst bar GPU bozulması temizlendi.",
                 "features": [

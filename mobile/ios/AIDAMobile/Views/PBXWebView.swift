@@ -678,7 +678,107 @@ struct PBXWebView: UIViewRepresentable {
           window.__AIDA_IOS_OPTIMIZER_INSTALLED__ = true;
 
           let morePopoverOpen = false;
+          let moreProfilesExpanded = false;
+          let mobileProfileSaving = false;
           let lastSyncedDark = null;
+
+          const MOBILE_DEFAULT_PROFILES = [
+            { id: 'available', name: 'Müsait' },
+            { id: 'away', name: 'Dışarıda' },
+            { id: 'meeting', name: 'Toplantı' },
+            { id: 'other', name: 'Diğer' }
+          ];
+
+          function getMobileProfileColor(pid) {
+            if (pid === 'available') return '#10b981';
+            if (pid === 'away') return '#f59e0b';
+            if (pid === 'meeting') return '#f43f5e';
+            return '#6366f1';
+          }
+
+          function getMobileProfilesState() {
+            let list = MOBILE_DEFAULT_PROFILES;
+            let activeId = localStorage.getItem('agent_active_profile') || 'available';
+            let userId = sessionStorage.getItem('current_user_id') || localStorage.getItem('current_user_id') || '';
+            try {
+              const raw = localStorage.getItem('current_user');
+              if (raw) {
+                const u = JSON.parse(raw);
+                if (u && typeof u === 'object') {
+                  if (Array.isArray(u.profiles) && u.profiles.length > 0) {
+                    list = u.profiles.map(function(p) {
+                      return { id: String(p.id || 'available'), name: String(p.name || p.id || 'Müsait'), _raw: p };
+                    });
+                  }
+                  if (u.active_profile) activeId = String(u.active_profile);
+                  if (!userId && (u.id || u.extension)) userId = String(u.id || u.extension);
+                }
+              }
+            } catch (e) {}
+            return { list: list, activeId: activeId, userId: userId };
+          }
+
+          function switchMobileActiveProfile(profileId) {
+            if (!profileId || mobileProfileSaving) return;
+            mobileProfileSaving = true;
+            const st = getMobileProfilesState();
+            const fullProfiles = st.list.map(function(p) { return p._raw || { id: p.id, name: p.name }; });
+            try {
+              localStorage.setItem('agent_active_profile', profileId);
+              const raw = localStorage.getItem('current_user');
+              if (raw) {
+                const u = JSON.parse(raw);
+                if (u && typeof u === 'object') {
+                  u.active_profile = profileId;
+                  localStorage.setItem('current_user', JSON.stringify(u));
+                }
+              }
+              const targetP = fullProfiles.find(function(p) { return p && String(p.id) === String(profileId); });
+              if (targetP && Array.isArray(targetP.devices)) {
+                window.__aidaServerMobileAllowed = targetP.devices.indexOf('mobile_app') !== -1;
+              }
+              window.dispatchEvent(new CustomEvent('LIVE_USER_PROFILES_SYNC', {
+                detail: { active_profile: profileId, profiles: fullProfiles }
+              }));
+            } catch (e) {}
+
+            moreProfilesExpanded = false;
+            morePopoverOpen = false;
+            renderBottomFloatingDock();
+
+            const uid = st.userId || 'admin';
+            const tenantId = localStorage.getItem('active_tenant_id') || 'tenant-default';
+            const tok = sessionStorage.getItem('nornia_auth_token') || localStorage.getItem('nornia_auth_token') || '';
+            const headers = { 'Content-Type': 'application/json', 'X-Tenant-ID': tenantId };
+            if (tok) headers['Authorization'] = 'Bearer ' + tok;
+            if (uid) headers['X-User-ID'] = String(uid);
+
+            fetch('/api/users/' + encodeURIComponent(uid) + '/active-profile', {
+              method: 'POST',
+              headers: headers,
+              credentials: 'include',
+              body: JSON.stringify({ active_profile: profileId, profiles: fullProfiles })
+            })
+              .then(function(r) { return r.ok ? r.json() : null; })
+              .then(function(data) {
+                if (data && data.user) {
+                  try {
+                    localStorage.setItem('current_user', JSON.stringify(data.user));
+                    if (data.user.active_profile) {
+                      localStorage.setItem('agent_active_profile', String(data.user.active_profile));
+                    }
+                    window.dispatchEvent(new CustomEvent('LIVE_USER_PROFILES_SYNC', {
+                      detail: { active_profile: data.user.active_profile || profileId, profiles: data.user.profiles || fullProfiles }
+                    }));
+                  } catch (e) {}
+                }
+              })
+              .catch(function() {})
+              .finally(function() {
+                mobileProfileSaving = false;
+                renderBottomFloatingDock();
+              });
+          }
 
           // Primary 4 Bottom Bubble Tabs (Left to Right) + 5th "Daha Fazlası" trigger
           const PRIMARY_BOTTOM_TABS = [
@@ -828,11 +928,21 @@ struct PBXWebView: UIViewRepresentable {
                 display: flex !important;
                 align-items: center !important;
                 gap: 6px !important;
+                pointer-events: none !important;
+                cursor: default !important;
               }
+              html.aida-ios-mobile header.aida-app-topbar > div:first-child * {
+                pointer-events: none !important;
+                cursor: default !important;
+              }
+              html.aida-ios-mobile .aida-app-shell main header.aida-app-topbar > div:first-child [data-runa-logo-box="1"],
               html.aida-ios-mobile header.aida-app-topbar > div:first-child .h-8.w-8 {
                 width: 32px !important;
                 height: 32px !important;
-                border-radius: 10px !important;
+                border-radius: 8px !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
               }
               html.aida-ios-mobile header.aida-app-topbar > div:first-child .pr-2 {
                 padding-right: 2px !important;
@@ -851,9 +961,12 @@ struct PBXWebView: UIViewRepresentable {
                 justify-content: flex-end !important;
               }
 
-              /* Hide Notification Bell & Theme Toggle in Topbar Right Zone on Mobile, plus duplicate web chat toast */
+              /* Hide Language Switcher, Notification Bell, Theme Toggle, Info & duplicate web chat toast on Mobile */
+              html.aida-ios-mobile #aida-topbar-lang-switcher,
               html.aida-ios-mobile header.aida-app-topbar > div:last-child > *[data-aida-hide-topbar-item="1"],
-              html.aida-ios-mobile [data-aida-internal-chat-toast="1"],
+              html.aida-ios-mobile [data-aida-internal-chat-toast="1"] {
+                display: none !important;
+              }
               html.aida-ios-mobile div.fixed.top-20.right-6.z-\\[9500\\] {
                 display: none !important;
               }
@@ -1234,7 +1347,9 @@ struct PBXWebView: UIViewRepresentable {
                 position: fixed !important;
                 right: 12px !important;
                 bottom: calc(76px + env(safe-area-inset-bottom, 14px)) !important;
-                width: 196px !important;
+                width: 220px !important;
+                max-height: 72vh !important;
+                overflow-y: auto !important;
                 z-index: 9110 !important;
                 padding: 6px !important;
                 border-radius: 20px !important;
@@ -1316,6 +1431,73 @@ struct PBXWebView: UIViewRepresentable {
                 background: #f43f5e !important;
                 color: #ffffff !important;
                 flex-shrink: 0 !important;
+              }
+
+              .aida-ios-more-divider {
+                height: 1px !important;
+                margin: 4px 8px !important;
+                background: rgba(148, 163, 184, 0.25) !important;
+              }
+              html.dark .aida-ios-more-divider {
+                background: rgba(71, 85, 105, 0.5) !important;
+              }
+              .aida-ios-more-profile-pill {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 5px !important;
+                padding: 2px 7px !important;
+                border-radius: 9999px !important;
+                font-size: 10px !important;
+                font-weight: 800 !important;
+                background: rgba(148, 163, 184, 0.14) !important;
+                color: #334155 !important;
+                max-width: 92px !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                white-space: nowrap !important;
+              }
+              html.dark .aida-ios-more-profile-pill {
+                background: rgba(51, 65, 85, 0.7) !important;
+                color: #e2e8f0 !important;
+              }
+              .aida-ios-more-profiles-list {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 2px !important;
+                margin: 2px 4px 4px 4px !important;
+                padding: 4px !important;
+                border-radius: 14px !important;
+                background: rgba(241, 245, 249, 0.85) !important;
+              }
+              html.dark .aida-ios-more-profiles-list {
+                background: rgba(30, 41, 59, 0.78) !important;
+              }
+              .aida-ios-more-profile-option {
+                width: 100% !important;
+                padding: 8px 10px !important;
+                border-radius: 10px !important;
+                border: none !important;
+                background: transparent !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px !important;
+                color: #1e293b !important;
+                font-size: 12px !important;
+                font-weight: 700 !important;
+                cursor: pointer !important;
+                text-align: left !important;
+              }
+              html.dark .aida-ios-more-profile-option {
+                color: #e2e8f0 !important;
+              }
+              .aida-ios-more-profile-option[data-selected="1"] {
+                background: rgba(16, 185, 129, 0.14) !important;
+                font-weight: 800 !important;
+              }
+              html.dark .aida-ios-more-profile-option[data-selected="1"] {
+                background: rgba(16, 185, 129, 0.22) !important;
+                color: #ffffff !important;
               }
 
               /* ==============================================================
@@ -3821,11 +4003,15 @@ struct PBXWebView: UIViewRepresentable {
               missed: 'Missed Calls',
               voicemail: 'Voicemail'
             };
+            const profState = getMobileProfilesState();
             const sig = JSON.stringify({
               a: meta.activeTab,
               c: meta.activeBgColor,
               b: meta.badges,
               m: morePopoverOpen,
+              pe: moreProfilesExpanded,
+              ap: profState.activeId,
+              pc: profState.list.length,
               l: curLang
             });
 
@@ -3876,6 +4062,7 @@ struct PBXWebView: UIViewRepresentable {
                   ev.stopPropagation();
                   const tid = btn.getAttribute('data-tab-id');
                   morePopoverOpen = false;
+                  moreProfilesExpanded = false;
                   switchSubTab(tid);
                   renderBottomFloatingDock();
                 });
@@ -3887,6 +4074,7 @@ struct PBXWebView: UIViewRepresentable {
                   ev.preventDefault();
                   ev.stopPropagation();
                   morePopoverOpen = !morePopoverOpen;
+                  if (!morePopoverOpen) moreProfilesExpanded = false;
                   renderBottomFloatingDock();
                 });
               }
@@ -3899,6 +4087,7 @@ struct PBXWebView: UIViewRepresentable {
                 backdrop.id = 'aida-ios-more-backdrop';
                 backdrop.addEventListener('click', function() {
                   morePopoverOpen = false;
+                  moreProfilesExpanded = false;
                   renderBottomFloatingDock();
                 });
                 document.body.appendChild(backdrop);
@@ -3927,15 +4116,81 @@ struct PBXWebView: UIViewRepresentable {
                   `;
                 }).join('');
 
-                popover.innerHTML = itemsHtml;
+                const activeProfObj = profState.list.find(function(p) { return p.id === profState.activeId; }) || profState.list[0];
+                const activeProfName = activeProfObj ? activeProfObj.name : 'Müsait';
+                const activeProfDot = getMobileProfileColor(profState.activeId);
+                const profilesTitle = curLang === 'en' ? 'Profiles' : 'Profiller';
+                const chevronSvg = moreProfilesExpanded
+                  ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`
+                  : `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
+                const profileIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+
+                let profilesListHtml = '';
+                if (moreProfilesExpanded) {
+                  const optHtml = profState.list.map(function(p) {
+                    const isSel = p.id === profState.activeId;
+                    const dotC = getMobileProfileColor(p.id);
+                    const checkSvg = isSel
+                      ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+                      : '';
+                    return `
+                      <button type="button" class="aida-ios-more-profile-option" data-select-profile-id="${p.id}" data-selected="${isSel ? '1' : '0'}">
+                        <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                          <span style="width:8px;height:8px;border-radius:9999px;background:${dotC};flex-shrink:0;"></span>
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</span>
+                        </span>
+                        ${checkSvg}
+                      </button>
+                    `;
+                  }).join('');
+                  profilesListHtml = `<div class="aida-ios-more-profiles-list">${optHtml}</div>`;
+                }
+
+                const profilesSectionHtml = `
+                  <div class="aida-ios-more-divider"></div>
+                  <button type="button" class="aida-ios-more-item" data-more-profiles-toggle="1" data-active="0">
+                    <div class="aida-ios-more-item-left">
+                      ${profileIconSvg}
+                      <div class="aida-ios-more-item-title">${profilesTitle}</div>
+                    </div>
+                    <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
+                      <span class="aida-ios-more-profile-pill">
+                        <span style="width:7px;height:7px;border-radius:9999px;background:${activeProfDot};flex-shrink:0;"></span>
+                        <span>${activeProfName}</span>
+                      </span>
+                      ${chevronSvg}
+                    </div>
+                  </button>
+                  ${profilesListHtml}
+                `;
+
+                popover.innerHTML = itemsHtml + profilesSectionHtml;
                 popover.querySelectorAll('button[data-more-tab-id]').forEach(function(btn) {
                   btn.addEventListener('click', function(ev) {
                     ev.preventDefault();
                     ev.stopPropagation();
                     const tid = btn.getAttribute('data-more-tab-id');
                     morePopoverOpen = false;
+                    moreProfilesExpanded = false;
                     switchSubTab(tid);
                     renderBottomFloatingDock();
+                  });
+                });
+                const profToggleBtn = popover.querySelector('button[data-more-profiles-toggle="1"]');
+                if (profToggleBtn) {
+                  profToggleBtn.addEventListener('click', function(ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    moreProfilesExpanded = !moreProfilesExpanded;
+                    renderBottomFloatingDock();
+                  });
+                }
+                popover.querySelectorAll('button[data-select-profile-id]').forEach(function(btn) {
+                  btn.addEventListener('click', function(ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    const pid = btn.getAttribute('data-select-profile-id');
+                    switchMobileActiveProfile(pid);
                   });
                 });
               }
@@ -4573,12 +4828,29 @@ struct PBXWebView: UIViewRepresentable {
               }
               if (!document.body) return;
 
-              // 0. Replace topbar left robot icon with Runa Option 4 SVG Logo
-              const topbarLogoBox = document.querySelector('header.aida-app-topbar > div:first-child > div:first-child > div:first-child');
-              if (topbarLogoBox && topbarLogoBox.getAttribute('data-runa-logo-applied') !== '1') {
-                topbarLogoBox.setAttribute('data-runa-logo-applied', '1');
-                topbarLogoBox.className = 'h-8 w-8 shrink-0 rounded-xl flex items-center justify-center overflow-hidden shadow-sm bg-white dark:bg-slate-900';
-                topbarLogoBox.innerHTML = `<svg viewBox="0 0 1024 1024" width="32" height="32" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="rOuterClip"><rect x="78" y="78" width="868" height="868" rx="176"/></clipPath><linearGradient id="rTL" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#4F46E5"/></linearGradient><linearGradient id="rTR" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#DB2777"/></linearGradient><linearGradient id="rBR" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FF7319"/></linearGradient><linearGradient id="rBL" x1="1" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#10B981"/></linearGradient><linearGradient id="rB1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FB923C"/></linearGradient><linearGradient id="rB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#10B981"/></linearGradient><linearGradient id="rRG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1E1B4B"/><stop offset="100%" stop-color="#4338CA"/></linearGradient></defs><rect width="1024" height="1024" rx="220" fill="#F8FAFD"/><g clip-path="url(#rOuterClip)"><polygon points="0,634 240,449 525,512 455,0 0,0" fill="url(#rTL)"/><polygon points="455,0 1024,0 1024,439 780,379 525,512" fill="url(#rTR)"/><polygon points="1024,439 1024,1024 595,1024 525,512 780,379" fill="url(#rBR)"/><polygon points="595,1024 0,1024 0,634 240,449 525,512" fill="url(#rBL)"/><rect x="162" y="162" width="700" height="700" rx="108" fill="#F8FAFD"/><polygon points="50,659 200,529 200,476 50,606" fill="#F8FAFD"/><polygon points="825,390 975,428 975,474 825,436" fill="#F8FAFD"/></g><rect x="248" y="350" width="58" height="324" rx="29" fill="url(#rB1)"/><rect x="330" y="266" width="58" height="492" rx="29" fill="url(#rB2)"/><path d="M 454 714 L 454 314 L 592 314 C 660 314 710 362 710 426 C 710 490 660 538 592 538 L 535 538 L 712 718" fill="none" stroke="url(#rRG)" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+              // 0. Replace topbar left logo with crisp non-circular Runa SVG Logo & disable clicks
+              const topbarLeftZone = document.querySelector('header.aida-app-topbar > div:first-child');
+              if (topbarLeftZone && !topbarLeftZone.__runaClickBlocked) {
+                topbarLeftZone.__runaClickBlocked = true;
+                topbarLeftZone.addEventListener('click', function(ev) {
+                  ev.preventDefault();
+                  ev.stopImmediatePropagation();
+                }, true);
+                topbarLeftZone.querySelectorAll('[title]').forEach(function(el) { el.removeAttribute('title'); });
+              }
+              const topbarLogoBox = document.querySelector('header.aida-app-topbar > div:first-child .h-8.w-8')
+                || document.querySelector('header.aida-app-topbar > div:first-child > div:first-child > div:first-child');
+              if (topbarLogoBox) {
+                topbarLogoBox.setAttribute('data-runa-logo-box', '1');
+                topbarLogoBox.className = 'h-8 w-8 shrink-0 flex items-center justify-center overflow-hidden';
+                topbarLogoBox.style.setProperty('border-radius', '8px', 'important');
+                topbarLogoBox.style.setProperty('background', 'transparent', 'important');
+                topbarLogoBox.style.setProperty('border', 'none', 'important');
+                topbarLogoBox.style.setProperty('box-shadow', 'none', 'important');
+                if (topbarLogoBox.getAttribute('data-runa-logo-applied') !== '1') {
+                  topbarLogoBox.setAttribute('data-runa-logo-applied', '1');
+                  topbarLogoBox.innerHTML = `<svg viewBox="0 0 1024 1024" width="32" height="32" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="rOuterClip"><rect x="78" y="78" width="868" height="868" rx="176"/></clipPath><linearGradient id="rTL" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#4F46E5"/></linearGradient><linearGradient id="rTR" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#DB2777"/></linearGradient><linearGradient id="rBR" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FF7319"/></linearGradient><linearGradient id="rBL" x1="1" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#10B981"/></linearGradient><linearGradient id="rB1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FB923C"/></linearGradient><linearGradient id="rB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#10B981"/></linearGradient><linearGradient id="rRG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1E1B4B"/><stop offset="100%" stop-color="#4338CA"/></linearGradient></defs><rect width="1024" height="1024" rx="220" fill="#F8FAFD"/><g clip-path="url(#rOuterClip)"><polygon points="0,634 240,449 525,512 455,0 0,0" fill="url(#rTL)"/><polygon points="455,0 1024,0 1024,439 780,379 525,512" fill="url(#rTR)"/><polygon points="1024,439 1024,1024 595,1024 525,512 780,379" fill="url(#rBR)"/><polygon points="595,1024 0,1024 0,634 240,449 525,512" fill="url(#rBL)"/><rect x="162" y="162" width="700" height="700" rx="108" fill="#F8FAFD"/><polygon points="50,659 200,529 200,476 50,606" fill="#F8FAFD"/><polygon points="825,390 975,428 975,474 825,436" fill="#F8FAFD"/></g><rect x="248" y="350" width="58" height="324" rx="29" fill="url(#rB1)"/><rect x="330" y="266" width="58" height="492" rx="29" fill="url(#rB2)"/><path d="M 454 714 L 454 314 L 592 314 C 660 314 710 362 710 426 C 710 490 660 538 592 538 L 535 538 L 712 718" fill="none" stroke="url(#rRG)" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+                }
               }
 
               // 1. Convert split brand logo spans: <span>AI</span>DA (or <span>RU</span>NA) -> rainbow "Runa"
@@ -4680,12 +4952,11 @@ struct PBXWebView: UIViewRepresentable {
               }
 
               const quickTrayBtn = document.getElementById('aida-ios-quicktray-btn');
-              const langSwitcherBtn = document.getElementById('aida-topbar-lang-switcher');
               if (quickTrayBtn) {
                 syncHeadsetButtonUI(false);
               }
               Array.from(topbarRight.children).forEach(function(child) {
-                if (child !== profileContainer && child !== quickTrayBtn && child !== langSwitcherBtn) {
+                if (child !== profileContainer && child !== quickTrayBtn) {
                   if (child.getAttribute('data-aida-hide-topbar-item') !== '1') {
                     child.setAttribute('data-aida-hide-topbar-item', '1');
                   }
