@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import datetime
+import html as _html
 import json
 import os
 import re
@@ -1794,28 +1795,600 @@ async def forward_http_request_to_pbx(request: Request, full_path: str) -> Respo
     effective_host_hdr = "" if (req_sub and full_path.lstrip("/").startswith("connect/")) else host_hdr
     session = resolve_target_pbx_session(subdomain=req_sub, host_header=effective_host_hdr, cookie_target=cookie_sub)
     if not session:
-        target_label = f"{host_sub}.nornia.com.tr" if host_sub else (f"{req_sub}.nornia.com.tr" if req_sub else (host_hdr.split(":")[0] or "Nornia Connect"))
+        raw_target_label = f"{host_sub}.nornia.com.tr" if host_sub else (f"{req_sub}.nornia.com.tr" if req_sub else (host_hdr.split(":")[0] or "Nornia Connect"))
+        target_label = _html.escape(str(raw_target_label))
         html_wait = f"""<!DOCTYPE html>
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <title>{target_label} — Santral Tüneli Bekleniyor</title>
-  <meta http-equiv="refresh" content="5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <title>{target_label} — Nornia Connect</title>
+  <noscript><meta http-equiv="refresh" content="5" /></noscript>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect width='1024' height='1024' rx='220' fill='%23F8FAFD'/%3E%3Crect x='248' y='350' width='58' height='324' rx='29' fill='%23F43F5E'/%3E%3Crect x='330' y='266' width='58' height='492' rx='29' fill='%2310B981'/%3E%3Cpath d='M454 714V310l258 404V310' fill='none' stroke='%231E1B4B' stroke-width='88' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <style>
-    body {{ background: #090d16; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }}
-    .card {{ background: #111827; border: 1px solid #1e293b; border-radius: 20px; padding: 36px; max-width: 520px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.5); }}
-    .badge {{ display: inline-block; padding: 6px 14px; border-radius: 99px; background: rgba(245, 158, 11, 0.15); color: #fbbf24; font-size: 12px; font-weight: 700; margin-bottom: 16px; }}
-    h2 {{ margin: 0 0 10px; font-size: 20px; }}
-    p {{ color: #94a3b8; font-size: 13px; line-height: 1.6; }}
-    code {{ background: #1e293b; color: #e2e8f0; padding: 2px 7px; border-radius: 6px; font-size: 12px; }}
+    :root {{
+      --bg: #070b14;
+      --bg-glow-1: rgba(16, 185, 129, 0.12);
+      --bg-glow-2: rgba(99, 102, 241, 0.14);
+      --bg-glow-3: rgba(14, 165, 233, 0.10);
+      --grid-line: rgba(148, 163, 184, 0.045);
+      --card-bg: rgba(15, 23, 42, 0.84);
+      --card-border: rgba(148, 163, 184, 0.14);
+      --subcard-bg: rgba(15, 23, 42, 0.65);
+      --subcard-border: rgba(148, 163, 184, 0.12);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-soft: #64748b;
+      --code-bg: rgba(30, 41, 59, 0.9);
+      --code-border: rgba(148, 163, 184, 0.22);
+      --code-text: #e2e8f0;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-border: rgba(16, 185, 129, 0.30);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --warn-border: rgba(245, 158, 11, 0.32);
+      --warn-text: #fbbf24;
+      --shadow: 0 28px 70px -16px rgba(0, 0, 0, 0.65);
+      --logo-ring: rgba(30, 41, 59, 0.95);
+    }}
+    html[data-theme="light"] {{
+      --bg: #f1f5f9;
+      --bg-glow-1: rgba(16, 185, 129, 0.12);
+      --bg-glow-2: rgba(99, 102, 241, 0.10);
+      --bg-glow-3: rgba(14, 165, 233, 0.10);
+      --grid-line: rgba(15, 23, 42, 0.045);
+      --card-bg: rgba(255, 255, 255, 0.92);
+      --card-border: rgba(15, 23, 42, 0.09);
+      --subcard-bg: rgba(248, 250, 252, 0.95);
+      --subcard-border: rgba(15, 23, 42, 0.08);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #64748b;
+      --code-bg: #f1f5f9;
+      --code-border: rgba(15, 23, 42, 0.12);
+      --code-text: #0f172a;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.12);
+      --accent-border: rgba(16, 185, 129, 0.28);
+      --warn: #d97706;
+      --warn-soft: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.30);
+      --warn-text: #b45309;
+      --shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.14);
+      --logo-ring: rgba(226, 232, 240, 0.95);
+    }}
+    * {{ box-sizing: border-box; }}
+    html, body {{
+      margin: 0;
+      min-height: 100%;
+      background-color: var(--bg);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }}
+    body {{
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      position: relative;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(640px circle at 18% 15%, var(--bg-glow-1), transparent 60%),
+        radial-gradient(680px circle at 84% 22%, var(--bg-glow-2), transparent 60%),
+        radial-gradient(560px circle at 52% 92%, var(--bg-glow-3), transparent 60%),
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: auto, auto, auto, 42px 42px, 42px 42px;
+    }}
+    .shell {{
+      width: 100%;
+      max-width: 600px;
+      position: relative;
+      z-index: 1;
+    }}
+    .card {{
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 26px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      overflow: hidden;
+    }}
+    .top-bar {{
+      height: 4px;
+      width: 100%;
+      background: linear-gradient(90deg, #16A34A 0%, #0284C7 28%, #7C3AED 58%, #DB2777 80%, #EA580C 100%);
+      position: relative;
+      overflow: hidden;
+    }}
+    .top-bar::after {{
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent);
+      animation: shimmer 2.8s ease-in-out infinite;
+    }}
+    .body {{
+      padding: 34px 32px 28px;
+    }}
+    .brand {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 26px;
+    }}
+    .brand-left {{
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }}
+    .logo-wrap {{
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25), 0 0 0 3px var(--logo-ring);
+    }}
+    .logo-wrap svg {{
+      width: 100%;
+      height: 100%;
+      display: block;
+    }}
+    .brand-name {{
+      margin: 0;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      background: linear-gradient(90deg, #16A34A 0%, #0284C7 30%, #7C3AED 62%, #DB2777 84%, #EA580C 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }}
+    .brand-sub {{
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-soft);
+      margin-top: 3px;
+    }}
+    .status-pill {{
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--warn-soft);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }}
+    .pulse-dot {{
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+      position: relative;
+      flex-shrink: 0;
+    }}
+    .pulse-dot::after {{
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 2px solid var(--warn);
+      animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }}
+    .hero {{
+      text-align: left;
+      margin-bottom: 22px;
+    }}
+    .hero h1 {{
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }}
+    .hero p {{
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--text-muted);
+    }}
+    .host-chip {{
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--code-bg);
+      border: 1px solid var(--code-border);
+      color: var(--code-text);
+      padding: 2px 9px;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+    }}
+    .topology {{
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 16px 14px;
+      border-radius: 18px;
+      background: var(--subcard-bg);
+      border: 1px solid var(--subcard-border);
+      margin-bottom: 20px;
+    }}
+    .node {{
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+    }}
+    .node-ico {{
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--subcard-border);
+      background: var(--card-bg);
+      color: var(--accent);
+    }}
+    .node-ico.ok {{
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }}
+    .node-ico.wait {{
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }}
+    .node-title {{
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--text-main);
+    }}
+    .node-state {{
+      font-size: 10.5px;
+      font-weight: 700;
+    }}
+    .node-state.ok {{ color: var(--accent); }}
+    .node-state.wait {{ color: var(--warn-text); }}
+    .link-line {{
+      height: 2px;
+      width: 34px;
+      border-radius: 99px;
+      position: relative;
+      overflow: hidden;
+    }}
+    .link-line.ok {{
+      background: linear-gradient(90deg, rgba(16,185,129,0.45), #10b981);
+    }}
+    .link-line.wait {{
+      background: repeating-linear-gradient(90deg, var(--warn) 0 5px, transparent 5px 10px);
+      animation: dash-move 1.1s linear infinite;
+    }}
+    .info-grid {{
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 22px;
+    }}
+    .info-box {{
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--subcard-bg);
+      border: 1px solid var(--subcard-border);
+    }}
+    .info-box-title {{
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-main);
+      margin-bottom: 4px;
+    }}
+    .info-box-desc {{
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }}
+    .progress-track {{
+      height: 5px;
+      width: 100%;
+      border-radius: 999px;
+      background: var(--subcard-border);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }}
+    .progress-fill {{
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981, #0ea5e9);
+      transition: width 0.25s linear;
+    }}
+    .actions {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }}
+    .meta {{
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }}
+    .meta strong {{
+      color: var(--text-main);
+    }}
+    .btn {{
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 22px -8px rgba(16, 185, 129, 0.55);
+      transition: transform 0.14s ease, background-color 0.14s ease, opacity 0.14s ease;
+    }}
+    .btn:hover {{ background: var(--accent-hover); transform: translateY(-1px); }}
+    .btn:active {{ transform: translateY(0); }}
+    .btn:disabled {{ opacity: 0.65; cursor: wait; transform: none; }}
+    .spin {{ animation: spin 0.9s linear infinite; }}
+    .footer {{
+      padding: 12px 32px;
+      border-top: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-soft);
+    }}
+    .footer-tag {{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+    }}
+    @keyframes ping {{
+      0% {{ transform: scale(0.9); opacity: 0.85; }}
+      80%, 100% {{ transform: scale(2.1); opacity: 0; }}
+    }}
+    @keyframes shimmer {{
+      0% {{ transform: translateX(-120%); }}
+      100% {{ transform: translateX(320%); }}
+    }}
+    @keyframes dash-move {{
+      0% {{ background-position: 0 0; }}
+      100% {{ background-position: 20px 0; }}
+    }}
+    @keyframes spin {{
+      from {{ transform: rotate(0deg); }}
+      to {{ transform: rotate(360deg); }}
+    }}
+    @media (max-width: 560px) {{
+      .body {{ padding: 24px 20px 20px; }}
+      .footer {{ padding: 12px 20px; flex-direction: column; align-items: flex-start; }}
+      .brand {{ flex-direction: column; align-items: flex-start; }}
+      .info-grid {{ grid-template-columns: 1fr; }}
+      .link-line {{ width: 18px; }}
+    }}
+    @media (prefers-reduced-motion: reduce) {{
+      *, *::before, *::after {{ animation: none !important; transition: none !important; }}
+    }}
   </style>
+  <script>
+    (function() {{
+      try {{
+        var saved = localStorage.getItem("theme") || localStorage.getItem("aida_theme_mode") || "";
+        if (saved === "light") document.documentElement.setAttribute("data-theme", "light");
+        else if (saved === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {{
+          document.documentElement.setAttribute("data-theme", "light");
+        }}
+      }} catch (e) {{}}
+    }})();
+  </script>
 </head>
 <body>
-  <div class="card">
-    <div class="badge">● NORNIA CONNECT BULUT KÖPRÜSÜ</div>
-    <h2>Santral Tüneli Çevrimdışı</h2>
-    <p><code>{target_label}</code> adresine bağlı Nornia Santrali şu an bulut köprüsüne bağlı değil veya yeniden başlatılıyor. Santral bağlandığında bu sayfa otomatik olarak açılacaktır.</p>
-  </div>
+  <main class="shell">
+    <section class="card" role="status" aria-live="polite">
+      <div class="top-bar"></div>
+      <div class="body">
+        <header class="brand">
+          <div class="brand-left">
+            <div class="logo-wrap" aria-hidden="true">
+              <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <clipPath id="nOuterClip"><rect x="78" y="78" width="868" height="868" rx="176"/></clipPath>
+                  <linearGradient id="nTL" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#4F46E5"/></linearGradient>
+                  <linearGradient id="nTR" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#DB2777"/></linearGradient>
+                  <linearGradient id="nBR" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FF7319"/></linearGradient>
+                  <linearGradient id="nBL" x1="1" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#10B981"/></linearGradient>
+                  <linearGradient id="nB1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#FB923C"/></linearGradient>
+                  <linearGradient id="nB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#10B981"/></linearGradient>
+                  <linearGradient id="nNG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1E1B4B"/><stop offset="100%" stop-color="#4338CA"/></linearGradient>
+                </defs>
+                <rect width="1024" height="1024" rx="220" fill="#F8FAFD"/>
+                <g clip-path="url(#nOuterClip)">
+                  <polygon points="0,634 240,449 525,512 455,0 0,0" fill="url(#nTL)"/>
+                  <polygon points="455,0 1024,0 1024,439 780,379 525,512" fill="url(#nTR)"/>
+                  <polygon points="1024,439 1024,1024 595,1024 525,512 780,379" fill="url(#nBR)"/>
+                  <polygon points="595,1024 0,1024 0,634 240,449 525,512" fill="url(#nBL)"/>
+                  <rect x="162" y="162" width="700" height="700" rx="108" fill="#F8FAFD"/>
+                  <polygon points="50,659 200,529 200,476 50,606" fill="#F8FAFD"/>
+                  <polygon points="825,390 975,428 975,474 825,436" fill="#F8FAFD"/>
+                </g>
+                <rect x="248" y="350" width="58" height="324" rx="29" fill="url(#nB1)"/>
+                <rect x="330" y="266" width="58" height="492" rx="29" fill="url(#nB2)"/>
+                <path d="M 454 714 L 454 310 L 712 714 L 712 310" fill="none" stroke="url(#nNG)" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div>
+              <div class="brand-name">Nornia</div>
+              <div class="brand-sub">Akıllı İletişim Platformu</div>
+            </div>
+          </div>
+          <div class="status-pill">
+            <span class="pulse-dot"></span>
+            <span>Tünel Bekleniyor</span>
+          </div>
+        </header>
+
+        <div class="hero">
+          <h1>Santral Bulut Köprüsüne Bağlanıyor</h1>
+          <p>
+            <span class="host-chip">{target_label}</span> santrali şu an yeniden başlatılıyor veya bulut tünelini tazeliyor.
+            Bağlantı sağlandığı anda ekranınız kaldığınız yerden otomatik olarak açılacaktır.
+          </p>
+        </div>
+
+        <div class="topology" aria-label="Bağlantı yolu durumu">
+          <div class="node">
+            <div class="node-ico ok">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+            </div>
+            <div class="node-title">Tarayıcınız</div>
+            <div class="node-state ok">Bağlı</div>
+          </div>
+          <div class="link-line ok" aria-hidden="true"></div>
+          <div class="node">
+            <div class="node-ico ok">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+            </div>
+            <div class="node-title">Nornia Connect</div>
+            <div class="node-state ok">Aktif</div>
+          </div>
+          <div class="link-line wait" aria-hidden="true"></div>
+          <div class="node">
+            <div class="node-ico wait">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+            </div>
+            <div class="node-title">Hedef Santral</div>
+            <div class="node-state wait">Bekleniyor…</div>
+          </div>
+        </div>
+
+        <div class="info-grid">
+          <div class="info-box">
+            <div class="info-box-title">Güncelleme veya Yeniden Başlatma</div>
+            <div class="info-box-desc">Servis yeniden başlatılırken 5–15 saniyelik kısa bir kesinti normaldir; sayfayı kapatmanıza gerek yoktur.</div>
+          </div>
+          <div class="info-box">
+            <div class="info-box-title">Bekleme Uzarsa Ne Yapmalı?</div>
+            <div class="info-box-desc">Santral sunucusunun internet erişimini ve <span style="font-family:monospace;font-weight:700">aida-backend</span> servis durumunu kontrol edin.</div>
+          </div>
+        </div>
+
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+
+        <div class="actions">
+          <div class="meta" id="statusMeta">
+            <strong id="countdown">5</strong> sn içinde otomatik kontrol edilecek • Deneme <strong id="attemptNo">#1</strong>
+          </div>
+          <button type="button" class="btn" id="retryBtn">
+            <svg id="retryIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span id="retryLabel">Şimdi Kontrol Et</span>
+          </button>
+        </div>
+      </div>
+      <footer class="footer">
+        <span>Nornia Connect Sıfır-Port Bulut Köprüsü</span>
+        <span class="footer-tag">HTTP 503 • {target_label}</span>
+      </footer>
+    </section>
+  </main>
+  <script>
+    (function() {{
+      var INTERVAL_SEC = 5;
+      var remaining = INTERVAL_SEC;
+      var attempt = 1;
+      var checking = false;
+      var cdEl = document.getElementById("countdown");
+      var attEl = document.getElementById("attemptNo");
+      var fillEl = document.getElementById("progressFill");
+      var btn = document.getElementById("retryBtn");
+      var ico = document.getElementById("retryIcon");
+      var lbl = document.getElementById("retryLabel");
+      var meta = document.getElementById("statusMeta");
+
+      function updateBar() {{
+        var pct = Math.min(100, Math.max(0, ((INTERVAL_SEC - remaining) / INTERVAL_SEC) * 100));
+        if (fillEl) fillEl.style.width = pct + "%";
+        if (cdEl) cdEl.textContent = String(Math.max(0, Math.ceil(remaining)));
+        if (attEl) attEl.textContent = "#" + attempt;
+      }}
+
+      function probeTunnel() {{
+        if (checking) return;
+        checking = true;
+        if (btn) btn.disabled = true;
+        if (ico) ico.classList.add("spin");
+        if (lbl) lbl.textContent = "Kontrol Ediliyor…";
+        if (fillEl) fillEl.style.width = "100%";
+
+        fetch(window.location.href, {{ method: "HEAD", cache: "no-store" }})
+          .then(function(res) {{
+            if (res && res.status !== 503 && res.status !== 502 && res.status !== 504) {{
+              if (lbl) lbl.textContent = "Bağlandı, Açılıyor…";
+              window.location.reload();
+              return;
+            }}
+            finishCheck();
+          }})
+          .catch(function() {{
+            finishCheck();
+          }});
+      }}
+
+      function finishCheck() {{
+        checking = false;
+        attempt += 1;
+        remaining = INTERVAL_SEC;
+        if (btn) btn.disabled = false;
+        if (ico) ico.classList.remove("spin");
+        if (lbl) lbl.textContent = "Şimdi Kontrol Et";
+        updateBar();
+      }}
+
+      if (btn) btn.addEventListener("click", probeTunnel);
+      updateBar();
+      setInterval(function() {{
+        if (checking) return;
+        remaining -= 0.25;
+        if (remaining <= 0) {{
+          probeTunnel();
+        }} else {{
+          updateBar();
+        }}
+      }}, 250);
+    }})();
+  </script>
 </body>
 </html>"""
         return Response(content=html_wait, status_code=503, media_type="text/html", headers={"Cache-Control": "no-store"})
