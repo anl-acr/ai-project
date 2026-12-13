@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.13",
+        "version": "v3.16.14",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.13",
+                "version": "v3.16.14",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil Android Giriş Sonrası Beyaz Ekran Düzeltmesi (JWT Köprüsü & Pre-Boot Hidrasyon)",
+                "summary": "Android uygulamasında giriş sonrası oluşan beyaz ekran ve React #418/#423 hidrasyon hatası; JWT access_token köprüsünün Android'e taşınması, çerez/storage ön yükleme (same-origin bootstrap) ve runa_mobile_ui.js zamanlamasının onPageFinished'a alınmasıyla çözüldü.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (Android)",
+                        "title": "JWT Token Köprüsü, Same-Origin Pre-Boot & Sistem Çubuğu Koruması",
+                        "desc": "AppConfigStore.kt, PBXNetworkService.kt, RunaVoipForegroundService.kt ve runa_preload.js iOS ile tam eşitlenerek Bearer token, 2FA uç noktaları ve CookieManager/localStorage ön yüklemesi eklendi; Android 15/16 edge-to-edge için systemBarsPadding uygulandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.13",
+                "commit_hash": "109a7d8c",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Alt Sekme Geçişi, Telefon Tuş Takımı ve Üst Bar Düzeltmesi",
                 "summary": "AgentPanel'e eklenen dış kapsayıcının iOS/Android Runa Mobil WebView'da alt sekmelerin açılmasını engellemesi ve Telefon ekranı tuş takımını kesmesi giderildi; aktif çağrıda sol kolon DOM koruması sağlandı ve masaüstü kırmızı uyarı ikonu mobil üst bardan gizlendi.",
                 "features": [

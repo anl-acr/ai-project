@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -13,13 +14,17 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.runa.mobile.model.AppConfigStore
@@ -89,6 +94,80 @@ class RunaJsBridge(
     }
 }
 
+private fun buildBootstrapHtml(bootJson: String, targetUrl: String, isDark: Boolean): String {
+    val bgHex = if (isDark) "#020617" else "#f8fafc"
+    val escapedUrl = JSONObject.quote(targetUrl)
+    return """
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<style>html,body{margin:0;padding:0;width:100%;height:100%;background:$bgHex;}</style>
+</head>
+<body>
+<script>
+(function(){
+  try {
+    var bootState = $bootJson;
+    if (bootState && bootState.session) {
+      sessionStorage.setItem("aida_desktop_mode", "1");
+      sessionStorage.setItem("aida_mobile_mode", "1");
+      sessionStorage.setItem("is_logged_in", "true");
+      sessionStorage.setItem("current_user_id", String(bootState.session.userId));
+      if (bootState.justLoggedIn) {
+        sessionStorage.setItem("aida_just_logged_in", "1");
+      }
+      localStorage.setItem("is_logged_in", "true");
+      localStorage.setItem("current_user_id", String(bootState.session.userId));
+      if (bootState.session.tenantId) {
+        localStorage.setItem("active_tenant_id", String(bootState.session.tenantId));
+      }
+      if (bootState.session.accessToken) {
+        sessionStorage.setItem("nornia_auth_token", String(bootState.session.accessToken));
+        localStorage.setItem("nornia_auth_token", String(bootState.session.accessToken));
+      }
+      if (typeof bootState.session.isProviderRoot === "boolean") {
+        sessionStorage.setItem("nornia_is_provider_root", bootState.session.isProviderRoot ? "true" : "false");
+        localStorage.setItem("nornia_is_provider_root", bootState.session.isProviderRoot ? "true" : "false");
+      }
+      try {
+        localStorage.setItem("aida_cached_user_profile", JSON.stringify({
+          id: bootState.session.userId,
+          username: bootState.session.username || "",
+          full_name: bootState.session.fullName || bootState.session.username || "",
+          email: bootState.session.email || "",
+          extension: bootState.session.extension || "",
+          role: bootState.session.role || "agent",
+          tenant_id: bootState.session.tenantId || "tenant-default",
+          is_provider_root: Boolean(bootState.session.isProviderRoot)
+        }));
+      } catch (e1) {}
+      var forceLeft = function(k) {
+        try {
+          var raw = localStorage.getItem(k);
+          var parsed = raw ? JSON.parse(raw) : {};
+          if (parsed && typeof parsed === "object") {
+            parsed.navPosition = "left";
+            localStorage.setItem(k, JSON.stringify(parsed));
+          }
+        } catch (e2) {}
+      };
+      forceLeft("agent_call_panel_prefs");
+      if (bootState.session.prefKeyUid) forceLeft(bootState.session.prefKeyUid);
+      if (bootState.session.prefKeyExt) forceLeft(bootState.session.prefKeyExt);
+      if (bootState.session.userId) forceLeft("agent_call_panel_prefs_" + String(bootState.session.userId));
+      if (bootState.session.extension) forceLeft("agent_call_panel_prefs_" + String(bootState.session.extension));
+    }
+  } catch (e) {}
+  window.location.replace($escapedUrl);
+})();
+</script>
+</body>
+</html>
+    """.trimIndent()
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PBXWebViewScreen(
@@ -96,6 +175,7 @@ fun PBXWebViewScreen(
 ) {
     val context = LocalContext.current
     val uiOrigin by store.uiOrigin.collectAsState()
+    val isDark by store.isWebDarkMode.collectAsState()
 
     val preloadTemplate = remember {
         context.assets.open("runa_preload.js").bufferedReader().use { it.readText() }
@@ -120,72 +200,107 @@ fun PBXWebViewScreen(
         }
     }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-            WebView(ctx).apply {
-                webViewRef = this
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    databaseEnabled = true
-                    mediaPlaybackRequiresUserGesture = false
-                    allowFileAccess = true
-                    allowContentAccess = true
-                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    userAgentString = "$userAgentString RunaMobileAndroid/2.9.3"
-                }
+    val containerBg = if (isDark) Color(0xFF020617) else Color(0xFFF8FAFC)
 
-                addJavascriptInterface(
-                    RunaJsBridge(ctx, store) { evName, detail ->
-                        val detailJs = detail?.toString() ?: "null"
-                        val js = "try { window.dispatchEvent(new CustomEvent('$evName', { detail: $detailJs })); } catch(e) {}"
-                        post { evaluateJavascript(js, null) }
-                    },
-                    "RunaAndroidBridge"
-                )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(containerBg)
+            .systemBarsPadding()
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView.setWebContentsDebuggingEnabled(true)
+                WebView(ctx).apply {
+                    webViewRef = this
+                    setBackgroundColor(if (isDark) android.graphics.Color.parseColor("#020617") else android.graphics.Color.parseColor("#F8FAFC"))
 
-                webChromeClient = object : WebChromeClient() {
-                    override fun onPermissionRequest(request: PermissionRequest?) {
-                        request?.grant(request.resources)
-                    }
-                }
-
-                webViewClient = object : WebViewClient() {
-                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                        super.onPageStarted(view, url, favicon)
-                        store.setOfflineError(false)
-                        val bootJson = store.consumeBootStateJson()
-                        val hydratedPreload = preloadTemplate.replace("__RUNA_BOOT_STATE_JSON__", bootJson)
-                        view?.evaluateJavascript(hydratedPreload, null)
-                        view?.evaluateJavascript(mobileUiOptimizerScript, null)
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        databaseEnabled = true
+                        mediaPlaybackRequiresUserGesture = false
+                        allowFileAccess = true
+                        allowContentAccess = true
+                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        userAgentString = "$userAgentString RunaMobileAndroid/2.9.3"
                     }
 
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        super.onPageFinished(view, url)
-                        val bootJson = store.consumeBootStateJson()
-                        val hydratedPreload = preloadTemplate.replace("__RUNA_BOOT_STATE_JSON__", bootJson)
-                        view?.evaluateJavascript(hydratedPreload, null)
-                        view?.evaluateJavascript(mobileUiOptimizerScript, null)
-                    }
+                    val cm = CookieManager.getInstance()
+                    cm.setAcceptCookie(true)
+                    cm.setAcceptThirdPartyCookies(this, true)
 
-                    override fun onReceivedError(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                        error: WebResourceError?
-                    ) {
-                        super.onReceivedError(view, request, error)
-                        if (request?.isForMainFrame == true) {
-                            store.setOfflineError(true)
+                    addJavascriptInterface(
+                        RunaJsBridge(ctx, store) { evName, detail ->
+                            val detailJs = detail?.toString() ?: "null"
+                            val js = "try { window.dispatchEvent(new CustomEvent('$evName', { detail: $detailJs })); } catch(e) {}"
+                            post { evaluateJavascript(js, null) }
+                        },
+                        "RunaAndroidBridge"
+                    )
+
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onPermissionRequest(request: PermissionRequest?) {
+                            request?.grant(request.resources)
                         }
                     }
-                }
 
-                val cleanOrigin = uiOrigin.trimEnd('/')
-                if (cleanOrigin.isNotEmpty()) {
-                    loadUrl("$cleanOrigin/?desktop=1&mobile=1")
+                    webViewClient = object : WebViewClient() {
+                        private fun isBootstrapOrBlank(url: String?): Boolean {
+                            if (url.isNullOrBlank()) return true
+                            return url.startsWith("about:") || url.contains("/__runa_boot__")
+                        }
+
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                            super.onPageStarted(view, url, favicon)
+                            if (isBootstrapOrBlank(url)) return
+                            store.setOfflineError(false)
+                            // Inject ONLY preload bridge (storage + fetch Bearer + window.aidaDesktop) on start.
+                            // NEVER inject mobileUiOptimizerScript before DOM/React hydration completes (prevents React #418/#423).
+                            val bootJson = store.buildBootStateJson(consumeJustLoggedIn = false)
+                            val hydratedPreload = preloadTemplate.replace("__RUNA_BOOT_STATE_JSON__", bootJson)
+                            view?.evaluateJavascript(hydratedPreload, null)
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            if (isBootstrapOrBlank(url)) return
+                            val bootJson = store.consumeBootStateJson()
+                            val hydratedPreload = preloadTemplate.replace("__RUNA_BOOT_STATE_JSON__", bootJson)
+                            view?.evaluateJavascript(hydratedPreload, null)
+                            view?.evaluateJavascript(mobileUiOptimizerScript, null)
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?
+                        ) {
+                            super.onReceivedError(view, request, error)
+                            if (request?.isForMainFrame == true && !isBootstrapOrBlank(request.url?.toString())) {
+                                store.setOfflineError(true)
+                            }
+                        }
+                    }
+
+                    val cleanOrigin = uiOrigin.trimEnd('/')
+                    if (cleanOrigin.isNotEmpty()) {
+                        val token = store.session.value?.accessToken.orEmpty()
+                        if (token.isNotEmpty()) {
+                            cm.setCookie(cleanOrigin, "nornia_auth_token=$token; Path=/; SameSite=Lax")
+                            cm.flush()
+                        }
+                        val targetUrl = "$cleanOrigin/?desktop=1&mobile=1"
+                        val initialBootJson = store.buildBootStateJson(consumeJustLoggedIn = false)
+                        val bootHtml = buildBootstrapHtml(initialBootJson, targetUrl, isDark)
+                        loadDataWithBaseURL("$cleanOrigin/__runa_boot__", bootHtml, "text/html", "UTF-8", null)
+                    }
                 }
+            },
+            update = { wv ->
+                wv.setBackgroundColor(if (isDark) android.graphics.Color.parseColor("#020617") else android.graphics.Color.parseColor("#F8FAFC"))
             }
-        }
-    )
+        )
+    }
 }

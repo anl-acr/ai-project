@@ -12,7 +12,11 @@ data class AgentSessionModel(
     val username: String,
     val fullName: String,
     val extensionNumber: String,
-    val tenantId: String
+    val tenantId: String,
+    val accessToken: String? = null,
+    val isProviderRoot: Boolean? = null,
+    val role: String = "agent",
+    val email: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("userId", userId)
@@ -20,6 +24,24 @@ data class AgentSessionModel(
         put("fullName", fullName)
         put("extension", extensionNumber)
         put("tenantId", tenantId)
+        put("role", role)
+        put("email", email)
+        if (!accessToken.isNullOrEmpty()) {
+            put("accessToken", accessToken)
+        }
+        if (isProviderRoot != null) {
+            put("isProviderRoot", isProviderRoot)
+        }
+        val uidKey = userId.trim().lowercase().replace(Regex("[^a-z0-9._-]+"), "_")
+        val extKey = extensionNumber.trim().lowercase().replace(Regex("[^a-z0-9._-]+"), "_")
+        if (uidKey.isNotEmpty()) {
+            put("prefKeyUid", "agent_call_panel_prefs_v1_$uidKey")
+            put("subtabKeyUid", "aida_agent_panel_subtab_v1_$uidKey")
+        }
+        if (extKey.isNotEmpty()) {
+            put("prefKeyExt", "agent_call_panel_prefs_v1_$extKey")
+            put("subtabKeyExt", "aida_agent_panel_subtab_v1_$extKey")
+        }
     }
 
     companion object {
@@ -27,12 +49,22 @@ data class AgentSessionModel(
             if (obj == null) return null
             val uid = obj.optString("userId", "")
             if (uid.isEmpty()) return null
+            val token = obj.optString("accessToken", "").takeIf { it.isNotEmpty() }
+            val provRoot = if (obj.has("isProviderRoot") && !obj.isNull("isProviderRoot")) {
+                obj.optBoolean("isProviderRoot", false)
+            } else {
+                null
+            }
             return AgentSessionModel(
                 userId = uid,
                 username = obj.optString("username", ""),
                 fullName = obj.optString("fullName", ""),
                 extensionNumber = obj.optString("extension", "1000"),
-                tenantId = obj.optString("tenantId", "tenant-default")
+                tenantId = obj.optString("tenantId", "tenant-default"),
+                accessToken = token,
+                isProviderRoot = provRoot,
+                role = obj.optString("role", "agent").ifEmpty { "agent" },
+                email = obj.optString("email", "")
             )
         }
     }
@@ -74,7 +106,8 @@ data class Pending2FAContext(
     val extensionNumber: String,
     val tenantId: String,
     val username: String,
-    val rememberMe: Boolean
+    val rememberMe: Boolean,
+    val twoFactorToken: String = ""
 )
 
 class AppConfigStore private constructor(context: Context) {
@@ -140,7 +173,14 @@ class AppConfigStore private constructor(context: Context) {
     private fun loadSession(): AgentSessionModel? {
         val raw = prefs.getString("sessionJson", null) ?: return null
         return try {
-            AgentSessionModel.fromJson(JSONObject(raw))
+            val parsed = AgentSessionModel.fromJson(JSONObject(raw))
+            if (parsed == null || parsed.accessToken.isNullOrEmpty()) {
+                // Stale pre-JWT session saved before token bridge existed -> require clean sign-in
+                prefs.edit().remove("sessionJson").apply()
+                null
+            } else {
+                parsed
+            }
         } catch (_: Exception) {
             null
         }
@@ -219,10 +259,12 @@ class AppConfigStore private constructor(context: Context) {
         prefs.edit().remove("sessionJson").apply()
     }
 
-    fun consumeBootStateJson(): String {
+    fun buildBootStateJson(consumeJustLoggedIn: Boolean = false): String {
         val sess = _session.value
         val flag = justLoggedIn
-        justLoggedIn = false
+        if (consumeJustLoggedIn) {
+            justLoggedIn = false
+        }
         return JSONObject().apply {
             put("appName", "Runa")
             put("version", "2.9.3")
@@ -239,6 +281,8 @@ class AppConfigStore private constructor(context: Context) {
             }
         }.toString()
     }
+
+    fun consumeBootStateJson(): String = buildBootStateJson(consumeJustLoggedIn = true)
 
     companion object {
         @Volatile

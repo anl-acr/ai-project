@@ -30,6 +30,55 @@
               if (bootState.session.tenantId) {
                 localStorage.setItem("active_tenant_id", String(bootState.session.tenantId));
               }
+              if (bootState.session.accessToken) {
+                sessionStorage.setItem("nornia_auth_token", String(bootState.session.accessToken));
+                localStorage.setItem("nornia_auth_token", String(bootState.session.accessToken));
+              }
+              if (typeof bootState.session.isProviderRoot === "boolean") {
+                sessionStorage.setItem("nornia_is_provider_root", bootState.session.isProviderRoot ? "true" : "false");
+                localStorage.setItem("nornia_is_provider_root", bootState.session.isProviderRoot ? "true" : "false");
+              }
+              try {
+                const cachedSnap = {
+                  id: bootState.session.userId,
+                  username: bootState.session.username || "",
+                  full_name: bootState.session.fullName || bootState.session.username || "",
+                  email: bootState.session.email || "",
+                  extension: bootState.session.extension || "",
+                  role: bootState.session.role || "agent",
+                  tenant_id: bootState.session.tenantId || "tenant-default",
+                  is_provider_root: Boolean(bootState.session.isProviderRoot)
+                };
+                localStorage.setItem("aida_cached_user_profile", JSON.stringify(cachedSnap));
+              } catch (snapErr) {}
+              // Pre-boot fetch auth wrapper so index.js initial useEffect calls carry Bearer token even before _app.js mounts
+              if (!window.__RUNA_PREBOOT_FETCH_PATCHED__ && typeof window.fetch === "function" && bootState.session.accessToken) {
+                window.__RUNA_PREBOOT_FETCH_PATCHED__ = true;
+                const nativeRawFetch = window.fetch.bind(window);
+                window.fetch = function(resource, config) {
+                  try {
+                    const urlStr = typeof resource === "string" ? resource : (resource && resource.url ? resource.url : "");
+                    if (urlStr && (urlStr.indexOf("/api/") !== -1 || urlStr.indexOf("/settings/") !== -1)) {
+                      const nextCfg = config ? Object.assign({}, config) : {};
+                      const hdrs = new Headers(nextCfg.headers || {});
+                      const tok = sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("nornia_auth_token") || String(bootState.session.accessToken);
+                      if (tok && !hdrs.has("Authorization")) {
+                        hdrs.set("Authorization", "Bearer " + tok);
+                      }
+                      if (!hdrs.has("X-User-ID") && bootState.session.userId) {
+                        hdrs.set("X-User-ID", String(bootState.session.userId));
+                      }
+                      if (!hdrs.has("X-Tenant-ID") && bootState.session.tenantId) {
+                        hdrs.set("X-Tenant-ID", String(bootState.session.tenantId));
+                      }
+                      nextCfg.headers = hdrs;
+                      if (!nextCfg.credentials) nextCfg.credentials = "include";
+                      return nativeRawFetch(resource, nextCfg);
+                    }
+                  } catch (fErr) {}
+                  return nativeRawFetch(resource, config);
+                };
+              }
               if (bootState.audioPrefs) {
                 if (bootState.audioPrefs.micLabel && !localStorage.getItem("selected_mic_label")) {
                   localStorage.setItem("selected_mic_label", bootState.audioPrefs.micLabel);
@@ -53,6 +102,12 @@
                 } catch (err) {}
               };
               forceLeftNavInKey("agent_call_panel_prefs");
+              if (bootState.session.prefKeyUid) {
+                forceLeftNavInKey(bootState.session.prefKeyUid);
+              }
+              if (bootState.session.prefKeyExt) {
+                forceLeftNavInKey(bootState.session.prefKeyExt);
+              }
               if (bootState.session.userId) {
                 forceLeftNavInKey("agent_call_panel_prefs_" + String(bootState.session.userId));
               }
@@ -61,6 +116,9 @@
               }
             }
           } catch (e) {}
+
+          if (window.__RUNA_PRELOAD_HOOKS_INSTALLED__) return;
+          window.__RUNA_PRELOAD_HOOKS_INSTALLED__ = true;
 
           function postToNative(action, payload) {
             try {
@@ -367,7 +425,8 @@
             const syncMobileUserProfileCache = function() {
               try {
                 const ext = (bootState && bootState.session && bootState.session.extension) || "1000";
-                fetch("/api/settings/users", { headers: { "X-Tenant-ID": "tenant-default" } })
+                const tenant = (bootState && bootState.session && bootState.session.tenantId) || "tenant-default";
+                fetch("/api/settings/users", { headers: { "X-Tenant-ID": tenant } })
                   .then(function(r) { return r.ok ? r.json() : null; })
                   .then(function(users) {
                     if (!Array.isArray(users)) return;

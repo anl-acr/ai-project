@@ -198,6 +198,7 @@ object PBXNetworkService {
         val payload = JSONObject().apply {
             put("username", cleanUser)
             put("password", password)
+            put("remember_me", rememberMe)
             put("client_type", "mobile")
             put("device_name", "Runa Android")
         }
@@ -215,13 +216,30 @@ object PBXNetworkService {
         val uid = userObj.opt("id")?.toString()?.takeIf { it.isNotEmpty() }
             ?: userObj.optString("extension").takeIf { it.isNotEmpty() }
             ?: cleanUser
-        val ext = userObj.optString("extension", "1000")
-        val fullName = userObj.optString("full_name").ifEmpty { userObj.optString("name", cleanUser) }
-        val tenantId = userObj.optString("tenant_id", "tenant-default")
+        val ext = userObj.optString("extension", "")
+        val resolvedUsername = userObj.optString("username")
+            .ifEmpty { userObj.optString("email") }
+            .ifEmpty { cleanUser }
+        val fullName = userObj.optString("full_name")
+            .ifEmpty { userObj.optString("name") }
+            .ifEmpty { resolvedUsername }
+        val tenantId = json.optString("tenant_id")
+            .ifEmpty { userObj.optString("tenant_id", "tenant-default") }
+            .ifEmpty { "tenant-default" }
+        val role = userObj.optString("role", "agent").ifEmpty { "agent" }
+        val email = userObj.optString("email", "")
 
-        if (json.optBoolean("requires_2fa", false) || userObj.optBoolean("two_factor_enabled", false)) {
-            val method = json.optString("two_factor_method")
-                .ifEmpty { userObj.optString("two_factor_method", "email") }
+        val requires2FA = json.optBoolean("requires_2fa", false) ||
+            json.optString("status") == "2fa_required"
+        if (requires2FA) {
+            val rawMethod = json.optString("two_factor_method")
+                .ifEmpty { userObj.optString("two_factor_method", "google_auth") }
+            val normMethod = if (rawMethod.isEmpty() || rawMethod == "app") "google_auth" else rawMethod
+            val followMe = userObj.optJSONObject("follow_me")
+            val phoneStr = userObj.optString("gsm_number")
+                .ifEmpty { followMe?.optString("mobile_number", "") ?: "" }
+                .ifEmpty { userObj.optString("phone", "") }
+            val twoFactorToken = json.optString("two_factor_token", "")
             return@withContext LoginOutcome.Requires2FA(
                 Pending2FAContext(
                     apiOrigin = resolved.apiOrigin,
@@ -229,25 +247,39 @@ object PBXNetworkService {
                     displayHost = resolved.displayHost,
                     userId = uid,
                     sessionUserId = uid,
-                    method = method,
-                    email = userObj.optString("email", ""),
-                    phone = userObj.optString("phone", ""),
+                    method = normMethod,
+                    email = email,
+                    phone = phoneStr,
                     fullName = fullName,
                     extensionNumber = ext,
                     tenantId = tenantId,
-                    username = cleanUser,
-                    rememberMe = rememberMe
+                    username = resolvedUsername,
+                    rememberMe = rememberMe,
+                    twoFactorToken = twoFactorToken
                 )
             )
+        }
+
+        val accessToken = json.optString("access_token")
+            .ifEmpty { json.optString("token", "") }
+            .takeIf { it.isNotEmpty() }
+        val isProviderRoot = if (json.has("is_provider_root") && !json.isNull("is_provider_root")) {
+            json.optBoolean("is_provider_root", false)
+        } else {
+            null
         }
 
         LoginOutcome.Authenticated(
             session = AgentSessionModel(
                 userId = uid,
-                username = cleanUser,
+                username = resolvedUsername,
                 fullName = fullName,
                 extensionNumber = ext,
-                tenantId = tenantId
+                tenantId = tenantId,
+                accessToken = accessToken,
+                isProviderRoot = isProviderRoot,
+                role = role,
+                email = email
             ),
             resolved = resolved
         )
@@ -263,23 +295,38 @@ object PBXNetworkService {
 
         var hostCandidate = fallbackHost
         var tokenVal = trimmed
+        var extractedTargetUrl = trimmed
 
         if (trimmed.contains("://") || trimmed.contains("token=")) {
             try {
                 val normalized = trimmed
                     .replace(Regex("^(runa-mobile|aida-mobile|runa|aida-agent)://", RegexOption.IGNORE_CASE), "https://")
                 val uri = URI(normalized)
-                if (!uri.host.isNullOrEmpty() && !uri.host.equals("login", true) && !uri.host.equals("auth", true)) {
-                    val portPart = if (uri.port > 0) ":${uri.port}" else ""
-                    hostCandidate = "${uri.host}$portPart"
-                }
                 val query = uri.rawQuery ?: ""
                 for (pair in query.split("&")) {
                     val kv = pair.split("=", limit = 2)
                     if (kv.size == 2) {
                         val k = kv[0].lowercase()
                         val v = java.net.URLDecoder.decode(kv[1], "UTF-8")
-                        if (k == "token" || k == "magic_token") tokenVal = v
+                        if (k == "url" && v.isNotEmpty()) {
+                            extractedTargetUrl = v
+                        }
+                    }
+                }
+                val targetUri = URI(
+                    extractedTargetUrl.replace(Regex("^(runa-mobile|aida-mobile|runa|aida-agent)://", RegexOption.IGNORE_CASE), "https://")
+                )
+                if (!targetUri.host.isNullOrEmpty() && !targetUri.host.equals("login", true) && !targetUri.host.equals("auth", true)) {
+                    val portPart = if (targetUri.port > 0) ":${targetUri.port}" else ""
+                    hostCandidate = "${targetUri.host}$portPart"
+                }
+                val targetQuery = targetUri.rawQuery ?: ""
+                for (pair in targetQuery.split("&")) {
+                    val kv = pair.split("=", limit = 2)
+                    if (kv.size == 2) {
+                        val k = kv[0].lowercase()
+                        val v = java.net.URLDecoder.decode(kv[1], "UTF-8")
+                        if (k == "app_token" || k == "token" || k == "magic_token") tokenVal = v
                         if (k == "host" || k == "origin" || k == "server") hostCandidate = v
                     }
                 }
@@ -293,8 +340,10 @@ object PBXNetworkService {
 
         val payload = JSONObject().apply {
             put("token", tokenVal)
+            put("url", extractedTargetUrl)
+            put("platform", "mobile-android")
             put("client_type", "mobile")
-            put("device_name", "Runa Android")
+            put("device_name", "Runa Android v2.9.3")
         }
         conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
 
@@ -308,10 +357,20 @@ object PBXNetworkService {
         val userObj = json.optJSONObject("user") ?: json
         val uid = userObj.opt("id")?.toString()?.takeIf { it.isNotEmpty() }
             ?: userObj.optString("extension", "1000")
-        val ext = userObj.optString("extension", "1000")
+        val ext = userObj.optString("extension", "")
         val fullName = userObj.optString("full_name").ifEmpty { userObj.optString("name", "Temsilci $ext") }
-        val username = userObj.optString("email").ifEmpty { userObj.optString("username", ext) }
-        val tenantId = userObj.optString("tenant_id", "tenant-default")
+        val username = userObj.optString("username").ifEmpty { userObj.optString("email", ext) }
+        val tenantId = json.optString("tenant_id")
+            .ifEmpty { userObj.optString("tenant_id", "tenant-default") }
+            .ifEmpty { "tenant-default" }
+        val accessToken = json.optString("access_token")
+            .ifEmpty { json.optString("token", "") }
+            .takeIf { it.isNotEmpty() }
+        val isProviderRoot = if (json.has("is_provider_root") && !json.isNull("is_provider_root")) {
+            json.optBoolean("is_provider_root", false)
+        } else {
+            null
+        }
 
         LoginOutcome.Authenticated(
             session = AgentSessionModel(
@@ -319,19 +378,31 @@ object PBXNetworkService {
                 username = username,
                 fullName = fullName,
                 extensionNumber = ext,
-                tenantId = tenantId
+                tenantId = tenantId,
+                accessToken = accessToken,
+                isProviderRoot = isProviderRoot,
+                role = userObj.optString("role", "agent").ifEmpty { "agent" },
+                email = userObj.optString("email", "")
             ),
             resolved = resolved
         )
     }
 
-    suspend fun send2FACode(apiOrigin: String, userId: String, method: String): String = withContext(Dispatchers.IO) {
-        val conn = openConnection("$apiOrigin/api/auth/2fa/send", "POST", 7000)
+    suspend fun send2FACode(
+        apiOrigin: String,
+        userId: String,
+        method: String,
+        twoFactorToken: String = ""
+    ): String = withContext(Dispatchers.IO) {
+        val endpoint = if (method == "whatsapp") "/api/auth/send_2fa_whatsapp" else "/api/auth/send_2fa_email"
+        val conn = openConnection("$apiOrigin$endpoint", "POST", 8000)
         conn.setRequestProperty("Content-Type", "application/json")
         conn.doOutput = true
         val payload = JSONObject().apply {
             put("user_id", userId)
-            put("method", method)
+            if (twoFactorToken.isNotEmpty()) {
+                put("two_factor_token", twoFactorToken)
+            }
         }
         conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
         val (_, body) = readResponse(conn)
@@ -340,36 +411,63 @@ object PBXNetworkService {
     }
 
     suspend fun verify2FACode(context: Pending2FAContext, code: String): AgentSessionModel = withContext(Dispatchers.IO) {
-        val conn = openConnection("${context.apiOrigin}/api/auth/2fa/verify", "POST", 7000)
+        val cleanCode = code.filter(Char::isDigit)
+        val conn = openConnection("${context.apiOrigin}/api/auth/verify_2fa", "POST", 8000)
         conn.setRequestProperty("Content-Type", "application/json")
         conn.doOutput = true
         val payload = JSONObject().apply {
             put("user_id", context.userId)
-            put("code", code)
+            put("code", cleanCode)
             put("method", context.method)
+            put("remember_me", context.rememberMe)
+            if (context.twoFactorToken.isNotEmpty()) {
+                put("two_factor_token", context.twoFactorToken)
+            }
         }
         conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
         val (status, body) = readResponse(conn)
         val json = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
-        if (status !in 200..299 || json.optString("status") == "error") {
-            throw IllegalStateException(json.optString("detail", "Doğrulama kodu geçersiz."))
+        if (status !in 200..299 || json.optString("status") != "success") {
+            throw IllegalStateException(json.optString("detail", "Doğrulama kodu hatalı veya süresi dolmuş."))
+        }
+        val verifiedUser = json.optJSONObject("user")
+        val accessToken = json.optString("access_token")
+            .ifEmpty { json.optString("token", "") }
+            .takeIf { it.isNotEmpty() }
+        val isProviderRoot = if (json.has("is_provider_root") && !json.isNull("is_provider_root")) {
+            json.optBoolean("is_provider_root", false)
+        } else {
+            null
         }
         AgentSessionModel(
-            userId = context.sessionUserId,
+            userId = context.sessionUserId.ifEmpty { context.userId },
             username = context.username,
             fullName = context.fullName,
             extensionNumber = context.extensionNumber,
-            tenantId = context.tenantId
+            tenantId = context.tenantId,
+            accessToken = accessToken,
+            isProviderRoot = isProviderRoot,
+            role = verifiedUser?.optString("role", "agent")?.ifEmpty { "agent" } ?: "agent",
+            email = context.email
         )
     }
 
-    suspend fun resolveContactName(apiOrigin: String, tenantId: String, extensionNumber: String, callerNumber: String): String =
+    suspend fun resolveContactName(
+        apiOrigin: String,
+        tenantId: String,
+        extensionNumber: String,
+        callerNumber: String,
+        accessToken: String? = null
+    ): String =
         withContext(Dispatchers.IO) {
             val digits = callerNumber.replace(Regex("\\D+"), "")
             if (digits.length < 3) return@withContext ""
             val suffix10 = if (digits.length >= 10) digits.takeLast(10) else digits
             try {
                 val conn = openConnection("$apiOrigin/api/contacts", "GET", 4000)
+                if (!accessToken.isNullOrEmpty()) {
+                    conn.setRequestProperty("Authorization", "Bearer $accessToken")
+                }
                 conn.setRequestProperty("X-Tenant-ID", tenantId.ifEmpty { "tenant-default" })
                 conn.setRequestProperty("X-User-Extension", extensionNumber.ifEmpty { "1000" })
                 val (code, body) = readResponse(conn)
@@ -392,11 +490,19 @@ object PBXNetworkService {
             ""
         }
 
-    suspend fun hangupActiveCallForExtension(apiOrigin: String, extensionNumber: String, callerNumber: String) =
+    suspend fun hangupActiveCallForExtension(
+        apiOrigin: String,
+        extensionNumber: String,
+        callerNumber: String,
+        accessToken: String? = null
+    ) =
         withContext(Dispatchers.IO) {
             try {
                 val q = "extension=${URLEncoder.encode(extensionNumber, "UTF-8")}&caller=${URLEncoder.encode(callerNumber, "UTF-8")}"
                 val conn = openConnection("$apiOrigin/api/webrtc/hangup_extension?$q", "POST", 4000)
+                if (!accessToken.isNullOrEmpty()) {
+                    conn.setRequestProperty("Authorization", "Bearer $accessToken")
+                }
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.doOutput = true
                 conn.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }

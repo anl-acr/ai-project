@@ -577,6 +577,11 @@ class RunaVoipForegroundService : Service() {
                 }
                 conn.connectTimeout = 6000
                 conn.readTimeout = 6000
+                if (!sess.accessToken.isNullOrEmpty()) {
+                    conn.setRequestProperty("Authorization", "Bearer ${sess.accessToken}")
+                }
+                conn.setRequestProperty("X-Tenant-ID", sess.tenantId.ifEmpty { "tenant-default" })
+                conn.setRequestProperty("X-User-ID", sess.userId)
                 val cfgBody = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
                 val cfgJson = JSONObject(cfgBody)
 
@@ -851,6 +856,15 @@ class RunaVoipForegroundService : Service() {
             conn.requestMethod = "GET"
             conn.connectTimeout = 5000
             conn.readTimeout = 5000
+            val activeSess = AppConfigStore.getInstance(this).session.value
+            val token = activeSess?.accessToken
+            if (!token.isNullOrEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer $token")
+            }
+            val uid = activeSess?.userId
+            if (!uid.isNullOrEmpty()) {
+                conn.setRequestProperty("X-User-ID", uid)
+            }
             conn.setRequestProperty("X-Tenant-ID", tenantId.ifEmpty { "tenant-default" })
             conn.setRequestProperty("X-User-Extension", extensionNumber)
             if (conn.responseCode in 200..299) {

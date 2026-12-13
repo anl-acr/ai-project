@@ -113,7 +113,8 @@ fun LoginScreen(
                             PBXNetworkService.send2FACode(
                                 outcome.context.apiOrigin,
                                 outcome.context.userId,
-                                outcome.context.method
+                                outcome.context.method,
+                                outcome.context.twoFactorToken
                             )
                         }
                     }
