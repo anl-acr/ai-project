@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.22",
+        "version": "v3.16.23",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.22",
+                "version": "v3.16.23",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Sadeleştirilmiş Ağ Kalitesi Bildirimi (Teknik Jitter Metrikleri Kaldırıldı)",
+                "summary": "Sadece iOS ve Android mobil uygulamalarda aktif çağrı sırasındaki ağ kalitesi göstergesi sadeleştirildi: bağlantı iyi olduğunda ekranda gereksiz bildirim gösterilmez; yalnızca bağlantı dalgalı veya zayıf olduğunda Jitter/Gecikme/Paket Kaybı gibi teknik değerler olmadan sade ve anlaşılır kullanıcı uyarısı gösterilir.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Yalnızca Dalgalı / Zayıf Ağda Sade Kullanıcı Uyarısı",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js içinde iyi bağlantı durumunda çağrı içi ağ etiketi ve üst banner tamamen gizlenir; dalgalı/zayıf bağlantıda ise Jitter/ms değerleri yerine anlaşılır Türkçe uyarı metni gösterilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.22",
+                "commit_hash": "9461cda3",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Canlı Çeviri 60fps Donma & Düzen Düzeltmesi, Anlık Ağ Uyarısı Kapatma ve Süpervizör Yardım Modalı",
                 "summary": "Sadece iOS ve Android mobil uygulamalarda Canlı Çeviri açıkken dönüş butonunu saniyede 60 kez silip yeniden oluşturarak tüm buton tepkilerini kilitleyen DOM döngüsü giderildi; Canlı Çeviri tam ekran 2 sütunlu kompakt düzene ve anlık Çağrı Ekranına Dön tepkisine kavuşturuldu; Ağ Kalitesi uyarısındaki X butonu 0ms anlık kapatmaya alındı ve Süpervizör Yardım İste penceresindeki hatalı (i) butonu kaldırılarak görünüm yenilendi.",
                 "features": [

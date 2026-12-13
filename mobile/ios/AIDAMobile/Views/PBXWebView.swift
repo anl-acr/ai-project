@@ -7985,16 +7985,16 @@ struct PBXWebView: UIViewRepresentable {
                   </div>
                   <div style="min-width:0;flex:1;">
                     <div id="aida-net-banner-title" style="font-size:12.5px;font-weight:800;line-height:1.25;letter-spacing:-0.15px;">
-                      Ağ Kalitesi Zayıf • Ses Kesintisi Yaşanabilir
+                      Bağlantı Kalitesi Zayıf
                     </div>
-                    <div id="aida-net-banner-sub" style="font-size:10.5px;font-weight:600;opacity:0.94;margin-top:2px;line-height:1.3;">
-                      Gecikme: -- ms • Jitter: -- ms • Kayıp: %0
+                    <div id="aida-net-banner-sub" style="font-size:11px;font-weight:600;opacity:0.94;margin-top:2px;line-height:1.3;">
+                      Görüşmede ses kesintisi yaşanabilir.
                     </div>
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                  <button type="button" id="aida-net-banner-retest-btn" style="padding:5px 9px;border-radius:10px;background:rgba(255,255,255,0.22);color:#ffffff;font-size:11px;font-weight:800;border:none;cursor:pointer;width:auto !important;min-height:28px !important;white-space:nowrap;">
-                    Tekrar Ölç
+                  <button type="button" id="aida-net-banner-retest-btn" style="padding:5px 10px;border-radius:10px;background:rgba(255,255,255,0.22);color:#ffffff;font-size:11px;font-weight:800;border:none;cursor:pointer;width:auto !important;min-height:30px !important;white-space:nowrap;">
+                    Yenile
                   </button>
                   <button type="button" id="aida-net-banner-close-btn" aria-label="Kapat" style="width:36px !important;height:36px !important;min-height:36px !important;border-radius:11px;background:rgba(0,0,0,0.22);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;border:none;cursor:pointer;padding:0;flex-shrink:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -8052,46 +8052,52 @@ struct PBXWebView: UIViewRepresentable {
             const wpActiveCard = document.querySelector('[data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl');
             if (wpActiveCard) {
               let pill = document.getElementById('aida-incall-net-pill');
-              if (!pill) {
-                pill = document.createElement('button');
-                pill.id = 'aida-incall-net-pill';
-                pill.type = 'button';
-                pill.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;border-radius:9999px;font-size:11px;font-weight:800;border:1px solid transparent;cursor:pointer;margin:4px auto 0 auto;width:auto !important;min-height:26px !important;transition:all 0.2s ease;';
-                pill.addEventListener('click', function(ev) {
-                  ev.preventDefault();
-                  ev.stopPropagation();
-                  window.__aidaToggleNetQualityBanner();
-                });
-                const firstHeaderBlock = wpActiveCard.firstElementChild;
-                if (firstHeaderBlock && firstHeaderBlock.nextSibling) {
-                  wpActiveCard.insertBefore(pill, firstHeaderBlock.nextSibling);
-                } else {
-                  wpActiveCard.appendChild(pill);
-                }
-              }
-              if (tier === 'poor') {
-                pill.style.background = 'rgba(244, 63, 94, 0.14)';
-                pill.style.color = '#f43f5e';
-                pill.style.borderColor = 'rgba(244, 63, 94, 0.35)';
-                pill.textContent = '⚠ Zayıf Ağ • Jitter: ' + jitter + ' ms • Gecikme: ' + rtt + ' ms';
-              } else if (tier === 'fair') {
-                pill.style.background = 'rgba(245, 158, 11, 0.14)';
-                pill.style.color = '#d97706';
-                pill.style.borderColor = 'rgba(245, 158, 11, 0.35)';
-                pill.textContent = '⚠ Dalgalı Ağ • Jitter: ' + jitter + ' ms • Gecikme: ' + rtt + ' ms';
+              if (tier === 'good' && !mobileNetState.offline) {
+                if (pill) pill.style.setProperty('display', 'none', 'important');
               } else {
-                pill.style.background = 'rgba(16, 185, 129, 0.12)';
-                pill.style.color = '#10b981';
-                pill.style.borderColor = 'rgba(16, 185, 129, 0.28)';
-                pill.textContent = '● Hat Kalitesi İyi • Jitter: ' + jitter + ' ms (' + rtt + ' ms)';
+                if (!pill) {
+                  pill = document.createElement('button');
+                  pill.id = 'aida-incall-net-pill';
+                  pill.type = 'button';
+                  pill.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 12px;border-radius:9999px;font-size:11px;font-weight:800;border:1px solid transparent;cursor:pointer;margin:2px auto 0 auto;width:auto !important;min-height:26px !important;transition:all 0.2s ease;';
+                  pill.addEventListener('click', function(ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    window.__aidaToggleNetQualityBanner();
+                  });
+                  const firstHeaderBlock = wpActiveCard.firstElementChild;
+                  if (firstHeaderBlock && firstHeaderBlock.nextSibling) {
+                    wpActiveCard.insertBefore(pill, firstHeaderBlock.nextSibling);
+                  } else {
+                    wpActiveCard.appendChild(pill);
+                  }
+                }
+                pill.style.setProperty('display', 'inline-flex', 'important');
+                if (mobileNetState.offline) {
+                  pill.style.background = 'rgba(244, 63, 94, 0.16)';
+                  pill.style.color = '#f43f5e';
+                  pill.style.borderColor = 'rgba(244, 63, 94, 0.40)';
+                  pill.textContent = '⚠ İnternet bağlantısı koptu';
+                } else if (tier === 'poor') {
+                  pill.style.background = 'rgba(244, 63, 94, 0.14)';
+                  pill.style.color = '#f43f5e';
+                  pill.style.borderColor = 'rgba(244, 63, 94, 0.35)';
+                  pill.textContent = '⚠ Bağlantı zayıf • Ses kesintisi olabilir';
+                } else {
+                  pill.style.background = 'rgba(245, 158, 11, 0.14)';
+                  pill.style.color = '#f59e0b';
+                  pill.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+                  pill.textContent = '⚠ Bağlantı dalgalı • Seste kesinti olabilir';
+                }
               }
             }
 
             const banner = ensureMobileNetQualityBanner();
             if (!banner) return;
 
-            const isAutoWarning = (tier === 'poor' || tier === 'fair') && !mobileNetState.dismissedForCall && (Date.now() > mobileNetState.dismissedUntilTs);
-            const shouldShow = isAutoWarning || mobileNetState.manualInspectOpen;
+            const isDegraded = mobileNetState.offline || tier === 'poor' || tier === 'fair';
+            const isAutoWarning = isDegraded && !mobileNetState.dismissedForCall && (Date.now() > mobileNetState.dismissedUntilTs);
+            const shouldShow = isDegraded && (isAutoWarning || mobileNetState.manualInspectOpen);
 
             if (!shouldShow) {
               banner.setAttribute('data-hidden', '1');
@@ -8107,25 +8113,25 @@ struct PBXWebView: UIViewRepresentable {
             const subEl = banner.querySelector('#aida-net-banner-sub');
             const retestBtn = banner.querySelector('#aida-net-banner-retest-btn');
             if (retestBtn && !mobileNetState.checkingNow) {
-              retestBtn.textContent = 'Tekrar Ölç';
+              retestBtn.textContent = 'Yenile';
             }
 
             if (titleEl) {
               if (mobileNetState.offline) {
-                titleEl.textContent = 'Çağrı Ağ Bağlantısı Kopuk • Ses İletilemiyor';
+                titleEl.textContent = 'İnternet Bağlantısı Kesildi';
               } else if (tier === 'poor') {
-                titleEl.textContent = 'Çağrı Ağ Kalitesi Zayıf • Ses Kesintisi Yaşanabilir';
-              } else if (tier === 'fair') {
-                titleEl.textContent = 'Çağrı Ağ Bağlantısı Dalgalı • Высоk Jitter / Gecikme'.replace('Высоk', 'Yüksek');
+                titleEl.textContent = 'Bağlantı Kalitesi Zayıf';
               } else {
-                titleEl.textContent = 'Çağrı Ses Kalitesi İyi • Bağlantı Stabil';
+                titleEl.textContent = 'Bağlantınız Dalgalı';
               }
             }
             if (subEl) {
               if (mobileNetState.offline) {
-                subEl.textContent = 'Aktif görüşme sırasında sunucu bağlantısı kesildi.';
+                subEl.textContent = 'Lütfen Wi-Fi veya mobil veri bağlantınızı kontrol edin.';
+              } else if (tier === 'poor') {
+                subEl.textContent = 'Görüşmede ses kesintisi yaşanabilir. Daha güçlü bir ağa geçmeniz önerilir.';
               } else {
-                subEl.textContent = 'Gecikme: ' + rtt + ' ms • Jitter: ' + jitter + ' ms • Paket Kaybı: %' + loss;
+                subEl.textContent = 'Seste anlık gecikme veya kesinti yaşanabilir.';
               }
             }
           }
