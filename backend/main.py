@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.19",
+        "version": "v3.16.20",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.19",
+                "version": "v3.16.20",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Tam Ekran Aktif Çağrı Tasarımı — Ortada Tüm Kontroller, Altta Kapatma Butonu",
+                "summary": "Sadece mobil uygulamalarda (iOS & Android) aktif çağrı kartının 530px yüksekliğinde kesilmesine ve kırmızı kapatma butonunun üstte çıkmasına yol açan eski CSS özgüllük (specificity) çakışması giderildi; arayan bilgisi ve süre üstte, tüm kontrol ikonları ortadaki geniş alanda kesintisiz, kırmızı dairesel kapatma butonu ise doğrudan alt bardaki Telefon sekmesinin hemen üzerinde hizalandı.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Native Telefon Düzeni: Üstte Arayan/Süre, Ortada 4 Sütunlu İkonlar, Altta Kapatma",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js içindeki eski tek satırlı kart kuralları :not([data-aida-has-control-strip=\"1\"]) ile sınırlandırıldı; aktif çağrı kartı üst bar ile alt dock arasındaki tüm alanı dolduracak şekilde genişletildi, kapatma butonu alt bardaki Telefon sekmesinin hemen üzerine sabitlendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.19",
+                "commit_hash": "7af82ce9",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "API Hız Limiti Kurumsal Optimizasyon, JWT Doğrulanmış Oturum Karantina Koruması & Mobil Profil Sorgu İyileştirmesi",
                 "summary": "Aynı ofis NAT IP'si arkasında çoklu cihaz (Web + iOS + Android) kullanımında oturumu doğrulanmış kullanıcıların yanlışlıkla 10 dakikalık Geçici IP Karantinasına düşmesi engellendi; kurumsal hız limiti varsayılanları yükseltildi (1200 istek/dk, 300/10sn burst, 240/dk rapor) ve mobil profil senkronizasyon periyodu 5 saniyeden 30 saniyeye çekildi.",
                 "features": [

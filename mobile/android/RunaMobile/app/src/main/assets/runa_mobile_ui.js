@@ -1476,9 +1476,9 @@
                 gap: 6px !important;
               }
 
-              /* Wrapper inside Call Card: Top Caller Info + Call Controls */
-              html.aida-ios-mobile [data-aida-call-card="1"],
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl {
+              /* Wrapper inside Call Card: Top Caller Info + Call Controls (Legacy single-row cards only) */
+              html.aida-ios-mobile [data-aida-call-card="1"]:not([data-aida-has-control-strip="1"]),
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl:not([data-aida-has-control-strip="1"]) {
                 flex: 1 1 auto !important;
                 height: calc(100dvh - 210px) !important;
                 max-height: 530px !important;
@@ -1491,8 +1491,8 @@
                 overflow: hidden !important;
                 box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.12) !important;
               }
-              html.aida-ios-mobile [data-aida-call-main-row="1"],
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl > div:first-child {
+              html.aida-ios-mobile [data-aida-call-card="1"]:not([data-aida-has-control-strip="1"]) > [data-aida-call-main-row="1"],
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl:not([data-aida-has-control-strip="1"]) > div:first-child {
                 flex: 1 1 auto !important;
                 height: 100% !important;
                 display: flex !important;
@@ -1662,9 +1662,9 @@
                 height: 22px !important;
               }
 
-              /* ACTIVE CALL (IN-CALL / CALLING): 5x2 Symmetric Call Action Grid + Dedicated Bottom Centered Red Hangup Button */
+              /* ACTIVE CALL (IN-CALL / CALLING): Legacy 5x2 Grid (only when modern control strip is absent) */
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-call-ringing="1"]) [data-aida-call-controls="1"],
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-call-ringing="1"]) > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl > div:first-child > div:last-child {
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-call-ringing="1"]) > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl:not([data-aida-has-control-strip="1"]) > div:first-child > div:last-child {
                 width: 100% !important;
                 max-width: 356px !important;
                 margin: 4px auto 0 auto !important;
@@ -1763,24 +1763,42 @@
                 flex-shrink: 0 !important;
               }
 
-              /* Modern 2-Row Active Call Card Redesign (Identity -> Timer -> 4-Col Control Strip -> Red Hangup Circle) */
+              /* Modern Full-Height Native-Style Active Call Screen:
+                 Top: Caller Identity -> Timer -> Network Pill
+                 Middle (spacious): All Control Icons (4-Col Grid, unclipped)
+                 Bottom (centered right above bottom dock "Telefon" tab): Red Circular Hangup Button */
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl[data-aida-has-control-strip="1"],
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] {
-                height: auto !important;
-                min-height: calc(100dvh - 180px) !important;
-                max-height: none !important;
-                padding: 20px 16px 22px 16px !important;
-                gap: 12px !important;
-                justify-content: flex-start !important;
+                display: flex !important;
+                flex-direction: column !important;
                 align-items: center !important;
+                justify-content: flex-start !important;
+                flex: 1 1 auto !important;
+                width: 100% !important;
+                height: calc(100dvh - 176px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+                min-height: 460px !important;
+                max-height: none !important;
+                padding: 20px 16px 18px 16px !important;
+                border-radius: 30px !important;
+                gap: 8px !important;
                 overflow-y: auto !important;
                 overflow-x: hidden !important;
+                box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.14) !important;
               }
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] [data-aida-call-card="1"][data-aida-has-control-strip="1"] > [data-aida-call-main-row="1"],
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] > [data-aida-call-main-row="1"] {
                 display: contents !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-identity="1"] {
                 order: 1 !important;
+                flex-shrink: 0 !important;
+                gap: 8px !important;
+                margin-top: 2px !important;
                 margin-bottom: 2px !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-avatar="1"] {
+                width: 50px !important;
+                height: 50px !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-header-right="1"] {
                 display: contents !important;
@@ -1788,26 +1806,28 @@
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-timer-pill="1"] {
                 order: 2 !important;
                 height: 36px !important;
-                padding: 0 16px !important;
+                padding: 0 18px !important;
                 border-radius: 9999px !important;
-                margin: 0 auto !important;
+                margin: 2px auto 0 auto !important;
                 flex-shrink: 0 !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-quality-dot="1"] {
                 display: none !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] #aida-incall-net-pill {
-                order: 2 !important;
-                margin: 0 auto !important;
+                order: 3 !important;
+                margin: 2px auto 0 auto !important;
+                flex-shrink: 0 !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-control-strip="1"] {
-                order: 3 !important;
+                order: 4 !important;
                 display: grid !important;
                 grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-                gap: 8px !important;
+                gap: 10px 8px !important;
                 width: 100% !important;
-                padding: 10px 0 6px 0 !important;
-                margin-top: 4px !important;
+                padding: 16px 0 12px 0 !important;
+                margin: auto 0 !important;
+                flex-shrink: 0 !important;
                 border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
               }
               html.aida-ios-mobile [data-aida-call-control-strip="1"] > button,
@@ -1819,31 +1839,44 @@
               html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative > button {
                 width: 100% !important;
                 min-width: 0 !important;
-                height: 58px !important;
-                padding: 6px 4px !important;
-                border-radius: 16px !important;
+                height: 66px !important;
+                padding: 8px 4px !important;
+                border-radius: 18px !important;
                 display: flex !important;
                 flex-direction: column !important;
                 align-items: center !important;
                 justify-content: center !important;
-                gap: 5px !important;
+                gap: 6px !important;
+              }
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > button svg,
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative > button svg {
+                width: 20px !important;
+                height: 20px !important;
               }
               html.aida-ios-mobile [data-aida-call-control-strip="1"] button::after {
                 display: none !important;
                 content: none !important;
               }
               html.aida-ios-mobile [data-aida-call-control-strip="1"] button span {
-                font-size: 10px !important;
+                font-size: 10.5px !important;
                 font-weight: 700 !important;
                 white-space: nowrap !important;
                 overflow: hidden !important;
                 text-overflow: ellipsis !important;
                 max-width: 100% !important;
               }
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-call-ringing="1"]) [data-aida-call-card="1"][data-aida-has-control-strip="1"] button[title="Çağrıyı Sonlandır"],
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] button[title="Çağrıyı Sonlandır"] {
-                order: 4 !important;
-                margin: auto auto 0 auto !important;
+                order: 5 !important;
+                width: 68px !important;
+                height: 68px !important;
+                margin: 8px auto 2px auto !important;
                 flex-shrink: 0 !important;
+                box-shadow: 0 14px 28px -4px rgba(225, 29, 72, 0.55) !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] button[title="Çağrıyı Sonlandır"] svg {
+                width: 28px !important;
+                height: 28px !important;
               }
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-translator="1"]) [data-aida-translator-wrap="1"] {
                 display: none !important;
