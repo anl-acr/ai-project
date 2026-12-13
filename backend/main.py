@@ -40740,7 +40740,10 @@ def _collect_live_pjsip_contacts_sync() -> dict:
             rtt_val = None
             if len(parts) >= 5:
                 try:
-                    rtt_val = round(float(parts[4]), 1)
+                    import math as _math
+                    f_rtt = float(parts[4])
+                    if _math.isfinite(f_rtt):
+                        rtt_val = round(f_rtt, 1)
                 except Exception:
                     rtt_val = None
             ip_m = re.search(r"@([0-9]{1,3}(?:\.[0-9]{1,3}){3})(?::(\d+))?", sip_uri)
@@ -41250,6 +41253,17 @@ async def get_extension_360_diagnostics_endpoint(
                     await db.rollback()
                 except Exception:
                     pass
+        import math as _math
+
+        def _safe_num(v, nd=2):
+            if v is None:
+                return None
+            try:
+                fv = float(v)
+                return round(fv, nd) if _math.isfinite(fv) else None
+            except Exception:
+                return None
+
         for r_id, r_caller, r_callee, r_status, r_start, r_end, r_talk, r_ended_by, r_hangup_src in rc_rows:
             is_out = str(r_caller or "").strip() == ext
             other_num = str(r_callee if is_out else r_caller) or "-"
@@ -41272,8 +41286,8 @@ async def get_extension_360_diagnostics_endpoint(
                 "duration_sec": dur_s,
                 "ended_by": str(r_ended_by or ""),
                 "hangup_source": str(r_hangup_src or ""),
-                "mos_score": round(float(vq_t[0]), 2) if (vq_t and vq_t[0] is not None) else None,
-                "jitter_ms": round(float(vq_t[1]), 1) if (vq_t and vq_t[1] is not None) else None,
+                "mos_score": _safe_num(vq_t[0], 2) if vq_t else None,
+                "jitter_ms": _safe_num(vq_t[1], 1) if vq_t else None,
                 "quality_grade": str(vq_t[2] or "") if vq_t else "",
             })
     except Exception as e_rc:
