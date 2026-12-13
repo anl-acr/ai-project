@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.23",
+        "version": "v3.16.24",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.23",
+                "version": "v3.16.24",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Üst Ağ Uyarısı Popup'ı Kaldırıldı (Sadece Süre Altı Sade Etiket)",
+                "summary": "Sadece iOS ve Android mobil uygulamalarda arayan ismini kapatan üst kırmızı ağ uyarısı popup'ı kaldırıldı; ağ dalgalı veya zayıf olduğunda yalnızca süre sayacının hemen altındaki sade uyarı etiketi gösterilir.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Popup'sız Sade Ağ Uyarı Etiketi",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js içinde #aida-mobile-net-quality-banner popup'ı devre dışı bırakıldı; yalnızca süre altındaki #aida-incall-net-pill etiketi dalgalı/zayıf bağlantıda gösterilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.23",
+                "commit_hash": "58291f8a",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Sadeleştirilmiş Ağ Kalitesi Bildirimi (Teknik Jitter Metrikleri Kaldırıldı)",
                 "summary": "Sadece iOS ve Android mobil uygulamalarda aktif çağrı sırasındaki ağ kalitesi göstergesi sadeleştirildi: bağlantı iyi olduğunda ekranda gereksiz bildirim gösterilmez; yalnızca bağlantı dalgalı veya zayıf olduğunda Jitter/Gecikme/Paket Kaybı gibi teknik değerler olmadan sade ve anlaşılır kullanıcı uyarısı gösterilir.",
                 "features": [

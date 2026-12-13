@@ -8056,15 +8056,9 @@ struct PBXWebView: UIViewRepresentable {
                 if (pill) pill.style.setProperty('display', 'none', 'important');
               } else {
                 if (!pill) {
-                  pill = document.createElement('button');
+                  pill = document.createElement('div');
                   pill.id = 'aida-incall-net-pill';
-                  pill.type = 'button';
-                  pill.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 12px;border-radius:9999px;font-size:11px;font-weight:800;border:1px solid transparent;cursor:pointer;margin:2px auto 0 auto;width:auto !important;min-height:26px !important;transition:all 0.2s ease;';
-                  pill.addEventListener('click', function(ev) {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    window.__aidaToggleNetQualityBanner();
-                  });
+                  pill.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 12px;border-radius:9999px;font-size:11px;font-weight:800;border:1px solid transparent;cursor:default;margin:2px auto 0 auto;width:auto !important;min-height:26px !important;transition:all 0.2s ease;';
                   const firstHeaderBlock = wpActiveCard.firstElementChild;
                   if (firstHeaderBlock && firstHeaderBlock.nextSibling) {
                     wpActiveCard.insertBefore(pill, firstHeaderBlock.nextSibling);
@@ -8092,47 +8086,10 @@ struct PBXWebView: UIViewRepresentable {
               }
             }
 
-            const banner = ensureMobileNetQualityBanner();
-            if (!banner) return;
-
-            const isDegraded = mobileNetState.offline || tier === 'poor' || tier === 'fair';
-            const isAutoWarning = isDegraded && !mobileNetState.dismissedForCall && (Date.now() > mobileNetState.dismissedUntilTs);
-            const shouldShow = isDegraded && (isAutoWarning || mobileNetState.manualInspectOpen);
-
-            if (!shouldShow) {
-              banner.setAttribute('data-hidden', '1');
-              banner.style.setProperty('display', 'none', 'important');
-              return;
-            }
-
-            banner.style.removeProperty('display');
-            banner.setAttribute('data-hidden', '0');
-            banner.setAttribute('data-net-tier', tier);
-
-            const titleEl = banner.querySelector('#aida-net-banner-title');
-            const subEl = banner.querySelector('#aida-net-banner-sub');
-            const retestBtn = banner.querySelector('#aida-net-banner-retest-btn');
-            if (retestBtn && !mobileNetState.checkingNow) {
-              retestBtn.textContent = 'Yenile';
-            }
-
-            if (titleEl) {
-              if (mobileNetState.offline) {
-                titleEl.textContent = 'İnternet Bağlantısı Kesildi';
-              } else if (tier === 'poor') {
-                titleEl.textContent = 'Bağlantı Kalitesi Zayıf';
-              } else {
-                titleEl.textContent = 'Bağlantınız Dalgalı';
-              }
-            }
-            if (subEl) {
-              if (mobileNetState.offline) {
-                subEl.textContent = 'Lütfen Wi-Fi veya mobil veri bağlantınızı kontrol edin.';
-              } else if (tier === 'poor') {
-                subEl.textContent = 'Görüşmede ses kesintisi yaşanabilir. Daha güçlü bir ağa geçmeniz önerilir.';
-              } else {
-                subEl.textContent = 'Seste anlık gecikme veya kesinti yaşanabilir.';
-              }
+            // Floating top popup banner disabled on mobile: inline pill under timer is sufficient
+            const oldBanner = document.getElementById('aida-mobile-net-quality-banner');
+            if (oldBanner) {
+              oldBanner.remove();
             }
           }
 
