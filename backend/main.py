@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.28",
+        "version": "v3.16.29",
         "commit_hash": live_commit,
         "release_date": "14 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.28",
+                "version": "v3.16.29",
                 "commit_hash": live_commit,
                 "release_date": "14 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Tam Kenardan Kenara Üst Bar Düzeltmesi & Doküman Görsel Yenilemesi",
+                "summary": "Web Bento şablonunun mobil üst bara eklediği margin ve yuvarlak çerçeve kaldırılarak Runa logosu ve kulaklık butonu hem iOS hem Android'de tam kenardan kenara hizalandı; dokümantasyon görselleri ve PDF'i yeni ekran görüntüleriyle güncellenip runa-mobile-v2.9.4 etiketi tazelendi.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Çerçevesiz Tam Genişlikli Mobil Üst Bar",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js içindeki header.aida-app-topbar kuralı html.aida-ios-mobile[data-ui-template] özgüllüğüyle güncellenerek Bento/Aurora dış çerçevesi ve kenar boşlukları sıfırlandı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.28",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Runa Mobil v2.9.4 Yayın Etiketi, iOS Canlı OS Tema Düzeltmesi & Dokümantasyon Mobil Ekran Güncellemesi",
                 "summary": "iOS'ta işletim sistemi Koyu/Açık modunun anlık yansımasını engelleyen preferredColorScheme kilidi kaldırıldı; dokümantasyon portalındaki (dokuman.nornia.com.tr) Uygulamalar bölümü ve 4 mobil ekran rehberi yeni iOS/Android gerçek ekran görüntüleri ve v2.9.4 özellikleriyle güncellenip ön-derlendi.",
                 "features": [

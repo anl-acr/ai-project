@@ -279,13 +279,21 @@
                 overflow: hidden !important;
               }
 
-              /* Topbar extends seamlessly behind iOS Status Bar / Dynamic Island */
+              /* Topbar extends seamlessly edge-to-edge (overrides Bento/Aurora template frames) */
+              html.aida-ios-mobile[data-ui-template] header.aida-app-topbar,
               html.aida-ios-mobile header.aida-app-topbar {
-                padding-top: env(safe-area-inset-top, 54px) !important;
-                height: calc(48px + env(safe-area-inset-top, 54px)) !important;
-                min-height: calc(48px + env(safe-area-inset-top, 54px)) !important;
-                padding-left: 14px !important;
-                padding-right: 14px !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                border-radius: 0 !important;
+                border: none !important;
+                border-bottom: 1px solid rgba(226, 232, 240, 0.85) !important;
+                box-shadow: none !important;
+                padding-top: env(safe-area-inset-top, 0px) !important;
+                height: calc(50px + env(safe-area-inset-top, 0px)) !important;
+                min-height: calc(50px + env(safe-area-inset-top, 0px)) !important;
+                padding-left: 16px !important;
+                padding-right: 16px !important;
                 padding-bottom: 0 !important;
                 gap: 6px !important;
                 flex-shrink: 0 !important;
@@ -295,8 +303,21 @@
                 transform: none !important;
                 background: #ffffff !important;
               }
+              html.aida-ios-mobile.dark[data-ui-template] header.aida-app-topbar,
               html.aida-ios-mobile.dark header.aida-app-topbar {
                 background: #0f172a !important;
+                border-bottom: 1px solid rgba(51, 65, 85, 0.55) !important;
+                box-shadow: none !important;
+              }
+              html.aida-ios-mobile[data-ui-template] .aida-app-shell {
+                background-color: #f8fafc !important;
+              }
+              html.aida-ios-mobile.dark[data-ui-template] .aida-app-shell {
+                background-color: #020617 !important;
+              }
+              html.aida-ios-mobile[data-ui-template] .aida-app-shell > main > div:not(header) {
+                border-top-left-radius: 0 !important;
+                border-top-right-radius: 0 !important;
               }
 
               /* Hide long subtitle "TEMSİLCİ ÇAĞRI PANELİ" in topbar */
