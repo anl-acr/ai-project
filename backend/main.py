@@ -60499,18 +60499,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.25",
+        "version": "v3.16.26",
         "commit_hash": live_commit,
-        "release_date": "13 Aralık 2026",
+        "release_date": "14 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
+                "version": "v3.16.26",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Canlı Sürüm (Güncel)",
+                "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Hoparlör Butonu, Tema/Sürüm Alt Bilgisi ve Mağaza Hazırlığı (v2.9.4)",
+                "summary": "Sadece iOS ve Android mobil uygulamalarda aktif görüşme kontrol şeridine native destekli Hoparlör (ahize/hoparlör) butonu, Daha Fazlası menüsünün altına Koyu/Açık Tema geçişi ve Runa v2.9.4 sürüm rozeti eklendi; telefonlar için dikey ekran kilidi, iOS Bundle ID birleştirmesi (com.runa.mobile), Apple PrivacyInfo.xcprivacy manifesti ve Android izin/network_security_config mağaza uyumluluk temizliği tamamlandı.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Native Hoparlör Anahtarı, Dikey Ekran Kilidi & Daha Fazlası Alt Bilgisi",
+                        "desc": "Aktif çağrı kontrol şeridine AVAudioSession (iOS) ve AudioManager (Android) üzerinden ses çıkışını anında değiştiren Hoparlör butonu eklendi; telefonlarda dikey yönlendirme kilitlendi ve Daha Fazlası menüsüne Koyu/Açık Tema + Runa v2.9.4 alt satırı yerleştirildi."
+                    },
+                    {
+                        "category": "App Store & Google Play Hazırlığı",
+                        "title": "Bundle ID Birliği (com.runa.mobile), PrivacyInfo.xcprivacy & Android İzin Temizliği",
+                        "desc": "iOS Bundle ID ve Entitlements com.runa.mobile olarak birleştirildi, Apple zorunlu PrivacyInfo.xcprivacy eklendi; Android manifestinden kullanılmayan SYSTEM_ALERT_WINDOW/DISABLE_KEYGUARD izinleri kaldırılıp network_security_config.xml tanımlandı (v2.9.4)."
+                    }
+                ]
+            },
+            {
                 "version": "v3.16.25",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
-                "badge": "Canlı Sürüm (Güncel)",
-                "badge_type": "current",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Runa Mobil (iOS & Android) Daha Fazlası Menüsüne Hesap Başlığı ve Güvenli Çıkış Yap Akışı Eklendi",
                 "summary": "Sadece iOS ve Android mobil uygulamalarda Daha Fazlası menüsünün en üstüne bağlı hesap/dahili bilgisi, en altına ise onay pencereli kırmızı Çıkış Yap butonu eklendi; onaylandığında santrale unregister bildirimi gönderilip WebView çerezleri ve Android VoIP arka plan servisi temizlenerek doğrudan QR/Giriş ekranına dönülür.",
                 "features": [

@@ -267,7 +267,7 @@ class AppConfigStore private constructor(context: Context) {
         }
         return JSONObject().apply {
             put("appName", "Runa")
-            put("version", "2.9.3")
+            put("version", "2.9.4")
             put("serverHost", _serverHost.value)
             put("uiOrigin", _uiOrigin.value)
             put("apiOrigin", _apiOrigin.value)

@@ -59,7 +59,7 @@ object PBXNetworkService {
         conn.requestMethod = method
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
-        conn.setRequestProperty("User-Agent", "Runa-Android/2.9.3")
+        conn.setRequestProperty("User-Agent", "Runa-Android/2.9.4")
         return conn
     }
 
@@ -343,7 +343,7 @@ object PBXNetworkService {
             put("url", extractedTargetUrl)
             put("platform", "mobile-android")
             put("client_type", "mobile")
-            put("device_name", "Runa Android v2.9.3")
+            put("device_name", "Runa Android v2.9.4")
         }
         conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
 

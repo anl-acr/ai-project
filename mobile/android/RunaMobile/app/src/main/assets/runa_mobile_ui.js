@@ -828,6 +828,66 @@
               html.dark .aida-ios-more-logout {
                 color: #fb7185 !important;
               }
+              .aida-ios-more-footer {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 8px !important;
+                padding: 8px 6px 2px 6px !important;
+                margin-top: 4px !important;
+                border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+              }
+              .aida-ios-more-theme-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                padding: 6px 10px !important;
+                border-radius: 10px !important;
+                border: 1px solid rgba(148, 163, 184, 0.28) !important;
+                background: rgba(148, 163, 184, 0.1) !important;
+                color: #334155 !important;
+                font-size: 11px !important;
+                font-weight: 700 !important;
+                cursor: pointer !important;
+                line-height: 1 !important;
+              }
+              html.dark .aida-ios-more-theme-btn {
+                border-color: rgba(71, 85, 105, 0.75) !important;
+                background: rgba(30, 41, 59, 0.75) !important;
+                color: #e2e8f0 !important;
+              }
+              .aida-ios-more-version {
+                font-size: 10.5px !important;
+                font-weight: 700 !important;
+                color: #64748b !important;
+                letter-spacing: 0.01em !important;
+                white-space: nowrap !important;
+              }
+              html.dark .aida-ios-more-version {
+                color: #94a3b8 !important;
+              }
+              html.aida-ios-mobile #aida-mobile-speaker-btn {
+                border: 1px solid rgba(203, 213, 225, 0.9) !important;
+                background: rgba(248, 250, 252, 0.95) !important;
+                color: #334155 !important;
+                cursor: pointer !important;
+                transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+              }
+              html.aida-ios-mobile.dark #aida-mobile-speaker-btn {
+                border-color: rgba(51, 65, 85, 0.85) !important;
+                background: rgba(30, 41, 59, 0.72) !important;
+                color: #e2e8f0 !important;
+              }
+              html.aida-ios-mobile #aida-mobile-speaker-btn[data-speaker-on="1"] {
+                border-color: rgba(16, 185, 129, 0.5) !important;
+                background: rgba(16, 185, 129, 0.15) !important;
+                color: #059669 !important;
+              }
+              html.aida-ios-mobile.dark #aida-mobile-speaker-btn[data-speaker-on="1"] {
+                border-color: rgba(16, 185, 129, 0.45) !important;
+                background: rgba(16, 185, 129, 0.16) !important;
+                color: #34d399 !important;
+              }
               #aida-mobile-logout-modal-backdrop {
                 position: fixed !important;
                 inset: 0 !important;
@@ -4086,6 +4146,14 @@
                 `;
 
                 const logoutIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`;
+                const isDarkPop = document.documentElement.classList.contains('dark');
+                const themeIconSvg = isDarkPop
+                  ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`
+                  : `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+                const themeBtnLabel = isDarkPop
+                  ? (curLang === 'en' ? 'Light Mode' : 'Açık Tema')
+                  : (curLang === 'en' ? 'Dark Mode' : 'Koyu Tema');
+                const appVerLabel = (window.aidaDesktop && window.aidaDesktop.version) || (window.__AIDA_BOOT_STATE__ && window.__AIDA_BOOT_STATE__.version) || '2.9.4';
                 const logoutSectionHtml = `
                   <div class="aida-ios-more-divider"></div>
                   <button type="button" class="aida-ios-more-item aida-ios-more-logout" data-more-logout-trigger="1" data-active="0">
@@ -4094,6 +4162,13 @@
                       <div class="aida-ios-more-item-title">${curLang === 'en' ? 'Sign Out' : 'Çıkış Yap'}</div>
                     </div>
                   </button>
+                  <div class="aida-ios-more-footer">
+                    <button type="button" class="aida-ios-more-theme-btn" data-more-theme-toggle="1">
+                      ${themeIconSvg}
+                      <span>${themeBtnLabel}</span>
+                    </button>
+                    <span class="aida-ios-more-version">Runa v${appVerLabel}</span>
+                  </div>
                 `;
 
                 popover.innerHTML = accountHeaderHtml + itemsHtml + profilesSectionHtml + logoutSectionHtml;
@@ -4134,6 +4209,23 @@
                     moreProfilesExpanded = false;
                     renderBottomFloatingDock();
                     openMobileLogoutConfirmModal();
+                  });
+                }
+                const moreThemeBtn = popover.querySelector('button[data-more-theme-toggle="1"]');
+                if (moreThemeBtn) {
+                  moreThemeBtn.addEventListener('click', function(ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    const webThemeBtn = document.querySelector('header button[title*="Aydınlık Mod"], header button[title*="Karanlık Mod"], button[title="Aydınlık Mod"], button[title="Karanlık Mod"]');
+                    if (webThemeBtn) {
+                      webThemeBtn.click();
+                    } else {
+                      const nextDark = !document.documentElement.classList.contains('dark');
+                      document.documentElement.classList.toggle('dark', nextDark);
+                      try { localStorage.setItem('theme', nextDark ? 'dark' : 'light'); } catch (e) {}
+                      postToNative('syncThemeMode', { dark: nextDark });
+                    }
+                    setTimeout(function() { renderBottomFloatingDock(); }, 45);
                   });
                 }
               }
@@ -5700,6 +5792,34 @@
                         controlStripEl.setAttribute('data-aida-call-control-strip', '1');
                       }
                       controlStripEl.removeAttribute('data-aida-incall-notes-sheet');
+                      if (!controlStripEl.querySelector('#aida-mobile-speaker-btn')) {
+                        const spkBtn = document.createElement('button');
+                        spkBtn.id = 'aida-mobile-speaker-btn';
+                        spkBtn.type = 'button';
+                        spkBtn.setAttribute('title', 'Hoparlör');
+                        const renderSpkBtn = function() {
+                          const on = Boolean(window.__aidaMobileSpeakerOn);
+                          spkBtn.setAttribute('data-speaker-on', on ? '1' : '0');
+                          const svgHtml = on
+                            ? '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
+                            : '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
+                          spkBtn.innerHTML = svgHtml + '<span>Hoparlör</span>';
+                        };
+                        renderSpkBtn();
+                        spkBtn.addEventListener('click', function(ev) {
+                          ev.preventDefault();
+                          ev.stopPropagation();
+                          window.__aidaMobileSpeakerOn = !window.__aidaMobileSpeakerOn;
+                          renderSpkBtn();
+                          postToNative('toggleSpeaker', { enabled: Boolean(window.__aidaMobileSpeakerOn) });
+                        });
+                        const holdBtnRef = controlStripEl.querySelector('button[title="Beklemeye Al"], button[title="Devam Et"]') || controlStripEl.querySelector('button[title="Sessize Al"], button[title="Sesi Aç"]');
+                        if (holdBtnRef && holdBtnRef.parentElement === controlStripEl) {
+                          holdBtnRef.insertAdjacentElement('afterend', spkBtn);
+                        } else {
+                          controlStripEl.appendChild(spkBtn);
+                        }
+                      }
                     } else {
                       callCard.removeAttribute('data-aida-has-control-strip');
                     }
@@ -5801,6 +5921,11 @@
                     wpRoot.removeAttribute('data-show-incall-keypad');
                     wpRoot.removeAttribute('data-show-incall-notes');
                     wpRoot.removeAttribute('data-show-incall-translator');
+                    if (window.__aidaMobileSpeakerOn) {
+                      window.__aidaMobileSpeakerOn = false;
+                      postToNative('toggleSpeaker', { enabled: false });
+                    }
+                    wpRoot.querySelectorAll('#aida-mobile-speaker-btn').forEach(function(el) { el.remove(); });
                   }
                 }
                 if (wpRoot.getAttribute('data-call-ringing') !== nextRingAttr) {

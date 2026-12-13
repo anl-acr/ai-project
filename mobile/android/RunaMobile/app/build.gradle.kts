@@ -12,8 +12,8 @@ android {
     applicationId = "com.runa.mobile"
     minSdk = 26
     targetSdk = 35
-    versionCode = 293
-    versionName = "2.9.3"
+    versionCode = 294
+    versionName = "2.9.4"
   }
 
   buildTypes {

@@ -437,7 +437,7 @@ final class PBXNetworkService {
                 "token": tokenVal,
                 "url": extractedTargetUrl,
                 "platform": "mobile-ios",
-                "device_name": "iOS (\(deviceModel)) — Runa v2.9.3"
+                "device_name": "iOS (\(deviceModel)) — Runa v2.9.4"
             ],
             timeout: 6.5
         )

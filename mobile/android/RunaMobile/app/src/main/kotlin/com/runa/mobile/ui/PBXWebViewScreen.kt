@@ -3,6 +3,9 @@ package com.runa.mobile.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
@@ -54,6 +57,36 @@ class RunaJsBridge(
                     }
                     "syncThemeMode" -> {
                         store.setWebDarkMode(payload.optBoolean("dark", false))
+                    }
+                    "toggleSpeaker" -> {
+                        val enabled = payload.optBoolean("enabled", false)
+                        store.updateLiveState { it.copy(isSpeakerOn = enabled) }
+                        try {
+                            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                            if (am != null) {
+                                am.mode = AudioManager.MODE_IN_COMMUNICATION
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    if (enabled) {
+                                        val spk = am.availableCommunicationDevices.firstOrNull {
+                                            it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                                        }
+                                        if (spk != null) {
+                                            am.setCommunicationDevice(spk)
+                                        } else {
+                                            @Suppress("DEPRECATION")
+                                            am.isSpeakerphoneOn = true
+                                        }
+                                    } else {
+                                        am.clearCommunicationDevice()
+                                        @Suppress("DEPRECATION")
+                                        am.isSpeakerphoneOn = false
+                                    }
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    am.isSpeakerphoneOn = enabled
+                                }
+                            }
+                        } catch (_: Exception) {}
                     }
                     "sipInviteArrived" -> {
                         val caller = payload.optString("caller", "")
@@ -242,7 +275,7 @@ fun PBXWebViewScreen(
                         allowFileAccess = true
                         allowContentAccess = true
                         mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        userAgentString = "$userAgentString RunaMobileAndroid/2.9.3"
+                        userAgentString = "$userAgentString RunaMobileAndroid/2.9.4"
                     }
 
                     val cm = CookieManager.getInstance()

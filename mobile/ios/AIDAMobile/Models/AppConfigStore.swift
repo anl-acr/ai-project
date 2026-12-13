@@ -105,7 +105,7 @@ final class AppConfigStore: ObservableObject {
     var pendingNotificationNav: [String: Any]? = nil
 
     let appName = "Runa"
-    let appVersion = "2.9.3"
+    let appVersion = "2.9.4"
 
     private struct PersistedBlob: Codable {
         var serverHost: String

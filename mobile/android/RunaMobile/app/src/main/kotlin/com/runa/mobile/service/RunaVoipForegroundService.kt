@@ -673,7 +673,7 @@ class RunaVoipForegroundService : Service() {
                         "Call-ID: $regCallId",
                         "CSeq: $cseq REGISTER",
                         "Contact: <sip:$contactUser@$viaHost;transport=ws>;expires=300",
-                        "User-Agent: Runa-Android-VoIP-Service/2.9.3"
+                        "User-Agent: Runa-Android-VoIP-Service/2.9.4"
                     )
                     if (!authHeader.isNullOrEmpty()) {
                         lines.add("Authorization: $authHeader")

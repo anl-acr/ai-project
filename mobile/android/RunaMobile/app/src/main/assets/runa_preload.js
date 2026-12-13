@@ -168,7 +168,7 @@
             isMobile: true,
             platform: "ios",
             appName: (bootState && bootState.appName) || "Runa",
-            version: (bootState && bootState.version) || "2.9.3",
+            version: (bootState && bootState.version) || "2.9.4",
             getConfigSync: function() {
               return bootState || {};
             },
