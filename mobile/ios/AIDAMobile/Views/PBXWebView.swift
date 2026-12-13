@@ -1855,8 +1855,7 @@ struct PBXWebView: UIViewRepresentable {
               }
 
               /* Hide Disposition & Call Note Bar inside Call Card unless "Not & Kod" button is opened */
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-notes="1"]) [data-aida-incall-notes-sheet="1"],
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-notes="1"]) > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl > div.pt-3.border-t {
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-notes="1"]) [data-aida-incall-notes-sheet="1"] {
                 display: none !important;
               }
 
@@ -1864,8 +1863,7 @@ struct PBXWebView: UIViewRepresentable {
               #aida-ios-notes-sheet-header {
                 display: none;
               }
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-notes="1"] [data-aida-incall-notes-sheet="1"],
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-notes="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl > div.pt-3.border-t {
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-notes="1"] [data-aida-incall-notes-sheet="1"] {
                 display: flex !important;
                 flex-direction: column !important;
                 gap: 14px !important;
@@ -1875,6 +1873,8 @@ struct PBXWebView: UIViewRepresentable {
                 top: 46% !important;
                 transform: translateY(-50%) !important;
                 max-width: 390px !important;
+                max-height: 78vh !important;
+                overflow-y: auto !important;
                 margin: 0 auto !important;
                 padding: 18px 16px !important;
                 border-radius: 26px !important;
@@ -1883,8 +1883,7 @@ struct PBXWebView: UIViewRepresentable {
                 z-index: 9700 !important;
                 box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.45), 0 0 0 100vmax rgba(15, 23, 42, 0.55) !important;
               }
-              html.dark.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-notes="1"] [data-aida-incall-notes-sheet="1"],
-              html.dark.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-notes="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl > div.pt-3.border-t {
+              html.dark.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-notes="1"] [data-aida-incall-notes-sheet="1"] {
                 background: #0f172a !important;
                 border-color: rgba(51, 65, 85, 0.9) !important;
               }
@@ -2407,13 +2406,127 @@ struct PBXWebView: UIViewRepresentable {
                 justify-self: center !important;
                 width: 64px !important;
                 height: 64px !important;
+                padding: 0 !important;
+                gap: 0 !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
                 border-radius: 9999px !important;
-                margin-top: 4px !important;
+                margin-top: 6px !important;
                 box-shadow: 0 14px 28px -4px rgba(225, 29, 72, 0.50) !important;
               }
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-call-ringing="1"]) button[title="Çağrıyı Sonlandır"] span {
+                display: none !important;
+              }
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-call-ringing="1"]) button[title="Çağrıyı Sonlandır"] svg {
-                width: 25px !important;
-                height: 25px !important;
+                width: 26px !important;
+                height: 26px !important;
+                flex-shrink: 0 !important;
+              }
+
+              /* Modern 2-Row Active Call Card Redesign (Identity -> Timer -> 4-Col Control Strip -> Red Hangup Circle) */
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] {
+                height: auto !important;
+                min-height: calc(100dvh - 180px) !important;
+                max-height: none !important;
+                padding: 20px 16px 22px 16px !important;
+                gap: 12px !important;
+                justify-content: flex-start !important;
+                align-items: center !important;
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] > [data-aida-call-main-row="1"] {
+                display: contents !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-identity="1"] {
+                order: 1 !important;
+                margin-bottom: 2px !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-header-right="1"] {
+                display: contents !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-timer-pill="1"] {
+                order: 2 !important;
+                height: 36px !important;
+                padding: 0 16px !important;
+                border-radius: 9999px !important;
+                margin: 0 auto !important;
+                flex-shrink: 0 !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-quality-dot="1"] {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] #aida-incall-net-pill {
+                order: 2 !important;
+                margin: 0 auto !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-control-strip="1"] {
+                order: 3 !important;
+                display: grid !important;
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+                gap: 8px !important;
+                width: 100% !important;
+                padding: 10px 0 6px 0 !important;
+                margin-top: 4px !important;
+                border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+              }
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > button,
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative {
+                width: 100% !important;
+                min-width: 0 !important;
+              }
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > button,
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative > button {
+                width: 100% !important;
+                min-width: 0 !important;
+                height: 58px !important;
+                padding: 6px 4px !important;
+                border-radius: 16px !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 5px !important;
+              }
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] button::after {
+                display: none !important;
+                content: none !important;
+              }
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] button span {
+                font-size: 10px !important;
+                font-weight: 700 !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                max-width: 100% !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] button[title="Çağrıyı Sonlandır"] {
+                order: 4 !important;
+                margin: auto auto 0 auto !important;
+                flex-shrink: 0 !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-translator="1"]) [data-aida-translator-wrap="1"] {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] [data-aida-translator-wrap="1"] {
+                display: flex !important;
+                flex-direction: column !important;
+                position: fixed !important;
+                left: 12px !important;
+                right: 12px !important;
+                top: 10% !important;
+                bottom: 12% !important;
+                height: auto !important;
+                max-height: none !important;
+                z-index: 9700 !important;
+                padding: 12px !important;
+                border-radius: 24px !important;
+                background: #0f172a !important;
+                box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55), 0 0 0 100vmax rgba(15, 23, 42, 0.65) !important;
+              }
+              html:not(.dark).aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] [data-aida-translator-wrap="1"] {
+                background: #ffffff !important;
               }
 
               /* Center Transfer & Conference Popovers on Mobile Screen with Solid Opaque Background & Searchable Directory List */
@@ -5667,6 +5780,22 @@ struct PBXWebView: UIViewRepresentable {
                     const mainRow = Array.from(callCard.children).find(function(ch) {
                       return ch.tagName === 'DIV' && ch.querySelector('h2');
                     }) || callCard.querySelector(':scope > div:first-of-type');
+                    // Detect modern separate control strip sibling (Sessiz/Beklet/Aktar/Tuşlar...)
+                    const controlStripEl = Array.from(callCard.children).find(function(ch) {
+                      return ch !== mainRow && ch.tagName === 'DIV' && ch.querySelector('button[title="Sessize Al"], button[title="Sesi Aç"], button[title="Beklemeye Al"], button[title="Devam Et"]');
+                    });
+                    if (controlStripEl) {
+                      if (callCard.getAttribute('data-aida-has-control-strip') !== '1') {
+                        callCard.setAttribute('data-aida-has-control-strip', '1');
+                      }
+                      if (controlStripEl.getAttribute('data-aida-call-control-strip') !== '1') {
+                        controlStripEl.setAttribute('data-aida-call-control-strip', '1');
+                      }
+                      controlStripEl.removeAttribute('data-aida-incall-notes-sheet');
+                    } else {
+                      callCard.removeAttribute('data-aida-has-control-strip');
+                    }
+
                     if (mainRow) {
                       if (mainRow.getAttribute('data-aida-call-main-row') !== '1') {
                         mainRow.setAttribute('data-aida-call-main-row', '1');
@@ -5695,15 +5824,39 @@ struct PBXWebView: UIViewRepresentable {
                           }
                         }
                       }
-                      if (controlsBar && controlsBar !== identityBlock && controlsBar.getAttribute('data-aida-call-controls') !== '1') {
-                        controlsBar.setAttribute('data-aida-call-controls', '1');
+                      if (controlsBar && controlsBar !== identityBlock) {
+                        if (controlStripEl) {
+                          controlsBar.removeAttribute('data-aida-call-controls');
+                          if (controlsBar.getAttribute('data-aida-call-header-right') !== '1') {
+                            controlsBar.setAttribute('data-aida-call-header-right', '1');
+                          }
+                          Array.from(controlsBar.children).forEach(function(hc) {
+                            if (hc.tagName === 'BUTTON' && hc.getAttribute('title') === 'Çağrıyı Sonlandır') return;
+                            if (hc.querySelector('.tabular-nums') || /\\d{2}:\\d{2}/.test(hc.textContent || '')) {
+                              hc.setAttribute('data-aida-call-timer-pill', '1');
+                            } else if (hc.id !== 'aida-ios-incall-keypad-btn' && hc.id !== 'aida-ios-incall-notes-btn') {
+                              hc.setAttribute('data-aida-call-quality-dot', '1');
+                            }
+                          });
+                        } else if (controlsBar.getAttribute('data-aida-call-controls') !== '1') {
+                          controlsBar.setAttribute('data-aida-call-controls', '1');
+                        }
                       }
                     }
                     Array.from(callCard.children).forEach(function(ch) {
+                      if (ch === mainRow || ch === controlStripEl) return;
                       const chTxt = (ch.textContent || '').trim();
                       if (chTxt.includes('Mikrofon') && chTxt.includes('Hoparlör')) {
                         if (ch.getAttribute('data-aida-call-audiobars') !== '1') {
                           ch.setAttribute('data-aida-call-audiobars', '1');
+                        }
+                      } else if (chTxt.includes('Sonuç Kodu')) {
+                        if (ch.getAttribute('data-aida-incall-notes-sheet') !== '1') {
+                          ch.setAttribute('data-aida-incall-notes-sheet', '1');
+                        }
+                      } else if (chTxt.includes('Canlı Konuşma & Çeviri') || chTxt.includes('Canlı Çeviri')) {
+                        if (ch.getAttribute('data-aida-translator-wrap') !== '1') {
+                          ch.setAttribute('data-aida-translator-wrap', '1');
                         }
                       } else if (chTxt.includes('Canlı CRM Müşteri Kartı') || chTxt.includes('CANLI CRM MÜŞTERİ KARTI')) {
                         if (ch.getAttribute('data-aida-call-crm') !== '1') {
@@ -5775,7 +5928,10 @@ struct PBXWebView: UIViewRepresentable {
                 }
 
                 // Inject Header + Close button inside In-Call Disposition & Notes Sheet and tag its sub-sections
-                const inCallNotesBar = wpRoot.querySelector('div.p-5.rounded-3xl > div.pt-3.border-t');
+                const inCallNotesBar = wpRoot.querySelector('[data-aida-incall-notes-sheet="1"]')
+                  || Array.from(wpRoot.querySelectorAll('div.p-5.rounded-3xl > div')).find(function(el) {
+                    return el.getAttribute('data-aida-call-control-strip') !== '1' && (el.textContent || '').includes('Sonuç Kodu');
+                  });
                 if (inCallNotesBar) {
                   if (inCallNotesBar.getAttribute('data-aida-incall-notes-sheet') !== '1') {
                     inCallNotesBar.setAttribute('data-aida-incall-notes-sheet', '1');
@@ -5822,7 +5978,8 @@ struct PBXWebView: UIViewRepresentable {
                 // Tag & Adapt LiveTranslatorPanel wrapper and inner card ONLY when call is active
                 if (isCallActive) {
                   const activeCallCardEl = wpRoot.querySelector('[data-aida-call-card="1"]');
-                  const translatorWrap = activeCallCardEl ? activeCallCardEl.nextElementSibling : null;
+                  const translatorWrap = wpRoot.querySelector('[data-aida-translator-wrap="1"]')
+                    || (activeCallCardEl ? activeCallCardEl.nextElementSibling : null);
                   if (translatorWrap) {
                     if (translatorWrap.getAttribute('data-aida-translator-wrap') !== '1') {
                       translatorWrap.setAttribute('data-aida-translator-wrap', '1');
@@ -6053,7 +6210,45 @@ struct PBXWebView: UIViewRepresentable {
 
                 // Inject In-Call Keypad ("Tuşlar") & Notes ("Not & Kod") Toggle Buttons & Label All WebPhone Call Controls
                 const hangupBtn = wpRoot.querySelector('button[title="Çağrıyı Sonlandır"]');
-                if (isCallActive && !isRinging && hangupBtn && hangupBtn.parentElement) {
+                const modernStrip = wpRoot.querySelector('[data-aida-call-control-strip="1"]');
+                if (isCallActive && !isRinging && modernStrip) {
+                  // Modern 2-row card: control strip already has labeled Sessiz/Beklet/Aktar/Tuşlar/Çeviri buttons.
+                  // Remove stale injected buttons from headerRight and add a sleek "Not & Kod" tile directly into modernStrip.
+                  wpRoot.querySelectorAll('#aida-ios-incall-keypad-btn').forEach(function(el) { el.remove(); });
+                  const staleNotesInHeader = hangupBtn && hangupBtn.parentElement
+                    ? hangupBtn.parentElement.querySelector('#aida-ios-incall-notes-btn')
+                    : null;
+                  if (staleNotesInHeader) staleNotesInHeader.remove();
+
+                  let stripNotesBtn = modernStrip.querySelector('#aida-ios-incall-notes-btn');
+                  if (!stripNotesBtn) {
+                    stripNotesBtn = document.createElement('button');
+                    stripNotesBtn.id = 'aida-ios-incall-notes-btn';
+                    stripNotesBtn.type = 'button';
+                    stripNotesBtn.title = 'Görüşme Notu & Sonuç Kodu';
+                    stripNotesBtn.className = 'h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer bg-slate-50 border-slate-200/90 text-slate-600 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200';
+                    stripNotesBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="text-[10px] font-bold leading-none">Not &amp; Kod</span>`;
+                    stripNotesBtn.addEventListener('click', function(ev) {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      const cur = wpRoot.getAttribute('data-show-incall-notes') === '1';
+                      wpRoot.setAttribute('data-show-incall-notes', cur ? '0' : '1');
+                      wpRoot.setAttribute('data-show-incall-translator', '0');
+                    });
+                    modernStrip.appendChild(stripNotesBtn);
+                  }
+                  const trToggleBtn = modernStrip.querySelector('button[title*="Çeviri"]');
+                  if (trToggleBtn && !trToggleBtn.__aidaMobileTrBound) {
+                    trToggleBtn.__aidaMobileTrBound = true;
+                    trToggleBtn.addEventListener('click', function() {
+                      setTimeout(function() {
+                        const cur = wpRoot.getAttribute('data-show-incall-translator') === '1';
+                        wpRoot.setAttribute('data-show-incall-translator', cur ? '0' : '1');
+                        wpRoot.setAttribute('data-show-incall-notes', '0');
+                      }, 30);
+                    });
+                  }
+                } else if (isCallActive && !isRinging && hangupBtn && hangupBtn.parentElement) {
                   const ctrlBar = hangupBtn.parentElement;
                   let kpBtn = ctrlBar.querySelector('#aida-ios-incall-keypad-btn');
                   if (!kpBtn) {

@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.17",
+        "version": "v3.16.18",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.17",
+                "version": "v3.16.18",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Aktif Çağrı Ekranı Düzeni & Kontrol Izgarası Düzeltmesi",
+                "summary": "Yeni 2 satırlı AgentWebphoneTab aktif çağrı kartında kontrol çubuğunun (Sessiz/Beklet/Aktar/Konferans/Tuşlar/Çeviri) gizlenmesine ve Sonuç Kodu ile Canlı Çeviri panellerinin çakışmasına yol açan mobil seçiciler düzeltildi; süre sayacı ortalandı, kırmızı kapatma butonu temiz dairesel ikona dönüştürüldü.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "4 Sütunlu Aktif Çağrı Kontrolleri, Temiz Kapatma Butonu & Çakışmasız Not/Çeviri",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js içindeki aktif çağrı kartı içerik bazlı etiketlemeye geçirildi; tüm kontrol butonları 4 sütunlu simetrik ızgarada görünür hale getirildi, Sonuç Kodu & Not ile Canlı Çeviri yalnızca ilgili butona basıldığında açılır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.17",
+                "commit_hash": "cb1b71a0",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (Android & iOS) Gelen Çağrı Cevapla Bildirimi & Uygulama İçi Yanıtlama Ekranı Düzeltmesi",
                 "summary": "Android gelen çağrı bildirimindeki Cevapla aksiyonu PendingIntent.getActivity ile doğrudan MainActivity'yi öne açacak şekilde güncellendi; iOS ve Android'de gelen SIP INVITE paketindeki _mob@ -> _pc@ yanlış dönüşümü düzeltildi ve p-8 Hero Ringing kartı ile otomatik webphone odaklaması eklendi.",
                 "features": [
