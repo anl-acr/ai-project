@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.16",
+        "version": "v3.16.17",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.16",
+                "version": "v3.16.17",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (Android & iOS) Gelen Çağrı Cevapla Bildirimi & Uygulama İçi Yanıtlama Ekranı Düzeltmesi",
+                "summary": "Android gelen çağrı bildirimindeki Cevapla aksiyonu PendingIntent.getActivity ile doğrudan MainActivity'yi öne açacak şekilde güncellendi; iOS ve Android'de gelen SIP INVITE paketindeki _mob@ -> _pc@ yanlış dönüşümü düzeltildi ve p-8 Hero Ringing kartı ile otomatik webphone odaklaması eklendi.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (Android & iOS)",
+                        "title": "Bildirimden Cevapla ile Öne Açma & Uygulama İçi Gelen Çağrı Kartı",
+                        "desc": "RunaVoipForegroundService.kt ve MainActivity.kt Android 12–16 BAL kurallarına uyumlu hale getirildi; PBXWebView.swift, runa_preload.js ve runa_mobile_ui.js içindeki SIP Contact yeniden yazma ve Hero Ringing (p-8) seçicileri düzeltildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.16",
+                "commit_hash": "20c41df9",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Üst Bar Sadeleştirme, Logo Eşitleme ve Daha Fazlası Profil Seçici",
                 "summary": "Yalnızca iOS ve Android mobil uygulamalarına özel olarak dil seçici kaldırıldı, Android üst barından bildirim/tema/bilgi/avatar ikonları gizlendi, sol üst Runa logosu tıklanamaz yapılıp iOS'taki dairesel kırpılma giderildi ve Daha Fazlası menüsüne canlı Profiller seçicisi eklendi.",
                 "features": [

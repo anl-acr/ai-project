@@ -325,8 +325,13 @@ class RunaVoipForegroundService : Service() {
 
     private fun showFullScreenIncomingCallNotification(callerNumber: String, callerName: String) {
         val fullScreenIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             putExtra("incoming_call", true)
+            putExtra("caller_number", callerNumber)
+            putExtra("caller_name", callerName)
         }
         val fullScreenPi = PendingIntent.getActivity(
             this,
@@ -335,10 +340,20 @@ class RunaVoipForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val answerIntent = Intent(this, RunaVoipForegroundService::class.java).apply {
+        // MUST use PendingIntent.getActivity (NOT getService) so Android 12–16 BAL rules
+        // always allow bringing MainActivity directly to the foreground when user taps "Cevapla".
+        val answerIntent = Intent(this, MainActivity::class.java).apply {
             action = ACTION_ANSWER_CALL
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            putExtra("action_answer_call", true)
+            putExtra("incoming_call", true)
+            putExtra("caller_number", callerNumber)
+            putExtra("caller_name", callerName)
         }
-        val answerPi = PendingIntent.getService(
+        val answerPi = PendingIntent.getActivity(
             this,
             202,
             answerIntent,
@@ -370,6 +385,7 @@ class RunaVoipForegroundService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setContentIntent(fullScreenPi)
             .setFullScreenIntent(fullScreenPi, true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Reddet", rejectPi)
             .addAction(android.R.drawable.ic_menu_call, "Cevapla", answerPi)
@@ -433,13 +449,27 @@ class RunaVoipForegroundService : Service() {
         cancelIncomingCallNotification()
         store.hasUserAnsweredCurrentCall = true
 
-        val wasLocked = store.liveState.value.incomingCallWasLocked
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val isLockedNow = km?.isKeyguardLocked == true
         store.updateLiveState {
             it.copy(
                 callStatus = "InCall",
-                isCallKitUIPresented = wasLocked
+                incomingCallWasLocked = isLockedNow,
+                isCallKitUIPresented = isLockedNow
             )
         }
+
+        // Bring MainActivity to foreground if answered via system/Telecom while app is in background
+        try {
+            val fgIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                putExtra("open_subtab", "webphone")
+            }
+            startActivity(fgIntent)
+        } catch (_: Exception) {}
 
         // Route audio to voice communication
         try {
@@ -464,6 +494,7 @@ class RunaVoipForegroundService : Service() {
             put("callerNumber", st.incomingCallerNumber)
             put("callerName", st.incomingCallerName)
         }
+        store.webEventDispatcher?.invoke("SWITCH_AGENT_PANEL_SUBTAB", JSONObject().apply { put("subTab", "webphone") })
         store.webEventDispatcher?.invoke("AIDA_CALLKIT_ANSWER", payload)
     }
 

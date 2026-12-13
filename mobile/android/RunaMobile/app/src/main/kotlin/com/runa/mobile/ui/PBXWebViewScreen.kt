@@ -69,6 +69,8 @@ class RunaJsBridge(
                             onDispatchEvent("AIDA_CALLKIT_ANSWER", ans)
                         } else {
                             RunaVoipForegroundService.instance?.triggerIncomingCallAlert(caller, callerName, callId)
+                            onDispatchEvent("SWITCH_AGENT_PANEL_SUBTAB", JSONObject().apply { put("subTab", "webphone") })
+                            onDispatchEvent("INCOMING_WEBPHONE_CALL", null)
                         }
                     }
                     "sipCancelOrByeArrived" -> {

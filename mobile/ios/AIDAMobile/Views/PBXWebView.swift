@@ -508,12 +508,14 @@ struct PBXWebView: UIViewRepresentable {
           try {
             const OrigWebSocket = window.WebSocket;
             if (typeof OrigWebSocket === "function" && !OrigWebSocket.__aidaIosPatched) {
+              let didRewritePcToMob = false;
               const origSend = OrigWebSocket.prototype.send;
               OrigWebSocket.prototype.send = function(data) {
                 try {
                   const wsUrl = String(this.url || "");
                   const isSipWs = this.protocol === "sip" || wsUrl.includes(":8089") || wsUrl.endsWith("/ws");
                   if (isSipWs && typeof data === "string" && data.includes("_pc@")) {
+                    didRewritePcToMob = true;
                     data = data.replace(/_pc@/g, "_mob@");
                   }
                 } catch (e) {}
@@ -573,7 +575,7 @@ struct PBXWebView: UIViewRepresentable {
                           }
                         }, 150);
                       }
-                      if (raw.includes("_mob@")) {
+                      if (didRewritePcToMob && raw.includes("_mob@")) {
                         return raw.replace(/_mob@/g, "_pc@");
                       }
                       return raw;
@@ -1616,9 +1618,43 @@ struct PBXWebView: UIViewRepresentable {
                 overflow: hidden !important;
               }
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2),
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-idle-banners="1"] > div.grid > div:nth-child(2) {
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:last-child,
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-idle-banners="1"] > div.grid > div:nth-child(2),
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-idle-banners="1"] > div.grid > div:last-child {
                 order: -1 !important;
                 flex: 1 1 auto !important;
+                display: flex !important;
+                flex-direction: column !important;
+              }
+              /* Centered Hero Ringing Card (AgentWebphoneTab p-8 rounded-3xl) on Mobile */
+              html.aida-ios-mobile [data-aida-hero-ringing-card="1"] {
+                flex: 1 1 auto !important;
+                min-height: 410px !important;
+                padding: 26px 18px 24px 18px !important;
+                border-radius: 30px !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 18px !important;
+                width: 100% !important;
+              }
+              html.aida-ios-mobile [data-aida-hero-ringing-card="1"] > div:last-child {
+                width: 100% !important;
+                display: flex !important;
+                flex-direction: row-reverse !important;
+                flex-wrap: nowrap !important;
+                gap: 12px !important;
+                margin-top: 8px !important;
+              }
+              html.aida-ios-mobile [data-aida-hero-ringing-card="1"] > div:last-child > button {
+                flex: 1 1 0% !important;
+                min-width: 0 !important;
+                height: 58px !important;
+                padding: 0 14px !important;
+                border-radius: 20px !important;
+                font-size: 16px !important;
+                font-weight: 800 !important;
               }
               /* Hide Dialpad during incoming ringing OR active call (unless keypad toggle is open) OR during Post-Call ACW screen */
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-keypad="1"]) > div.grid > div:first-child:not(:last-child),
@@ -5528,22 +5564,24 @@ struct PBXWebView: UIViewRepresentable {
                   }
                 });
 
+                const liveLineObj = typeof window.__aidaGetActiveLine === 'function' ? window.__aidaGetActiveLine() : null;
+                const liveSt = liveLineObj && liveLineObj.callStatus ? String(liveLineObj.callStatus) : '';
                 const statusText = wpRoot.textContent || '';
-                const isRinging = statusText.includes('Gelen Çağrı...');
-                const isCalling = statusText.includes('Aranıyor...');
+                const isRinging = statusText.includes('Gelen Çağrı...') || liveSt === 'Ringing';
+                const isCalling = statusText.includes('Aranıyor...') || liveSt === 'Calling';
                 const isInCall =
                   statusText.includes('Görüşme Aktif') ||
                   statusText.includes('Beklemede') ||
-                  statusText.includes('Konferans (');
+                  statusText.includes('Konferans (') ||
+                  liveSt === 'InCall';
                 const isCallActive = isInCall || isCalling || isRinging;
                 const isAcwActive = statusText.includes('Çağrı Sonrası İşlem (ACW)');
                 const hasIdleBanners =
                   statusText.includes('Grubunda Çağrı Var') ||
                   isAcwActive;
 
-                const liveLineObj = typeof window.__aidaGetActiveLine === 'function' ? window.__aidaGetActiveLine() : null;
-                const resolvedCallStatus = (liveLineObj && liveLineObj.callStatus)
-                  ? String(liveLineObj.callStatus)
+                const resolvedCallStatus = liveSt
+                  ? liveSt
                   : isRinging
                   ? 'Ringing'
                   : isCalling
@@ -5608,7 +5646,16 @@ struct PBXWebView: UIViewRepresentable {
 
                 // Tag Call Card, Header Identity, Controls Bar, Hardware Audio Bars & Inline CRM Card for mobile redesign
                 if (isCallActive) {
-                  const callCard = wpRoot.querySelector('div.grid > div:nth-child(2) div.p-5.rounded-3xl') || wpRoot.querySelector('div.p-5.rounded-3xl');
+                  const wpRightCol = wpRoot.querySelector(':scope > div.grid > div:last-child');
+                  const heroRingCard = wpRightCol ? wpRightCol.querySelector('div.p-8.rounded-3xl') : null;
+                  if (heroRingCard) {
+                    if (heroRingCard.getAttribute('data-aida-hero-ringing-card') !== '1') {
+                      heroRingCard.setAttribute('data-aida-hero-ringing-card', '1');
+                    }
+                  }
+                  const callCard = !heroRingCard && wpRightCol
+                    ? (wpRightCol.querySelector('div.p-5.rounded-3xl') || wpRoot.querySelector('div.grid > div:nth-child(2) div.p-5.rounded-3xl'))
+                    : null;
                   if (callCard) {
                     const strayTrBtn = callCard.querySelector('#aida-ios-translator-return-btn');
                     if (strayTrBtn) {
@@ -5667,6 +5714,7 @@ struct PBXWebView: UIViewRepresentable {
                   }
                 } else {
                   [
+                    'data-aida-hero-ringing-card',
                     'data-aida-call-card',
                     'data-aida-call-main-row',
                     'data-aida-call-identity',
@@ -7480,6 +7528,11 @@ struct PBXWebView: UIViewRepresentable {
                         callId: callId
                     )
                     bridge.dispatchWindowEvent(name: "SWITCH_AGENT_PANEL_SUBTAB", detail: ["subTab": "webphone"])
+                    bridge.dispatchWindowEvent(name: "INCOMING_WEBPHONE_CALL", detail: ["caller": caller, "callerName": callerName, "callId": callId])
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak bridge] in
+                        bridge?.dispatchWindowEvent(name: "SWITCH_AGENT_PANEL_SUBTAB", detail: ["subTab": "webphone"])
+                        bridge?.dispatchWindowEvent(name: "INCOMING_WEBPHONE_CALL", detail: ["caller": caller, "callerName": callerName, "callId": callId])
+                    }
 
                 case "sipCancelOrByeArrived":
                     let method = (payload["method"] as? String) ?? ""

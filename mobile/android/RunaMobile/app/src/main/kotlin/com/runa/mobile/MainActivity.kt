@@ -172,6 +172,59 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {
+        if (intent != null) {
+            val shouldAnswerCall = intent.getBooleanExtra("action_answer_call", false) ||
+                intent.action == RunaVoipForegroundService.ACTION_ANSWER_CALL
+            val isIncomingCallLaunch = intent.getBooleanExtra("incoming_call", false)
+
+            if (shouldAnswerCall) {
+                intent.removeExtra("action_answer_call")
+                intent.removeExtra("incoming_call")
+                val callerNum = intent.getStringExtra("caller_number") ?: store.liveState.value.incomingCallerNumber
+                val callerName = intent.getStringExtra("caller_name") ?: store.liveState.value.incomingCallerName
+                val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                val isLocked = km?.isKeyguardLocked == true
+                store.hasUserAnsweredCurrentCall = true
+                store.updateLiveState {
+                    it.copy(
+                        callStatus = "InCall",
+                        incomingCallerNumber = callerNum.ifEmpty { it.incomingCallerNumber },
+                        incomingCallerName = callerName.ifEmpty { it.incomingCallerName },
+                        incomingCallWasLocked = isLocked,
+                        isCallKitUIPresented = isLocked
+                    )
+                }
+                RunaVoipForegroundService.instance?.answerIncomingCallFromSystem()
+                val subPayload = JSONObject().apply { put("subTab", "webphone") }
+                val ansPayload = JSONObject().apply {
+                    put("answer", true)
+                    put("pickupExten", store.coldLaunchPickupExten.ifEmpty { store.session.value?.extensionNumber ?: "1000" })
+                    put("callerNumber", callerNum)
+                    put("callerName", callerName)
+                }
+                store.webEventDispatcher?.invoke("SWITCH_AGENT_PANEL_SUBTAB", subPayload)
+                store.webEventDispatcher?.invoke("INCOMING_WEBPHONE_CALL", null)
+                store.webEventDispatcher?.invoke("AIDA_CALLKIT_ANSWER", ansPayload)
+                lifecycleScope.launch {
+                    for (delayMs in listOf(250L, 750L, 1500L)) {
+                        kotlinx.coroutines.delay(delayMs)
+                        store.webEventDispatcher?.invoke("SWITCH_AGENT_PANEL_SUBTAB", subPayload)
+                        store.webEventDispatcher?.invoke("AIDA_CALLKIT_ANSWER", ansPayload)
+                    }
+                }
+            } else if (isIncomingCallLaunch) {
+                intent.removeExtra("incoming_call")
+                val subPayload = JSONObject().apply { put("subTab", "webphone") }
+                store.webEventDispatcher?.invoke("SWITCH_AGENT_PANEL_SUBTAB", subPayload)
+                store.webEventDispatcher?.invoke("INCOMING_WEBPHONE_CALL", null)
+                lifecycleScope.launch {
+                    kotlinx.coroutines.delay(300L)
+                    store.webEventDispatcher?.invoke("SWITCH_AGENT_PANEL_SUBTAB", subPayload)
+                    store.webEventDispatcher?.invoke("INCOMING_WEBPHONE_CALL", null)
+                }
+            }
+        }
+
         val openSubTab = intent?.getStringExtra("open_subtab")
         val peerSenderId = intent?.getStringExtra("peer_sender_id") ?: ""
         if (!openSubTab.isNullOrEmpty()) {

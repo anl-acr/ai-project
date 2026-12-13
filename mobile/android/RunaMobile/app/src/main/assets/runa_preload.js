@@ -322,12 +322,14 @@
           try {
             const OrigWebSocket = window.WebSocket;
             if (typeof OrigWebSocket === "function" && !OrigWebSocket.__aidaIosPatched) {
+              let didRewritePcToMob = false;
               const origSend = OrigWebSocket.prototype.send;
               OrigWebSocket.prototype.send = function(data) {
                 try {
                   const wsUrl = String(this.url || "");
                   const isSipWs = this.protocol === "sip" || wsUrl.includes(":8089") || wsUrl.endsWith("/ws");
                   if (isSipWs && typeof data === "string" && data.includes("_pc@")) {
+                    didRewritePcToMob = true;
                     data = data.replace(/_pc@/g, "_mob@");
                   }
                 } catch (e) {}
@@ -387,7 +389,7 @@
                           }
                         }, 150);
                       }
-                      if (raw.includes("_mob@")) {
+                      if (didRewritePcToMob && raw.includes("_mob@")) {
                         return raw.replace(/_mob@/g, "_pc@");
                       }
                       return raw;
