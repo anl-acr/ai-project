@@ -2,6 +2,7 @@ import SwiftUI
 import AVKit
 
 struct WorkspaceContainerView: View {
+    @Environment(\.colorScheme) private var systemColorScheme
     @ObservedObject var store: AppConfigStore
     @StateObject private var bridge = PBXWebViewControllerBridge()
     @State private var showQuickMenu: Bool = false
@@ -86,6 +87,9 @@ struct WorkspaceContainerView: View {
         }
         .statusBarHidden(store.liveState.isDynamicIslandBackgroundMode && store.liveState.callStatus != "Idle")
         .onAppear {
+            let osDark = (systemColorScheme == .dark)
+            store.isWebDarkMode = osDark
+            bridge.dispatchWindowEvent(name: "AIDA_MOBILE_OS_THEME", detail: ["dark": osDark])
             AudioSessionManager.shared.onNotificationActionDispatch = { eventName, detail in
                 bridge.dispatchWindowEvent(name: eventName, detail: detail)
             }
@@ -96,6 +100,11 @@ struct WorkspaceContainerView: View {
                     }
                 }
             }
+        }
+        .onChange(of: systemColorScheme) { newScheme in
+            let osDark = (newScheme == .dark)
+            store.isWebDarkMode = osDark
+            bridge.dispatchWindowEvent(name: "AIDA_MOBILE_OS_THEME", detail: ["dark": osDark])
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("AIDAMobileSwitchTab"))) { note in
             if let tabId = note.object as? String, !tabId.isEmpty {

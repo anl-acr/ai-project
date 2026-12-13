@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.26",
+        "version": "v3.16.27",
         "commit_hash": live_commit,
         "release_date": "14 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.26",
+                "version": "v3.16.27",
                 "commit_hash": live_commit,
                 "release_date": "14 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Gerçek Kullanıcı Adı/Dahili Başlığı ve Otomatik İşletim Sistemi Teması",
+                "summary": "Sadece iOS ve Android mobil uygulamalarda Daha Fazlası menüsündeki hesap başlığı oturum profilinden (aida_cached_user_profile / getConfigSync) gerçek ad-soyad ve dahili numarasıyla dolduruldu; manuel tema butonu kaldırılıp uygulama teması doğrudan iOS ve Android işletim sisteminin Açık/Koyu moduna canlı olarak bağlandı.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Hesap Başlığı Profil Düzeltmesi & Canlı OS Tema Eşitleme",
+                        "desc": "Daha Fazlası menüsündeki hesap başlığı ve çıkış işlemi artık window.aidaDesktop.getConfigSync().session ve aida_cached_user_profile üzerinden gerçek ad-soyad ve dahili numarasını okur; tema butonu kaldırılıp iOS colorScheme ve Android isSystemInDarkTheme() değişiklikleri WebView'ı yenilemeden anlık uygulanır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.26",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Runa Mobil (iOS & Android) Hoparlör Butonu, Tema/Sürüm Alt Bilgisi ve Mağaza Hazırlığı (v2.9.4)",
                 "summary": "Sadece iOS ve Android mobil uygulamalarda aktif görüşme kontrol şeridine native destekli Hoparlör (ahize/hoparlör) butonu, Daha Fazlası menüsünün altına Koyu/Açık Tema geçişi ve Runa v2.9.4 sürüm rozeti eklendi; telefonlar için dikey ekran kilidi, iOS Bundle ID birleştirmesi (com.runa.mobile), Apple PrivacyInfo.xcprivacy manifesti ve Android izin/network_security_config mağaza uyumluluk temizliği tamamlandı.",
                 "features": [

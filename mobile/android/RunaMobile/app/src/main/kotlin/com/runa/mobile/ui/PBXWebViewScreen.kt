@@ -19,11 +19,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -222,7 +224,8 @@ fun PBXWebViewScreen(
 ) {
     val context = LocalContext.current
     val uiOrigin by store.uiOrigin.collectAsState()
-    val isDark by store.isWebDarkMode.collectAsState()
+    val systemDark = isSystemInDarkTheme()
+    val isDark = systemDark
 
     val preloadTemplate = remember {
         context.assets.open("runa_preload.js").bufferedReader().use { it.readText() }
@@ -232,6 +235,15 @@ fun PBXWebViewScreen(
     }
 
     var webViewRef: WebView? = remember { null }
+
+    LaunchedEffect(systemDark) {
+        store.setWebDarkMode(systemDark)
+        val wv = webViewRef
+        if (wv != null) {
+            val js = "try { window.__aidaNativeOsDark = $systemDark; window.dispatchEvent(new CustomEvent('AIDA_MOBILE_OS_THEME', { detail: { dark: $systemDark } })); } catch(e) {}"
+            wv.post { wv.evaluateJavascript(js, null) }
+        }
+    }
 
     DisposableEffect(store) {
         store.webEventDispatcher = { eventName, detailObj ->
@@ -321,6 +333,9 @@ fun PBXWebViewScreen(
                             val hydratedPreload = preloadTemplate.replace("__RUNA_BOOT_STATE_JSON__", bootJson)
                             view?.evaluateJavascript(hydratedPreload, null)
                             view?.evaluateJavascript(mobileUiOptimizerScript, null)
+                            val curDark = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+                            store.setWebDarkMode(curDark)
+                            view?.evaluateJavascript("try { window.__aidaNativeOsDark = $curDark; window.dispatchEvent(new CustomEvent('AIDA_MOBILE_OS_THEME', { detail: { dark: $curDark } })); } catch(e) {}", null)
                         }
 
                         override fun onReceivedError(

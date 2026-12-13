@@ -193,14 +193,54 @@
               document.documentElement.classList.add('aida-ios-mobile');
             }
 
-            const isDark = document.documentElement.classList.contains('dark');
-            if (lastSyncedDark !== isDark) {
-              lastSyncedDark = isDark;
+            const osDark = (function() {
+              if (typeof window.__aidaNativeOsDark === 'boolean') return window.__aidaNativeOsDark;
+              try {
+                if (window.matchMedia) return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);
+              } catch (e) {}
+              return document.documentElement.classList.contains('dark');
+            })();
+            if (document.documentElement.classList.contains('dark') !== osDark) {
+              document.documentElement.classList.toggle('dark', osDark);
+            }
+            try {
+              const wantedTheme = osDark ? 'dark' : 'light';
+              if (localStorage.getItem('theme') !== wantedTheme) {
+                localStorage.setItem('theme', wantedTheme);
+              }
+            } catch (e) {}
+            if (lastSyncedDark !== osDark) {
+              lastSyncedDark = osDark;
               if (window.aidaDesktop && typeof window.aidaDesktop.syncThemeMode === 'function') {
-                window.aidaDesktop.syncThemeMode(isDark);
+                window.aidaDesktop.syncThemeMode(osDark);
               }
             }
           }
+
+          try {
+            if (window.matchMedia) {
+              const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+              const onMqChange = function(ev) {
+                if (typeof window.__aidaNativeOsDark !== 'boolean') {
+                  ensureMobileViewport();
+                }
+              };
+              if (typeof mqDark.addEventListener === 'function') {
+                mqDark.addEventListener('change', onMqChange);
+              } else if (typeof mqDark.addListener === 'function') {
+                mqDark.addListener(onMqChange);
+              }
+            }
+          } catch (e) {}
+          window.addEventListener('AIDA_MOBILE_OS_THEME', function(ev) {
+            try {
+              const d = ev && ev.detail && typeof ev.detail.dark === 'boolean' ? ev.detail.dark : null;
+              if (d !== null) {
+                window.__aidaNativeOsDark = d;
+                ensureMobileViewport();
+              }
+            } catch (e) {}
+          });
 
           function injectMobileStyles() {
             if (document.getElementById('aida-ios-mobile-styles')) return;
@@ -831,36 +871,16 @@
               .aida-ios-more-footer {
                 display: flex !important;
                 align-items: center !important;
-                justify-content: space-between !important;
-                gap: 8px !important;
-                padding: 8px 6px 2px 6px !important;
+                justify-content: center !important;
+                padding: 7px 6px 2px 6px !important;
                 margin-top: 4px !important;
                 border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
-              }
-              .aida-ios-more-theme-btn {
-                display: inline-flex !important;
-                align-items: center !important;
-                gap: 6px !important;
-                padding: 6px 10px !important;
-                border-radius: 10px !important;
-                border: 1px solid rgba(148, 163, 184, 0.28) !important;
-                background: rgba(148, 163, 184, 0.1) !important;
-                color: #334155 !important;
-                font-size: 11px !important;
-                font-weight: 700 !important;
-                cursor: pointer !important;
-                line-height: 1 !important;
-              }
-              html.dark .aida-ios-more-theme-btn {
-                border-color: rgba(71, 85, 105, 0.75) !important;
-                background: rgba(30, 41, 59, 0.75) !important;
-                color: #e2e8f0 !important;
               }
               .aida-ios-more-version {
                 font-size: 10.5px !important;
                 font-weight: 700 !important;
                 color: #64748b !important;
-                letter-spacing: 0.01em !important;
+                letter-spacing: 0.02em !important;
                 white-space: nowrap !important;
               }
               html.dark .aida-ios-more-version {
@@ -4117,18 +4137,20 @@
                 let acctName = '';
                 let acctExt = '';
                 try {
-                  const cuRaw = localStorage.getItem('current_user') || sessionStorage.getItem('current_user');
-                  const cuObj = cuRaw ? JSON.parse(cuRaw) : null;
-                  if (cuObj) {
-                    acctName = String(cuObj.full_name || cuObj.name || cuObj.username || '').trim();
-                    acctExt = String(cuObj.extension || '').trim();
+                  const cfgSess = window.aidaDesktop && typeof window.aidaDesktop.getConfigSync === 'function'
+                    ? (window.aidaDesktop.getConfigSync() || {}).session
+                    : null;
+                  if (cfgSess) {
+                    acctName = String(cfgSess.fullName || cfgSess.full_name || cfgSess.name || cfgSess.username || '').trim();
+                    acctExt = String(cfgSess.extension || cfgSess.extensionNumber || '').trim();
                   }
                 } catch (e) {}
                 try {
-                  const bs = window.__AIDA_BOOT_STATE__ && window.__AIDA_BOOT_STATE__.session;
-                  if (bs) {
-                    if (!acctName) acctName = String(bs.fullName || bs.username || '').trim();
-                    if (!acctExt) acctExt = String(bs.extension || '').trim();
+                  const cachedRaw = localStorage.getItem('aida_cached_user_profile') || localStorage.getItem('current_user') || sessionStorage.getItem('current_user');
+                  const cuObj = cachedRaw ? JSON.parse(cachedRaw) : null;
+                  if (cuObj) {
+                    if (!acctName) acctName = String(cuObj.full_name || cuObj.fullName || cuObj.name || cuObj.username || '').trim();
+                    if (!acctExt) acctExt = String(cuObj.extension || cuObj.extensionNumber || '').trim();
                   }
                 } catch (e) {}
                 if (!acctName) acctName = 'Kullanıcı';
@@ -4146,14 +4168,7 @@
                 `;
 
                 const logoutIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`;
-                const isDarkPop = document.documentElement.classList.contains('dark');
-                const themeIconSvg = isDarkPop
-                  ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`
-                  : `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
-                const themeBtnLabel = isDarkPop
-                  ? (curLang === 'en' ? 'Light Mode' : 'Açık Tema')
-                  : (curLang === 'en' ? 'Dark Mode' : 'Koyu Tema');
-                const appVerLabel = (window.aidaDesktop && window.aidaDesktop.version) || (window.__AIDA_BOOT_STATE__ && window.__AIDA_BOOT_STATE__.version) || '2.9.4';
+                const appVerLabel = (window.aidaDesktop && window.aidaDesktop.version) || '2.9.4';
                 const logoutSectionHtml = `
                   <div class="aida-ios-more-divider"></div>
                   <button type="button" class="aida-ios-more-item aida-ios-more-logout" data-more-logout-trigger="1" data-active="0">
@@ -4163,10 +4178,6 @@
                     </div>
                   </button>
                   <div class="aida-ios-more-footer">
-                    <button type="button" class="aida-ios-more-theme-btn" data-more-theme-toggle="1">
-                      ${themeIconSvg}
-                      <span>${themeBtnLabel}</span>
-                    </button>
                     <span class="aida-ios-more-version">Runa v${appVerLabel}</span>
                   </div>
                 `;
@@ -4211,23 +4222,6 @@
                     openMobileLogoutConfirmModal();
                   });
                 }
-                const moreThemeBtn = popover.querySelector('button[data-more-theme-toggle="1"]');
-                if (moreThemeBtn) {
-                  moreThemeBtn.addEventListener('click', function(ev) {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    const webThemeBtn = document.querySelector('header button[title*="Aydınlık Mod"], header button[title*="Karanlık Mod"], button[title="Aydınlık Mod"], button[title="Karanlık Mod"]');
-                    if (webThemeBtn) {
-                      webThemeBtn.click();
-                    } else {
-                      const nextDark = !document.documentElement.classList.contains('dark');
-                      document.documentElement.classList.toggle('dark', nextDark);
-                      try { localStorage.setItem('theme', nextDark ? 'dark' : 'light'); } catch (e) {}
-                      postToNative('syncThemeMode', { dark: nextDark });
-                    }
-                    setTimeout(function() { renderBottomFloatingDock(); }, 45);
-                  });
-                }
               }
             } else {
               if (popover) popover.remove();
@@ -4240,21 +4234,24 @@
             let uid = '';
             let tid = 'tenant-default';
             try {
-              const cuRaw = localStorage.getItem('current_user') || sessionStorage.getItem('current_user');
-              const cuObj = cuRaw ? JSON.parse(cuRaw) : null;
-              if (cuObj) {
-                ext = String(cuObj.extension || '').trim();
-                uid = String(cuObj.id || cuObj.user_id || '').trim();
+              const cfgSess = window.aidaDesktop && typeof window.aidaDesktop.getConfigSync === 'function'
+                ? (window.aidaDesktop.getConfigSync() || {}).session
+                : null;
+              if (cfgSess) {
+                ext = String(cfgSess.extension || cfgSess.extensionNumber || '').trim();
+                uid = String(cfgSess.userId || cfgSess.id || '').trim();
+                if (cfgSess.tenantId) tid = String(cfgSess.tenantId);
               }
-              tid = sessionStorage.getItem('tenant_id') || localStorage.getItem('tenant_id') || tid;
             } catch (e) {}
             try {
-              const bs = window.__AIDA_BOOT_STATE__ && window.__AIDA_BOOT_STATE__.session;
-              if (bs) {
-                if (!ext) ext = String(bs.extension || '').trim();
-                if (!uid) uid = String(bs.userId || '').trim();
-                if (bs.tenantId) tid = String(bs.tenantId);
+              const cuRaw = localStorage.getItem('aida_cached_user_profile') || localStorage.getItem('current_user') || sessionStorage.getItem('current_user');
+              const cuObj = cuRaw ? JSON.parse(cuRaw) : null;
+              if (cuObj) {
+                if (!ext) ext = String(cuObj.extension || '').trim();
+                if (!uid) uid = String(cuObj.id || cuObj.user_id || '').trim();
+                if (cuObj.tenant_id) tid = String(cuObj.tenant_id);
               }
+              tid = localStorage.getItem('active_tenant_id') || sessionStorage.getItem('tenant_id') || localStorage.getItem('tenant_id') || tid;
             } catch (e) {}
 
             const hdrs = { 'Content-Type': 'application/json', 'X-Tenant-ID': tid };
