@@ -40966,12 +40966,34 @@ async def get_extension_360_diagnostics_endpoint(
             except Exception:
                 ami_meta = {}
 
-        online = bool(ami_online or any(c.get("online") for c in pjsip_hits))
+        is_soft_webrtc = dev_type.lower() in ("web_phone", "pc_app", "mobile_app", "webrtc")
+        pres_live = _get_webrtc_client_live_status(ext, dev_type.lower(), ttl_sec=45.0) if dev_type.lower() in ("web_phone", "pc_app", "mobile_app") else {}
+        pres_ip = str(pres_live.get("live_ip") or "").strip()
+
+        online = bool(ami_online or any(c.get("online") for c in pjsip_hits) or pres_live.get("is_online"))
         best_c = next((c for c in pjsip_hits if c.get("online")), pjsip_hits[0] if pjsip_hits else None)
-        client_ip = str((best_c.get("ip") if best_c and best_c.get("ip") else "") or ami_ip or "").strip()
-        if client_ip:
+        pjsip_ip = str(best_c.get("ip") or "").strip() if best_c else ""
+        is_pjsip_loopback = pjsip_ip in ("", "127.0.0.1", "::1", "localhost")
+
+        if is_pjsip_loopback:
+            client_ip = pres_ip or (ami_ip if ami_ip not in ("", "127.0.0.1", "::1", "localhost") else pjsip_ip)
+            client_port = None
+        else:
+            client_ip = pjsip_ip
+            client_port = best_c.get("port") if best_c else None
+
+        if client_ip and client_ip not in ("127.0.0.1", "::1", "localhost"):
             known_ips.add(client_ip)
+
+        raw_tr = str((best_c.get("transport") if best_c else "") or transport_hint or "").upper()
+        if is_soft_webrtc and raw_tr in ("", "UDP", "WS"):
+            eff_transport = "WSS"
+        else:
+            eff_transport = raw_tr or ("WSS" if is_soft_webrtc else "UDP")
+
         ua_str = str(ami_meta.get("user_agent") or ami_meta.get("device_model") or "").strip()
+        if not ua_str and pres_live.get("env"):
+            ua_str = str(pres_live.get("env") or "").strip()
         if not ua_str and (ami_meta.get("browser") or ami_meta.get("os")):
             ua_str = f"{ami_meta.get('browser') or ''} / {ami_meta.get('os') or ''}".strip(" /")
         devices_out.append({
@@ -40980,27 +41002,33 @@ async def get_extension_360_diagnostics_endpoint(
             "device_type": dev_type,
             "online": online,
             "ip": client_ip,
-            "port": best_c.get("port") if best_c else None,
-            "transport": (best_c.get("transport") if best_c else "") or transport_hint or "WSS",
+            "port": client_port,
+            "transport": eff_transport,
             "rtt_ms": best_c.get("rtt_ms") if best_c else None,
             "user_agent": ua_str,
-            "contact_count": len(pjsip_hits) if pjsip_hits else (1 if ami_online else 0),
+            "contact_count": len(pjsip_hits) if pjsip_hits else (1 if online else 0),
         })
 
-    # Primary WebRTC / Runa endpoint
-    if sip_user:
-        _inspect_endpoint(sip_user, "WebPhone / Runa (Birincil WebRTC)", "webrtc", "WSS")
-    _inspect_endpoint(ext, f"Dahili {ext} (Ana Endpoint)", "extension", str(_uget("transport", "UDP") or "UDP"))
-
+    # 1) Real configured user devices first (Web Telefonu, Mobil, Masaüstü, IP Telefonlar)
     for idx_d, dev in enumerate(sip_devices_cfg, 1):
         if not isinstance(dev, dict):
             continue
         dev_ep = str(dev.get("sip_username") or dev.get("username") or dev.get("id") or "").strip()
         dev_name = str(dev.get("name") or dev.get("label") or f"SIP Cihazı {idx_d}").strip()
         dev_type = str(dev.get("device_type") or dev.get("type") or "deskphone").strip()
-        dev_tr = str(dev.get("transport") or "UDP").upper()
+        dev_tr = "WSS" if dev_type.lower() in ("web_phone", "pc_app", "mobile_app", "webrtc") else str(dev.get("transport") or "UDP").upper()
         if dev_ep:
             _inspect_endpoint(dev_ep, dev_name, dev_type, dev_tr)
+
+    # 2) Legacy / primary SIP credential only if not already listed and either live or no sip_devices defined
+    if sip_user and sip_user not in seen_ep_keys:
+        if (sip_user in live_pjsip_contacts) or (sip_user in registered_endpoints) or not devices_out:
+            _inspect_endpoint(sip_user, "Birincil SIP / WebRTC Hesabı", "webrtc", "WSS")
+
+    # 3) Direct numeric extension endpoint only if Asterisk has an actual PJSIP contact on it (not mirrored WebPhone presence) or no devices configured
+    if ext and ext not in seen_ep_keys:
+        if (ext in live_pjsip_contacts) or not devices_out:
+            _inspect_endpoint(ext, f"Dahili {ext} (Ana Endpoint)", "extension", str(_uget("transport", "UDP") or "UDP"))
 
     online_devices_count = sum(1 for d in devices_out if d.get("online"))
 
