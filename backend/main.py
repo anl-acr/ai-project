@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.20",
+        "version": "v3.16.21",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.20",
+                "version": "v3.16.21",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Tam Mobil-Native Aktif Çağrı Deneyimi (Tuş Takımı, Transfer, 2. Hat & Canlı Çeviri)",
+                "summary": "Sadece iOS ve Android mobil uygulamalarda aktif çağrı ekranı baştan sona mobil-native hale getirildi: üstteki yeşil telefon ikonu ve Görüşme Aktif satırı kaldırılarak kırmızı kapatma butonunun her ekranda kesintisiz sığması sağlandı; Tuşlar ikonların yerine tam tuş takımı + İkonlara Dön butonu açacak şekilde güncellendi; Transfer/Konferans ve 2. Hat ekranlarına dahili 3x4 dokunmatik tuş takımı + rehber seçici eklendi; Canlı Çeviri ekranı bozulma olmadan kart içinde tam ekran çalışacak şekilde düzeltildi.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Kompakt Üst Alan, Yerinde Tuş Takımı (DTMF), 2. Hat & Transfer Tuş Takımı ve Temiz Canlı Çeviri",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js içinde arayan başlığı sadeleştirildi; Tuşlar açıldığında tüm ikonlar gizlenip 3x4 DTMF tuş takımı + ← İkonlara Dön butonu gösterilir; 2. Hat ve Transfer/Konferans pencerelerinde Tuş Takımı / Rehber sekmeli mobil diyalog sunulur; Canlı Çeviri ekranı eski çakışan gizleme kurallarından arındırılarak ← Çağrı Ekranına Dön butonuyla kart içine entegre edildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.20",
+                "commit_hash": "3f33da36",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Tam Ekran Aktif Çağrı Tasarımı — Ortada Tüm Kontroller, Altta Kapatma Butonu",
                 "summary": "Sadece mobil uygulamalarda (iOS & Android) aktif çağrı kartının 530px yüksekliğinde kesilmesine ve kırmızı kapatma butonunun üstte çıkmasına yol açan eski CSS özgüllük (specificity) çakışması giderildi; arayan bilgisi ve süre üstte, tüm kontrol ikonları ortadaki geniş alanda kesintisiz, kırmızı dairesel kapatma butonu ise doğrudan alt bardaki Telefon sekmesinin hemen üzerinde hizalandı.",
                 "features": [

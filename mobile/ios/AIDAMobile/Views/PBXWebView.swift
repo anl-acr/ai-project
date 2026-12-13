@@ -1706,18 +1706,18 @@ struct PBXWebView: UIViewRepresentable {
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div.shrink-0.space-y-2 {
                 display: none !important;
               }
-              /* Hide LiveTranslatorPanel by default on mobile unless user opens it via "Çeviri" button */
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-translator="1"]) [data-aida-translator-wrap="1"],
+              /* Hide LiveTranslatorPanel by default on mobile (legacy external sibling cards only) */
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-translator="1"]) > div.grid > div:nth-child(2) > div > [data-aida-translator-wrap="1"],
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-translator="1"]) > div.grid > div:nth-child(2) > div > div:not(.rounded-3xl):not(.rounded-2xl) {
                 display: none !important;
               }
-              /* When LiveTranslatorPanel sheet is open via "Çeviri" button, hide main call card and fit translator to mobile screen */
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] [data-aida-call-card="1"],
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl,
+              /* When LiveTranslatorPanel sheet is open via legacy external sibling card */
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] [data-aida-call-card="1"]:not([data-aida-has-control-strip="1"]),
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl:not([data-aida-has-control-strip="1"]),
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] > div.grid > div:nth-child(2) > div > div.p-3\\.5.rounded-2xl {
                 display: none !important;
               }
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] [data-aida-translator-wrap="1"],
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] > div.grid > div:nth-child(2) > div > [data-aida-translator-wrap="1"],
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] > div.grid > div:nth-child(2) > div > div:not(.rounded-3xl):not(.rounded-2xl) {
                 display: flex !important;
                 flex-direction: column !important;
@@ -2427,9 +2427,9 @@ struct PBXWebView: UIViewRepresentable {
               }
 
               /* Modern Full-Height Native-Style Active Call Screen:
-                 Top: Caller Identity -> Timer -> Network Pill
-                 Middle (spacious): All Control Icons (4-Col Grid, unclipped)
-                 Bottom (centered right above bottom dock "Telefon" tab): Red Circular Hangup Button */
+                 Top: Compact Caller Name + Number + 360° + Timer + Net Pill (no top green icon, no GÖRÜŞME AKTİF badge)
+                 Middle (spacious): All 12 Control Icons (4x3 Grid) OR In-Place DTMF Keypad OR In-Place Live Translator
+                 Bottom (always visible right above bottom dock "Telefon" tab): Red Circular Hangup Button */
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl[data-aida-has-control-strip="1"],
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] {
                 display: flex !important;
@@ -2438,15 +2438,18 @@ struct PBXWebView: UIViewRepresentable {
                 justify-content: flex-start !important;
                 flex: 1 1 auto !important;
                 width: 100% !important;
-                height: calc(100dvh - 176px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
-                min-height: 460px !important;
+                height: calc(100dvh - 172px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+                min-height: 440px !important;
                 max-height: none !important;
-                padding: 20px 16px 18px 16px !important;
+                padding: 16px 14px 16px 14px !important;
                 border-radius: 30px !important;
-                gap: 8px !important;
+                gap: 6px !important;
                 overflow-y: auto !important;
                 overflow-x: hidden !important;
                 box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.14) !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-popover-open="1"] {
+                overflow: visible !important;
               }
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] [data-aida-call-card="1"][data-aida-has-control-strip="1"] > [data-aida-call-main-row="1"],
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] > [data-aida-call-main-row="1"] {
@@ -2455,21 +2458,36 @@ struct PBXWebView: UIViewRepresentable {
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-identity="1"] {
                 order: 1 !important;
                 flex-shrink: 0 !important;
-                gap: 8px !important;
+                gap: 4px !important;
                 margin-top: 2px !important;
-                margin-bottom: 2px !important;
+                margin-bottom: 0 !important;
               }
+              /* Hide top green phone circle & GÖRÜŞME AKTİF / Kayıtlı Kişi row so Hangup button fits cleanly on screen */
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-avatar="1"] {
-                width: 50px !important;
-                height: 50px !important;
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-textblock="1"] > div:first-child {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-textblock="1"] > div:nth-child(2) {
+                margin-top: 0 !important;
+                gap: 4px 8px !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-textblock="1"] > div:nth-child(2) > h2 {
+                font-size: 23px !important;
+                line-height: 1.15 !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-textblock="1"] > div:nth-child(2) > span {
+                font-size: 13.5px !important;
+                margin-bottom: 1px !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-header-right="1"] {
                 display: contents !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-timer-pill="1"] {
                 order: 2 !important;
-                height: 36px !important;
-                padding: 0 18px !important;
+                height: 32px !important;
+                padding: 0 15px !important;
                 border-radius: 9999px !important;
                 margin: 2px auto 0 auto !important;
                 flex-shrink: 0 !important;
@@ -2479,16 +2497,19 @@ struct PBXWebView: UIViewRepresentable {
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] #aida-incall-net-pill {
                 order: 3 !important;
-                margin: 2px auto 0 auto !important;
+                margin: 0 auto !important;
+                padding: 3px 10px !important;
+                font-size: 10.5px !important;
+                min-height: 22px !important;
                 flex-shrink: 0 !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] [data-aida-call-control-strip="1"] {
                 order: 4 !important;
                 display: grid !important;
                 grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-                gap: 10px 8px !important;
+                gap: 8px 7px !important;
                 width: 100% !important;
-                padding: 16px 0 12px 0 !important;
+                padding: 12px 0 8px 0 !important;
                 margin: auto 0 !important;
                 flex-shrink: 0 !important;
                 border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
@@ -2502,26 +2523,28 @@ struct PBXWebView: UIViewRepresentable {
               html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative > button {
                 width: 100% !important;
                 min-width: 0 !important;
-                height: 66px !important;
-                padding: 8px 4px !important;
-                border-radius: 18px !important;
+                height: 58px !important;
+                padding: 6px 3px !important;
+                border-radius: 16px !important;
                 display: flex !important;
                 flex-direction: column !important;
                 align-items: center !important;
                 justify-content: center !important;
-                gap: 6px !important;
+                gap: 5px !important;
               }
               html.aida-ios-mobile [data-aida-call-control-strip="1"] > button svg,
               html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative > button svg {
-                width: 20px !important;
-                height: 20px !important;
+                width: 19px !important;
+                height: 19px !important;
               }
-              html.aida-ios-mobile [data-aida-call-control-strip="1"] button::after {
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > button::after,
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative > button::after {
                 display: none !important;
                 content: none !important;
               }
-              html.aida-ios-mobile [data-aida-call-control-strip="1"] button span {
-                font-size: 10.5px !important;
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > button > span,
+              html.aida-ios-mobile [data-aida-call-control-strip="1"] > div.relative > button > span {
+                font-size: 10px !important;
                 font-weight: 700 !important;
                 white-space: nowrap !important;
                 overflow: hidden !important;
@@ -2531,52 +2554,259 @@ struct PBXWebView: UIViewRepresentable {
               html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-call-ringing="1"]) [data-aida-call-card="1"][data-aida-has-control-strip="1"] button[title="Çağrıyı Sonlandır"],
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] button[title="Çağrıyı Sonlandır"] {
                 order: 5 !important;
-                width: 68px !important;
-                height: 68px !important;
-                margin: 8px auto 2px auto !important;
+                width: 64px !important;
+                height: 64px !important;
+                margin: 4px auto 2px auto !important;
                 flex-shrink: 0 !important;
                 box-shadow: 0 14px 28px -4px rgba(225, 29, 72, 0.55) !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"] button[title="Çağrıyı Sonlandır"] svg {
-                width: 28px !important;
-                height: 28px !important;
+                width: 26px !important;
+                height: 26px !important;
               }
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"]:not([data-show-incall-translator="1"]) [data-aida-translator-wrap="1"] {
-                display: none !important;
-              }
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] [data-aida-translator-wrap="1"] {
+
+              /* IN-PLACE MOBILE DTMF KEYPAD: Replaces the 12 icons cleanly when "Tuşlar" is tapped */
+              html.aida-ios-mobile [data-aida-call-card="1"][data-mobile-dtmf-open="1"] [data-aida-call-control-strip="1"] {
                 display: flex !important;
                 flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                border-top: none !important;
+                padding: 4px 0 !important;
+                margin: auto 0 !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-mobile-dtmf-open="1"] [data-aida-call-control-strip="1"] > :not([data-aida-mobile-dtmf-host="1"]) {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-mobile-dtmf-open="1"] [data-aida-mobile-dtmf-host="1"] {
+                width: 100% !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-mobile-dtmf-open="1"] [data-aida-mobile-dtmf-host="1"] > button {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] {
+                position: static !important;
+                inset: auto !important;
+                transform: none !important;
+                width: 100% !important;
+                max-width: 296px !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 8px !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] > div:first-child {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] > div:nth-child(2) {
+                min-height: 38px !important;
+                padding: 6px 12px !important;
+                border-radius: 14px !important;
+                justify-content: center !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] > div:nth-child(2) > span {
+                font-size: 16px !important;
+                text-align: center !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] div.grid.grid-cols-3 {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                gap: 8px 10px !important;
+                width: 100% !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] div.grid.grid-cols-3 > button {
+                height: 52px !important;
+                border-radius: 16px !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 2px !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] div.grid.grid-cols-3 > button > span:first-child {
+                font-size: 19px !important;
+                font-weight: 800 !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-dtmf-pad="1"] div.grid.grid-cols-3 > button > span:nth-child(2) {
+                font-size: 8px !important;
+                letter-spacing: 0.12em !important;
+              }
+              html.aida-ios-mobile #aida-mobile-dtmf-back-btn {
+                width: 100% !important;
+                height: 40px !important;
+                margin-top: 4px !important;
+                border-radius: 14px !important;
+                border: 1px solid rgba(148, 163, 184, 0.28) !important;
+                background: rgba(148, 163, 184, 0.14) !important;
+                color: #e2e8f0 !important;
+                font-size: 12.5px !important;
+                font-weight: 800 !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 6px !important;
+                cursor: pointer !important;
+              }
+              html:not(.dark).aida-ios-mobile #aida-mobile-dtmf-back-btn {
+                background: rgba(241, 245, 249, 0.95) !important;
+                color: #1e293b !important;
+                border-color: rgba(203, 213, 225, 0.9) !important;
+              }
+
+              /* IN-PLACE MOBILE LIVE TRANSLATOR: Cleanly swaps inside callCard without hiding callCard */
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"]:not([data-mobile-translator-open="1"]) [data-aida-translator-wrap="1"] {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] [data-aida-call-identity="1"],
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] [data-aida-call-timer-pill="1"],
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] #aida-incall-net-pill,
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] [data-aida-call-control-strip="1"] {
+                display: none !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] [data-aida-translator-wrap="1"] {
+                order: 2 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                flex: 1 1 auto !important;
+                width: 100% !important;
+                min-height: 0 !important;
+                max-height: none !important;
+                position: static !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                border-top: none !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                gap: 8px !important;
+                overflow: hidden !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] #aida-ios-translator-return-btn {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 6px !important;
+                width: 100% !important;
+                height: 38px !important;
+                border-radius: 13px !important;
+                font-size: 12.5px !important;
+                font-weight: 800 !important;
+                border: 1px solid rgba(148, 163, 184, 0.28) !important;
+                background: rgba(148, 163, 184, 0.14) !important;
+                color: #e2e8f0 !important;
+                flex-shrink: 0 !important;
+                cursor: pointer !important;
+              }
+              html:not(.dark).aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] #aida-ios-translator-return-btn {
+                background: rgba(241, 245, 249, 0.95) !important;
+                color: #1e293b !important;
+                border-color: rgba(203, 213, 225, 0.9) !important;
+              }
+              html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] button[title="Çağrıyı Sonlandır"] {
+                width: 54px !important;
+                height: 54px !important;
+                margin: 6px auto 0 auto !important;
+              }
+
+              /* NATIVE MOBILE 2. HAT (NEW LINE) DIALER MODAL SHEET */
+              html.aida-ios-mobile [data-aida-mobile-newcall-sheet="1"] {
                 position: fixed !important;
                 left: 12px !important;
                 right: 12px !important;
-                top: 10% !important;
-                bottom: 12% !important;
-                height: auto !important;
-                max-height: none !important;
-                z-index: 9700 !important;
-                padding: 12px !important;
-                border-radius: 24px !important;
-                background: #0f172a !important;
-                box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55), 0 0 0 100vmax rgba(15, 23, 42, 0.65) !important;
-              }
-              html:not(.dark).aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"][data-show-incall-translator="1"] [data-aida-translator-wrap="1"] {
+                top: 49% !important;
+                transform: translateY(-50%) !important;
+                width: auto !important;
+                max-width: 390px !important;
+                max-height: 80dvh !important;
+                overflow-y: auto !important;
+                margin: 0 auto !important;
+                padding: 16px 14px !important;
+                border-radius: 26px !important;
                 background: #ffffff !important;
+                border: 1px solid rgba(226, 232, 240, 0.96) !important;
+                z-index: 9960 !important;
+                box-shadow: 0 24px 56px -10px rgba(0, 0, 0, 0.62), 0 0 0 100vmax rgba(2, 6, 23, 0.72) !important;
+              }
+              html.dark.aida-ios-mobile [data-aida-mobile-newcall-sheet="1"] {
+                background: #0f172a !important;
+                border-color: rgba(51, 65, 85, 0.96) !important;
+              }
+              html.aida-ios-mobile [data-aida-mobile-newcall-sheet="1"] [data-aida-mobile-newcall-row="1"] {
+                display: none !important;
+              }
+              .aida-mob-seg-tabs {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 6px;
+                padding: 4px;
+                border-radius: 14px;
+                background: rgba(148, 163, 184, 0.14);
+                margin: 8px 0 10px 0;
+              }
+              .aida-mob-seg-tab {
+                height: 34px !important;
+                min-height: 34px !important;
+                border-radius: 11px !important;
+                border: none !important;
+                background: transparent !important;
+                color: #94a3b8 !important;
+                font-size: 12px !important;
+                font-weight: 800 !important;
+                cursor: pointer;
+              }
+              .aida-mob-seg-tab[data-active="1"] {
+                background: #10b981 !important;
+                color: #ffffff !important;
+                box-shadow: 0 4px 12px rgba(16, 185, 129, 0.30);
+              }
+              .aida-mob-keypad-grid {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 8px 10px;
+                width: 100%;
+                margin: 6px 0;
+              }
+              .aida-mob-key-btn {
+                height: 48px !important;
+                min-height: 48px !important;
+                border-radius: 15px !important;
+                border: 1px solid rgba(148, 163, 184, 0.24) !important;
+                background: rgba(148, 163, 184, 0.10) !important;
+                color: inherit !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 1px !important;
+                cursor: pointer;
+              }
+              .aida-mob-key-btn:active {
+                transform: scale(0.95);
               }
 
-              /* Center Transfer & Conference Popovers on Mobile Screen with Solid Opaque Background & Searchable Directory List */
+              /* Center Transfer, Conference, Help & Biometric Popovers on Mobile Screen */
               html.aida-ios-mobile [data-aida-popover-open="1"] {
                 z-index: 9800 !important;
               }
               html.aida-ios-mobile #aida-ios-active-popover-modal,
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 {
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72,
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-80 {
                 position: fixed !important;
-                left: 14px !important;
-                right: 14px !important;
-                top: 46% !important;
+                left: 12px !important;
+                right: 12px !important;
+                top: 48% !important;
+                bottom: auto !important;
                 transform: translateY(-50%) !important;
                 width: auto !important;
-                max-width: 380px !important;
+                max-width: 390px !important;
+                max-height: 78dvh !important;
+                overflow-y: auto !important;
                 margin: 0 auto !important;
                 padding: 18px 16px !important;
                 border-radius: 26px !important;
@@ -2586,35 +2816,44 @@ struct PBXWebView: UIViewRepresentable {
                 -webkit-backdrop-filter: none !important;
                 opacity: 1 !important;
                 border: 1px solid rgba(226, 232, 240, 0.98) !important;
-                z-index: 9900 !important;
-                box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55), 0 0 0 100vmax rgba(15, 23, 42, 0.65) !important;
+                z-index: 9950 !important;
+                box-shadow: 0 24px 56px -10px rgba(0, 0, 0, 0.62), 0 0 0 100vmax rgba(2, 6, 23, 0.72) !important;
               }
               html.dark.aida-ios-mobile #aida-ios-active-popover-modal,
-              html.dark.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 {
+              html.dark.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72,
+              html.dark.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-80 {
                 background: #0f172a !important;
                 background-color: #0f172a !important;
                 border-color: rgba(51, 65, 85, 0.98) !important;
               }
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 input[type="text"] {
+              html.aida-ios-mobile #aida-ios-active-popover-modal input[type="text"],
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 input[type="text"],
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-80 input[type="text"] {
                 min-height: 44px !important;
                 padding: 10px 14px !important;
                 border-radius: 14px !important;
-                font-size: 13px !important;
+                font-size: 13.5px !important;
               }
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 button {
-                min-height: 42px !important;
+              html.aida-ios-mobile #aida-ios-active-popover-modal > div.grid button,
+              html.aida-ios-mobile #aida-ios-active-popover-modal > button,
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 > div.grid button,
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 > button {
+                min-height: 44px !important;
                 border-radius: 14px !important;
                 font-size: 13px !important;
+                font-weight: 800 !important;
               }
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 > div:first-child button {
-                min-height: 30px !important;
-                width: 30px !important;
-                height: 30px !important;
+              html.aida-ios-mobile #aida-ios-active-popover-modal > div:first-child button,
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-72 > div:first-child button,
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"] div.absolute.w-80 > div:first-child button {
+                min-height: 32px !important;
+                width: 32px !important;
+                height: 32px !important;
                 border-radius: 10px !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                background: rgba(148, 163, 184, 0.14) !important;
+                background: rgba(148, 163, 184, 0.16) !important;
               }
               .aida-ios-dir-picker {
                 max-height: 175px;
@@ -6013,11 +6252,22 @@ struct PBXWebView: UIViewRepresentable {
                 // Tag & Adapt LiveTranslatorPanel wrapper and inner card ONLY when call is active
                 if (isCallActive) {
                   const activeCallCardEl = wpRoot.querySelector('[data-aida-call-card="1"]');
+                  const hasModernStripNow = Boolean(activeCallCardEl && activeCallCardEl.getAttribute('data-aida-has-control-strip') === '1');
                   const translatorWrap = wpRoot.querySelector('[data-aida-translator-wrap="1"]')
                     || (activeCallCardEl ? activeCallCardEl.nextElementSibling : null);
                   if (translatorWrap) {
                     if (translatorWrap.getAttribute('data-aida-translator-wrap') !== '1') {
                       translatorWrap.setAttribute('data-aida-translator-wrap', '1');
+                    }
+                    if (hasModernStripNow && activeCallCardEl) {
+                      const isReactTrVisible = !translatorWrap.classList.contains('hidden');
+                      const nextTrAttr = isReactTrVisible ? '1' : '0';
+                      if (activeCallCardEl.getAttribute('data-mobile-translator-open') !== nextTrAttr) {
+                        activeCallCardEl.setAttribute('data-mobile-translator-open', nextTrAttr);
+                      }
+                      if (wpRoot.getAttribute('data-show-incall-translator') === '1') {
+                        wpRoot.setAttribute('data-show-incall-translator', '0');
+                      }
                     }
                     const trCard = translatorWrap.querySelector(':scope > div.rounded-2xl') || translatorWrap.querySelector('div.rounded-2xl');
                     if (trCard) {
@@ -6044,10 +6294,17 @@ struct PBXWebView: UIViewRepresentable {
                       const trRetBtn = document.createElement('button');
                       trRetBtn.id = 'aida-ios-translator-return-btn';
                       trRetBtn.type = 'button';
-                      trRetBtn.innerHTML = '← Görüşmeye Dön';
+                      trRetBtn.innerHTML = '← Çağrı Ekranına Dön';
                       trRetBtn.addEventListener('click', function(ev) {
                         ev.preventDefault();
                         ev.stopPropagation();
+                        const stripEl = wpRoot.querySelector('[data-aida-call-control-strip="1"]');
+                        const reactTrBtn = stripEl
+                          ? (stripEl.querySelector('button[title*="Görüşme Notları"]') || stripEl.querySelector('button[title*="Çeviri"]'))
+                          : null;
+                        if (reactTrBtn && !translatorWrap.classList.contains('hidden')) {
+                          reactTrBtn.click();
+                        }
                         wpRoot.setAttribute('data-show-incall-translator', '0');
                       });
                       translatorWrap.insertBefore(trRetBtn, translatorWrap.firstChild);
@@ -6055,10 +6312,319 @@ struct PBXWebView: UIViewRepresentable {
                   }
                 }
 
-                // Tag open Transfer / Conference popover containers & inject Searchable Directory + Contacts Picker
+                // Shared helper: set React controlled input value cleanly
+                const setReactControlledVal = function(el, val) {
+                  if (!el) return;
+                  const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                  if (desc && desc.set) {
+                    desc.set.call(el, val);
+                  } else {
+                    el.value = val;
+                  }
+                  el.dispatchEvent(new Event('input', { bubbles: true }));
+                };
+
+                // Shared helper: fetch internal extensions + contacts directory for mobile sheets
+                const ensureMobileDirectoryLoaded = function() {
+                  if (!window.__aidaDirectoryFetchStarted || (Date.now() - (window.__aidaDirectoryFetchTs || 0) > 30000)) {
+                    window.__aidaDirectoryFetchStarted = true;
+                    window.__aidaDirectoryFetchTs = Date.now();
+                    const tenantId = sessionStorage.getItem('tenant_id') || localStorage.getItem('tenant_id') || 'tenant-default';
+                    const userId = sessionStorage.getItem('current_user_id') || localStorage.getItem('current_user_id') || '';
+                    const myExt = sessionStorage.getItem('current_user_ext') || localStorage.getItem('current_user_ext') || '';
+                    const hdrs = {
+                      'X-Tenant-ID': tenantId,
+                      'X-User-ID': String(userId),
+                      'X-User-Extension': String(myExt)
+                    };
+                    Promise.all([
+                      fetch('/api/settings/users?tenant_id=' + encodeURIComponent(tenantId), { headers: hdrs }).then(function(r) { return r.ok ? r.json() : []; }).catch(function() { return []; }),
+                      fetch('/api/contacts', { headers: hdrs }).then(function(r) { return r.ok ? r.json() : []; }).catch(function() { return []; })
+                    ]).then(function(results) {
+                      const usersList = Array.isArray(results[0]) ? results[0] : [];
+                      const contactsList = Array.isArray(results[1]) ? results[1] : [];
+                      const merged = [];
+                      const seenNums = {};
+                      usersList.forEach(function(u) {
+                        if (!u || !u.extension) return;
+                        const extStr = String(u.extension).trim();
+                        if (!extStr || seenNums[extStr]) return;
+                        seenNums[extStr] = true;
+                        const fullName = String(u.full_name || u.name || u.username || ('Dahili ' + extStr)).trim();
+                        merged.push({
+                          name: fullName,
+                          number: extStr,
+                          isInternal: true,
+                          isOnline: Boolean(u.is_online || u.status === 'online' || u.ip_address)
+                        });
+                      });
+                      contactsList.forEach(function(c) {
+                        if (!c) return;
+                        const numStr = String(c.phone_number || c.phone || '').trim();
+                        if (!numStr || seenNums[numStr]) return;
+                        seenNums[numStr] = true;
+                        const cName = (String(c.first_name || '') + ' ' + String(c.last_name || '')).trim() || String(c.name || numStr).trim();
+                        merged.push({
+                          name: cName,
+                          number: numStr,
+                          isInternal: false,
+                          isOnline: false
+                        });
+                      });
+                      window.__aidaMobileDirectoryItems = merged;
+                      if (typeof window.__aidaRefreshOpenPopoverDirectory === 'function') {
+                        window.__aidaRefreshOpenPopoverDirectory();
+                      }
+                      if (typeof window.__aidaRefreshNewCallDirectory === 'function') {
+                        window.__aidaRefreshNewCallDirectory();
+                      }
+                    });
+                  }
+                };
+
+                // Shared helper: build native 3x4 mobile touch keypad wired to a React input
+                const buildMobileTouchKeypad = function(targetInput, onChangeCb) {
+                  const grid = document.createElement('div');
+                  grid.className = 'aida-mob-keypad-grid';
+                  const keys = [
+                    { d: '1', s: '' }, { d: '2', s: 'ABC' }, { d: '3', s: 'DEF' },
+                    { d: '4', s: 'GHI' }, { d: '5', s: 'JKL' }, { d: '6', s: 'MNO' },
+                    { d: '7', s: 'PQRS' }, { d: '8', s: 'TUV' }, { d: '9', s: 'WXYZ' },
+                    { d: '*', s: '' }, { d: '0', s: '+' }, { d: '#', s: '' }
+                  ];
+                  keys.forEach(function(k) {
+                    const kb = document.createElement('button');
+                    kb.type = 'button';
+                    kb.className = 'aida-mob-key-btn';
+                    kb.innerHTML = '<span style="font-size:18px;font-weight:800;line-height:1;">' + k.d + '</span>' +
+                      (k.s ? '<span style="font-size:7.5px;font-weight:700;opacity:0.55;letter-spacing:0.1em;">' + k.s + '</span>' : '');
+                    kb.addEventListener('click', function(ev) {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      const nextVal = ((targetInput.value || '') + k.d).slice(0, 24);
+                      setReactControlledVal(targetInput, nextVal);
+                      if (typeof onChangeCb === 'function') onChangeCb(nextVal);
+                    });
+                    grid.appendChild(kb);
+                  });
+                  return grid;
+                };
+
+                // 1) Handle In-Place Mobile DTMF Keypad ("Tuşlar") inside modern active call card
+                const activeCallCardRef = wpRoot.querySelector('[data-aida-call-card="1"]');
+                const modernStripRef = wpRoot.querySelector('[data-aida-call-control-strip="1"]');
+                let dtmfOpenNow = false;
+                if (isCallActive && activeCallCardRef && modernStripRef) {
+                  const dtmfPopover = Array.from(modernStripRef.querySelectorAll('div.relative > div.absolute')).find(function(el) {
+                    return (el.textContent || '').includes('Tuş Takımı (DTMF)');
+                  });
+                  modernStripRef.querySelectorAll('[data-aida-mobile-dtmf-host="1"]').forEach(function(h) {
+                    if (!dtmfPopover || h !== dtmfPopover.parentElement) {
+                      h.removeAttribute('data-aida-mobile-dtmf-host');
+                    }
+                  });
+                  if (dtmfPopover && dtmfPopover.parentElement) {
+                    dtmfOpenNow = true;
+                    dtmfPopover.setAttribute('data-aida-mobile-dtmf-pad', '1');
+                    dtmfPopover.parentElement.setAttribute('data-aida-mobile-dtmf-host', '1');
+                    if (!dtmfPopover.querySelector('#aida-mobile-dtmf-back-btn')) {
+                      const backBtn = document.createElement('button');
+                      backBtn.id = 'aida-mobile-dtmf-back-btn';
+                      backBtn.type = 'button';
+                      backBtn.textContent = '← İkonlara Dön';
+                      backBtn.addEventListener('click', function(ev) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        const closeBtn = dtmfPopover.querySelector(':scope > div:first-child button');
+                        if (closeBtn) closeBtn.click();
+                      });
+                      dtmfPopover.appendChild(backBtn);
+                    }
+                  }
+                  const nextDtmfAttr = dtmfOpenNow ? '1' : '0';
+                  if (activeCallCardRef.getAttribute('data-mobile-dtmf-open') !== nextDtmfAttr) {
+                    activeCallCardRef.setAttribute('data-mobile-dtmf-open', nextDtmfAttr);
+                  }
+                }
+
+                // 2) Handle Native Mobile 2. Hat (New Call) Dialer Sheet with 3x4 Keypad + Directory
+                const newCallInp = wpRoot.querySelector('input[placeholder*="2. hat"]');
+                wpRoot.querySelectorAll('[data-aida-mobile-newcall-sheet="1"]').forEach(function(el) {
+                  if (!newCallInp || !el.contains(newCallInp)) {
+                    el.removeAttribute('data-aida-mobile-newcall-sheet');
+                    const oldUi = el.querySelector('#aida-mobile-newcall-ui');
+                    if (oldUi) oldUi.remove();
+                  }
+                });
+                if (isCallActive && newCallInp) {
+                  const newCallRow = newCallInp.closest('div.flex.items-center.gap-2');
+                  const newCallCard = newCallInp.closest('div.p-3\\.5.rounded-2xl') || (newCallRow ? newCallRow.parentElement : null);
+                  if (newCallRow && newCallCard) {
+                    newCallRow.setAttribute('data-aida-mobile-newcall-row', '1');
+                    newCallCard.setAttribute('data-aida-mobile-newcall-sheet', '1');
+                    ensureMobileDirectoryLoaded();
+                    let ncUi = newCallCard.querySelector('#aida-mobile-newcall-ui');
+                    if (!ncUi) {
+                      ncUi = document.createElement('div');
+                      ncUi.id = 'aida-mobile-newcall-ui';
+                      ncUi.style.cssText = 'display:flex;flex-direction:column;gap:8px;width:100%;';
+
+                      const hdr = document.createElement('div');
+                      hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+                      hdr.innerHTML = '<span style="font-size:13px;font-weight:800;letter-spacing:0.02em;text-transform:uppercase;">2. Hat — Yeni Arama</span>';
+                      const closeX = document.createElement('button');
+                      closeX.type = 'button';
+                      closeX.textContent = '✕';
+                      closeX.style.cssText = 'width:32px;height:32px;border-radius:10px;border:1px solid rgba(148,163,184,0.28);background:rgba(148,163,184,0.14);font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;';
+                      closeX.addEventListener('click', function(ev) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        const rowBtns = newCallRow.querySelectorAll('button');
+                        const reactCloseBtn = rowBtns[rowBtns.length - 1];
+                        if (reactCloseBtn) reactCloseBtn.click();
+                      });
+                      hdr.appendChild(closeX);
+                      ncUi.appendChild(hdr);
+
+                      // Segmented mode tabs: Tuş Takımı | Rehber
+                      const segTabs = document.createElement('div');
+                      segTabs.className = 'aida-mob-seg-tabs';
+                      const tabKeypad = document.createElement('button');
+                      tabKeypad.type = 'button';
+                      tabKeypad.className = 'aida-mob-seg-tab';
+                      tabKeypad.textContent = 'Tuş Takımı';
+                      tabKeypad.setAttribute('data-active', '1');
+                      const tabDir = document.createElement('button');
+                      tabDir.type = 'button';
+                      tabDir.className = 'aida-mob-seg-tab';
+                      tabDir.textContent = 'Rehber & Dahililer';
+                      tabDir.setAttribute('data-active', '0');
+                      segTabs.appendChild(tabKeypad);
+                      segTabs.appendChild(tabDir);
+                      ncUi.appendChild(segTabs);
+
+                      // Shared Number Display Bar + Backspace
+                      const dispRow = document.createElement('div');
+                      dispRow.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;border:1px solid rgba(148,163,184,0.26);background:rgba(148,163,184,0.08);min-height:44px;';
+                      const dispTxt = document.createElement('div');
+                      dispTxt.style.cssText = 'flex:1;font-family:monospace;font-size:19px;font-weight:800;letter-spacing:0.06em;text-align:center;min-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+                      dispTxt.textContent = newCallInp.value || 'Numara tuşlayın...';
+                      if (!newCallInp.value) dispTxt.style.opacity = '0.45';
+                      const bkspBtn = document.createElement('button');
+                      bkspBtn.type = 'button';
+                      bkspBtn.textContent = '⌫';
+                      bkspBtn.style.cssText = 'width:34px;height:32px;border-radius:10px;border:none;background:rgba(148,163,184,0.16);font-size:15px;font-weight:800;cursor:pointer;flex-shrink:0;';
+                      const syncDisp = function(val) {
+                        const v = String(val || '').trim();
+                        dispTxt.textContent = v || 'Numara tuşlayın...';
+                        dispTxt.style.opacity = v ? '1' : '0.45';
+                        dispTxt.style.fontSize = v ? '19px' : '13px';
+                        dispTxt.style.fontFamily = v ? 'monospace' : 'inherit';
+                      };
+                      syncDisp(newCallInp.value);
+                      bkspBtn.addEventListener('click', function(ev) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        const nextV = (newCallInp.value || '').slice(0, -1);
+                        setReactControlledVal(newCallInp, nextV);
+                        syncDisp(nextV);
+                      });
+                      dispRow.appendChild(dispTxt);
+                      dispRow.appendChild(bkspBtn);
+                      ncUi.appendChild(dispRow);
+
+                      // Keypad Pane
+                      const kpPane = document.createElement('div');
+                      kpPane.appendChild(buildMobileTouchKeypad(newCallInp, syncDisp));
+                      ncUi.appendChild(kpPane);
+
+                      // Directory Pane
+                      const dirPane = document.createElement('div');
+                      dirPane.style.cssText = 'display:none;flex-direction:column;gap:6px;';
+                      const dirSearch = document.createElement('input');
+                      dirSearch.type = 'text';
+                      dirSearch.placeholder = 'İsim veya dahili ara...';
+                      dirSearch.style.cssText = 'width:100%;height:40px;padding:8px 12px;border-radius:12px;border:1px solid rgba(148,163,184,0.28);background:rgba(148,163,184,0.08);font-size:13px;outline:none;color:inherit;';
+                      const dirList = document.createElement('div');
+                      dirList.className = 'aida-ios-dir-picker';
+                      const renderNcDir = function() {
+                        const allItems = Array.isArray(window.__aidaMobileDirectoryItems) ? window.__aidaMobileDirectoryItems : [];
+                        const q = (dirSearch.value || '').trim().toLowerCase();
+                        const filtered = allItems.filter(function(it) {
+                          if (!q) return true;
+                          return it.name.toLowerCase().includes(q) || it.number.toLowerCase().includes(q);
+                        }).slice(0, 25);
+                        dirList.innerHTML = '';
+                        if (filtered.length === 0) {
+                          dirList.innerHTML = '<div style="padding:10px;font-size:12px;color:#94a3b8;text-align:center;">' + (allItems.length === 0 ? 'Rehber yükleniyor...' : 'Sonuç bulunamadı.') + '</div>';
+                          return;
+                        }
+                        filtered.forEach(function(item) {
+                          const rb = document.createElement('button');
+                          rb.type = 'button';
+                          rb.className = 'aida-ios-dir-item';
+                          const isSel = (newCallInp.value === item.number);
+                          if (isSel) rb.setAttribute('data-selected', '1');
+                          rb.innerHTML = '<div style="min-width:0;flex:1;text-align:left;"><div style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + item.name + '</div><div style="font-size:11px;color:#94a3b8;font-family:monospace;">' + item.number + (item.isInternal ? ' • Dahili' : ' • Rehber') + '</div></div><span style="font-size:11px;font-weight:800;padding:4px 9px;border-radius:8px;background:' + (isSel ? '#10b981' : 'rgba(148,163,184,0.16)') + ';color:' + (isSel ? '#fff' : 'inherit') + ';">' + (isSel ? '✓ Seçildi' : 'Seç') + '</span>';
+                          rb.addEventListener('click', function(ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            setReactControlledVal(newCallInp, item.number);
+                            syncDisp(item.number);
+                            renderNcDir();
+                          });
+                          dirList.appendChild(rb);
+                        });
+                      };
+                      window.__aidaRefreshNewCallDirectory = renderNcDir;
+                      dirSearch.addEventListener('input', renderNcDir);
+                      dirPane.appendChild(dirSearch);
+                      dirPane.appendChild(dirList);
+                      ncUi.appendChild(dirPane);
+
+                      tabKeypad.addEventListener('click', function(ev) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        tabKeypad.setAttribute('data-active', '1');
+                        tabDir.setAttribute('data-active', '0');
+                        kpPane.style.display = 'block';
+                        dirPane.style.display = 'none';
+                      });
+                      tabDir.addEventListener('click', function(ev) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        tabKeypad.setAttribute('data-active', '0');
+                        tabDir.setAttribute('data-active', '1');
+                        kpPane.style.display = 'none';
+                        dirPane.style.display = 'flex';
+                        renderNcDir();
+                      });
+
+                      // Big Green Call Button
+                      const dialBtn = document.createElement('button');
+                      dialBtn.type = 'button';
+                      dialBtn.textContent = '2. Hattan Ara';
+                      dialBtn.style.cssText = 'width:100%;height:46px;margin-top:4px;border-radius:15px;border:none;background:#059669;color:#ffffff;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(5,150,105,0.35);';
+                      dialBtn.addEventListener('click', function(ev) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        const reactCallBtn = Array.from(newCallRow.querySelectorAll('button')).find(function(b) {
+                          return (b.textContent || '').includes('Ara');
+                        });
+                        if (reactCallBtn) reactCallBtn.click();
+                      });
+                      ncUi.appendChild(dialBtn);
+                      newCallCard.insertBefore(ncUi, newCallCard.firstChild);
+                    }
+                  }
+                }
+
+                // 3) Tag open Transfer / Conference / Help / Biometric popover containers
+                let anyFloatingPopoverOpen = false;
                 wpRoot.querySelectorAll('div.relative').forEach(function(relEl) {
-                  const popover = relEl.querySelector(':scope > div.absolute.w-72');
-                  if (popover) {
+                  const popover = relEl.querySelector(':scope > div.absolute.w-72, :scope > div.absolute.w-80');
+                  if (popover && popover.getAttribute('data-aida-mobile-dtmf-pad') !== '1') {
+                    anyFloatingPopoverOpen = true;
                     if (popover.id !== 'aida-ios-active-popover-modal') {
                       popover.id = 'aida-ios-active-popover-modal';
                     }
@@ -6071,177 +6637,181 @@ struct PBXWebView: UIViewRepresentable {
                     if (relEl.getAttribute('data-aida-popover-open') !== '1') {
                       relEl.setAttribute('data-aida-popover-open', '1');
                     }
-                    // Ensure directory & contacts cache is loaded
-                    if (!window.__aidaDirectoryFetchStarted || (Date.now() - (window.__aidaDirectoryFetchTs || 0) > 30000)) {
-                      window.__aidaDirectoryFetchStarted = true;
-                      window.__aidaDirectoryFetchTs = Date.now();
-                      const tenantId = sessionStorage.getItem('tenant_id') || localStorage.getItem('tenant_id') || 'tenant-default';
-                      const userId = sessionStorage.getItem('current_user_id') || localStorage.getItem('current_user_id') || '';
-                      const myExt = sessionStorage.getItem('current_user_ext') || localStorage.getItem('current_user_ext') || '';
-                      const hdrs = {
-                        'X-Tenant-ID': tenantId,
-                        'X-User-ID': String(userId),
-                        'X-User-Extension': String(myExt)
-                      };
-                      Promise.all([
-                        fetch('/api/settings/users?tenant_id=' + encodeURIComponent(tenantId), { headers: hdrs }).then(function(r) { return r.ok ? r.json() : []; }).catch(function() { return []; }),
-                        fetch('/api/contacts', { headers: hdrs }).then(function(r) { return r.ok ? r.json() : []; }).catch(function() { return []; })
-                      ]).then(function(results) {
-                        const usersList = Array.isArray(results[0]) ? results[0] : [];
-                        const contactsList = Array.isArray(results[1]) ? results[1] : [];
-                        const merged = [];
-                        const seenNums = {};
-                        usersList.forEach(function(u) {
-                          if (!u || !u.extension) return;
-                          const extStr = String(u.extension).trim();
-                          if (!extStr || seenNums[extStr]) return;
-                          seenNums[extStr] = true;
-                          const fullName = String(u.full_name || u.name || u.username || ('Dahili ' + extStr)).trim();
-                          merged.push({
-                            name: fullName,
-                            number: extStr,
-                            isInternal: true,
-                            isOnline: Boolean(u.is_online || u.status === 'online' || u.ip_address)
-                          });
-                        });
-                        contactsList.forEach(function(c) {
-                          if (!c) return;
-                          const numStr = String(c.phone_number || c.phone || '').trim();
-                          if (!numStr || seenNums[numStr]) return;
-                          seenNums[numStr] = true;
-                          const cName = (String(c.first_name || '') + ' ' + String(c.last_name || '')).trim() || String(c.name || numStr).trim();
-                          merged.push({
-                            name: cName,
-                            number: numStr,
-                            isInternal: false,
-                            isOnline: false
-                          });
-                        });
-                        window.__aidaMobileDirectoryItems = merged;
-                        if (typeof window.__aidaRefreshOpenPopoverDirectory === 'function') {
-                          window.__aidaRefreshOpenPopoverDirectory();
+                    const isTransferOrConf = (popover.textContent || '').includes('Çağrı Transferi') || (popover.textContent || '').includes('Konferans Yönetimi');
+                    if (isTransferOrConf) {
+                      ensureMobileDirectoryLoaded();
+                      const inp = popover.querySelector('input[type="text"]');
+                      if (inp) {
+                        if (!inp.getAttribute('data-aida-dir-bound')) {
+                          inp.setAttribute('data-aida-dir-bound', '1');
+                          inp.setAttribute('placeholder', 'İsim, dahili veya numara yazın...');
                         }
-                      });
-                    }
+                        // Inject segmented tabs ("Rehber" | "Tuş Takımı") + touch keypad right inside Transfer/Conference modal
+                        let segBar = popover.querySelector('.aida-mob-seg-tabs');
+                        let picker = popover.querySelector('.aida-ios-dir-picker');
+                        let kpWrap = popover.querySelector('.aida-mob-popover-kp');
+                        if (!segBar) {
+                          segBar = document.createElement('div');
+                          segBar.className = 'aida-mob-seg-tabs';
+                          const tDir = document.createElement('button');
+                          tDir.type = 'button';
+                          tDir.className = 'aida-mob-seg-tab';
+                          tDir.textContent = 'Rehber & Dahili';
+                          tDir.setAttribute('data-active', '1');
+                          const tKp = document.createElement('button');
+                          tKp.type = 'button';
+                          tKp.className = 'aida-mob-seg-tab';
+                          tKp.textContent = 'Tuş Takımı';
+                          tKp.setAttribute('data-active', '0');
+                          segBar.appendChild(tDir);
+                          segBar.appendChild(tKp);
+                          inp.insertAdjacentElement('beforebegin', segBar);
 
-                    const inp = popover.querySelector('input[type="text"]');
-                    if (inp) {
-                      if (!inp.getAttribute('data-aida-dir-bound')) {
-                        inp.setAttribute('data-aida-dir-bound', '1');
-                        inp.setAttribute('placeholder', 'İsim, dahili veya numara ara (Örn: Murat, 1001)...');
-                      }
-                      const setReactInputVal = function(el, val) {
-                        const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
-                        if (desc && desc.set) {
-                          desc.set.call(el, val);
-                        } else {
-                          el.value = val;
-                        }
-                        el.dispatchEvent(new Event('input', { bubbles: true }));
-                      };
-                      let picker = popover.querySelector('.aida-ios-dir-picker');
-                      if (!picker) {
-                        picker = document.createElement('div');
-                        picker.className = 'aida-ios-dir-picker';
-                        inp.insertAdjacentElement('afterend', picker);
-                      }
-                      const renderPickerList = function() {
-                        const allItems = Array.isArray(window.__aidaMobileDirectoryItems) ? window.__aidaMobileDirectoryItems : [];
-                        const rawVal = (inp.value || '').trim();
-                        const qLower = rawVal.toLowerCase();
-                        const isSelectedExactNum = (inp.__aidaSelectedNum && rawVal === inp.__aidaSelectedNum);
-                        const filtered = allItems.filter(function(item) {
-                          if (!qLower || isSelectedExactNum) return true;
-                          return item.name.toLowerCase().includes(qLower) || item.number.toLowerCase().includes(qLower);
-                        }).slice(0, 25);
+                          picker = document.createElement('div');
+                          picker.className = 'aida-ios-dir-picker';
+                          inp.insertAdjacentElement('afterend', picker);
 
-                        const sig = filtered.map(function(i) { return i.number + ':' + (rawVal === i.number ? '1' : '0'); }).join('|') + '::' + rawVal;
-                        if (picker.getAttribute('data-render-sig') === sig) return;
-                        picker.setAttribute('data-render-sig', sig);
-                        picker.innerHTML = '';
-
-                        if (filtered.length === 0) {
-                          const emptyEl = document.createElement('div');
-                          emptyEl.style.cssText = 'padding:10px 6px;font-size:11.5px;color:#94a3b8;text-align:center;font-weight:600;';
-                          emptyEl.textContent = allItems.length === 0 ? 'Rehber yükleniyor...' : 'Eşleşen kişi veya dahili bulunamadı.';
-                          picker.appendChild(emptyEl);
-                          return;
-                        }
-
-                        filtered.forEach(function(item) {
-                          const rowBtn = document.createElement('button');
-                          rowBtn.type = 'button';
-                          rowBtn.className = 'aida-ios-dir-item';
-                          const isSel = (rawVal === item.number);
-                          if (isSel) {
-                            rowBtn.setAttribute('data-selected', '1');
-                          }
-                          const badgeBg = item.isInternal ? 'rgba(99,102,241,0.12)' : 'rgba(245,158,11,0.14)';
-                          const badgeColor = item.isInternal ? '#4f46e5' : '#d97706';
-                          const badgeTxt = item.isInternal ? ('Dahili ' + item.number) : 'Rehber';
-                          rowBtn.innerHTML = `
-                            <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-                              <div style="width:28px;height:28px;border-radius:9px;background:${badgeBg};color:${badgeColor};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;">
-                                ${(item.name || '?').charAt(0).toUpperCase()}
-                              </div>
-                              <div style="min-width:0;flex:1;">
-                                <div style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                  ${item.name}
-                                </div>
-                                <div style="font-size:10.5px;color:#64748b;font-family:monospace;font-weight:700;">
-                                  ${item.number} • <span style="color:${badgeColor};">${badgeTxt}</span>
-                                </div>
-                              </div>
-                            </div>
-                            <span style="font-size:11px;font-weight:800;padding:4px 8px;border-radius:8px;background:${isSel ? '#10b981' : 'rgba(148,163,184,0.15)'};color:${isSel ? '#ffffff' : 'inherit'};flex-shrink:0;">
-                              ${isSel ? '✓ Seçildi' : 'Seç'}
-                            </span>
-                          `;
-                          rowBtn.addEventListener('click', function(ev) {
+                          kpWrap = document.createElement('div');
+                          kpWrap.className = 'aida-mob-popover-kp';
+                          kpWrap.style.display = 'none';
+                          kpWrap.appendChild(buildMobileTouchKeypad(inp));
+                          const clearRow = document.createElement('div');
+                          clearRow.style.cssText = 'display:flex;justify-content:flex-end;margin-top:4px;';
+                          const clrBtn = document.createElement('button');
+                          clrBtn.type = 'button';
+                          clrBtn.textContent = '⌫ Sil';
+                          clrBtn.style.cssText = 'height:32px !important;min-height:32px !important;padding:0 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.28);background:rgba(148,163,184,0.14);font-size:12px !important;font-weight:700;cursor:pointer;';
+                          clrBtn.addEventListener('click', function(ev) {
                             ev.preventDefault();
                             ev.stopPropagation();
-                            inp.__aidaSelectedName = item.name;
-                            inp.__aidaSelectedNum = item.number;
-                            setReactInputVal(inp, item.number);
+                            setReactControlledVal(inp, (inp.value || '').slice(0, -1));
+                          });
+                          clearRow.appendChild(clrBtn);
+                          kpWrap.appendChild(clearRow);
+                          picker.insertAdjacentElement('afterend', kpWrap);
+
+                          tDir.addEventListener('click', function(ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            tDir.setAttribute('data-active', '1');
+                            tKp.setAttribute('data-active', '0');
+                            picker.style.display = 'flex';
+                            kpWrap.style.display = 'none';
+                          });
+                          tKp.addEventListener('click', function(ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            tDir.setAttribute('data-active', '0');
+                            tKp.setAttribute('data-active', '1');
+                            picker.style.display = 'none';
+                            kpWrap.style.display = 'block';
+                            inp.blur();
+                          });
+                        }
+                        const renderPickerList = function() {
+                          if (!picker) return;
+                          const allItems = Array.isArray(window.__aidaMobileDirectoryItems) ? window.__aidaMobileDirectoryItems : [];
+                          const rawVal = (inp.value || '').trim();
+                          const qLower = rawVal.toLowerCase();
+                          const isSelectedExactNum = (inp.__aidaSelectedNum && rawVal === inp.__aidaSelectedNum);
+                          const filtered = allItems.filter(function(item) {
+                            if (!qLower || isSelectedExactNum) return true;
+                            return item.name.toLowerCase().includes(qLower) || item.number.toLowerCase().includes(qLower);
+                          }).slice(0, 25);
+
+                          const sig = filtered.map(function(i) { return i.number + ':' + (rawVal === i.number ? '1' : '0'); }).join('|') + '::' + rawVal;
+                          if (picker.getAttribute('data-render-sig') === sig) return;
+                          picker.setAttribute('data-render-sig', sig);
+                          picker.innerHTML = '';
+
+                          if (filtered.length === 0) {
+                            const emptyEl = document.createElement('div');
+                            emptyEl.style.cssText = 'padding:10px 6px;font-size:11.5px;color:#94a3b8;text-align:center;font-weight:600;';
+                            emptyEl.textContent = allItems.length === 0 ? 'Rehber yükleniyor...' : 'Eşleşen kişi veya dahili bulunamadı.';
+                            picker.appendChild(emptyEl);
+                            return;
+                          }
+
+                          filtered.forEach(function(item) {
+                            const rowBtn = document.createElement('button');
+                            rowBtn.type = 'button';
+                            rowBtn.className = 'aida-ios-dir-item';
+                            const isSel = (rawVal === item.number);
+                            if (isSel) {
+                              rowBtn.setAttribute('data-selected', '1');
+                            }
+                            const badgeBg = item.isInternal ? 'rgba(99,102,241,0.14)' : 'rgba(245,158,11,0.14)';
+                            const badgeColor = item.isInternal ? '#818cf8' : '#f59e0b';
+                            const badgeTxt = item.isInternal ? ('Dahili ' + item.number) : 'Rehber';
+                            rowBtn.innerHTML = `
+                              <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                                <div style="width:28px;height:28px;border-radius:9px;background:${badgeBg};color:${badgeColor};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;">
+                                  ${(item.name || '?').charAt(0).toUpperCase()}
+                                </div>
+                                <div style="min-width:0;flex:1;text-align:left;">
+                                  <div style="font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    ${item.name}
+                                  </div>
+                                  <div style="font-size:10.5px;color:#94a3b8;font-family:monospace;font-weight:700;">
+                                    ${item.number} • <span style="color:${badgeColor};">${badgeTxt}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <span style="font-size:11px;font-weight:800;padding:4px 9px;border-radius:8px;background:${isSel ? '#10b981' : 'rgba(148,163,184,0.16)'};color:${isSel ? '#ffffff' : 'inherit'};flex-shrink:0;">
+                                ${isSel ? '✓ Seçildi' : 'Seç'}
+                              </span>
+                            `;
+                            rowBtn.addEventListener('click', function(ev) {
+                              ev.preventDefault();
+                              ev.stopPropagation();
+                              inp.__aidaSelectedName = item.name;
+                              inp.__aidaSelectedNum = item.number;
+                              setReactControlledVal(inp, item.number);
+                              renderPickerList();
+                            });
+                            picker.appendChild(rowBtn);
+                          });
+                        };
+                        window.__aidaRefreshOpenPopoverDirectory = renderPickerList;
+                        if (!inp.__aidaDirInputListener) {
+                          inp.__aidaDirInputListener = true;
+                          inp.addEventListener('input', function() {
                             renderPickerList();
                           });
-                          picker.appendChild(rowBtn);
-                        });
-                      };
-                      window.__aidaRefreshOpenPopoverDirectory = renderPickerList;
-                      if (!inp.__aidaDirInputListener) {
-                        inp.__aidaDirInputListener = true;
-                        inp.addEventListener('input', function() {
-                          renderPickerList();
+                        }
+                        renderPickerList();
+
+                        popover.querySelectorAll('button').forEach(function(actBtn) {
+                          if (actBtn.classList.contains('aida-ios-dir-item') || actBtn.classList.contains('aida-mob-key-btn') || actBtn.classList.contains('aida-mob-seg-tab')) return;
+                          const bTxt = (actBtn.textContent || '').trim();
+                          if ((bTxt.includes('Transfer') || bTxt.includes('Konferansa Ekle')) && !actBtn.__aidaAutoResolveBound) {
+                            actBtn.__aidaAutoResolveBound = true;
+                            actBtn.addEventListener('click', function() {
+                              const curV = (inp.value || '').trim();
+                              if (curV && /[^0-9+*#]/.test(curV)) {
+                                const allItems = Array.isArray(window.__aidaMobileDirectoryItems) ? window.__aidaMobileDirectoryItems : [];
+                                const match = allItems.find(function(it) {
+                                  return it.name.toLowerCase().includes(curV.toLowerCase());
+                                });
+                                if (match && match.number) {
+                                  setReactControlledVal(inp, match.number);
+                                }
+                              }
+                            }, true);
+                          }
                         });
                       }
-                      renderPickerList();
-
-                      // If user typed a name (e.g. "Murat") and tapped an action button directly, auto-resolve to matching number!
-                      popover.querySelectorAll('button').forEach(function(actBtn) {
-                        if (actBtn.classList.contains('aida-ios-dir-item')) return;
-                        const bTxt = (actBtn.textContent || '').trim();
-                        if ((bTxt.includes('Transfer') || bTxt.includes('Konferansa Ekle')) && !actBtn.__aidaAutoResolveBound) {
-                          actBtn.__aidaAutoResolveBound = true;
-                          actBtn.addEventListener('click', function() {
-                            const curV = (inp.value || '').trim();
-                            if (curV && /[^0-9+*#]/.test(curV)) {
-                              const allItems = Array.isArray(window.__aidaMobileDirectoryItems) ? window.__aidaMobileDirectoryItems : [];
-                              const match = allItems.find(function(it) {
-                                return it.name.toLowerCase().includes(curV.toLowerCase());
-                              });
-                              if (match && match.number) {
-                                setReactInputVal(inp, match.number);
-                              }
-                            }
-                          }, true);
-                        }
-                      });
                     }
                   } else if (relEl.hasAttribute('data-aida-popover-open')) {
                     relEl.removeAttribute('data-aida-popover-open');
                   }
                 });
+                if (activeCallCardRef) {
+                  const nextPopAttr = anyFloatingPopoverOpen ? '1' : '0';
+                  if (activeCallCardRef.getAttribute('data-mobile-popover-open') !== nextPopAttr) {
+                    activeCallCardRef.setAttribute('data-mobile-popover-open', nextPopAttr);
+                  }
+                }
 
                 // Inject In-Call Keypad ("Tuşlar") & Notes ("Not & Kod") Toggle Buttons & Label All WebPhone Call Controls
                 const hangupBtn = wpRoot.querySelector('button[title="Çağrıyı Sonlandır"]');
@@ -6271,17 +6841,6 @@ struct PBXWebView: UIViewRepresentable {
                       wpRoot.setAttribute('data-show-incall-translator', '0');
                     });
                     modernStrip.appendChild(stripNotesBtn);
-                  }
-                  const trToggleBtn = modernStrip.querySelector('button[title*="Çeviri"]');
-                  if (trToggleBtn && !trToggleBtn.__aidaMobileTrBound) {
-                    trToggleBtn.__aidaMobileTrBound = true;
-                    trToggleBtn.addEventListener('click', function() {
-                      setTimeout(function() {
-                        const cur = wpRoot.getAttribute('data-show-incall-translator') === '1';
-                        wpRoot.setAttribute('data-show-incall-translator', cur ? '0' : '1');
-                        wpRoot.setAttribute('data-show-incall-notes', '0');
-                      }, 30);
-                    });
                   }
                 } else if (isCallActive && !isRinging && hangupBtn && hangupBtn.parentElement) {
                   const ctrlBar = hangupBtn.parentElement;
@@ -6398,7 +6957,9 @@ struct PBXWebView: UIViewRepresentable {
                       if (b.getAttribute('data-aida-call-label') !== 'Çeviri') {
                         b.setAttribute('data-aida-call-label', 'Çeviri');
                       }
-                      if (!b.__aidaMobileTranslatorBound) {
+                      // Only intercept click on legacy single-row cards; modern 2-row cards let React toggle isTranslatorOpen directly
+                      const isInsideModernStrip = Boolean(b.closest('[data-aida-call-control-strip="1"]'));
+                      if (!isInsideModernStrip && !b.__aidaMobileTranslatorBound) {
                         b.__aidaMobileTranslatorBound = true;
                         b.addEventListener('click', function(ev) {
                           const activeCardEl = wpRoot.querySelector('[data-aida-call-card="1"]');
@@ -6410,11 +6971,9 @@ struct PBXWebView: UIViewRepresentable {
                           wpRoot.setAttribute('data-show-incall-keypad', '0');
                           wpRoot.setAttribute('data-show-incall-notes', '0');
                           if (nextMobileOpen && !isReactHidden) {
-                            // React already has LiveTranslatorPanel mounted; stop click from unmounting it
                             ev.preventDefault();
                             ev.stopPropagation();
                           } else if (!nextMobileOpen && !isReactHidden) {
-                            // Keep React mounted in background, just hide on mobile via attribute
                             ev.preventDefault();
                             ev.stopPropagation();
                           }
