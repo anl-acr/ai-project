@@ -1067,49 +1067,54 @@
               /* Mobile-Native LiveTranslatorPanel Inner Card */
               html.aida-ios-mobile [data-aida-translator-card="1"] {
                 flex: 1 1 auto !important;
+                min-height: 0 !important;
                 height: 100% !important;
-                padding: 14px 14px 12px 14px !important;
-                border-radius: 26px !important;
+                padding: 4px 2px 2px 2px !important;
+                border-radius: 18px !important;
                 display: flex !important;
                 flex-direction: column !important;
-                gap: 10px !important;
+                gap: 8px !important;
                 overflow: hidden !important;
-                box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.12) !important;
+                box-shadow: none !important;
               }
-              /* Translator Header: Stack title row + organized 2-row control toolbar cleanly */
+              /* Translator Header: Clean 1-line title + compact mobile control toolbar */
               html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child {
                 display: flex !important;
                 flex-direction: column !important;
                 align-items: stretch !important;
-                gap: 8px !important;
-                padding-bottom: 10px !important;
+                gap: 7px !important;
+                padding-bottom: 8px !important;
+                flex-shrink: 0 !important;
               }
               html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child > div:first-child {
                 display: flex !important;
                 align-items: center !important;
                 justify-content: space-between !important;
                 width: 100% !important;
+                gap: 6px !important;
               }
               html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child > div:nth-child(2) {
                 display: grid !important;
-                grid-template-columns: 1fr auto !important;
-                gap: 8px !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 6px !important;
                 width: 100% !important;
-                align-items: center !important;
+                align-items: stretch !important;
               }
-              /* Oto. Sesli Çeviri Toggle Button */
-              html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child > div:nth-child(2) > button:first-child {
+              /* Oto. Sesli Çeviri & Müşteriyi TR Oku & Yazarak Seslendir buttons */
+              html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child > div:nth-child(2) > button {
                 width: 100% !important;
                 min-height: 36px !important;
+                height: auto !important;
                 justify-content: center !important;
                 border-radius: 12px !important;
-                font-size: 11.5px !important;
-                padding: 6px 10px !important;
+                font-size: 10.5px !important;
+                padding: 6px 8px !important;
+                touch-action: manipulation !important;
+                pointer-events: auto !important;
               }
               /* 3-Segment TTS Output Target Bar (Sadece Müşteri | Müşteri + Ben | Sadece Ben) spans full width */
               html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child > div:nth-child(2) > div[role="group"] {
                 grid-column: 1 / -1 !important;
-                order: 3 !important;
                 display: grid !important;
                 grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
                 width: 100% !important;
@@ -1122,29 +1127,37 @@
                 min-height: 32px !important;
                 justify-content: center !important;
                 border-radius: 9px !important;
-                font-size: 10.5px !important;
-                padding: 4px 4px !important;
+                font-size: 10px !important;
+                padding: 4px 3px !important;
+                touch-action: manipulation !important;
               }
-              /* Hide redundant "Yazarak Seslendir" toggle & duplicate small close button on mobile */
-              html.aida-ios-mobile [data-aida-translator-card="1"] button[title*="Yazarak Çevir"],
+              /* Hide duplicate small X close button inside LiveTranslatorPanel on mobile (we have top "← Çağrı Ekranına Dön") */
               html.aida-ios-mobile [data-aida-translator-card="1"] button[aria-label="Canlı çeviri panelini kapat"] {
                 display: none !important;
               }
-              /* Language Selector Pill on Top Right of Control Row */
+              /* Language Selector Pill */
               html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child > div:nth-child(2) > div:has(select) {
                 min-height: 36px !important;
-                padding: 4px 10px !important;
+                padding: 4px 8px !important;
                 border-radius: 12px !important;
                 display: flex !important;
                 align-items: center !important;
+                justify-content: space-between !important;
+                overflow: hidden !important;
               }
-              /* Translator Chat Stream Area */
+              html.aida-ios-mobile [data-aida-translator-card="1"] > div:first-child > div:nth-child(2) > div:has(select) select {
+                min-width: 0 !important;
+                max-width: 100% !important;
+                font-size: 10.5px !important;
+              }
+              /* Translator Chat Stream Area (takes all remaining vertical height) */
+              html.aida-ios-mobile [data-aida-translator-card="1"] > div.overflow-y-auto,
               html.aida-ios-mobile [data-aida-translator-card="1"] > div.max-h-72 {
                 flex: 1 1 auto !important;
                 max-height: none !important;
-                min-height: 140px !important;
+                min-height: 120px !important;
                 border-radius: 16px !important;
-                padding: 8px !important;
+                padding: 10px !important;
               }
               /* Translator Bottom Input Form ("Türkçe yanıt yazın" + "Çevir & Seslendir") */
               html.aida-ios-mobile [data-aida-translator-card="1"] > form {
@@ -1509,9 +1522,9 @@
                 gap: 24px !important;
               }
 
-              /* Centered Caller Identity Block at Top */
-              html.aida-ios-mobile [data-aida-call-identity="1"],
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl > div:first-child > div:first-child {
+              /* Centered Caller Identity Block at Top (hidden when mobile Translator is open) */
+              html.aida-ios-mobile [data-aida-call-card="1"]:not([data-mobile-translator-open="1"]) [data-aida-call-identity="1"],
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl:not([data-mobile-translator-open="1"]) > div:first-child > div:first-child {
                 display: flex !important;
                 flex-direction: column !important;
                 align-items: center !important;
@@ -1562,8 +1575,8 @@
                 width: 100% !important;
                 gap: 6px !important;
               }
-              html.aida-ios-mobile [data-aida-call-textblock="1"] > div:first-child,
-              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl > div:first-child > div:first-child > div:nth-child(2) > div:first-child {
+              html.aida-ios-mobile [data-aida-call-card="1"]:not([data-aida-has-control-strip="1"]) [data-aida-call-textblock="1"] > div:first-child,
+              html.aida-ios-mobile [data-aida-mobile-webphone="1"][data-call-active="1"] > div.grid > div:nth-child(2) > div > div.p-5.rounded-3xl:not([data-aida-has-control-strip="1"]) > div:first-child > div:first-child > div:nth-child(2) > div:first-child {
                 display: flex !important;
                 flex-wrap: wrap !important;
                 align-items: center !important;
@@ -2031,19 +2044,23 @@
                 gap: 6px !important;
                 width: 100% !important;
                 height: 38px !important;
+                min-height: 38px !important;
+                max-height: 38px !important;
+                flex: 0 0 38px !important;
+                padding: 0 14px !important;
                 border-radius: 13px !important;
                 font-size: 12.5px !important;
                 font-weight: 800 !important;
-                border: 1px solid rgba(148, 163, 184, 0.28) !important;
-                background: rgba(148, 163, 184, 0.14) !important;
-                color: #e2e8f0 !important;
-                flex-shrink: 0 !important;
+                border: 1px solid rgba(16, 185, 129, 0.36) !important;
+                background: rgba(16, 185, 129, 0.14) !important;
+                color: #34d399 !important;
                 cursor: pointer !important;
+                touch-action: manipulation !important;
               }
               html:not(.dark).aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] #aida-ios-translator-return-btn {
-                background: rgba(241, 245, 249, 0.95) !important;
-                color: #1e293b !important;
-                border-color: rgba(203, 213, 225, 0.9) !important;
+                background: rgba(16, 185, 129, 0.12) !important;
+                color: #059669 !important;
+                border-color: rgba(16, 185, 129, 0.35) !important;
               }
               html.aida-ios-mobile [data-aida-call-card="1"][data-aida-has-control-strip="1"][data-mobile-translator-open="1"] button[title="Çağrıyı Sonlandır"] {
                 width: 54px !important;
@@ -2191,6 +2208,34 @@
                 align-items: center !important;
                 justify-content: center !important;
                 background: rgba(148, 163, 184, 0.16) !important;
+              }
+              /* Remove misplaced (i) info tooltip button inside Help / Transfer / Conference modals & polish Help modal */
+              html.aida-ios-mobile #aida-ios-active-popover-modal .aida-info-btn,
+              html.aida-ios-mobile #aida-ios-active-popover-modal > div:first-child > div:first-child button {
+                display: none !important;
+              }
+              html.aida-ios-mobile #aida-ios-active-popover-modal > div:first-child {
+                align-items: center !important;
+                padding-bottom: 10px !important;
+                border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+              }
+              html.aida-ios-mobile #aida-ios-active-popover-modal .flex.flex-wrap.gap-1\\.5 {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                gap: 8px !important;
+              }
+              html.aida-ios-mobile #aida-ios-active-popover-modal .flex.flex-wrap.gap-1\\.5 > button {
+                min-height: 36px !important;
+                padding: 7px 12px !important;
+                border-radius: 12px !important;
+                font-size: 11.5px !important;
+                font-weight: 700 !important;
+              }
+              html.aida-ios-mobile #aida-ios-active-popover-modal button.bg-rose-600 {
+                min-height: 46px !important;
+                border-radius: 15px !important;
+                font-size: 13.5px !important;
+                font-weight: 800 !important;
               }
               .aida-ios-dir-picker {
                 max-height: 175px;
@@ -5386,7 +5431,7 @@
                     : null;
                   if (callCard) {
                     const strayTrBtn = callCard.querySelector('#aida-ios-translator-return-btn');
-                    if (strayTrBtn) {
+                    if (strayTrBtn && !strayTrBtn.closest('[data-aida-translator-wrap="1"]')) {
                       strayTrBtn.remove();
                     }
                     if (callCard.getAttribute('data-aida-call-card') !== '1') {
@@ -5610,11 +5655,17 @@
                         wpRoot.setAttribute('data-show-incall-translator', '0');
                       }
                     }
-                    const trCard = translatorWrap.querySelector(':scope > div.rounded-2xl') || translatorWrap.querySelector('div.rounded-2xl');
+                    const trCard = Array.from(translatorWrap.children).find(function(ch) {
+                      return ch.tagName === 'DIV' && ch.id !== 'aida-ios-translator-return-btn';
+                    }) || translatorWrap.querySelector(':scope > div.rounded-2xl');
                     if (trCard) {
                       if (trCard.getAttribute('data-aida-translator-card') !== '1') {
                         trCard.setAttribute('data-aida-translator-card', '1');
                       }
+                      // Ensure inner feed div doesn't carry stale card tag
+                      trCard.querySelectorAll('[data-aida-translator-card="1"]').forEach(function(nested) {
+                        nested.removeAttribute('data-aida-translator-card');
+                      });
                       // Strip unsupported regional flag emojis that render as [?] [?] in iOS Simulator
                       trCard.querySelectorAll('select option').forEach(function(opt) {
                         const cleanOpt = (opt.textContent || '').replace(/[\uD83C][\uDDE6-\uDDFF]/g, '').replace(/\s+/g, ' ').trim();
@@ -5635,19 +5686,31 @@
                       const trRetBtn = document.createElement('button');
                       trRetBtn.id = 'aida-ios-translator-return-btn';
                       trRetBtn.type = 'button';
+                      trRetBtn.style.cssText = 'height:38px;min-height:38px;max-height:38px;flex:0 0 38px;width:100%;';
                       trRetBtn.innerHTML = '← Çağrı Ekranına Dön';
-                      trRetBtn.addEventListener('click', function(ev) {
-                        ev.preventDefault();
-                        ev.stopPropagation();
-                        const stripEl = wpRoot.querySelector('[data-aida-call-control-strip="1"]');
-                        const reactTrBtn = stripEl
-                          ? (stripEl.querySelector('button[title*="Görüşme Notları"]') || stripEl.querySelector('button[title*="Çeviri"]'))
-                          : null;
-                        if (reactTrBtn && !translatorWrap.classList.contains('hidden')) {
-                          reactTrBtn.click();
+                      const closeTranslatorInstantly = function(ev) {
+                        if (ev) {
+                          ev.preventDefault();
+                          ev.stopPropagation();
+                        }
+                        if (activeCallCardEl) {
+                          activeCallCardEl.setAttribute('data-mobile-translator-open', '0');
                         }
                         wpRoot.setAttribute('data-show-incall-translator', '0');
-                      });
+                        const innerCloseBtn = translatorWrap.querySelector('button[aria-label="Canlı çeviri panelini kapat"]');
+                        if (innerCloseBtn) {
+                          innerCloseBtn.click();
+                        } else {
+                          const stripEl = wpRoot.querySelector('[data-aida-call-control-strip="1"]');
+                          const reactTrBtn = stripEl
+                            ? (stripEl.querySelector('button[title*="Görüşme Notları"]') || stripEl.querySelector('button[title*="Çeviri"]'))
+                            : null;
+                          if (reactTrBtn && !translatorWrap.classList.contains('hidden')) {
+                            reactTrBtn.click();
+                          }
+                        }
+                      };
+                      trRetBtn.addEventListener('click', closeTranslatorInstantly);
                       translatorWrap.insertBefore(trRetBtn, translatorWrap.firstChild);
                     }
                   }
@@ -5975,6 +6038,8 @@
                     const isDarkNow = document.documentElement.classList.contains('dark');
                     popover.style.setProperty('background-color', isDarkNow ? '#0f172a' : '#ffffff', 'important');
                     popover.style.setProperty('background', isDarkNow ? '#0f172a' : '#ffffff', 'important');
+                    // Strip misplaced (i) info tooltip buttons inside mobile modals (e.g. Supervisor Help modal)
+                    popover.querySelectorAll('.aida-info-btn').forEach(function(ib) { ib.remove(); });
                     if (relEl.getAttribute('data-aida-popover-open') !== '1') {
                       relEl.setAttribute('data-aida-popover-open', '1');
                     }
@@ -7174,6 +7239,7 @@
             prevPacketsLost: null,
             prevPacketsRecv: null,
             dismissedUntilTs: 0,
+            dismissedForCall: false,
             manualInspectOpen: false,
             checkingNow: false,
             wasInCall: false
@@ -7213,9 +7279,14 @@
             mobileNetState.prevPacketsLost = null;
             mobileNetState.prevPacketsRecv = null;
             mobileNetState.manualInspectOpen = false;
+            mobileNetState.dismissedForCall = false;
+            mobileNetState.dismissedUntilTs = 0;
             mobileNetState.wasInCall = false;
             const banner = document.getElementById('aida-mobile-net-quality-banner');
-            if (banner) banner.setAttribute('data-hidden', '1');
+            if (banner) {
+              banner.setAttribute('data-hidden', '1');
+              banner.style.setProperty('display', 'none', 'important');
+            }
             const inCallPill = document.getElementById('aida-incall-net-pill');
             if (inCallPill) inCallPill.remove();
           }
@@ -7245,8 +7316,8 @@
                   <button type="button" id="aida-net-banner-retest-btn" style="padding:5px 9px;border-radius:10px;background:rgba(255,255,255,0.22);color:#ffffff;font-size:11px;font-weight:800;border:none;cursor:pointer;width:auto !important;min-height:28px !important;white-space:nowrap;">
                     Tekrar Ölç
                   </button>
-                  <button type="button" id="aida-net-banner-close-btn" aria-label="Kapat" style="width:28px !important;height:28px !important;min-height:28px !important;border-radius:9px;background:rgba(0,0,0,0.18);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;border:none;cursor:pointer;padding:0;flex-shrink:0;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  <button type="button" id="aida-net-banner-close-btn" aria-label="Kapat" style="width:36px !important;height:36px !important;min-height:36px !important;border-radius:11px;background:rgba(0,0,0,0.22);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;border:none;cursor:pointer;padding:0;flex-shrink:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                   </button>
                 </div>
               `;
@@ -7263,13 +7334,24 @@
               }
               const closeBtn = banner.querySelector('#aida-net-banner-close-btn');
               if (closeBtn) {
-                closeBtn.addEventListener('click', function(ev) {
-                  ev.preventDefault();
-                  ev.stopPropagation();
+                let lastDismissTs = 0;
+                const dismissBannerNow = function(ev) {
+                  const nowTs = Date.now();
+                  if (nowTs - lastDismissTs < 200) return;
+                  lastDismissTs = nowTs;
+                  if (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                  }
                   mobileNetState.manualInspectOpen = false;
-                  mobileNetState.dismissedUntilTs = Date.now() + 60000;
-                  renderMobileNetQualityUI();
-                });
+                  mobileNetState.dismissedForCall = true;
+                  mobileNetState.dismissedUntilTs = nowTs + 3600000;
+                  banner.setAttribute('data-hidden', '1');
+                  banner.style.setProperty('display', 'none', 'important');
+                };
+                closeBtn.addEventListener('pointerdown', dismissBannerNow, true);
+                closeBtn.addEventListener('touchend', dismissBannerNow, true);
+                closeBtn.addEventListener('click', dismissBannerNow, true);
               }
             }
             return banner;
@@ -7327,14 +7409,16 @@
             const banner = ensureMobileNetQualityBanner();
             if (!banner) return;
 
-            const isAutoWarning = (tier === 'poor' || tier === 'fair') && (Date.now() > mobileNetState.dismissedUntilTs);
+            const isAutoWarning = (tier === 'poor' || tier === 'fair') && !mobileNetState.dismissedForCall && (Date.now() > mobileNetState.dismissedUntilTs);
             const shouldShow = isAutoWarning || mobileNetState.manualInspectOpen;
 
             if (!shouldShow) {
               banner.setAttribute('data-hidden', '1');
+              banner.style.setProperty('display', 'none', 'important');
               return;
             }
 
+            banner.style.removeProperty('display');
             banner.setAttribute('data-hidden', '0');
             banner.setAttribute('data-net-tier', tier);
 
@@ -7369,6 +7453,7 @@
             if (!isMobileActiveCallInProgress()) return;
             mobileNetState.manualInspectOpen = !mobileNetState.manualInspectOpen;
             if (mobileNetState.manualInspectOpen) {
+              mobileNetState.dismissedForCall = false;
               mobileNetState.dismissedUntilTs = 0;
               measureMobileNetworkQuality(true);
             }
@@ -7523,11 +7608,7 @@
                 nextTier = 'fair';
               }
 
-              const prevTier = mobileNetState.tier;
               mobileNetState.tier = nextTier;
-              if (prevTier === 'good' && (nextTier === 'poor' || nextTier === 'fair')) {
-                mobileNetState.dismissedUntilTs = 0;
-              }
             } catch (e) {}
             mobileNetState.checkingNow = false;
             renderMobileNetQualityUI();

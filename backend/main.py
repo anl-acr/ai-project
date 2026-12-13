@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.21",
+        "version": "v3.16.22",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.21",
+                "version": "v3.16.22",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Canlı Çeviri 60fps Donma & Düzen Düzeltmesi, Anlık Ağ Uyarısı Kapatma ve Süpervizör Yardım Modalı",
+                "summary": "Sadece iOS ve Android mobil uygulamalarda Canlı Çeviri açıkken dönüş butonunu saniyede 60 kez silip yeniden oluşturarak tüm buton tepkilerini kilitleyen DOM döngüsü giderildi; Canlı Çeviri tam ekran 2 sütunlu kompakt düzene ve anlık Çağrı Ekranına Dön tepkisine kavuşturuldu; Ağ Kalitesi uyarısındaki X butonu 0ms anlık kapatmaya alındı ve Süpervizör Yardım İste penceresindeki hatalı (i) butonu kaldırılarak görünüm yenilendi.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Anlık Tepkili Canlı Çeviri, 0ms Ağ Uyarısı Kapatma & Sade Yardım İste Modalı",
+                        "desc": "PBXWebView.swift ve runa_mobile_ui.js içinde strayTrBtn silme döngüsü düzeltildi, LiveTranslatorPanel kök elementi doğru etiketlendi, GÖRÜŞME AKTİF / arayan bloğu özgüllük çakışması giderildi, ağ uyarısı kapatma pointerdown+touchend ile anlık gizlenecek ve çağrı boyunca tekrar açılmayacak şekilde güncellendi, Süpervizör Yardım İste modalındaki .aida-info-btn temizlendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.21",
+                "commit_hash": "ab202028",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Tam Mobil-Native Aktif Çağrı Deneyimi (Tuş Takımı, Transfer, 2. Hat & Canlı Çeviri)",
                 "summary": "Sadece iOS ve Android mobil uygulamalarda aktif çağrı ekranı baştan sona mobil-native hale getirildi: üstteki yeşil telefon ikonu ve Görüşme Aktif satırı kaldırılarak kırmızı kapatma butonunun her ekranda kesintisiz sığması sağlandı; Tuşlar ikonların yerine tam tuş takımı + İkonlara Dön butonu açacak şekilde güncellendi; Transfer/Konferans ve 2. Hat ekranlarına dahili 3x4 dokunmatik tuş takımı + rehber seçici eklendi; Canlı Çeviri ekranı bozulma olmadan kart içinde tam ekran çalışacak şekilde düzeltildi.",
                 "features": [
