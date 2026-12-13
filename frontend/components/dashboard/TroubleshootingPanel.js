@@ -25,7 +25,13 @@ import {
   Wifi,
   WifiOff,
   Volume2,
-  UserCheck
+  UserCheck,
+  Mic,
+  MicOff,
+  Smartphone,
+  Package,
+  RotateCcw,
+  Layers
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import SipDebuggerPanel from "./SipDebuggerPanel";
@@ -108,6 +114,8 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
   const [extDiagResult, setExtDiagResult] = useState(null);
   const [extTestCalling, setExtTestCalling] = useState("");
   const [extTestFeedback, setExtTestFeedback] = useState(null);
+  const [extRemoteRefreshing, setExtRemoteRefreshing] = useState(false);
+  const [downloadingBundleCallId, setDownloadingBundleCallId] = useState("");
   const [algAuditError, setAlgAuditError] = useState("");
   const [traceCopied, setTraceCopied] = useState(false);
 
@@ -422,6 +430,56 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
       setExtTestFeedback({ ok: false, message: "Sunucuya erişilemedi." });
     } finally {
       setExtTestCalling("");
+    }
+  };
+
+  const triggerExtensionRemoteRefresh = async () => {
+    const extTarget = String(extDiagResult?.user?.extension || extDiagInput || "").trim();
+    if (!extTarget || extRemoteRefreshing) return;
+    setExtRemoteRefreshing(true);
+    setExtTestFeedback(null);
+    try {
+      const res = await fetch(`${apiBase}/extension-remote-refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ extension: extTarget }),
+      });
+      const js = await res.json();
+      if (!res.ok) {
+        setExtTestFeedback({ ok: false, message: js?.detail || "Uzaktan yenileme komutu gönderilemedi." });
+      } else {
+        setExtTestFeedback({ ok: true, message: js?.message || `Dahili ${extTarget} istemcisine önbellek temizleme komutu gönderildi.` });
+      }
+    } catch (e) {
+      setExtTestFeedback({ ok: false, message: "Sunucuya erişilemedi." });
+    } finally {
+      setExtRemoteRefreshing(false);
+    }
+  };
+
+  const handleDownloadRecentCallBundle = async (callId) => {
+    if (!callId || downloadingBundleCallId) return;
+    setDownloadingBundleCallId(callId);
+    try {
+      const rootApi = apiBase.replace(/\/sip-debugger\/?$/, "");
+      const res = await fetch(`${rootApi}/calls/${encodeURIComponent(callId)}/technical-trace/support-bundle`);
+      if (!res.ok) {
+        setExtTestFeedback({ ok: false, message: "Destek paketi indirilemedi." });
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `nornia-support-${String(callId).slice(0, 12)}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      setExtTestFeedback({ ok: false, message: "Destek paketi indirme hatası." });
+    } finally {
+      setDownloadingBundleCallId("");
     }
   };
 
@@ -1921,6 +1979,16 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
                     <Volume2 size={13} />
                     <span>{extTestCalling === "echo" ? "Başlatılıyor..." : "2 Yönlü Ses (Yankı) Testi"}</span>
                   </button>
+                  <button
+                    type="button"
+                    disabled={extRemoteRefreshing}
+                    onClick={triggerExtensionRemoteRefresh}
+                    className="px-3.5 py-2 rounded-xl text-xs font-extrabold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                    title="Kullanıcının diğer web sitelerindeki çerezlerine dokunmadan yalnızca Nornia Web Telefon önbelleğini temizler ve 5-15 sn içinde yeniden bağlar"
+                  >
+                    <RotateCcw size={13} className={extRemoteRefreshing ? "animate-spin" : ""} />
+                    <span>{extRemoteRefreshing ? "Gönderiliyor..." : "İstemciyi Uzaktan Yenile"}</span>
+                  </button>
                 </div>
               )}
             </form>
@@ -2089,16 +2157,196 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
                   </div>
                 </div>
 
+                {/* Client Hardware, Browser, ICE/TURN & Runa Mobile Telemetry Panel */}
+                {(() => {
+                  const tel = extDiagResult.client_telemetry || null;
+                  const mob = extDiagResult.mobile_status || {};
+                  const iceLabels = {
+                    direct: "Doğrudan LAN (UDP)",
+                    srflx: "STUN / NAT Geçişli",
+                    relay_turn: "TURN Rölesi",
+                    failed: "Başarısız (Firewall)",
+                    unknown: "Ölçüm Bekleniyor",
+                  };
+                  const hasRecentUsbDisc = Boolean(
+                    tel?.last_device_disconnect_at &&
+                      Date.now() - (tel.last_device_disconnect_at > 1e11 ? tel.last_device_disconnect_at : tel.last_device_disconnect_at * 1000) <= 1800000
+                  );
+                  return (
+                    <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-slate-50/40 dark:bg-slate-950/40">
+                      <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+                          <Mic size={14} className={text} />
+                          <span>İstemci Donanım, Tarayıcı, Ağ (ICE/TURN) &amp; Runa Mobil Sağlığı</span>
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                          {tel?.received_at_tr
+                            ? `Son Telemetri: ${tel.received_at_tr} (${tel.browser || tel.client_type || "WebPhone"} / ${tel.os || "-"})`
+                            : "Canlı WebPhone telemetrisi henüz ulaşmadı (istemci çevrimdışı veya eski sürüm)"}
+                        </span>
+                      </div>
+                      <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                        {/* 1) Audio Hardware & Mic Permission */}
+                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                          <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                            <span>Ses Donanımı</span>
+                            {tel?.mic_count === 0 ? <MicOff size={13} className="text-rose-500" /> : <Mic size={13} className={text} />}
+                          </div>
+                          {tel?.has_rich_telemetry ? (
+                            <>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">Mikrofon / Hoparlör:</span>
+                                <span className={`font-mono font-extrabold ${tel.mic_count === 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-800 dark:text-slate-100"}`}>
+                                  {tel.mic_count ?? "-"} / {tel.speaker_count ?? "-"}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">Tarayıcı İzni:</span>
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                                  tel.mic_permission === "granted"
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                    : tel.mic_permission === "denied"
+                                    ? "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                                    : "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                                }`}>
+                                  {tel.mic_permission || "bilinmiyor"}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate" title={tel.selected_mic_label || ""}>
+                                Cihaz: <span className="font-semibold text-slate-700 dark:text-slate-300">{tel.selected_mic_label || (tel.mic_count === 0 ? "Mikrofon Yok!" : "-")}</span>
+                              </div>
+                            </>
+                          ) : (
+                            <p className="text-[11px] text-slate-400">WebPhone açık olduğunda mikrofon/hoparlör sayısı otomatik raporlanır.</p>
+                          )}
+                        </div>
+
+                        {/* 2) Browser, Tabs, Cache & PC Clock Skew */}
+                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                          <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                            <span>Tarayıcı &amp; PC Saati</span>
+                            <Layers size={13} className={text} />
+                          </div>
+                          {tel?.has_rich_telemetry ? (
+                            <>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">Açık Sekme:</span>
+                                <span className={`font-mono font-extrabold ${(tel.open_tabs_count || 1) > 1 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                                  {tel.open_tabs_count || 1} sekme
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">Saat Sapması:</span>
+                                <span className={`font-mono font-extrabold ${typeof tel.clock_skew_sec === "number" && Math.abs(tel.clock_skew_sec) > 30 ? "text-rose-600 dark:text-rose-400" : "text-slate-800 dark:text-slate-100"}`}>
+                                  {typeof tel.clock_skew_sec === "number" ? `${tel.clock_skew_sec > 0 ? "+" : ""}${tel.clock_skew_sec} sn` : "-"}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-slate-500">Önbellek / Sürüm:</span>
+                                <span className={`font-mono font-bold ${tel.version_mismatch ? "text-amber-600 dark:text-amber-400" : "text-slate-700 dark:text-slate-300"}`}>
+                                  {tel.client_app_version || "-"}{tel.version_mismatch ? " (Eski)" : ""}
+                                </span>
+                              </div>
+                            </>
+                          ) : (
+                            <p className="text-[11px] text-slate-400">Çoklu sekme, çerez/önbellek ve PC saat sapması verisi bekleniyor.</p>
+                          )}
+                        </div>
+
+                        {/* 3) USB Disconnect & WebRTC ICE/TURN */}
+                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                          <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                            <span>ICE / Firewall &amp; USB</span>
+                            <Activity size={13} className={text} />
+                          </div>
+                          {tel?.has_rich_telemetry ? (
+                            <>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">Medya Yolu:</span>
+                                <span className={`font-bold text-[11px] ${tel.ice_mode === "failed" ? "text-rose-600 dark:text-rose-400" : "text-slate-800 dark:text-slate-100"}`}>
+                                  {iceLabels[tel.ice_mode] || tel.ice_mode || "-"}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500">USB/Mikrofon Kopma:</span>
+                                <span className={`font-bold text-[11px] ${hasRecentUsbDisc ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                                  {hasRecentUsbDisc ? "Son 30 dk Var" : "Yok"}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-slate-500">Çerez / HTTPS:</span>
+                                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                  {tel.cookies_enabled !== false && tel.storage_ok !== false ? "Sağlıklı" : "Engelli"} / {tel.secure_context !== false ? "HTTPS" : "HTTP!"}
+                                </span>
+                              </div>
+                            </>
+                          ) : (
+                            <p className="text-[11px] text-slate-400">ICE/TURN medya yolu ve USB kulaklık kopma durumu burada görünür.</p>
+                          )}
+                        </div>
+
+                        {/* 4) Runa Mobile Push & App Version */}
+                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                          <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                            <span>Runa Mobil</span>
+                            <Smartphone size={13} className={text} />
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Push Bildirim:</span>
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                              mob.has_any_push
+                                ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                            }`}>
+                              {mob.has_any_push
+                                ? [mob.has_ios_push ? "iOS VoIP" : "", mob.has_android_push ? "Android FCM" : ""].filter(Boolean).join(" + ")
+                                : "Token Yok"}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Mobil Sürüm:</span>
+                            <span className={`font-mono font-bold text-[11px] ${
+                              mob.mobile_app_version && !mob.is_mobile_version_current
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-slate-800 dark:text-slate-100"
+                            }`}>
+                              {mob.mobile_app_version ? `v${mob.mobile_app_version}` : "-"}
+                              {mob.mobile_app_version ? (mob.is_mobile_version_current ? " (Güncel)" : " (Eski)") : ""}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-500">Canlı Mobil Hat:</span>
+                            <span className={`font-bold ${mob.mobile_online ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}`}>
+                              {mob.mobile_online ? `Çevrimiçi (${mob.mobile_os || "Mobil"})` : "Beklemede (Push)"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Bottom 2 Columns: Queues & Recent Security Events */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-2">
-                    <div className="text-xs font-extrabold text-slate-800 dark:text-white flex items-center justify-between">
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-white flex flex-wrap items-center justify-between gap-2">
                       <span>Bağlı ACD Kuyrukları &amp; Mola Durumu</span>
-                      {extDiagResult.queue_state?.active_break && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
-                          Molada: {extDiagResult.queue_state.active_break.break_name}
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            (extDiagResult.queue_state?.rona_today_count || 0) >= 3
+                              ? "bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300"
+                              : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                          }`}
+                        >
+                          Bugün RONA: {extDiagResult.queue_state?.rona_today_count || 0}
                         </span>
-                      )}
+                        {extDiagResult.queue_state?.active_break && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
+                            Molada: {extDiagResult.queue_state.active_break.break_name}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {(extDiagResult.queue_state?.queues || []).length === 0 ? (
                       <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -2107,21 +2355,31 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
                     ) : (
                       <div className="space-y-1.5">
                         {extDiagResult.queue_state.queues.map((mq) => (
-                          <div key={mq.extension} className="flex items-center justify-between px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
-                            <span className="font-bold text-slate-800 dark:text-slate-100">
-                              {mq.name} <span className="font-mono text-slate-400">({mq.extension})</span>
-                            </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                mq.paused
-                                  ? "bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300"
-                                  : mq.logged_in
-                                  ? "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
-                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500"
-                              }`}
-                            >
-                              {mq.paused ? "Duraklatıldı" : mq.logged_in ? "Kuyrukta Aktif" : "Çıkış Yapılmış"}
-                            </span>
+                          <div key={mq.extension} className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-slate-800 dark:text-slate-100">
+                                {mq.name} <span className="font-mono text-slate-400">({mq.extension})</span>
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                  mq.paused
+                                    ? "bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300"
+                                    : mq.logged_in
+                                    ? "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-slate-100 dark:bg-slate-800 text-slate-500"
+                                }`}
+                              >
+                                {mq.paused ? `Duraklatıldı${mq.paused_reason ? ` (${mq.paused_reason})` : ""}` : mq.logged_in ? "Kuyrukta Aktif" : "Çıkış Yapılmış"}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                              <span>Strateji: <b className="text-slate-700 dark:text-slate-300">{mq.strategy || "ringall"}</b></span>
+                              <span className={(mq.penalty || 0) > 0 ? "text-amber-600 dark:text-amber-400 font-extrabold" : ""}>
+                                Penalty: <b>{mq.penalty || 0}</b>
+                              </span>
+                              <span>ACW/Wrap: <b>{mq.acw_time || mq.wrapuptime || 0}sn</b></span>
+                              <span>Alınan: <b>{mq.calls_taken || 0}</b></span>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -2154,6 +2412,90 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
                       </div>
                     )}
                   </div>
+                </div>
+
+                {/* Recent 5 Calls & 1-Click Support Bundle (.zip) */}
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+                      <Package size={14} className={text} />
+                      <span>Son 5 Çağrı Özeti &amp; Hızlı Destek Paketi (.zip)</span>
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-500">
+                      {(extDiagResult.recent_calls || []).length} kayıt
+                    </span>
+                  </div>
+                  {(extDiagResult.recent_calls || []).length === 0 ? (
+                    <div className="p-4 text-xs text-slate-500 dark:text-slate-400">
+                      Bu dahili için yakın tarihli çağrı kaydı bulunamadı.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="bg-slate-50/70 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-800">
+                            <th className="py-2 px-3 font-bold">Tarih</th>
+                            <th className="py-2 px-3 font-bold">Yön</th>
+                            <th className="py-2 px-3 font-bold">Karşı Numara</th>
+                            <th className="py-2 px-3 font-bold">Durum</th>
+                            <th className="py-2 px-3 font-bold">Süre</th>
+                            <th className="py-2 px-3 font-bold">Ses Kalitesi (MOS / Jitter)</th>
+                            <th className="py-2 px-3 font-bold text-right">Destek Paketi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                          {(extDiagResult.recent_calls || []).map((rc) => (
+                            <tr key={rc.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                              <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                {rc.start_time}
+                              </td>
+                              <td className="py-2 px-3">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                  rc.direction === "outbound"
+                                    ? "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
+                                    : "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300"
+                                }`}>
+                                  {rc.direction === "outbound" ? "Giden" : "Gelen"}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3 font-mono font-bold text-slate-800 dark:text-slate-100">
+                                {rc.other_number}
+                              </td>
+                              <td className="py-2 px-3">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                  rc.status === "completed" || rc.status === "answered"
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                                }`}>
+                                  {rc.status || "-"}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3 font-mono text-slate-700 dark:text-slate-300">
+                                {rc.duration_sec} sn
+                              </td>
+                              <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                                {rc.mos_score != null
+                                  ? `MOS ${rc.mos_score}${rc.jitter_ms != null ? ` • ${rc.jitter_ms} ms` : ""}`
+                                  : "-"}
+                              </td>
+                              <td className="py-2 px-3 text-right">
+                                <button
+                                  type="button"
+                                  disabled={downloadingBundleCallId === rc.id}
+                                  onClick={() => handleDownloadRecentCallBundle(rc.id)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition cursor-pointer disabled:opacity-50 ${lightBg} ${text} ${borderLight} hover:opacity-90`}
+                                  title="Bu çağrının Asterisk Core logu, SIP PCAP dosyası, otomatik sorun analizi ve maskeli trunk özetini tek .zip olarak indir"
+                                >
+                                  <Download size={11} />
+                                  <span>{downloadingBundleCallId === rc.id ? "..." : ".zip"}</span>
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

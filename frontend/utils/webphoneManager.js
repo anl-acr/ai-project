@@ -24,6 +24,8 @@ import {
 } from "./noiseSuppressionEngine";
 import { getDeviceKeySync } from "./deviceIdentity";
 
+const CLIENT_WEBPHONE_APP_VERSION = "v3.16.32";
+
 let SIP = null;
 async function ensureSipLoaded() {
   if (!SIP && typeof window !== "undefined") {
@@ -51,6 +53,30 @@ class WebphoneManager {
     this.confAudioCtx = null;
     this.confMicStream = null;
     this.acquiredMicBundles = new Set();
+
+    // Multi-tab conflict guard & client hardware/browser telemetry
+    this._tabId = "tab_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+    this._tabPeers = new Map();
+    this._tabBc = null;
+    this._tabSyncExt = "";
+    this._prevAudioInputCount = null;
+    this._remoteRefreshInProgress = false;
+    this._telemetryCache = {
+      mic_count: null,
+      speaker_count: null,
+      selected_mic_label: "",
+      mic_permission: "unknown",
+      audio_context_state: "unknown",
+      secure_context: typeof window !== "undefined" ? Boolean(window.isSecureContext) : true,
+      cookies_enabled: typeof navigator !== "undefined" ? Boolean(navigator.cookieEnabled) : true,
+      storage_ok: true,
+      last_device_disconnect_at: null,
+      last_device_disconnect_reason: "",
+      ice_mode: "unknown",
+      ice_state: "idle",
+      last_ice_error: "",
+      last_probed_at: 0
+    };
 
     this.state = {
       isLoadingConfig: true,
@@ -97,12 +123,276 @@ class WebphoneManager {
       webLockActive: false,
       lastMicErrorCode: "",
       initStartedAt: 0,
-      healthReport: null
+      healthReport: null,
+      duplicateTabBlocked: false,
+      openTabsCount: 1,
+      clientAppVersion: CLIENT_WEBPHONE_APP_VERSION,
+      remoteRefreshNotice: ""
     };
 
     this.startGlobalDurationLoop();
     this.initAudioDeviceHotSwapListeners();
     this.initSystemHealthWatchers();
+    this.refreshClientTelemetrySnapshot().catch(() => {});
+  }
+
+  _pruneTabPeers() {
+    const now = Date.now();
+    for (const [tid, rec] of this._tabPeers.entries()) {
+      if (!rec || now - rec.ts > 20000) {
+        this._tabPeers.delete(tid);
+      }
+    }
+    const count = 1 + this._tabPeers.size;
+    if (count !== this.state.openTabsCount) {
+      this.setState({ openTabsCount: count });
+    }
+    return count;
+  }
+
+  initMultiTabSync(ext) {
+    if (typeof window === "undefined") return;
+    const extStr = String(ext || "").trim();
+    if (!extStr) return;
+    // Multi-tab guard applies only to browser web_phone (not Electron desktop or native mobile)
+    const ct = this.getCurrentClientDevice();
+    if (ct !== "web_phone") return;
+    if (typeof BroadcastChannel === "undefined") return;
+
+    if (this._tabBc && this._tabSyncExt === extStr) {
+      try {
+        this._tabBc.postMessage({
+          type: "ping",
+          tabId: this._tabId,
+          ext: extStr,
+          active: Boolean(this.state.registered && !this.state.duplicateTabBlocked),
+          ts: Date.now()
+        });
+      } catch (_) {}
+      return;
+    }
+
+    if (this._tabBc) {
+      try { this._tabBc.close(); } catch (_) {}
+      this._tabBc = null;
+    }
+    this._tabPeers.clear();
+    this._tabSyncExt = extStr;
+
+    try {
+      const bc = new BroadcastChannel("nornia_webphone_tab_sync");
+      this._tabBc = bc;
+      bc.onmessage = (ev) => {
+        const msg = ev?.data;
+        if (!msg || !msg.tabId || msg.tabId === this._tabId) return;
+        if (String(msg.ext || "") !== this._tabSyncExt) return;
+
+        if (msg.type === "bye") {
+          this._tabPeers.delete(msg.tabId);
+          this._pruneTabPeers();
+          return;
+        }
+
+        this._tabPeers.set(msg.tabId, { active: Boolean(msg.active), ts: Date.now() });
+        this._pruneTabPeers();
+
+        if (msg.type === "hello" || msg.type === "ping") {
+          try {
+            bc.postMessage({
+              type: "pong",
+              tabId: this._tabId,
+              ext: this._tabSyncExt,
+              active: Boolean(this.state.registered && !this.state.duplicateTabBlocked),
+              ts: Date.now()
+            });
+          } catch (_) {}
+        } else if (msg.type === "pong") {
+          // If another tab is ALREADY actively registered while we haven't finished registering yet, yield cleanly
+          if (msg.active && !this.state.registered && !this._explicitTakeover) {
+            this.yieldToOtherTab();
+          }
+        } else if (msg.type === "takeover") {
+          this.yieldToOtherTab();
+        }
+      };
+
+      if (!this._tabUnloadBound) {
+        this._tabUnloadBound = true;
+        window.addEventListener("beforeunload", () => {
+          try {
+            if (this._tabBc && this._tabSyncExt) {
+              this._tabBc.postMessage({ type: "bye", tabId: this._tabId, ext: this._tabSyncExt, ts: Date.now() });
+            }
+          } catch (_) {}
+        });
+      }
+
+      bc.postMessage({
+        type: "hello",
+        tabId: this._tabId,
+        ext: extStr,
+        active: Boolean(this.state.registered && !this.state.duplicateTabBlocked),
+        ts: Date.now()
+      });
+    } catch (_) {}
+  }
+
+  yieldToOtherTab() {
+    this._explicitTakeover = false;
+    this._uaGeneration = (this._uaGeneration || 0) + 1;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.registerer) {
+      try { this.registerer.unregister().catch(() => {}); } catch (_) {}
+      this.registerer = null;
+    }
+    if (this.userAgent) {
+      const oldUa = this.userAgent;
+      this.userAgent = null;
+      try { oldUa.stop(); } catch (_) {}
+    }
+    this.setState({
+      registered: false,
+      duplicateTabBlocked: true,
+      error: ""
+    });
+  }
+
+  async takeOverFromOtherTab() {
+    this._explicitTakeover = true;
+    const extStr = String(this.state.webrtcConfig?.agentExtension || this.state.currentUser?.extension || this._tabSyncExt || "").trim();
+    try {
+      if (this._tabBc && extStr) {
+        this._tabBc.postMessage({ type: "takeover", tabId: this._tabId, ext: extStr, ts: Date.now() });
+      }
+    } catch (_) {}
+    this.setState({ duplicateTabBlocked: false, error: "" });
+    if (this.state.webrtcConfig) {
+      await this.startUserAgent(this.state.webrtcConfig);
+    } else if (this.state.currentUser) {
+      this.activeUserKey = null;
+      await this.init({ backendHost: this.state.backendHost, currentUser: this.state.currentUser });
+    }
+    setTimeout(() => { this._explicitTakeover = false; }, 3000);
+  }
+
+  async refreshClientTelemetrySnapshot({ fromDeviceChange = false } = {}) {
+    if (typeof window === "undefined") return this._telemetryCache;
+    const next = { ...this._telemetryCache, last_probed_at: Date.now() };
+    try {
+      next.secure_context = Boolean(window.isSecureContext);
+      next.cookies_enabled = typeof navigator !== "undefined" ? Boolean(navigator.cookieEnabled) : true;
+    } catch (_) {}
+
+    try {
+      const probeKey = "__nornia_storage_probe__";
+      window.localStorage.setItem(probeKey, "1");
+      window.localStorage.removeItem(probeKey);
+      next.storage_ok = true;
+    } catch (_) {
+      next.storage_ok = false;
+    }
+
+    try {
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        const mics = devs.filter((d) => d.kind === "audioinput");
+        const spks = devs.filter((d) => d.kind === "audiooutput");
+        if (fromDeviceChange && this._prevAudioInputCount !== null && mics.length < this._prevAudioInputCount) {
+          next.last_device_disconnect_at = Date.now();
+          next.last_device_disconnect_reason = `USB/Bluetooth mikrofon veya kulaklık bağlantısı koptu (${this._prevAudioInputCount} -> ${mics.length} giriş cihazı).`;
+        }
+        this._prevAudioInputCount = mics.length;
+        next.mic_count = mics.length;
+        next.speaker_count = spks.length;
+        const savedMicId = typeof localStorage !== "undefined" ? (localStorage.getItem("aida_mic_device_id") || "") : "";
+        const chosenMic = (savedMicId && mics.find((m) => m.deviceId === savedMicId)) || mics.find((m) => m.deviceId === "default") || mics[0];
+        next.selected_mic_label = String(chosenMic?.label || (mics.length > 0 ? "Varsayılan Mikrofon" : "")).slice(0, 120);
+      }
+    } catch (_) {}
+
+    try {
+      if (navigator.permissions && typeof navigator.permissions.query === "function") {
+        const st = await navigator.permissions.query({ name: "microphone" });
+        if (st?.state) next.mic_permission = String(st.state).toLowerCase();
+      }
+    } catch (_) {}
+
+    try {
+      const ctx = this.confAudioCtx || this._ringAudioCtx || null;
+      if (ctx && ctx.state) {
+        next.audio_context_state = String(ctx.state).toLowerCase();
+      } else if (this.state.registered) {
+        next.audio_context_state = "running";
+      }
+    } catch (_) {}
+
+    this._telemetryCache = next;
+    return next;
+  }
+
+  buildClientTelemetryPayload() {
+    if (typeof window !== "undefined" && Date.now() - (this._telemetryCache.last_probed_at || 0) > 12000) {
+      this.refreshClientTelemetrySnapshot().catch(() => {});
+    }
+    const openTabs = this._pruneTabPeers();
+    return {
+      mic_count: this._telemetryCache.mic_count,
+      speaker_count: this._telemetryCache.speaker_count,
+      selected_mic_label: this._telemetryCache.selected_mic_label || "",
+      mic_permission: this._telemetryCache.mic_permission || "unknown",
+      audio_context_state: this._telemetryCache.audio_context_state || "unknown",
+      secure_context: this._telemetryCache.secure_context,
+      cookies_enabled: this._telemetryCache.cookies_enabled,
+      storage_ok: this._telemetryCache.storage_ok,
+      open_tabs_count: openTabs,
+      is_duplicate_tab: Boolean(this.state.duplicateTabBlocked),
+      client_app_version: CLIENT_WEBPHONE_APP_VERSION,
+      client_utc_ms: Date.now(),
+      last_device_disconnect_at: this._telemetryCache.last_device_disconnect_at,
+      last_device_disconnect_reason: this._telemetryCache.last_device_disconnect_reason || "",
+      ice_mode: this._telemetryCache.ice_mode || "unknown",
+      ice_state: this._telemetryCache.ice_state || "idle",
+      last_ice_error: this._telemetryCache.last_ice_error || "",
+      page_hidden: typeof document !== "undefined" ? document.visibilityState === "hidden" : false
+    };
+  }
+
+  async executeRemoteSafeCacheRefresh(cmdObj) {
+    if (typeof window === "undefined" || this._remoteRefreshInProgress) return;
+    this._remoteRefreshInProgress = true;
+    const notice = cmdObj?.reason || "Yönetici talebiyle Web Telefon önbelleği temizlenip yeniden bağlanılıyor...";
+    this.setState({ remoteRefreshNotice: notice });
+    try {
+      // Clear ONLY our origin's CacheStorage (never touches other websites' cookies/storage)
+      if ("caches" in window && typeof window.caches?.keys === "function") {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {})));
+      }
+    } catch (_) {}
+    try {
+      // Clear only volatile UI/SIP cache keys while preserving user login session
+      const volatilePrefixes = ["aida_webrtc_cache_", "aida_sip_cache_", "aida_ui_cache_"];
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && volatilePrefixes.some((p) => k.startsWith(p))) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (_) {}
+    try {
+      if (this.registerer) await this.registerer.unregister().catch(() => {});
+    } catch (_) {}
+    try {
+      if (this.userAgent) this.userAgent.stop();
+    } catch (_) {}
+    setTimeout(() => {
+      try {
+        window.location.reload();
+      } catch (_) {}
+    }, 1100);
   }
 
   initAudioDeviceHotSwapListeners() {
@@ -114,6 +404,7 @@ class WebphoneManager {
       }
       if (this._deviceSwapDebounce) clearTimeout(this._deviceSwapDebounce);
       this._deviceSwapDebounce = setTimeout(() => {
+        this.refreshClientTelemetrySnapshot({ fromDeviceChange: true }).catch(() => {});
         this.applyAudioDevicePreferences();
         this.runDiagnosticsCheck({ reason: "devicechange" });
       }, 300);
@@ -1111,7 +1402,16 @@ class WebphoneManager {
           return;
         }
         this.setState({ webrtcConfig: config, isLoadingConfig: false });
+        this.initMultiTabSync(config.agentExtension || targetExt);
+        // Brief 280ms check to see if another tab in this browser is already registered for this extension
+        if (this.getCurrentClientDevice() === "web_phone" && typeof BroadcastChannel !== "undefined" && !this._explicitTakeover) {
+          await new Promise((r) => setTimeout(r, 280));
+          if (this.state.duplicateTabBlocked) {
+            return;
+          }
+        }
         await this.startUserAgent(config);
+        this.refreshClientTelemetrySnapshot().catch(() => {});
         this.runDiagnosticsCheck({ reason: "init_ok", autoOpenIfCritical: true });
       } else {
         this.setState({
@@ -1505,6 +1805,18 @@ class WebphoneManager {
     }
     const envInfo = this.detectClientEnv();
     const currentDeviceKey = getDeviceKeySync();
+    if (this._tabBc && this._tabSyncExt) {
+      try {
+        this._tabBc.postMessage({
+          type: "ping",
+          tabId: this._tabId,
+          ext: this._tabSyncExt,
+          active: Boolean(this.state.registered && !this.state.duplicateTabBlocked),
+          ts: Date.now()
+        });
+      } catch (_) {}
+    }
+    const clientTelemetry = this.buildClientTelemetryPayload();
     return fetch(`${this.getApiBase()}/api/webrtc/register_notify`, {
       method: "POST",
       headers: {
@@ -1519,12 +1831,17 @@ class WebphoneManager {
         call_state: callState,
         client_browser: envInfo.browser,
         client_os: envInfo.os,
-        device_key: currentDeviceKey
+        device_key: currentDeviceKey,
+        client_telemetry: clientTelemetry
       })
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         this._lastPresenceSyncAt = Date.now();
+        if (d?.remote_command?.cmd === "clear_cache_reload") {
+          this.executeRemoteSafeCacheRefresh(d.remote_command);
+          return;
+        }
         if (d?.client_disabled) {
           this._uaGeneration = (this._uaGeneration || 0) + 1;
           if (this.registerer) {
@@ -2072,6 +2389,17 @@ class WebphoneManager {
       const remCand = selectedPair?.remoteCandidateId ? remoteCands[selectedPair.remoteCandidateId] : null;
       const remoteCandidateIp = String(remCand?.address || remCand?.ip || "").trim();
       const isRelayCand = locCand?.candidateType === "relay" || remCand?.candidateType === "relay";
+      const isSrflxCand = locCand?.candidateType === "srflx" || remCand?.candidateType === "srflx";
+      const iceConnState = String(pc.iceConnectionState || pc.connectionState || "connected").toLowerCase();
+      if (iceConnState === "failed") {
+        this._telemetryCache.ice_mode = "failed";
+        this._telemetryCache.ice_state = "failed";
+        this._telemetryCache.last_ice_error = "ICE bağlantı hatası (UDP/Firewall engeli)";
+      } else if (selectedPair) {
+        this._telemetryCache.ice_mode = isRelayCand ? "relay_turn" : isSrflxCand ? "srflx" : "direct";
+        this._telemetryCache.ice_state = iceConnState;
+        this._telemetryCache.last_ice_error = "";
+      }
       const pageHost = typeof window !== "undefined" ? String(window.location?.hostname || "") : "";
       const isLocalHost = this._isPrivateHostName(pageHost);
       const srvNq = this._serverNqCache?.data || null;

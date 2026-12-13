@@ -15250,12 +15250,46 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
+CURRENT_SYSTEM_VERSION = "v3.16.32"
+LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
+# Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
+webrtc_client_telemetry: Dict[tuple, Dict[str, Any]] = {}
+# Remote admin commands queued per extension (e.g. clear_cache_reload), TTL 180s
+_pending_remote_client_commands: Dict[str, Dict[str, Any]] = {}
 _WEBRTC_CLIENT_LABELS = {
     "web_phone": "Web Telefonu (Tarayıcı)",
     "pc_app": "Masaüstü Uygulaması",
     "mobile_app": "Mobil Uygulama",
 }
+
+
+def _get_latest_client_telemetry(ext: str, max_age_sec: float = 900.0) -> dict:
+    """Returns freshest client hardware/browser telemetry for extension plus per-platform map."""
+    ext_s = str(ext or "").strip()
+    now_ts = time.time()
+    by_ct = {}
+    freshest = None
+    freshest_ts = 0.0
+    for ct in ("web_phone", "pc_app", "mobile_app"):
+        rec = webrtc_client_telemetry.get((ext_s, ct))
+        if not isinstance(rec, dict):
+            continue
+        ts = float(rec.get("received_at") or 0)
+        if now_ts - ts > max_age_sec:
+            continue
+        enriched = {
+            **rec,
+            "age_sec": max(0, int(now_ts - ts)),
+            "is_stale": (now_ts - ts) > 90.0,
+        }
+        by_ct[ct] = enriched
+        # Prefer richer browser/desktop telemetry if within 60s of mobile, else freshest
+        score_ts = ts + (30.0 if rec.get("has_rich_telemetry") else 0.0)
+        if score_ts > freshest_ts:
+            freshest_ts = score_ts
+            freshest = enriched
+    return {"primary": freshest, "by_client_type": by_ct}
 
 
 def _detect_webrtc_client_type(raw_type: Any = "", ua_header: str = "") -> str:
@@ -15411,12 +15445,69 @@ async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSessi
                 break
 
     if ext:
+        now_ts_rn = time.time()
+        ua_hdr_rn = str(request.headers.get("user-agent") or "").strip()
         webrtc_client_presence[(ext, client_type_val)] = {
             "ip": client_ip,
             "browser": browser_name,
             "os": os_name,
-            "ts": time.time(),
+            "ua": ua_hdr_rn,
+            "ts": now_ts_rn,
         }
+        raw_tel = payload.get("client_telemetry")
+        prev_tel = webrtc_client_telemetry.get((ext, client_type_val)) or {}
+        if isinstance(raw_tel, dict) and raw_tel:
+            client_utc_ms = raw_tel.get("client_utc_ms")
+            clock_skew_sec = None
+            try:
+                if client_utc_ms is not None:
+                    clock_skew_sec = int(round((float(client_utc_ms) / 1000.0) - now_ts_rn))
+            except Exception:
+                clock_skew_sec = None
+            mic_cnt_raw = raw_tel.get("mic_count")
+            spk_cnt_raw = raw_tel.get("speaker_count")
+            open_tabs_raw = raw_tel.get("open_tabs_count")
+            webrtc_client_telemetry[(ext, client_type_val)] = {
+                "has_rich_telemetry": True,
+                "client_type": client_type_val,
+                "ip": client_ip,
+                "browser": browser_name,
+                "os": os_name,
+                "ua": ua_hdr_rn,
+                "received_at": now_ts_rn,
+                "received_at_tr": (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%H:%M:%S"),
+                "mic_count": int(mic_cnt_raw) if isinstance(mic_cnt_raw, (int, float)) else None,
+                "speaker_count": int(spk_cnt_raw) if isinstance(spk_cnt_raw, (int, float)) else None,
+                "selected_mic_label": str(raw_tel.get("selected_mic_label") or "")[:120],
+                "mic_permission": str(raw_tel.get("mic_permission") or "unknown").lower(),
+                "audio_context_state": str(raw_tel.get("audio_context_state") or "unknown").lower(),
+                "secure_context": raw_tel.get("secure_context") if isinstance(raw_tel.get("secure_context"), bool) else None,
+                "cookies_enabled": raw_tel.get("cookies_enabled") if isinstance(raw_tel.get("cookies_enabled"), bool) else None,
+                "storage_ok": raw_tel.get("storage_ok") if isinstance(raw_tel.get("storage_ok"), bool) else None,
+                "open_tabs_count": int(open_tabs_raw) if isinstance(open_tabs_raw, (int, float)) else 1,
+                "is_duplicate_tab": bool(raw_tel.get("is_duplicate_tab")),
+                "client_app_version": str(raw_tel.get("client_app_version") or "").strip()[:40],
+                "mobile_app_version": str(raw_tel.get("mobile_app_version") or "").strip()[:40],
+                "clock_skew_sec": clock_skew_sec,
+                "last_device_disconnect_at": raw_tel.get("last_device_disconnect_at"),
+                "last_device_disconnect_reason": str(raw_tel.get("last_device_disconnect_reason") or "")[:180],
+                "ice_mode": str(raw_tel.get("ice_mode") or prev_tel.get("ice_mode") or "unknown").lower(),
+                "ice_state": str(raw_tel.get("ice_state") or prev_tel.get("ice_state") or "idle").lower(),
+                "last_ice_error": str(raw_tel.get("last_ice_error") or prev_tel.get("last_ice_error") or "")[:180],
+                "page_hidden": bool(raw_tel.get("page_hidden")),
+            }
+        else:
+            webrtc_client_telemetry[(ext, client_type_val)] = {
+                **prev_tel,
+                "has_rich_telemetry": bool(prev_tel.get("has_rich_telemetry")),
+                "client_type": client_type_val,
+                "ip": client_ip,
+                "browser": browser_name,
+                "os": os_name,
+                "ua": ua_hdr_rn or prev_tel.get("ua", ""),
+                "received_at": now_ts_rn,
+                "received_at_tr": (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%H:%M:%S"),
+            }
 
     _record_request_client_env(
         request,
@@ -15536,6 +15627,16 @@ async def webrtc_register_notify(request: Request, payload: dict, db: AsyncSessi
         _rn_prefs = matched_user_obj.get("call_panel_prefs") if isinstance(matched_user_obj.get("call_panel_prefs"), dict) else {}
         if isinstance(_rn_prefs.get("deskphoneSync"), dict):
             resp_payload["deskphone_sync"] = _rn_prefs["deskphoneSync"]
+    resp_payload["server_version"] = CURRENT_SYSTEM_VERSION
+    if ext:
+        pending_cmd = _pending_remote_client_commands.get(ext)
+        if isinstance(pending_cmd, dict):
+            cmd_age = time.time() - float(pending_cmd.get("issued_at") or 0)
+            if cmd_age <= 180.0:
+                _pending_remote_client_commands.pop(ext, None)
+                resp_payload["remote_command"] = pending_cmd
+            else:
+                _pending_remote_client_commands.pop(ext, None)
     return resp_payload
 
 @app.post("/api/webrtc/unregister_notify")
@@ -40659,7 +40760,7 @@ def _collect_live_pjsip_contacts_sync() -> dict:
 
 
 def _collect_live_queue_member_status_sync(ext: str) -> dict:
-    """Inspects live Asterisk `queue show` for member login/pause/inuse state (2s timeout)."""
+    """Inspects live Asterisk `queue show` for member login/pause/penalty/calls_taken/inuse state (2s timeout)."""
     info = {}
     ext_s = str(ext or "").strip()
     if not ext_s:
@@ -40683,11 +40784,23 @@ def _collect_live_queue_member_status_sync(ext: str) -> dict:
                 continue
             if f"/{ext_s}@" in ln or f"/{ext_s} " in ln or f"/{ext_s})" in ln:
                 low = ln.lower()
+                pen_m = re.search(r"with penalty\s+(\d+)", low)
+                calls_m = re.search(r"has taken\s+(\d+)\s+call", low)
+                last_m = re.search(r"last was\s+(\d+)\s+sec", low)
+                pause_reason = ""
+                if "(paused" in low:
+                    pr_m = re.search(r"paused(?:\s+was\s+\d+\s+secs?\s+ago)?\s*(?:\(([^)]+)\)|reason[:=]\s*([^\)\n]+))", ln, re.IGNORECASE)
+                    if pr_m:
+                        pause_reason = (pr_m.group(1) or pr_m.group(2) or "").strip()
                 info[cur_q] = {
                     "logged_in": True,
                     "paused": "(paused" in low,
-                    "in_use": "(in use)" in low or "(busy)" in low,
+                    "paused_reason": pause_reason,
+                    "in_use": "(in use)" in low or "(busy)" in low or "(ring+inuse)" in low,
                     "unavailable": "(unavailable)" in low or "(invalid)" in low,
+                    "penalty": int(pen_m.group(1)) if pen_m else 0,
+                    "calls_taken": int(calls_m.group(1)) if calls_m else 0,
+                    "last_call_sec": int(last_m.group(1)) if last_m else None,
                     "raw": ln.strip(),
                 }
     except Exception:
@@ -40909,13 +41022,156 @@ async def get_extension_360_diagnostics_endpoint(
             if is_mem:
                 q_ext = str(pq.extension or "").strip()
                 live_q = live_q_map.get(q_ext) or {}
+                cfg_penalty = 0
+                for m in members:
+                    if isinstance(m, dict) and str(m.get("extension") or m.get("ext") or m.get("id") or "") == ext:
+                        try:
+                            cfg_penalty = int(m.get("penalty") or 0)
+                        except Exception:
+                            cfg_penalty = 0
+                        break
                 member_queues.append({
                     "extension": q_ext,
                     "name": pq.name,
+                    "strategy": str(getattr(pq, "strategy", None) or "ringall"),
+                    "wrapuptime": int(getattr(pq, "wrapuptime", 0) or 0),
+                    "acw_time": int(getattr(pq, "acw_time", 0) or 0),
                     "logged_in": bool(live_q.get("logged_in", False)),
                     "paused": bool(live_q.get("paused", False)),
+                    "paused_reason": str(live_q.get("paused_reason") or ""),
+                    "in_use": bool(live_q.get("in_use", False)),
                     "unavailable": bool(live_q.get("unavailable", False)),
+                    "penalty": int(live_q.get("penalty", cfg_penalty) or cfg_penalty),
+                    "calls_taken": int(live_q.get("calls_taken", 0) or 0),
+                    "last_call_sec": live_q.get("last_call_sec"),
                 })
+    except Exception:
+        pass
+
+    # Today's RONA / missed count (since 00:00 Turkey UTC+3)
+    rona_today_count = 0
+    try:
+        now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+        today_start_utc = now_tr.replace(hour=0, minute=0, second=0, microsecond=0) - datetime.timedelta(hours=3)
+        rona_q = select(Call).where(
+            Call.start_time >= today_start_utc,
+            or_(Call.callee_number == ext, Call.agent_name == target_user.full_name),
+            Call.status.in_(["no_answer", "missed", "busy", "failed"]),
+        )
+        if not is_global_tenant(u_tid):
+            if is_default_tenant(u_tid):
+                rona_q = rona_q.where(or_(Call.tenant_id.is_(None), Call.tenant_id.in_(["", "default", "tenant-default"])))
+            else:
+                rona_q = rona_q.where(Call.tenant_id == u_tid)
+        rona_res = await db.execute(rona_q)
+        rona_today_count = len(rona_res.scalars().all())
+    except Exception:
+        pass
+
+    # 4b) Client Hardware, Browser, Multi-Tab, Clock Skew, USB & ICE Telemetry
+    tel_bundle = _get_latest_client_telemetry(ext)
+    client_tel = tel_bundle.get("primary") or None
+    tel_by_ct = tel_bundle.get("by_client_type") or {}
+    pending_refresh = _pending_remote_client_commands.get(ext)
+    pending_refresh_active = bool(
+        isinstance(pending_refresh, dict) and (time.time() - float(pending_refresh.get("issued_at") or 0) <= 180.0)
+    )
+    if isinstance(client_tel, dict):
+        cli_ver = str(client_tel.get("client_app_version") or "").strip()
+        client_tel["server_version"] = CURRENT_SYSTEM_VERSION
+        client_tel["version_mismatch"] = bool(cli_ver and cli_ver != CURRENT_SYSTEM_VERSION)
+
+    # 4c) Runa Mobile Push Token & Version Status
+    mobile_status = {
+        "has_ios_push": False,
+        "has_android_push": False,
+        "has_any_push": False,
+        "mobile_online": bool(_get_webrtc_client_live_status(ext, "mobile_app", ttl_sec=60.0).get("is_online")),
+        "mobile_app_version": "",
+        "latest_mobile_version": LATEST_RUNA_MOBILE_VERSION,
+        "is_mobile_version_current": True,
+        "mobile_os": "",
+        "mobile_ip": "",
+    }
+    try:
+        s_users = (settings_db.get("users") or []) if isinstance(settings_db, dict) else []
+        for su in s_users:
+            if isinstance(su, dict) and str(su.get("extension") or "").strip() == ext:
+                ios_v = str(su.get("ios_voip_token") or "").strip()
+                ios_a = str(su.get("ios_apns_token") or "").strip()
+                and_f = str(su.get("android_fcm_token") or "").strip()
+                mobile_status["has_ios_push"] = bool(ios_v or ios_a)
+                mobile_status["has_android_push"] = bool(and_f)
+                mobile_status["has_any_push"] = bool(ios_v or ios_a or and_f)
+                break
+        mob_tel = tel_by_ct.get("mobile_app") or {}
+        mob_pres = webrtc_client_presence.get((ext, "mobile_app")) or {}
+        mob_ua = str(mob_tel.get("ua") or mob_pres.get("ua") or "")
+        mobile_status["mobile_os"] = str(mob_tel.get("os") or mob_pres.get("os") or "")
+        mobile_status["mobile_ip"] = str(mob_tel.get("ip") or mob_pres.get("ip") or "")
+        ver_str = str(mob_tel.get("mobile_app_version") or "").strip()
+        if not ver_str and mob_ua:
+            vm = re.search(r"(?:RunaMobile(?:Android|iOS)?|Runa)[/\sv]+(\d+\.\d+\.\d+)", mob_ua, re.IGNORECASE)
+            if vm:
+                ver_str = vm.group(1)
+        if ver_str:
+            mobile_status["mobile_app_version"] = ver_str
+            try:
+                cur_tup = tuple(int(x) for x in ver_str.split(".")[:3])
+                lat_tup = tuple(int(x) for x in LATEST_RUNA_MOBILE_VERSION.split(".")[:3])
+                mobile_status["is_mobile_version_current"] = cur_tup >= lat_tup
+            except Exception:
+                mobile_status["is_mobile_version_current"] = (ver_str == LATEST_RUNA_MOBILE_VERSION)
+    except Exception:
+        pass
+
+    # 4d) Last 5 Calls Mini-Summary + VoIP Quality (for 1-Click Support Bundle .zip)
+    recent_calls = []
+    try:
+        rc_q = select(Call).where(
+            or_(
+                Call.caller_number == ext,
+                Call.callee_number == ext,
+                Call.agent_name == target_user.full_name,
+            )
+        )
+        if not is_global_tenant(u_tid):
+            if is_default_tenant(u_tid):
+                rc_q = rc_q.where(or_(Call.tenant_id.is_(None), Call.tenant_id.in_(["", "default", "tenant-default"])))
+            else:
+                rc_q = rc_q.where(Call.tenant_id == u_tid)
+        rc_res = await db.execute(rc_q.order_by(Call.start_time.desc()).limit(5))
+        rc_rows = rc_res.scalars().all()
+        rc_ids = [r.id for r in rc_rows if getattr(r, "id", None)]
+        q_by_cid = {}
+        if rc_ids:
+            vq_res = await db.execute(
+                select(VoipQualityLog).where(VoipQualityLog.call_id.in_(rc_ids))
+            )
+            for vq in vq_res.scalars().all():
+                if vq.call_id and vq.call_id not in q_by_cid:
+                    q_by_cid[vq.call_id] = vq
+        for r in rc_rows:
+            is_out = str(r.caller_number or "").strip() == ext
+            other_num = str(r.callee_number if is_out else r.caller_number) or "-"
+            st_dt = (r.start_time + datetime.timedelta(hours=3)).strftime("%d.%m %H:%M:%S") if r.start_time else "-"
+            vq = q_by_cid.get(r.id)
+            dur_s = int(r.talk_duration) if r.talk_duration is not None else (
+                max(0, int((r.end_time - r.start_time).total_seconds())) if (r.end_time and r.start_time) else 0
+            )
+            recent_calls.append({
+                "id": r.id,
+                "start_time": st_dt,
+                "direction": "outbound" if is_out else "inbound",
+                "other_number": other_num,
+                "status": str(r.status or ""),
+                "duration_sec": dur_s,
+                "ended_by": str(r.ended_by or ""),
+                "hangup_source": str(r.hangup_source or ""),
+                "mos_score": round(float(vq.mos_score), 2) if (vq and vq.mos_score is not None) else None,
+                "jitter_ms": round(float(vq.jitter_ms), 1) if (vq and vq.jitter_ms is not None) else None,
+                "quality_grade": str(vq.quality_grade or "") if vq else "",
+            })
     except Exception:
         pass
 
@@ -41065,7 +41321,8 @@ async def get_extension_360_diagnostics_endpoint(
             "Engelli IP veya son 2 saatte SIP kimlik doğrulama hatası tespit edilmedi.",
         )
 
-    # Check 5: Queue & Break State
+    # Check 5: Queue & Break State (Deep Queue Diagnostics)
+    high_penalty_qs = [mq for mq in member_queues if (mq.get("penalty") or 0) > 0]
     if active_break:
         _add_check(
             "queue_break",
@@ -41086,18 +41343,37 @@ async def get_extension_360_diagnostics_endpoint(
                 "Temsilci çağrı panelinden kuyruk oturumu açmalıdır.",
             )
         elif paused_cnt > 0:
+            p_reasons = ", ".join(filter(None, [mq.get("paused_reason") for mq in member_queues if mq["paused"]]))
             _add_check(
                 "queue_break",
                 "Kuyruk & Mola Durumu",
                 "warning",
-                f"{len(member_queues)} kuyruktan {paused_cnt} tanesinde Duraklatılmış (Paused) durumda.",
+                f"{len(member_queues)} kuyruktan {paused_cnt} tanesinde Duraklatılmış (Paused){f' ({p_reasons})' if p_reasons else ''} durumda.",
+                "Kuyruk çağrısı düşmesi için duraklatmayı/ACW modunu kaldırın.",
+            )
+        elif high_penalty_qs:
+            p_desc = ", ".join(f"{mq['name']} (Penalty={mq['penalty']})" for mq in high_penalty_qs)
+            _add_check(
+                "queue_break",
+                "Kuyruk & Mola Durumu",
+                "warning",
+                f"Kuyrukta aktif ancak öncelik cezası (Penalty > 0) tanımlı: {p_desc}. Penalty=0 temsilciler meşgul olmadan çağrı düşmez.",
+                "Normal dağıtım için Kuyruk Ayarları'ndan üye Penalty değerini 0 yapabilirsiniz.",
+            )
+        elif rona_today_count >= 3:
+            _add_check(
+                "queue_break",
+                "Kuyruk & Mola Durumu",
+                "warning",
+                f"Kuyrukta aktif ({logged_cnt}/{len(member_queues)}), ancak bugün {rona_today_count} adet cevapsız/RONA çağrısı var.",
+                "Temsilcinin kulaklık/zil sesini ve tarayıcı bildirim izinlerini kontrol edin.",
             )
         else:
             _add_check(
                 "queue_break",
                 "Kuyruk & Mola Durumu",
                 "ok",
-                f"Üye olduğu {len(member_queues)} kuyrukta ({logged_cnt} aktif oturum) çağrı almaya hazır.",
+                f"Üye olduğu {len(member_queues)} kuyrukta ({logged_cnt} aktif oturum, Bugün RONA: {rona_today_count}) çağrı almaya hazır.",
             )
     else:
         _add_check(
@@ -41124,27 +41400,208 @@ async def get_extension_360_diagnostics_endpoint(
             f"Hat boşta (Idle). Çağrı Bekletme: {'Açık' if target_user.call_waiting else 'Kapalı'}.",
         )
 
+    # Check 7: Client Microphone / Audio Hardware & Browser Permission (#1)
+    if isinstance(client_tel, dict) and client_tel.get("has_rich_telemetry"):
+        mc = client_tel.get("mic_count")
+        sc = client_tel.get("speaker_count")
+        mp = str(client_tel.get("mic_permission") or "unknown").lower()
+        sec_ctx = client_tel.get("secure_context")
+        ac_st = str(client_tel.get("audio_context_state") or "unknown").lower()
+        if mc == 0:
+            _add_check(
+                "client_audio_hw",
+                "Ses Donanımı (Mikrofon / Hoparlör)",
+                "error",
+                "Kullanıcının bilgisayarında hiç fiziksel/USB mikrofon algılanmadı (0 Mikrofon)! Web Telefon çağrı başlatamaz.",
+                "USB kulaklık veya mikrofon takılmalı ya da Windows/macOS Ses Giriş ayarlarından mikrofon etkinleştirilmelidir.",
+            )
+        elif mp == "denied":
+            _add_check(
+                "client_audio_hw",
+                "Ses Donanımı (Mikrofon / Hoparlör)",
+                "error",
+                f"Tarayıcı mikrofon izni REDDEDİLMİŞ ({mc if mc is not None else '?'} mikrofon mevcut ama erişim engelli).",
+                "Tarayıcı adres çubuğundaki kilit/ayar simgesinden Mikrofon iznini 'İzin Ver' yapıp sayfayı yenileyin.",
+            )
+        elif sec_ctx is False:
+            _add_check(
+                "client_audio_hw",
+                "Ses Donanımı (Mikrofon / Hoparlör)",
+                "error",
+                "Sayfa güvenli HTTPS bağlamında açılmamış (isSecureContext=false); tarayıcı mikrofona erişemez.",
+                "Kullanıcıyı mutlaka https:// adresi üzerinden giriş yapmaya yönlendirin.",
+            )
+        elif ac_st == "suspended":
+            _add_check(
+                "client_audio_hw",
+                "Ses Donanımı (Mikrofon / Hoparlör)",
+                "warning",
+                f"Mikrofon ({mc}) ve hoparlör ({sc}) mevcut ancak tarayıcı ses motoru (AudioContext) askıda.",
+                "Kullanıcının sayfa içinde bir alana tıklaması veya 'İstemciyi Uzaktan Yenile' butonuna basılması gerekir.",
+            )
+        elif sc == 0:
+            _add_check(
+                "client_audio_hw",
+                "Ses Donanımı (Mikrofon / Hoparlör)",
+                "warning",
+                f"Mikrofon ({mc}) algılandı fakat hoparlör/kulaklık çıkışı 0 görünüyor; karşı tarafın sesi duyulmayabilir.",
+                "Kulaklık veya hoparlör bağlantısını kontrol edin.",
+            )
+        else:
+            mic_lbl = f" ({client_tel.get('selected_mic_label')})" if client_tel.get("selected_mic_label") else ""
+            _add_check(
+                "client_audio_hw",
+                "Ses Donanımı (Mikrofon / Hoparlör)",
+                "ok",
+                f"Mikrofon: {mc if mc is not None else '-'} adet{mic_lbl} | Hoparlör: {sc if sc is not None else '-'} adet | İzin: {mp.upper()}.",
+            )
+
+        # Check 8: Multi-Tab Conflict, Stale Cache/Cookies & Client Clock Skew (#2, #3, #5)
+        skew = client_tel.get("clock_skew_sec")
+        tabs_cnt = int(client_tel.get("open_tabs_count") or 1)
+        dup_tab = bool(client_tel.get("is_duplicate_tab"))
+        ck_ok = client_tel.get("cookies_enabled")
+        st_ok = client_tel.get("storage_ok")
+        ver_mis = bool(client_tel.get("version_mismatch"))
+        cli_ver = client_tel.get("client_app_version") or "-"
+
+        if isinstance(skew, (int, float)) and abs(skew) > 30:
+            direction_s = "ileri" if skew > 0 else "geri"
+            _add_check(
+                "client_browser_health",
+                "Tarayıcı, Sekme, Önbellek & PC Saati",
+                "error",
+                f"Kullanıcı bilgisayar saati sunucudan {abs(int(skew))} saniye {direction_s}! TLS/WebRTC sertifika ve 2FA oturumları kopabilir.",
+                "Windows/macOS Tarih ve Saat ayarlarından 'Saati otomatik ayarla' (NTP) seçeneğini açın.",
+            )
+        elif ck_ok is False or st_ok is False:
+            _add_check(
+                "client_browser_health",
+                "Tarayıcı, Sekme, Önbellek & PC Saati",
+                "error",
+                f"Tarayıcı çerezleri ({'Açık' if ck_ok else 'KAPALI'}) veya yerel depolama ({'Açık' if st_ok else 'KAPALI'}) engellenmiş.",
+                "Gizli sekme/katı çerez engelleyiciyi kapatın veya bu siteye çerez izni verin.",
+            )
+        elif dup_tab or tabs_cnt > 1:
+            _add_check(
+                "client_browser_health",
+                "Tarayıcı, Sekme, Önbellek & PC Saati",
+                "warning",
+                f"Aynı dahili {tabs_cnt} tarayıcı sekmesinde birden açık! Sekme çakışması çağrıların başka sekmeye düşmesine yol açar.",
+                "Fazla sekmeleri kapatın veya WebPhone üstündeki 'Bu Sekmeye Al' butonunu kullanın.",
+            )
+        elif ver_mis:
+            _add_check(
+                "client_browser_health",
+                "Tarayıcı, Sekme, Önbellek & PC Saati",
+                "warning",
+                f"Tarayıcı önbelleği eski arayüz sürümünde kalmış (İstemci: {cli_ver} / Sunucu: {CURRENT_SYSTEM_VERSION}).",
+                "Yukarıdaki 'İstemciyi Uzaktan Yenile' butonuyla kullanıcının tarayıcı önbelleğini güvenle tazeleyebilirsiniz.",
+            )
+        else:
+            skew_str = f"{int(skew):+d} sn" if isinstance(skew, (int, float)) else "-"
+            _add_check(
+                "client_browser_health",
+                "Tarayıcı, Sekme, Önbellek & PC Saati",
+                "ok",
+                f"Tek sekme aktif, çerez/depolama sağlıklı, arayüz güncel ({cli_ver}), PC saat farkı {skew_str}.",
+            )
+
+        # Check 9: USB Headset Disconnect & WebRTC ICE/TURN Media Path (#4, #6)
+        disc_at = client_tel.get("last_device_disconnect_at")
+        disc_reason = str(client_tel.get("last_device_disconnect_reason") or "").strip()
+        recent_disc = False
+        if isinstance(disc_at, (int, float)) and disc_at > 0:
+            disc_sec = disc_at / 1000.0 if disc_at > 1e11 else disc_at
+            if (time.time() - disc_sec) <= 1800.0:
+                recent_disc = True
+        ice_mode = str(client_tel.get("ice_mode") or "unknown").lower()
+        ice_err = str(client_tel.get("last_ice_error") or "").strip()
+        ice_labels = {
+            "direct": "Doğrudan LAN/Host (UDP)",
+            "srflx": "STUN / NAT Geçişli (UDP)",
+            "relay_turn": "TURN Rölesi (Firewall Arkası)",
+            "failed": "BAŞARISIZ (UDP/Firewall Engeli)",
+            "unknown": "Henüz Çağrı Ölçümü Yok",
+        }
+        if ice_mode == "failed" or ice_err:
+            _add_check(
+                "client_usb_ice",
+                "USB Kulaklık & WebRTC ICE/Firewall",
+                "error",
+                f"WebRTC ICE medya bağlantısı başarısız oldu{f' ({ice_err})' if ice_err else ''}. Kurumsal güvenlik duvarı UDP/RTP portlarını engelliyor olabilir.",
+                "Firewall üzerinde UDP 10000-20000 / TURN 3478-443 erişimini açın ve Yankı Testi ile doğrulayın.",
+            )
+        elif recent_disc:
+            _add_check(
+                "client_usb_ice",
+                "USB Kulaklık & WebRTC ICE/Firewall",
+                "warning",
+                f"Son 30 dakika içinde ses/kulaklık cihazı bağlantısı koptu ({disc_reason or 'USB/Bluetooth cihaz değişimi'}).",
+                "USB kulaklık kablosunu/portunu veya Bluetooth şarj durumunu kontrol edin; başka bir uygulamanın mikrofonu kilitlemediğinden emin olun.",
+            )
+        else:
+            _add_check(
+                "client_usb_ice",
+                "USB Kulaklık & WebRTC ICE/Firewall",
+                "ok",
+                f"Son 30 dk içinde USB/mikrofon kopması yok | WebRTC Medya Yolu: {ice_labels.get(ice_mode, ice_mode)}.",
+            )
+
+    # Check 10: Runa Mobile Push Token & App Version (#8)
+    if mobile_status["mobile_online"] or mobile_status["has_any_push"] or mobile_status["mobile_app_version"]:
+        if mobile_status["mobile_online"] and not mobile_status["has_any_push"]:
+            _add_check(
+                "mobile_push_version",
+                "Runa Mobil Push & Uygulama Sürümü",
+                "warning",
+                "Runa Mobil bağlı ancak Push (VoIP/FCM) token kaydı bulunamadı. Uygulama arka plandayken/ekran kilitliyken çağrı çalmaz.",
+                "Kullanıcı telefon ayarlarından Runa Mobil bildirim izinlerini açıp uygulamayı yeniden başlatmalıdır.",
+            )
+        elif mobile_status["mobile_app_version"] and not mobile_status["is_mobile_version_current"]:
+            _add_check(
+                "mobile_push_version",
+                "Runa Mobil Push & Uygulama Sürümü",
+                "warning",
+                f"Runa Mobil eski sürümde (v{mobile_status['mobile_app_version']} — Güncel: v{LATEST_RUNA_MOBILE_VERSION}).",
+                "En son ses/push iyileştirmeleri için Runa Mobil uygulamasını güncelleyin.",
+            )
+        else:
+            p_types = []
+            if mobile_status["has_ios_push"]:
+                p_types.append("iOS VoIP/APNs")
+            if mobile_status["has_android_push"]:
+                p_types.append("Android FCM")
+            ver_txt = f"v{mobile_status['mobile_app_version']}" if mobile_status["mobile_app_version"] else f"v{LATEST_RUNA_MOBILE_VERSION}"
+            _add_check(
+                "mobile_push_version",
+                "Runa Mobil Push & Uygulama Sürümü",
+                "ok",
+                f"Push bildirimi aktif ({', '.join(p_types) or 'Kayıtlı'}) | Sürüm: {ver_txt} (Güncel).",
+            )
+
     if err_cnt > 0:
         verdict = {
             "status": "error",
             "title": f"Dahili {ext} Çağrı Almaya Hazır Değil ({err_cnt} Kritik Engel)",
-            "summary": "Aşağıdaki kırmızı maddeler giderilmeden bu dahiliye gelen çağrılar çalmayacaktır.",
+            "summary": "Aşağıdaki kırmızı maddeler giderilmeden bu dahiliye gelen çağrılar veya ses akışı sağlıklı çalışmayacaktır.",
         }
     elif warn_cnt > 0:
         verdict = {
             "status": "warning",
             "title": f"Dahili {ext} Çevrimiçi Ancak {warn_cnt} Dikkat Noktası Var",
-            "summary": "Cihaz erişilebilir görünüyor fakat profil, yönlendirme veya kuyruk/mola ayarları çağrıyı etkileyebilir.",
+            "summary": "Cihaz erişilebilir görünüyor fakat profil, yönlendirme, tarayıcı/donanım veya kuyruk ayarları çağrıyı etkileyebilir.",
         }
     else:
         verdict = {
             "status": "ok",
             "title": f"Dahili {ext} Çalmaya Hazır ({online_devices_count} Cihaz Çevrimiçi)",
-            "summary": "Hesap, SIP kaydı, profil, güvenlik ve hat durumu sorunsuz. Aşağıdan tek tıkla zil/ses testi gönderebilirsiniz.",
+            "summary": "Hesap, SIP kaydı, donanım/tarayıcı, profil, güvenlik ve hat durumu sorunsuz. Aşağıdan tek tıkla zil/ses testi gönderebilirsiniz.",
         }
 
     return {
         "checked_at": (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"),
+        "server_version": CURRENT_SYSTEM_VERSION,
         "user": {
             "id": target_user.id,
             "full_name": target_user.full_name,
@@ -41173,6 +41630,10 @@ async def get_extension_360_diagnostics_endpoint(
         },
         "devices": devices_out,
         "online_devices_count": online_devices_count,
+        "client_telemetry": client_tel,
+        "client_telemetry_by_platform": tel_by_ct,
+        "pending_remote_refresh": pending_refresh_active,
+        "mobile_status": mobile_status,
         "security": {
             "blocked_ips": matched_blocks,
             "recent_auth_errors": recent_auth_errors,
@@ -41181,7 +41642,9 @@ async def get_extension_360_diagnostics_endpoint(
             "queues": member_queues,
             "active_break": active_break,
             "call_state": call_state,
+            "rona_today_count": rona_today_count,
         },
+        "recent_calls": recent_calls,
         "checks": checks,
         "verdict": verdict,
     }
@@ -41288,6 +41751,56 @@ async def trigger_extension_test_call_endpoint(
             if mode == "echo"
             else f"Dahili {ext} çaldırılıyor. Telefonu açtığınızda onay bip seslerini duyacaksınız."
         ),
+    }
+
+
+@app.post("/api/sip-debugger/extension-remote-refresh")
+async def trigger_extension_remote_refresh_endpoint(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """Queues a safe remote WebPhone cache-clear & reload command for the given extension.
+    Delivered automatically on the client's next presence heartbeat (~5-15s)."""
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    ext = re.sub(r"[^0-9A-Za-z_-]", "", str(payload.get("extension") or "").strip())
+    if not ext:
+        raise HTTPException(status_code=400, detail="Geçerli bir dahili numarası girilmelidir.")
+
+    res = await db.execute(select(SystemUser).where(SystemUser.extension == ext))
+    target_user = None
+    for u in res.scalars().all():
+        u_tid = getattr(u, "tenant_id", None) or "tenant-default"
+        if is_global_tenant(tenant_id):
+            target_user = u
+            break
+        if is_default_tenant(tenant_id):
+            if u_tid in ("tenant-default", "default", None, ""):
+                target_user = u
+                break
+        elif u_tid == tenant_id:
+            target_user = u
+            break
+
+    if not target_user:
+        raise HTTPException(status_code=404, detail=f"Dahili '{ext}' bu tenant içinde bulunamadı.")
+
+    reason = str(payload.get("reason") or "Teknisyen tarafından Web Telefon önbellek tazeleme ve yeniden kayıt komutu gönderildi.").strip()
+    _pending_remote_client_commands[ext] = {
+        "cmd": "clear_cache_reload",
+        "issued_at": time.time(),
+        "issued_by": str(user_info.get("full_name") or user_info.get("username") or "Admin"),
+        "reason": reason[:200],
+    }
+    add_system_log(
+        "TROUBLESHOOTING",
+        "INFO",
+        f"Dahili {ext} ({target_user.full_name}) için uzaktan WebPhone önbellek temizleme & yenileme komutu kuyruğa alındı.",
+    )
+    return {
+        "status": "queued",
+        "extension": ext,
+        "message": f"Dahili {ext} istemcisine güvenli önbellek temizleme & yenileme komutu gönderildi. İstemci bir sonraki kalp atışında (5-15 sn içinde) yalnızca Nornia önbelleğini temizleyip yeniden bağlanacaktır.",
     }
 
 
@@ -61403,18 +61916,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.31",
+        "version": CURRENT_SYSTEM_VERSION,
         "commit_hash": live_commit,
         "release_date": "14 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.31",
+                "version": CURRENT_SYSTEM_VERSION,
                 "commit_hash": live_commit,
                 "release_date": "14 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Dahili Teşhis 2.0 (Donanım/Mikrofon, Çoklu Sekme Koruması, Saat Sapması, ICE/TURN, Uzaktan Önbellek Sıfırlama, Runa Mobil & Son 5 Çağrı)",
+                "summary": "Saha destek biletlerinin %90'ını anında yakalamak için WebPhone istemci telemetrisi, BroadcastChannel çoklu sekme kilidi, uzaktan güvenli önbellek yenileme, derin kuyruk (Penalty/ACW/RONA), Runa Mobil Push/Sürüm denetimi ve Dahili Teşhis içi Son 5 Çağrı .zip Destek Paketi eklendi.",
+                "features": [
+                    {
+                        "category": "WebPhone Öz-Koruma & Telemetri",
+                        "title": "Mikrofon/Hoparlör Donanım, Çoklu Sekme Koruması, USB Kopma & PC Saat Sapması Tespiti",
+                        "desc": "WebPhone kalp atışında fiziksel mikrofon/hoparlör sayısı, tarayıcı mikrofon izni, AudioContext, çerez/depolama durumu, bilgisayar saat sapması (clock skew), USB kulaklık kopmaları ve ICE/TURN medya yolunu bildirir; BroadcastChannel ile 2. sekme çakışmasını 'Bu Sekmeye Al' çubuğuyla önler."
+                    },
+                    {
+                        "category": "Sorun İnceleme (Dahili Teşhis 2.0)",
+                        "title": "Uzaktan Önbellek Temizleme, Derin Kuyruk (Penalty/RONA), Runa Mobil Push/Sürüm & Son 5 Çağrı (.zip)",
+                        "desc": "POST /api/sip-debugger/extension-remote-refresh ile yalnızca Nornia önbelleği güvenle sıfırlanıp istemci yenilenebilir; kuyruk Penalty/Strateji/ACW/RONA analizi, Runa Mobil Push Token & sürüm denetimi ve son 5 çağrı için tek tık .zip destek paketi indirici eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.31",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Sorun İnceleme Dahili 360° Teşhis + Zil/Yankı Testi & CDR Tek Tık Destek Paketi (.zip)",
                 "summary": "Sorun İnceleme ekranına 6. sekme olarak Dahili 360° Teşhis ('Dahili Neden Çalmıyor?' + Zil/2 Yönlü Yankı Test Çağrısı) ve CDR Detay → Teknik İz çubuğuna KVKK maskeli Tek Tık Destek Paketi (.zip) indirici eklendi; Kullanım Kılavuzu (docs-portal) ve ilgili PDF'ler güncellendi.",
                 "features": [

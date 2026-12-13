@@ -1494,6 +1494,31 @@ export default function AgentWebphoneTab({
           <div
             className={`p-5 bg-white dark:bg-slate-900 border ${borderLight} rounded-3xl shadow-sm flex flex-col items-center justify-between flex-1`}
           >
+            {wpState.duplicateTabBlocked && (
+              <div className="w-full mb-3 p-3 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/35 text-xs flex flex-col gap-2">
+                <div className="flex items-start gap-2 text-amber-800 dark:text-amber-200 font-bold">
+                  <ShieldAlert size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    Web Telefon başka bir tarayıcı sekmesinde zaten aktif ({wpState.openTabsCount || 2} sekme açık). Sekme çakışmasını önlemek için bu sekme beklemede.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => webphoneManager.takeOverFromOtherTab()}
+                  className={`w-full py-1.5 px-3 rounded-xl text-[11px] font-extrabold text-white transition cursor-pointer ${bg} ${hover}`}
+                >
+                  Web Telefonu Bu Sekmeye Al
+                </button>
+              </div>
+            )}
+
+            {wpState.remoteRefreshNotice && (
+              <div className={`w-full mb-3 p-3 rounded-2xl border text-xs font-bold flex items-center gap-2 ${lightBg} ${text} ${borderLight}`}>
+                <RefreshCw size={14} className="animate-spin shrink-0" />
+                <span>{wpState.remoteRefreshNotice}</span>
+              </div>
+            )}
+
             {callNotification && (
               <div
                 className={`w-full mb-3 p-3 rounded-2xl border text-xs font-semibold flex items-start justify-between gap-2 animate-in fade-in duration-200 ${
