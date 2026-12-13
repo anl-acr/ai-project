@@ -69,7 +69,6 @@ struct AIDAMobileApp: App {
                     LoginView(store: store)
                 }
             }
-            .preferredColorScheme(store.isWebDarkMode ? .dark : .light)
             .onAppear {
                 UIApplication.shared.isIdleTimerDisabled = true
                 AudioSessionManager.shared.requestPermissionsAndActivateAudio()

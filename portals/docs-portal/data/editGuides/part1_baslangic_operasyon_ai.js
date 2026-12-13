@@ -198,67 +198,66 @@ export const EDIT_GUIDES_PART1 = {
         ]
       },
       {
-        tabTitle: "7. RUNA Mobil (iOS & Android) — Giriş, QR Kamera Tarayıcı & 2FA Ekranı",
+        tabTitle: "7. RUNA Mobil (iOS & Android) — Genel Görünüm, QR Giriş & 2FA (v2.9.4)",
         badge: "Mobil Ekranı 1/4",
         screenshot: {
           src: "/screenshots/apps/runa-mobile-overview.jpg",
-          caption: "RUNA Mobil (iOS & Android) — QR Kod ile 3 saniyede şifresiz kurulum, Call Flip (*11) ve PushKit / Android VoIP arka plan uyandırma mimarisi",
-          routeHint: "RUNA Mobil → Giriş & QR Eşleştirme"
+          caption: "RUNA Mobil (iOS & Android — com.runa.mobile v2.9.4) — Telefon tuş takımı, Daha Fazlası hesap/profil/çıkış menüsü ve otomatik işletim sistemi Koyu/Açık teması",
+          routeHint: "RUNA Mobil → Ana Ekranlar & QR Eşleştirme"
         },
-        description: "Hem iOS (SwiftUI) hem de Android (Jetpack Compose) için aynı görsel dilde geliştirilen yerel giriş ekranıdır. QR kod tarayarak sıfır yazımla bağlantı veya kurumsal kimlik + 2FA ile güvenli giriş sunar.",
+        description: "Hem iOS (SwiftUI) hem de Android (Jetpack Compose) için ortak `com.runa.mobile` paket kimliği ve aynı sade mobil tasarım diliyle geliştirilmiştir. QR kod tarayarak sıfır yazımla bağlantı veya kurumsal kimlik + 2FA ile güvenli giriş sunar; telefonlarda dikey yönlendirme kilidiyle tutarlı çalışır.",
         fields: [
-          { name: "QR Kod Tarayıcı (Sağ Üst İkon)", type: "Canlı Kamera Tarama", defaultVal: "3 sn Otomatik Kurulum", required: false, effect: "iOS `QRScannerSheet` ve Android QR diyaloğu üzerinden santraldeki QR kodu okutur; sunucu adresini ve oturum token'ını otomatik işler." },
-          { name: "Sunucu Adresi, Son Sunucular & Kimlik Bilgileri", type: "FQDN + Kullanıcı/Dahili + Şifre", defaultVal: "Beni Hatırla Aktif", required: true, effect: "Önceki bağlanılan santralleri hızlı çipler halinde sunar; 'Beni hatırla' ile güvenli cihaz deposuna (Keychain / EncryptedPrefs) kaydeder." },
-          { name: "6 Haneli 2FA Güvenlik Kodu Ekranı", type: "OTP Doğrulama", defaultVal: "2FA Açıksa Otomatik", required: false, effect: "Kullanıcıda iki faktörlü doğrulama aktifse otomatik açılır; 6 haneli kodu doğrular ve 'Kodu Tekrar Gönder' / 'Geri Dön' seçenekleri sunar." }
+          { name: "QR Kod Tarayıcı (3 Saniyede Şifresiz Giriş)", type: "Canlı Kamera Tarama", defaultVal: "Otomatik Kurulum", required: false, effect: "iOS `QRScannerSheet` ve Android QR tarayıcı üzerinden santraldeki QR kodu okutur; sunucu adresini ve oturum token'ını otomatik işler." },
+          { name: "Sunucu Adresi, Son Sunucular & 6 Haneli 2FA", type: "FQDN + Kimlik + OTP", defaultVal: "Beni Hatırla Aktif", required: true, effect: "Önceki bağlanılan santralleri hızlı çipler halinde sunar; kullanıcıda 2FA aktifse 6 haneli güvenlik kodu ekranını otomatik açar." },
+          { name: "Sadeleştirilmiş Mobil Üst Bar & Dikey Kilit", type: "Runa Logosu + Hat Durumu", defaultVal: "Telefonlarda Dikey", required: false, effect: "Web arayüzündeki kalabalık dil/tema/bildirim/avatar simgeleri mobilde kaldırılmıştır; telefon ekranlarında yatay dönme kaynaklı bozulmalar dikey kilitle önlenir." }
         ]
       },
       {
-        tabTitle: "8. RUNA Mobil — Alt Navigasyon (4 Ana Sekme) & 'Daha Fazlası' (5 Ek Modül)",
+        tabTitle: "8. RUNA Mobil — Alt Navigasyon (4 Ana Sekme) & Çalışma Ekranları",
         badge: "Mobil Ekranı 2/4",
         screenshot: {
-          src: "/screenshots/tabs/call-panel/09-sohbet.jpg",
-          caption: "RUNA Mobil Çalışma Ekranları — Alt çubuktaki 4 ana sekme (Çağrı Geçmişi, Rehber, Telefon, Sohbet) ve 'Daha Fazlası' altındaki 5 modül (Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı, Sesli Posta)",
-          routeHint: "RUNA Mobil → Alt Navigasyon & Daha Fazlası"
+          src: "/screenshots/apps/runa-mobile-navigation.jpg",
+          caption: "RUNA Mobil Alt Navigasyon Ekranları — Çağrı Geçmişi, Müşteri Sohbetleri & İç Yazışma ve Şirket Rehberi (gerçek Android mobil ekran görüntüleri)",
+          routeHint: "RUNA Mobil → Çağrı Geçmişi • Rehber • Telefon • Sohbet"
         },
-        description: "Mobil ekran boyutuna göre tek elle kullanıma optimize edilmiş alt navigasyon çubuğudur. Tüm temsilci çalışma modüllerini 4 ana sekme ve 5 ek sekme altında toplar.",
+        description: "Mobil ekran boyutuna göre tek elle kullanıma optimize edilmiş alt navigasyon çubuğudur. En sık kullanılan 4 çalışma ekranını doğrudan alt çubukta, diğer 5 kurumsal modülü ise 'Daha Fazlası' menüsünde sunar.",
         fields: [
-          { name: "1. Çağrı Geçmişi (Alt Çubuk)", type: "Ana Sekme #1", defaultVal: "Filtre + Arama", required: false, effect: "Gelen, giden ve cevapsız çağrıları kronolojik listeler; tek dokunuşla geri arama ve ses kaydı oynatma sunar." },
-          { name: "2. Rehber (Alt Çubuk)", type: "Ana Sekme #2", defaultVal: "Kurumsal & Kişisel", required: false, effect: "Santral rehberinde ad/şirket/numara araması yapar, tek dokunuşla kurumsal hattan arama başlatır." },
-          { name: "3. Telefon (Alt Çubuk)", type: "Ana Sekme #3", defaultVal: "Tuş Takımı", required: false, effect: "Büyük ergonomik tuş takımı, kurumsal CallerID ile dış arama ve `*11` Call Flip çağrı çekme ekranıdır." },
-          { name: "4. Sohbet (Alt Çubuk)", type: "Ana Sekme #4", defaultVal: "Liste ↔ Konuşma", required: false, effect: "Mobil uyumlu iki aşamalı görünümde ekip sohbetlerini ve size atanan müşteri mesajlarını okunmamış rozetiyle gösterir." },
-          { name: "5. Daha Fazlası Popover Menüsü (5 Ek Modül)", type: "Pano / Temsilciler / Hızlı Arama / Kayıp Çağrı / Sesli Posta", defaultVal: "Tek Dokunuş", required: false, effect: "Performans panosu, canlı ekip BLF listesi, hızlı arama tuşları, geri arama hatırlatıcıları ve dinlenebilir sesli posta kutusuna tek dokunuşla erişim sağlar." }
+          { name: "1. Çağrı Geçmişi (Alt Çubuk)", type: "Ana Sekme #1", defaultVal: "Bugün + Filtre", required: false, effect: "Gelen, giden ve cevapsız çağrıları kronolojik listeler; tek dokunuşla geri arama, mesaj gönderme ve ses kaydı oynatma sunar." },
+          { name: "2. Rehber (Alt Çubuk)", type: "Ana Sekme #2", defaultVal: "Şirket & Favoriler", required: false, effect: "Santral rehberinde kişi, kuyruk veya numara araması yapar; Son Aramalar ve Favoriler sekmeleriyle tek dokunuşla kurumsal hattan arama başlatır." },
+          { name: "3. Telefon (Alt Çubuk)", type: "Ana Sekme #3", defaultVal: "Tuş Takımı", required: false, effect: "Büyük ergonomik 3×4 tuş takımı, kurumsal CallerID ile dış arama ve `*11` Call Flip ile aktif masaüstü çağrısını cebe çekme ekranıdır." },
+          { name: "4. Sohbet (Alt Çubuk)", type: "Ana Sekme #4", defaultVal: "Müşteri + İç Yazışma", required: false, effect: "Bana Atananlar, Tüm Sohbetler (AI + Canlı) ve ekip içi yazışmaları okunmamış rozetiyle iki aşamalı mobil görünümde yönetir." }
         ]
       },
       {
-        tabTitle: "9. RUNA Mobil — Kilit Ekranı Gelen Çağrı & Aktif Görüşme Ekranı (CallKit / VoIP)",
+        tabTitle: "9. RUNA Mobil — Kilit Ekranı Gelen Çağrı & Aktif Görüşme Kontrolleri (CallKit / VoIP)",
         badge: "Mobil Ekranı 3/4",
         screenshot: {
-          src: "/screenshots/tabs/call-panel/active/02-gelen-cagri-calarken.jpg",
-          caption: "RUNA Mobil Gelen & Aktif Çağrı Deneyimi — Tam ekran çalma, iOS CallKit / Android IncomingCallOverlay, 6'lı görüşme kontrol ızgarası, DTMF ve Canlı Çeviri",
+          src: "/screenshots/apps/runa-mobile-call-experience.jpg",
+          caption: "RUNA Mobil Gelen & Aktif Çağrı Deneyimi — iOS CallKit kilit ekranı karşılama, kurumsal telefon hattı, native Hoparlör geçişi, 3×4 DTMF, 2. Hat ve Canlı AI Çeviri",
           routeHint: "RUNA Mobil → Gelen Çağrı & Aktif Görüşme"
         },
-        description: "Telefon kilitliyken veya başka uygulamadayken gelen santral çağrılarını yerel telefon araması kalitesinde tam ekran açar; görüşme sırasında tüm kurumsal kontrollere kesintisiz erişim sunar.",
+        description: "Telefon kilitliyken veya başka uygulamadayken gelen santral çağrılarını yerel telefon araması kalitesinde tam ekran açar; görüşme sırasında mobilde tek elle yönetilebilen tam ekran çağrı kontrol deneyimi sunar.",
         fields: [
-          { name: "Gelen Çağrı Tam Ekran Çalma (Kilit Ekranı)", type: "iOS CallKit / Android VoIP", defaultVal: "Otomatik Uyandırma", required: false, effect: "Arayan kişi adı ve numarasıyla tam ekran açılır; iOS'ta 'yanıtlamak için kaydırın / Kabul Et / Reddet / Anımsat / Mesaj', Android'de anında sesli/titreşimli tam ekran yanıt sunar." },
-          { name: "6'lı Aktif Görüşme Kontrol Izgarası", type: "Sessiz / Tuş Takımı / Hoparlör / Beklet / Aktar / Çeviri", defaultVal: "Tam Ekran", required: false, effect: "Mikrofon sessize alma, görüşme içi DTMF tuş takımı, Hoparlör/Ahize/Bluetooth geçişi, bekletme, başka dahiliye aktarma ve mobil tam ekran Canlı AI Çeviri paneli." },
-          { name: "'Arama Ekranına Dön' Üst Yeşil Şeridi", type: "Canlı Süre Çubuğu", defaultVal: "Görüşmede Aktif", required: false, effect: "Aktif çağrı sürerken Rehber, Sohbet veya Çağrı Geçmişine geçtiğinizde ekranın en üstünde canlı süreyi gösterir; dokunulduğunda görüşmeye döner." },
-          { name: "Android Arka Plan VoIP Servisi & Güç Tuşu Susturma", type: "ForegroundService + ConnectionService", defaultVal: "Kesintisiz Hat", required: false, effect: "Android'de kalıcı VoIP servisi ile SIP/WSS bağlantısını ve sohbet/kayıp çağrı/sesli posta bildirimlerini canlı tutar; çalarken güç tuşuna basıldığında zili sessize alır." }
+          { name: "Kilit Ekranı Gelen Çağrı (iOS CallKit / Android VoIP)", type: "PushKit / ForegroundService", defaultVal: "Otomatik Uyandırma", required: false, effect: "Arayan kişi adı ve numarasıyla tam ekran açılır; iOS'ta 'yanıtlamak için kaydırın / Anımsat / Mesaj', Android'de anında sesli/titreşimli tam ekran yanıt sunar." },
+          { name: "Native Hoparlör, Sessiz, Beklet & Alt Kapatma Butonu", type: "AVAudioSession / AudioManager", defaultVal: "Tek Dokunuş", required: false, effect: "Aktif çağrı şeridindeki Hoparlör butonu iOS ve Android ses donanımını doğrudan ahize ↔ hoparlör arasında değiştirir; kırmızı kapatma butonu alt menünün hemen üzerinde konumlanır." },
+          { name: "Yerinde 3×4 DTMF, 2. Hat, Transfer & Tam Ekran Canlı Çeviri", type: "Mobil Optimize", defaultVal: "Anında Geçiş", required: false, effect: "'Tuşlar' ikonlara yerinde 3×4 DTMF açar ('İkonlara Dön' ile geri döner); Transfer/Konferans ve 2. Hat mobil sayfa olarak açılır; Canlı Konuşma & Çeviri tam ekran çalışır." },
+          { name: "Sadeleştirilmiş Bağlantı Kalitesi Uyarısı", type: "Yalnızca Dalgalı / Zayıf Ağ", defaultVal: "Otomatik Gizli", required: false, effect: "Hat kalitesi iyiyken bildirim göstermez; yalnızca bağlantı dalgalandığında veya zayıfladığında sayaç altında teknik Jitter rakamı olmadan yalın bir uyarı çubuğu gösterir." }
         ]
       },
       {
-        tabTitle: "10. RUNA Mobil — Hızlı Durum Çekmecesi (Quick Tray), Ses Çıkışı & Mobil Ayarlar",
+        tabTitle: "10. RUNA Mobil — 'Daha Fazlası' Menüsü, Profil Seçimi, Güvenli Çıkış & Otomatik OS Teması",
         badge: "Mobil Ekranı 4/4",
         screenshot: {
-          src: "/screenshots/tabs/profile/00-avatar-dropdown.jpg",
-          caption: "RUNA Mobil Hızlı Durum Çekmecesi & Profil Menüsü — Uygun/Uzakta/Toplantıda geçişi, iOS Hoparlör/Bluetooth seçici, Paneli Yenile, Mobil Ayarlar ve Sunucu Değiştir",
-          routeHint: "RUNA Mobil → Üst Çubuk / Hızlı Durum Çekmecesi"
+          src: "/screenshots/apps/runa-mobile-more-profiles.jpg",
+          caption: "RUNA Mobil 'Daha Fazlası' Menüsü & Otomatik OS Teması — Kullanıcı adı/dahili başlığı, 5 ek modül, tek dokunuşla profil değiştirici, onay modallı Çıkış Yap ve iOS/Android Koyu-Açık sistem teması uyumu",
+          routeHint: "RUNA Mobil → Alt Bar → Daha Fazlası"
         },
-        description: "Mobil üst çubuktan açılan hızlı kontrol çekmecesi, ses çıkış yönlendirmesi, mobil uyumlu ayarlar listesi ve kesinti kurtarma ekranını kapsar.",
+        description: "Alt çubuktaki 'Daha Fazlası' sekmesinden açılan açılır menü; bağlı kullanıcı hesabını, 5 ek çalışma modülünü, hızlı profil seçimini ve güvenli çıkış akışını tek yerde toplar. Uygulama teması ise doğrudan telefonun işletim sisteminden canlı alınır.",
         fields: [
-          { name: "Temsilci Durumu Değiştir (Quick Tray)", type: "Uygun / Uzakta / Toplantıda", defaultVal: "Canlı Senkron", required: false, effect: "Tek dokunuşla santral durumunuzu değiştirir; 'Toplantıda' veya 'Uzakta' seçildiğinde ilgili profil yönlendirme kuralları anında devreye girer." },
-          { name: "iOS & Android Ses Çıkışı Seçici (Ahize / Hoparlör / Bluetooth)", type: "AVRoutePickerView / AudioManager", defaultVal: "Otomatik", required: false, effect: "AirPods, araç Bluetooth kiti, telefon ahizesi ve dış hoparlör arasında anında ses çıkışı geçişi sağlar." },
-          { name: "Mobil Ayarlar Ekranı (Liste ↔ Detay Görünümü)", type: "Dokunmatik Uyumlu", defaultVal: "Kullanıcı Bazlı", required: false, effect: "Avatar & Tema, Profiller & Yönlendirme, Klavye/Bildirim ve Güvenlik ayarlarını mobil ekran için sadeleştirilmiş liste/detay yapısında sunar." },
-          { name: "Paneli Yenile, Sunucu Değiştir & Bağlantı Kurtarma", type: "Hızlı Kurtarma", defaultVal: "Anlık", required: false, effect: "Ağ değişiminde (Wi-Fi ↔ 4.5G/5G) tek dokunuşla paneli yeniler, sunucu erişilemezse 'Yeniden Bağlan' veya 'Sunucu Değiştir' ekranını açar." }
+          { name: "Bağlı Hesap Başlığı & 5 Ek Çalışma Modülü", type: "Ad Soyad + Dahili", defaultVal: "Canlı Oturum", required: false, effect: "Üstte bağlı temsilcinin baş harfleri, adı ve dahili numarasını gösterir; altında Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı ve Sesli Posta modüllerine tek dokunuşla erişim sağlar." },
+          { name: "Hızlı Profil Seçici (Profiller)", type: "Müsait / Dışarıda / Toplantı / Diğer", defaultVal: "Anlık Senkron", required: false, effect: "'Profiller' satırına dokunulduğunda menü içinde 4 kurumsal profil açılır; seçilen profile tanımlı çalacak cihazlar ve yönlendirme kuralları santralde anında devreye girer." },
+          { name: "Onay Modallı Güvenli Çıkış Yap & Sürüm Rozeti", type: "Unregister + Çerez/VoIP Temizliği", defaultVal: "Runa v2.9.4", required: false, effect: "'Çıkış Yap' onaylandığında `/api/webrtc/unregister_notify` ve `/api/auth/logout` çağrılır, WebView çerezleri ile Android VoIP arka plan servisi kapatılarak QR/Giriş ekranına dönülür." },
+          { name: "Otomatik İşletim Sistemi Teması (Koyu / Açık Mod)", type: "iOS colorScheme / Android uiMode", defaultVal: "Sıfır Manuel Ayar", required: false, effect: "Telefonun sistem teması Koyu veya Açık moda geçtiğinde uygulama oturumu ve aktif çağrıyı kesmeden anında aynı temaya bürünür." }
         ]
       }
     ]

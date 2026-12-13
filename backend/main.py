@@ -60499,18 +60499,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.27",
+        "version": "v3.16.28",
         "commit_hash": live_commit,
         "release_date": "14 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.27",
+                "version": "v3.16.28",
                 "commit_hash": live_commit,
                 "release_date": "14 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil v2.9.4 Yayın Etiketi, iOS Canlı OS Tema Düzeltmesi & Dokümantasyon Mobil Ekran Güncellemesi",
+                "summary": "iOS'ta işletim sistemi Koyu/Açık modunun anlık yansımasını engelleyen preferredColorScheme kilidi kaldırıldı; dokümantasyon portalındaki (dokuman.nornia.com.tr) Uygulamalar bölümü ve 4 mobil ekran rehberi yeni iOS/Android gerçek ekran görüntüleri ve v2.9.4 özellikleriyle güncellenip ön-derlendi.",
+                "features": [
+                    {
+                        "category": "Dokümantasyon Portalı (docs-portal)",
+                        "title": "4 Gerçek Mobil Ekran Görseli & v2.9.4 Özellik Rehberi",
+                        "desc": "Masaüstü ekran görüntülerinin yer aldığı mobil rehber bölümleri gerçek iOS/Android ekran görüntüleriyle (runa-mobile-overview, navigation, call-experience, more-profiles) değiştirildi; Hoparlör, Profiller, Güvenli Çıkış, Otomatik OS Teması ve com.runa.mobile mağaza hazırlıkları dokümante edildi."
+                    },
+                    {
+                        "category": "Mobil Uygulama (iOS)",
+                        "title": "iOS Canlı Sistem Teması Kilidi Kaldırıldı & runa-mobile-v2.9.4 Etiketi",
+                        "desc": "AIDAMobileApp.swift içindeki preferredColorScheme zorlaması kaldırılarak iOS Koyu/Açık mod geçişinin anlık çalışması sağlandı; kararlı mobil sürüm runa-mobile-v2.9.4 Git etiketiyle kayıt altına alındı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.27",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Runa Mobil (iOS & Android) Gerçek Kullanıcı Adı/Dahili Başlığı ve Otomatik İşletim Sistemi Teması",
                 "summary": "Sadece iOS ve Android mobil uygulamalarda Daha Fazlası menüsündeki hesap başlığı oturum profilinden (aida_cached_user_profile / getConfigSync) gerçek ad-soyad ve dahili numarasıyla dolduruldu; manuel tema butonu kaldırılıp uygulama teması doğrudan iOS ve Android işletim sisteminin Açık/Koyu moduna canlı olarak bağlandı.",
                 "features": [

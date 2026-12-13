@@ -236,20 +236,20 @@ curl -sk https://127.0.0.1/api/version`
       },
       {
         src: "/screenshots/apps/runa-mobile-overview.jpg",
-        caption: "RUNA Mobil Uygulaması (iOS & Android) — QR ile 3 saniyede kurulum, kilit ekranı VoIP uyandırma, aktif çağrı kontrolleri ve 9 mobil ekran",
-        routeHint: "RUNA Mobil (iOS .ipa / Android .apk)"
+        caption: "RUNA Mobil Uygulaması (iOS & Android — com.runa.mobile v2.9.4) — Otomatik işletim sistemi Koyu/Açık teması, tuş takımı, Daha Fazlası profil/çıkış menüsü ve performans panosu",
+        routeHint: "RUNA Mobil (iOS .ipa / Android .apk • v2.9.4)"
       }
     ],
     fieldTable: [
       { field: "RUNA Masaüstü Kurulum Paketleri (CTI & Click-to-Call)", type: "Windows .exe / macOS .dmg", defaultVal: "v2.9.4", required: true, description: "Windows Kurulum Sihirbazı (.exe) ve macOS Apple Silicon / Intel (.dmg) doğrudan santralden indirilir. v2.9.4 ile CTI Screen-Pop URL'leri varsayılan sistem tarayıcısında açılır, tel:/callto: bağlantıları tek tıkla arama (Click-to-Call) başlatır ve AI Ultra (GTCRN 48kHz + RNNoise) çift aşamalı gürültü engelleme sunar." },
-      { field: "RUNA Mobil Kurulum Paketleri", type: "iOS .ipa / Android .apk", defaultVal: "v2.9.4", required: true, description: "iOS (SwiftUI + CallKit + AudioSession) ve Android (Kotlin/Compose + Foreground VoIP Service + ConnectionService) yerel mobil istemcileri." },
+      { field: "RUNA Mobil Kurulum Paketleri (com.runa.mobile)", type: "iOS .ipa / Android .apk", defaultVal: "v2.9.4", required: true, description: "iOS (SwiftUI + CallKit + PushKit + PrivacyInfo.xcprivacy) ve Android (Kotlin/Compose + Foreground VoIP Service + ConnectionService + Network Security Config) yerel mobil istemcileri. Her iki platformda ortak com.runa.mobile kimliği ve telefonlar için dikey ekran kilidiyle çalışır." },
       { field: "Kolay Giriş Linki (Magic Link URL)", type: "Süreli Token URL", defaultVal: "24 Saat (1 Gün)", required: false, description: "Masaüstü giriş ekranında sağ üstteki bağlantı ikonuna yapıştırıldığında sunucu adresi ve şifre girmeden doğrudan oturum açar; e-posta ile kullanıcıya gönderilebilir." },
       { field: "QR Kod ile Mobil Eşleştirme", type: "SVG QR + Kamera Tarayıcı", defaultVal: "Tek Taramada Giriş", required: false, description: "RUNA Mobil giriş ekranındaki QR butonuna dokunup santraldeki QR kodu okutarak sunucu, kullanıcı ve oturumu 3 saniyede otomatik yapılandırır." },
       { field: "3 Bağımsız Ses Donanımı (Masaüstü)", type: "Mikrofon / Kulaklık / Zil", defaultVal: "Ayrı Yönlendirme", required: false, description: "Görüşme sesi kulaklıktan giderken gelen çağrı zilinin harici masaüstü hoparlöründen çalmasını ve AI RNNoise mikrofon gürültü engellemeyi sağlar." },
       { field: "Masaüstü Sistem Tepsisi (Tray)", type: "Arka Plan & Hızlı Menü", defaultVal: "Aktif", required: false, description: "Pencere kapatıldığında uygulamayı arka planda açık tutar; tepsi menüsünden Uygun/Uzakta/Toplantıda durum geçişi, ses aygıtı ve otomatik başlatma sunar." },
       { field: "Çağrıda Pencereyi Öne Getir & Uyku Kilidi", type: "OS Bildirim + PowerSave", defaultVal: "Aktif", required: false, description: "Gelen çağrıda simge durumundaki RUNA penceresini öne taşır; powerSaveBlocker ile uygulama arka planda uyutulmaz ve WebRTC hattı kopmaz." },
-      { field: "Mobil Kilit Ekranı VoIP Uyandırma", type: "iOS CallKit / Android VoIP", defaultVal: "Tam Ekran Çalma", required: false, description: "Telefon kilitliyken veya uygulama arka plandayken gelen kurumsal çağrıları tam ekran çalar; Bluetooth/AirPods, ahize ve hoparlör geçişini yönetir." },
-      { field: "Mobil Alt Navigasyon & Daha Fazlası", type: "4 Ana + 5 Ek Sekme", defaultVal: "9 Mobil Ekran", required: false, description: "Alt çubukta Çağrı Geçmişi, Rehber, Telefon ve Sohbet; 'Daha Fazlası' menüsünde Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı ve Sesli Posta yer alır." },
+      { field: "Mobil Kilit Ekranı VoIP Uyandırma & Native Hoparlör", type: "iOS CallKit / Android VoIP", defaultVal: "Tam Ekran Çalma", required: false, description: "Telefon kilitliyken veya uygulama arka plandayken gelen kurumsal çağrıları tam ekran çalar; aktif görüşmede iOS AVAudioSession ve Android AudioManager üzerinden tek dokunuşla Hoparlör/Ahize geçişi, yerinde 3×4 DTMF, 2. Hat, Transfer, tam ekran Canlı AI Çeviri ve yalnızca ağ zayıfladığında beliren yalın bağlantı uyarısı sunar." },
+      { field: "Mobil Alt Navigasyon, Profiller & Güvenli Çıkış", type: "4 Ana + 5 Ek Sekme", defaultVal: "Otomatik OS Teması", required: false, description: "Alt çubukta Çağrı Geçmişi, Rehber, Telefon ve Sohbet; 'Daha Fazlası' menüsünde bağlı hesap/dahili başlığı, 5 ek modül (Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı, Sesli Posta), tek dokunuşla profil değiştirici (Müsait/Dışarıda/Toplantı/Diğer) ve onay modallı güvenli Çıkış Yap yer alır. Tema doğrudan iOS/Android sistem ayarından alınır." },
       { field: "Kesinti Koruması (Offline Ekranı)", type: "Otomatik Yeniden Bağlan", defaultVal: "8 sn Geri Sayım", required: false, description: "İnternet veya sunucu erişimi geçici kesildiğinde her 8 saniyede bir otomatik yeniden bağlanmayı dener; istenirse 'Sunucu Değiştir' ile başka santrale geçilir." }
     ],
     sections: [
@@ -277,7 +277,7 @@ curl -sk https://127.0.0.1/api/version`
           "Uygulamayı ilk açtığınızda Mikrofon, Bildirim ve (Android'de) Arka Plan Pil İstisnası izinlerini onaylayın.",
           "Giriş ekranının sağ üst köşesindeki QR Kod ikonuna dokunun ve santral ekranınızdaki aktif QR kodu kameraya okutun (sunucu adresi, kullanıcı ve oturum otomatik tanımlanır).",
           "QR kullanmak istemezseniz santral adresini (örn. `firma.nornia.com.tr`), kullanıcı adı/dahili ve şifrenizi girin; 2FA aktifse 6 haneli güvenlik kodunu doğrulayarak giriş yapın.",
-          "Alt menüdeki Telefon, Çağrı Geçmişi, Rehber, Sohbet ve 'Daha Fazlası' (Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı, Sesli Posta) ekranlarını kullanmaya başlayın."
+          "Alt menüdeki Telefon, Çağrı Geçmişi, Rehber, Sohbet ve 'Daha Fazlası' (Pano, Temsilciler, Hızlı Arama, Kayıp Çağrı, Sesli Posta, Profiller, Güvenli Çıkış) ekranlarını kullanmaya başlayın. Uygulama, telefonunuzun Koyu/Açık işletim sistemi temasını otomatik olarak takip eder."
         ]
       },
       {
@@ -286,7 +286,7 @@ curl -sk https://127.0.0.1/api/version`
         steps: [
           "Masaüstü uygulamasında görüşme yaparken ofisten çıkmanız gerekirse, mobil uygulamanın Telefon tuş takımından `*11` (Call Flip) tuşlayarak aktif görüşmeyi kesmeden cep telefonunuza aktarabilirsiniz.",
           "Mobil uygulamada aktif çağrı sırasında başka bir sekmeye (ör. Rehber veya Sohbet) geçtiğinizde ekranın üstünde beliren yeşil 'Arama Ekranına Dön' şeridine dokunarak anında görüşme ekranına geri dönersiniz.",
-          "Hızlı durum değişiklikleri için Masaüstü'nde sistem tepsisi sağ tık menüsünü, Mobil'de ise üst çubuktaki Hızlı Durum Çekmecesi'ni (Uygun / Uzakta / Toplantıda) kullanabilirsiniz."
+          "Hızlı profil değişiklikleri için Masaüstü'nde sistem tepsisi sağ tık menüsünü, Mobil'de ise alt çubuktaki 'Daha Fazlası → Profiller' (Müsait / Dışarıda / Toplantı / Diğer) alanını kullanabilir; hesabınızı kapatmak istediğinizde 'Daha Fazlası → Çıkış Yap' ile SIP kaydını ve oturumu güvenle sonlandırabilirsiniz."
         ]
       }
     ],
