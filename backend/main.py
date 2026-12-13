@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.24",
+        "version": "v3.16.25",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.24",
+                "version": "v3.16.25",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil (iOS & Android) Daha Fazlası Menüsüne Hesap Başlığı ve Güvenli Çıkış Yap Akışı Eklendi",
+                "summary": "Sadece iOS ve Android mobil uygulamalarda Daha Fazlası menüsünün en üstüne bağlı hesap/dahili bilgisi, en altına ise onay pencereli kırmızı Çıkış Yap butonu eklendi; onaylandığında santrale unregister bildirimi gönderilip WebView çerezleri ve Android VoIP arka plan servisi temizlenerek doğrudan QR/Giriş ekranına dönülür.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Hesap Başlığı, Onay Modallı Çıkış Yap & Temiz Oturum Kapatma",
+                        "desc": "PBXWebView.swift, runa_mobile_ui.js ve PBXWebViewScreen.kt güncellendi: Daha Fazlası menüsünde kullanıcı adı/dahili başlığı ve Çıkış Yap satırı yer alır; çıkış onayı sonrası /api/webrtc/unregister_notify + /api/auth/logout çağrılır, çerez/depolama ve Android VoIP servisi kapatılıp giriş ekranına dönülür."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.24",
+                "commit_hash": "fb7c8d8c",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Üst Ağ Uyarısı Popup'ı Kaldırıldı (Sadece Süre Altı Sade Etiket)",
                 "summary": "Sadece iOS ve Android mobil uygulamalarda arayan ismini kapatan üst kırmızı ağ uyarısı popup'ı kaldırıldı; ağ dalgalı veya zayıf olduğunda yalnızca süre sayacının hemen altındaki sade uyarı etiketi gösterilir.",
                 "features": [

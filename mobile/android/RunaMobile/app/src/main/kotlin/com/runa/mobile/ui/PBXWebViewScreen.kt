@@ -80,6 +80,17 @@ class RunaJsBridge(
                         }
                     }
                     "disconnectServer" -> {
+                        try {
+                            RunaVoipForegroundService.instance?.stopIncomingRingtoneAndVibration()
+                            val stopIntent = android.content.Intent(context, RunaVoipForegroundService::class.java).apply {
+                                this.action = RunaVoipForegroundService.ACTION_STOP_SERVICE
+                            }
+                            context.startService(stopIntent)
+                        } catch (_: Exception) {}
+                        try {
+                            CookieManager.getInstance().removeAllCookies(null)
+                            CookieManager.getInstance().flush()
+                        } catch (_: Exception) {}
                         store.disconnectAndLogout()
                     }
                     "updateTrayState" -> {

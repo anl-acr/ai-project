@@ -1445,6 +1445,81 @@ struct PBXWebView: UIViewRepresentable {
               html.dark .aida-ios-more-divider {
                 background: rgba(71, 85, 105, 0.5) !important;
               }
+              .aida-ios-more-account {
+                display: flex !important;
+                align-items: center !important;
+                gap: 10px !important;
+                padding: 8px 10px 6px 10px !important;
+              }
+              .aida-ios-more-account-avatar {
+                width: 32px !important;
+                height: 32px !important;
+                border-radius: 11px !important;
+                background: rgba(16, 185, 129, 0.16) !important;
+                color: #10b981 !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                font-size: 12px !important;
+                font-weight: 900 !important;
+                flex-shrink: 0 !important;
+              }
+              .aida-ios-more-account-name {
+                font-size: 12.5px !important;
+                font-weight: 800 !important;
+                line-height: 1.2 !important;
+                color: #0f172a !important;
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+              }
+              html.dark .aida-ios-more-account-name {
+                color: #f8fafc !important;
+              }
+              .aida-ios-more-account-sub {
+                font-size: 10.5px !important;
+                font-weight: 700 !important;
+                color: #64748b !important;
+                margin-top: 1px !important;
+              }
+              html.dark .aida-ios-more-account-sub {
+                color: #94a3b8 !important;
+              }
+              .aida-ios-more-logout {
+                color: #e11d48 !important;
+              }
+              html.dark .aida-ios-more-logout {
+                color: #fb7185 !important;
+              }
+              #aida-mobile-logout-modal-backdrop {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 9990 !important;
+                background: rgba(2, 6, 23, 0.68) !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                padding: 20px !important;
+              }
+              #aida-mobile-logout-modal {
+                width: 100% !important;
+                max-width: 320px !important;
+                border-radius: 26px !important;
+                padding: 22px 18px 18px 18px !important;
+                background: #ffffff !important;
+                border: 1px solid rgba(226, 232, 240, 0.95) !important;
+                box-shadow: 0 24px 56px -10px rgba(0, 0, 0, 0.55) !important;
+                text-align: center !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                gap: 10px !important;
+                animation: aidaMorePopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) !important;
+              }
+              html.dark #aida-mobile-logout-modal {
+                background: #0f172a !important;
+                border-color: rgba(51, 65, 85, 0.95) !important;
+              }
               .aida-ios-more-profile-pill {
                 display: inline-flex !important;
                 align-items: center !important;
@@ -4632,7 +4707,50 @@ struct PBXWebView: UIViewRepresentable {
                   ${profilesListHtml}
                 `;
 
-                popover.innerHTML = itemsHtml + profilesSectionHtml;
+                // Resolve current user name & extension for top account header
+                let acctName = '';
+                let acctExt = '';
+                try {
+                  const cuRaw = localStorage.getItem('current_user') || sessionStorage.getItem('current_user');
+                  const cuObj = cuRaw ? JSON.parse(cuRaw) : null;
+                  if (cuObj) {
+                    acctName = String(cuObj.full_name || cuObj.name || cuObj.username || '').trim();
+                    acctExt = String(cuObj.extension || '').trim();
+                  }
+                } catch (e) {}
+                try {
+                  const bs = window.__AIDA_BOOT_STATE__ && window.__AIDA_BOOT_STATE__.session;
+                  if (bs) {
+                    if (!acctName) acctName = String(bs.fullName || bs.username || '').trim();
+                    if (!acctExt) acctExt = String(bs.extension || '').trim();
+                  }
+                } catch (e) {}
+                if (!acctName) acctName = 'Kullanıcı';
+                const acctInitials = acctName.split(/\s+/).filter(Boolean).slice(0, 2).map(function(w) { return w.charAt(0).toUpperCase(); }).join('') || 'R';
+                const acctSub = acctExt ? ('Dahili ' + acctExt) : 'Runa Mobil';
+                const accountHeaderHtml = `
+                  <div class="aida-ios-more-account">
+                    <div class="aida-ios-more-account-avatar">${acctInitials}</div>
+                    <div style="min-width:0;flex:1;">
+                      <div class="aida-ios-more-account-name">${acctName}</div>
+                      <div class="aida-ios-more-account-sub">${acctSub}</div>
+                    </div>
+                  </div>
+                  <div class="aida-ios-more-divider"></div>
+                `;
+
+                const logoutIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`;
+                const logoutSectionHtml = `
+                  <div class="aida-ios-more-divider"></div>
+                  <button type="button" class="aida-ios-more-item aida-ios-more-logout" data-more-logout-trigger="1" data-active="0">
+                    <div class="aida-ios-more-item-left">
+                      ${logoutIconSvg}
+                      <div class="aida-ios-more-item-title">${curLang === 'en' ? 'Sign Out' : 'Çıkış Yap'}</div>
+                    </div>
+                  </button>
+                `;
+
+                popover.innerHTML = accountHeaderHtml + itemsHtml + profilesSectionHtml + logoutSectionHtml;
                 popover.querySelectorAll('button[data-more-tab-id]').forEach(function(btn) {
                   btn.addEventListener('click', function(ev) {
                     ev.preventDefault();
@@ -4661,10 +4779,140 @@ struct PBXWebView: UIViewRepresentable {
                     switchMobileActiveProfile(pid);
                   });
                 });
+                const moreLogoutBtn = popover.querySelector('button[data-more-logout-trigger="1"]');
+                if (moreLogoutBtn) {
+                  moreLogoutBtn.addEventListener('click', function(ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    morePopoverOpen = false;
+                    moreProfilesExpanded = false;
+                    renderBottomFloatingDock();
+                    openMobileLogoutConfirmModal();
+                  });
+                }
               }
             } else {
               if (popover) popover.remove();
               if (backdrop) backdrop.remove();
+            }
+          }
+
+          function performMobileCleanLogout() {
+            let ext = '';
+            let uid = '';
+            let tid = 'tenant-default';
+            try {
+              const cuRaw = localStorage.getItem('current_user') || sessionStorage.getItem('current_user');
+              const cuObj = cuRaw ? JSON.parse(cuRaw) : null;
+              if (cuObj) {
+                ext = String(cuObj.extension || '').trim();
+                uid = String(cuObj.id || cuObj.user_id || '').trim();
+              }
+              tid = sessionStorage.getItem('tenant_id') || localStorage.getItem('tenant_id') || tid;
+            } catch (e) {}
+            try {
+              const bs = window.__AIDA_BOOT_STATE__ && window.__AIDA_BOOT_STATE__.session;
+              if (bs) {
+                if (!ext) ext = String(bs.extension || '').trim();
+                if (!uid) uid = String(bs.userId || '').trim();
+                if (bs.tenantId) tid = String(bs.tenantId);
+              }
+            } catch (e) {}
+
+            const hdrs = { 'Content-Type': 'application/json', 'X-Tenant-ID': tid };
+            try {
+              const tok = localStorage.getItem('nornia_auth_token') || sessionStorage.getItem('nornia_auth_token') || '';
+              if (tok) hdrs['Authorization'] = 'Bearer ' + tok;
+            } catch (e) {}
+
+            const tasks = [];
+            if (ext) {
+              tasks.push(
+                fetch('/api/webrtc/unregister_notify', {
+                  method: 'POST',
+                  credentials: 'include',
+                  keepalive: true,
+                  headers: hdrs,
+                  body: JSON.stringify({ extension: ext, user_id: uid })
+                }).catch(function() {})
+              );
+            }
+            tasks.push(
+              fetch('/api/auth/logout', {
+                method: 'POST',
+                credentials: 'include',
+                keepalive: true,
+                headers: hdrs
+              }).catch(function() {})
+            );
+
+            let done = false;
+            const finishLogout = function() {
+              if (done) return;
+              done = true;
+              try {
+                ['current_user', 'nornia_auth_token', 'access_token', 'token', 'current_user_id', 'current_user_ext', 'tenant_id', 'aida_user', 'user'].forEach(function(k) {
+                  try { localStorage.removeItem(k); } catch (e) {}
+                  try { sessionStorage.removeItem(k); } catch (e) {}
+                });
+              } catch (e) {}
+              postToNative('disconnectServer', {});
+            };
+
+            Promise.all(tasks).then(finishLogout).catch(finishLogout);
+            setTimeout(finishLogout, 350);
+          }
+
+          function openMobileLogoutConfirmModal() {
+            const existing = document.getElementById('aida-mobile-logout-modal-backdrop');
+            if (existing) existing.remove();
+
+            const isDarkNow = document.documentElement.classList.contains('dark');
+            const bgBackdrop = document.createElement('div');
+            bgBackdrop.id = 'aida-mobile-logout-modal-backdrop';
+            bgBackdrop.innerHTML = `
+              <div id="aida-mobile-logout-modal" role="dialog" aria-modal="true">
+                <div style="width:52px;height:52px;border-radius:9999px;background:rgba(244,63,94,0.14);color:#f43f5e;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 8px rgba(244,63,94,0.08);">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+                </div>
+                <div style="font-size:16px;font-weight:800;color:${isDarkNow ? '#f8fafc' : '#0f172a'};margin-top:2px;">
+                  Oturumdan Çıkılsın mı?
+                </div>
+                <div style="font-size:12.5px;line-height:1.45;color:${isDarkNow ? '#94a3b8' : '#475569'};padding:0 4px;">
+                  SIP ve çağrı bildirim bağlantısı kapatılacak, giriş / QR ekranına yönlendirileceksiniz.
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:8px;">
+                  <button type="button" id="aida-mob-logout-cancel" style="height:44px;border-radius:14px;border:1px solid ${isDarkNow ? 'rgba(71,85,105,0.8)' : 'rgba(203,213,225,0.95)'};background:transparent;color:${isDarkNow ? '#e2e8f0' : '#334155'};font-size:13px;font-weight:800;cursor:pointer;">
+                    Vazgeç
+                  </button>
+                  <button type="button" id="aida-mob-logout-confirm" style="height:44px;border-radius:14px;border:none;background:#e11d48;color:#ffffff;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(225,29,72,0.38);">
+                    Çıkış Yap
+                  </button>
+                </div>
+              </div>
+            `;
+            bgBackdrop.addEventListener('click', function(ev) {
+              if (ev.target === bgBackdrop) bgBackdrop.remove();
+            });
+            document.body.appendChild(bgBackdrop);
+
+            const cancelBtn = bgBackdrop.querySelector('#aida-mob-logout-cancel');
+            if (cancelBtn) {
+              cancelBtn.addEventListener('click', function(ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                bgBackdrop.remove();
+              });
+            }
+            const confirmBtn = bgBackdrop.querySelector('#aida-mob-logout-confirm');
+            if (confirmBtn) {
+              confirmBtn.addEventListener('click', function(ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                confirmBtn.disabled = true;
+                confirmBtn.textContent = 'Çıkılıyor...';
+                performMobileCleanLogout();
+              });
             }
           }
 
@@ -8511,7 +8759,16 @@ struct PBXWebView: UIViewRepresentable {
                     store.saveToDisk()
 
                 case "disconnectServer":
-                    store.disconnectSession()
+                    let dataTypes: Set<String> = [
+                        WKWebsiteDataTypeCookies,
+                        WKWebsiteDataTypeLocalStorage,
+                        WKWebsiteDataTypeSessionStorage
+                    ]
+                    WKWebsiteDataStore.default().removeData(ofTypes: dataTypes, modifiedSince: .distantPast) {
+                        DispatchQueue.main.async {
+                            self.store.disconnectSession()
+                        }
+                    }
 
                 case "reconnectWorkspace":
                     store.isOfflineError = false
