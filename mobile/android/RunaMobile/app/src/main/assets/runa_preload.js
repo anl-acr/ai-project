@@ -422,10 +422,11 @@
           } catch (e) {}
 
           // 3. Periodically sync user profiles from server into localStorage so device selection changes
-          // made on the Web UI take effect immediately in WKWebView without requiring re-login.
+          // made on the Web UI take effect promptly without excessive API polling.
           try {
-            const syncMobileUserProfileCache = function() {
+            const syncMobileUserProfileCache = function(force) {
               try {
+                if (!force && typeof document !== "undefined" && document.visibilityState === "hidden") return;
                 const ext = (bootState && bootState.session && bootState.session.extension) || "1000";
                 const tenant = (bootState && bootState.session && bootState.session.tenantId) || "tenant-default";
                 fetch("/api/settings/users", { headers: { "X-Tenant-ID": tenant } })
@@ -451,8 +452,8 @@
                   .catch(function() {});
               } catch (e) {}
             };
-            setTimeout(syncMobileUserProfileCache, 800);
-            setInterval(syncMobileUserProfileCache, 5000);
+            setTimeout(function() { syncMobileUserProfileCache(true); }, 1200);
+            setInterval(function() { syncMobileUserProfileCache(false); }, 30000);
           } catch (e) {}
 
           // 4. Capture webphoneManager.linesMap automatically for 2-way iOS CallKit bridge

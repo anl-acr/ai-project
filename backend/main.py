@@ -302,6 +302,7 @@ async def observability_rate_limit_and_error_middleware(request: Request, call_n
     # Peek lightweight auth payload for user_or_ip rate-limit scoping
     rl_uid = request.headers.get("X-User-ID", "")
     rl_tid = request.headers.get("X-Tenant-ID") or request.headers.get("Tenant-ID") or "tenant-default"
+    rl_authenticated = False
     try:
         tok = extract_session_token_from_request(request)
         if tok:
@@ -309,6 +310,7 @@ async def observability_rate_limit_and_error_middleware(request: Request, call_n
             if isinstance(ap, dict):
                 rl_uid = str(ap.get("uid") or ap.get("sub") or rl_uid)
                 rl_tid = str(ap.get("tid") or rl_tid)
+                rl_authenticated = True
     except Exception:
         pass
 
@@ -320,6 +322,7 @@ async def observability_rate_limit_and_error_middleware(request: Request, call_n
             client_ip=client_ip,
             user_id=rl_uid,
             tenant_id=rl_tid,
+            is_authenticated=rl_authenticated,
         )
         if not rl_res.get("allowed", True):
             headers = {
@@ -60496,18 +60499,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.18",
+        "version": "v3.16.19",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.18",
+                "version": "v3.16.19",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "API Hız Limiti Kurumsal Optimizasyon, JWT Doğrulanmış Oturum Karantina Koruması & Mobil Profil Sorgu İyileştirmesi",
+                "summary": "Aynı ofis NAT IP'si arkasında çoklu cihaz (Web + iOS + Android) kullanımında oturumu doğrulanmış kullanıcıların yanlışlıkla 10 dakikalık Geçici IP Karantinasına düşmesi engellendi; kurumsal hız limiti varsayılanları yükseltildi (1200 istek/dk, 300/10sn burst, 240/dk rapor) ve mobil profil senkronizasyon periyodu 5 saniyeden 30 saniyeye çekildi.",
+                "features": [
+                    {
+                        "category": "Güvenlik & API Hız Limiti",
+                        "title": "Oturumlu Kullanıcılar İçin IP Karantina Koruması & Kurumsal Limitler",
+                        "desc": "rate_limit_service.py ve main.py middleware güncellendi: otomatik IP karantinası yalnızca kimliği doğrulanmamış/anonim brute-force trafiğine uygulanır; geçerli JWT oturumlu kullanıcılar ortak ofis IP'sini kilitlemez ve eski 300/dk kayıtlı yapılandırmalar otomatik olarak 1200/dk (schema v2) seviyesine yükseltilir."
+                    },
+                    {
+                        "category": "Mobil Uygulama (iOS & Android)",
+                        "title": "Profil Senkronizasyon Trafiği %83 Azaltıldı",
+                        "desc": "PBXWebView.swift ve runa_preload.js içindeki /api/settings/users profil senkronizasyonu 5sn yerine 30sn aralığa alındı ve uygulama arka plandayken (hidden) istek göndermeyecek şekilde optimize edildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.18",
+                "commit_hash": "01724b99",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil (iOS & Android) Aktif Çağrı Ekranı Düzeni & Kontrol Izgarası Düzeltmesi",
                 "summary": "Yeni 2 satırlı AgentWebphoneTab aktif çağrı kartında kontrol çubuğunun (Sessiz/Beklet/Aktar/Konferans/Tuşlar/Çeviri) gizlenmesine ve Sonuç Kodu ile Canlı Çeviri panellerinin çakışmasına yol açan mobil seçiciler düzeltildi; süre sayacı ortalandı, kırmızı kapatma butonu temiz dairesel ikona dönüştürüldü.",
                 "features": [

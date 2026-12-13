@@ -126,7 +126,7 @@ DEFAULT_CUSTOM_RULES: List[Dict[str, Any]] = [
         "name": "Ağır Rapor & Dışa Aktarma",
         "path_prefix": "/api/reports/",
         "methods": ["GET", "POST"],
-        "max_requests": 90,
+        "max_requests": 240,
         "window_seconds": 60,
         "scope": "user_or_ip",
         "action": "block",
@@ -137,15 +137,16 @@ DEFAULT_CUSTOM_RULES: List[Dict[str, Any]] = [
 
 
 DEFAULT_RATE_LIMIT_CONFIG: Dict[str, Any] = {
+    "schema_version": 2,
     "enabled": True,
-    "default_requests_per_minute": 300,
-    "burst_limit_10s": 90,
+    "default_requests_per_minute": 1200,
+    "burst_limit_10s": 300,
     "strategy": "user_or_ip",  # ip | user_or_ip | tenant_ip
     "include_headers": True,
     "whitelist_ips": ["127.0.0.1", "::1"],
     "exempt_prefixes": list(DEFAULT_EXEMPT_PREFIXES),
     "auto_block_enabled": True,
-    "auto_block_threshold": 15,   # violations within 5 minutes
+    "auto_block_threshold": 30,   # violations within 5 minutes (unauthenticated traffic only)
     "auto_block_minutes": 10,     # temporary block duration
     "custom_rules": copy.deepcopy(DEFAULT_CUSTOM_RULES),
 }
@@ -189,10 +190,21 @@ def _merge_config(raw: Any) -> Dict[str, Any]:
     cfg["enabled"] = bool(cfg["enabled"])
     cfg["include_headers"] = bool(cfg["include_headers"])
     cfg["auto_block_enabled"] = bool(cfg["auto_block_enabled"])
-    cfg["default_requests_per_minute"] = max(10, min(50000, int(cfg.get("default_requests_per_minute") or 300)))
-    cfg["burst_limit_10s"] = max(5, min(10000, int(cfg.get("burst_limit_10s") or 90)))
-    cfg["auto_block_threshold"] = max(3, min(1000, int(cfg.get("auto_block_threshold") or 15)))
+    cfg["default_requests_per_minute"] = max(10, min(50000, int(cfg.get("default_requests_per_minute") or 1200)))
+    cfg["burst_limit_10s"] = max(5, min(10000, int(cfg.get("burst_limit_10s") or 300)))
+    cfg["auto_block_threshold"] = max(3, min(1000, int(cfg.get("auto_block_threshold") or 30)))
     cfg["auto_block_minutes"] = max(1, min(1440, int(cfg.get("auto_block_minutes") or 10)))
+
+    # One-time seamless migration for legacy v1 configs that saved the old aggressive defaults
+    raw_schema_ver = int(raw.get("schema_version") or 1)
+    if raw_schema_ver < 2:
+        if cfg["default_requests_per_minute"] == 300:
+            cfg["default_requests_per_minute"] = 1200
+        if cfg["burst_limit_10s"] == 90:
+            cfg["burst_limit_10s"] = 300
+        if cfg["auto_block_threshold"] == 15:
+            cfg["auto_block_threshold"] = 30
+    cfg["schema_version"] = 2
 
     if cfg.get("strategy") not in ("ip", "user_or_ip", "tenant_ip"):
         cfg["strategy"] = "user_or_ip"
@@ -232,7 +244,11 @@ def _merge_config(raw: Any) -> Dict[str, Any]:
                     "name": str(r.get("name") or f"Kural #{idx + 1}").strip(),
                     "path_prefix": pfx,
                     "methods": methods,
-                    "max_requests": max(1, min(50000, int(r.get("max_requests") or 60))),
+                    "max_requests": (
+                        240
+                        if (raw_schema_ver < 2 and str(r.get("id") or "") == "rule-reports-export" and int(r.get("max_requests") or 0) == 90)
+                        else max(1, min(50000, int(r.get("max_requests") or 60)))
+                    ),
                     "window_seconds": max(1, min(3600, int(r.get("window_seconds") or 60))),
                     "scope": scope,
                     "action": action,
@@ -370,6 +386,7 @@ def evaluate_request_rate_limit(
     client_ip: str,
     user_id: str = "",
     tenant_id: str = "tenant-default",
+    is_authenticated: bool = False,
     config_override: Optional[Dict[str, Any]] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
@@ -497,6 +514,9 @@ def evaluate_request_rate_limit(
         _prune_locked(now)
 
         # 1. Check temporary IP quarantine first (local + optional shared Redis)
+        # Note: Manual admin blocks apply to everyone; automatic quarantines only block
+        # unauthenticated traffic so legitimate logged-in users behind a shared office NAT IP
+        # (Web + Desktop + iOS/Android) are never locked out of the PBX.
         temp_info = _TEMP_BLOCKED_IPS.get(client_ip)
         if not temp_info and client_ip:
             try:
@@ -507,7 +527,7 @@ def evaluate_request_rate_limit(
                     _TEMP_BLOCKED_IPS[client_ip] = r_blk
             except Exception:
                 pass
-        if temp_info and temp_info.get("until", 0) > now:
+        if temp_info and temp_info.get("until", 0) > now and (bool(temp_info.get("manual")) or not is_authenticated):
             temp_info["hits"] = temp_info.get("hits", 0) + 1
             retry_after = max(1, int(temp_info["until"] - now))
             _TOTAL_COUNTERS["blocked"] += 1
@@ -598,8 +618,9 @@ def evaluate_request_rate_limit(
                 _TOTAL_COUNTERS["blocked"] += 1
                 _record_minute_stat_locked(now, "blocked")
 
-                # Track violations per IP for optional auto-quarantine
-                if cfg.get("auto_block_enabled", True) and client_ip:
+                # Track violations per IP for optional auto-quarantine (unauthenticated traffic only:
+                # never quarantine an entire office/home NAT IP due to verified logged-in user polling).
+                if cfg.get("auto_block_enabled", True) and client_ip and not is_authenticated:
                     vdq = _VIOLATION_TIMESTAMPS_BY_IP[client_ip]
                     v_cutoff = now - 300.0  # 5-minute window
                     while vdq and vdq[0] <= v_cutoff:
