@@ -111,11 +111,12 @@
                  1. FULL-BLEED EDGE-TO-EDGE SHELL (NO TOP OR BOTTOM BLACK BARS)
                  ============================================================== */
               html.aida-ios-mobile,
-              html.aida-ios-mobile body {
-                width: 100vw !important;
+              html.aida-ios-mobile body,
+              html.aida-ios-mobile #__next {
+                width: 100% !important;
                 max-width: 100vw !important;
-                height: 100vh !important;
-                height: 100dvh !important;
+                height: 100% !important;
+                min-height: 100% !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 overflow: hidden !important;
@@ -125,15 +126,13 @@
               }
 
               html.aida-ios-mobile .aida-app-shell {
-                height: 100vh !important;
-                height: 100dvh !important;
-                width: 100vw !important;
+                height: 100% !important;
+                width: 100% !important;
                 overflow: hidden !important;
               }
 
               html.aida-ios-mobile .aida-app-shell > main {
-                height: 100vh !important;
-                height: 100dvh !important;
+                height: 100% !important;
                 width: 100vw !important;
                 display: flex !important;
                 flex-direction: column !important;
@@ -3037,6 +3036,15 @@
                 html.aida-ios-mobile .aida-mobile-chat-back-btn {
                   display: none !important;
                 }
+              }
+
+              /* Android Chromium WebView GPU/SwiftShader compositor fix:
+                 disable backdrop-filter blur to prevent red/dark checkerboard texture corruption */
+              html.aida-ios-mobile *,
+              html.aida-ios-mobile *::before,
+              html.aida-ios-mobile *::after {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
               }
             `;
             document.head.appendChild(style);

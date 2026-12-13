@@ -60496,18 +60496,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.14",
+        "version": "v3.16.15",
         "commit_hash": live_commit,
         "release_date": "13 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.14",
+                "version": "v3.16.15",
                 "commit_hash": live_commit,
                 "release_date": "13 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Runa Mobil Android WebView Tam Ekran Yüksekliği (0px) ve GPU Çizim Düzeltmesi",
+                "summary": "Android Compose AndroidView içindeki WebView bileşenine MATCH_PARENT eklendiği için 100vh/100dvh yüksekliğinin 0px hesaplanıp içerik alanının boş görünmesi giderildi; Android Chromium WebView'da backdrop-filter kaynaklı üst bar GPU bozulması temizlendi.",
+                "features": [
+                    {
+                        "category": "Mobil Uygulama (Android)",
+                        "title": "WebView MATCH_PARENT Yerleşimi & Temiz GPU Çizimi",
+                        "desc": "PBXWebViewScreen.kt içinde WebView layoutParams MATCH_PARENT olarak tanımlandı, runa_mobile_ui.js içinde #__next/shell height:%100 ve backdrop-filter koruması eklendi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.14",
+                "commit_hash": "c160ebf6",
+                "release_date": "13 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "previous",
                 "title": "Runa Mobil Android Giriş Sonrası Beyaz Ekran Düzeltmesi (JWT Köprüsü & Pre-Boot Hidrasyon)",
                 "summary": "Android uygulamasında giriş sonrası oluşan beyaz ekran ve React #418/#423 hidrasyon hatası; JWT access_token köprüsünün Android'e taşınması, çerez/storage ön yükleme (same-origin bootstrap) ve runa_mobile_ui.js zamanlamasının onPageFinished'a alınmasıyla çözüldü.",
                 "features": [

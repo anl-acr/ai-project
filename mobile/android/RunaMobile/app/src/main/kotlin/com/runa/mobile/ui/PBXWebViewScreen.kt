@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -214,6 +215,10 @@ fun PBXWebViewScreen(
                 WebView.setWebContentsDebuggingEnabled(true)
                 WebView(ctx).apply {
                     webViewRef = this
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                     setBackgroundColor(if (isDark) android.graphics.Color.parseColor("#020617") else android.graphics.Color.parseColor("#F8FAFC"))
 
                     settings.apply {
