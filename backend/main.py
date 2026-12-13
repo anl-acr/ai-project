@@ -41013,12 +41013,23 @@ async def get_extension_360_diagnostics_endpoint(
             continue
         b_ip = str(blk.get("ip") or "").strip()
         b_reason = str(blk.get("reason") or "")
-        if (b_ip and b_ip in known_ips) or (ext and ext in b_reason) or (sip_user and sip_user in b_reason):
-            matched_blocks.append({
-                "ip": b_ip,
-                "reason": b_reason or "Güvenlik Kalkanı Engeli",
-                "blocked_at": blk.get("blocked_at") or blk.get("timestamp") or "",
-            })
+        b_jail = str(blk.get("jail") or "").strip().lower()
+        is_global_shield = b_jail in ("global-shield", "global_shield", "collective-shield") or ("kolektif kalkan" in b_reason.lower())
+        ip_matched = bool(b_ip and b_ip in known_ips)
+        if is_global_shield:
+            # Global Kolektif Kalkan bans from other PBXs only affect this subscriber if their actual IP is blocked
+            if not ip_matched:
+                continue
+        else:
+            sip_matched = bool(sip_user and len(sip_user) >= 4 and sip_user in b_reason)
+            ext_exact_matched = bool(ext and re.search(rf"(?<!\d){re.escape(ext)}(?!\d)", b_reason))
+            if not (ip_matched or sip_matched or (ext_exact_matched and not known_ips)):
+                continue
+        matched_blocks.append({
+            "ip": b_ip,
+            "reason": b_reason or "Güvenlik Kalkanı Engeli",
+            "blocked_at": blk.get("blocked_at") or blk.get("timestamp") or "",
+        })
 
     recent_auth_errors = []
     try:

@@ -330,10 +330,10 @@ def apply_global_threat_intel(
                 # Already blocked locally (either natively or via global shield); ensure kernel drop is active
                 continue
 
-            src_pbx = str(entry.get("first_reported_by") or "Nornia Ağı").strip()
             raw_reason = str(entry.get("reason") or "SIP Brute-Force / Yetkisiz Deneme").strip()
             rep_cnt = int(entry.get("reporting_pbx_count") or 1)
-            prefix = f"Kolektif Kalkan ({rep_cnt} santral • {src_pbx})" if rep_cnt > 1 else f"Kolektif Kalkan ({src_pbx})"
+            # Keep reporting customer/PBX name confidential on peer PBXs (visible only in Master License Center)
+            prefix = f"Kolektif Kalkan ({rep_cnt} santral)" if rep_cnt > 1 else "Kolektif Kalkan (Nornia Tehdit Ağı)"
             full_reason = f"{prefix}: {raw_reason}"[:240]
 
             ok = execute_ban_fn(
