@@ -41074,17 +41074,55 @@ async def get_extension_360_diagnostics_endpoint(
             det_s = str(ev_det or "")
             ip_s = str(ev_ip or "").strip()
             msg = f"[{act_s}] {det_s}".strip() if det_s else act_s
-            is_sec_evt = any(k in (act_s + " " + mod_s).lower() for k in ("security", "sip", "auth", "ban", "block", "fail", "error", "warn"))
-            if not is_sec_evt:
+            act_low = act_s.lower()
+            # Ignore routine informational/benign audit events (e.g. simulator/browser switching CLIENT_ENV_CHANGE, normal login/logout, unban)
+            benign_actions = (
+                "client_env_change",
+                "login_success",
+                "user_login",
+                "logout",
+                "unban",
+                "whitelist",
+                "trusted_ip",
+                "settings_update",
+                "update_user",
+                "test_call",
+            )
+            if any(b in act_low for b in benign_actions):
+                continue
+            # Only flag actual failures, rejections, invalid credentials, blocks, or bans
+            failure_tokens = (
+                "fail",
+                "error",
+                "denied",
+                "reject",
+                "unauth",
+                "forbid",
+                "invalid",
+                "wrong_pass",
+                "bad_pass",
+                "brute",
+                "lock",
+                "ban",
+                "block",
+                "quarantine",
+                "401",
+                "403",
+                "yanlış şifre",
+                "yetkisiz",
+                "engellendi",
+            )
+            combined_low = f"{act_s} {det_s}".lower()
+            if not any(tok in combined_low for tok in failure_tokens):
                 continue
             hit = False
-            if sip_user and sip_user in msg:
+            if sip_user and len(sip_user) >= 4 and sip_user in msg:
                 hit = True
             elif ip_s and ip_s in known_ips:
                 hit = True
             elif any(ip_k in msg for ip_k in known_ips):
                 hit = True
-            elif ext and re.search(rf"\b{re.escape(ext)}\b", msg) and any(k in msg.lower() for k in ("auth", "401", "403", "şifre", "engel", "ban", "register", "sip")):
+            elif ext and re.search(rf"(?<!\d){re.escape(ext)}(?!\d)", msg):
                 hit = True
             if hit:
                 recent_auth_errors.append({
