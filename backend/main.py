@@ -60499,18 +60499,34 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.29",
+        "version": "v3.16.30",
         "commit_hash": live_commit,
         "release_date": "14 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.29",
+                "version": "v3.16.30",
                 "commit_hash": live_commit,
                 "release_date": "14 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Dokümantasyon RUNA Masaüstü Görseli Gerçek Uygulama Ekran Görüntüsüyle Yenilendi",
+                "summary": "Kullanım kılavuzundaki Uygulamalar bölümünde yer alan sanal masaüstü çizimi kaldırılarak gerçek RUNA Masaüstü uygulama ekran görüntüsüyle (runa-desktop-overview.jpg) ve güncel PDF ile değiştirildi.",
+                "features": [
+                    {
+                        "category": "Dokümantasyon Portalı (docs-portal)",
+                        "title": "Gerçek RUNA Masaüstü Uygulama Görseli & PDF Yenilemesi",
+                        "desc": "portals/docs-portal/public/screenshots/apps/runa-desktop-overview.jpg gerçek RUNA Masaüstü ekran görüntüsüyle yenilendi ve masaustu-mobil-ve-webphone.pdf yeniden üretildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.29",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Runa Mobil (iOS & Android) Tam Kenardan Kenara Üst Bar Düzeltmesi & Doküman Görsel Yenilemesi",
                 "summary": "Web Bento şablonunun mobil üst bara eklediği margin ve yuvarlak çerçeve kaldırılarak Runa logosu ve kulaklık butonu hem iOS hem Android'de tam kenardan kenara hizalandı; dokümantasyon görselleri ve PDF'i yeni ekran görüntüleriyle güncellenip runa-mobile-v2.9.4 etiketi tazelendi.",
                 "features": [
