@@ -40827,46 +40827,80 @@ async def get_extension_360_diagnostics_endpoint(
     tenant_id = user_info.get("tenant_id", "tenant-default")
     ext_q = str(extension or "").strip()
 
-    # Locate SystemUser within tenant scope
-    q = select(SystemUser)
-    if user_id is not None:
-        q = q.where(SystemUser.id == user_id)
-    elif ext_q:
-        q = q.where(SystemUser.extension == ext_q)
-    else:
-        raise HTTPException(status_code=400, detail="Lütfen bir dahili numarası veya kullanıcı seçin.")
-
-    res = await db.execute(q)
-    candidates = res.scalars().all()
+    # Locate SystemUser within tenant scope (with safe rollback + settings_db fallback)
     target_user = None
-    for u in candidates:
-        u_tid = getattr(u, "tenant_id", None) or "tenant-default"
-        if is_global_tenant(tenant_id):
-            target_user = u
-            break
-        if is_default_tenant(tenant_id):
-            if u_tid in ("tenant-default", "default", None, ""):
+    fallback_user_dict = None
+    try:
+        q = select(SystemUser)
+        if user_id is not None:
+            q = q.where(SystemUser.id == user_id)
+        elif ext_q:
+            q = q.where(SystemUser.extension == ext_q)
+        else:
+            raise HTTPException(status_code=400, detail="Lütfen bir dahili numarası veya kullanıcı seçin.")
+
+        res = await db.execute(q)
+        candidates = res.scalars().all()
+        for u in candidates:
+            u_tid = getattr(u, "tenant_id", None) or "tenant-default"
+            if is_global_tenant(tenant_id):
                 target_user = u
                 break
-        elif u_tid == tenant_id:
-            target_user = u
-            break
+            if is_default_tenant(tenant_id):
+                if u_tid in ("tenant-default", "default", None, ""):
+                    target_user = u
+                    break
+            elif u_tid == tenant_id:
+                target_user = u
+                break
+    except HTTPException:
+        raise
+    except Exception as e_u:
+        print(f"[ExtensionDiag] SystemUser DB query warning: {e_u}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        for su in (settings_db.get("users") or []):
+            if not isinstance(su, dict):
+                continue
+            if (user_id is not None and str(su.get("id")) == str(user_id)) or (ext_q and str(su.get("extension") or "").strip() == ext_q):
+                su_tid = str(su.get("tenant_id") or "tenant-default")
+                if is_global_tenant(tenant_id) or (is_default_tenant(tenant_id) and su_tid in ("tenant-default", "default", "")) or su_tid == tenant_id:
+                    fallback_user_dict = su
+                    break
 
-    if not target_user:
+    if not target_user and not fallback_user_dict:
         raise HTTPException(status_code=404, detail=f"Dahili '{ext_q or user_id}' bu tenant içinde bulunamadı.")
 
-    ext = str(target_user.extension or "").strip()
-    u_tid = getattr(target_user, "tenant_id", None) or "tenant-default"
-    sip_user = str(target_user.sip_username or "").strip()
+    def _uget(attr_name: str, default=None):
+        if target_user is not None:
+            val = getattr(target_user, attr_name, default)
+            return default if val is None else val
+        if isinstance(fallback_user_dict, dict):
+            val = fallback_user_dict.get(attr_name, default)
+            return default if val is None else val
+        return default
+
+    ext = str(_uget("extension", "") or "").strip()
+    u_tid = str(_uget("tenant_id", "tenant-default") or "tenant-default")
+    sip_user = str(_uget("sip_username", "") or "").strip()
+    u_full_name = str(_uget("full_name", "") or "")
 
     # 1) Profile & Forwarding Rules
-    active_profile_id = str(target_user.active_profile or "available").strip() or "available"
-    profiles_list = _safe_parse_json_list(target_user.profiles)
+    active_profile_id = str(_uget("active_profile", "available") or "available").strip() or "available"
+    raw_profiles = _uget("profiles", [])
+    profiles_list = _safe_parse_json_list(raw_profiles)
     active_profile_obj = None
-    for p in profiles_list:
-        if isinstance(p, dict) and str(p.get("id") or "") == active_profile_id:
-            active_profile_obj = p
-            break
+    if profiles_list:
+        for p in profiles_list:
+            if isinstance(p, dict) and str(p.get("id") or "") == active_profile_id:
+                active_profile_obj = p
+                break
+    else:
+        profiles_dict = _safe_parse_json_dict(raw_profiles)
+        if isinstance(profiles_dict.get(active_profile_id), dict):
+            active_profile_obj = profiles_dict.get(active_profile_id)
     profile_labels = {
         "available": "Müsait",
         "away": "Dışarıda",
@@ -40878,11 +40912,11 @@ async def get_extension_360_diagnostics_endpoint(
         or profile_labels.get(active_profile_id, active_profile_id)
     )
 
-    fwd_always = _safe_parse_json_dict(target_user.forwarding_always)
-    fwd_busy = _safe_parse_json_dict(target_user.forwarding_busy)
-    fwd_no_ans = _safe_parse_json_dict(target_user.forwarding_no_answer)
-    ai_sec = _safe_parse_json_dict(target_user.ai_secretary)
-    follow_me = _safe_parse_json_dict(target_user.follow_me)
+    fwd_always = _safe_parse_json_dict(_uget("forwarding_always"))
+    fwd_busy = _safe_parse_json_dict(_uget("forwarding_busy"))
+    fwd_no_ans = _safe_parse_json_dict(_uget("forwarding_no_answer"))
+    ai_sec = _safe_parse_json_dict(_uget("ai_secretary"))
+    follow_me = _safe_parse_json_dict(_uget("follow_me"))
 
     # Profile-level overrides (if present on active profile)
     prof_ring_devices = None
@@ -40890,14 +40924,19 @@ async def get_extension_360_diagnostics_endpoint(
     if isinstance(active_profile_obj, dict):
         if isinstance(active_profile_obj.get("ring_devices"), list):
             prof_ring_devices = active_profile_obj.get("ring_devices")
+        elif isinstance(active_profile_obj.get("devices"), list):
+            prof_ring_devices = active_profile_obj.get("devices")
         prof_dnd = bool(active_profile_obj.get("dnd") or active_profile_obj.get("block_calls"))
-        p_fwd = active_profile_obj.get("forwarding_always") or (active_profile_obj.get("forwarding") or {}).get("always")
-        if isinstance(p_fwd, dict) and p_fwd.get("active"):
-            fwd_always = p_fwd
+        raw_p_fwd = active_profile_obj.get("forwarding_always")
+        if not isinstance(raw_p_fwd, dict):
+            nested_fwd = active_profile_obj.get("forwarding")
+            raw_p_fwd = nested_fwd.get("always") if isinstance(nested_fwd, dict) else None
+        if isinstance(raw_p_fwd, dict) and raw_p_fwd.get("active"):
+            fwd_always = raw_p_fwd
 
     # 2) Live Registered Devices (PJSIP Contacts + AMI registered_endpoints)
     live_pjsip_contacts = await asyncio.to_thread(_collect_live_pjsip_contacts_sync)
-    sip_devices_cfg = _safe_parse_json_list(target_user.sip_devices)
+    sip_devices_cfg = _safe_parse_json_list(_uget("sip_devices", []))
 
     devices_out = []
     seen_ep_keys = set()
@@ -40911,12 +40950,22 @@ async def get_extension_360_diagnostics_endpoint(
 
         pjsip_hits = live_pjsip_contacts.get(ep_clean) or []
         ami_online = ep_clean in registered_endpoints
-        ami_ip = registered_endpoints.get_ip(ep_clean) if ami_online else ""
-        ami_meta = registered_endpoints.get_meta(key=ep_clean, ip=ami_ip) if ami_online else {}
+        ami_ip = ""
+        ami_meta = {}
+        if ami_online:
+            try:
+                ami_ip = str(registered_endpoints.get_ip(ep_clean) or "")
+            except Exception:
+                ami_ip = ""
+            try:
+                raw_m = registered_endpoints.get_meta(key=ep_clean, ip=ami_ip)
+                ami_meta = raw_m if isinstance(raw_m, dict) else {}
+            except Exception:
+                ami_meta = {}
 
         online = bool(ami_online or any(c.get("online") for c in pjsip_hits))
         best_c = next((c for c in pjsip_hits if c.get("online")), pjsip_hits[0] if pjsip_hits else None)
-        client_ip = (best_c.get("ip") if best_c and best_c.get("ip") else "") or ami_ip or ""
+        client_ip = str((best_c.get("ip") if best_c and best_c.get("ip") else "") or ami_ip or "").strip()
         if client_ip:
             known_ips.add(client_ip)
         ua_str = str(ami_meta.get("user_agent") or ami_meta.get("device_model") or "").strip()
@@ -40938,7 +40987,7 @@ async def get_extension_360_diagnostics_endpoint(
     # Primary WebRTC / Runa endpoint
     if sip_user:
         _inspect_endpoint(sip_user, "WebPhone / Runa (Birincil WebRTC)", "webrtc", "WSS")
-    _inspect_endpoint(ext, f"Dahili {ext} (Ana Endpoint)", "extension", str(target_user.transport or "UDP"))
+    _inspect_endpoint(ext, f"Dahili {ext} (Ana Endpoint)", "extension", str(_uget("transport", "UDP") or "UDP"))
 
     for idx_d, dev in enumerate(sip_devices_cfg, 1):
         if not isinstance(dev, dict):
@@ -40953,7 +41002,8 @@ async def get_extension_360_diagnostics_endpoint(
     online_devices_count = sum(1 for d in devices_out if d.get("online"))
 
     # 3) Security Shield IP Block & Recent SIP Auth Errors
-    blocked_list = settings_db.get("security_blocked_ips", []) or []
+    raw_blocked_list = settings_db.get("security_blocked_ips", []) if isinstance(settings_db, dict) else []
+    blocked_list = raw_blocked_list if isinstance(raw_blocked_list, list) else []
     matched_blocks = []
     for blk in blocked_list:
         if not isinstance(blk, dict):
@@ -40971,19 +41021,24 @@ async def get_extension_360_diagnostics_endpoint(
     try:
         since_dt = datetime.datetime.utcnow() - datetime.timedelta(hours=2)
         ev_res = await db.execute(
-            select(EventLog)
+            select(EventLog.timestamp, EventLog.action, EventLog.module, EventLog.details, EventLog.ip_address)
             .where(EventLog.timestamp >= since_dt)
             .order_by(EventLog.timestamp.desc())
             .limit(120)
         )
-        for ev in ev_res.scalars().all():
-            msg = str(getattr(ev, "message", "") or "")
-            cat = str(getattr(ev, "category", "") or "").upper()
-            lvl = str(getattr(ev, "level", "") or "").upper()
-            if lvl not in ("WARNING", "ERROR", "CRITICAL") and cat not in ("SECURITY", "SIP", "AUTH"):
+        for ev_ts, ev_act, ev_mod, ev_det, ev_ip in ev_res.all():
+            act_s = str(ev_act or "").upper()
+            mod_s = str(ev_mod or "").upper()
+            det_s = str(ev_det or "")
+            ip_s = str(ev_ip or "").strip()
+            msg = f"[{act_s}] {det_s}".strip() if det_s else act_s
+            is_sec_evt = any(k in (act_s + " " + mod_s).lower() for k in ("security", "sip", "auth", "ban", "block", "fail", "error", "warn"))
+            if not is_sec_evt:
                 continue
             hit = False
             if sip_user and sip_user in msg:
+                hit = True
+            elif ip_s and ip_s in known_ips:
                 hit = True
             elif any(ip_k in msg for ip_k in known_ips):
                 hit = True
@@ -40991,36 +41046,50 @@ async def get_extension_360_diagnostics_endpoint(
                 hit = True
             if hit:
                 recent_auth_errors.append({
-                    "timestamp": ev.timestamp.isoformat() if getattr(ev, "timestamp", None) else "",
-                    "category": cat,
-                    "level": lvl,
+                    "timestamp": ev_ts.isoformat() if ev_ts else "",
+                    "category": mod_s or "SECURITY",
+                    "level": "WARNING",
                     "message": msg[:240],
                 })
                 if len(recent_auth_errors) >= 10:
                     break
-    except Exception:
-        pass
+    except Exception as e_ev:
+        print(f"[ExtensionDiag] EventLog query warning: {e_ev}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
 
     # 4) Queue Membership, Active Break & Live Call State
     live_q_map = await asyncio.to_thread(_collect_live_queue_member_status_sync, ext)
     member_queues = []
     try:
-        q_res = await db.execute(select(PBXQueue))
-        for pq in q_res.scalars().all():
-            pq_tid = getattr(pq, "tenant_id", None) or "tenant-default"
+        q_res = await db.execute(
+            select(
+                PBXQueue.extension,
+                PBXQueue.name,
+                PBXQueue.tenant_id,
+                PBXQueue.queueMembers,
+                PBXQueue.strategy,
+                PBXQueue.wrapuptime,
+                PBXQueue.acw_time,
+            )
+        )
+        for pq_ext, pq_name, pq_tid_raw, pq_members_raw, pq_strat, pq_wrap, pq_acw in q_res.all():
+            pq_tid = pq_tid_raw or "tenant-default"
             if is_default_tenant(u_tid):
                 if pq_tid not in ("tenant-default", "default", None, ""):
                     continue
             elif pq_tid != u_tid:
                 continue
-            members = _safe_parse_json_list(pq.queueMembers)
+            members = _safe_parse_json_list(pq_members_raw)
             is_mem = any(
                 (isinstance(m, dict) and str(m.get("extension") or m.get("ext") or m.get("id") or "") == ext)
                 or (str(m) == ext)
                 for m in members
             )
             if is_mem:
-                q_ext = str(pq.extension or "").strip()
+                q_ext = str(pq_ext or "").strip()
                 live_q = live_q_map.get(q_ext) or {}
                 cfg_penalty = 0
                 for m in members:
@@ -41032,10 +41101,10 @@ async def get_extension_360_diagnostics_endpoint(
                         break
                 member_queues.append({
                     "extension": q_ext,
-                    "name": pq.name,
-                    "strategy": str(getattr(pq, "strategy", None) or "ringall"),
-                    "wrapuptime": int(getattr(pq, "wrapuptime", 0) or 0),
-                    "acw_time": int(getattr(pq, "acw_time", 0) or 0),
+                    "name": pq_name or q_ext,
+                    "strategy": str(pq_strat or "ringall"),
+                    "wrapuptime": int(pq_wrap or 0),
+                    "acw_time": int(pq_acw or 0),
                     "logged_in": bool(live_q.get("logged_in", False)),
                     "paused": bool(live_q.get("paused", False)),
                     "paused_reason": str(live_q.get("paused_reason") or ""),
@@ -41045,17 +41114,21 @@ async def get_extension_360_diagnostics_endpoint(
                     "calls_taken": int(live_q.get("calls_taken", 0) or 0),
                     "last_call_sec": live_q.get("last_call_sec"),
                 })
-    except Exception:
-        pass
+    except Exception as e_q:
+        print(f"[ExtensionDiag] PBXQueue query warning: {e_q}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
 
     # Today's RONA / missed count (since 00:00 Turkey UTC+3)
     rona_today_count = 0
     try:
         now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
         today_start_utc = now_tr.replace(hour=0, minute=0, second=0, microsecond=0) - datetime.timedelta(hours=3)
-        rona_q = select(Call).where(
+        rona_q = select(func.count(Call.id)).where(
             Call.start_time >= today_start_utc,
-            or_(Call.callee_number == ext, Call.agent_name == target_user.full_name),
+            or_(Call.callee_number == ext, Call.agent_name == u_full_name),
             Call.status.in_(["no_answer", "missed", "busy", "failed"]),
         )
         if not is_global_tenant(u_tid):
@@ -41064,9 +41137,13 @@ async def get_extension_360_diagnostics_endpoint(
             else:
                 rona_q = rona_q.where(Call.tenant_id == u_tid)
         rona_res = await db.execute(rona_q)
-        rona_today_count = len(rona_res.scalars().all())
-    except Exception:
-        pass
+        rona_today_count = int(rona_res.scalar() or 0)
+    except Exception as e_rona:
+        print(f"[ExtensionDiag] RONA query warning: {e_rona}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
 
     # 4b) Client Hardware, Browser, Multi-Tab, Clock Skew, USB & ICE Telemetry
     tel_bundle = _get_latest_client_telemetry(ext)
@@ -41128,11 +41205,21 @@ async def get_extension_360_diagnostics_endpoint(
     # 4d) Last 5 Calls Mini-Summary + VoIP Quality (for 1-Click Support Bundle .zip)
     recent_calls = []
     try:
-        rc_q = select(Call).where(
+        rc_q = select(
+            Call.id,
+            Call.caller_number,
+            Call.callee_number,
+            Call.status,
+            Call.start_time,
+            Call.end_time,
+            Call.talk_duration,
+            Call.ended_by,
+            Call.hangup_source,
+        ).where(
             or_(
                 Call.caller_number == ext,
                 Call.callee_number == ext,
-                Call.agent_name == target_user.full_name,
+                Call.agent_name == u_full_name,
             )
         )
         if not is_global_tenant(u_tid):
@@ -41141,60 +41228,94 @@ async def get_extension_360_diagnostics_endpoint(
             else:
                 rc_q = rc_q.where(Call.tenant_id == u_tid)
         rc_res = await db.execute(rc_q.order_by(Call.start_time.desc()).limit(5))
-        rc_rows = rc_res.scalars().all()
-        rc_ids = [r.id for r in rc_rows if getattr(r, "id", None)]
+        rc_rows = rc_res.all()
+        rc_ids = [row[0] for row in rc_rows if row and row[0]]
         q_by_cid = {}
         if rc_ids:
-            vq_res = await db.execute(
-                select(VoipQualityLog).where(VoipQualityLog.call_id.in_(rc_ids))
-            )
-            for vq in vq_res.scalars().all():
-                if vq.call_id and vq.call_id not in q_by_cid:
-                    q_by_cid[vq.call_id] = vq
-        for r in rc_rows:
-            is_out = str(r.caller_number or "").strip() == ext
-            other_num = str(r.callee_number if is_out else r.caller_number) or "-"
-            st_dt = (r.start_time + datetime.timedelta(hours=3)).strftime("%d.%m %H:%M:%S") if r.start_time else "-"
-            vq = q_by_cid.get(r.id)
-            dur_s = int(r.talk_duration) if r.talk_duration is not None else (
-                max(0, int((r.end_time - r.start_time).total_seconds())) if (r.end_time and r.start_time) else 0
-            )
+            try:
+                vq_res = await db.execute(
+                    select(
+                        VoipQualityLog.call_id,
+                        VoipQualityLog.mos_score,
+                        VoipQualityLog.jitter_ms,
+                        VoipQualityLog.quality_grade,
+                    ).where(VoipQualityLog.call_id.in_(rc_ids))
+                )
+                for vq_cid, vq_mos, vq_jit, vq_grd in vq_res.all():
+                    if vq_cid and vq_cid not in q_by_cid:
+                        q_by_cid[vq_cid] = (vq_mos, vq_jit, vq_grd)
+            except Exception as e_vq:
+                print(f"[ExtensionDiag] VoipQualityLog query warning: {e_vq}")
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
+        for r_id, r_caller, r_callee, r_status, r_start, r_end, r_talk, r_ended_by, r_hangup_src in rc_rows:
+            is_out = str(r_caller or "").strip() == ext
+            other_num = str(r_callee if is_out else r_caller) or "-"
+            st_dt = (r_start + datetime.timedelta(hours=3)).strftime("%d.%m %H:%M:%S") if r_start else "-"
+            vq_t = q_by_cid.get(r_id)
+            dur_s = 0
+            if r_talk is not None:
+                dur_s = int(r_talk)
+            elif r_end and r_start:
+                try:
+                    dur_s = max(0, int((r_end - r_start).total_seconds()))
+                except Exception:
+                    dur_s = 0
             recent_calls.append({
-                "id": r.id,
+                "id": r_id,
                 "start_time": st_dt,
                 "direction": "outbound" if is_out else "inbound",
                 "other_number": other_num,
-                "status": str(r.status or ""),
+                "status": str(r_status or ""),
                 "duration_sec": dur_s,
-                "ended_by": str(r.ended_by or ""),
-                "hangup_source": str(r.hangup_source or ""),
-                "mos_score": round(float(vq.mos_score), 2) if (vq and vq.mos_score is not None) else None,
-                "jitter_ms": round(float(vq.jitter_ms), 1) if (vq and vq.jitter_ms is not None) else None,
-                "quality_grade": str(vq.quality_grade or "") if vq else "",
+                "ended_by": str(r_ended_by or ""),
+                "hangup_source": str(r_hangup_src or ""),
+                "mos_score": round(float(vq_t[0]), 2) if (vq_t and vq_t[0] is not None) else None,
+                "jitter_ms": round(float(vq_t[1]), 1) if (vq_t and vq_t[1] is not None) else None,
+                "quality_grade": str(vq_t[2] or "") if vq_t else "",
             })
-    except Exception:
-        pass
+    except Exception as e_rc:
+        print(f"[ExtensionDiag] Recent calls query warning: {e_rc}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
 
     active_break = None
     try:
         br_res = await db.execute(
-            select(AgentBreakLog)
+            select(AgentBreakLog.break_name, AgentBreakLog.start_time)
             .where(AgentBreakLog.extension == ext, AgentBreakLog.end_time.is_(None))
             .order_by(AgentBreakLog.start_time.desc())
             .limit(1)
         )
-        br_row = br_res.scalars().first()
+        br_row = br_res.first()
         if br_row:
-            elapsed_sec = max(0, int((datetime.datetime.utcnow() - br_row.start_time).total_seconds())) if br_row.start_time else 0
+            br_name, br_start = br_row[0], br_row[1]
+            elapsed_sec = 0
+            if br_start:
+                try:
+                    elapsed_sec = max(0, int((datetime.datetime.utcnow() - br_start.replace(tzinfo=None)).total_seconds()))
+                except Exception:
+                    elapsed_sec = 0
             active_break = {
-                "break_name": br_row.break_name,
-                "start_time": br_row.start_time.isoformat() if br_row.start_time else "",
+                "break_name": str(br_name or ""),
+                "start_time": br_start.isoformat() if br_start else "",
                 "elapsed_seconds": elapsed_sec,
             }
-    except Exception:
-        pass
+    except Exception as e_br:
+        print(f"[ExtensionDiag] AgentBreakLog query warning: {e_br}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
 
-    call_state = str(get_extension_call_state(ext) or "idle")
+    try:
+        call_state = str(get_extension_call_state(ext) or "idle")
+    except Exception:
+        call_state = "idle"
 
     # 5) Compute Smart Diagnostic Checklist & Overall Verdict
     checks = []
@@ -41216,7 +41337,7 @@ async def get_extension_360_diagnostics_endpoint(
         })
 
     # Check 1: Account Active
-    if not bool(target_user.is_active):
+    if not bool(_uget("is_active", True)):
         _add_check(
             "account_active",
             "Kullanıcı Hesap Durumu",
@@ -41229,7 +41350,7 @@ async def get_extension_360_diagnostics_endpoint(
             "account_active",
             "Kullanıcı Hesap Durumu",
             "ok",
-            f"Hesap aktif (Rol: {target_user.role}, Maks. Eşzamanlı Oturum: {target_user.max_activations or 1}).",
+            f"Hesap aktif (Rol: {_uget('role', 'agent')}, Maks. Eşzamanlı Oturum: {_uget('max_activations', 1) or 1}).",
         )
 
     # Check 2: Online Devices / SIP Registration
@@ -41283,7 +41404,7 @@ async def get_extension_360_diagnostics_endpoint(
             sub_notes.append(f"Meşgulde → {fwd_busy.get('target') or fwd_busy.get('type')}")
         if fwd_no_ans.get("active"):
             sub_notes.append(f"Cevapsızda ({fwd_no_ans.get('timeout') or 25}sn) → {fwd_no_ans.get('target') or fwd_no_ans.get('type')}")
-        if target_user.voicemail_active:
+        if _uget("voicemail_active", False):
             sub_notes.append("Sesli Posta Açık")
         if ai_sec.get("enabled"):
             sub_notes.append("Kişisel AI Sekreter Açık")
@@ -41384,12 +41505,13 @@ async def get_extension_360_diagnostics_endpoint(
         )
 
     # Check 6: Live Call State & Call Waiting
+    u_call_waiting = bool(_uget("call_waiting", True))
     if call_state in ("in_call", "ringing", "busy"):
-        cw_note = "Çağrı Bekletme (Call Waiting) AÇIK — 2. çağrı düşebilir." if target_user.call_waiting else "Çağrı Bekletme KAPALI — yeni çağrılar meşgule düşer."
+        cw_note = "Çağrı Bekletme (Call Waiting) AÇIK — 2. çağrı düşebilir." if u_call_waiting else "Çağrı Bekletme KAPALI — yeni çağrılar meşgule düşer."
         _add_check(
             "call_state",
             "Anlık Hat Meşguliyeti",
-            "warning" if not target_user.call_waiting else "ok",
+            "warning" if not u_call_waiting else "ok",
             f"Dahili şu an aktif görüşme/çalma durumunda ({call_state}). {cw_note}",
         )
     else:
@@ -41397,7 +41519,7 @@ async def get_extension_360_diagnostics_endpoint(
             "call_state",
             "Anlık Hat Meşguliyeti",
             "ok",
-            f"Hat boşta (Idle). Çağrı Bekletme: {'Açık' if target_user.call_waiting else 'Kapalı'}.",
+            f"Hat boşta (Idle). Çağrı Bekletme: {'Açık' if u_call_waiting else 'Kapalı'}.",
         )
 
     # Check 7: Client Microphone / Audio Hardware & Browser Permission (#1)
@@ -41603,18 +41725,18 @@ async def get_extension_360_diagnostics_endpoint(
         "checked_at": (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"),
         "server_version": CURRENT_SYSTEM_VERSION,
         "user": {
-            "id": target_user.id,
-            "full_name": target_user.full_name,
+            "id": _uget("id"),
+            "full_name": u_full_name,
             "extension": ext,
-            "email": target_user.email,
-            "role": target_user.role,
-            "is_active": bool(target_user.is_active),
+            "email": _uget("email", ""),
+            "role": _uget("role", "agent"),
+            "is_active": bool(_uget("is_active", True)),
             "sip_username": sip_user,
-            "gsm_number": target_user.gsm_number or "",
-            "mobile_transfer_enabled": bool(target_user.mobile_transfer_enabled),
-            "call_waiting": bool(target_user.call_waiting),
-            "recording_active": bool(target_user.recording_active),
-            "outbound_quarantined": bool(target_user.outbound_quarantined),
+            "gsm_number": str(_uget("gsm_number", "") or ""),
+            "mobile_transfer_enabled": bool(_uget("mobile_transfer_enabled", False)),
+            "call_waiting": u_call_waiting,
+            "recording_active": bool(_uget("recording_active", True)),
+            "outbound_quarantined": bool(_uget("outbound_quarantined", False)),
             "active_profile": active_profile_id,
             "active_profile_label": active_profile_label,
             "ring_devices_filter": prof_ring_devices,
@@ -41624,7 +41746,7 @@ async def get_extension_360_diagnostics_endpoint(
             "always": fwd_always,
             "busy": fwd_busy,
             "no_answer": fwd_no_ans,
-            "voicemail_active": bool(target_user.voicemail_active),
+            "voicemail_active": bool(_uget("voicemail_active", False)),
             "ai_secretary_enabled": bool(ai_sec.get("enabled")),
             "follow_me_enabled": bool(follow_me.get("enabled")),
         },
