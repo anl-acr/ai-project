@@ -20,7 +20,12 @@ import {
   CheckCircle,
   ShieldAlert,
   ChevronRight,
-  HardDrive
+  HardDrive,
+  PhoneCall,
+  Wifi,
+  WifiOff,
+  Volume2,
+  UserCheck
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import SipDebuggerPanel from "./SipDebuggerPanel";
@@ -56,6 +61,12 @@ const TROUBLESHOOTING_TABS = [
     label: "SIP ALG & NAT",
     subtitle: "SIP ALG ve Çift NAT Denetimi",
     icon: ShieldAlert
+  },
+  {
+    id: "ext-diag",
+    label: "Dahili Teşhis",
+    subtitle: "360° Abone, Cihaz & Zil Testi",
+    icon: PhoneCall
   }
 ];
 
@@ -88,6 +99,15 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
   const [traceResult, setTraceResult] = useState(null);
   const [algAuditLoading, setAlgAuditLoading] = useState(false);
   const [algAuditResult, setAlgAuditResult] = useState(null);
+
+  // 6. Extension 360° Diagnostics State
+  const [extUsersList, setExtUsersList] = useState([]);
+  const [extDiagInput, setExtDiagInput] = useState("");
+  const [extDiagLoading, setExtDiagLoading] = useState(false);
+  const [extDiagError, setExtDiagError] = useState("");
+  const [extDiagResult, setExtDiagResult] = useState(null);
+  const [extTestCalling, setExtTestCalling] = useState("");
+  const [extTestFeedback, setExtTestFeedback] = useState(null);
   const [algAuditError, setAlgAuditError] = useState("");
   const [traceCopied, setTraceCopied] = useState(false);
 
@@ -338,7 +358,72 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
     if (activeTab === "alg-nat" && !algAuditResult && !algAuditLoading) {
       runAlgNatAudit();
     }
+    if (activeTab === "ext-diag" && extUsersList.length === 0) {
+      fetch(`${protocol}//${backendHost}/api/settings/users?t=${Date.now()}`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((arr) => {
+          const valid = (Array.isArray(arr) ? arr : [])
+            .filter((u) => u && u.extension)
+            .sort((a, b) => String(a.extension).localeCompare(String(b.extension), undefined, { numeric: true }));
+          setExtUsersList(valid);
+          if (valid.length > 0 && !extDiagInput) {
+            const firstExt = String(valid[0].extension);
+            setExtDiagInput(firstExt);
+            runExtensionDiagnostics(firstExt);
+          }
+        })
+        .catch(() => {});
+    }
   }, [activeTab]);
+
+  const runExtensionDiagnostics = async (targetExtOverride) => {
+    const extTarget = String(targetExtOverride !== undefined ? targetExtOverride : extDiagInput || "").trim();
+    if (!extTarget) {
+      setExtDiagError("Lütfen teşhis edilecek bir dahili numarası girin veya seçin.");
+      return;
+    }
+    setExtDiagLoading(true);
+    setExtDiagError("");
+    setExtTestFeedback(null);
+    try {
+      const res = await fetch(`${apiBase}/extension-diagnostics?extension=${encodeURIComponent(extTarget)}`);
+      const js = await res.json();
+      if (!res.ok) {
+        setExtDiagError(js?.detail || "Dahili teşhis verisi alınamadı.");
+        setExtDiagResult(null);
+      } else {
+        setExtDiagResult(js);
+      }
+    } catch (e) {
+      setExtDiagError("Sunucu bağlantı hatası.");
+    } finally {
+      setExtDiagLoading(false);
+    }
+  };
+
+  const triggerExtensionTestCall = async (mode = "ring_playback") => {
+    const extTarget = String(extDiagResult?.user?.extension || extDiagInput || "").trim();
+    if (!extTarget || extTestCalling) return;
+    setExtTestCalling(mode);
+    setExtTestFeedback(null);
+    try {
+      const res = await fetch(`${apiBase}/extension-test-call`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ extension: extTarget, mode }),
+      });
+      const js = await res.json();
+      if (!res.ok) {
+        setExtTestFeedback({ ok: false, message: js?.detail || "Test çağrısı başlatılamadı." });
+      } else {
+        setExtTestFeedback({ ok: true, message: js?.message || `Dahili ${extTarget} çaldırılıyor.` });
+      }
+    } catch (e) {
+      setExtTestFeedback({ ok: false, message: "Sunucuya erişilemedi." });
+    } finally {
+      setExtTestCalling("");
+    }
+  };
 
   // Run Ping
   const handleRunPing = async (e) => {
@@ -587,7 +672,7 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
         role="tablist"
         aria-label="Sorun inceleme araçları"
         className={
-          "w-full p-1.5 bg-white dark:bg-slate-900 border rounded-2xl shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5 " +
+          "w-full p-1.5 bg-white dark:bg-slate-900 border rounded-2xl shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 " +
           borderLight
         }
       >
@@ -1733,6 +1818,343 @@ export default function TroubleshootingPanel({ backendHost = "localhost:8000" })
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: EXTENSION 360° DIAGNOSTICS ("DAHİLİ NEDEN ÇALMIYOR?") */}
+      {activeTab === "ext-diag" && (
+        <div
+          role="tabpanel"
+          id="troubleshooting-panel-ext-diag"
+          aria-labelledby="troubleshooting-tab-ext-diag"
+          className="space-y-4 animate-in fade-in duration-200"
+        >
+          <div className={`p-5 bg-white dark:bg-slate-900 rounded-2xl border shadow-sm space-y-4 ${borderLight}`}>
+            {/* Header + Selector Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+                  <PhoneCall size={16} className={text} />
+                  <span>Dahili 360° Teşhis (&ldquo;Dahili Neden Çalmıyor?&rdquo;)</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Bir abonenin aktif profilini, yönlendirme/DND kurallarını, tüm SIP/WebPhone/Mobil cihaz kayıtlarını, Güvenlik Kalkanı IP engelini ve kuyruk/mola durumunu tek ekranda denetler.
+                </p>
+              </div>
+              {extDiagResult?.checked_at && (
+                <span className="text-[11px] font-mono font-bold text-slate-400">
+                  Son Tarama: {extDiagResult.checked_at}
+                </span>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                runExtensionDiagnostics();
+              }}
+              className="flex flex-wrap items-center gap-2.5"
+            >
+              {extUsersList.length > 0 && (
+                <select
+                  value={extUsersList.some((u) => String(u.extension) === String(extDiagInput)) ? String(extDiagInput) : ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val) {
+                      setExtDiagInput(val);
+                      runExtensionDiagnostics(val);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 min-w-[230px] focus:outline-none focus:ring-2 focus:ring-primary/40"
+                >
+                  <option value="">Kullanıcı / Dahili Seçin...</option>
+                  {extUsersList.map((u) => (
+                    <option key={u.id || u.extension} value={String(u.extension)}>
+                      {u.extension} — {u.full_name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div className="relative flex-1 min-w-[160px] max-w-[220px]">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={extDiagInput}
+                  onChange={(e) => setExtDiagInput(e.target.value)}
+                  placeholder="Dahili no (örn. 1000)"
+                  className="w-full pl-8 pr-3 py-2 rounded-xl text-xs font-mono font-bold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={extDiagLoading}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-50 ${bg} ${hover}`}
+              >
+                <RefreshCw size={13} className={extDiagLoading ? "animate-spin" : ""} />
+                <span>{extDiagLoading ? "Taranıyor..." : "360° Teşhis Et"}</span>
+              </button>
+
+              {extDiagResult?.user?.extension && (
+                <div className="flex items-center gap-2 ml-auto flex-wrap">
+                  <button
+                    type="button"
+                    disabled={Boolean(extTestCalling)}
+                    onClick={() => triggerExtensionTestCall("ring_playback")}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${lightBg} ${text} ${borderLight} hover:opacity-90`}
+                    title="Seçili dahiliyi çaldırır; açıldığında onay tonları çalar"
+                  >
+                    <PhoneCall size={13} />
+                    <span>{extTestCalling === "ring_playback" ? "Aranıyor..." : "Zil Testi Gönder"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(extTestCalling)}
+                    onClick={() => triggerExtensionTestCall("echo")}
+                    className="px-3.5 py-2 rounded-xl text-xs font-extrabold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                    title="Seçili dahiliyi çaldırır; açıldığında kendi sesinizi geri duyarak 2 yönlü ses (RTP) testi yaparsınız"
+                  >
+                    <Volume2 size={13} />
+                    <span>{extTestCalling === "echo" ? "Başlatılıyor..." : "2 Yönlü Ses (Yankı) Testi"}</span>
+                  </button>
+                </div>
+              )}
+            </form>
+
+            {extTestFeedback && (
+              <div
+                className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                  extTestFeedback.ok
+                    ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
+                    : "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300"
+                }`}
+              >
+                {extTestFeedback.ok ? <CheckCircle size={15} className="shrink-0" /> : <AlertTriangle size={15} className="shrink-0" />}
+                <span>{extTestFeedback.message}</span>
+              </div>
+            )}
+
+            {extDiagError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 text-xs font-semibold text-rose-700 dark:text-rose-400">
+                {extDiagError}
+              </div>
+            )}
+
+            {extDiagResult && (
+              <div className="space-y-4">
+                {/* Overall Verdict Banner */}
+                <div
+                  className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+                    extDiagResult.verdict?.status === "error"
+                      ? "bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60"
+                      : extDiagResult.verdict?.status === "warning"
+                      ? "bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60"
+                      : "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        extDiagResult.verdict?.status === "error"
+                          ? "bg-rose-600 text-white"
+                          : extDiagResult.verdict?.status === "warning"
+                          ? "bg-amber-500 text-white"
+                          : "bg-emerald-600 text-white"
+                      }`}
+                    >
+                      {extDiagResult.verdict?.status === "ok" ? <UserCheck size={18} /> : <AlertTriangle size={18} />}
+                    </div>
+                    <div>
+                      <div className="text-sm font-black text-slate-900 dark:text-white">
+                        {extDiagResult.verdict?.title}
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                        {extDiagResult.verdict?.summary}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] font-bold">
+                    <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                      {extDiagResult.user?.full_name} ({extDiagResult.user?.extension})
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                      Profil: {extDiagResult.user?.active_profile_label}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 6-Card Diagnostic Checklist */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {(extDiagResult.checks || []).map((chk) => {
+                    const isErr = chk.status === "error";
+                    const isWarn = chk.status === "warning";
+                    return (
+                      <div
+                        key={chk.id}
+                        className={`p-3.5 rounded-xl border space-y-1.5 ${
+                          isErr
+                            ? "bg-rose-50/50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/60"
+                            : isWarn
+                            ? "bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/60"
+                            : "bg-slate-50/70 dark:bg-slate-950/70 border-slate-200/80 dark:border-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                            {chk.title}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              isErr
+                                ? "bg-rose-600 text-white"
+                                : isWarn
+                                ? "bg-amber-500 text-white"
+                                : "bg-emerald-600 text-white"
+                            }`}
+                          >
+                            {isErr ? "Engel" : isWarn ? "Dikkat" : "Tamam"}
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                          {chk.detail}
+                        </p>
+                        {chk.hint && (
+                          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-800/70">
+                            Çözüm: {chk.hint}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Registered Devices Table */}
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      Tanımlı Cihazlar &amp; Canlı SIP Kayıtları ({extDiagResult.online_devices_count}/{extDiagResult.devices?.length || 0} Çevrimiçi)
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-100 dark:border-slate-800 text-[10.5px] uppercase text-slate-400">
+                          <th className="py-2 px-3 font-bold">Durum</th>
+                          <th className="py-2 px-3 font-bold">Cihaz / Endpoint</th>
+                          <th className="py-2 px-3 font-bold">IP &amp; Port</th>
+                          <th className="py-2 px-3 font-bold">Protokol</th>
+                          <th className="py-2 px-3 font-bold">Gecikme (RTT)</th>
+                          <th className="py-2 px-3 font-bold">İstemci / User-Agent</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                        {(extDiagResult.devices || []).map((dev, idx) => (
+                          <tr key={`${dev.endpoint}-${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td className="py-2.5 px-3">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                  dev.online
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                                }`}
+                              >
+                                {dev.online ? <Wifi size={10} /> : <WifiOff size={10} />}
+                                {dev.online ? "Çevrimiçi" : "Çevrimdışı"}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100">
+                              <div>{dev.label}</div>
+                              <div className="font-mono text-[10px] text-slate-400">{dev.endpoint}</div>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                              {dev.ip ? `${dev.ip}${dev.port ? `:${dev.port}` : ""}` : "-"}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                              {dev.transport || "-"}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                              {dev.rtt_ms !== null && dev.rtt_ms !== undefined ? `${dev.rtt_ms} ms` : "-"}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 max-w-[240px] truncate" title={dev.user_agent || ""}>
+                              {dev.user_agent || "-"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Bottom 2 Columns: Queues & Recent Security Events */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-2">
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-white flex items-center justify-between">
+                      <span>Bağlı ACD Kuyrukları &amp; Mola Durumu</span>
+                      {extDiagResult.queue_state?.active_break && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
+                          Molada: {extDiagResult.queue_state.active_break.break_name}
+                        </span>
+                      )}
+                    </div>
+                    {(extDiagResult.queue_state?.queues || []).length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Bu dahili herhangi bir ACD kuyruğunda üye değil.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {extDiagResult.queue_state.queues.map((mq) => (
+                          <div key={mq.extension} className="flex items-center justify-between px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                            <span className="font-bold text-slate-800 dark:text-slate-100">
+                              {mq.name} <span className="font-mono text-slate-400">({mq.extension})</span>
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                mq.paused
+                                  ? "bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300"
+                                  : mq.logged_in
+                                  ? "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500"
+                              }`}
+                            >
+                              {mq.paused ? "Duraklatıldı" : mq.logged_in ? "Kuyrukta Aktif" : "Çıkış Yapılmış"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-2">
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      Güvenlik Kalkanı &amp; Son 2 Saat SIP Olayları
+                    </div>
+                    {(extDiagResult.security?.blocked_ips || []).length === 0 &&
+                    (extDiagResult.security?.recent_auth_errors || []).length === 0 ? (
+                      <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
+                        <CheckCircle size={14} />
+                        <span>Bu dahili veya IP adresleri için engel ya da hatalı giriş kaydı yok.</span>
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                        {(extDiagResult.security?.blocked_ips || []).map((b, i) => (
+                          <div key={`blk-${i}`} className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-[11px] text-rose-700 dark:text-rose-300 font-semibold">
+                            <span className="font-mono font-extrabold">{b.ip}</span> — {b.reason}
+                          </div>
+                        ))}
+                        {(extDiagResult.security?.recent_auth_errors || []).map((ev, i) => (
+                          <div key={`ev-${i}`} className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+                            <span className="font-mono text-[10px] text-slate-400 mr-1.5">{String(ev.timestamp || "").slice(11, 19)}</span>
+                            <span>{ev.message}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>

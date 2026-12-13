@@ -25,7 +25,8 @@ export const EDIT_GUIDES_PART4 = {
           { name: "Konuşma Dökümü (Transkript) Popup'ı", type: "Konuşmacı Ayrımı + Zaman Damgası", defaultVal: "Müşteri / Temsilci / AI", required: false, effect: "Görüşmenin tamamını sohbet balonu düzeninde okumanızı ve kritik ifadeleri kopyalamanızı sağlar." },
           { name: "AI Görüşme Özeti & Duygu Analizi Popup'ı", type: "Otomatik Özet + Konu Etiketi + Duygu Skoru", defaultVal: "LLM Analizi", required: false, effect: "10 dakikalık bir görüşmenin ana konusunu, müşteri memnuniyetini ve alınması gereken aksiyonları 3 saniyede özetler." },
           { name: "Kalite Değerlendirmesi (QA) Puan Kartı Popup'ı", type: "0–100 Puan + Kriter Bazlı Geçti/Kaldı + Koçluk Önerisi", defaultVal: "Otomatik QA", required: false, effect: "Her bir QA sorusundan kaç puan alındığını ve temsilcinin hangi cümleyi atladığını tek tek gösterir." },
-          { name: "Temsilci Notları & Transfer Zinciri (call_legs) Alt Tablosu", type: "ACW Notu + Sonuç Kodu + Bacak Dökümü", defaultVal: "Genişletilebilir Satır", required: false, effect: "Çağrı sırasındaki tüm transfer, *8 çekme ve kuyruk geçiş adımlarını ayrı bacaklar halinde açar." }
+          { name: "Temsilci Notları & Transfer Zinciri (call_legs) Alt Tablosu", type: "ACW Notu + Sonuç Kodu + Bacak Dökümü", defaultVal: "Genişletilebilir Satır", required: false, effect: "Çağrı sırasındaki tüm transfer, *8 çekme ve kuyruk geçiş adımlarını ayrı bacaklar halinde açar." },
+          { name: "Teknik İz → Tek Tık Destek / Operatör Kanıt Paketi (.zip)", type: "01_analiz.txt + 02_core.log + 03_sip.pcap + 04_nat_maskeli.txt", defaultVal: "KVKK Şifre Maskeli", required: false, effect: "Operatör veya 2. seviye destek ekibine tek seferde eksiksiz kanıt iletmek için o çağrının tüm teknik çıktıları ile parolaları gizlenmiş NAT/Trunk özetini tek .zip dosyasında paketler." }
         ]
       }
     ]

@@ -293,15 +293,15 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
     number: "49",
     groupId: "yonetim",
     category: "Yönetim & Sistem Ayarları",
-    title: "Sorun İnceleme (Web sngrep, SIP ALG & NAT Denetimi, PCAP & Ping/Traceroute)",
-    shortTitle: "Sorun İnceleme (SIP/ALG/PCAP)",
+    title: "Sorun İnceleme (Web sngrep, Dahili 360° Teşhis, SIP ALG/NAT, PCAP & Ping/Traceroute)",
+    shortTitle: "Sorun İnceleme (SIP/Teşhis/PCAP)",
     menuPath: "Yönetim & Ayarlar → Sorun İnceleme",
     pbxRoute: "/?tab=troubleshooting",
     permissions: ["troubleshooting:access"],
-    badge: "Ping • Traceroute • SIP Capture • Web sngrep • SIP ALG & NAT",
-    readMinutes: 11,
+    badge: "Ping • Traceroute • SIP Capture • sngrep • ALG/NAT • Dahili 360° Teşhis",
+    readMinutes: 13,
     summary:
-      "SSH açmadan web arayüzünden Ping, Traceroute, ham SIP paket yakalama (.pcap), Web sngrep akış diyagramı ve otomatik SIP ALG / Çift NAT denetimiyle ses ve bağlantı sorunlarını incelemenizi sağlar.",
+      "SSH açmadan web arayüzünden Ping, Traceroute, ham SIP paket yakalama (.pcap), Web sngrep akış diyagramı, otomatik SIP ALG / Çift NAT denetimi ve Dahili 360° Teşhis ('Dahili Neden Çalmıyor?' + Zil/Yankı Testi) araçlarıyla tüm ses ve bağlantı sorunlarını tek yerden incelemenizi sağlar.",
     screenshots: [
       {
         src: "/screenshots/tabs/troubleshooting/04-sngrep.jpg",
@@ -314,7 +314,8 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
       { field: "Sekme 2: Traceroute (Ağ Rotası & Hop Analizi)", type: "Ağ Geçidi (Hop) İzi", defaultVal: "Maks. 15 Hop", required: false, description: "Santral ile operatör veya uzak şube arasındaki her yönlendiriciyi (hop) gecikme değerleriyle listeler; ICMP filtreli (`* * *`) veya dar boğaz oluşturan noktaları tespit eder." },
       { field: "Sekme 3: SIP Capture Yakalama & PCAP Arşivi", type: "Canlı Packet Sniffer", defaultVal: "Port 5060/5061/5160/8089", required: false, description: "Ham SIP paketlerini IP, port, metot (INVITE/REGISTER/OPTIONS/BYE/4xx-5xx) ve içerik bazında canlı filtreler; yakalanan akışı indirir veya sunucuya `.pcap` kaydı olarak arşivler." },
       { field: "Sekme 4: sngrep (Ladder Diyagram & .PCAP)", type: "Call-ID Bazlı Diyalog", defaultVal: "İstemci ↔ PBX ↔ Operatör", required: false, description: "SIP mesajlarını çağrı oturumlarına gruplar; İstemci, Santral PBX ve Dış Hat arasında görsel ok diyagramı, ham SIP/SDP inceleyici ve tek tık Wireshark/sngrep `.pcap` indirme sunar." },
-      { field: "Sekme 5: Otomatik SIP ALG & Çift NAT (Double-NAT / CGNAT) Denetimi", type: "Tek Tık Başlık & Contact Analizi", defaultVal: "/diagnostics/alg-audit", required: false, description: "Yakalanan SIP INVITE/REGISTER başlıklarındaki Via, Contact ve SDP IP'lerini, aktif Asterisk PJSIP uç noktalarını ve sunucu NAT ayarını tarar. Kısmi SIP ALG bozulması, 5060 port yeniden yazma çakışması, CGNAT (100.64.x.x) ve Çift NAT bulgularını marka bazlı çözüm önerileriyle (FortiGate, MikroTik vb.) listeler." }
+      { field: "Sekme 5: Otomatik SIP ALG & Çift NAT (Double-NAT / CGNAT) Denetimi", type: "Tek Tık Başlık & Contact Analizi", defaultVal: "/diagnostics/alg-audit", required: false, description: "Yakalanan SIP INVITE/REGISTER başlıklarındaki Via, Contact ve SDP IP'lerini, aktif Asterisk PJSIP uç noktalarını ve sunucu NAT ayarını tarar. Kısmi SIP ALG bozulması, 5060 port yeniden yazma çakışması, CGNAT (100.64.x.x) ve Çift NAT bulgularını marka bazlı çözüm önerileriyle (FortiGate, MikroTik vb.) listeler." },
+      { field: "Sekme 6: Dahili 360° Teşhis ('Dahili Neden Çalmıyor?') & Zil / Yankı Testi", type: "Canlı Abone & Cihaz Denetimi", defaultVal: "/extension-diagnostics", required: false, description: "Seçilen dahilinin hesap aktifliğini, aktif profil ve DND/yönlendirme kurallarını, bağlı tüm WebPhone/Runa Mobil/IP Telefon cihazlarını (IP, port, protokol, RTT ms, User-Agent), Güvenlik Kalkanı IP engelini, son 2 saatteki SIP kimlik doğrulama hatalarını ve kuyruk/mola durumunu tek ekranda yeşil/sarı/kırmızı kontrol kartlarıyla özetler. Tek tıkla 'Zil Testi' veya '2 Yönlü Ses (Yankı) Testi' çağrısı göndererek fiziki erişim gerekmeden ses hattını doğrular." }
     ],
     sections: [
       {
@@ -340,7 +341,7 @@ curl -X POST https://<alt-alan-adiniz>.nornia.com.tr/api/pms/checkout \\
       { problem: "Canlı yakalamayı başlattım ama hiç paket görünmüyor", cause: "O esnada yeni SIP trafiği oluşmamış veya filtre kutusunda eski bir numara yazılı kalmış.", solution: "Arama filtresini temizleyin ve test amaçlı bir dahili veya dış arama gerçekleştirin." }
     ],
     relatedPages: ["dis-hat-tanimi", "santral-entegrasyonu-ve-nat", "rapor-voip-kalite-mos"],
-    relatedApis: ["GET /api/sip-debugger/calls", "GET /api/sip-debugger/calls/{call_id}/pcap", "POST /api/sip-debugger/diagnostics/ping", "POST /api/sip-debugger/diagnostics/traceroute", "GET /api/sip-debugger/diagnostics/alg-audit"]
+    relatedApis: ["GET /api/sip-debugger/calls", "GET /api/sip-debugger/calls/{call_id}/pcap", "POST /api/sip-debugger/diagnostics/ping", "POST /api/sip-debugger/diagnostics/traceroute", "GET /api/sip-debugger/diagnostics/alg-audit", "GET /api/sip-debugger/extension-diagnostics", "POST /api/sip-debugger/extension-test-call"]
   },
   {
     id: "guvenlik-kalkani",

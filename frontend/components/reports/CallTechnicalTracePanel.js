@@ -4,6 +4,7 @@ import {
   Clipboard,
   Check,
   Download,
+  Archive,
   Terminal,
   Network,
   Search,
@@ -216,6 +217,7 @@ export default function CallTechnicalTracePanel({
   const [copiedLogs, setCopiedLogs] = useState(false);
   const [copiedRawSip, setCopiedRawSip] = useState(false);
   const [downloadingPcap, setDownloadingPcap] = useState(false);
+  const [downloadingBundle, setDownloadingBundle] = useState(false);
   const [isLogFullscreen, setIsLogFullscreen] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState("diagnostics"); // "diagnostics" | "sip" | "core_log"
   const [aiDiagState, setAiDiagState] = useState(null);
@@ -499,6 +501,36 @@ export default function CallTechnicalTracePanel({
     }
   };
 
+  const handleDownloadSupportBundle = async () => {
+    if (!callId || downloadingBundle) return;
+    setDownloadingBundle(true);
+    try {
+      const proto = typeof window !== "undefined" ? window.location.protocol : "https:";
+      const tid = typeof window !== "undefined" ? (localStorage.getItem("active_tenant_id") || "tenant-default") : "tenant-default";
+      const token = typeof window !== "undefined" ? (localStorage.getItem("nornia_auth_token") || sessionStorage.getItem("nornia_auth_token") || localStorage.getItem("aida_token") || sessionStorage.getItem("aida_token") || localStorage.getItem("token") || "") : "";
+      const res = await fetch(`${proto}//${backendHost}/api/calls/${encodeURIComponent(callId)}/technical-trace/support-bundle`, {
+        headers: {
+          "X-Tenant-ID": tid,
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      if (!res.ok) throw new Error("Destek paketi oluşturulamadı");
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `nornia_destek_${String(callId).slice(0, 12)}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error("Support bundle download error:", e);
+    } finally {
+      setDownloadingBundle(false);
+    }
+  };
+
   const handleCopyLogs = () => {
     if (!filteredLogs.length) return;
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -604,6 +636,16 @@ export default function CallTechnicalTracePanel({
               UID: {traceData.asterisk_uniqueid}
             </span>
           )}
+          <button
+            type="button"
+            onClick={handleDownloadSupportBundle}
+            disabled={!callId || downloadingBundle}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${lightBg} ${text} ${borderLight} hover:opacity-90 shadow-xs flex items-center gap-1.5 shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed`}
+            title="Otomatik sorun analizi, Asterisk Core logu, SIP .pcap ve maskeli NAT/Trunk özetini tek .zip destek paketi olarak indir"
+          >
+            <Archive size={12} />
+            <span>{downloadingBundle ? "..." : "Destek Paketi (.zip)"}</span>
+          </button>
           <button
             type="button"
             onClick={handleDownloadPcap}

@@ -40387,6 +40387,910 @@ async def download_call_technical_trace_pcap_endpoint(
     )
 
 
+@app.get("/api/calls/{call_id}/technical-trace/support-bundle")
+async def download_call_support_bundle_zip_endpoint(
+    call_id: str,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """Generates a single KVKK-safe .zip Support/Operator Evidence Bundle containing:
+    1) Automated Root-Cause & Call Quality Report (.txt)
+    2) Call-scoped Asterisk Core Log (.log)
+    3) Wireshark/sngrep SIP Signaling Capture (.pcap)
+    4) Masked SIP Trunk & PJSIP NAT Configuration Summary (.txt)
+    """
+    import zipfile
+    from backend.services.call_trace_archive_service import (
+        deserialize_technical_trace_payload,
+        generate_pcap_bytes_from_trace,
+    )
+
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    cid = str(call_id or "").strip()
+    db_call = await db.get(Call, cid)
+    if not db_call:
+        raise HTTPException(status_code=404, detail="Çağrı kaydı bulunamadı.")
+    c_tid = getattr(db_call, "tenant_id", None) or "tenant-default"
+    if not is_global_tenant(tenant_id):
+        if is_default_tenant(tenant_id):
+            if c_tid not in ("tenant-default", "default", None, ""):
+                raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+        elif c_tid != tenant_id:
+            raise HTTPException(status_code=403, detail="Bu çağrıya erişim yetkiniz yok.")
+
+    trace_row = None
+    try:
+        trace_row = await db.get(CallTechnicalTrace, cid)
+    except Exception:
+        trace_row = None
+
+    call_dict = _serialize_call_for_trace(db_call)
+    q_metrics = await _load_quality_summary_for_trace(db, cid)
+    trace_payload = deserialize_technical_trace_payload(call_dict, trace_row, quality_metrics=q_metrics)
+    pcap_bytes = generate_pcap_bytes_from_trace(call_dict, trace_row)
+
+    # 1) Build Human-Readable Root-Cause + Quality + Chronology Report
+    now_trt = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+    diag = trace_payload.get("diagnostics") or {}
+    ai_diag = trace_payload.get("ai_diagnosis") or {}
+    chronology = trace_payload.get("chronology") or []
+    asterisk_logs = trace_payload.get("asterisk_logs") or []
+
+    report_lines = [
+        "======================================================================",
+        "  NORNIA IP PBX — ÇAĞRI TEKNİK DESTEK & OPERATÖR KANIT RAPORU",
+        "======================================================================",
+        f"Oluşturulma Zamanı (TRT) : {now_trt.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"Call ID (UUID)           : {cid}",
+        f"Asterisk UniqueID        : {trace_payload.get('asterisk_uniqueid') or '-'}",
+        f"Tenant                   : {c_tid}",
+        f"Arayan (Caller)          : {call_dict.get('caller_number') or '-'}",
+        f"Aranan / DID             : {call_dict.get('did_number') or call_dict.get('called_number') or '-'}",
+        f"Yön / Durum              : {call_dict.get('direction') or '-'} / {call_dict.get('status') or '-'} ({call_dict.get('disposition') or '-'})",
+        f"Konuşma / Çalma Süresi   : {call_dict.get('duration') or 0} sn / {call_dict.get('ring_duration') or 0} sn",
+        f"Kapanma Kaynağı / Nedeni : {call_dict.get('ended_by') or '-'} / {call_dict.get('hangup_cause') or '-'}",
+        f"Kullanılan Cihaz         : {call_dict.get('device_info') or '-'}",
+        f"SIP Paket Sayısı         : {len(trace_payload.get('sip_packets') or [])}",
+        f"Asterisk Log Satırı      : {len(asterisk_logs)}",
+        "",
+        "----------------------------------------------------------------------",
+        "  1. OTOMATİK SORUN TESPİT SONUCU",
+        "----------------------------------------------------------------------",
+        f"Seviye / Başlık          : [{str(diag.get('severity') or 'info').upper()}] {diag.get('title') or 'Kayıt yok'}",
+        f"Sorumlu Taraf            : {diag.get('responsible_party') or '-'}",
+        f"Özet                     : {diag.get('summary') or '-'}",
+    ]
+    rec_actions = diag.get("recommended_actions") or []
+    if rec_actions:
+        report_lines.append("Önerilen Aksiyonlar      :")
+        for idx, act in enumerate(rec_actions, 1):
+            report_lines.append(f"  {idx}. {act}")
+    ev_items = diag.get("evidence") or []
+    if ev_items:
+        report_lines.append("Tespit Kanıtları         :")
+        for ev in ev_items:
+            report_lines.append(f"  - {ev}")
+
+    if isinstance(ai_diag, dict) and ai_diag.get("summary"):
+        report_lines.extend([
+            "",
+            "----------------------------------------------------------------------",
+            "  2. YAPAY ZEKA (AI) DERİN KÖK NEDEN ANALİZİ",
+            "----------------------------------------------------------------------",
+            f"Kök Neden                : {ai_diag.get('root_cause') or '-'}",
+            f"Sorumlu Taraf            : {ai_diag.get('responsible_party') or '-'}",
+            f"Özet                     : {ai_diag.get('summary') or '-'}",
+        ])
+        for idx, st in enumerate(ai_diag.get("solution_steps") or [], 1):
+            report_lines.append(f"  {idx}. {st}")
+        if ai_diag.get("customer_reply_draft"):
+            report_lines.extend(["", f"Ticket / Operatör Özet Metni: {ai_diag.get('customer_reply_draft')}"])
+
+    if isinstance(q_metrics, dict) and q_metrics:
+        report_lines.extend([
+            "",
+            "----------------------------------------------------------------------",
+            "  3. SES KALİTESİ & RTP / JITTER METRİKLERİ",
+            "----------------------------------------------------------------------",
+            f"MOS Puanı                : {q_metrics.get('mos') if q_metrics.get('mos') is not None else '-'}",
+            f"Jitter (ms)              : {q_metrics.get('jitter_ms') if q_metrics.get('jitter_ms') is not None else '-'}",
+            f"Gecikme RTT (ms)         : {q_metrics.get('rtt_ms') if q_metrics.get('rtt_ms') is not None else '-'}",
+            f"Paket Kaybı (%)          : {q_metrics.get('packet_loss_pct') if q_metrics.get('packet_loss_pct') is not None else '-'}",
+            f"Codec                    : {q_metrics.get('codec') or '-'}",
+            f"Medya Arayüzü / Yol      : {q_metrics.get('interface_summary') or q_metrics.get('network_interface') or '-'}",
+        ])
+
+    if chronology:
+        report_lines.extend([
+            "",
+            "----------------------------------------------------------------------",
+            "  4. ÇAĞRI KRONOLOJİSİ (SANİYE BAZLI AKIŞ)",
+            "----------------------------------------------------------------------",
+        ])
+        for step in chronology:
+            ts_s = str(step.get("timestamp") or step.get("time") or "-")
+            op_s = str(step.get("action") or step.get("step") or "-")
+            inf_s = str(step.get("detail") or step.get("info") or "-")
+            report_lines.append(f"  [{ts_s}] {op_s} -> {inf_s}")
+
+    # 4) Build Masked SIP Trunk & NAT Configuration Summary (KVKK / Secret-Safe)
+    nat_cfg = settings_db.get("nat", {}) if isinstance(settings_db.get("nat"), dict) else {}
+    local_nets = nat_cfg.get("local_nets") or []
+    if isinstance(local_nets, list):
+        local_nets_str = ", ".join(str(x) for x in local_nets) if local_nets else "-"
+    else:
+        local_nets_str = str(local_nets or "-")
+
+    cfg_lines = [
+        "======================================================================",
+        "  NORNIA IP PBX — MASKELENMİŞ NAT & SIP TRUNK KONFİGÜRASYON ÖZETİ",
+        "  (Tüm parola, secret ve kimlik doğrulama anahtarları gizlenmiştir)",
+        "======================================================================",
+        f"Dışa Aktarım (TRT)       : {now_trt.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"Tenant                   : {c_tid}",
+        "",
+        "[PJSIP NAT Ayarları]",
+        f"  NAT Aktif              : {bool(nat_cfg.get('enabled', False))}",
+        f"  Dış IP (extern_ip)     : {nat_cfg.get('extern_ip') or '-'}",
+        f"  Yerel Ağlar (local_net): {local_nets_str}",
+        "",
+        "[SIP Dış Hatlar (Trunks — Parolalar Maskeli)]",
+    ]
+    try:
+        tr_res = await db.execute(select(Trunk))
+        tr_rows = tr_res.scalars().all()
+        matched_trunks = []
+        for tr in tr_rows:
+            t_tid = getattr(tr, "tenant_id", None) or "tenant-default"
+            if is_default_tenant(c_tid):
+                if t_tid not in ("tenant-default", "default", None, ""):
+                    continue
+            elif t_tid != c_tid:
+                continue
+            matched_trunks.append(tr)
+        if not matched_trunks:
+            cfg_lines.append("  (Bu tenant için kayıtlı SIP trunk bulunamadı.)")
+        for tr in matched_trunks:
+            cfg_lines.extend([
+                f"  - Trunk Adı   : {tr.trunk_name} (Aktif: {bool(tr.is_active)})",
+                f"    Tip / Prot  : {tr.trunk_type} / {tr.protocol} | Host: {tr.host or '-'}:{tr.port or 5060}",
+                f"    DID / Codec : {tr.did_number or '-'} | {tr.codec or '-'}",
+                f"    Kullanıcı   : {tr.username or '-'} | Şifre: ***MASKED***",
+            ])
+    except Exception as e_tr:
+        cfg_lines.append(f"  (Trunk özeti okunamadı: {e_tr})")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("01_otomatik_sorun_analizi.txt", "\n".join(report_lines).encode("utf-8"))
+        if asterisk_logs:
+            zf.writestr("02_asterisk_core.log", "\n".join(str(x) for x in asterisk_logs).encode("utf-8"))
+        else:
+            zf.writestr("02_asterisk_core.log", "Bu çağrı için arşivlenmiş Asterisk Core log satırı bulunamadı.\n".encode("utf-8"))
+        if pcap_bytes:
+            zf.writestr("03_sip_sinyallesme.pcap", pcap_bytes)
+        else:
+            zf.writestr(
+                "03_sip_sinyallesme_NOT.txt",
+                "Bu çağrı için arşivlenmiş SIP paketi (.pcap) bulunamadı.\n".encode("utf-8"),
+            )
+        zf.writestr("04_sip_ve_nat_ozeti_maskeli.txt", "\n".join(cfg_lines).encode("utf-8"))
+
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", cid)[:16] or "call"
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="nornia_destek_{safe_id}.zip"'},
+    )
+
+
+def _safe_parse_json_dict(val) -> dict:
+    if isinstance(val, dict):
+        return val
+    if isinstance(val, str) and val.strip():
+        try:
+            parsed = json.loads(val)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return {}
+
+
+def _safe_parse_json_list(val) -> list:
+    if isinstance(val, list):
+        return val
+    if isinstance(val, str) and val.strip():
+        try:
+            parsed = json.loads(val)
+            if isinstance(parsed, list):
+                return parsed
+        except Exception:
+            pass
+    return []
+
+
+def _collect_live_pjsip_contacts_sync() -> dict:
+    """Runs `asterisk -rx 'pjsip show contacts'` with a strict 2s timeout to extract
+    live Contact URI, IP, port, status (Avail/Unavail) and RTT (ms) per endpoint."""
+    contacts_by_ep = {}
+    try:
+        proc = subprocess.run(
+            ["asterisk", "-rx", "pjsip show contacts"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            return contacts_by_ep
+        for raw_ln in proc.stdout.splitlines():
+            ln = raw_ln.strip()
+            if not ln.startswith("Contact:"):
+                continue
+            # Example: Contact:  1000/sip:1000@78.189.10.2:54321;transport=ws  hash  Avail  24.123
+            parts = ln.split()
+            if len(parts) < 4:
+                continue
+            uri_token = parts[1]
+            if "/" not in uri_token:
+                continue
+            ep_name, sip_uri = uri_token.split("/", 1)
+            status_str = parts[3] if len(parts) >= 4 else ""
+            rtt_val = None
+            if len(parts) >= 5:
+                try:
+                    rtt_val = round(float(parts[4]), 1)
+                except Exception:
+                    rtt_val = None
+            ip_m = re.search(r"@([0-9]{1,3}(?:\.[0-9]{1,3}){3})(?::(\d+))?", sip_uri)
+            tr_m = re.search(r"transport=([a-zA-Z0-9_-]+)", sip_uri, re.IGNORECASE)
+            contacts_by_ep.setdefault(ep_name.strip(), []).append({
+                "uri": sip_uri,
+                "ip": ip_m.group(1) if ip_m else "",
+                "port": int(ip_m.group(2)) if (ip_m and ip_m.group(2)) else None,
+                "transport": (tr_m.group(1).upper() if tr_m else "UDP"),
+                "status": status_str,
+                "online": status_str.lower() in ("avail", "nonqual", "created", "ok"),
+                "rtt_ms": rtt_val,
+            })
+    except Exception:
+        pass
+    return contacts_by_ep
+
+
+def _collect_live_queue_member_status_sync(ext: str) -> dict:
+    """Inspects live Asterisk `queue show` for member login/pause/inuse state (2s timeout)."""
+    info = {}
+    ext_s = str(ext or "").strip()
+    if not ext_s:
+        return info
+    try:
+        proc = subprocess.run(
+            ["asterisk", "-rx", "queue show"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            return info
+        cur_q = ""
+        for raw_ln in proc.stdout.splitlines():
+            ln = raw_ln.rstrip()
+            if ln and not ln.startswith(" ") and " has " in ln:
+                cur_q = ln.split()[0].strip()
+                continue
+            if not cur_q:
+                continue
+            if f"/{ext_s}@" in ln or f"/{ext_s} " in ln or f"/{ext_s})" in ln:
+                low = ln.lower()
+                info[cur_q] = {
+                    "logged_in": True,
+                    "paused": "(paused" in low,
+                    "in_use": "(in use)" in low or "(busy)" in low,
+                    "unavailable": "(unavailable)" in low or "(invalid)" in low,
+                    "raw": ln.strip(),
+                }
+    except Exception:
+        pass
+    return info
+
+
+@app.get("/api/sip-debugger/extension-diagnostics")
+async def get_extension_360_diagnostics_endpoint(
+    extension: str = "",
+    user_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """360-degree live subscriber diagnostic ('Dahili Neden Çalmıyor?'):
+    Checks account active state, active profile & forwarding/DND rules, all configured SIP/WebRTC/Mobile
+    devices with live registration/IP/RTT, Security Shield IP blocks & recent auth errors, queue/break status,
+    and active call state."""
+    from backend.services.ami_manager import (
+        registered_endpoints,
+        get_extension_call_state,
+    )
+
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    ext_q = str(extension or "").strip()
+
+    # Locate SystemUser within tenant scope
+    q = select(SystemUser)
+    if user_id is not None:
+        q = q.where(SystemUser.id == user_id)
+    elif ext_q:
+        q = q.where(SystemUser.extension == ext_q)
+    else:
+        raise HTTPException(status_code=400, detail="Lütfen bir dahili numarası veya kullanıcı seçin.")
+
+    res = await db.execute(q)
+    candidates = res.scalars().all()
+    target_user = None
+    for u in candidates:
+        u_tid = getattr(u, "tenant_id", None) or "tenant-default"
+        if is_global_tenant(tenant_id):
+            target_user = u
+            break
+        if is_default_tenant(tenant_id):
+            if u_tid in ("tenant-default", "default", None, ""):
+                target_user = u
+                break
+        elif u_tid == tenant_id:
+            target_user = u
+            break
+
+    if not target_user:
+        raise HTTPException(status_code=404, detail=f"Dahili '{ext_q or user_id}' bu tenant içinde bulunamadı.")
+
+    ext = str(target_user.extension or "").strip()
+    u_tid = getattr(target_user, "tenant_id", None) or "tenant-default"
+    sip_user = str(target_user.sip_username or "").strip()
+
+    # 1) Profile & Forwarding Rules
+    active_profile_id = str(target_user.active_profile or "available").strip() or "available"
+    profiles_list = _safe_parse_json_list(target_user.profiles)
+    active_profile_obj = None
+    for p in profiles_list:
+        if isinstance(p, dict) and str(p.get("id") or "") == active_profile_id:
+            active_profile_obj = p
+            break
+    profile_labels = {
+        "available": "Müsait",
+        "away": "Dışarıda",
+        "meeting": "Toplantı",
+        "other": "Diğer",
+    }
+    active_profile_label = (
+        (active_profile_obj.get("name") if isinstance(active_profile_obj, dict) else None)
+        or profile_labels.get(active_profile_id, active_profile_id)
+    )
+
+    fwd_always = _safe_parse_json_dict(target_user.forwarding_always)
+    fwd_busy = _safe_parse_json_dict(target_user.forwarding_busy)
+    fwd_no_ans = _safe_parse_json_dict(target_user.forwarding_no_answer)
+    ai_sec = _safe_parse_json_dict(target_user.ai_secretary)
+    follow_me = _safe_parse_json_dict(target_user.follow_me)
+
+    # Profile-level overrides (if present on active profile)
+    prof_ring_devices = None
+    prof_dnd = False
+    if isinstance(active_profile_obj, dict):
+        if isinstance(active_profile_obj.get("ring_devices"), list):
+            prof_ring_devices = active_profile_obj.get("ring_devices")
+        prof_dnd = bool(active_profile_obj.get("dnd") or active_profile_obj.get("block_calls"))
+        p_fwd = active_profile_obj.get("forwarding_always") or (active_profile_obj.get("forwarding") or {}).get("always")
+        if isinstance(p_fwd, dict) and p_fwd.get("active"):
+            fwd_always = p_fwd
+
+    # 2) Live Registered Devices (PJSIP Contacts + AMI registered_endpoints)
+    live_pjsip_contacts = await asyncio.to_thread(_collect_live_pjsip_contacts_sync)
+    sip_devices_cfg = _safe_parse_json_list(target_user.sip_devices)
+
+    devices_out = []
+    seen_ep_keys = set()
+    known_ips = set()
+
+    def _inspect_endpoint(ep_id: str, label: str, dev_type: str, transport_hint: str = ""):
+        ep_clean = str(ep_id or "").strip()
+        if not ep_clean or ep_clean in seen_ep_keys:
+            return
+        seen_ep_keys.add(ep_clean)
+
+        pjsip_hits = live_pjsip_contacts.get(ep_clean) or []
+        ami_online = ep_clean in registered_endpoints
+        ami_ip = registered_endpoints.get_ip(ep_clean) if ami_online else ""
+        ami_meta = registered_endpoints.get_meta(key=ep_clean, ip=ami_ip) if ami_online else {}
+
+        online = bool(ami_online or any(c.get("online") for c in pjsip_hits))
+        best_c = next((c for c in pjsip_hits if c.get("online")), pjsip_hits[0] if pjsip_hits else None)
+        client_ip = (best_c.get("ip") if best_c and best_c.get("ip") else "") or ami_ip or ""
+        if client_ip:
+            known_ips.add(client_ip)
+        ua_str = str(ami_meta.get("user_agent") or ami_meta.get("device_model") or "").strip()
+        if not ua_str and (ami_meta.get("browser") or ami_meta.get("os")):
+            ua_str = f"{ami_meta.get('browser') or ''} / {ami_meta.get('os') or ''}".strip(" /")
+        devices_out.append({
+            "endpoint": ep_clean,
+            "label": label,
+            "device_type": dev_type,
+            "online": online,
+            "ip": client_ip,
+            "port": best_c.get("port") if best_c else None,
+            "transport": (best_c.get("transport") if best_c else "") or transport_hint or "WSS",
+            "rtt_ms": best_c.get("rtt_ms") if best_c else None,
+            "user_agent": ua_str,
+            "contact_count": len(pjsip_hits) if pjsip_hits else (1 if ami_online else 0),
+        })
+
+    # Primary WebRTC / Runa endpoint
+    if sip_user:
+        _inspect_endpoint(sip_user, "WebPhone / Runa (Birincil WebRTC)", "webrtc", "WSS")
+    _inspect_endpoint(ext, f"Dahili {ext} (Ana Endpoint)", "extension", str(target_user.transport or "UDP"))
+
+    for idx_d, dev in enumerate(sip_devices_cfg, 1):
+        if not isinstance(dev, dict):
+            continue
+        dev_ep = str(dev.get("sip_username") or dev.get("username") or dev.get("id") or "").strip()
+        dev_name = str(dev.get("name") or dev.get("label") or f"SIP Cihazı {idx_d}").strip()
+        dev_type = str(dev.get("device_type") or dev.get("type") or "deskphone").strip()
+        dev_tr = str(dev.get("transport") or "UDP").upper()
+        if dev_ep:
+            _inspect_endpoint(dev_ep, dev_name, dev_type, dev_tr)
+
+    online_devices_count = sum(1 for d in devices_out if d.get("online"))
+
+    # 3) Security Shield IP Block & Recent SIP Auth Errors
+    blocked_list = settings_db.get("security_blocked_ips", []) or []
+    matched_blocks = []
+    for blk in blocked_list:
+        if not isinstance(blk, dict):
+            continue
+        b_ip = str(blk.get("ip") or "").strip()
+        b_reason = str(blk.get("reason") or "")
+        if (b_ip and b_ip in known_ips) or (ext and ext in b_reason) or (sip_user and sip_user in b_reason):
+            matched_blocks.append({
+                "ip": b_ip,
+                "reason": b_reason or "Güvenlik Kalkanı Engeli",
+                "blocked_at": blk.get("blocked_at") or blk.get("timestamp") or "",
+            })
+
+    recent_auth_errors = []
+    try:
+        since_dt = datetime.datetime.utcnow() - datetime.timedelta(hours=2)
+        ev_res = await db.execute(
+            select(EventLog)
+            .where(EventLog.timestamp >= since_dt)
+            .order_by(EventLog.timestamp.desc())
+            .limit(120)
+        )
+        for ev in ev_res.scalars().all():
+            msg = str(getattr(ev, "message", "") or "")
+            cat = str(getattr(ev, "category", "") or "").upper()
+            lvl = str(getattr(ev, "level", "") or "").upper()
+            if lvl not in ("WARNING", "ERROR", "CRITICAL") and cat not in ("SECURITY", "SIP", "AUTH"):
+                continue
+            hit = False
+            if sip_user and sip_user in msg:
+                hit = True
+            elif any(ip_k in msg for ip_k in known_ips):
+                hit = True
+            elif ext and re.search(rf"\b{re.escape(ext)}\b", msg) and any(k in msg.lower() for k in ("auth", "401", "403", "şifre", "engel", "ban", "register", "sip")):
+                hit = True
+            if hit:
+                recent_auth_errors.append({
+                    "timestamp": ev.timestamp.isoformat() if getattr(ev, "timestamp", None) else "",
+                    "category": cat,
+                    "level": lvl,
+                    "message": msg[:240],
+                })
+                if len(recent_auth_errors) >= 10:
+                    break
+    except Exception:
+        pass
+
+    # 4) Queue Membership, Active Break & Live Call State
+    live_q_map = await asyncio.to_thread(_collect_live_queue_member_status_sync, ext)
+    member_queues = []
+    try:
+        q_res = await db.execute(select(PBXQueue))
+        for pq in q_res.scalars().all():
+            pq_tid = getattr(pq, "tenant_id", None) or "tenant-default"
+            if is_default_tenant(u_tid):
+                if pq_tid not in ("tenant-default", "default", None, ""):
+                    continue
+            elif pq_tid != u_tid:
+                continue
+            members = _safe_parse_json_list(pq.queueMembers)
+            is_mem = any(
+                (isinstance(m, dict) and str(m.get("extension") or m.get("ext") or m.get("id") or "") == ext)
+                or (str(m) == ext)
+                for m in members
+            )
+            if is_mem:
+                q_ext = str(pq.extension or "").strip()
+                live_q = live_q_map.get(q_ext) or {}
+                member_queues.append({
+                    "extension": q_ext,
+                    "name": pq.name,
+                    "logged_in": bool(live_q.get("logged_in", False)),
+                    "paused": bool(live_q.get("paused", False)),
+                    "unavailable": bool(live_q.get("unavailable", False)),
+                })
+    except Exception:
+        pass
+
+    active_break = None
+    try:
+        br_res = await db.execute(
+            select(AgentBreakLog)
+            .where(AgentBreakLog.extension == ext, AgentBreakLog.end_time.is_(None))
+            .order_by(AgentBreakLog.start_time.desc())
+            .limit(1)
+        )
+        br_row = br_res.scalars().first()
+        if br_row:
+            elapsed_sec = max(0, int((datetime.datetime.utcnow() - br_row.start_time).total_seconds())) if br_row.start_time else 0
+            active_break = {
+                "break_name": br_row.break_name,
+                "start_time": br_row.start_time.isoformat() if br_row.start_time else "",
+                "elapsed_seconds": elapsed_sec,
+            }
+    except Exception:
+        pass
+
+    call_state = str(get_extension_call_state(ext) or "idle")
+
+    # 5) Compute Smart Diagnostic Checklist & Overall Verdict
+    checks = []
+    err_cnt = 0
+    warn_cnt = 0
+
+    def _add_check(cid_k: str, title: str, status: str, detail: str, hint: str = ""):
+        nonlocal err_cnt, warn_cnt
+        if status == "error":
+            err_cnt += 1
+        elif status == "warning":
+            warn_cnt += 1
+        checks.append({
+            "id": cid_k,
+            "title": title,
+            "status": status,
+            "detail": detail,
+            "hint": hint,
+        })
+
+    # Check 1: Account Active
+    if not bool(target_user.is_active):
+        _add_check(
+            "account_active",
+            "Kullanıcı Hesap Durumu",
+            "error",
+            "Kullanıcı hesabı PASİF durumda.",
+            "Kullanıcılar ekranından hesabı tekrar Aktif hale getirin.",
+        )
+    else:
+        _add_check(
+            "account_active",
+            "Kullanıcı Hesap Durumu",
+            "ok",
+            f"Hesap aktif (Rol: {target_user.role}, Maks. Eşzamanlı Oturum: {target_user.max_activations or 1}).",
+        )
+
+    # Check 2: Online Devices / SIP Registration
+    if online_devices_count == 0:
+        _add_check(
+            "sip_devices",
+            "Kayıtlı Cihaz / SIP Durumu",
+            "error",
+            f"Tanımlı {len(devices_out)} cihazdan hiçbiri şu an Asterisk'e kayıtlı (ONLINE) değil.",
+            "Kullanıcının WebPhone, Runa Mobil veya IP telefonunun açık ve ağa bağlı olduğunu doğrulayın.",
+        )
+    else:
+        online_labels = ", ".join(d["label"] for d in devices_out if d["online"])
+        _add_check(
+            "sip_devices",
+            "Kayıtlı Cihaz / SIP Durumu",
+            "ok",
+            f"{online_devices_count}/{len(devices_out)} cihaz çevrimiçi: {online_labels}.",
+        )
+
+    # Check 3: Active Profile & Forwarding / DND
+    fwd_always_active = bool(fwd_always.get("active"))
+    if prof_dnd:
+        _add_check(
+            "profile_forwarding",
+            "Profil, DND & Yönlendirme",
+            "error",
+            f"Aktif profil '{active_profile_label}' Rahatsız Etmeyin (DND) / çağrı engelleme modunda.",
+            "Kullanıcının profilini 'Müsait' konumuna geçirin.",
+        )
+    elif fwd_always_active:
+        tgt_desc = f"{fwd_always.get('type') or 'Hedef'}: {fwd_always.get('target') or '-'}"
+        _add_check(
+            "profile_forwarding",
+            "Profil, DND & Yönlendirme",
+            "warning",
+            f"'Her Zaman Yönlendir' kuralı AKTİF ({tgt_desc}). Gelen çağrılar bu dahiliyi çaldırmadan doğrudan yönlendirilir.",
+            "Dahilinin çalması gerekiyorsa Kullanıcı Profil ayarlarından 'Her Zaman Yönlendir' kuralını kapatın.",
+        )
+    elif active_profile_id != "available":
+        _add_check(
+            "profile_forwarding",
+            "Profil, DND & Yönlendirme",
+            "warning",
+            f"Aktif profil '{active_profile_label}' (Müsait değil). Bu profile tanımlı cihaz filtresi veya yönlendirme kuralları devrede olabilir.",
+            "Normal çalma için profili 'Müsait' yapın veya profilin çalacak cihazlar listesini kontrol edin.",
+        )
+    else:
+        sub_notes = []
+        if fwd_busy.get("active"):
+            sub_notes.append(f"Meşgulde → {fwd_busy.get('target') or fwd_busy.get('type')}")
+        if fwd_no_ans.get("active"):
+            sub_notes.append(f"Cevapsızda ({fwd_no_ans.get('timeout') or 25}sn) → {fwd_no_ans.get('target') or fwd_no_ans.get('type')}")
+        if target_user.voicemail_active:
+            sub_notes.append("Sesli Posta Açık")
+        if ai_sec.get("enabled"):
+            sub_notes.append("Kişisel AI Sekreter Açık")
+        extra_str = (" | " + ", ".join(sub_notes)) if sub_notes else ""
+        _add_check(
+            "profile_forwarding",
+            "Profil, DND & Yönlendirme",
+            "ok",
+            f"Aktif profil 'Müsait', çağrıyı engelleyen bir yönlendirme yok{extra_str}.",
+        )
+
+    # Check 4: Security Shield & Auth Errors
+    if matched_blocks:
+        ips_str = ", ".join(b["ip"] for b in matched_blocks if b.get("ip"))
+        _add_check(
+            "security_shield",
+            "Güvenlik Kalkanı & SIP Kimlik",
+            "error",
+            f"Kullanıcıyla ilişkili IP adresi Güvenlik Kalkanı tarafından ENGELLENMİŞ ({ips_str}).",
+            "Güvenlik Kalkanı ekranından ilgili IP engelini kaldırın ve cihazın SIP şifresini doğrulayın.",
+        )
+    elif recent_auth_errors:
+        _add_check(
+            "security_shield",
+            "Güvenlik Kalkanı & SIP Kimlik",
+            "warning",
+            f"Son 2 saatte bu dahili/IP ile ilgili {len(recent_auth_errors)} adet uyarı/kimlik doğrulama olayı kaydedildi.",
+            "Aşağıdaki son güvenlik olaylarını inceleyin; yanlış şifre tekrarları IP engeline yol açabilir.",
+        )
+    else:
+        _add_check(
+            "security_shield",
+            "Güvenlik Kalkanı & SIP Kimlik",
+            "ok",
+            "Engelli IP veya son 2 saatte SIP kimlik doğrulama hatası tespit edilmedi.",
+        )
+
+    # Check 5: Queue & Break State
+    if active_break:
+        _add_check(
+            "queue_break",
+            "Kuyruk & Mola Durumu",
+            "warning",
+            f"Temsilci şu an '{active_break['break_name']}' molasında ({active_break['elapsed_seconds']} sn). Kuyruk çağrıları dağıtılmaz.",
+            "Kuyruk çağrısı alması için molayı sonlandırması gerekir.",
+        )
+    elif member_queues:
+        logged_cnt = sum(1 for mq in member_queues if mq["logged_in"])
+        paused_cnt = sum(1 for mq in member_queues if mq["paused"])
+        if logged_cnt == 0:
+            _add_check(
+                "queue_break",
+                "Kuyruk & Mola Durumu",
+                "warning",
+                f"Üye olduğu {len(member_queues)} kuyruktan hiçbirinde aktif oturum (Login) görünmüyor.",
+                "Temsilci çağrı panelinden kuyruk oturumu açmalıdır.",
+            )
+        elif paused_cnt > 0:
+            _add_check(
+                "queue_break",
+                "Kuyruk & Mola Durumu",
+                "warning",
+                f"{len(member_queues)} kuyruktan {paused_cnt} tanesinde Duraklatılmış (Paused) durumda.",
+            )
+        else:
+            _add_check(
+                "queue_break",
+                "Kuyruk & Mola Durumu",
+                "ok",
+                f"Üye olduğu {len(member_queues)} kuyrukta ({logged_cnt} aktif oturum) çağrı almaya hazır.",
+            )
+    else:
+        _add_check(
+            "queue_break",
+            "Kuyruk & Mola Durumu",
+            "ok",
+            "Herhangi bir ACD kuyruğuna bağlı değil (yalnızca direkt dahili çağrıları alır).",
+        )
+
+    # Check 6: Live Call State & Call Waiting
+    if call_state in ("in_call", "ringing", "busy"):
+        cw_note = "Çağrı Bekletme (Call Waiting) AÇIK — 2. çağrı düşebilir." if target_user.call_waiting else "Çağrı Bekletme KAPALI — yeni çağrılar meşgule düşer."
+        _add_check(
+            "call_state",
+            "Anlık Hat Meşguliyeti",
+            "warning" if not target_user.call_waiting else "ok",
+            f"Dahili şu an aktif görüşme/çalma durumunda ({call_state}). {cw_note}",
+        )
+    else:
+        _add_check(
+            "call_state",
+            "Anlık Hat Meşguliyeti",
+            "ok",
+            f"Hat boşta (Idle). Çağrı Bekletme: {'Açık' if target_user.call_waiting else 'Kapalı'}.",
+        )
+
+    if err_cnt > 0:
+        verdict = {
+            "status": "error",
+            "title": f"Dahili {ext} Çağrı Almaya Hazır Değil ({err_cnt} Kritik Engel)",
+            "summary": "Aşağıdaki kırmızı maddeler giderilmeden bu dahiliye gelen çağrılar çalmayacaktır.",
+        }
+    elif warn_cnt > 0:
+        verdict = {
+            "status": "warning",
+            "title": f"Dahili {ext} Çevrimiçi Ancak {warn_cnt} Dikkat Noktası Var",
+            "summary": "Cihaz erişilebilir görünüyor fakat profil, yönlendirme veya kuyruk/mola ayarları çağrıyı etkileyebilir.",
+        }
+    else:
+        verdict = {
+            "status": "ok",
+            "title": f"Dahili {ext} Çalmaya Hazır ({online_devices_count} Cihaz Çevrimiçi)",
+            "summary": "Hesap, SIP kaydı, profil, güvenlik ve hat durumu sorunsuz. Aşağıdan tek tıkla zil/ses testi gönderebilirsiniz.",
+        }
+
+    return {
+        "checked_at": (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"),
+        "user": {
+            "id": target_user.id,
+            "full_name": target_user.full_name,
+            "extension": ext,
+            "email": target_user.email,
+            "role": target_user.role,
+            "is_active": bool(target_user.is_active),
+            "sip_username": sip_user,
+            "gsm_number": target_user.gsm_number or "",
+            "mobile_transfer_enabled": bool(target_user.mobile_transfer_enabled),
+            "call_waiting": bool(target_user.call_waiting),
+            "recording_active": bool(target_user.recording_active),
+            "outbound_quarantined": bool(target_user.outbound_quarantined),
+            "active_profile": active_profile_id,
+            "active_profile_label": active_profile_label,
+            "ring_devices_filter": prof_ring_devices,
+            "dnd": prof_dnd,
+        },
+        "forwarding": {
+            "always": fwd_always,
+            "busy": fwd_busy,
+            "no_answer": fwd_no_ans,
+            "voicemail_active": bool(target_user.voicemail_active),
+            "ai_secretary_enabled": bool(ai_sec.get("enabled")),
+            "follow_me_enabled": bool(follow_me.get("enabled")),
+        },
+        "devices": devices_out,
+        "online_devices_count": online_devices_count,
+        "security": {
+            "blocked_ips": matched_blocks,
+            "recent_auth_errors": recent_auth_errors,
+        },
+        "queue_state": {
+            "queues": member_queues,
+            "active_break": active_break,
+            "call_state": call_state,
+        },
+        "checks": checks,
+        "verdict": verdict,
+    }
+
+
+@app.post("/api/sip-debugger/extension-test-call")
+async def trigger_extension_test_call_endpoint(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    user_info: dict = Depends(get_user_info),
+):
+    """Originates a short diagnostic ring/audio test call to a subscriber extension.
+    mode='ring_playback': rings extension and plays crisp confirmation tones upon answer.
+    mode='echo': rings extension and enters Asterisk Echo() so technician verifies two-way audio."""
+    from backend.services.ami_manager import get_ami_manager
+
+    tenant_id = user_info.get("tenant_id", "tenant-default")
+    ext = re.sub(r"[^0-9A-Za-z_-]", "", str(payload.get("extension") or "").strip())
+    mode = str(payload.get("mode") or "ring_playback").strip().lower()
+    if not ext:
+        raise HTTPException(status_code=400, detail="Geçerli bir dahili numarası girilmelidir.")
+
+    res = await db.execute(select(SystemUser).where(SystemUser.extension == ext))
+    target_user = None
+    for u in res.scalars().all():
+        u_tid = getattr(u, "tenant_id", None) or "tenant-default"
+        if is_global_tenant(tenant_id):
+            target_user = u
+            break
+        if is_default_tenant(tenant_id):
+            if u_tid in ("tenant-default", "default", None, ""):
+                target_user = u
+                break
+        elif u_tid == tenant_id:
+            target_user = u
+            break
+    if not target_user:
+        raise HTTPException(status_code=404, detail=f"Dahili {ext} bulunamadı.")
+
+    app_name = "Echo" if mode == "echo" else "Playback"
+    app_data = "" if mode == "echo" else "beep&silence/1&beep&silence/1&beep"
+    caller_id_str = "Nornia Yankı Testi <0000>" if mode == "echo" else "Nornia Zil Testi <0000>"
+    channel_str = f"Local/{ext}@webrtc_agents"
+
+    method_used = ""
+    ami_ok = False
+    ami_err = ""
+    try:
+        ami = await get_ami_manager()
+        if ami:
+            action_pkt = {
+                "Action": "Originate",
+                "Channel": channel_str,
+                "Application": app_name,
+                "Data": app_data,
+                "CallerID": caller_id_str,
+                "Timeout": "20000",
+                "Async": "true",
+            }
+            resp = await ami.send_action(action_pkt)
+            resp_str = str(resp or "")
+            if "Success" in resp_str or "queued" in resp_str.lower():
+                ami_ok = True
+                method_used = "AMI"
+            else:
+                ami_err = resp_str[:180]
+    except Exception as e_ami:
+        ami_err = str(e_ami)
+
+    if not ami_ok:
+        # CLI fallback (strict 2s timeout)
+        def _cli_originate():
+            cmd_str = f"channel originate {channel_str} application {app_name}" + (f" {app_data}" if app_data else "")
+            return subprocess.run(["asterisk", "-rx", cmd_str], capture_output=True, text=True, timeout=2.0)
+
+        try:
+            proc = await asyncio.to_thread(_cli_originate)
+            if proc.returncode == 0:
+                ami_ok = True
+                method_used = "Asterisk CLI"
+            else:
+                ami_err = (proc.stderr or proc.stdout or ami_err).strip()[:180]
+        except Exception as e_cli:
+            ami_err = f"{ami_err} | CLI: {e_cli}".strip(" |")
+
+    if not ami_ok:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Test çağrısı başlatılamadı (Asterisk erişilemiyor): {ami_err or 'AMI bağlantısı yok'}",
+        )
+
+    add_system_log(
+        "TROUBLESHOOTING",
+        "INFO",
+        f"Dahili {ext} ({target_user.full_name}) için {'Yankı (2 Yönlü Ses)' if mode == 'echo' else 'Zil & Ton'} test çağrısı başlatıldı ({method_used}).",
+    )
+    return {
+        "status": "success",
+        "extension": ext,
+        "mode": mode,
+        "via": method_used,
+        "message": (
+            f"Dahili {ext} çaldırılıyor. Telefonu açtığınızda kendi sesinizi geri duyarak 2 yönlü ses (RTP) testini yapabilirsiniz."
+            if mode == "echo"
+            else f"Dahili {ext} çaldırılıyor. Telefonu açtığınızda onay bip seslerini duyacaksınız."
+        ),
+    }
+
+
 @app.post("/api/calls/{call_id}/hangup")
 async def hangup_active_call_from_panel(
     call_id: str,
@@ -60499,18 +61403,39 @@ async def get_system_version_info():
         pass
 
     return {
-        "version": "v3.16.30",
+        "version": "v3.16.31",
         "commit_hash": live_commit,
         "release_date": "14 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
             {
-                "version": "v3.16.30",
+                "version": "v3.16.31",
                 "commit_hash": live_commit,
                 "release_date": "14 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sorun İnceleme Dahili 360° Teşhis + Zil/Yankı Testi & CDR Tek Tık Destek Paketi (.zip)",
+                "summary": "Sorun İnceleme ekranına 6. sekme olarak Dahili 360° Teşhis ('Dahili Neden Çalmıyor?' + Zil/2 Yönlü Yankı Test Çağrısı) ve CDR Detay → Teknik İz çubuğuna KVKK maskeli Tek Tık Destek Paketi (.zip) indirici eklendi; Kullanım Kılavuzu (docs-portal) ve ilgili PDF'ler güncellendi.",
+                "features": [
+                    {
+                        "category": "Sorun İnceleme (Teknisyen Araçları)",
+                        "title": "Dahili 360° Teşhis Sekmesi & Tek Tık Zil / 2 Yönlü Yankı Testi",
+                        "desc": "GET /api/sip-debugger/extension-diagnostics ve POST /api/sip-debugger/extension-test-call uç noktaları eklendi. Seçilen dahili için hesap, profil/DND/yönlendirme, canlı SIP/WebPhone/Mobil cihazlar (IP/RTT/UA), Güvenlik Kalkanı IP engeli ve kuyruk/mola durumu tek ekranda denetlenip tek tıkla Zil veya 2 Yönlü Echo test çağrısı gönderilebilir."
+                    },
+                    {
+                        "category": "CDR Teknik İz & Operatör Destek",
+                        "title": "Tek Tıkla Çağrı Destek Paketi (.zip) Dışa Aktarımı",
+                        "desc": "GET /api/calls/{call_id}/technical-trace/support-bundle ile çağrının otomatik sorun analiz raporu, Asterisk Core logu, Wireshark .pcap dosyası ve parolaları ***MASKED*** gizlenmiş NAT/SIP Trunk özeti tek .zip dosyası olarak indirilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.30",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Dokümantasyon RUNA Masaüstü Görseli Gerçek Uygulama Ekran Görüntüsüyle Yenilendi",
                 "summary": "Kullanım kılavuzundaki Uygulamalar bölümünde yer alan sanal masaüstü çizimi kaldırılarak gerçek RUNA Masaüstü uygulama ekran görüntüsüyle (runa-desktop-overview.jpg) ve güncel PDF ile değiştirildi.",
                 "features": [

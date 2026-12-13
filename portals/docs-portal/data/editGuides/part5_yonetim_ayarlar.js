@@ -706,7 +706,7 @@ export const EDIT_GUIDES_PART5 = {
     editFormSections: [
       {
         tabTitle: "Sekme 1: Ping (Gecikme RTT, VoIP Jitter & Paket Kaybı Analizi)",
-        badge: "Sorun İnceleme 1/4",
+        badge: "Sorun İnceleme 1/6",
         screenshot: {
           src: "/screenshots/tabs/troubleshooting/01-ping.jpg",
           caption: "Sorun İnceleme → Sekme 1: Ping — Hızlı SIP Trunk hedefleri, VoIP kalite özet kartları (Paket Kaybı, Ort. RTT, Jitter/mdev), ICMP yanıt dökümü ve ham konsol çıktısı",
@@ -722,7 +722,7 @@ export const EDIT_GUIDES_PART5 = {
       },
       {
         tabTitle: "Sekme 2: Traceroute (Ağ Rotası & Hop Sıçrama Analizi)",
-        badge: "Sorun İnceleme 2/4",
+        badge: "Sorun İnceleme 2/6",
         screenshot: {
           src: "/screenshots/tabs/troubleshooting/02-traceroute.jpg",
           caption: "Sorun İnceleme → Sekme 2: Traceroute — Ağ Geçidi (Hop) Rotası tablosu, düğüm IP/alan adı, gecikme ortalamaları ve ham konsol çıktısı",
@@ -737,7 +737,7 @@ export const EDIT_GUIDES_PART5 = {
       },
       {
         tabTitle: "Sekme 3: SIP Capture Yakalama (Canlı Paket Yakalama & PCAP Arşivleme)",
-        badge: "Sorun İnceleme 3/4",
+        badge: "Sorun İnceleme 3/6",
         screenshot: {
           src: "/screenshots/tabs/troubleshooting/03-sip-capture.jpg",
           caption: "Sorun İnceleme → Sekme 3: SIP Capture Yakalama — Canlı SIP paket akışı, IP/Port/Metot filtreleri, ham SIP & SDP inceleyici ve arşivlenmiş .PCAP kayıtları",
@@ -753,7 +753,7 @@ export const EDIT_GUIDES_PART5 = {
       },
       {
         tabTitle: "Sekme 4: sngrep (Çağrı Akış Diyagramı / Ladder View & Çağrı Bazlı .PCAP)",
-        badge: "Sorun İnceleme 4/4",
+        badge: "Sorun İnceleme 4/6",
         screenshot: {
           src: "/screenshots/tabs/troubleshooting/04-sngrep.jpg",
           caption: "Sorun İnceleme → Sekme 4: sngrep — Canlı SIP diyalogları listesi, 3 sütunlu merdiven (ladder) akış diyagramı, ham SIP başlıkları ve çağrı bazlı .PCAP indirici",
@@ -765,6 +765,26 @@ export const EDIT_GUIDES_PART5 = {
           { name: "Canlı SIP Diyalogları Listesi & Çağrı Bazlı `.PCAP` Butonu", type: "Call-ID Gruplu Liste", defaultVal: "Renk Kodlu Son Durum", required: false, effect: "Her çağrının arayan/aranan bilgisini, paket sayısını ve son SIP kodunu (200 OK, 486 Busy Here, 403 Forbidden vb.) gösterir; her satırın kendi `.PCAP` indirme butonu vardır." },
           { name: "3 Sütunlu SIP Akış Diyagramı (sngrep Ladder View)", type: "İstemci ↔ PBX ↔ Operatör", defaultVal: "Milisaniye Kronolojisi", required: false, effect: "INVITE → 100 Trying → 183/180 Ringing → 200 OK → ACK → BYE akışını yön oklarıyla çizerek çağrının hangi bacakta reddedildiğini veya zaman aşımına uğradığını netleştirir." },
           { name: "Ham SIP Başlıkları İnceleyici & Metni Kopyala", type: "Seçili Okun Ham Paketi", defaultVal: "Tam SIP + SDP", required: false, effect: "Ladder diyagramında tıklanan herhangi bir mesajın ham SIP ve SDP gövdesini anında görüntüler ve tek tıkla panoya kopyalar." }
+        ]
+      },
+      {
+        tabTitle: "Sekme 5: SIP ALG & Çift NAT (Double-NAT / CGNAT) Otomatik Denetimi",
+        badge: "Sorun İnceleme 5/6",
+        description: "Müşteri modem/firewall cihazlarındaki SIP ALG müdahalelerini, 5060 port yeniden yazma çakışmalarını, CGNAT (100.64.x.x) ve Çift NAT yapılarını otomatik tespit edip marka bazlı çözüm adımları önerir.",
+        fields: [
+          { name: "Şimdi Tara & Genel Durum Özeti", type: "Tek Tık SIP/NAT Tarayıcı", defaultVal: "Otomatik Açılış Taraması", required: false, effect: "Bellekteki son 400 SIP paketini ve canlı PJSIP uç noktalarını tarayarak kritik/uyarı bulgularını anında özetler." },
+          { name: "Marka Bazlı Çözüm Önerisi", type: "FortiGate / MikroTik / NAT Rehberi", defaultVal: "Türkçe Açıklama", required: false, effect: "32. saniye kopmaları ve tek yönlü ses problemlerine yol açan SIP Helper/ALG ayarlarını hangi cihazda nasıl kapatacağınızı gösterir." }
+        ]
+      },
+      {
+        tabTitle: "Sekme 6: Dahili 360° Teşhis ('Dahili Neden Çalmıyor?') & Zil / 2 Yönlü Yankı Testi",
+        badge: "Sorun İnceleme 6/6",
+        description: "Bir abonenin telefonu neden çalmıyor sorusunu 10 farklı ekrana bakmadan tek bakışta yanıtlayan canlı 360° teşhis ekranıdır. Hesap, cihaz kayıtları, profil/DND/yönlendirme, Güvenlik Kalkanı engelleri ve kuyruk/mola durumunu anlık kontrol eder.",
+        fields: [
+          { name: "Kullanıcı / Dahili Seçici & 360° Teşhis Et", type: "Liste + Hızlı Arama", defaultVal: "Canlı Asterisk + DB", required: true, effect: "Seçilen dahili için anlık 6 maddelik yeşil/sarı/kırmızı teşhis özeti ve genel karar kartı üretir." },
+          { name: "Tanımlı Cihazlar & Canlı SIP Kayıt Tablosu", type: "WebPhone • Runa Mobil • IP Telefon", defaultVal: "IP / Port / RTT ms / UA", required: false, effect: "Kullanıcıya tanımlı tüm cihazların çevrimiçi/çevrimdışı durumunu, istemci IP'sini, taşıma protokolünü (WSS/UDP/TCP/TLS) ve ping RTT gecikmesini listeler." },
+          { name: "Güvenlik Kalkanı IP Engeli & Kuyruk/Mola Denetimi", type: "Son 2 Saat SIP Olayları", defaultVal: "Otomatik Çapraz Kontrol", required: false, effect: "Kullanıcının IP'si yanlış şifre nedeniyle Güvenlik Kalkanı'na takılmışsa veya temsilci kuyrukta molada/çıkış yapmışsa doğrudan kırmızı/sarı uyarıyla işaretler." },
+          { name: "Tek Tık 'Zil Testi Gönder' & '2 Yönlü Ses (Yankı) Testi'", type: "AMI Originate / Echo()", defaultVal: "20 sn Çalma", required: false, effect: "Teknisyen yerinden kalkmadan hedef dahiliyi çaldırır; Zil Testi açıldığında onay bip tonları çalar, Yankı Testi ise kullanıcının kendi sesini geri duyarak iki yönlü RTP ses yolunu doğrulamasını sağlar." }
         ]
       }
     ]
