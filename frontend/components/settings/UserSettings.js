@@ -62,6 +62,7 @@ import {
   getAllowedAgentSubTabsForRole,
   isLandingTabAllowedForRole
 } from "../../utils/landingPagePrefs";
+import { VENDOR_OUI_MAP as SIP_VENDOR_OUI_MAP } from "../../utils/macVendorLookup";
 
 export { DEFAULT_USER_PROFILES, RING_DEVICES_METADATA, normalizeUserProfiles };
 
@@ -74,26 +75,6 @@ const ANNOUNCEMENTS = [
   "Kişisel Anons 1",
   "Mesai Dışı Anonsu"
 ];
-
-const SIP_VENDOR_OUI_MAP = {
-  "00:15:65": "Yealink",
-  "80:5e:c0": "Yealink",
-  "80:5e:0c": "Yealink",
-  "24:9a:d8": "Yealink",
-  "c4:fc:e4": "Yealink",
-  "00:0b:82": "Grandstream",
-  "c0:74:ad": "Grandstream",
-  "ec:74:d7": "Grandstream",
-  "0c:38:3e": "Fanvil",
-  "00:a8:59": "Fanvil",
-  "d0:7a:b5": "Fanvil",
-  "00:04:13": "Snom",
-  "00:08:5d": "Aastra",
-  "00:0e:08": "Cisco",
-  "68:bc:0c": "Cisco",
-  "00:1b:d4": "Cisco",
-  "7c:2f:80": "Gigaset"
-};
 
 const SIP_PHONE_MODELS = {
   Yealink: [

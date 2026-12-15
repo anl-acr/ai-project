@@ -15250,7 +15250,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.32"
+CURRENT_SYSTEM_VERSION = "v3.16.33"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -19616,6 +19616,156 @@ async def get_autoprovision(user_info: dict = Depends(get_user_info)):
     }
 
 
+@app.get("/api/settings/autoprovision/lookup-mac")
+async def lookup_autoprovision_mac_endpoint(
+    mac: str = "",
+    user_info: dict = Depends(get_user_info),
+):
+    """Detects IP phone brand via expanded IEEE OUI table and resolves exact model + live IP
+    from provisioning history, live SIP User-Agent, or local LAN ARP table."""
+    from backend.services.autoprovision_service import (
+        VENDOR_OUI_MAP,
+        detect_brand_and_model_from_ua,
+        get_default_model_for_brand,
+        is_auto_detect_model,
+    )
+    from backend.services.ami_manager import registered_endpoints
+
+    raw_hex = re.sub(r"[^0-9a-fA-F]", "", str(mac or "")).lower()
+    if len(raw_hex) < 6:
+        return {
+            "status": "incomplete",
+            "mac": "",
+            "oui": "",
+            "brand": "",
+            "model": "",
+            "detected_ip": "",
+            "source": "none",
+            "source_label": "",
+            "user_agent": "",
+        }
+
+    oui = f"{raw_hex[0:2]}:{raw_hex[2:4]}:{raw_hex[4:6]}"
+    mac_norm = ":".join(raw_hex[i:i + 2] for i in range(0, min(12, len(raw_hex)), 2))
+    mac_hex = raw_hex[:12] if len(raw_hex) >= 12 else ""
+
+    brand_oui = VENDOR_OUI_MAP.get(oui, "")
+    detected_brand = brand_oui
+    detected_model = ""
+    detected_ip = ""
+    detected_ua = ""
+    source = "oui" if brand_oui else "unknown"
+    source_label = f"IEEE OUI ({oui.upper()})" if brand_oui else ""
+
+    if mac_hex:
+        # 1) Check recent HTTP provisioning logs for exact User-Agent & IP
+        for lg in (AUTOPROV_RECENT_LOGS or []):
+            if not isinstance(lg, dict):
+                continue
+            lg_mac = re.sub(r"[^0-9a-fA-F]", "", str(lg.get("mac") or "")).lower()
+            if lg_mac == mac_hex:
+                if not detected_ip and lg.get("client_ip"):
+                    detected_ip = str(lg.get("client_ip") or "").strip()
+                ua_cand = str(lg.get("user_agent") or "").strip()
+                if ua_cand and "mozilla/" not in ua_cand.lower():
+                    b_ua, m_ua = detect_brand_and_model_from_ua(ua_cand, fallback_brand=detected_brand)
+                    if b_ua:
+                        detected_brand = b_ua
+                    if m_ua:
+                        detected_model = m_ua
+                        detected_ua = ua_cand
+                        source = "provision_history_ua"
+                        source_label = "Son Provizyon İsteği (User-Agent)"
+                        break
+
+        # 2) Check existing SIP devices & AMI registered_endpoints live User-Agent
+        if not detected_model:
+            matched_sip_usernames = set()
+            for ap_item in (settings_db.get("autoprovision") or []):
+                if not isinstance(ap_item, dict):
+                    continue
+                ap_mhex = re.sub(r"[^0-9a-fA-F]", "", str(ap_item.get("mac") or "")).lower()
+                if ap_mhex == mac_hex:
+                    if ap_item.get("sip_username"):
+                        matched_sip_usernames.add(str(ap_item.get("sip_username")).strip())
+                    if not detected_ip and ap_item.get("ip"):
+                        detected_ip = str(ap_item.get("ip")).strip()
+                    if not detected_model and ap_item.get("model") and not is_auto_detect_model(ap_item.get("model")):
+                        detected_model = str(ap_item.get("model")).strip()
+                        if ap_item.get("brand"):
+                            detected_brand = str(ap_item.get("brand")).strip()
+                        source = "existing_record"
+                        source_label = "Kayıtlı Cihaz Profili"
+            for u_it in (settings_db.get("users") or []):
+                if not isinstance(u_it, dict):
+                    continue
+                for sd in (u_it.get("sip_devices") or []):
+                    if not isinstance(sd, dict):
+                        continue
+                    sd_mhex = re.sub(r"[^0-9a-fA-F]", "", str(sd.get("mac") or "")).lower()
+                    if sd_mhex == mac_hex and sd.get("sip_username"):
+                        matched_sip_usernames.add(str(sd.get("sip_username")).strip())
+            for su_k in matched_sip_usernames:
+                try:
+                    su_ip = str(registered_endpoints.get_ip(su_k) or "").strip()
+                    if su_ip and not detected_ip and su_ip not in ("127.0.0.1", "::1"):
+                        detected_ip = su_ip
+                    meta_d = registered_endpoints.get_meta(key=su_k, ip=su_ip)
+                    ua_live = str((meta_d or {}).get("user_agent") or "").strip()
+                    if ua_live:
+                        b_ua, m_ua = detect_brand_and_model_from_ua(ua_live, fallback_brand=detected_brand)
+                        if b_ua:
+                            detected_brand = b_ua
+                        if m_ua:
+                            detected_model = m_ua
+                            detected_ua = ua_live
+                            source = "live_sip_ua"
+                            source_label = "Canlı SIP Kaydı (User-Agent)"
+                            break
+                except Exception:
+                    pass
+
+        # 3) Check local ARP / neighbor table for live LAN IP (1.5s timeout)
+        if not detected_ip:
+            def _find_lan_ip_for_mac_sync(target_colon: str) -> str:
+                for cmd in (["ip", "neigh", "show"], ["arp", "-an"]):
+                    try:
+                        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1.5)
+                        if proc.returncode != 0 or not proc.stdout:
+                            continue
+                        for line in proc.stdout.splitlines():
+                            if target_colon in line.lower():
+                                ip_m = re.search(r"(\d{1,3}(?:\.\d{1,3}){3})", line)
+                                if ip_m:
+                                    return ip_m.group(1)
+                    except Exception:
+                        continue
+                return ""
+
+            try:
+                lan_ip = await asyncio.to_thread(_find_lan_ip_for_mac_sync, mac_norm)
+                if lan_ip:
+                    detected_ip = lan_ip
+                    if source == "oui":
+                        source = "lan_oui"
+                        source_label = f"Yerel Ağ (ARP) + IEEE OUI ({oui.upper()})"
+            except Exception:
+                pass
+
+    return {
+        "status": "success",
+        "mac": mac_norm.upper(),
+        "oui": oui.upper(),
+        "brand": detected_brand,
+        "model": detected_model,
+        "default_model": get_default_model_for_brand(detected_brand) if detected_brand else "",
+        "detected_ip": detected_ip,
+        "source": source,
+        "source_label": source_label,
+        "user_agent": detected_ua,
+    }
+
+
 @app.post("/api/settings/autoprovision")
 async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_info)):
     import secrets as _sec_mod
@@ -19624,6 +19774,7 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         normalize_user_sip_devices,
         detect_brand_from_mac,
         generate_random_sip_device_username,
+        is_auto_detect_model,
     )
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     if "autoprovision" not in settings_db or not isinstance(settings_db.get("autoprovision"), list):
@@ -19641,7 +19792,9 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
     req_sip_username = str(payload.get("sip_username") or "").strip()
     new_dev_name = str(payload.get("new_device_name") or "").strip()
     brand_val = str(payload.get("brand") or "").strip() or detect_brand_from_mac(mac_norm, "Yealink")
-    model_val = str(payload.get("model") or "T46U").strip() or "T46U"
+    raw_model_in = str(payload.get("model") or "").strip()
+    auto_detect_model_flag = is_auto_detect_model(raw_model_in)
+    model_val = "AUTO" if auto_detect_model_flag else raw_model_in
     ip_val = str(payload.get("ip") or "").strip()
     conn_mode = str(payload.get("connection_mode") or "lan").strip().lower()
     if conn_mode not in ("lan", "wan", "auto"):
@@ -19897,6 +20050,7 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         "ip": ip_val,
         "brand": brand_val,
         "model": model_val,
+        "auto_detect_model": auto_detect_model_flag,
         "assigned_user": str(matched_user.get("id")) if (matched_user and matched_user.get("id") is not None) else assigned_raw,
         "extension": str(matched_user.get("extension") or "") if matched_user else (assigned_raw if assigned_raw.isdigit() else ""),
         "sip_device_id": resolved_sip_dev_id,
@@ -19930,12 +20084,13 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
 
     devices = _build_enriched_autoprovision_list(target_tenant)
     user_sip_devices = _build_tenant_user_sip_devices_map(target_tenant)
+    model_disp = "Otomatik Model Algılama" if auto_detect_model_flag else model_val
     return {
         "status": "success",
         "message": (
-            f"{brand_val} {model_val} ({mac_norm.upper()}) cihazı '{resolved_sip_dev_name or resolved_sip_username}' SIP hesabına eşleştirildi."
+            f"{brand_val} ({model_disp}) ({mac_norm.upper()}) cihazı '{resolved_sip_dev_name or resolved_sip_username}' SIP hesabına eşleştirildi."
             if resolved_sip_username
-            else f"{brand_val} {model_val} ({mac_norm.upper()}) cihazı kaydedildi ve dahili ile eşleştirildi."
+            else f"{brand_val} ({model_disp}) ({mac_norm.upper()}) cihazı kaydedildi ve dahili ile eşleştirildi."
         ),
         "devices": devices,
         "user_sip_devices": user_sip_devices,
@@ -22356,8 +22511,13 @@ async def _render_autoprovision_file_for_phone(
                 _phone_sync_base_url = f"{_raw_prov_base}/phone-sync" if _raw_prov_base else ""
                 _fwd_codes_cfg = ((pbx_cfg.get("numbering_plan") or {}).get("call_forwarding") or {})
 
+                from backend.services.autoprovision_service import (
+                    detect_brand_and_model_from_ua as _det_bm_ua,
+                    is_auto_detect_model as _is_auto_m,
+                    get_default_model_for_brand as _def_m_for_b,
+                )
                 _eff_brand_fw = str(ap_rec.get("brand") or dev.get("brand") or saved_dp.get("brand") or "Yealink")
-                _eff_model_fw = str(ap_rec.get("model") or dev.get("model") or saved_dp.get("model") or "T46U")
+                _raw_model_fw = str(ap_rec.get("model") or dev.get("model") or saved_dp.get("model") or "T46U")
                 _eff_ua_fw = str(user_agent or "").strip()
                 if not _eff_ua_fw:
                     try:
@@ -22365,6 +22525,18 @@ async def _render_autoprovision_file_for_phone(
                         _eff_ua_fw = str(_live_meta_fw.get("user_agent") or "").strip()
                     except Exception:
                         _eff_ua_fw = ""
+                _wants_auto_model = _is_auto_m(_raw_model_fw) or bool(ap_rec.get("auto_detect_model"))
+                _auto_locked_bm = None
+                if _wants_auto_model:
+                    _ua_b, _ua_m = _det_bm_ua(_eff_ua_fw, fallback_brand=_eff_brand_fw)
+                    if _ua_m:
+                        _eff_brand_fw = _ua_b or _eff_brand_fw
+                        _eff_model_fw = _ua_m
+                        _auto_locked_bm = (_eff_brand_fw, _eff_model_fw)
+                    else:
+                        _eff_model_fw = _def_m_for_b(_eff_brand_fw)
+                else:
+                    _eff_model_fw = _raw_model_fw
                 _fw_directive = None
                 try:
                     from backend.services.firmware_service import (
@@ -22487,13 +22659,52 @@ async def _render_autoprovision_file_for_phone(
                             ap_rec["last_provisioned_at"] = now_prov_tr
                             if client_ip and not str(ap_rec.get("ip") or "").strip():
                                 ap_rec["ip"] = client_ip
+                            if _auto_locked_bm:
+                                ap_rec["brand"] = _auto_locked_bm[0]
+                                ap_rec["model"] = _auto_locked_bm[1]
+                                ap_rec["auto_detect_model"] = False
+                                ap_rec["model_detected_at"] = now_prov_tr
+                                ap_rec["model_detected_ua"] = str(_eff_ua_fw or "")[:120]
                         for u_mem in settings_db.get("users", []) or []:
                             if isinstance(u_mem, dict) and str(u_mem.get("extension") or "").strip() == ext_s and isinstance(u_mem.get("sip_devices"), list):
                                 for sd_item in u_mem["sip_devices"]:
                                     if isinstance(sd_item, dict) and str(sd_item.get("sip_username") or "").strip() == dev_su:
                                         sd_item["last_provisioned_at"] = now_prov_tr
                                         sd_item["last_provisioned_ip"] = client_ip or ""
+                                        if _auto_locked_bm:
+                                            sd_item["brand"] = _auto_locked_bm[0]
+                                            sd_item["model"] = _auto_locked_bm[1]
                                         break
+                        if _auto_locked_bm:
+                            for k_stamp in (f"{ext_s}::{dev_su}", ext_s):
+                                if isinstance(settings_db["user_deskphone_configs"].get(k_stamp), dict):
+                                    settings_db["user_deskphone_configs"][k_stamp]["brand"] = _auto_locked_bm[0]
+                                    settings_db["user_deskphone_configs"][k_stamp]["model"] = _auto_locked_bm[1]
+                            save_settings(settings_db)
+                            try:
+                                from sqlalchemy.orm.attributes import flag_modified as _am_flag_mod
+                                with SyncSessionLocal() as _am_sess:
+                                    _am_u = _am_sess.query(SystemUser).filter(SystemUser.extension == ext_s).first()
+                                    if _am_u and isinstance(getattr(_am_u, "sip_devices", None), list):
+                                        _am_devs = copy.deepcopy(_am_u.sip_devices)
+                                        _am_changed = False
+                                        for _am_sd in _am_devs:
+                                            if isinstance(_am_sd, dict) and str(_am_sd.get("sip_username") or "").strip() == dev_su:
+                                                _am_sd["brand"] = _auto_locked_bm[0]
+                                                _am_sd["model"] = _auto_locked_bm[1]
+                                                _am_changed = True
+                                                break
+                                        if _am_changed:
+                                            _am_u.sip_devices = _am_devs
+                                            _am_flag_mod(_am_u, "sip_devices")
+                                            _am_sess.commit()
+                            except Exception:
+                                pass
+                            print(
+                                f"[AUTOPROV AUTO-MODEL] MAC={dev_mac_hex or mac_hex} ext={ext_s} -> "
+                                f"{_auto_locked_bm[0]} {_auto_locked_bm[1]} otomatik algılandı ve kaydedildi (UA: {_eff_ua_fw[:80]})",
+                                flush=True,
+                            )
                         # Save exact file served to the physical phone on disk (skip generic desktop browsers)
                         if "mozilla/" not in str(user_agent or "").lower():
                             save_provision_snapshot(
@@ -62138,9 +62349,30 @@ async def get_system_version_info():
             {
                 "version": CURRENT_SYSTEM_VERSION,
                 "commit_hash": live_commit,
-                "release_date": "14 Aralık 2026",
+                "release_date": "15 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Oto-Provizyon Akıllı MAC Marka/Model Algılama (145+ IEEE OUI) & Zero-Touch Otomatik Model Kilitleme",
+                "summary": "Oto-Provizyon ve Kullanıcı SIP Cihazları ekranlarında MAC adresi yazıldığında 145+ resmi IEEE OUI öneki, canlı/geçmiş provizyon & SIP User-Agent ve yerel ağ (ARP) çapraz taramasıyla marka/model/IP otomatik algılanır; yeni cihazlarda 'Otomatik Algıla (İlk Bağlantıda)' seçildiğinde telefonun ilk bağlantısında tam model otomatik kilitlenir.",
+                "features": [
+                    {
+                        "category": "Oto-Provizyon & Cihaz Yönetimi",
+                        "title": "145+ IEEE OUI Marka Tespiti + GET /api/settings/autoprovision/lookup-mac",
+                        "desc": "Yealink, Grandstream, Fanvil, Cisco, Snom, Poly, Gigaset ve Avaya için genişletilmiş offline IEEE OUI tablosu + canlı/geçmiş User-Agent ve LAN ARP çapraz kontrolüyle MAC girilir girilmez marka, model ve yerel IP otomatik doldurulur."
+                    },
+                    {
+                        "category": "Zero-Touch Provizyon",
+                        "title": "İlk Bağlantıda Otomatik Model Kilitleme (AUTO Mode)",
+                        "desc": "Model alanı 'Otomatik Algıla (İlk Bağlantıda)' olarak kaydedilen cihazlar ilk provizyon isteğini gönderdiğinde User-Agent başlığından kesin modeli tespit edilerek otomatik kaydedilir ve o modele özel şablon/DSS düzeniyle yapılandırılır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.32",
+                "commit_hash": live_commit,
+                "release_date": "14 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Dahili Teşhis 2.0 (Donanım/Mikrofon, Çoklu Sekme Koruması, Saat Sapması, ICE/TURN, Uzaktan Önbellek Sıfırlama, Runa Mobil & Son 5 Çağrı)",
                 "summary": "Saha destek biletlerinin %90'ını anında yakalamak için WebPhone istemci telemetrisi, BroadcastChannel çoklu sekme kilidi, uzaktan güvenli önbellek yenileme, derin kuyruk (Penalty/ACW/RONA), Runa Mobil Push/Sürüm denetimi ve Dahili Teşhis içi Son 5 Çağrı .zip Destek Paketi eklendi.",
                 "features": [

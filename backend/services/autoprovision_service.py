@@ -9,23 +9,199 @@ import subprocess
 from typing import Any, Dict, List, Optional, Tuple
 
 VENDOR_OUI_MAP: Dict[str, str] = {
+    # Yealink
     "00:15:65": "Yealink",
     "80:5e:c0": "Yealink",
     "80:5e:0c": "Yealink",
     "24:9a:d8": "Yealink",
     "c4:fc:e4": "Yealink",
+    "44:db:d2": "Yealink",
+    "ec:f4:0c": "Yealink",
+    "00:15:66": "Yealink",
+    "80:5e:c1": "Yealink",
+    "c4:fc:e5": "Yealink",
+    # Grandstream
     "00:0b:82": "Grandstream",
     "c0:74:ad": "Grandstream",
     "ec:74:d7": "Grandstream",
+    "00:0b:83": "Grandstream",
+    "c0:74:ae": "Grandstream",
+    "ec:74:d8": "Grandstream",
+    "5c:a6:e6": "Grandstream",
+    # Fanvil
     "0c:38:3e": "Fanvil",
     "00:a8:59": "Fanvil",
     "d0:7a:b5": "Fanvil",
+    "0c:38:3f": "Fanvil",
+    # Snom / Aastra / Mitel / Poly / Gigaset / Avaya
     "00:04:13": "Snom",
     "00:08:5d": "Aastra",
-    "00:0e:08": "Cisco",
-    "68:bc:0c": "Cisco",
-    "00:1b:d4": "Cisco",
+    "08:00:0f": "Mitel",
+    "00:04:f2": "Poly",
+    "64:16:7f": "Poly",
+    "48:25:67": "Poly",
     "7c:2f:80": "Gigaset",
+    "58:9e:c6": "Gigaset",
+    "00:04:0d": "Avaya",
+    "00:1b:4f": "Avaya",
+    "3c:b1:5b": "Avaya",
+    # Cisco IP Phones (Official IEEE OUI Blocks)
+    "00:03:e3": "Cisco",
+    "00:07:0e": "Cisco",
+    "00:0a:41": "Cisco",
+    "00:0b:be": "Cisco",
+    "00:0c:ce": "Cisco",
+    "00:0d:28": "Cisco",
+    "00:0e:08": "Cisco",
+    "00:0f:23": "Cisco",
+    "00:11:20": "Cisco",
+    "00:12:43": "Cisco",
+    "00:13:19": "Cisco",
+    "00:14:69": "Cisco",
+    "00:15:62": "Cisco",
+    "00:16:46": "Cisco",
+    "00:17:0e": "Cisco",
+    "00:17:94": "Cisco",
+    "00:18:18": "Cisco",
+    "00:19:06": "Cisco",
+    "00:19:e7": "Cisco",
+    "00:1a:a1": "Cisco",
+    "00:1b:53": "Cisco",
+    "00:1b:d4": "Cisco",
+    "00:1b:d5": "Cisco",
+    "00:1c:0e": "Cisco",
+    "00:1c:58": "Cisco",
+    "00:1d:45": "Cisco",
+    "00:1d:a2": "Cisco",
+    "00:1e:13": "Cisco",
+    "00:1e:49": "Cisco",
+    "00:1e:7a": "Cisco",
+    "00:1e:bd": "Cisco",
+    "00:1e:f7": "Cisco",
+    "00:1f:6c": "Cisco",
+    "00:1f:ca": "Cisco",
+    "00:21:55": "Cisco",
+    "00:21:a0": "Cisco",
+    "00:21:d8": "Cisco",
+    "00:22:55": "Cisco",
+    "00:22:90": "Cisco",
+    "00:22:bd": "Cisco",
+    "00:23:04": "Cisco",
+    "00:23:33": "Cisco",
+    "00:23:5e": "Cisco",
+    "00:23:ab": "Cisco",
+    "00:24:14": "Cisco",
+    "00:24:97": "Cisco",
+    "00:24:c4": "Cisco",
+    "00:25:45": "Cisco",
+    "00:25:84": "Cisco",
+    "00:26:0b": "Cisco",
+    "00:26:51": "Cisco",
+    "00:26:98": "Cisco",
+    "00:26:cb": "Cisco",
+    "00:27:0d": "Cisco",
+    "00:50:54": "Cisco",
+    "00:50:60": "Cisco",
+    "04:c5:a4": "Cisco",
+    "08:cc:68": "Cisco",
+    "0c:85:25": "Cisco",
+    "10:8c:cf": "Cisco",
+    "18:9c:5d": "Cisco",
+    "1c:1d:86": "Cisco",
+    "1c:df:0f": "Cisco",
+    "1c:e6:c7": "Cisco",
+    "20:37:06": "Cisco",
+    "28:93:fe": "Cisco",
+    "2c:3f:38": "Cisco",
+    "30:37:a6": "Cisco",
+    "30:e4:db": "Cisco",
+    "34:a8:4e": "Cisco",
+    "38:1c:1a": "Cisco",
+    "3c:08:f6": "Cisco",
+    "40:55:39": "Cisco",
+    "44:2b:03": "Cisco",
+    "44:d3:ca": "Cisco",
+    "4c:00:82": "Cisco",
+    "50:06:04": "Cisco",
+    "54:75:d0": "Cisco",
+    "54:78:1a": "Cisco",
+    "58:8d:09": "Cisco",
+    "58:97:1e": "Cisco",
+    "5c:50:15": "Cisco",
+    "64:00:f1": "Cisco",
+    "64:16:8d": "Cisco",
+    "64:a0:e7": "Cisco",
+    "64:ae:0c": "Cisco",
+    "64:d9:89": "Cisco",
+    "68:86:a7": "Cisco",
+    "68:99:cd": "Cisco",
+    "68:bc:0c": "Cisco",
+    "68:ef:bd": "Cisco",
+    "6c:20:56": "Cisco",
+    "6c:50:4d": "Cisco",
+    "6c:9c:ed": "Cisco",
+    "70:0b:c0": "Cisco",
+    "70:10:5c": "Cisco",
+    "70:81:05": "Cisco",
+    "70:ca:9b": "Cisco",
+    "70:df:2f": "Cisco",
+    "74:26:ac": "Cisco",
+    "74:a2:e6": "Cisco",
+    "78:da:6e": "Cisco",
+    "7c:0e:ce": "Cisco",
+    "7c:69:f6": "Cisco",
+    "80:e0:1d": "Cisco",
+    "84:78:ac": "Cisco",
+    "84:b8:02": "Cisco",
+    "88:43:e1": "Cisco",
+    "88:5a:92": "Cisco",
+    "88:75:56": "Cisco",
+    "88:f0:31": "Cisco",
+    "8c:60:4f": "Cisco",
+    "9c:57:ad": "Cisco",
+    "a0:ec:f9": "Cisco",
+    "a4:0c:c3": "Cisco",
+    "a4:4c:11": "Cisco",
+    "a4:6c:2a": "Cisco",
+    "a8:0c:0d": "Cisco",
+    "ac:a0:16": "Cisco",
+    "b0:00:b4": "Cisco",
+    "b0:aa:77": "Cisco",
+    "b4:14:89": "Cisco",
+    "b4:a4:e3": "Cisco",
+    "b8:be:bf": "Cisco",
+    "bc:16:65": "Cisco",
+    "c0:62:6b": "Cisco",
+    "c0:8c:60": "Cisco",
+    "c4:0a:cb": "Cisco",
+    "c4:71:fe": "Cisco",
+    "c8:4c:75": "Cisco",
+    "cc:ef:48": "Cisco",
+    "d0:57:4c": "Cisco",
+    "d0:c2:82": "Cisco",
+    "d0:d0:fd": "Cisco",
+    "d4:8c:b5": "Cisco",
+    "d4:a0:2a": "Cisco",
+    "d8:24:bd": "Cisco",
+    "d8:67:d9": "Cisco",
+    "dc:7b:94": "Cisco",
+    "e0:5f:b9": "Cisco",
+    "e4:48:c7": "Cisco",
+    "e4:c7:22": "Cisco",
+    "e8:04:62": "Cisco",
+    "e8:65:49": "Cisco",
+    "e8:b7:48": "Cisco",
+    "ec:30:91": "Cisco",
+    "ec:e1:a9": "Cisco",
+    "f0:25:72": "Cisco",
+    "f0:29:29": "Cisco",
+    "f4:1f:c2": "Cisco",
+    "f4:cf:e2": "Cisco",
+    "f8:4f:57": "Cisco",
+    "f8:66:f2": "Cisco",
+    "f8:72:ea": "Cisco",
+    "fc:5b:39": "Cisco",
+    "fc:99:47": "Cisco",
 }
 
 SUPPORTED_PHONE_MODELS: Dict[str, List[str]] = {
@@ -1404,8 +1580,102 @@ def extract_mac_from_provision_filename(filename: str) -> str:
 
 
 def detect_brand_from_mac(mac_colon: str, fallback_brand: str = "Yealink") -> str:
-    oui = str(mac_colon or "").lower()[:8]
-    return VENDOR_OUI_MAP.get(oui) or (str(fallback_brand or "").strip() or "Yealink")
+    hex_only = re.sub(r"[^0-9a-fA-F]", "", str(mac_colon or "")).lower()
+    if len(hex_only) >= 6:
+        oui = f"{hex_only[0:2]}:{hex_only[2:4]}:{hex_only[4:6]}"
+        hit = VENDOR_OUI_MAP.get(oui)
+        if hit:
+            return hit
+    return str(fallback_brand or "").strip() or "Yealink"
+
+
+def is_auto_detect_model(model_val: Any) -> bool:
+    m = str(model_val or "").strip().lower()
+    return m in ("", "auto", "otomatik", "auto_detect", "auto-detect")
+
+
+def get_default_model_for_brand(brand: str) -> str:
+    b_low = str(brand or "").strip().lower()
+    if "grandstream" in b_low:
+        return "GRP2614"
+    if "fanvil" in b_low:
+        return "X3SP"
+    if "cisco" in b_low:
+        return "7841"
+    return "T46U"
+
+
+def detect_brand_and_model_from_ua(user_agent: str, fallback_brand: str = "") -> Tuple[str, str]:
+    """Parses real IP phone HTTP/SIP User-Agent strings into canonical (brand, model) from SUPPORTED_PHONE_MODELS.
+    Examples:
+      - 'Yealink SIP-T46U 108.86.0.40 ...' -> ('Yealink', 'T46U')
+      - 'Yealink SIP-T21P_E2 52.84.0.15'   -> ('Yealink', 'T21P E2')
+      - 'Grandstream GRP2614 1.0.7.33'     -> ('Grandstream', 'GRP2614')
+      - 'Fanvil X3SP 2.12.2'               -> ('Fanvil', 'X3SP')
+      - 'Cisco-CP8961/9.4.2'               -> ('Cisco', '8961')
+      - 'Cisco/CP-7841-14.2'               -> ('Cisco', '7841')
+    """
+    ua_raw = str(user_agent or "").strip()
+    if not ua_raw:
+        return (str(fallback_brand or "").strip(), "")
+
+    ua_low = ua_raw.lower()
+    # 1. Determine brand from UA if mentioned
+    det_brand = ""
+    if "yealink" in ua_low or "sip-t" in ua_low:
+        det_brand = "Yealink"
+    elif "grandstream" in ua_low or "gxp" in ua_low or "grp" in ua_low:
+        det_brand = "Grandstream"
+    elif "fanvil" in ua_low:
+        det_brand = "Fanvil"
+    elif "cisco" in ua_low or re.search(r"\bcp[- ]?\d{4}\b", ua_low):
+        det_brand = "Cisco"
+    elif "snom" in ua_low:
+        det_brand = "Snom"
+    elif "poly" in ua_low:
+        det_brand = "Poly"
+    elif "gigaset" in ua_low:
+        det_brand = "Gigaset"
+    elif fallback_brand:
+        det_brand = str(fallback_brand).strip()
+
+    # 2. Match against official SUPPORTED_PHONE_MODELS (longest/most-specific model first!)
+    ua_norm = re.sub(r"[_/\\-]+", " ", ua_raw).upper()
+    brands_to_check = [det_brand] if det_brand in SUPPORTED_PHONE_MODELS else list(SUPPORTED_PHONE_MODELS.keys())
+    for b_name in brands_to_check:
+        models_sorted = sorted(SUPPORTED_PHONE_MODELS.get(b_name, []), key=len, reverse=True)
+        for m_name in models_sorted:
+            m_up = m_name.upper()
+            m_compact = m_up.replace(" ", "")
+            # Cisco models are numeric (e.g. '8961', '7841', '3905') -> require CP/Cisco/SPA prefix or word boundary
+            if b_name == "Cisco":
+                if re.search(rf"(?:CP\s*|CISCO\s*|SPA\s*){re.escape(m_up)}(?!\d)", ua_norm):
+                    return ("Cisco", m_name)
+            else:
+                if re.search(rf"(?<![A-Z0-9]){re.escape(m_up)}(?![A-Z0-9])", ua_norm) or re.search(
+                    rf"(?<![A-Z0-9]){re.escape(m_compact)}(?![A-Z0-9])", ua_norm.replace(" ", "")
+                ):
+                    return (b_name, m_name)
+
+    # 3. Generic fallback extraction for unrecognized models of known brands
+    if det_brand == "Yealink":
+        m_y = re.search(r"\b(?:SIP[- ]?)?(T\d{2}[A-Z]{0,2}(?:\s*E2)?)\b", ua_norm)
+        if m_y:
+            return ("Yealink", m_y.group(1).strip())
+    elif det_brand == "Grandstream":
+        m_g = re.search(r"\b((?:GXP|GRP|GXV|DP)\d{3,4}[A-Z]?)\b", ua_norm)
+        if m_g:
+            return ("Grandstream", m_g.group(1).strip())
+    elif det_brand == "Fanvil":
+        m_f = re.search(r"\b((?:X|V|H|I)\d{1,3}[A-Z]{0,2})\b", ua_norm)
+        if m_f:
+            return ("Fanvil", m_f.group(1).strip())
+    elif det_brand == "Cisco":
+        m_c = re.search(r"\bCP[- ]?(\d{4})\b", ua_norm)
+        if m_c:
+            return ("Cisco", m_c.group(1).strip())
+
+    return (det_brand, "")
 
 
 def generate_device_token(mac_val: Any = "") -> str:

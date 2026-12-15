@@ -40,29 +40,10 @@ import TftpLogTab from "./TftpLogTab";
 import ProvisionConfigInspectorModal from "./ProvisionConfigInspectorModal";
 import { useTheme } from "../../utils/theme";
 import { resolvePhonePhotoSpec } from "../../utils/deskphonePhotoCatalog";
-
-const OUI_BRAND_MAP = {
-  "00:15:65": "Yealink",
-  "80:5e:c0": "Yealink",
-  "80:5e:0c": "Yealink",
-  "24:9a:d8": "Yealink",
-  "c4:fc:e4": "Yealink",
-  "00:0b:82": "Grandstream",
-  "c0:74:ad": "Grandstream",
-  "ec:74:d7": "Grandstream",
-  "0c:38:3e": "Fanvil",
-  "00:a8:59": "Fanvil",
-  "d0:7a:b5": "Fanvil",
-  "00:0e:08": "Cisco",
-  "68:bc:0c": "Cisco",
-  "00:1b:d4": "Cisco",
-};
+import { detectBrandFromMacLocal } from "../../utils/macVendorLookup";
 
 function detectBrandFromMacInput(rawMac) {
-  const hex = String(rawMac || "").replace(/[^a-fA-F0-9]/g, "").toLowerCase();
-  if (hex.length < 6) return "";
-  const oui = `${hex.slice(0, 2)}:${hex.slice(2, 4)}:${hex.slice(4, 6)}`;
-  return OUI_BRAND_MAP[oui] || "";
+  return detectBrandFromMacLocal(rawMac);
 }
 
 export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
@@ -102,9 +83,11 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
 
   // Form states
   const [macAddress, setMacAddress] = useState("");
+  const [macDetectInfo, setMacDetectInfo] = useState(null); // { loading, brand, model, detectedIp, source, sourceLabel, oui }
+  const macLookupTimerRef = useRef(null);
   const [ipAddress, setIpAddress] = useState("");
   const [brand, setBrand] = useState("Yealink");
-  const [model, setModel] = useState("T42S");
+  const [model, setModel] = useState("AUTO");
   const [modelFilter, setModelFilter] = useState("");
   const [assignedUserId, setAssignedUserId] = useState("");
   const [selectedSipDeviceId, setSelectedSipDeviceId] = useState("");
@@ -346,14 +329,67 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
 
   const handleMacInputChange = (val) => {
     setMacAddress(val);
+    const hexClean = String(val || "").replace(/[^a-fA-F0-9]/g, "");
     const detected = detectBrandFromMacInput(val);
     if (detected && detected !== brand) {
       setBrand(detected);
-      const firstM = modelCatalog.find((m) => m.brand === detected);
-      const nextModel = firstM ? firstM.model : model;
-      if (firstM) setModel(nextModel);
-      setTemplateId(findBestTemplateIdForModel(detected, nextModel));
+      const nextModel = editingOriginalMac && model !== "AUTO"
+        ? (modelCatalog.find((m) => m.brand === detected)?.model || "AUTO")
+        : "AUTO";
+      setModel(nextModel);
+      setTemplateId(nextModel === "AUTO" ? "" : findBestTemplateIdForModel(detected, nextModel));
     }
+
+    if (macLookupTimerRef.current) {
+      clearTimeout(macLookupTimerRef.current);
+      macLookupTimerRef.current = null;
+    }
+    if (hexClean.length < 6) {
+      setMacDetectInfo(null);
+      return;
+    }
+
+    setMacDetectInfo((prev) => ({
+      ...(prev || {}),
+      loading: true,
+      brand: detected || prev?.brand || "",
+      oui: `${hexClean.slice(0, 2)}:${hexClean.slice(2, 4)}:${hexClean.slice(4, 6)}`.toUpperCase(),
+    }));
+
+    macLookupTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/settings/autoprovision/lookup-mac?mac=${encodeURIComponent(val)}`);
+        if (!res.ok) {
+          setMacDetectInfo((prev) => (prev ? { ...prev, loading: false } : null));
+          return;
+        }
+        const js = await res.json();
+        setMacDetectInfo({
+          loading: false,
+          brand: js.brand || "",
+          model: js.model || "",
+          detectedIp: js.detected_ip || "",
+          source: js.source || "unknown",
+          sourceLabel: js.source_label || "",
+          oui: js.oui || "",
+        });
+        if (js.brand) {
+          setBrand(js.brand);
+          if (js.model) {
+            setModel(js.model);
+            setTemplateId(findBestTemplateIdForModel(js.brand, js.model));
+          } else if (!editingOriginalMac) {
+            setModel("AUTO");
+            setTemplateId("");
+          }
+        }
+        if (js.detected_ip) {
+          setIpAddress((curr) => (curr && curr.trim() ? curr : js.detected_ip));
+        }
+      } catch (_) {
+        setMacDetectInfo((prev) => (prev ? { ...prev, loading: false } : null));
+      }
+    }, 260);
   };
 
   const handleSave = async (e) => {
@@ -372,7 +408,7 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
         mac: macAddress.trim().toLowerCase(),
         ip: ipAddress.trim(),
         brand: (brand || "Yealink").trim(),
-        model: (model || "T42S").trim(),
+        model: (model || "AUTO").trim(),
         assigned_user: assignedUserId,
         sip_device_id: selectedSipDeviceId || "",
         new_device_name: selectedSipDeviceId === "__CREATE_NEW__" ? newSipDeviceName.trim() : "",
@@ -603,13 +639,14 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
     setEditingOriginalMac("");
     setMacAddress("");
     setIpAddress("");
+    setMacDetectInfo(null);
     setBrand("Yealink");
-    setModel("T42S");
+    setModel("AUTO");
     setModelFilter("");
     setAssignedUserId("");
     setSelectedSipDeviceId("");
     setNewSipDeviceName("");
-    setTemplateId(findBestTemplateIdForModel("Yealink", "T42S"));
+    setTemplateId("");
     setTemplateMenuOpen(false);
     setTemplateSearch("");
     setConnectionMode(netDefaultMode || "lan");
@@ -620,9 +657,10 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
   const openEditModal = (dev) => {
     setEditingOriginalMac(dev.mac || "");
     setMacAddress(dev.mac || "");
+    setMacDetectInfo(null);
     setIpAddress(dev.live_ip || dev.ip || "");
     const bVal = dev.brand || "Yealink";
-    const mVal = dev.model || "T42S";
+    const mVal = dev.model || "AUTO";
     setBrand(bVal);
     setModel(mVal);
     setModelFilter("");
@@ -1190,7 +1228,13 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
                             <div className="flex flex-col">
                               <span className="font-bold text-slate-800 dark:text-slate-200">{dev.brand || "-"}</span>
                               <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
-                                {dev.model || "-"}
+                                {String(dev.model || "").toUpperCase() === "AUTO" ? (
+                                  <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md normal-case font-bold ${lightBg} ${text} border ${borderLight}`}>
+                                    Otomatik (İlk Bağlantı)
+                                  </span>
+                                ) : (
+                                  dev.model || "-"
+                                )}
                               </span>
                               {dev.current_fw_version && (
                                 <div className="flex items-center gap-1 mt-0.5 flex-wrap">
@@ -1605,6 +1649,43 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
                 </div>
               </div>
 
+              {/* Live MAC OUI / User-Agent Auto-Detection Status Banner */}
+              {macDetectInfo && (
+                <div
+                  className={`px-3 py-2 rounded-xl border text-[11px] font-semibold flex items-center justify-between gap-2 ${
+                    macDetectInfo.model
+                      ? "bg-emerald-50/90 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300"
+                      : macDetectInfo.brand
+                      ? `${lightBg} ${text} ${borderLight}`
+                      : "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {macDetectInfo.loading ? (
+                      <RefreshCw size={12} className="animate-spin shrink-0" />
+                    ) : macDetectInfo.brand ? (
+                      <CheckCircle size={13} className="shrink-0" />
+                    ) : (
+                      <AlertTriangle size={13} className="shrink-0 text-amber-500" />
+                    )}
+                    <span className="truncate">
+                      {macDetectInfo.loading
+                        ? "MAC OUI ve ağ/provizyon geçmişi taranıyor..."
+                        : macDetectInfo.brand && macDetectInfo.model
+                        ? `Otomatik Algılandı: ${macDetectInfo.brand} ${macDetectInfo.model}${macDetectInfo.sourceLabel ? ` (${macDetectInfo.sourceLabel})` : ""}`
+                        : macDetectInfo.brand
+                        ? `Marka Algılandı: ${macDetectInfo.brand} (${macDetectInfo.oui}) — Model telefon bağlandığında otomatik kilitlenecek`
+                        : `OUI (${macDetectInfo.oui}) kayıtlı üretici listesinde bulunamadı; markayı manuel seçebilirsiniz.`}
+                    </span>
+                  </div>
+                  {macDetectInfo.detectedIp && (
+                    <span className="font-mono text-[10px] font-extrabold shrink-0 px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/70">
+                      IP: {macDetectInfo.detectedIp}
+                    </span>
+                  )}
+                </div>
+              )}
+
               {/* Brand + Searchable Model (Auto-selects matching template!) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
@@ -1657,10 +1738,11 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
                       onChange={(e) => {
                         const nm = e.target.value;
                         setModel(nm);
-                        setTemplateId(findBestTemplateIdForModel(brand, nm));
+                        setTemplateId(nm === "AUTO" ? "" : findBestTemplateIdForModel(brand, nm));
                       }}
                       className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                     >
+                      <option value="AUTO">Otomatik Algıla (İlk Bağlantıda)</option>
                       {modelsForSelectedBrand.length > 0 ? (
                         modelsForSelectedBrand.map((m) => (
                           <option key={m.model} value={m.model}>
@@ -1668,7 +1750,7 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
                           </option>
                         ))
                       ) : (
-                        <option value={model || "T42S"}>{model || "T42S"}</option>
+                        model && model !== "AUTO" ? <option value={model}>{model}</option> : null
                       )}
                     </select>
                   </div>
