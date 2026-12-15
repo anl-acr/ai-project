@@ -32,6 +32,7 @@ import {
   Terminal,
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
+import ExcelImportModal from "../common/ExcelImportModal";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
 import PhoneFirmwareTab from "./PhoneFirmwareTab";
@@ -75,6 +76,7 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
   const [devPageSize, setDevPageSize] = useState(25);
   const [banner, setBanner] = useState(null); // { ok: boolean, text: string }
   const fileInputRef = useRef(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -1024,12 +1026,20 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
 
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => setIsImportModalOpen(true)}
                 className="p-2 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-xl transition-all h-8 w-8 flex items-center justify-center shrink-0 cursor-pointer"
                 title="Excel'den İçe Aktar (Import)"
               >
                 <Upload size={16} />
               </button>
+
+              <ExcelImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                templateKey="autoprovision"
+                isImporting={loading}
+                onImportFile={(file) => handleImportExcel({ target: { files: [file] } })}
+              />
 
               <button
                 type="button"

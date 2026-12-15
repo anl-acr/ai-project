@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Plus, Search, Trash2, Edit2, X, PhoneCall, Check, AlertCircle, AlertTriangle, Download, Upload } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
+import ExcelImportModal from "../common/ExcelImportModal";
 
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
@@ -16,6 +17,7 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
   const [listPage, setListPage] = useState(1);
   const [listPageSize, setListPageSize] = useState(25);
   const fileInputRef = useRef(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   // Modals
   const [showModal, setShowModal] = useState(false);
@@ -296,13 +298,22 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
 
           {permissions.write && (
             <button
-              onClick={() => fileInputRef.current?.click()}
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
               className="p-2 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-xl transition-all h-8 w-8 flex items-center justify-center shrink-0 border border-transparent hover:border-emerald-200 dark:hover:border-emerald-800/50"
               title="Excel'den İçe Aktar (Import)"
             >
               <Upload size={16} />
             </button>
           )}
+
+          <ExcelImportModal
+            isOpen={isImportModalOpen}
+            onClose={() => setIsImportModalOpen(false)}
+            templateKey="speed_dials"
+            isImporting={loading}
+            onImportFile={(file) => handleImportExcel({ target: { files: [file] } })}
+          />
 
           <button
             onClick={handleExportExcel}

@@ -15250,7 +15250,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.34"
+CURRENT_SYSTEM_VERSION = "v3.16.35"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -62580,7 +62580,7 @@ async def get_system_version_info():
     return {
         "version": CURRENT_SYSTEM_VERSION,
         "commit_hash": live_commit,
-        "release_date": "14 Aralık 2026",
+        "release_date": "15 Aralık 2026",
         "status": "Güncel / Canlı Sürüm",
         "environment": "Cloud Multi-Tenant & On-Premise",
         "changelog": [
@@ -62590,6 +62590,27 @@ async def get_system_version_info():
                 "release_date": "15 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Merkezi Excel İçe Aktarma (Import) Rehberi Popup'ı & Ekrana Özel Örnek Şablon İndirme",
+                "summary": "Santral genelindeki tüm Excel içe aktarma (12 ekran / 13 şablon) butonlarına tıklandığında dosya formatını (.xlsx), zorunlu/opsiyonel sütun başlıklarını ve örnek değerleri gösteren ortak rehber penceresi açılır; tek tıkla o ekrana özel doldurulmaya hazır örnek .xlsx dosyası indirilebilir ve sürükle-bırak ile doğrudan içe aktarılabilir.",
+                "features": [
+                    {
+                        "category": "Toplu Veri Yönetimi (Excel Import)",
+                        "title": "Ortak Excel İçe Aktarma Modalı & Sütun Rehberi (12 Ekran / 13 Şablon)",
+                        "desc": "Kullanıcılar, Rehber, Kuyruklar, Oto-Provizyon, Kara Liste, Yasaklı Kelimeler, Çağrı Toplama Grupları, Konferans Odaları, Gelen/Giden Arama Kuralları, Dış Hatlar (SIP Trunk), Hızlı Arama ve Abone Grupları ekranlarında ExcelImportModal entegre edildi."
+                    },
+                    {
+                        "category": "Toplu Veri Yönetimi (Örnek Şablon)",
+                        "title": "Tek Tıkla Doldurulabilir Örnek .xlsx Şablon Üreticisi",
+                        "desc": "İndirilen örnek .xlsx dosyasının ilk sekmesinde doğrudan doldurulup import edilebilecek metin formatlı (@) örnek veriler, ikinci sekmesinde ise tüm sütun açıklamaları ve önemli notlar yer alır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.34",
+                "commit_hash": live_commit,
+                "release_date": "15 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Oto-Provizyon Bekleyen Cihazlar (Plug & Assign) & Tek Kayıtta Kesintisiz MAC Aktarımı",
                 "summary": "Santrale provizyon isteği gönderen ancak henüz dahiliye atanmamış IP telefonlar (HTTP/HTTPS & TFTP) otomatik olarak 'Bekleyen Cihazlar' sekmesinde toplanır ve tek tıkla kullanıcıya atanabilir; ayrıca mevcut bir cihazın MAC adresi düzenlenip kaydedildiğinde tüm SIP, BLF/DSS ve şablon ayarları çift kayıt oluşmadan yeni MAC'e aktarılır.",
                 "features": [

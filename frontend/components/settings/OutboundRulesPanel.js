@@ -5,6 +5,7 @@ import {
   Lock, Eye, EyeOff, RefreshCw, Clock, Calendar, ShieldCheck, AlertCircle, ChevronDown, Sliders
 } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
+import ExcelImportModal from "../common/ExcelImportModal";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import TablePagination from "../ui/TablePagination";
 import BulkConfigPanel from "./BulkConfigPanel";
@@ -242,6 +243,7 @@ export default function OutboundRulesPanel({ backendHost }) {
   const [listPageSize, setListPageSize] = useState(25);
   const [success, setSuccess] = useState(false);
   const fileInputRef = useRef(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [selectedRule, setSelectedRule] = useState(null);
@@ -874,12 +876,21 @@ export default function OutboundRulesPanel({ backendHost }) {
           />
 
           <button
-            onClick={() => fileInputRef.current?.click()}
+            type="button"
+            onClick={() => setIsImportModalOpen(true)}
             className="p-2 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-xl transition-all h-8 w-8 flex items-center justify-center shrink-0 border border-transparent hover:border-emerald-200 dark:hover:border-emerald-800/50"
             title="Excel'den İçe Aktar (Import)"
           >
             <Upload size={16} />
           </button>
+
+          <ExcelImportModal
+            isOpen={isImportModalOpen}
+            onClose={() => setIsImportModalOpen(false)}
+            templateKey="outbound_rules"
+            isImporting={loading}
+            onImportFile={(file) => handleImportExcel({ target: { files: [file] } })}
+          />
 
           <button
             onClick={handleExportExcel}

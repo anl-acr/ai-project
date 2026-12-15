@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Edit2, X, User, Mail, Phone, PhoneIncoming, Shield, Check, CheckCircle, ToggleLeft, ToggleRight, Search, Copy, RefreshCw, KeyRound, PhoneCall, Settings, Image as ImageIcon, Monitor, Smartphone, AlertTriangle, PhoneOutgoing, Users, Forward, Mic, MicOff, Download, Upload, Building2, Eye, EyeOff, Cable, ExternalLink, Database, Play, LayoutGrid, ChevronRight, Lock, Unlock, Terminal, Wifi, Cpu, ArrowUp, ArrowDown, Power, Sparkles, Layers, Sliders, Palette, Sun, Moon, Clock, Volume2, Square, BellRing, BellOff, GripVertical, RotateCcw, List, PanelTop, Keyboard, Pin, FileCode } from "lucide-react";
 import * as XLSX from "../../utils/excelHelper";
+import ExcelImportModal from "../common/ExcelImportModal";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import {
   UnifiedListCard,
@@ -1132,6 +1133,7 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
 
 
   const fileInputRef = useRef(null);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const handleExportExcel = () => {
     const data = users.map(u => ({
@@ -3776,12 +3778,21 @@ export default function UserSettings({ backendHost = "localhost:8000", currentUs
           />
 
           <button
-            onClick={() => fileInputRef.current?.click()}
+            type="button"
+            onClick={() => setIsImportModalOpen(true)}
             className="p-2 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-xl transition-all h-8 w-8 flex items-center justify-center shrink-0 border border-transparent hover:border-emerald-200 dark:hover:border-emerald-800/50"
             title="Excel'den İçe Aktar (Import)"
           >
             <Upload size={16} />
           </button>
+
+          <ExcelImportModal
+            isOpen={isImportModalOpen}
+            onClose={() => setIsImportModalOpen(false)}
+            templateKey="users"
+            isImporting={loading}
+            onImportFile={(file) => handleImportExcel({ target: { files: [file] } })}
+          />
 
           <button
             onClick={handleExportExcel}
