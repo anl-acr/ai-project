@@ -56,6 +56,10 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
   const [jumpDirFilename, setJumpDirFilename] = useState("");
   const tabRefs = useRef({});
   const [devices, setDevices] = useState([]);
+  const [pendingDevices, setPendingDevices] = useState([]);
+  const [pendingAssignUsers, setPendingAssignUsers] = useState({});
+  const [assigningPendingMac, setAssigningPendingMac] = useState("");
+  const [deletePendingTarget, setDeletePendingTarget] = useState(null);
   const [modelCatalog, setModelCatalog] = useState([]);
   const [userSipDevicesMap, setUserSipDevicesMap] = useState({});
   const [recentLogs, setRecentLogs] = useState([]);
@@ -184,6 +188,9 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
           setDevices(dataDev);
         } else if (dataDev.devices) {
           setDevices(dataDev.devices);
+        }
+        if (Array.isArray(dataDev.pending_devices)) {
+          setPendingDevices(dataDev.pending_devices);
         }
         if (Array.isArray(dataDev.model_catalog)) {
           setModelCatalog(dataDev.model_catalog);
@@ -406,6 +413,7 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
       const _isCiscoEnt = _bLow.includes("cisco") && !_mLow.includes("mpp") && !_mLow.includes("3pcc") && !_mLow.includes("spa");
       const payload = {
         mac: macAddress.trim().toLowerCase(),
+        original_mac: editingOriginalMac ? editingOriginalMac.trim().toLowerCase() : "",
         ip: ipAddress.trim(),
         brand: (brand || "Yealink").trim(),
         model: (model || "AUTO").trim(),
@@ -439,6 +447,9 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
       } else {
         await fetchData();
       }
+      if (Array.isArray(data.pending_devices)) {
+        setPendingDevices(data.pending_devices);
+      }
       if (data.user_sip_devices && typeof data.user_sip_devices === "object") {
         setUserSipDevicesMap(data.user_sip_devices);
       }
@@ -463,6 +474,9 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
         setDevices(data.devices);
       } else {
         await fetchData();
+      }
+      if (Array.isArray(data.pending_devices)) {
+        setPendingDevices(data.pending_devices);
       }
       if (data.user_sip_devices && typeof data.user_sip_devices === "object") {
         setUserSipDevicesMap(data.user_sip_devices);
@@ -695,6 +709,104 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
     setShowModal(true);
   };
 
+  const handleQuickAssignPending = async (dev) => {
+    const uid = String(pendingAssignUsers[dev.mac_hex] || "").trim();
+    if (!uid) {
+      flashBanner(false, "Lütfen önce bu cihazın atanacağı dahili kullanıcıyı seçin.");
+      return;
+    }
+    setAssigningPendingMac(dev.mac_hex);
+    try {
+      const bVal = dev.brand || detectBrandFromMacInput(dev.mac) || "Yealink";
+      const mVal = dev.model || "AUTO";
+      const res = await fetch(`${API_BASE}/api/settings/autoprovision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mac: String(dev.mac || "").toLowerCase(),
+          ip: dev.ip || "",
+          brand: bVal,
+          model: mVal,
+          assigned_user: uid,
+          sip_device_id: "",
+          template_id: mVal !== "AUTO" ? findBestTemplateIdForModel(bVal, mVal) : "",
+          connection_mode: dev.mode || netDefaultMode || "lan",
+          provision_date: new Date().toISOString(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        flashBanner(false, data?.detail || "Cihaz atanamadı.");
+        return;
+      }
+      if (Array.isArray(data.devices)) setDevices(data.devices);
+      if (Array.isArray(data.pending_devices)) setPendingDevices(data.pending_devices);
+      if (data.user_sip_devices) setUserSipDevicesMap(data.user_sip_devices);
+      setPendingAssignUsers((prev) => {
+        const next = { ...prev };
+        delete next[dev.mac_hex];
+        return next;
+      });
+      flashBanner(true, data.message || `${dev.mac} cihazı başarıyla atandı.`);
+    } catch (_) {
+      flashBanner(false, "Atama sırasında sunucu bağlantı hatası oluştu.");
+    } finally {
+      setAssigningPendingMac("");
+    }
+  };
+
+  const openPendingInModal = (dev) => {
+    setEditingOriginalMac("");
+    setMacAddress(dev.mac || "");
+    setIpAddress(dev.ip || "");
+    const bVal = dev.brand || detectBrandFromMacInput(dev.mac) || "Yealink";
+    const mVal = dev.model || "AUTO";
+    setBrand(bVal);
+    setModel(mVal);
+    setModelFilter("");
+    setMacDetectInfo({
+      loading: false,
+      brand: bVal,
+      model: dev.model || "",
+      detectedIp: dev.ip || "",
+      source: dev.model ? "provision_history_ua" : "oui",
+      sourceLabel: dev.model ? `${dev.protocol || "HTTP"} İsteği (User-Agent)` : "Bekleyen Cihaz İsteği",
+      oui: String(dev.mac || "").slice(0, 8),
+    });
+    const preUid = String(pendingAssignUsers[dev.mac_hex] || "");
+    setAssignedUserId(preUid);
+    if (preUid) {
+      handleAssignedUserChange(preUid, dev.mac || "", "");
+    } else {
+      setSelectedSipDeviceId("");
+    }
+    setNewSipDeviceName("");
+    setTemplateId(mVal !== "AUTO" ? findBestTemplateIdForModel(bVal, mVal) : "");
+    setTemplateMenuOpen(false);
+    setTemplateSearch("");
+    setConnectionMode(dev.mode || netDefaultMode || "lan");
+    setCiscoDriver("chan_sip");
+    setShowModal(true);
+  };
+
+  const handleConfirmDismissPending = async () => {
+    if (!deletePendingTarget) return;
+    const targetKey = deletePendingTarget.mac;
+    setDeletePendingTarget(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/settings/autoprovision/pending/${encodeURIComponent(targetKey)}`, {
+        method: "DELETE",
+      });
+      const js = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(js.pending_devices)) {
+        setPendingDevices(js.pending_devices);
+        flashBanner(true, targetKey === "all" ? "Bekleyen cihaz listesi temizlendi." : `${targetKey} bekleyen listeden kaldırıldı.`);
+      }
+    } catch (_) {
+      flashBanner(false, "Bekleyen cihaz kaldırılırken hata oluştu.");
+    }
+  };
+
   const openScanModal = () => {
     setShowScanModal(true);
     scanNetwork();
@@ -742,7 +854,7 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
             role="tablist"
             aria-label="Oto Provizyon Sekmeleri"
             onKeyDown={(e) => {
-              const order = ["devices", "firmware", "directory", "logs"];
+              const order = ["devices", "pending", "firmware", "directory", "logs"];
               const idx = order.indexOf(activeTab);
               if (idx === -1) return;
               let nextIdx = -1;
@@ -776,6 +888,34 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
             >
               <Smartphone size={13} />
               <span>Cihazlar ({devices.length})</span>
+            </button>
+            <button
+              ref={(el) => { tabRefs.current.pending = el; }}
+              id="autoprov-tab-pending"
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "pending"}
+              tabIndex={activeTab === "pending" ? 0 : -1}
+              onClick={() => setActiveTab("pending")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer shrink-0 whitespace-nowrap border-b-2 ${
+                activeTab === "pending"
+                  ? `${bg} text-white shadow-sm border-white/70`
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-transparent"
+              }`}
+            >
+              <Zap size={13} />
+              <span>Bekleyen Cihazlar</span>
+              {pendingDevices.length > 0 && (
+                <span
+                  className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-black ${
+                    activeTab === "pending"
+                      ? "bg-white/25 text-white"
+                      : "bg-amber-500 text-white animate-pulse"
+                  }`}
+                >
+                  {pendingDevices.length}
+                </span>
+              )}
             </button>
             <button
               ref={(el) => { tabRefs.current.firmware = el; }}
@@ -913,7 +1053,187 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
         </div>
       </div>
 
-      {activeTab === "firmware" ? (
+      {activeTab === "pending" ? (
+        <div role="tabpanel" aria-labelledby="autoprov-tab-pending" className="space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className={`w-9 h-9 rounded-xl ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+                  <Zap size={18} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>Bağlanmayı Bekleyen Cihazlar (Plug &amp; Assign)</span>
+                    {pendingDevices.length > 0 && (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${lightBg} ${text} border ${borderLight}`}>
+                        {pendingDevices.length} Cihaz
+                      </span>
+                    )}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Fişe takılıp santrale provizyon isteği gönderen (HTTP/HTTPS veya TFTP) ancak henüz dahiliye atanmamış IP telefonlar burada otomatik listelenir. Kullanıcıyı seçip tek tıkla atayabilirsiniz.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={fetchData}
+                  disabled={loading}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+                  <span>Yenile</span>
+                </button>
+                {pendingDevices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDeletePendingTarget({ mac: "all", label: `tüm bekleyen cihazları (${pendingDevices.length} adet)` })}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/50 flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Trash2 size={13} />
+                    <span>Listeyi Temizle</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {pendingDevices.length === 0 ? (
+              <div className="p-12 text-center space-y-2">
+                <div className={`w-12 h-12 rounded-2xl mx-auto ${lightBg} ${text} border ${borderLight} flex items-center justify-center`}>
+                  <CheckCircle size={22} />
+                </div>
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  Şu an atanmayı bekleyen yeni IP telefon yok.
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  DHCP Option 66 veya provizyon URL&apos;si santrale yönlü yeni bir telefon fişe takıldığında MAC, IP, Marka ve kesin modeliyle anında buraya düşecektir.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="py-2.5 px-4">Cihaz (Marka / Model)</th>
+                      <th className="py-2.5 px-3">MAC &amp; IP Adresi</th>
+                      <th className="py-2.5 px-3">İstek Detayı</th>
+                      <th className="py-2.5 px-3">Hızlı Kullanıcı Atama</th>
+                      <th className="py-2.5 px-4 text-right">İşlemler</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {pendingDevices.map((pdev) => {
+                      const ps = pdev.model ? resolvePhonePhotoSpec(pdev.brand, pdev.model) : null;
+                      const isBusy = assigningPendingMac === pdev.mac_hex;
+                      return (
+                        <tr key={pdev.mac_hex} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35">
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2.5">
+                              {ps ? (
+                                <div className="w-11 h-9 rounded-lg bg-white border border-slate-200/80 dark:border-slate-700 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                                  <img src={ps.image} alt={`${pdev.brand} ${pdev.model}`} className="w-full h-full object-contain" />
+                                </div>
+                              ) : (
+                                <div className={`w-9 h-9 rounded-lg ${lightBg} ${text} border ${borderLight} flex items-center justify-center shrink-0`}>
+                                  <Smartphone size={16} />
+                                </div>
+                              )}
+                              <div>
+                                <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                                  {pdev.brand || "Bilinmeyen Marka"}
+                                </div>
+                                <div className="text-[10px] font-bold text-slate-500 mt-0.5">
+                                  {pdev.model ? (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono">
+                                      {pdev.model}
+                                    </span>
+                                  ) : (
+                                    <span className={`px-1.5 py-0.5 rounded ${lightBg} ${text} border ${borderLight}`}>
+                                      Otomatik Model Algıla
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 font-mono">
+                            <div className="font-bold text-slate-800 dark:text-slate-100">{pdev.mac}</div>
+                            <div className="text-[11px] text-slate-500">{pdev.ip || "-"}</div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                                {pdev.protocol || "HTTP"}
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[160px]" title={pdev.filename || ""}>
+                                {pdev.filename || "-"}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[220px]" title={pdev.user_agent || ""}>
+                              Son: {pdev.last_seen_at} ({pdev.hits_count || 1}x){pdev.user_agent ? ` • ${pdev.user_agent}` : ""}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={pendingAssignUsers[pdev.mac_hex] || ""}
+                                onChange={(e) =>
+                                  setPendingAssignUsers((prev) => ({ ...prev, [pdev.mac_hex]: e.target.value }))
+                                }
+                                className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 min-w-[180px]"
+                              >
+                                <option value="">Kullanıcı / Dahili Seç...</option>
+                                {users
+                                  .filter((u) => u && u.extension)
+                                  .sort((a, b) => String(a.extension).localeCompare(String(b.extension), undefined, { numeric: true }))
+                                  .map((u) => (
+                                    <option key={u.id || u.extension} value={String(u.id || u.extension)}>
+                                      {u.extension} — {u.full_name}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={isBusy || !pendingAssignUsers[pdev.mac_hex]}
+                                onClick={() => handleQuickAssignPending(pdev)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold text-white flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-45 shrink-0 ${bg} ${hover}`}
+                              >
+                                <Check size={13} />
+                                <span>{isBusy ? "Atanıyor..." : "Ata"}</span>
+                              </button>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openPendingInModal(pdev)}
+                                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
+                                title="Şablon / LAN-WAN / SIP Cihazı detaylarını seçerek eşleştir"
+                              >
+                                Detaylı
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletePendingTarget({ mac: pdev.mac, label: pdev.mac })}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                                title="Bekleyen listeden kaldır"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : activeTab === "firmware" ? (
         <div role="tabpanel" aria-labelledby="autoprov-tab-firmware">
           <PhoneFirmwareTab
             backendHost={backendHost}
@@ -945,6 +1265,24 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
         </div>
       ) : (
       <div role="tabpanel" aria-labelledby="autoprov-tab-devices" className="space-y-5">
+
+      {pendingDevices.length > 0 && (
+        <div className={`px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${lightBg} ${borderLight}`}>
+          <div className="flex items-center gap-2.5">
+            <Zap size={16} className={`${text} shrink-0`} />
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              Fişe takılıp santrale ulaşan ve atanmayı bekleyen <strong className={text}>{pendingDevices.length} yeni IP telefon</strong> tespit edildi.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("pending")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold text-white transition cursor-pointer shadow-sm ${bg} ${hover}`}
+          >
+            Bekleyen Cihazlara Git →
+          </button>
+        </div>
+      )}
 
       {/* LAN / WAN Provisioning Server URL & Local IP Card */}
       {netConfig && (
@@ -2181,6 +2519,18 @@ export default function AutoprovisionPanel({ backendHost = "localhost:8000" }) {
         message={`${String(deleteTargetMac || "").toUpperCase()} MAC adresli masa telefonunun eşleştirmesini kaldırmak istediğinize emin misiniz?`}
         onConfirm={handleDelete}
         onClose={() => setDeleteTargetMac(null)}
+      />
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deletePendingTarget)}
+        title="Bekleyen Cihazı Kaldır"
+        message={
+          deletePendingTarget
+            ? `${deletePendingTarget.label} bekleyen cihazlar listesinden kaldırılacaktır. Telefon tekrar provizyon isteği gönderirse yeniden listelenir.`
+            : ""
+        }
+        onConfirm={handleConfirmDismissPending}
+        onClose={() => setDeletePendingTarget(null)}
       />
     </div>
   );

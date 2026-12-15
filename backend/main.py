@@ -15250,7 +15250,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.33"
+CURRENT_SYSTEM_VERSION = "v3.16.34"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -19597,11 +19597,148 @@ def _log_autoprovision_hit(
         pass
 
 
+def _get_all_assigned_mac_hex_set() -> set:
+    assigned = set()
+    for ap_item in (settings_db.get("autoprovision") or []):
+        if isinstance(ap_item, dict):
+            mh = re.sub(r"[^0-9a-fA-F]", "", str(ap_item.get("mac") or "")).lower()
+            if len(mh) == 12:
+                assigned.add(mh)
+    for u_item in (settings_db.get("users") or []):
+        if not isinstance(u_item, dict):
+            continue
+        for sd in (u_item.get("sip_devices") or []):
+            if isinstance(sd, dict):
+                mh = re.sub(r"[^0-9a-fA-F]", "", str(sd.get("mac") or "")).lower()
+                if len(mh) == 12:
+                    assigned.add(mh)
+    return assigned
+
+
+def _record_pending_unassigned_phone(
+    tenant_id: str,
+    mac_hex: str,
+    client_ip: str = "",
+    user_agent: str = "",
+    filename: str = "",
+    protocol: str = "HTTP",
+    mode: str = "lan",
+) -> None:
+    """Captures an unassigned IP phone that requested provisioning (HTTP 404 / TFTP 404)
+    so technicians can assign it with 1 click in Plug & Assign ('Bekleyen Cihazlar')."""
+    try:
+        mh = re.sub(r"[^0-9a-fA-F]", "", str(mac_hex or "")).lower()
+        if len(mh) != 12:
+            return
+        if mh in _get_all_assigned_mac_hex_set():
+            # Already assigned -> remove from pending if stale
+            pend_map = settings_db.get("autoprovision_pending")
+            if isinstance(pend_map, dict) and mh in pend_map:
+                pend_map.pop(mh, None)
+            return
+
+        from backend.services.autoprovision_service import (
+            detect_brand_from_mac,
+            detect_brand_and_model_from_ua,
+        )
+
+        mac_colon = ":".join(mh[i:i + 2] for i in range(0, 12, 2)).upper()
+        ua_clean = str(user_agent or "").strip()[:140]
+        if "mozilla/" in ua_clean.lower() and not any(k in ua_clean.lower() for k in ("yealink", "grandstream", "fanvil", "cisco", "snom", "poly", "gigaset")):
+            ua_clean = ""
+
+        brand_oui = detect_brand_from_mac(mac_colon, "")
+        ua_brand, ua_model = detect_brand_and_model_from_ua(ua_clean, fallback_brand=brand_oui)
+        eff_brand = ua_brand or brand_oui or ("Cisco" if str(filename or "").upper().startswith("SEP") else "")
+        eff_model = ua_model or ""
+
+        pend_map = settings_db.get("autoprovision_pending")
+        if not isinstance(pend_map, dict):
+            pend_map = {}
+            settings_db["autoprovision_pending"] = pend_map
+
+        now_tr = (datetime.datetime.utcnow() + datetime.timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S")
+        existing = pend_map.get(mh) if isinstance(pend_map.get(mh), dict) else None
+        should_persist = existing is None
+        if existing:
+            if eff_model and not existing.get("model"):
+                should_persist = True
+            if client_ip and existing.get("ip") != client_ip:
+                should_persist = True
+            existing["ip"] = client_ip or existing.get("ip") or ""
+            existing["brand"] = eff_brand or existing.get("brand") or ""
+            existing["model"] = eff_model or existing.get("model") or ""
+            existing["user_agent"] = ua_clean or existing.get("user_agent") or ""
+            existing["filename"] = str(filename or "") or existing.get("filename") or ""
+            existing["protocol"] = str(protocol or "HTTP").upper()
+            existing["mode"] = str(mode or existing.get("mode") or "lan").lower()
+            existing["last_seen_at"] = now_tr
+            existing["last_seen_ts"] = time.time()
+            existing["hits_count"] = int(existing.get("hits_count") or 1) + 1
+            if tenant_id and tenant_id not in ("unknown", ""):
+                existing["tenant_id"] = tenant_id
+        else:
+            pend_map[mh] = {
+                "mac": mac_colon,
+                "mac_hex": mh,
+                "ip": str(client_ip or "").strip(),
+                "brand": eff_brand,
+                "model": eff_model,
+                "user_agent": ua_clean,
+                "filename": str(filename or ""),
+                "protocol": str(protocol or "HTTP").upper(),
+                "mode": str(mode or "lan").lower() if str(mode or "").lower() in ("lan", "wan", "auto") else "lan",
+                "tenant_id": tenant_id if tenant_id and tenant_id != "unknown" else "tenant-default",
+                "first_seen_at": now_tr,
+                "last_seen_at": now_tr,
+                "last_seen_ts": time.time(),
+                "hits_count": 1,
+            }
+            # Keep inbox capped at 100 newest devices
+            if len(pend_map) > 100:
+                oldest_keys = sorted(pend_map.keys(), key=lambda k: float((pend_map.get(k) or {}).get("last_seen_ts") or 0))[:-100]
+                for ok in oldest_keys:
+                    pend_map.pop(ok, None)
+        if should_persist:
+            try:
+                save_settings(settings_db)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _build_pending_autoprovision_list(target_tenant: str) -> list:
+    pend_map = settings_db.get("autoprovision_pending")
+    if not isinstance(pend_map, dict) or not pend_map:
+        return []
+    assigned_set = _get_all_assigned_mac_hex_set()
+    out = []
+    stale_keys = []
+    for mh, rec in list(pend_map.items()):
+        if not isinstance(rec, dict) or mh in assigned_set:
+            stale_keys.append(mh)
+            continue
+        r_tid = str(rec.get("tenant_id") or "tenant-default")
+        if target_tenant not in ("all", "global"):
+            if is_default_tenant(target_tenant):
+                if r_tid not in ("tenant-default", "default", "", "all", "global"):
+                    continue
+            elif r_tid not in (target_tenant, "all", "global"):
+                continue
+        out.append(rec)
+    for sk in stale_keys:
+        pend_map.pop(sk, None)
+    out.sort(key=lambda x: float(x.get("last_seen_ts") or 0), reverse=True)
+    return out
+
+
 @app.get("/api/settings/autoprovision")
 async def get_autoprovision(user_info: dict = Depends(get_user_info)):
     from backend.services.autoprovision_service import PHONE_MODEL_CATALOG
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     devices = _build_enriched_autoprovision_list(target_tenant)
+    pending_devices = _build_pending_autoprovision_list(target_tenant)
     user_sip_devices = _build_tenant_user_sip_devices_map(target_tenant)
     recent_logs = [
         lg for lg in AUTOPROV_RECENT_LOGS
@@ -19610,9 +19747,39 @@ async def get_autoprovision(user_info: dict = Depends(get_user_info)):
     return {
         "status": "success",
         "devices": devices,
+        "pending_devices": pending_devices,
         "model_catalog": PHONE_MODEL_CATALOG,
         "user_sip_devices": user_sip_devices,
         "recent_logs": recent_logs,
+    }
+
+
+@app.get("/api/settings/autoprovision/pending")
+async def get_pending_autoprovision_devices(user_info: dict = Depends(get_user_info)):
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return {
+        "status": "success",
+        "pending_devices": _build_pending_autoprovision_list(target_tenant),
+    }
+
+
+@app.delete("/api/settings/autoprovision/pending/{mac:path}")
+async def dismiss_pending_autoprovision_device(mac: str, user_info: dict = Depends(get_user_info)):
+    pend_map = settings_db.get("autoprovision_pending")
+    if isinstance(pend_map, dict):
+        if str(mac or "").strip().lower() == "all":
+            pend_map.clear()
+        else:
+            mh = re.sub(r"[^0-9a-fA-F]", "", str(mac or "")).lower()
+            pend_map.pop(mh, None)
+        try:
+            save_settings(settings_db)
+        except Exception:
+            pass
+    target_tenant = user_info.get("tenant_id") or "tenant-default"
+    return {
+        "status": "success",
+        "pending_devices": _build_pending_autoprovision_list(target_tenant),
     }
 
 
@@ -19784,6 +19951,9 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
     if not mac_hex:
         raise HTTPException(status_code=400, detail="Geçerli bir 12 haneli MAC adresi giriniz (örn: 80:5E:C0:11:22:33).")
 
+    orig_mac_norm, orig_mac_hex = normalize_mac_address(payload.get("original_mac") or "")
+    is_mac_swap = bool(orig_mac_hex and orig_mac_hex != mac_hex)
+
     assigned_raw = str(payload.get("assigned_user") or "").strip()
     if not assigned_raw:
         raise HTTPException(status_code=400, detail="Atanacak kullanıcı / dahili seçimi zorunludur.")
@@ -19847,7 +20017,7 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
     except Exception as _e_pg_ap:
         print(f"[Autoprovision PG User Lookup Warning]: {_e_pg_ap}")
 
-    # 1. Remove this MAC from any OTHER user's sip_devices if it was reassigned
+    # 1. Remove this MAC (and old swapped MAC) from any OTHER user's sip_devices if it was reassigned
     for u in settings_db.get("users", []) or []:
         if not isinstance(u, dict) or u is matched_user:
             continue
@@ -19855,7 +20025,7 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
             for sd in u["sip_devices"]:
                 if isinstance(sd, dict):
                     _, sd_hex = normalize_mac_address(sd.get("mac") or "")
-                    if sd_hex == mac_hex:
+                    if sd_hex == mac_hex or (is_mac_swap and sd_hex == orig_mac_hex):
                         sd["mac"] = ""
 
     # 2. Bind or Create exact target physical SIP device under matched_user["sip_devices"]
@@ -19948,7 +20118,13 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
                     ):
                         target_sd = sd
                         break
-            # 2b. Fallback: same MAC -> first empty MAC -> first physical device
+            # 2b. Fallback: original swapped MAC -> same MAC -> first empty MAC -> first physical device
+            if target_sd is None and is_mac_swap:
+                for sd in norm_devs:
+                    if str(sd.get("device_type") or "").lower() != "web_phone":
+                        if normalize_mac_address(sd.get("mac") or "")[1] == orig_mac_hex:
+                            target_sd = sd
+                            break
             if target_sd is None:
                 for sd in norm_devs:
                     if str(sd.get("device_type") or "").lower() != "web_phone":
@@ -20062,17 +20238,42 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         "tenant_id": target_tenant,
         "provision_date": payload.get("provision_date") or datetime.datetime.utcnow().isoformat(),
     }
+    # Seamless MAC swap: replace the old MAC record in-place (preserving full history & zero orphan rows)
     updated = False
-    for i, dev in enumerate(settings_db["autoprovision"]):
-        if not isinstance(dev, dict):
-            continue
-        _, existing_hex = normalize_mac_address(dev.get("mac") or "")
-        if existing_hex == mac_hex:
-            settings_db["autoprovision"][i] = {**dev, **record}
-            updated = True
-            break
+    replaced_idx = -1
+    if is_mac_swap:
+        for i, dev in enumerate(settings_db["autoprovision"]):
+            if not isinstance(dev, dict):
+                continue
+            _, existing_hex = normalize_mac_address(dev.get("mac") or "")
+            if existing_hex == orig_mac_hex:
+                settings_db["autoprovision"][i] = {**dev, **record}
+                updated = True
+                replaced_idx = i
+                break
+        # Remove any stale duplicate entry that already had the new MAC at another index
+        if updated:
+            settings_db["autoprovision"] = [
+                d for idx_d, d in enumerate(settings_db["autoprovision"])
+                if idx_d == replaced_idx or not isinstance(d, dict) or normalize_mac_address(d.get("mac") or "")[1] != mac_hex
+            ]
+    if not updated:
+        for i, dev in enumerate(settings_db["autoprovision"]):
+            if not isinstance(dev, dict):
+                continue
+            _, existing_hex = normalize_mac_address(dev.get("mac") or "")
+            if existing_hex == mac_hex:
+                settings_db["autoprovision"][i] = {**dev, **record}
+                updated = True
+                break
     if not updated:
         settings_db["autoprovision"].append(record)
+
+    # Remove newly assigned MAC from Pending Unassigned Phones inbox
+    if isinstance(settings_db.get("autoprovision_pending"), dict):
+        settings_db["autoprovision_pending"].pop(mac_hex, None)
+        if is_mac_swap:
+            settings_db["autoprovision_pending"].pop(orig_mac_hex, None)
 
     save_settings(settings_db)
 
@@ -20083,16 +20284,22 @@ async def save_autoprovision(payload: dict, user_info: dict = Depends(get_user_i
         print(f"[Autoprovision Sync Warning]: {_e_sync_ap}")
 
     devices = _build_enriched_autoprovision_list(target_tenant)
+    pending_devices = _build_pending_autoprovision_list(target_tenant)
     user_sip_devices = _build_tenant_user_sip_devices_map(target_tenant)
     model_disp = "Otomatik Model Algılama" if auto_detect_model_flag else model_val
     return {
         "status": "success",
         "message": (
-            f"{brand_val} ({model_disp}) ({mac_norm.upper()}) cihazı '{resolved_sip_dev_name or resolved_sip_username}' SIP hesabına eşleştirildi."
-            if resolved_sip_username
-            else f"{brand_val} ({model_disp}) ({mac_norm.upper()}) cihazı kaydedildi ve dahili ile eşleştirildi."
+            f"MAC değiştirildi ({orig_mac_norm.upper()} → {mac_norm.upper()}): tüm SIP, BLF ve şablon ayarları yeni cihaza ({brand_val} {model_disp}) aktarıldı."
+            if is_mac_swap
+            else (
+                f"{brand_val} ({model_disp}) ({mac_norm.upper()}) cihazı '{resolved_sip_dev_name or resolved_sip_username}' SIP hesabına eşleştirildi."
+                if resolved_sip_username
+                else f"{brand_val} ({model_disp}) ({mac_norm.upper()}) cihazı kaydedildi ve dahili ile eşleştirildi."
+            )
         ),
         "devices": devices,
+        "pending_devices": pending_devices,
         "user_sip_devices": user_sip_devices,
     }
 
@@ -22308,6 +22515,17 @@ async def _render_autoprovision_file_for_phone(
         or re.match(r"^cfg[0-9a-f]{12}$", fn_low)
         or re.match(r"^dev[0-9a-f]{12}\.cfg$", fn_low)
     ):
+        _boot_mh = extract_mac_from_provision_filename(fn_clean)
+        if _boot_mh:
+            _record_pending_unassigned_phone(
+                tenant_id=tenant_id,
+                mac_hex=_boot_mh,
+                client_ip=client_ip,
+                user_agent=user_agent,
+                filename=fn_clean,
+                protocol="HTTPS" if req_scheme.lower() == "https" else "HTTP",
+                mode=query_mode or "lan",
+            )
         _log_autoprovision_hit(
             tenant_id, fn_clean, client_ip, user_agent, 404,
             "Boot / yardımcı dosya atlandı (cihaz ana .cfg dosyasını çekecek)",
@@ -22744,6 +22962,16 @@ async def _render_autoprovision_file_for_phone(
                     )
                 return Response(content=content_text, media_type=media_type)
 
+    if mac_hex:
+        _record_pending_unassigned_phone(
+            tenant_id=tenant_id,
+            mac_hex=mac_hex,
+            client_ip=client_ip,
+            user_agent=user_agent,
+            filename=fn_clean,
+            protocol="HTTPS" if req_scheme.lower() == "https" else "HTTP",
+            mode=query_mode or "lan",
+        )
     _log_autoprovision_hit(
         tenant_id, fn_clean, client_ip, user_agent, 404,
         "Eşleşen MAC / SIP cihazı bulunamadı",
@@ -23388,6 +23616,16 @@ def _record_tftp_live_event(
         now_dt = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
         raw_mh = re.sub(r"[^a-f0-9]", "", str(mac_hint or "").lower()) or _extract_any_mac_from_tftp_filename(filename)
         meta = _resolve_tftp_device_meta(raw_mh, client_ip)
+        if len(raw_mh) == 12 and not meta.get("extension") and int(status_code or 200) == 404:
+            _record_pending_unassigned_phone(
+                tenant_id=tenant_id or meta.get("tenant_id") or "tenant-default",
+                mac_hex=raw_mh,
+                client_ip=client_ip,
+                user_agent=user_agent,
+                filename=filename,
+                protocol=str(protocol or "TFTP").upper(),
+                mode="lan",
+            )
         raw_fn = str(filename or "").strip()
         disp_fn = raw_fn if raw_fn.startswith("/") or " " in raw_fn else os.path.basename(raw_fn)
         rec = {
@@ -62352,6 +62590,27 @@ async def get_system_version_info():
                 "release_date": "15 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Oto-Provizyon Bekleyen Cihazlar (Plug & Assign) & Tek Kayıtta Kesintisiz MAC Aktarımı",
+                "summary": "Santrale provizyon isteği gönderen ancak henüz dahiliye atanmamış IP telefonlar (HTTP/HTTPS & TFTP) otomatik olarak 'Bekleyen Cihazlar' sekmesinde toplanır ve tek tıkla kullanıcıya atanabilir; ayrıca mevcut bir cihazın MAC adresi düzenlenip kaydedildiğinde tüm SIP, BLF/DSS ve şablon ayarları çift kayıt oluşmadan yeni MAC'e aktarılır.",
+                "features": [
+                    {
+                        "category": "Oto-Provizyon (Plug & Assign)",
+                        "title": "Bağlanmayı Bekleyen Cihazlar Sekmesi & Tek Tıkla Dahiliye Atama",
+                        "desc": "GET /api/settings/autoprovision/pending ve DELETE /api/settings/autoprovision/pending/{mac} eklendi. Fişe takılıp santrale 404 isteği atan Yealink, Grandstream, Fanvil ve Cisco telefonlar MAC, IP, Marka ve User-Agent kesin modeliyle listelenip tek tıkla kullanıcıya atanabilir."
+                    },
+                    {
+                        "category": "Oto-Provizyon (RMA / Cihaz Değişimi)",
+                        "title": "Mevcut Kayıtta Yeni MAC Yazarak Kesintisiz Konfigürasyon Aktarımı",
+                        "desc": "Düzenleme penceresinde eski MAC yerine yeni telefonun MAC adresi yazılıp kaydedildiğinde original_mac üzerinden tüm SIP kimlik bilgileri, BLF/DSS tuşları, yan modül ve şablon ayarları eski kaydın yerine taşınır; yetim/çift kayıt oluşmaz."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.33",
+                "commit_hash": live_commit,
+                "release_date": "15 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Oto-Provizyon Akıllı MAC Marka/Model Algılama (145+ IEEE OUI) & Zero-Touch Otomatik Model Kilitleme",
                 "summary": "Oto-Provizyon ve Kullanıcı SIP Cihazları ekranlarında MAC adresi yazıldığında 145+ resmi IEEE OUI öneki, canlı/geçmiş provizyon & SIP User-Agent ve yerel ağ (ARP) çapraz taramasıyla marka/model/IP otomatik algılanır; yeni cihazlarda 'Otomatik Algıla (İlk Bağlantıda)' seçildiğinde telefonun ilk bağlantısında tam model otomatik kilitlenir.",
                 "features": [
