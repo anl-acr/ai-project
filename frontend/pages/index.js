@@ -3574,8 +3574,11 @@ export default function Home() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const errMsg = data?.detail || "Geçersiz kullanıcı adı veya şifre.";
+        const retryHdr = parseInt(res.headers?.get("Retry-After") || "0", 10) || 0;
+        const retryAfter = Number(data?.retry_after || retryHdr || (res.status === 429 ? 300 : 0));
+        const isLocked = res.status === 429 || Boolean(data?.locked);
         setLoginError(errMsg);
-        return { success: false, error: errMsg };
+        return { success: false, error: errMsg, locked: isLocked, retryAfter };
       }
 
       if (data.requires_2fa && data.user) {

@@ -57,7 +57,7 @@ _CACHED_SESSION_SECRET: Optional[str] = None
 # Sliding-window login rate limiter: key -> list[timestamps]
 _LOGIN_FAILURES: Dict[str, list[float]] = {}
 LOGIN_RATE_WINDOW_SECONDS = 300   # 5 minutes
-LOGIN_RATE_MAX_ATTEMPTS = 10
+LOGIN_RATE_MAX_ATTEMPTS = 5
 
 
 # =============================================================================
@@ -409,8 +409,9 @@ def clear_session_cookie(response: Any, request: Any) -> None:
 # 4. LOGIN RATE LIMITER (SEC-11)
 # =============================================================================
 
-def _prune_attempts(key: str, now: float) -> list[float]:
-    cutoff = now - LOGIN_RATE_WINDOW_SECONDS
+def _prune_attempts(key: str, now: float, window_seconds: int = LOGIN_RATE_WINDOW_SECONDS) -> list[float]:
+    win = max(30, int(window_seconds or LOGIN_RATE_WINDOW_SECONDS))
+    cutoff = now - win
     entries = [ts for ts in _LOGIN_FAILURES.get(key, []) if ts >= cutoff]
     if entries:
         _LOGIN_FAILURES[key] = entries
@@ -419,43 +420,116 @@ def _prune_attempts(key: str, now: float) -> list[float]:
     return entries
 
 
-def check_login_rate_limit(client_ip: str, username: str) -> Tuple[bool, int]:
+def format_retry_after_tr(seconds: int) -> str:
+    sec = max(1, int(seconds or 1))
+    mins, rem = divmod(sec, 60)
+    if mins > 0 and rem > 0:
+        return f"{mins} dakika {rem} saniye"
+    if mins > 0:
+        return f"{mins} dakika"
+    return f"{rem} saniye"
+
+
+def check_login_rate_limit(
+    client_ip: str,
+    username: str,
+    max_attempts: Optional[int] = None,
+    window_seconds: Optional[int] = None,
+) -> Tuple[bool, int]:
     """
     Returns (allowed, retry_after_seconds).
-    Enforces limit on both (ip, username) and overall ip (3x threshold).
+    Enforces limit on both (ip, username) and overall ip (3x threshold) using the
+    configured Security Shield `login_rate_limit` (default 5 if omitted).
     """
     now = time.time()
+    limit = max(1, min(50, int(max_attempts if max_attempts is not None else LOGIN_RATE_MAX_ATTEMPTS)))
+    win = max(30, int(window_seconds if window_seconds is not None else LOGIN_RATE_WINDOW_SECONDS))
+    ip_limit = max(limit * 3, limit + 2)
+
     norm_user = (username or "").strip().lower()
     norm_ip = (client_ip or "unknown").strip()
 
     pair_key = f"pair:{norm_ip}:{norm_user}"
     ip_key = f"ip:{norm_ip}"
 
-    pair_hits = _prune_attempts(pair_key, now)
-    if len(pair_hits) >= LOGIN_RATE_MAX_ATTEMPTS:
-        retry = max(1, int(LOGIN_RATE_WINDOW_SECONDS - (now - pair_hits[0])))
+    pair_hits = _prune_attempts(pair_key, now, win)
+    if len(pair_hits) >= limit:
+        retry = max(1, int(win - (now - pair_hits[0])))
         return False, retry
 
-    ip_hits = _prune_attempts(ip_key, now)
-    if len(ip_hits) >= LOGIN_RATE_MAX_ATTEMPTS * 3:
-        retry = max(1, int(LOGIN_RATE_WINDOW_SECONDS - (now - ip_hits[0])))
+    ip_hits = _prune_attempts(ip_key, now, win)
+    if len(ip_hits) >= ip_limit:
+        retry = max(1, int(win - (now - ip_hits[0])))
         return False, retry
 
     return True, 0
 
 
-def record_login_failure(client_ip: str, username: str) -> None:
+def record_login_failure(
+    client_ip: str,
+    username: str,
+    max_attempts: Optional[int] = None,
+    window_seconds: Optional[int] = None,
+) -> Dict[str, Any]:
     now = time.time()
+    limit = max(1, min(50, int(max_attempts if max_attempts is not None else LOGIN_RATE_MAX_ATTEMPTS)))
+    win = max(30, int(window_seconds if window_seconds is not None else LOGIN_RATE_WINDOW_SECONDS))
+    ip_limit = max(limit * 3, limit + 2)
+
     norm_user = (username or "").strip().lower()
     norm_ip = (client_ip or "unknown").strip()
-    _LOGIN_FAILURES.setdefault(f"pair:{norm_ip}:{norm_user}", []).append(now)
-    _LOGIN_FAILURES.setdefault(f"ip:{norm_ip}", []).append(now)
+
+    pair_key = f"pair:{norm_ip}:{norm_user}"
+    ip_key = f"ip:{norm_ip}"
+
+    pair_hits = _prune_attempts(pair_key, now, win)
+    pair_hits.append(now)
+    _LOGIN_FAILURES[pair_key] = pair_hits
+
+    ip_hits = _prune_attempts(ip_key, now, win)
+    ip_hits.append(now)
+    _LOGIN_FAILURES[ip_key] = ip_hits
+
+    attempts = len(pair_hits)
+    remaining = max(0, limit - attempts)
+    locked_pair = attempts >= limit
+    locked_ip = len(ip_hits) >= ip_limit
+    locked = locked_pair or locked_ip
+    retry_after = 0
+    if locked_pair:
+        retry_after = max(1, int(win - (now - pair_hits[0])))
+    elif locked_ip:
+        retry_after = max(1, int(win - (now - ip_hits[0])))
+
+    return {
+        "attempts": attempts,
+        "ip_attempts": len(ip_hits),
+        "max_attempts": limit,
+        "remaining": remaining,
+        "locked": locked,
+        "locked_scope": "ip" if (locked_ip and not locked_pair) else ("account_ip" if locked_pair else "none"),
+        "retry_after": retry_after,
+    }
 
 
 def clear_login_failures(client_ip: str, username: str) -> None:
     norm_user = (username or "").strip().lower()
     norm_ip = (client_ip or "unknown").strip()
     _LOGIN_FAILURES.pop(f"pair:{norm_ip}:{norm_user}", None)
+
+
+def clear_login_failures_for_ip(client_ip: str) -> int:
+    """Clears all temporary web-login lockout counters associated with a given IP."""
+    norm_ip = (client_ip or "").strip()
+    if not norm_ip:
+        return 0
+    removed = 0
+    prefix = f"pair:{norm_ip}:"
+    for k in list(_LOGIN_FAILURES.keys()):
+        if k == f"ip:{norm_ip}" or k.startswith(prefix):
+            _LOGIN_FAILURES.pop(k, None)
+            removed += 1
+    return removed
 
 
 # =============================================================================

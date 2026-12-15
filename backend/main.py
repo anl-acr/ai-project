@@ -15250,7 +15250,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.35"
+CURRENT_SYSTEM_VERSION = "v3.16.36"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -32978,6 +32978,7 @@ async def auth_login_endpoint(request: Request, response: Response, payload: Aut
         check_login_rate_limit,
         record_login_failure,
         clear_login_failures,
+        format_retry_after_tr,
         sanitize_user_for_client,
     )
 
@@ -32988,11 +32989,77 @@ async def auth_login_endpoint(request: Request, response: Response, payload: Aut
     if not clean_user or not clean_pass:
         raise HTTPException(status_code=400, detail="Kullanıcı adı ve şifre gereklidir.")
 
-    allowed, retry_after = check_login_rate_limit(client_ip, clean_user)
+    # Resolve configured brute-force limit from Security Shield (default: 3)
+    _adv_sec_login = settings_db.get("security_advanced")
+    if not isinstance(_adv_sec_login, dict):
+        _adv_sec_login = {}
+    max_login_attempts = max(1, min(50, int(_adv_sec_login.get("login_rate_limit") or 3)))
+
+    def _handle_failed_login_attempt(base_error_msg: str):
+        fail_info = record_login_failure(client_ip, clean_user, max_attempts=max_login_attempts)
+        attempts_n = int(fail_info.get("attempts") or 1)
+        limit_n = int(fail_info.get("max_attempts") or max_login_attempts)
+        remaining_n = int(fail_info.get("remaining") or 0)
+        is_locked = bool(fail_info.get("locked"))
+        retry_sec = int(fail_info.get("retry_after") or 300)
+
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(
+                log_event(
+                    user_id=clean_user or "unknown",
+                    action="LOGIN_BRUTE_FORCE_LOCKED" if is_locked else "LOGIN_FAILED",
+                    module="Auth",
+                    details={
+                        "username": clean_user,
+                        "ip_address": client_ip,
+                        "attempts": attempts_n,
+                        "max_attempts": limit_n,
+                        "locked": is_locked,
+                        "retry_after_sec": retry_sec if is_locked else 0,
+                        "reason": base_error_msg,
+                    },
+                    ip_address=client_ip,
+                )
+            )
+        except Exception:
+            pass
+
+        if is_locked:
+            time_tr = format_retry_after_tr(retry_sec)
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "detail": f"Çok fazla başarısız giriş denemesi ({attempts_n}/{limit_n}). Güvenlik nedeniyle giriş erişiminiz {time_tr} süreyle geçici olarak kilitlendi.",
+                    "locked": True,
+                    "retry_after": retry_sec,
+                    "attempts": attempts_n,
+                    "max_attempts": limit_n,
+                },
+                headers={"Retry-After": str(retry_sec)},
+            )
+
+        return JSONResponse(
+            status_code=401,
+            content={
+                "detail": f"{base_error_msg} (Kalan deneme hakkı: {remaining_n}/{limit_n})",
+                "locked": False,
+                "remaining_attempts": remaining_n,
+                "max_attempts": limit_n,
+            },
+        )
+
+    allowed, retry_after = check_login_rate_limit(client_ip, clean_user, max_attempts=max_login_attempts)
     if not allowed:
-        raise HTTPException(
+        time_tr = format_retry_after_tr(retry_after)
+        return JSONResponse(
             status_code=429,
-            detail=f"Çok fazla başarısız giriş denemesi. Lütfen {retry_after} saniye sonra tekrar deneyin.",
+            content={
+                "detail": f"Çok fazla başarısız giriş denemesi. Güvenlik nedeniyle giriş erişiminiz {time_tr} süreyle geçici olarak kilitlendi.",
+                "locked": True,
+                "retry_after": retry_after,
+                "max_attempts": max_login_attempts,
+            },
             headers={"Retry-After": str(retry_after)},
         )
 
@@ -33049,8 +33116,7 @@ async def auth_login_endpoint(request: Request, response: Response, payload: Aut
                     matched_user = new_u
                     password_ok = True
             elif not bool(ad_cfg.get("allow_local_fallback", True)):
-                record_login_failure(client_ip, clean_user)
-                raise HTTPException(status_code=401, detail="Active Directory / LDAP kimlik doğrulaması başarısız.")
+                return _handle_failed_login_attempt("Active Directory / LDAP kimlik doğrulaması başarısız.")
     except HTTPException:
         raise
     except Exception as _ldap_exc:
@@ -33148,8 +33214,7 @@ async def auth_login_endpoint(request: Request, response: Response, payload: Aut
             needs_rehash = False
 
     if not password_ok or not matched_user:
-        record_login_failure(client_ip, clean_user)
-        raise HTTPException(status_code=401, detail="Kullanıcı adı veya şifre hatalı.")
+        return _handle_failed_login_attempt("Kullanıcı adı veya şifre hatalı.")
 
     if matched_user.get("is_active") is False:
         raise HTTPException(status_code=403, detail="Bu kullanıcı hesabı pasif durumdadır.")
@@ -53468,6 +53533,11 @@ async def unban_fail2ban_ip(request: Request, ip: str, user_info: dict = Depends
     ok = _execute_firewall_unban(ip, add_to_whitelist=True)
     if not ok:
         raise HTTPException(status_code=400, detail="Geçersiz IP adresi.")
+    try:
+        from backend.services.auth_service import clear_login_failures_for_ip
+        clear_login_failures_for_ip(ip)
+    except Exception:
+        pass
     page, page_size, search = _extract_security_pagination_params(request)
     return {
         "status": "success",
@@ -62590,6 +62660,27 @@ async def get_system_version_info():
                 "release_date": "15 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Web Giriş Brute-Force Koruması Güvenlik Kalkanı Senkronizasyonu & Canlı Kilit Sayacı",
+                "summary": "Giriş ekranındaki (/api/auth/login) hatalı şifre limiti artık sabit 10 deneme yerine doğrudan Güvenlik Kalkanı'ndaki 'Hatalı SIP / Giriş Deneme Limiti (login_rate_limit)' değerini (varsayılan 3) uygular; limite ulaşıldığında anında HTTP 429 ile geçici kilit, kalan deneme bilgisi, Olay Günlükleri kaydı ve canlı geri sayım sayacı gösterilir.",
+                "features": [
+                    {
+                        "category": "Güvenlik & Kimlik Doğrulama",
+                        "title": "Güvenlik Kalkanı login_rate_limit Senkronizasyonu & Anında 429 Kilit",
+                        "desc": "auth_service.py ve /api/auth/login artık Güvenlik Kalkanı'nda tanımlı hatalı giriş limitini (varsayılan 3) dinamik uygular; kalan deneme hakkını gösterir, limite ulaşılan denemede anında 5 dakikalık geçici kilit (HTTP 429) uygular ve LOGIN_BRUTE_FORCE_LOCKED olayını kaydeder."
+                    },
+                    {
+                        "category": "Giriş Ekranı Deneyimi",
+                        "title": "Giriş Ekranı Canlı Kilit Geri Sayımı",
+                        "desc": "HTTP 429 yanıtı alındığında Giriş Yap butonu otomatik olarak kilitlenir ve kalan bekleme süresi (dk:sn) canlı olarak geri sayar."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.35",
+                "commit_hash": live_commit,
+                "release_date": "15 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Merkezi Excel İçe Aktarma (Import) Rehberi Popup'ı & Ekrana Özel Örnek Şablon İndirme",
                 "summary": "Santral genelindeki tüm Excel içe aktarma (12 ekran / 13 şablon) butonlarına tıklandığında dosya formatını (.xlsx), zorunlu/opsiyonel sütun başlıklarını ve örnek değerleri gösteren ortak rehber penceresi açılır; tek tıkla o ekrana özel doldurulmaya hazır örnek .xlsx dosyası indirilebilir ve sürükle-bırak ile doğrudan içe aktarılabilir.",
                 "features": [

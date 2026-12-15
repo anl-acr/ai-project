@@ -221,6 +221,12 @@ async def manual_block_ip_endpoint(request: Request, payload: RateLimitBlockIpSc
 async def manual_unblock_ip_endpoint(request: Request, payload: RateLimitUnblockIpSchema):
     _require_permission(request, "api_rate_limit:write")
     existed = unblock_ip(payload.ip)
+    try:
+        from backend.services.auth_service import clear_login_failures_for_ip
+        cleared_login = clear_login_failures_for_ip(payload.ip)
+        existed = bool(existed or cleared_login > 0)
+    except Exception:
+        pass
     return {"status": "ok", "unblocked": payload.ip, "existed": existed}
 
 

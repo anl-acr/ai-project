@@ -101,6 +101,15 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState("");
   const [forgotSuccessInfo, setForgotSuccessInfo] = useState(null);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
+
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const t = setInterval(() => {
+      setLockoutSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [lockoutSeconds]);
 
   // Directional 3D Card Flip & Full-Screen Logo Splash States
   const [isEnteringSystem, setIsEnteringSystem] = useState(false);
@@ -462,10 +471,15 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
     if (!username || !password) return;
     
     setShowPassword(false);
+    if (!is2FA && lockoutSeconds > 0) return;
     setIsLoading(true);
     setTimeout(async () => {
       const result = await Promise.resolve(onLogin(username, password, rememberMe, ""));
+      if (result && result.locked && Number(result.retryAfter) > 0) {
+        setLockoutSeconds(Math.max(1, Math.floor(Number(result.retryAfter))));
+      }
       if (result && result.success && !result.requires2fa) {
+        setLockoutSeconds(0);
         saveRememberedCredentials(username, password, rememberMe);
         const directDisplayName = result.user?.full_name || result.user?.username || username;
         setIsLoading(false);
@@ -862,7 +876,10 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
                     spellCheck={false}
                     autoCapitalize="none"
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    onChange={(e) => {
+                      setUsername(e.target.value);
+                      if (lockoutSeconds > 0) setLockoutSeconds(0);
+                    }}
                     className="w-full pl-11 pr-4 py-4 bg-white/50 dark:bg-black/20 border border-slate-200/80 dark:border-white/5 rounded-2xl text-sm text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all hover:bg-white/80 dark:hover:bg-black/30 shadow-inner dark:shadow-none"
                     placeholder="Kullanıcı Adı veya E-posta"
                   />
@@ -1286,11 +1303,16 @@ export default function Login({ onLogin, onComplete2FA, onEnterApp, error, backe
               <button
                 type="submit"
                 enterKeyHint={is2FA && twoFactorMultiMode === "all" && twoFactorStepIndex + 1 < twoFactorActiveMethods.length ? "next" : "done"}
-                disabled={isLoading || (is2FA && twoFactorCode.length < 6)}
+                disabled={isLoading || (!is2FA && lockoutSeconds > 0) || (is2FA && twoFactorCode.length < 6)}
                 className="w-full py-4 mt-2 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-[0_4px_15px_rgba(99,102,241,0.3)] dark:shadow-[0_0_20px_rgba(99,102,241,0.3)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.4)] dark:hover:shadow-[0_0_25px_rgba(99,102,241,0.5)] transition-all disabled:opacity-50 disabled:cursor-not-allowed group/btn"
               >
                 {isLoading ? (
                   <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                ) : !is2FA && lockoutSeconds > 0 ? (
+                  <>
+                    <Lock size={16} aria-hidden="true" />
+                    <span>Giriş Geçici Olarak Kilitlendi ({formatCountdown(lockoutSeconds)})</span>
+                  </>
                 ) : (
                   <>
                     {is2FA
