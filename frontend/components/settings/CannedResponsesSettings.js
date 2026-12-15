@@ -75,10 +75,16 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
 
         const resUsers = await fetch(`${protocol}//${backendHost}/api/settings/users`);
         const usersData = await resUsers.json();
-        const currentUser = usersData.find(
+        const currentUser = (Array.isArray(usersData) ? usersData : []).find(
           (u) => String(u.id) === String(uid) || String(u.extension) === String(uid) || u.username === uid
         );
-        if (!currentUser || currentUser.role === "admin") {
+        if (!currentUser) {
+          setHasWritePermission(false);
+          setHasDeletePermission(false);
+          return;
+        }
+        const userRoleLower = String(currentUser.role || "").trim().toLowerCase();
+        if (userRoleLower === "admin" || userRoleLower === "superadmin") {
           setHasWritePermission(true);
           setHasDeletePermission(true);
           return;
@@ -86,19 +92,22 @@ export default function CannedResponsesSettings({ backendHost = "localhost:8000"
 
         const resRoles = await fetch(`${protocol}//${backendHost}/api/settings/roles`);
         const rolesData = await resRoles.json();
-        const currentRole = rolesData.find((r) => r.role_code === currentUser.role);
-        if (!currentRole || currentRole.role_code === "admin" || currentRole.role_code === "superadmin") {
-          setHasWritePermission(true);
-          setHasDeletePermission(true);
+        const currentRole = (Array.isArray(rolesData) ? rolesData : []).find(
+          (r) => String(r.role_code || "").trim().toLowerCase() === userRoleLower
+        );
+        if (!currentRole) {
+          setHasWritePermission(false);
+          setHasDeletePermission(false);
           return;
         }
 
-        setHasWritePermission(currentRole.permissions.includes("canned_responses:write"));
-        setHasDeletePermission(currentRole.permissions.includes("canned_responses:delete"));
+        const rPerms = Array.isArray(currentRole.permissions) ? currentRole.permissions : [];
+        setHasWritePermission(rPerms.includes("*") || rPerms.includes("canned_responses:write"));
+        setHasDeletePermission(rPerms.includes("*") || rPerms.includes("canned_responses:delete"));
       } catch (err) {
         console.error("Canned responses permission load error:", err);
-        setHasWritePermission(true);
-        setHasDeletePermission(true);
+        setHasWritePermission(false);
+        setHasDeletePermission(false);
       }
     };
 

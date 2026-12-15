@@ -871,7 +871,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     setRoleCode(r.role_code);
     setRoleName(r.name);
     let rawPerms = Array.isArray(r.permissions) ? [...r.permissions] : [];
-    if (["admin", "supervisor"].includes(String(r.role_code || "").toLowerCase())) {
+    if (["admin", "superadmin"].includes(String(r.role_code || "").toLowerCase())) {
       if (!rawPerms.some((p) => String(p).startsWith("supervisor"))) {
         rawPerms.push("supervisor:access", ...DEFAULT_SUPERVISOR_SUB_PERMS);
       }
@@ -890,6 +890,28 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
     const trimmedName = roleName.trim();
     if (!trimmedCode || !trimmedName) {
       setError("Lütfen geçerli bir Rol Kodu ve Rol Adı giriniz.");
+      return;
+    }
+
+    const duplicateCodeRole = roles.find(
+      (r) =>
+        String(r.role_code || "").trim().toLowerCase() === trimmedCode &&
+        (!editingRole || String(r.id) !== String(editingRole.id))
+    );
+    if (duplicateCodeRole) {
+      setError(
+        `'${trimmedCode}' rol kodu zaten kullanımda (${duplicateCodeRole.name}). Lütfen benzersiz bir rol kodu girin (örn. ${trimmedCode}_ozel) veya mevcut rolü düzenleyin.`
+      );
+      return;
+    }
+
+    const duplicateNameRole = roles.find(
+      (r) =>
+        String(r.name || "").trim().toLowerCase() === trimmedName.toLowerCase() &&
+        (!editingRole || String(r.id) !== String(editingRole.id))
+    );
+    if (duplicateNameRole) {
+      setError(`'${trimmedName}' rol ismi zaten kullanılıyor. Lütfen farklı bir rol ismi giriniz.`);
       return;
     }
 
@@ -1281,7 +1303,7 @@ export default function RoleSettings({ backendHost = "localhost:8000" }) {
                     <input
                       type="text"
                       required
-                      placeholder="Örn: agent, admin, supervisor"
+                      placeholder="Örn: satis_sefi, rapor_izleyici, operasyon"
                       value={roleCode}
                       onChange={(e) => setRoleCode(e.target.value)}
                       disabled={!!editingRole && ["admin", "agent", "supervisor"].includes(editingRole.role_code)}

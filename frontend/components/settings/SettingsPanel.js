@@ -226,11 +226,28 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
 
         const resUsers = await fetch(`${protocol}//${backendHost}/api/settings/users?t=${Date.now()}`);
         const usersData = await resUsers.json();
-        const currentUser = usersData.find(
-          (u) => String(u.id) === String(savedUserId) || u.extension === savedUserId
+        const currentUser = (Array.isArray(usersData) ? usersData : []).find(
+          (u) => String(u.id) === String(savedUserId) || String(u.extension) === String(savedUserId) || u.username === savedUserId
         );
 
-        if (!currentUser || currentUser.role === "admin" || currentUser.id === "admin") {
+        if (!currentUser) {
+          setHasCannedPermission(false);
+          setHasBlacklistPermission(false);
+          setHasQAPermission(false);
+          setHasAPIPermission(false);
+          setHasBioPermission(false);
+          setHasAutoprovTemplatesPermission(false);
+          setHasRoiSettingsPermission(false);
+          setHasSSLPermission(false);
+          setHasBackupPermission(false);
+          setHasRecordingRetentionPermission(false);
+          setHasApiBudgetsPermission(false);
+          setHasAiTaskRoutingPermission(false);
+          return;
+        }
+
+        const userRoleLower = String(currentUser.role || "").trim().toLowerCase();
+        if (userRoleLower === "admin" || userRoleLower === "superadmin" || String(currentUser.id) === "admin") {
           setHasCannedPermission(true);
           setHasBlacklistPermission(true);
           setHasQAPermission(true);
@@ -248,9 +265,28 @@ export default function SettingsPanel({ backendHost = "localhost:8000" }) {
 
         const resRoles = await fetch(`${protocol}//${backendHost}/api/settings/roles?t=${Date.now()}`);
         const rolesData = await resRoles.json();
-        const currentRole = rolesData.find((r) => r.role_code === currentUser.role);
+        const currentRole = (Array.isArray(rolesData) ? rolesData : []).find(
+          (r) => String(r.role_code || "").trim().toLowerCase() === userRoleLower
+        );
 
-        if (!currentRole || currentRole.role_code === "admin" || currentRole.role_code === "superadmin") {
+        if (!currentRole) {
+          setHasCannedPermission(false);
+          setHasBlacklistPermission(false);
+          setHasQAPermission(false);
+          setHasAPIPermission(false);
+          setHasBioPermission(false);
+          setHasAutoprovTemplatesPermission(false);
+          setHasRoiSettingsPermission(false);
+          setHasSSLPermission(false);
+          setHasBackupPermission(false);
+          setHasRecordingRetentionPermission(false);
+          setHasApiBudgetsPermission(false);
+          setHasAiTaskRoutingPermission(false);
+          return;
+        }
+
+        const roleCodeLower = String(currentRole.role_code || "").trim().toLowerCase();
+        if (roleCodeLower === "admin" || roleCodeLower === "superadmin") {
           setHasCannedPermission(true);
           setHasBlacklistPermission(true);
           setHasQAPermission(true);

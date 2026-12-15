@@ -70,27 +70,35 @@ export default function SpeedDialsPanel({ backendHost = "localhost:8000" }) {
       }
       const resUsers = await fetch(`${API_BASE}/api/settings/users`);
       const usersData = await resUsers.json();
-      const currentUser = usersData.find(
+      const currentUser = (Array.isArray(usersData) ? usersData : []).find(
         (u) => String(u.id) === String(uid) || String(u.extension) === String(uid) || u.username === uid
       );
-      if (!currentUser || currentUser.role === "admin") {
+      if (!currentUser) {
+        setPermissions({ write: false, delete: false });
+        return;
+      }
+      const userRoleLower = String(currentUser.role || "").trim().toLowerCase();
+      if (userRoleLower === "admin" || userRoleLower === "superadmin") {
         setPermissions({ write: true, delete: true });
         return;
       }
       const resRoles = await fetch(`${API_BASE}/api/settings/roles`);
       const rolesData = await resRoles.json();
-      const currentRole = rolesData.find((r) => r.role_code === currentUser.role);
-      if (!currentRole || currentRole.role_code === "admin" || currentRole.role_code === "superadmin") {
-        setPermissions({ write: true, delete: true });
+      const currentRole = (Array.isArray(rolesData) ? rolesData : []).find(
+        (r) => String(r.role_code || "").trim().toLowerCase() === userRoleLower
+      );
+      if (!currentRole) {
+        setPermissions({ write: false, delete: false });
         return;
       }
+      const rPerms = Array.isArray(currentRole.permissions) ? currentRole.permissions : [];
       setPermissions({
-        write: currentRole.permissions.includes("speed_dials:write"),
-        delete: currentRole.permissions.includes("speed_dials:delete")
+        write: rPerms.includes("*") || rPerms.includes("speed_dials:write"),
+        delete: rPerms.includes("*") || rPerms.includes("speed_dials:delete")
       });
     } catch (err) {
       console.error("Speed dials permissions load error:", err);
-      setPermissions({ write: true, delete: true });
+      setPermissions({ write: false, delete: false });
     }
   };
 

@@ -564,17 +564,34 @@ export default function ContactsPanel({ backendHost }) {
           const resStatus = await fetch(`${API_BASE}/api/agent/status`);
           const statusData = await resStatus.json();
           if (!statusData.is_logged_in) {
-            setHasWritePermission(true);
-            setHasDeletePermission(true);
+            setHasWritePermission(false);
+            setHasDeletePermission(false);
             return;
           }
           currentUserId = statusData.user_id;
         }
 
+        if (String(currentUserId) === "admin" || String(currentUserId) === "9999") {
+          setHasWritePermission(true);
+          setHasDeletePermission(true);
+          return;
+        }
+
         const resUsers = await fetch(`${API_BASE}/api/settings/users`);
         const usersData = await resUsers.json();
-        const currentUser = (Array.isArray(usersData) ? usersData : []).find((u) => u.id === currentUserId);
-        if (!currentUser || currentUser.role === "admin") {
+        const currentUser = (Array.isArray(usersData) ? usersData : []).find(
+          (u) =>
+            String(u.id) === String(currentUserId) ||
+            String(u.extension) === String(currentUserId) ||
+            String(u.username || "") === String(currentUserId)
+        );
+        if (!currentUser) {
+          setHasWritePermission(false);
+          setHasDeletePermission(false);
+          return;
+        }
+        const userRoleLower = String(currentUser.role || "").trim().toLowerCase();
+        if (userRoleLower === "admin" || userRoleLower === "superadmin") {
           setHasWritePermission(true);
           setHasDeletePermission(true);
           return;
@@ -582,18 +599,21 @@ export default function ContactsPanel({ backendHost }) {
 
         const resRoles = await fetch(`${API_BASE}/api/settings/roles`);
         const rolesData = await resRoles.json();
-        const currentRole = (Array.isArray(rolesData) ? rolesData : []).find((r) => r.role_code === currentUser.role);
+        const currentRole = (Array.isArray(rolesData) ? rolesData : []).find(
+          (r) => String(r.role_code || "").trim().toLowerCase() === userRoleLower
+        );
         if (!currentRole) {
-          setHasWritePermission(true);
-          setHasDeletePermission(true);
+          setHasWritePermission(false);
+          setHasDeletePermission(false);
           return;
         }
 
-        setHasWritePermission(currentRole.permissions.includes("contacts:write"));
-        setHasDeletePermission(currentRole.permissions.includes("contacts:delete"));
+        const rPerms = Array.isArray(currentRole.permissions) ? currentRole.permissions : [];
+        setHasWritePermission(rPerms.includes("*") || rPerms.includes("contacts:write"));
+        setHasDeletePermission(rPerms.includes("*") || rPerms.includes("contacts:delete"));
       } catch (err) {
-        setHasWritePermission(true);
-        setHasDeletePermission(true);
+        setHasWritePermission(false);
+        setHasDeletePermission(false);
       }
     };
 

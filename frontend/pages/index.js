@@ -3225,12 +3225,14 @@ export default function Home() {
       }
 
       // 5. Resolve Role Permissions & Initial Screen BEFORE setting isLoggedIn(true)
+      // Prefer exact role_code match FIRST so a custom role name never collides with a built-in role_code (e.g. 'supervisor').
       const userRoleLower = String(currentUserData.role || "").toLowerCase().trim();
       const currentRole = Array.isArray(rolesData)
-        ? rolesData.find(r =>
-            String(r.role_code || "").toLowerCase().trim() === userRoleLower ||
-            String(r.name || "").toLowerCase().trim() === userRoleLower ||
-            String(r.id || "").toLowerCase().trim() === userRoleLower
+        ? (
+            rolesData.find(r => String(r.role_code || "").toLowerCase().trim() === userRoleLower) ||
+            rolesData.find(r => String(r.name || "").toLowerCase().trim() === userRoleLower) ||
+            rolesData.find(r => String(r.id || "").toLowerCase().trim() === userRoleLower) ||
+            null
           )
         : null;
 
@@ -5267,6 +5269,23 @@ export default function Home() {
           )}
 
           {/* Group 4: IP Santral (PBX — Starter & Üzeri) */}
+          {(hasUsersPermission ||
+            hasRingGroupsPermission ||
+            (isFeatureVisibleInMenu("call_flow") && (currentUser?.role === "admin" || (Array.isArray(currentRolePermissions) && currentRolePermissions.some(p => p === "call_flow" || p.startsWith("call_flow:"))))) ||
+            hasWorkHoursPermission ||
+            hasInboundRulesPermission ||
+            hasOutboundRulesPermission ||
+            hasTrunksPermission ||
+            hasAnnouncementsPermission ||
+            hasAutoprovisionPermission ||
+            ((isAdminRole || hasPermPrefix("bulk_config", "users", "pbx")) && isFeatureVisibleInMenu("bulk_config")) ||
+            hasCallPickupPermission ||
+            hasSubscriberGroupsPermission ||
+            hasConferencesPermission ||
+            hasEmergencyAlertsPermission ||
+            hasContactsPermission ||
+            hasSpeedDialPermission ||
+            hasBlacklistPermission) && (
           <div className={`aida-sidebar-group flex flex-col gap-1 ${sidebarGroupDividerCls}`}>
             {!isSidebarCollapsed ? (
               <button
@@ -5571,6 +5590,7 @@ export default function Home() {
               )}
             </div>
           </div>
+          )}
 
           {/* Group 5: Raporlar & Analiz (Paket Modüllerine Göre Gruplu) */}
           {(hasReportsPermission || hasScheduledReportsPermission) && (() => {

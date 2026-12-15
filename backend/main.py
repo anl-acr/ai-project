@@ -3471,313 +3471,6 @@ def load_settings(force_reload: bool = False, persist: bool = False):
             if "sip_debugger:access" in new_perms and "troubleshooting:access" not in new_perms:
                 new_perms.append("troubleshooting:access")
 
-            # Auto assign wallboard, pbx_board, dialer, call_flow, and call_monitor to admin and supervisor if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "pbx_board:access" not in new_perms:
-                    new_perms.append("pbx_board:access")
-                if "wallboard:access" not in new_perms:
-                    new_perms.append("wallboard:access")
-                if "supervisor:access" not in new_perms:
-                    new_perms.append("supervisor:access")
-                for sup_sub in ["supervisor:agent_status", "supervisor:agent_logout", "supervisor:scope_filter"]:
-                    if sup_sub not in new_perms:
-                        new_perms.append(sup_sub)
-                if "dialer:access" not in new_perms:
-                    new_perms.append("dialer:access")
-                if "call_flow:access" not in new_perms:
-                    new_perms.append("call_flow:access")
-                if "ai_agents:access" not in new_perms:
-                    new_perms.append("ai_agents:access")
-                for cb_p in ["omnichannel_chatbot:read", "omnichannel_chatbot:write", "omnichannel_chatbot:delete"]:
-                    if r.get("role_code") == "supervisor" and cb_p.endswith(":delete"):
-                        continue
-                    if cb_p not in new_perms:
-                        new_perms.append(cb_p)
-                if "ai_whisper:access" not in new_perms:
-                    new_perms.append("ai_whisper:access")
-                if "call_monitor:listen" not in new_perms:
-                    new_perms.append("call_monitor:listen")
-                if "call_monitor:whisper" not in new_perms:
-                    new_perms.append("call_monitor:whisper")
-                if "call_monitor:barge" not in new_perms:
-                    new_perms.append("call_monitor:barge")
-                if "sip_debugger:access" not in new_perms:
-                    new_perms.append("sip_debugger:access")
-                if "troubleshooting:access" not in new_perms:
-                    new_perms.append("troubleshooting:access")
-                for rt_perm in ["realtime_calls:read", "realtime_calls:write", "realtime_calls:access"]:
-                    if rt_perm not in new_perms:
-                        new_perms.append(rt_perm)
-                for tr_perm in ["live_translator:access", "call_panel:live_translation", "call_panel:voice_interpreter"]:
-                    if tr_perm not in new_perms:
-                        new_perms.append(tr_perm)
-                for qat_perm in ["qa_triage:read", "qa_triage:write", "qa_triage:delete", "screen_monitoring:read", "screen_monitoring:write", "screen_monitoring:delete"]:
-                    if r.get("role_code") == "supervisor" and qat_perm.endswith(":delete"):
-                        continue
-                    if qat_perm not in new_perms:
-                        new_perms.append(qat_perm)
-                for cti_perm in ["cti_integration:read", "cti_integration:write", "call_panel:cti_screen_pop", "call_panel:ai_note_assistant"]:
-                    if cti_perm not in new_perms:
-                        new_perms.append(cti_perm)
-                if "ai_task_routing:read" not in new_perms:
-                    new_perms.append("ai_task_routing:read")
-                if r.get("role_code") == "admin" and "ai_task_routing:write" not in new_perms:
-                    new_perms.append("ai_task_routing:write")
-                for hp_perm in ["hotel_pms:read", "hotel_pms:write", "hotel_pms:delete", "omnichannel_csat:read", "omnichannel_csat:write", "sticky_routing:read", "sticky_routing:write"]:
-                    if hp_perm not in new_perms:
-                        new_perms.append(hp_perm)
-                # One-time migration for emergency_alerts & reports_emergency_alerts so admin/supervisor get initial access
-                # while preserving any explicit removals made later in Roller (RoleSettings).
-                if not r.get("_emergency_alerts_migrated"):
-                    ea_init_perms = ["emergency_alerts:read", "emergency_alerts:write", "reports_emergency_alerts:access"]
-                    if r.get("role_code") == "admin":
-                        ea_init_perms.append("emergency_alerts:delete")
-                    for ea_p in ea_init_perms:
-                        if ea_p not in new_perms:
-                            new_perms.append(ea_p)
-                    r["_emergency_alerts_migrated"] = True
-                    changed = True
-                for rep_perm in [
-                    "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
-                    "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
-                    "reports_dept_pickup:access", "reports_voip_quality:access",
-                    "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
-                    "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
-                    "reports_custom_builder:read", "reports_custom_builder:write",
-                    "ai_config_assistant:read", "ai_config_assistant:write",
-                    "ring_groups:read", "ring_groups:write",
-                    "personal_ai_secretary:access"
-                ]:
-                    if rep_perm not in new_perms:
-                        new_perms.append(rep_perm)
-                if r.get("role_code") == "admin" and "ring_groups:delete" not in new_perms:
-                    new_perms.append("ring_groups:delete")
-                if r.get("role_code") == "admin" and "reports_custom_builder:delete" not in new_perms:
-                    new_perms.append("reports_custom_builder:delete")
-                for sr_perm in ["scheduled_reports:read", "scheduled_reports:write"]:
-                    if sr_perm not in new_perms:
-                        new_perms.append(sr_perm)
-                if r.get("role_code") == "admin" and "scheduled_reports:delete" not in new_perms:
-                    new_perms.append("scheduled_reports:delete")
-                if r.get("role_code") == "admin" and "ai_concierge:access" not in new_perms and not r.get("_ai_concierge_migrated"):
-                    new_perms.append("ai_concierge:access")
-                    r["_ai_concierge_migrated"] = True
-                    changed = True
-                if r.get("role_code") == "admin" and "cdr_technical_trace:access" not in new_perms and not r.get("_cdr_tech_trace_migrated"):
-                    new_perms.append("cdr_technical_trace:access")
-                    r["_cdr_tech_trace_migrated"] = True
-                    changed = True
-            elif "reports_trunk:access" in new_perms or "reports_missed:access" in new_perms or "reports_cdr:access" in new_perms or "reports:access" in new_perms:
-                for rep_perm in [
-                    "reports_did:access", "reports_trunk_minutes:access", "reports_invalid_calls:access",
-                    "reports_breaks_attendance:access", "reports_omnichannel:access", "reports_disposition:access",
-                    "reports_dialer_callback:access", "reports_queue_sla:access", "reports_ring_group:access", "reports_subscriber_summary:access", "reports_direct_missed:access", "reports_repeat_callers:access",
-                    "reports_dept_pickup:access", "reports_voip_quality:access",
-                    "reports_forwarding_gsm:access", "reports_supervisor_audit:access", "reports_blacklist_security:access",
-                    "reports_ai_appointments_rag:access", "reports_voicemail:access", "reports_conferences:access",
-                    "reports_custom_builder:read", "reports_custom_builder:write"
-                ]:
-                    if rep_perm not in new_perms:
-                        new_perms.append(rep_perm)
-            
-            # Auto assign omnichannel to admin, supervisor, and agent if missing
-            if r.get("role_code") in ["admin", "supervisor", "agent"]:
-                if "personal_ai_secretary:access" not in new_perms and not r.get("_personal_ai_sec_migrated"):
-                    new_perms.append("personal_ai_secretary:access")
-                    r["_personal_ai_sec_migrated"] = True
-                    changed = True
-                if "omnichannel:access" not in new_perms:
-                    new_perms.append("omnichannel:access")
-
-            # Auto assign contacts and bulk_config to admin, supervisor, and agent if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "contacts:read" not in new_perms:
-                    new_perms.append("contacts:read")
-                if "contacts:write" not in new_perms:
-                    new_perms.append("contacts:write")
-                if "contacts:delete" not in new_perms:
-                    new_perms.append("contacts:delete")
-                if "bulk_config:read" not in new_perms:
-                    new_perms.append("bulk_config:read")
-                if "bulk_config:write" not in new_perms:
-                    new_perms.append("bulk_config:write")
-                if r.get("role_code") == "admin" and "bulk_config:delete" not in new_perms:
-                    new_perms.append("bulk_config:delete")
-                if "api_management:read" not in new_perms:
-                    new_perms.append("api_management:read")
-                if "api_rate_limit:read" not in new_perms:
-                    new_perms.append("api_rate_limit:read")
-                if "error_center:read" not in new_perms:
-                    new_perms.append("error_center:read")
-                if "uat_qa_center:read" not in new_perms:
-                    new_perms.append("uat_qa_center:read")
-                if r.get("role_code") == "admin":
-                    if "api_management:write" not in new_perms:
-                        new_perms.append("api_management:write")
-                    if "api_management:delete" not in new_perms:
-                        new_perms.append("api_management:delete")
-                    if "api_rate_limit:write" not in new_perms:
-                        new_perms.append("api_rate_limit:write")
-                    if "api_rate_limit:delete" not in new_perms:
-                        new_perms.append("api_rate_limit:delete")
-                    if "error_center:write" not in new_perms:
-                        new_perms.append("error_center:write")
-                    if "error_center:delete" not in new_perms:
-                        new_perms.append("error_center:delete")
-                    if "uat_qa_center:write" not in new_perms:
-                        new_perms.append("uat_qa_center:write")
-                    if "uat_qa_center:delete" not in new_perms:
-                        new_perms.append("uat_qa_center:delete")
-            elif r.get("role_code") == "agent":
-                if "contacts:read" not in new_perms:
-                    new_perms.append("contacts:read")
-                if "contacts:write" not in new_perms:
-                    new_perms.append("contacts:write")
-
-            # Auto assign canned responses permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "canned_responses:read" not in new_perms:
-                    new_perms.append("canned_responses:read")
-                if "canned_responses:write" not in new_perms:
-                    new_perms.append("canned_responses:write")
-                if "canned_responses:delete" not in new_perms:
-                    new_perms.append("canned_responses:delete")
-                if "call_panel:listen_records" not in new_perms:
-                    new_perms.append("call_panel:listen_records")
-                if "call_panel:view_transcripts" not in new_perms:
-                    new_perms.append("call_panel:view_transcripts")
-            elif r.get("role_code") == "agent":
-                if "canned_responses:read" not in new_perms:
-                    new_perms.append("canned_responses:read")
-
-            # Auto assign blacklist permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "blacklist:read" not in new_perms:
-                    new_perms.append("blacklist:read")
-                if "blacklist:write" not in new_perms:
-                    new_perms.append("blacklist:write")
-                if "blacklist:delete" not in new_perms:
-                    new_perms.append("blacklist:delete")
-            elif r.get("role_code") == "agent":
-                if "blacklist:read" not in new_perms:
-                    new_perms.append("blacklist:read")
-            
-            # Auto assign mobile transfer permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "mobile_transfer:read" not in new_perms:
-                    new_perms.append("mobile_transfer:read")
-                if "mobile_transfer:write" not in new_perms:
-                    new_perms.append("mobile_transfer:write")
-            elif r.get("role_code") == "agent":
-                if "mobile_transfer:read" not in new_perms:
-                    new_perms.append("mobile_transfer:read")
-                if "mobile_transfer:write" not in new_perms:
-                    new_perms.append("mobile_transfer:write")
-
-            # Auto assign QA permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "qa:read" not in new_perms:
-                    new_perms.append("qa:read")
-                if "qa:write" not in new_perms:
-                    new_perms.append("qa:write")
-                if "qa:delete" not in new_perms:
-                    new_perms.append("qa:delete")
-            elif r.get("role_code") == "agent":
-                if "qa:read" not in new_perms:
-                    new_perms.append("qa:read")
-                
-            # Auto assign universal_api permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "universal_api:read" not in new_perms:
-                    new_perms.append("universal_api:read")
-                if "universal_api:write" not in new_perms:
-                    new_perms.append("universal_api:write")
-                if "universal_api:delete" not in new_perms:
-                    new_perms.append("universal_api:delete")
-            elif r.get("role_code") == "agent":
-                if "universal_api:read" not in new_perms:
-                    new_perms.append("universal_api:read")
-                
-            # Auto assign voice_biometrics permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "voice_biometrics:read" not in new_perms:
-                    new_perms.append("voice_biometrics:read")
-                if "voice_biometrics:write" not in new_perms:
-                    new_perms.append("voice_biometrics:write")
-                if "voice_biometrics:delete" not in new_perms:
-                    new_perms.append("voice_biometrics:delete")
-            elif r.get("role_code") == "agent":
-                if "voice_biometrics:read" not in new_perms:
-                    new_perms.append("voice_biometrics:read")
-
-            # Auto assign recording_retention permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "recording_retention:read" not in new_perms:
-                    new_perms.append("recording_retention:read")
-                if "recording_retention:write" not in new_perms:
-                    new_perms.append("recording_retention:write")
-                if "recording_retention:delete" not in new_perms:
-                    new_perms.append("recording_retention:delete")
-            elif r.get("role_code") == "agent":
-                if "recording_retention:read" not in new_perms:
-                    new_perms.append("recording_retention:read")
-
-            # Auto assign reports permissions if missing
-            if r.get("role_code") in ["admin", "supervisor", "agent"]:
-                if "reports:access" not in new_perms:
-                    new_perms.append("reports:access")
-
-            # Auto assign security, email_notifications & restore_points permissions if missing
-            if r.get("role_code") in ["admin", "supervisor"]:
-                if "security:read" not in new_perms:
-                    new_perms.append("security:read")
-                if "security:write" not in new_perms:
-                    new_perms.append("security:write")
-                if "security:delete" not in new_perms:
-                    new_perms.append("security:delete")
-                if "email_notifications:read" not in new_perms:
-                    new_perms.append("email_notifications:read")
-                if "email_notifications:write" not in new_perms:
-                    new_perms.append("email_notifications:write")
-                if "restore_points:read" not in new_perms:
-                    new_perms.append("restore_points:read")
-                if "restore_points:write" not in new_perms:
-                    new_perms.append("restore_points:write")
-                if r.get("role_code") == "admin" and "restore_points:delete" not in new_perms:
-                    new_perms.append("restore_points:delete")
-                if r.get("role_code") == "admin":
-                    for net_p in ("server_network:read", "server_network:write", "server_network:delete", "ras_settings:read", "ras_settings:write", "system_version:read", "system_version:write", "kvkk_consent:read", "kvkk_consent:write", "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete", "datetime_settings:read", "datetime_settings:write", "setup_wizard:access"):
-                        if net_p not in new_perms:
-                            new_perms.append(net_p)
-                    # One-time migration for server_control so admin gets initial access,
-                    # while preserving any explicit removals made later in Roller (RoleSettings).
-                    if not r.get("_server_control_migrated"):
-                        for sc_p in ("server_control:read", "server_control:write", "server_control:power"):
-                            if sc_p not in new_perms:
-                                new_perms.append(sc_p)
-                        r["_server_control_migrated"] = True
-                        changed = True
-                for sup_perm in (
-                    "work_hours:read",
-                    "work_hours:write",
-                    "work_hours:delete",
-                    "customer_360:access",
-                    "callback_tasks:read",
-                    "callback_tasks:write",
-                    "crisis_alerts:access",
-                    "system_version:read",
-                    "server_network:read",
-                    "ras_settings:read",
-                    "kvkk_consent:read",
-                ):
-                    if sup_perm not in new_perms:
-                        new_perms.append(sup_perm)
-            if r.get("role_code") == "agent":
-                for ag_perm in ("customer_360:access", "callback_tasks:read", "callback_tasks:write"):
-                    if ag_perm not in new_perms:
-                        new_perms.append(ag_perm)
-
             # Migrate call_panel granular sub-permissions if role has call_panel:access but no call_panel:tab_* yet
             has_call_panel_subs = any(
                 p.startswith("call_panel:tab_") or p.startswith("call_panel:webphone_") or p.startswith("call_panel:agents_")
@@ -3795,29 +3488,56 @@ def load_settings(force_reload: bool = False, persist: bool = False):
                     if cp_p not in new_perms:
                         new_perms.append(cp_p)
 
-            # Auto assign all system permissions to admin and superadmin roles
-            # (preserve explicit call_panel:* tab/sub-feature choices made by admin in Role Settings!)
+            # Auto-upgrade ONLY admin/superadmin roles with newly added system permissions.
+            # Built-in non-admin roles (supervisor, agent) and all custom roles STRICTLY preserve
+            # the exact permissions configured by the administrator in Roller (never re-inject removed permissions).
             if r.get("role_code") in ["admin", "superadmin"]:
                 admin_defaults = DEFAULT_SETTINGS["roles"][0]["permissions"]
+                one_time_guarded = set()
+                if r.get("_emergency_alerts_migrated"):
+                    one_time_guarded.update(("emergency_alerts:read", "emergency_alerts:write", "emergency_alerts:delete", "reports_emergency_alerts:access"))
+                else:
+                    r["_emergency_alerts_migrated"] = True
+                    changed = True
+                if r.get("_ai_concierge_migrated"):
+                    one_time_guarded.add("ai_concierge:access")
+                else:
+                    r["_ai_concierge_migrated"] = True
+                    changed = True
+                if r.get("_cdr_tech_trace_migrated"):
+                    one_time_guarded.add("cdr_technical_trace:access")
+                else:
+                    r["_cdr_tech_trace_migrated"] = True
+                    changed = True
+                if r.get("_server_control_migrated"):
+                    one_time_guarded.update(("server_control:read", "server_control:write", "server_control:power"))
+                else:
+                    r["_server_control_migrated"] = True
+                    changed = True
+                if r.get("_personal_ai_sec_migrated"):
+                    one_time_guarded.add("personal_ai_secretary:access")
+                else:
+                    r["_personal_ai_sec_migrated"] = True
+                    changed = True
+
                 for p in admin_defaults:
+                    if p in one_time_guarded:
+                        continue
                     if has_call_panel_subs and p.startswith("call_panel:") and p != "call_panel:access":
                         continue
                     if p not in new_perms:
                         new_perms.append(p)
-            elif r.get("role_code") == "supervisor":
-                sup_defaults = DEFAULT_SETTINGS["roles"][1]["permissions"]
-                for p in sup_defaults:
-                    if has_call_panel_subs and p.startswith("call_panel:") and p != "call_panel:access":
-                        continue
-                    if p not in new_perms:
-                        new_perms.append(p)
-            elif r.get("role_code") == "agent":
-                agt_defaults = DEFAULT_SETTINGS["roles"][2]["permissions"]
-                for p in agt_defaults:
-                    if has_call_panel_subs and p.startswith("call_panel:") and p != "call_panel:access":
-                        continue
-                    if p not in new_perms:
-                        new_perms.append(p)
+                for net_p in (
+                    "server_network:read", "server_network:write", "server_network:delete",
+                    "ras_settings:read", "ras_settings:write",
+                    "system_version:read", "system_version:write",
+                    "kvkk_consent:read", "kvkk_consent:write",
+                    "federation_multisite:read", "federation_multisite:write", "federation_multisite:delete",
+                    "datetime_settings:read", "datetime_settings:write",
+                    "setup_wizard:access",
+                ):
+                    if net_p not in new_perms:
+                        new_perms.append(net_p)
                 
             r["permissions"] = list(set(new_perms))
         db["_migrated_call_flip_perm"] = True
@@ -15250,7 +14970,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.36"
+CURRENT_SYSTEM_VERSION = "v3.16.37"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -59390,9 +59110,6 @@ async def new_get_roles_endpoint(db: AsyncSession = Depends(get_db)):
                         and not (has_cp_subs and str(p).startswith("call_panel:") and p != "call_panel:access")
                     ]
                     perms_list = perms_list + missing_admin_perms
-                elif d.get("role_code") == "supervisor":
-                    if not any(str(p).startswith("supervisor") for p in perms_list):
-                        perms_list = list(set(perms_list + sup_Required))
                 d["permissions"] = perms_list
                 out.append(d)
             return out
@@ -59408,14 +59125,32 @@ async def new_save_roles_endpoint(payload: Union[List[RoleSchema], RoleSchema], 
         is_single = not isinstance(payload, list)
         items_list = [payload] if is_single else payload
 
+        seen_payload_codes = set()
         for item in items_list:
             data = item.model_dump() if hasattr(item, "model_dump") else item
             check_name_uniqueness(data.get("name"), "roles", data.get("id"), label="Rol")
+            c_norm = str(data.get("role_code") or "").strip().lower()
+            if c_norm:
+                if c_norm in seen_payload_codes:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"'{c_norm}' rol kodu zaten kullanımda. Lütfen benzersiz bir rol kodu girin veya mevcut rolü düzenleyin."
+                    )
+                seen_payload_codes.add(c_norm)
 
         result = await db.execute(select(SystemRole))
         existing_roles_db = result.scalars().all()
-        existing_by_code = {r.role_code: r for r in existing_roles_db if r.role_code}
+        existing_by_code = {str(r.role_code or "").strip().lower(): r for r in existing_roles_db if r.role_code}
         existing_by_id = {r.id: r for r in existing_roles_db if r.id is not None}
+
+        if is_single and items_list:
+            s_data = items_list[0].model_dump() if hasattr(items_list[0], "model_dump") else items_list[0]
+            s_code = str(s_data.get("role_code") or "").strip().lower()
+            if not s_data.get("id") and s_code in existing_by_code:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{s_code}' rol kodu zaten kullanımda. Lütfen benzersiz bir rol kodu girin veya mevcut rolü düzenleyin."
+                )
 
         
         payload_role_ids = set()
@@ -62660,6 +62395,27 @@ async def get_system_version_info():
                 "release_date": "15 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kısıtlı Özel Rol (RBAC) Tam İzolasyonu & Fail-Closed Yetki Denetimi",
+                "summary": "Özel roller ve düzenlenmiş supervisor/agent rollerinin yetkilerinin backend başlangıcında varsayılan izinlerle ezilmesi, tek rapor seçilince 22 raporun otomatik eklenmesi, çakışan rol koduyla mevcut rolün üzerine yazılması ve alt ekranlardaki fail-open yetki açıkları kalıcı olarak giderildi.",
+                "features": [
+                    {
+                        "category": "Roller & RBAC Güvenliği",
+                        "title": "Özel Rol & Supervisor Yetki Koruma + Çakışan Rol Kodu Engeli",
+                        "desc": "load_settings() ve GET /api/settings/roles artık admin dışındaki rollerin (supervisor, agent ve özel roller) kısıtlanmış yetkilerini asla geri yüklemez; tek bir rapor seçildiğinde diğer raporları eklemez ve aynı rol koduyla mükerrer rol açılmasını engeller."
+                    },
+                    {
+                        "category": "Arayüz Yetki Denetimi (Fail-Closed)",
+                        "title": "Rehber, Sistem Ayarları, Kara Liste, Hızlı Arama & Konferans Fail-Closed",
+                        "desc": "ContactsPanel (ID tip uyuşmazlığı) ve SettingsPanel/Blacklist/SpeedDials/Conferences/CannedResponses bileşenlerindeki fail-open (!currentRole / !currentUser -> true) kontrolleri sıkılaştırıldı; yetkisiz PBX menü başlığı gizlendi ve rol eşleştirmesi kesin role_code öncelikli hale getirildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.36",
+                "commit_hash": live_commit,
+                "release_date": "15 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Web Giriş Brute-Force Koruması Güvenlik Kalkanı Senkronizasyonu & Canlı Kilit Sayacı",
                 "summary": "Giriş ekranındaki (/api/auth/login) hatalı şifre limiti artık sabit 10 deneme yerine doğrudan Güvenlik Kalkanı'ndaki 'Hatalı SIP / Giriş Deneme Limiti (login_rate_limit)' değerini (varsayılan 3) uygular; limite ulaşıldığında anında HTTP 429 ile geçici kilit, kalan deneme bilgisi, Olay Günlükleri kaydı ve canlı geri sayım sayacı gösterilir.",
                 "features": [
