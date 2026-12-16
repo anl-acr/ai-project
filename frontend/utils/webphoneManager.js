@@ -3162,6 +3162,7 @@ class WebphoneManager {
         }
         await this.applySpeakerSinkToElement(audioEl);
         audioEl.muted = Boolean(line.isOnHold && !this.state.isConferenceActive);
+        this.applyRemoteAudioVolumeToElement(audioEl);
         if (audioEl.paused) {
           audioEl.play().catch((e) => console.warn("[WebphoneManager] Audio play warning:", e));
         }
@@ -4324,6 +4325,8 @@ class WebphoneManager {
       }
 
       this.rawMicSuppressed = false;
+      this.remoteAudioBaseVolume = 1.0;
+      this.remoteAudioDucked = false;
       const constraints = this.buildSafeSessionConstraints();
       await line.session.accept({
         sessionDescriptionHandlerOptions: {
@@ -4402,6 +4405,8 @@ class WebphoneManager {
     const constraints = this.buildSafeSessionConstraints();
 
     this.rawMicSuppressed = false;
+    this.remoteAudioBaseVolume = 1.0;
+    this.remoteAudioDucked = false;
     const inviter = new SIP.Inviter(this.userAgent, targetURI, {
       earlyMedia: true,
       sessionDescriptionHandlerOptions: {
@@ -5104,19 +5109,56 @@ class WebphoneManager {
     return null;
   }
 
+  applyRemoteAudioVolumeToElement(audioEl) {
+    if (!audioEl) return;
+    const baseVol =
+      typeof this.remoteAudioBaseVolume === "number"
+        ? Math.max(0.0, Math.min(1.0, this.remoteAudioBaseVolume))
+        : 1.0;
+    if (baseVol <= 0.001) {
+      audioEl.volume = 0.0;
+      return;
+    }
+    if (this.remoteAudioDucked) {
+      const duckVol =
+        typeof this.remoteAudioDuckVolume === "number"
+          ? Math.max(0.0, Math.min(1.0, this.remoteAudioDuckVolume))
+          : 0.15;
+      audioEl.volume = Math.min(baseVol, duckVol);
+    } else {
+      audioEl.volume = baseVol;
+    }
+  }
+
   /**
-   * Lowers or restores the customer's raw audio volume in the agent's headset
-   * while Turkish voice translation is being played (Simultaneous Interpreter Ducking).
+   * Controls the baseline volume of the customer's raw audio in the agent's headset:
+   * - 1.0: Normal original audio
+   * - 0.25: Soft background audio (Original + TR Simultaneous Mode)
+   * - 0.0: Mute original foreign audio in agent's headset while keeping remoteStream live for VAD (TR-Only Mode)
    */
-  setRemoteAudioDucking(ducked = false, duckVolume = 0.2) {
+  setRemoteAudioBaseVolume(volume = 1.0) {
     if (typeof window === "undefined") return;
+    this.remoteAudioBaseVolume = Math.max(0.0, Math.min(1.0, Number(volume)));
     const lineId = this.state.activeLineId;
-    const line = lineId ? this.linesMap.get(lineId) : null;
+    const line = lineId ? this.linesMap.get(lineId) : Array.from(this.linesMap.values())[0];
     if (!line) return;
     const audioEl = this.ensureAudioElement(line.id);
-    if (audioEl) {
-      audioEl.volume = ducked ? Math.max(0.05, Math.min(1.0, duckVolume)) : 1.0;
-    }
+    this.applyRemoteAudioVolumeToElement(audioEl);
+  }
+
+  /**
+   * Temporarily lowers or restores the customer's raw audio volume in the agent's headset
+   * while Turkish voice translation is being played (respects remoteAudioBaseVolume so TR-Only stays silent).
+   */
+  setRemoteAudioDucking(ducked = false, duckVolume = 0.14) {
+    if (typeof window === "undefined") return;
+    this.remoteAudioDucked = Boolean(ducked);
+    this.remoteAudioDuckVolume = Math.max(0.0, Math.min(1.0, Number(duckVolume)));
+    const lineId = this.state.activeLineId;
+    const line = lineId ? this.linesMap.get(lineId) : Array.from(this.linesMap.values())[0];
+    if (!line) return;
+    const audioEl = this.ensureAudioElement(line.id);
+    this.applyRemoteAudioVolumeToElement(audioEl);
   }
 
   /**

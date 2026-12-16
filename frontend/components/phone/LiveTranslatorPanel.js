@@ -53,6 +53,27 @@ const TTS_OUTPUT_MODES = [
   }
 ];
 
+const CUSTOMER_AUDIO_MODES = [
+  {
+    id: "original",
+    label: "Orijinal",
+    icon: Volume2,
+    desc: "Müşterinin orijinal sesi olduğu gibi duyulur; Türkçe çeviri ekranda metin olarak akar"
+  },
+  {
+    id: "original_plus_tr",
+    label: "Orijinal + TR",
+    icon: Headphones,
+    desc: "Müşteri sesi arka planda kısık duyulur, Türkçe sesli çeviri kulaklığınıza okunur ve metin akışı devam eder"
+  },
+  {
+    id: "tr_only",
+    label: "Sadece TR",
+    icon: Languages,
+    desc: "Müşterinin yabancı sesi kulaklığınızda susturulur; sadece Türkçe sesli çeviriyi duyarsınız ve metin akışı devam eder"
+  }
+];
+
 const SPEECH_PACE_PROFILES = [
   {
     id: "natural",
@@ -211,14 +232,21 @@ export default function LiveTranslatorPanel({
   const [processingAgentSpeech, setProcessingAgentSpeech] = useState(false);
   const [translatorNotice, setTranslatorNotice] = useState(null); // { type: "error" | "warning", text: string } | null
 
-  // Voice Interpreter (Auto TTS), Customer->Agent TR Headset TTS, TTS Audio Routing Target & Type-to-Speak modes
+  // Voice Interpreter (Auto TTS), Customer->Agent Audio Mode (original / original_plus_tr / tr_only), TTS Audio Routing Target & Type-to-Speak modes
   const [autoVoiceTts, setAutoVoiceTts] = useState(false);
-  const [customerVoiceTts, setCustomerVoiceTts] = useState(() => {
+  const [customerAudioMode, setCustomerAudioMode] = useState(() => {
     if (typeof window !== "undefined") {
-      return window.localStorage.getItem("aida_translator_customer_tts") === "true";
+      const savedMode = window.localStorage.getItem("aida_translator_customer_audio_mode");
+      if (savedMode === "original" || savedMode === "original_plus_tr" || savedMode === "tr_only") {
+        return savedMode;
+      }
+      if (window.localStorage.getItem("aida_translator_customer_tts") === "true") {
+        return "original_plus_tr";
+      }
     }
-    return false;
+    return "original";
   });
+  const customerVoiceTts = customerAudioMode === "original_plus_tr" || customerAudioMode === "tr_only";
   const [ttsOutputMode, setTtsOutputMode] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = window.localStorage.getItem("aida_translator_tts_target");
@@ -255,7 +283,9 @@ export default function LiveTranslatorPanel({
   const activeAgentReqsRef = useRef(0);
   const customerOrderChainRef = useRef(Promise.resolve());
   const agentOrderChainRef = useRef(Promise.resolve());
-  const ttsPlayChainRef = useRef(Promise.resolve());
+  // Independent full-duplex playback chains so customer->agent TR audio and agent->customer target audio never block each other
+  const agentToCustomerTtsChainRef = useRef(Promise.resolve());
+  const customerToAgentTtsChainRef = useRef(Promise.resolve());
 
   const feedEndRef = useRef(null);
   const lastCustomerTextRef = useRef("");
@@ -266,13 +296,14 @@ export default function LiveTranslatorPanel({
   const isListeningCustomerRef = useRef(false);
   const customerLangRef = useRef(customerLang);
   const autoVoiceTtsRef = useRef(autoVoiceTts);
+  const customerAudioModeRef = useRef(customerAudioMode);
   const customerVoiceTtsRef = useRef(customerVoiceTts);
   const ttsOutputModeRef = useRef(ttsOutputMode);
   const speechPaceModeRef = useRef(speechPaceMode);
   const isManualPttRecordingRef = useRef(false);
   const manualPttTimerRef = useRef(null);
-  const isPlayingTtsRef = useRef(false);
-  const isPlayingLocalOnlyTtsRef = useRef(false);
+  const isPlayingCustomerLineTtsRef = useRef(false);
+  const isPlayingHeadsetTtsRef = useRef(false);
   const isPanelOpenRef = useRef(isPanelOpen);
   const callIdRef = useRef(callId);
   const prevCallIdRef = useRef(callId);
@@ -343,13 +374,32 @@ export default function LiveTranslatorPanel({
   }, [customerLang]);
 
   useEffect(() => {
-    customerVoiceTtsRef.current = customerVoiceTts;
+    customerAudioModeRef.current = customerAudioMode;
+    const isTrAudioEnabled = customerAudioMode === "original_plus_tr" || customerAudioMode === "tr_only";
+    customerVoiceTtsRef.current = isTrAudioEnabled;
     if (typeof window !== "undefined") {
       try {
-        window.localStorage.setItem("aida_translator_customer_tts", customerVoiceTts ? "true" : "false");
+        window.localStorage.setItem("aida_translator_customer_audio_mode", customerAudioMode);
+        window.localStorage.setItem("aida_translator_customer_tts", isTrAudioEnabled ? "true" : "false");
       } catch (e) {}
     }
-  }, [customerVoiceTts]);
+  }, [customerAudioMode]);
+
+  // Apply customer raw audio volume to agent's headset (1.0 = original, 0.25 = original+TR background, 0.0 = TR-only mute)
+  useEffect(() => {
+    if (callStatus === "InCall" && isActiveInstance && isPanelOpen && canVoiceInterpret) {
+      if (customerAudioMode === "tr_only") {
+        webphoneManager.setRemoteAudioBaseVolume(0.0);
+      } else if (customerAudioMode === "original_plus_tr") {
+        webphoneManager.setRemoteAudioBaseVolume(0.25);
+      } else {
+        webphoneManager.setRemoteAudioBaseVolume(1.0);
+      }
+    } else {
+      webphoneManager.setRemoteAudioBaseVolume(1.0);
+      webphoneManager.setRemoteAudioDucking(false);
+    }
+  }, [customerAudioMode, callStatus, isActiveInstance, isPanelOpen, canVoiceInterpret]);
 
   useEffect(() => {
     ttsOutputModeRef.current = ttsOutputMode;
@@ -403,7 +453,11 @@ export default function LiveTranslatorPanel({
       if (!d) return;
       if (d.customerLang) setCustomerLang(d.customerLang);
       if (typeof d.autoVoiceTts === "boolean") setAutoVoiceTts(d.autoVoiceTts);
-      if (typeof d.customerVoiceTts === "boolean") setCustomerVoiceTts(d.customerVoiceTts);
+      if (d.customerAudioMode === "original" || d.customerAudioMode === "original_plus_tr" || d.customerAudioMode === "tr_only") {
+        setCustomerAudioMode(d.customerAudioMode);
+      } else if (typeof d.customerVoiceTts === "boolean") {
+        setCustomerAudioMode(d.customerVoiceTts ? "original_plus_tr" : "original");
+      }
       if (d.ttsOutputMode) setTtsOutputMode(d.ttsOutputMode);
       if (d.speechPaceMode && SPEECH_PACE_PROFILES.some((p) => p.id === d.speechPaceMode)) {
         setSpeechPaceMode(d.speechPaceMode);
@@ -427,6 +481,7 @@ export default function LiveTranslatorPanel({
   useEffect(() => {
     return () => {
       stopAllVadListeners();
+      webphoneManager.setRemoteAudioBaseVolume(1.0);
       webphoneManager.setRemoteAudioDucking(false);
       webphoneManager.setRawMicSuppressed(false);
     };
@@ -582,8 +637,8 @@ export default function LiveTranslatorPanel({
       // Prevent agent room microphone from re-transcribing local TTS speaker monitor or headset playback
       if (
         role === "agent" &&
-        isPlayingTtsRef.current &&
-        (ttsOutputModeRef.current !== "customer_only" || isPlayingLocalOnlyTtsRef.current)
+        (isPlayingHeadsetTtsRef.current ||
+          (isPlayingCustomerLineTtsRef.current && ttsOutputModeRef.current !== "customer_only"))
       ) {
         return;
       }
@@ -837,6 +892,7 @@ export default function LiveTranslatorPanel({
       } catch (e) {}
       agentFallbackMicStreamRef.current = null;
     }
+    webphoneManager.setRemoteAudioBaseVolume(1.0);
     webphoneManager.setRemoteAudioDucking(false);
   };
 
@@ -909,15 +965,23 @@ export default function LiveTranslatorPanel({
     const targetMode = overrideMode || ttsOutputModeRef.current || "customer_only";
     const alsoPlayLocalMonitor = targetMode === "both" || targetMode === "agent_only";
     const sendToCustomer = targetMode === "customer_only" || targetMode === "both";
+    const isHeadsetOnlyChannel = !sendToCustomer && alsoPlayLocalMonitor;
 
-    const prevPlay = ttsPlayChainRef.current;
+    const chainRef = isHeadsetOnlyChannel ? customerToAgentTtsChainRef : agentToCustomerTtsChainRef;
+    const prevPlay = chainRef.current;
     const nextPlay = (async () => {
       await prevPlay.catch(() => {});
-      isPlayingTtsRef.current = true;
-      isPlayingLocalOnlyTtsRef.current = Boolean(alsoPlayLocalMonitor && !sendToCustomer);
+      if (isHeadsetOnlyChannel) {
+        isPlayingHeadsetTtsRef.current = true;
+      } else {
+        isPlayingCustomerLineTtsRef.current = true;
+        if (alsoPlayLocalMonitor) {
+          isPlayingHeadsetTtsRef.current = true;
+        }
+      }
       if (itemId) setPlayingTtsId(itemId);
       if (duckRemote) {
-        webphoneManager.setRemoteAudioDucking(true, 0.2);
+        webphoneManager.setRemoteAudioDucking(true, 0.14);
       }
       try {
         await webphoneManager.playAudioIntoActiveCallLine(
@@ -932,15 +996,22 @@ export default function LiveTranslatorPanel({
         if (duckRemote) {
           webphoneManager.setRemoteAudioDucking(false);
         }
+        const releaseDelayMs = isHeadsetOnlyChannel ? 220 : 350;
         setTimeout(() => {
-          isPlayingTtsRef.current = false;
-          isPlayingLocalOnlyTtsRef.current = false;
+          if (isHeadsetOnlyChannel) {
+            isPlayingHeadsetTtsRef.current = false;
+          } else {
+            isPlayingCustomerLineTtsRef.current = false;
+            if (alsoPlayLocalMonitor) {
+              isPlayingHeadsetTtsRef.current = false;
+            }
+          }
           setPlayingTtsId((cur) => (cur === itemId ? null : cur));
-        }, 450);
+        }, releaseDelayMs);
       }
     })();
 
-    ttsPlayChainRef.current = nextPlay;
+    chainRef.current = nextPlay;
     return nextPlay;
   };
 
@@ -1340,39 +1411,55 @@ export default function LiveTranslatorPanel({
             </button>
           )}
 
-          {/* Toggle 1B: Customer -> Agent Turkish Headset TTS with Auto-Ducking */}
-          {canVoiceInterpret && (
-            <button
-              type="button"
-              aria-pressed={customerVoiceTts}
-              onClick={() => {
-                const next = !customerVoiceTts;
-                setCustomerVoiceTts(next);
-                broadcastSettingPatch({ customerVoiceTts: next });
-              }}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-extrabold border transition-all ${
-                customerVoiceTts
-                  ? `${bg} text-white border-transparent shadow-sm`
-                  : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-              title={
-                customerVoiceTts
-                  ? "Müşteriyi TR Oku AÇIK: Müşterinin yabancı dil konuşması Türkçe olarak sadece sizin kulaklığınıza okunur (müşteri sesi otomatik kısılır)"
-                  : "Müşteriyi TR Oku KAPALI: Müşterinin sözlerini kulaklığınızda Türkçe sesli duymak için açın"
-              }
-            >
-              <Headphones size={12} aria-hidden="true" />
-              <span>Müşteriyi TR Oku: {customerVoiceTts ? "Açık" : "Kapalı"}</span>
-            </button>
-          )}
-
-          {/* Separate Control: Who hears the translated TTS audio? (Sadece Müşteri / Müşteri + Ben / Sadece Ben) */}
+          {/* Control 1B: Customer Incoming Audio Mode (Orijinal / Orijinal + TR / Sadece TR) */}
           {canVoiceInterpret && (
             <div
               role="group"
-              aria-label="Çeviri sesi çıkış hedefi"
-              className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700"
+              aria-label="Müşteri sesi dinleme modu"
+              className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700"
+              title="Müşterinin sesini kulaklığınızda nasıl duyacağınızı seçin (metin akışı tüm modlarda devam eder)"
             >
+              <span className="px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                Müşteri:
+              </span>
+              {CUSTOMER_AUDIO_MODES.map((mode) => {
+                const ModeIcon = mode.icon;
+                const isSelected = customerAudioMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setCustomerAudioMode(mode.id);
+                      broadcastSettingPatch({ customerAudioMode: mode.id });
+                    }}
+                    title={mode.desc}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition-all ${
+                      isSelected
+                        ? `${bg} text-white shadow-sm`
+                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <ModeIcon size={11} aria-hidden="true" />
+                    <span>{mode.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Control 1C: Who hears the agent's translated TTS audio? (Sadece Müşteri / Müşteri + Ben / Sadece Ben) */}
+          {canVoiceInterpret && (
+            <div
+              role="group"
+              aria-label="Temsilci çeviri sesi çıkış hedefi"
+              className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700"
+              title="Sizin Türkçe konuşmanız çevrildiğinde sesli okumanın kime gideceğini seçin"
+            >
+              <span className="px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                Ben:
+              </span>
               {TTS_OUTPUT_MODES.map((mode) => {
                 const ModeIcon = mode.icon;
                 const isSelected = ttsOutputMode === mode.id;

@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.62"
+CURRENT_SYSTEM_VERSION = "v3.16.63"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Müşteri Sesi 3'lü Dinleme Modu (Orijinal / Orijinal+TR / Sadece TR) & Full-Duplex Ses Kuyruğu",
+                "summary": "Canlı Çeviri paneline temsilcinin müşteriyi kulaklığında nasıl duyacağını seçebileceği 3'lü Müşteri Sesi modu (Orijinal, Orijinal + TR, Sadece TR) ve çift yönlü bağımsız TTS ses kuyruğu eklendi. Tüm modlarda metin akışı kesintisiz devam eder.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri & Temsilci Deneyimi",
+                        "title": "Müşteri Sesi 3'lü Seçici (Orijinal / Orijinal + TR / Sadece TR)",
+                        "desc": "Temsilci isterse müşterinin yabancı sesini kulaklığında tamamen susturup (Sadece TR) yalnızca Türkçe sesli çeviriyi ve ekrandaki metni takip edebilir; isterse Orijinal + TR ile müşterinin sesini arka planda kısık duyarak çeviriyi dinleyebilir."
+                    },
+                    {
+                        "category": "WebRTC Ses Motoru",
+                        "title": "Bağımsız Çift Yönlü (Full-Duplex) TTS Oynatma Kuyruğu",
+                        "desc": "Temsilci kulaklığına okunan Türkçe çeviri ile müşteriye giden yabancı dil çevirisi birbirini bekletmeden bağımsız kanallarda eşzamanlı yürütülür."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.62",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "WebRTC Kalıcı TTS Ses Köprüsü & Eşzamanlı Simultane Cümle Akışı",
                 "summary": "Her cümlede yeni AudioContext ve WebRTC replaceTrack() çağrısı yerine kalıcı ses köprüsü kurularak RTP gecikmesi ve takılma sıfırlandı; temsilci konuşması 2.8 sn akıcı cümle aralıklarıyla simultane akışa geçirildi, 'eee/ııı' duraksama dolguları temizlendi ve 9.5 sn fetch zaman aşımı eklendi.",
                 "features": [
