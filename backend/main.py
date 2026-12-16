@@ -15064,7 +15064,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.46"
+CURRENT_SYSTEM_VERSION = "v3.16.47"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63008,6 +63008,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Zamanlanmış Raporlarda Çok Sekmeli Excel (.xlsx) Eki & Tam Modül Verisi",
+                "summary": "Otomatik rapor e-postalarındaki ek dosyanın yalnızca ham CDR yazması nedeniyle çağrısız dönemlerde boş görünmesi giderildi. Rapor ekleri artık Rapor Özeti, Çağrı Dökümü (CDR) ve seçili modüllerin (Abone Özeti, Mola & Mesai, Omnichannel, Doğrudan Cevapsız, Anket, VoIP Kalite, Özel Raporlar) tam verilerini içeren çok sekmeli .xlsx çalışma kitabı olarak gönderilir.",
+                "features": [
+                    {
+                        "category": "Zamanlanmış Raporlar & E-Posta",
+                        "title": "Çok Sekmeli Excel (.xlsx) Rapor Eki",
+                        "desc": "Seçili tüm rapor modüllerinin özet metrikleri, abone/mola/omnichannel/özel rapor tabloları ve ham çağrı dökümü ayrı Excel sekmeleri halinde UTF-8 Türkçe uyumlu .xlsx eki olarak iletilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.46",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Canlı Çağrı İzlemede Hayalet/Yetim Çağrı Temizliği & Tekil Kanal Sahipliği",
                 "summary": "Backend restart sırasında kapanıp DB'de 'in_progress' kalan eski çağrıların aynı Asterisk kanalıyla tekrar eşlenip ekranda hayalet olarak görünmesi giderildi. Her sorguda CoreShowChannels ile çift yönlü senkronizasyon, tekil kanal sahipliği ve yetim DB kayıtlarının otomatik kapatılması eklendi.",
                 "features": [

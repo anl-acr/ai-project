@@ -7,6 +7,8 @@ import math
 import re
 import smtplib
 import uuid
+import zipfile
+from xml.sax.saxutils import escape as _xml_escape
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -5125,12 +5127,198 @@ async def _resolve_schedule_email_recipients(
     return emails_ordered, matched_users
 
 
+def _xlsx_col_letter(col_idx: int) -> str:
+    """Converts 1-based column index (1 -> A, 27 -> AA) to Excel column letters."""
+    res = ""
+    n = int(col_idx)
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        res = chr(65 + rem) + res
+    return res or "A"
+
+
+def _sanitize_xlsx_sheet_name(raw_name: str, used_names: set) -> str:
+    cleaned = re.sub(r"[\[\]:*?/\\]", " ", str(raw_name or "Sayfa")).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned) or "Sayfa"
+    base = cleaned[:31]
+    cand = base
+    idx = 2
+    while cand.lower() in used_names:
+        suffix = f" {idx}"
+        cand = base[: max(1, 31 - len(suffix))] + suffix
+        idx += 1
+    used_names.add(cand.lower())
+    return cand
+
+
+def _build_xlsx_workbook_bytes(sheets: List[Tuple[str, List[List[Any]]]]) -> bytes:
+    """
+    Zero-dependency RFC-compliant multi-sheet OpenXML (.xlsx) workbook generator.
+    Works seamlessly in Microsoft Excel (Turkish/English), LibreOffice Calc, Apple Numbers, and Google Sheets.
+    """
+    safe_sheets: List[Tuple[str, List[List[Any]]]] = []
+    used_names: set = set()
+    for s_name, s_rows in sheets or []:
+        if not s_rows:
+            continue
+        safe_sheets.append((_sanitize_xlsx_sheet_name(s_name, used_names), s_rows))
+    if not safe_sheets:
+        safe_sheets = [("Rapor Ozeti", [["Bilgi"], ["Rapor verisi bulunamadı."]])]
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        # [Content_Types].xml
+        ct_overrides = [
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>',
+        ]
+        for i in range(1, len(safe_sheets) + 1):
+            ct_overrides.append(
+                f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            )
+        zf.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            + "".join(ct_overrides)
+            + "</Types>",
+        )
+
+        # _rels/.rels
+        zf.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            "</Relationships>",
+        )
+
+        # xl/styles.xml (style 0 = normal, style 1 = header bold white on slate-navy, style 2 = section banner bold)
+        zf.writestr(
+            "xl/styles.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<fonts count="3">'
+            '<font><sz val="10"/><name val="Calibri"/></font>'
+            '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+            '<font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>'
+            "</fonts>"
+            '<fills count="4">'
+            '<fill><patternFill patternType="none"/></fill>'
+            '<fill><patternFill patternType="gray125"/></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/></patternFill></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>'
+            "</fills>"
+            '<borders count="2">'
+            "<border><left/><right/><top/><bottom/><diagonal/></border>"
+            '<border>'
+            '<left style="thin"><color rgb="FFE2E8F0"/></left>'
+            '<right style="thin"><color rgb="FFE2E8F0"/></right>'
+            '<top style="thin"><color rgb="FFE2E8F0"/></top>'
+            '<bottom style="thin"><color rgb="FFE2E8F0"/></bottom>'
+            "<diagonal/>"
+            "</border>"
+            "</borders>"
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            '<cellXfs count="3">'
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0"/>'
+            '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+            '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+            "</cellXfs>"
+            "</styleSheet>",
+        )
+
+        # xl/workbook.xml & xl/_rels/workbook.xml.rels
+        wb_sheets_xml = []
+        wb_rels_xml = [
+            '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        ]
+        for idx, (s_name, s_rows) in enumerate(safe_sheets, start=1):
+            wb_sheets_xml.append(
+                f'<sheet name="{_xml_escape(s_name)}" sheetId="{idx}" r:id="rId{idx}"/>'
+            )
+            wb_rels_xml.append(
+                f'<Relationship Id="rId{idx}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{idx}.xml"/>'
+            )
+
+            # Calculate column widths
+            col_widths: Dict[int, int] = {}
+            for row in s_rows[:200]:
+                for c_idx, val in enumerate(row, start=1):
+                    v_len = len(str("" if val is None else val))
+                    col_widths[c_idx] = min(65, max(col_widths.get(c_idx, 12), v_len + 4))
+            cols_xml = ""
+            if col_widths:
+                cols_parts = [
+                    f'<col min="{ci}" max="{ci}" width="{w}" customWidth="1"/>'
+                    for ci, w in sorted(col_widths.items())
+                ]
+                cols_xml = "<cols>" + "".join(cols_parts) + "</cols>"
+
+            rows_xml = []
+            for r_idx, row in enumerate(s_rows, start=1):
+                is_header = r_idx == 1
+                is_banner = (
+                    not is_header
+                    and len(row) == 1
+                    and isinstance(row[0], str)
+                    and row[0].startswith("===")
+                )
+                style_id = "1" if is_header else ("2" if is_banner else "0")
+                cells_xml = []
+                for c_idx, val in enumerate(row, start=1):
+                    ref = f"{_xlsx_col_letter(c_idx)}{r_idx}"
+                    if val is None or val == "":
+                        cells_xml.append(f'<c r="{ref}" s="{style_id}" t="inlineStr"><is><t></t></is></c>')
+                    elif isinstance(val, bool):
+                        txt = "Evet" if val else "Hayır"
+                        cells_xml.append(f'<c r="{ref}" s="{style_id}" t="inlineStr"><is><t>{txt}</t></is></c>')
+                    elif isinstance(val, (int, float)) and not math.isnan(val) and not math.isinf(val):
+                        cells_xml.append(f'<c r="{ref}" s="{style_id}" t="n"><v>{val}</v></c>')
+                    else:
+                        # Strip illegal XML 1.0 control chars
+                        s_val = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(val))
+                        cells_xml.append(
+                            f'<c r="{ref}" s="{style_id}" t="inlineStr"><is><t xml:space="preserve">{_xml_escape(s_val)}</t></is></c>'
+                        )
+                rows_xml.append(f'<row r="{r_idx}">{"".join(cells_xml)}</row>')
+
+            sheet_xml = (
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f"{cols_xml}"
+                f'<sheetData>{"".join(rows_xml)}</sheetData>'
+                "</worksheet>"
+            )
+            zf.writestr(f"xl/worksheets/sheet{idx}.xml", sheet_xml)
+
+        zf.writestr(
+            "xl/workbook.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            f'<sheets>{"".join(wb_sheets_xml)}</sheets>'
+            "</workbook>",
+        )
+        zf.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            + "".join(wb_rels_xml)
+            + "</Relationships>",
+        )
+    return buf.getvalue()
+
+
 async def _build_scheduled_report_bundle(
     tenant_id: str,
     report_types: List[str],
     period_range: str = "yesterday",
-) -> Tuple[str, str, str, bytes]:
-    """Builds (subject_range_label, plain_text_summary, html_summary, csv_bytes) for a scheduled report."""
+    schedule_title: str = "Zamanlanmış Rapor",
+) -> Tuple[str, str, str, bytes, str, Dict[str, Any]]:
+    """Builds (subject_range_label, plain_text_summary, html_summary, xlsx_bytes, file_ext, meta) for a scheduled report."""
     now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
     if period_range == "today":
         s_str = now_tr.strftime("%Y-%m-%d")
@@ -5256,18 +5444,22 @@ async def _build_scheduled_report_bundle(
 
     sections_plain: List[str] = [
         "NORNİA ZAMANLANMIŞ RAPOR ÖZETİ",
+        f"Rapor: {schedule_title}",
         f"Dönem: {range_label}",
         "",
     ]
     html_rows: List[str] = []
+    module_summary_rows: List[List[Any]] = []
     custom_html_blocks: List[str] = []
     custom_csv_blocks: List[Tuple[str, List[Dict[str, Any]], List[Dict[str, Any]], Optional[Dict[str, Any]]]] = []
+    extra_detail_sheets: List[Tuple[str, List[List[Any]]]] = []
 
     normalized_selected = _normalize_schedule_report_types(report_types)
 
     def _add_module_row(code: str, metric_text: str, metric_html: str):
         label = SCHEDULE_REPORT_TYPES_LABELS.get(code, code)
         sections_plain.append(f"• {label}: {metric_text}")
+        module_summary_rows.append([label, metric_text])
         html_rows.append(
             f"<tr><td style='padding:8px 10px;border:1px solid #e2e8f0;'><b>{label}</b></td>"
             f"<td style='padding:8px 10px;border:1px solid #e2e8f0;'>{metric_html}</td></tr>"
@@ -5660,6 +5852,7 @@ async def _build_scheduled_report_bundle(
                     plain_parts = [f"{c['label']}: {c['value']} {c.get('unit','')}".strip() for c in cards]
                     html_parts = [f"{_html.escape(str(c['label']))}: <b>{_html.escape(str(c['value']))} {_html.escape(str(c.get('unit','')))}</b>".strip() for c in cards]
                     sections_plain.append(f"• {c_title}: {' | '.join(plain_parts)}")
+                    module_summary_rows.append([c_title, " | ".join(plain_parts) or "Veri yok"])
                     html_rows.append(
                         f"<tr><td style='padding:8px 10px;border:1px solid #e2e8f0;'><b>{_html.escape(c_title)}</b></td>"
                         f"<td style='padding:8px 10px;border:1px solid #e2e8f0;'>{' | '.join(html_parts)}</td></tr>"
@@ -5709,10 +5902,211 @@ async def _build_scheduled_report_bundle(
                 print(f"[Scheduled Custom Report Warning]: {_ce}")
 
     from backend.services.notification_service import render_nornia_email_html
+    from backend.main import settings_db as _sched_sdb
+
+    # Build rich multi-sheet Excel (.xlsx) workbook so attachment ALWAYS contains full summary + selected module breakdowns + CDR
+    generated_tr_str = now_tr.strftime("%Y-%m-%d %H:%M:%S")
+    xlsx_sheets: List[Tuple[str, List[List[Any]]]] = []
+
+    # Sheet 1: Executive & Module Summary (ALWAYS populated regardless of whether calls exist in period)
+    summary_sheet_rows: List[List[Any]] = [
+        ["Rapor Modülü / Alan", "Özet Metrikler / Değer"],
+        ["Rapor Adı", schedule_title],
+        ["Rapor Dönemi", range_label],
+        ["Oluşturulma Zamanı (TR)", generated_tr_str],
+        ["Toplam Çağrı", total_calls],
+        ["Cevaplanan Çağrı", f"{len(ans_calls)} (%{ans_rate})"],
+        ["Cevapsız / Kaçan Çağrı", missed_calls],
+        ["Toplam Konuşma Süresi (dk)", total_talk_min],
+        ["Ortalama Konuşma Süresi (sn)", avg_talk_sec],
+        ["Mola Kaydı / Süresi", f"{len(breaks)} kayıt ({total_break_min} dk)"],
+        ["Dijital (Omnichannel) Oturum", len(chats)],
+        ["=== SEÇİLİ RAPOR MODÜLLERİ ==="],
+    ]
+    for m_label, m_val in module_summary_rows:
+        summary_sheet_rows.append([m_label, m_val])
+    xlsx_sheets.append(("Rapor Ozeti", summary_sheet_rows))
+
+    # Sheet 2: Raw Call Detail Records (CDR)
+    cdr_rows: List[List[Any]] = [
+        ["Tarih/Saat (TR)", "Arayan", "Aranan", "Durum", "Temsilci", "Hat / Trunk", "Konuşma (sn)", "Sonuç Kodu", "Duygu"]
+    ]
+    if calls:
+        for c in calls[:3000]:
+            cdr_rows.append([
+                _to_tr_iso(c.start_time) or "",
+                c.caller_number or "",
+                c.callee_number or "",
+                c.status or "",
+                c.agent_name or "",
+                getattr(c, "trunk_name", "") or "",
+                _call_talk_sec(c),
+                c.agent_topic or "",
+                c.sentiment or "",
+            ])
+    else:
+        cdr_rows.append([
+            f"Seçili dönem ({range_label}) içinde kayıtlı çağrı bulunmamaktadır.",
+            "", "", "", "", "", 0, "", "",
+        ])
+    xlsx_sheets.append(("Cagri Dokumu (CDR)", cdr_rows))
+
+    # Sheet 3+: Selected Module Detailed Sheets
+    selected_set = set(normalized_selected)
+
+    if selected_set & {"reports_subscriber_summary", "reports_perf"}:
+        try:
+            from backend.services.pbx_reports_service import build_subscriber_summary_report
+            tenant_users = await _fetch_tenant_users_for_schedules(tenant_id)
+            merged_u = list(tenant_users or [])
+            seen_u_ext = {str(u.get("extension") or "").strip() for u in merged_u if u.get("extension")}
+            for u_cfg in (_sched_sdb.get("users", []) or []):
+                if isinstance(u_cfg, dict) and _match_dict_tenant(u_cfg, tenant_id):
+                    u_ext = str(u_cfg.get("extension") or "").strip()
+                    if u_ext and u_ext not in seen_u_ext:
+                        merged_u.append(u_cfg)
+                        seen_u_ext.add(u_ext)
+            sub_rep_full = build_subscriber_summary_report(calls=calls, users=merged_u)
+            sub_rows_data = sub_rep_full.get("subscribers") or []
+            sub_sheet: List[List[Any]] = [
+                ["Dahili", "Ad Soyad", "Departman", "Toplam Çağrı", "Gelen", "Giden", "Dahili", "Cevaplanan", "Cevapsız", "Cevaplama (%)", "Konuşma (sn)"]
+            ]
+            for sr in sub_rows_data:
+                sub_sheet.append([
+                    sr.get("extension", ""),
+                    sr.get("name", ""),
+                    sr.get("department", ""),
+                    int(sr.get("total_calls", 0) or 0),
+                    int(sr.get("inbound_total", 0) or 0),
+                    int(sr.get("outbound_total", 0) or 0),
+                    int(sr.get("internal_total", 0) or 0),
+                    int(sr.get("answered_calls", 0) or 0),
+                    int(sr.get("inbound_missed", 0) or 0) + int(sr.get("outbound_missed", 0) or 0),
+                    float(sr.get("answer_rate_pct", 0) or 0),
+                    int(sr.get("total_talk_sec", 0) or 0),
+                ])
+            if len(sub_sheet) == 1:
+                sub_sheet.append(["Tanımlı abone bulunmamaktadır.", "", "", 0, 0, 0, 0, 0, 0, 0, 0])
+            xlsx_sheets.append(("Abone Ozeti", sub_sheet))
+        except Exception as _sub_ex:
+            print(f"[Scheduled Report Subscriber Sheet Warning]: {_sub_ex}")
+
+    if selected_set & {"reports_breaks_attendance", "agent_timeline"}:
+        brk_sheet: List[List[Any]] = [["Temsilci / Dahili", "Mola Türü", "Başlangıç (TR)", "Bitiş (TR)", "Süre (sn)", "Süre (dk)"]]
+        if breaks:
+            for b in breaks[:2000]:
+                dur_s = int(getattr(b, "duration_seconds", 0) or 0)
+                brk_sheet.append([
+                    str(getattr(b, "agent_name", None) or getattr(b, "extension", None) or getattr(b, "user_id", "") or ""),
+                    str(getattr(b, "break_name", "") or ""),
+                    _to_tr_iso(getattr(b, "start_time", None)) or "",
+                    _to_tr_iso(getattr(b, "end_time", None)) or "",
+                    dur_s,
+                    round(dur_s / 60.0, 1),
+                ])
+        else:
+            brk_sheet.append([f"Seçili dönem ({range_label}) içinde mola kaydı bulunmamaktadır.", "", "", "", 0, 0])
+        xlsx_sheets.append(("Mola ve Mesai", brk_sheet))
+
+    if "reports_omnichannel" in selected_set:
+        omni_sheet: List[List[Any]] = [["Kanal", "Müşteri", "Atanan Temsilci", "Durum", "Son Mesaj (TR)"]]
+        if chats:
+            for ch in chats[:2000]:
+                omni_sheet.append([
+                    str(getattr(ch, "channel", "") or ""),
+                    str(getattr(ch, "customer_name", None) or getattr(ch, "customer_contact", "") or ""),
+                    str(getattr(ch, "assigned_agent", "") or "ai"),
+                    str(getattr(ch, "status", "") or ""),
+                    _to_tr_iso(getattr(ch, "last_message_time", None)) or "",
+                ])
+        else:
+            omni_sheet.append([f"Seçili dönem ({range_label}) içinde dijital oturum bulunmamaktadır.", "", "", "", ""])
+        xlsx_sheets.append(("Omnichannel", omni_sheet))
+
+    if "reports_direct_missed" in selected_set:
+        try:
+            from backend.services.pbx_reports_service import build_direct_missed_report
+            dm_full = build_direct_missed_report(
+                calls=calls,
+                users=_sched_sdb.get("users", []) or [],
+                ring_groups=_sched_sdb.get("ring_groups", []) or [],
+                queues=_sched_sdb.get("queues", []) or [],
+                contacts=_sched_sdb.get("contacts", []) or [],
+            )
+            dm_items = dm_full.get("items") or []
+            dm_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Arayan", "Kişi", "Hedef", "Çalma (sn)", "Geri Dönüş Durumu", "Dönüş Zamanı"]]
+            if dm_items:
+                for it in dm_items[:2000]:
+                    dm_sheet.append([
+                        it.get("start_time", ""),
+                        it.get("caller_number", ""),
+                        it.get("contact_name", ""),
+                        it.get("target_label", ""),
+                        int(it.get("ring_duration_sec", 0) or 0),
+                        "Geri Dönüldü" if it.get("callback_status") == "returned" else "Bekliyor",
+                        it.get("callback_at") or "",
+                    ])
+            else:
+                dm_sheet.append([f"Seçili dönem ({range_label}) içinde doğrudan cevapsız çağrı bulunmamaktadır.", "", "", "", 0, "", ""])
+            xlsx_sheets.append(("Dogrudan Cevapsiz", dm_sheet))
+        except Exception as _dm_ex:
+            print(f"[Scheduled Report DirectMissed Sheet Warning]: {_dm_ex}")
+
+    if "reports_survey" in selected_set:
+        sv_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Arayan", "Kuyruk", "Temsilci", "Puan (1-5)"]]
+        if surveys:
+            for sv in surveys[:2000]:
+                sv_sheet.append([
+                    _to_tr_iso(getattr(sv, "timestamp", None)) or "",
+                    str(getattr(sv, "caller_number", "") or ""),
+                    str(getattr(sv, "queue_name", "") or ""),
+                    str(getattr(sv, "agent_name", "") or ""),
+                    int(getattr(sv, "score", 0) or 0),
+                ])
+        else:
+            sv_sheet.append([f"Seçili dönem ({range_label}) içinde anket yanıtı bulunmamaktadır.", "", "", "", 0])
+        xlsx_sheets.append(("Anket CSAT", sv_sheet))
+
+    if "reports_voip_quality" in selected_set:
+        qos_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Dahili", "MOS Skoru", "Jitter (ms)", "Paket Kaybı (%)", "RTT (ms)"]]
+        if qos_logs:
+            for ql in qos_logs[:2000]:
+                qos_sheet.append([
+                    _to_tr_iso(getattr(ql, "timestamp", None)) or "",
+                    str(getattr(ql, "extension", "") or ""),
+                    round(float(getattr(ql, "mos_score", 0) or 0), 2),
+                    round(float(getattr(ql, "jitter_ms", 0) or 0), 1),
+                    round(float(getattr(ql, "packet_loss_pct", 0) or 0), 2),
+                    round(float(getattr(ql, "rtt_ms", 0) or 0), 1),
+                ])
+        else:
+            qos_sheet.append([f"Seçili dönem ({range_label}) içinde VoIP kalite ölçümü bulunmamaktadır.", "", 0, 0, 0, 0])
+        xlsx_sheets.append(("VoIP Kalite", qos_sheet))
+
+    for c_title, crep_cols, crep_rows, crep_totals in custom_csv_blocks:
+        c_sheet: List[List[Any]] = [[col.get("label", col.get("key")) for col in crep_cols]]
+        for r_item in crep_rows:
+            c_sheet.append([r_item.get(col["key"], "") for col in crep_cols])
+        if isinstance(crep_totals, dict):
+            c_sheet.append([crep_totals.get(col["key"], "") for col in crep_cols])
+        xlsx_sheets.append((c_title.replace("Özel Rapor:", "Ozel -").strip(), c_sheet))
+
+    for extra_name, extra_rows in extra_detail_sheets:
+        xlsx_sheets.append((extra_name, extra_rows))
+
+    xlsx_bytes = _build_xlsx_workbook_bytes(xlsx_sheets)
+
+    zero_calls_notice_html = ""
+    if total_calls == 0:
+        zero_calls_notice_html = f"""
+        <div style="margin: 14px 0 0 0; padding: 10px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fde68a; font-size: 12px; color: #92400e; line-height: 1.5;">
+          <strong>Bilgi:</strong> Seçili dönem (<b>{range_label}</b>) içinde çağrı kaydı bulunmamaktadır. Rapor özeti ve seçili modül verileri ekteki Excel çalışma kitabında yer almaktadır; bugünkü veya son 7 günlük çağrıları görmek için rapor dönemini güncelleyebilirsiniz.
+        </div>"""
+
     plain_body = "\n".join(sections_plain)
     report_body_html = f"""
         <p style="margin: 0 0 18px 0; font-size: 13px; color: #64748b; line-height: 1.6;">
-          Dönem: <strong style="color: #0f172a;">{range_label}</strong> &middot; Dahil Edilen Modül: <strong style="color: #0f172a;">{len(normalized_selected)}</strong>
+          Dönem: <strong style="color: #0f172a;">{range_label}</strong> &middot; Dahil Edilen Modül: <strong style="color: #0f172a;">{len(normalized_selected)}</strong> &middot; Excel Sekmesi: <strong style="color: #0f172a;">{len(xlsx_sheets)}</strong>
         </p>
         <div style="border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 18px;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
@@ -5728,45 +6122,25 @@ async def _build_scheduled_report_bundle(
           </table>
         </div>
         {''.join(custom_html_blocks)}
+        {zero_calls_notice_html}
         <p style="font-size: 12px; color: #64748b; margin: 16px 0 0 0; line-height: 1.6;">
-          Detaylı rapor ve çağrı dökümü (CSV/Excel uyumlu) bu e-postanın ekinde yer almaktadır.
+          Çok sekmeli detaylı Excel raporu (<b>.xlsx</b> — Rapor Özeti, Çağrı Dökümü ve seçili modül detayları) bu e-postanın ekinde yer almaktadır.
         </p>"""
     html_body = render_nornia_email_html(
         subtitle="Zamanlanmış Yönetici Raporu",
-        title="Özet Performans Raporu",
+        title=schedule_title or "Özet Performans Raporu",
         body_html=report_body_html,
         footer_note="Otomatik Zamanlanmış Rapor",
         max_width=700,
     )
 
-    # Build UTF-8 BOM CSV attachment for Excel compatibility
-    csv_buf = io.StringIO()
-    writer = csv.writer(csv_buf)
-    for c_title, crep_cols, crep_rows, crep_totals in custom_csv_blocks:
-        writer.writerow([f"=== {c_title} ({range_label}) ==="])
-        writer.writerow([col.get("label", col.get("key")) for col in crep_cols])
-        for r_item in crep_rows:
-            writer.writerow([r_item.get(col["key"], "") for col in crep_cols])
-        if isinstance(crep_totals, dict):
-            writer.writerow([crep_totals.get(col["key"], "") for col in crep_cols])
-        writer.writerow([])
-
-    writer.writerow(["=== HAM CAGRI DOKUMU (CDR) ==="])
-    writer.writerow(["Tarih/Saat (TR)", "Arayan", "Aranan", "Durum", "Temsilci", "Konusma (sn)", "Sonuc Kodu", "Duygu"])
-    for c in calls[:2000]:
-        writer.writerow([
-            _to_tr_iso(c.start_time) or "",
-            c.caller_number or "",
-            c.callee_number or "",
-            c.status or "",
-            c.agent_name or "",
-            _call_talk_sec(c),
-            c.agent_topic or "",
-            c.sentiment or "",
-        ])
-    csv_bytes = ("\ufeff" + csv_buf.getvalue()).encode("utf-8")
-
-    return range_label, plain_body, html_body, csv_bytes
+    stats_meta = {
+        "total_calls": total_calls,
+        "module_count": len(normalized_selected),
+        "sheet_count": len(xlsx_sheets),
+        "date_slug": s_str,
+    }
+    return range_label, plain_body, html_body, xlsx_bytes, "xlsx", stats_meta
 
 
 async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
@@ -5779,10 +6153,11 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
     report_types = _normalize_schedule_report_types(schedule.get("report_types"))
     period_range = str(schedule.get("period_range") or "yesterday").strip()
 
-    range_label, plain_body, html_body, csv_bytes = await _build_scheduled_report_bundle(
+    range_label, plain_body, html_body, att_bytes, att_ext, stats_meta = await _build_scheduled_report_bundle(
         tenant_id=tenant_id,
         report_types=report_types,
         period_range=period_range,
+        schedule_title=title,
     )
 
     delivery_results = []
@@ -5827,7 +6202,9 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
 
             if smtp_host and smtp_user:
                 try:
-                    safe_fn = re.sub(r"[^a-zA-Z0-9_-]+", "_", title.lower()) or "nornia_rapor"
+                    safe_fn = re.sub(r"[^a-zA-Z0-9_-]+", "_", title.lower()).strip("_") or "nornia_rapor"
+                    date_slug = stats_meta.get("date_slug") or ""
+                    att_filename = f"{safe_fn}_{date_slug}.{att_ext}" if date_slug else f"{safe_fn}.{att_ext}"
                     msg = build_nornia_mime_message(
                         from_email=smtp_user,
                         to_list=recipients,
@@ -5835,7 +6212,7 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
                         plain_body=plain_body,
                         html_body=html_body,
                         from_name=from_name,
-                        attachments=[(f"{safe_fn}.csv", csv_bytes)],
+                        attachments=[(att_filename, att_bytes)],
                     )
                     res_mail = await asyncio.to_thread(
                         deliver_mime_message_sync,
@@ -5849,7 +6226,9 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
                     )
                     if res_mail.get("status") == "success":
                         any_ok = True
-                        delivery_results.append(f"E-Posta gönderildi ({', '.join(recipients)})")
+                        delivery_results.append(
+                            f"E-Posta gönderildi ({', '.join(recipients)}) • {range_label} • {stats_meta.get('total_calls', 0)} çağrı, {stats_meta.get('sheet_count', 1)} sekme (.{att_ext})"
+                        )
                     else:
                         delivery_results.append(f"SMTP Hatası: {res_mail.get('message')}")
                 except Exception as e_mail:

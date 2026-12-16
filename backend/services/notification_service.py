@@ -157,7 +157,16 @@ def build_nornia_mime_message(
         for fname, file_bytes in (attachments or []):
             if not file_bytes:
                 continue
-            att = MIMEApplication(file_bytes, Name=fname)
+            f_low = str(fname or "").lower()
+            if f_low.endswith(".xlsx"):
+                subtype = "vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            elif f_low.endswith(".csv"):
+                subtype = "csv"
+            elif f_low.endswith(".pdf"):
+                subtype = "pdf"
+            else:
+                subtype = "octet-stream"
+            att = MIMEApplication(file_bytes, _subtype=subtype, Name=fname)
             att["Content-Disposition"] = f'attachment; filename="{fname}"'
             msg.attach(att)
     else:
