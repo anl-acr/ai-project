@@ -15064,7 +15064,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.47"
+CURRENT_SYSTEM_VERSION = "v3.16.48"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63008,6 +63008,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Zamanlanmış Raporlarda Birebir CDR Excel Formatı & Her Rapor İçin Ayrı Ek Dosya",
+                "summary": "Zamanlanmış rapor e-postalarındaki CDR eki manuel CDR dışa aktarımıyla birebir aynı 12 sütunlu tablo (Tarih/Saat, Çağrı ID, Numara, Yön, Çağrı Durumu, Giriş Rotası, Görüşen Kişi, Çalma/Görüşme/Kuyruk/IVR/Toplam Süreler) haline getirildi; birden fazla rapor seçildiğinde her rapor kendi adına özel ayrı bir .xlsx dosyası olarak e-postaya eklenir.",
+                "features": [
+                    {
+                        "category": "Zamanlanmış Raporlar",
+                        "title": "Her Rapor Modülü İçin Ayrı .xlsx Dosyası & Birebir 12 Sütunlu CDR",
+                        "desc": "CDR, Abone Özeti, Mola & Mesai, Kuyruk SLA, Temsilci Performansı, Kaçan Çağrılar, Omnichannel ve Özel Raporlar ayrı Excel (.xlsx) ekleri halinde gönderilir; numaralar metin formatında yazılarak Excel'de bilimsel gösterim (E+11) bozulması önlenir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.47",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Zamanlanmış Raporlarda Çok Sekmeli Excel (.xlsx) Eki & Tam Modül Verisi",
                 "summary": "Otomatik rapor e-postalarındaki ek dosyanın yalnızca ham CDR yazması nedeniyle çağrısız dönemlerde boş görünmesi giderildi. Rapor ekleri artık Rapor Özeti, Çağrı Dökümü (CDR) ve seçili modüllerin (Abone Özeti, Mola & Mesai, Omnichannel, Doğrudan Cevapsız, Anket, VoIP Kalite, Özel Raporlar) tam verilerini içeren çok sekmeli .xlsx çalışma kitabı olarak gönderilir.",
                 "features": [

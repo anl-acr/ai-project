@@ -5312,13 +5312,308 @@ def _build_xlsx_workbook_bytes(sheets: List[Tuple[str, List[List[Any]]]]) -> byt
     return buf.getvalue()
 
 
+def _slugify_report_filename(label: str) -> str:
+    tr_map = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+    s = str(label or "rapor").translate(tr_map)
+    s = re.sub(r"[^A-Za-z0-9_-]+", "_", s).strip("_")
+    s = re.sub(r"_+", "_", s)
+    return s[:64] or "rapor"
+
+
+def _fmt_mmss(secs: Any) -> str:
+    try:
+        safe = max(0, int(round(float(secs or 0))))
+    except Exception:
+        safe = 0
+    return f"{safe // 60:02d}:{safe % 60:02d}"
+
+
+def _build_cdr_excel_rows(
+    calls_list: List[Any],
+    users_list: List[Dict[str, Any]],
+    queues_list: List[Dict[str, Any]],
+    ring_groups_list: List[Dict[str, Any]],
+    ai_agents_list: List[Dict[str, Any]],
+) -> List[List[Any]]:
+    """
+    Produces the EXACT 12-column CDR table matching the manual CDR export in ReportsPanel.js:
+    Tarih/Saat | Çağrı ID | Numara | Yön | Çağrı Durumu | Giriş Rotası | Görüşen Kişi |
+    Çalma Süresi | Görüşme Süresi | Kuyruk Bekleme | IVR Süresi | Toplam Süre
+    """
+    headers = [
+        "Tarih/Saat",
+        "Çağrı ID",
+        "Numara",
+        "Yön",
+        "Çağrı Durumu",
+        "Giriş Rotası",
+        "Görüşen Kişi",
+        "Çalma Süresi",
+        "Görüşme Süresi",
+        "Kuyruk Bekleme",
+        "IVR Süresi",
+        "Toplam Süre",
+    ]
+    rows: List[List[Any]] = [headers]
+
+    user_by_key: Dict[str, Dict[str, Any]] = {}
+    for u in users_list or []:
+        if not isinstance(u, dict):
+            continue
+        for k_field in ("extension", "id", "sip_username", "username", "full_name", "name"):
+            v = str(u.get(k_field) or "").strip()
+            if v:
+                user_by_key[v.lower()] = u
+
+    q_by_key: Dict[str, Dict[str, Any]] = {}
+    for q in queues_list or []:
+        if not isinstance(q, dict):
+            continue
+        for k_field in ("extension", "name", "queue_name", "id"):
+            v = str(q.get(k_field) or "").strip()
+            if v:
+                q_by_key[v.lower()] = q
+
+    rg_by_key: Dict[str, Dict[str, Any]] = {}
+    for rg in ring_groups_list or []:
+        if not isinstance(rg, dict):
+            continue
+        for k_field in ("extension", "name", "id"):
+            v = str(rg.get(k_field) or "").strip()
+            if v:
+                rg_by_key[v.lower()] = rg
+
+    ai_by_key: Dict[str, Dict[str, Any]] = {}
+    first_ai_name = "AI Asistan"
+    for a in ai_agents_list or []:
+        if not isinstance(a, dict):
+            continue
+        nm = str(a.get("name") or "").strip()
+        if nm and first_ai_name == "AI Asistan":
+            first_ai_name = nm
+        for k_field in ("extension", "id", "name"):
+            v = str(a.get(k_field) or "").strip()
+            if v:
+                ai_by_key[v.lower()] = a
+
+    def _u_label(u_obj: Optional[Dict[str, Any]]) -> str:
+        if not u_obj:
+            return ""
+        return str(u_obj.get("full_name") or u_obj.get("name") or u_obj.get("username") or (f"Dahili {u_obj.get('extension')}" if u_obj.get("extension") else "")).strip()
+
+    for c in calls_list[:5000]:
+        caller = str(getattr(c, "caller_number", "") or "").strip()
+        callee = str(getattr(c, "callee_number", "") or "").strip()
+        st = str(getattr(c, "status", "") or "").strip().lower()
+        hs = str(getattr(c, "hangup_source", "") or "").strip()
+        hs_low = hs.lower()
+        cid = str(getattr(c, "id", "") or "").strip()
+        trunk_name = str(getattr(c, "trunk_name", "") or "").strip()
+
+        raw_td = getattr(c, "transfer_details", None)
+        td: Dict[str, Any] = {}
+        if isinstance(raw_td, dict):
+            td = raw_td
+        elif isinstance(raw_td, str) and raw_td.strip():
+            try:
+                p_td = json.loads(raw_td)
+                if isinstance(p_td, dict):
+                    td = p_td
+            except Exception:
+                td = {}
+
+        raw_ivr = getattr(c, "ivr_events", None)
+        ivr_evs: List[Any] = []
+        if isinstance(raw_ivr, list):
+            ivr_evs = raw_ivr
+        elif isinstance(raw_ivr, str) and raw_ivr.strip():
+            try:
+                p_iv = json.loads(raw_ivr)
+                if isinstance(p_iv, list):
+                    ivr_evs = p_iv
+            except Exception:
+                ivr_evs = []
+
+        # Direction (matches ReportsPanel.js getCallDirection)
+        if len(caller) >= 10 or caller.startswith("+"):
+            direction = "Gelen"
+        elif len(callee) >= 10 or callee.startswith("+") or len(callee) >= 3:
+            direction = "Giden (AI)" if caller.lower() == "ai" else "Giden (Temsilci)"
+        else:
+            direction = "Gelen"
+
+        # Customer number (matches ReportsPanel.js getCustomerNumber — kept as text so Excel never shows 9.0507E+11)
+        if caller and callee and len(caller) <= 5 and len(callee) <= 5 and caller.lower() != "ai":
+            callee_u = user_by_key.get(callee.lower())
+            callee_nm = _u_label(callee_u)
+            cust_num = f"{caller} → {callee} ({callee_nm})" if callee_nm else f"{caller} → {callee}"
+        else:
+            cust_num = callee if "Giden" in direction else caller
+
+        # Voicemail check
+        is_vm = st == "voicemail" or hs_low.startswith("voicemail:") or "voicemail" in hs_low
+
+        # Status label (matches ReportsPanel.js getCallStatus)
+        if (
+            st in ("blocked", "rejected_limit", "rejected", "error", "failed", "no answer", "no_answer", "busy", "canceled", "cancelled", "missed", "voicemail")
+            or st.startswith("rejected")
+            or hs_low.startswith("call_error:")
+            or cid.lower().startswith("err-")
+            or is_vm
+        ):
+            status_label = "Başarısız"
+        elif _is_answered_call(c):
+            status_label = "Başarılı"
+        else:
+            status_label = "Başarısız"
+
+        # Durations (matches ReportsPanel.js getCallDurations)
+        st_dt = getattr(c, "start_time", None)
+        en_dt = getattr(c, "end_time", None)
+        ans_dt = getattr(c, "answered_at", None)
+        if st_dt and en_dt:
+            total_s = max(0, int((en_dt - st_dt).total_seconds()))
+        else:
+            total_s = 0
+        ivr_s = 0
+        if ivr_evs:
+            ivr_s = sum(max(0, int(ev.get("duration_sec") or 0)) for ev in ivr_evs if isinstance(ev, dict))
+        if not ivr_s and getattr(c, "ivr_duration", None):
+            ivr_s = max(0, int(getattr(c, "ivr_duration", 0) or 0))
+
+        qj_sum = td.get("queue_journey_summary") if isinstance(td.get("queue_journey_summary"), dict) else None
+        is_q_call = hs_low.startswith("queue:") or (isinstance(td.get("queue_journey"), list) and len(td.get("queue_journey")) > 0)
+        queue_s = 0
+        if qj_sum and qj_sum.get("total_queue_wait_sec") is not None:
+            queue_s = max(0, int(qj_sum.get("total_queue_wait_sec") or 0))
+        elif is_q_call:
+            queue_s = _call_wait_sec(c)
+
+        talk_s = _call_talk_sec(c) if status_label == "Başarılı" else 0
+        if total_s < talk_s:
+            total_s = talk_s
+
+        # Ring seconds
+        ring_s = 0
+        if is_q_call and qj_sum:
+            ab = qj_sum.get("answered_by") if isinstance(qj_sum.get("answered_by"), dict) else None
+            if ab and ab.get("ring_sec") is not None:
+                ring_s = max(0, int(ab.get("ring_sec") or 0))
+            elif isinstance(qj_sum.get("missed_agents"), list) and qj_sum["missed_agents"]:
+                last_m = qj_sum["missed_agents"][-1]
+                if isinstance(last_m, dict) and last_m.get("ring_sec") is not None:
+                    ring_s = max(0, int(last_m.get("ring_sec") or 0))
+        elif td.get("ring_duration_sec") is not None:
+            ring_s = max(0, int(td.get("ring_duration_sec") or 0))
+        elif not is_q_call:
+            if status_label == "Başarısız":
+                ring_s = max(0, total_s - ivr_s - queue_s)
+            elif ans_dt and st_dt:
+                diff_s = int((ans_dt - st_dt).total_seconds()) - ivr_s
+                ring_s = max(0, diff_s) if diff_s >= 0 else max(0, total_s - talk_s - ivr_s - queue_s)
+            else:
+                ring_s = max(0, total_s - talk_s - ivr_s - queue_s)
+
+        # Entry route (matches ReportsPanel.js resolveCallEntryRoute)
+        has_ivr = len(ivr_evs) > 0 or ivr_s > 0
+        if direction.startswith("Giden"):
+            r_lbl = "AI Dış Arama" if direction == "Giden (AI)" else "Dış Arama"
+            entry_route = f"{r_lbl} ({trunk_name})" if trunk_name else r_lbl
+        else:
+            hs_q_ext = hs.split(":")[1].strip() if hs_low.startswith("queue:") and ":" in hs else ""
+            m_q = (
+                q_by_key.get(str((qj_sum or {}).get("queue_ext") or "").strip().lower())
+                or q_by_key.get(hs_q_ext.lower())
+                or q_by_key.get(callee.lower())
+            )
+            hs_rg_ext = hs.split(":")[1].strip() if hs_low.startswith("ring_group:") and ":" in hs else ""
+            m_rg = rg_by_key.get(hs_rg_ext.lower()) or rg_by_key.get(callee.lower())
+            ag_name_raw = str(getattr(c, "agent_name", "") or "").strip()
+            is_ai_hit = hs_low.startswith("ai_") or (ag_name_raw.lower() in ai_by_key) or ag_name_raw.lower() == "ai asistan"
+
+            if is_q_call or m_q:
+                q_ext = str((qj_sum or {}).get("queue_ext") or hs_q_ext or (m_q or {}).get("extension") or "").strip()
+                q_nm = str((qj_sum or {}).get("queue_name") or (m_q or {}).get("name") or (m_q or {}).get("queue_name") or q_ext).strip()
+                sub_txt = f"{q_nm} ({q_ext})" if (q_nm and q_ext and q_nm != q_ext) else (q_nm or q_ext)
+                r_lbl = "IVR → Kuyruk" if has_ivr else "Kuyruk"
+                entry_route = f"{r_lbl} ({sub_txt})" if sub_txt else r_lbl
+            elif hs_low.startswith("ring_group:") or m_rg:
+                rg_ext = hs_rg_ext or str((m_rg or {}).get("extension") or "").strip()
+                rg_nm = str((m_rg or {}).get("name") or rg_ext).strip()
+                sub_txt = f"{rg_nm} ({rg_ext})" if (rg_nm and rg_ext and rg_nm != rg_ext) else (rg_nm or rg_ext)
+                r_lbl = "IVR → Çalma Grubu" if has_ivr else "Çalma Grubu"
+                entry_route = f"{r_lbl} ({sub_txt})" if sub_txt else r_lbl
+            elif is_vm:
+                entry_route = "IVR → Sesli Posta" if has_ivr else "Sesli Posta"
+            elif is_ai_hit:
+                entry_route = "IVR → AI Temsilci" if has_ivr else "AI Temsilci"
+            elif has_ivr:
+                entry_route = "IVR → Direkt Dahili"
+            else:
+                entry_route = "Direkt Dahili"
+
+        # Conversant (matches ReportsPanel.js getConversant)
+        bad_vm = {"", "voicemail", "sesli posta", "sesli mesaj", "temsilci"}
+        ag_clean = str(getattr(c, "agent_name", "") or "").strip()
+        conversant = ""
+        if ag_clean and ag_clean.lower() not in bad_vm:
+            mu = user_by_key.get(ag_clean.lower())
+            conversant = _u_label(mu) if mu else ag_clean
+        if not conversant:
+            ans_q_ext = hs.split(":answered:")[1].split(":")[0].strip() if ":answered:" in hs else ""
+            vm_ext = hs.split(":")[1].strip() if hs_low.startswith("voicemail:") and ":" in hs else ""
+            for cand in (ans_q_ext, vm_ext, caller, callee):
+                if cand and cand.lower() in user_by_key:
+                    conversant = _u_label(user_by_key[cand.lower()])
+                    break
+            if not conversant and ans_q_ext:
+                conversant = f"Dahili {ans_q_ext}"
+            elif not conversant and vm_ext:
+                conversant = f"Dahili {vm_ext}"
+            elif not conversant:
+                for cand in (caller, callee):
+                    if cand and cand.lower() in ai_by_key:
+                        conversant = str(ai_by_key[cand.lower()].get("name") or first_ai_name)
+                        break
+        if not conversant:
+            if direction == "Giden (Temsilci)":
+                conversant = caller or "Temsilci"
+            elif direction in ("Gelen", "Giden (AI)"):
+                conversant = first_ai_name
+            else:
+                conversant = "Temsilci"
+
+        # Formatted TR Date/Time DD.MM.YYYY HH:MM:SS
+        tr_date_str = ""
+        if st_dt:
+            tr_dt = st_dt + datetime.timedelta(hours=3)
+            tr_date_str = tr_dt.strftime("%d.%m.%Y %H:%M:%S")
+
+        rows.append([
+            tr_date_str,
+            cid,
+            str(cust_num or ""),
+            direction,
+            status_label,
+            entry_route,
+            conversant,
+            _fmt_mmss(ring_s),
+            _fmt_mmss(talk_s),
+            _fmt_mmss(queue_s),
+            _fmt_mmss(ivr_s),
+            _fmt_mmss(total_s),
+        ])
+
+    return rows
+
+
 async def _build_scheduled_report_bundle(
     tenant_id: str,
     report_types: List[str],
     period_range: str = "yesterday",
     schedule_title: str = "Zamanlanmış Rapor",
-) -> Tuple[str, str, str, bytes, str, Dict[str, Any]]:
-    """Builds (subject_range_label, plain_text_summary, html_summary, xlsx_bytes, file_ext, meta) for a scheduled report."""
+) -> Tuple[str, str, str, List[Tuple[str, bytes]], Dict[str, Any]]:
+    """Builds (subject_range_label, plain_text_summary, html_summary, attachments_list[(filename, xlsx_bytes)], meta)."""
     now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
     if period_range == "today":
         s_str = now_tr.strftime("%Y-%m-%d")
@@ -5904,114 +6199,222 @@ async def _build_scheduled_report_bundle(
     from backend.services.notification_service import render_nornia_email_html
     from backend.main import settings_db as _sched_sdb
 
-    # Build rich multi-sheet Excel (.xlsx) workbook so attachment ALWAYS contains full summary + selected module breakdowns + CDR
-    generated_tr_str = now_tr.strftime("%Y-%m-%d %H:%M:%S")
-    xlsx_sheets: List[Tuple[str, List[List[Any]]]] = []
+    # Merge PostgreSQL + settings_db users/queues/ring_groups/ai_agents for accurate CDR & module exports
+    tenant_users = await _fetch_tenant_users_for_schedules(tenant_id)
+    merged_users = list(tenant_users or [])
+    seen_u_ext = {str(u.get("extension") or "").strip() for u in merged_users if u.get("extension")}
+    for u_cfg in (_sched_sdb.get("users", []) or []):
+        if isinstance(u_cfg, dict) and _match_dict_tenant(u_cfg, tenant_id):
+            u_ext = str(u_cfg.get("extension") or "").strip()
+            if u_ext and u_ext not in seen_u_ext:
+                merged_users.append(u_cfg)
+                seen_u_ext.add(u_ext)
+    queues_cfg = [q for q in (_sched_sdb.get("queues", []) or []) if isinstance(q, dict) and _match_dict_tenant(q, tenant_id)]
+    ring_groups_cfg = [rg for rg in (_sched_sdb.get("ring_groups", []) or []) if isinstance(rg, dict) and _match_dict_tenant(rg, tenant_id)]
+    ai_agents_cfg = [a for a in (_sched_sdb.get("ai_agents", []) or []) if isinstance(a, dict) and _match_dict_tenant(a, tenant_id)]
 
-    # Sheet 1: Executive & Module Summary (ALWAYS populated regardless of whether calls exist in period)
-    summary_sheet_rows: List[List[Any]] = [
-        ["Rapor Modülü / Alan", "Özet Metrikler / Değer"],
-        ["Rapor Adı", schedule_title],
-        ["Rapor Dönemi", range_label],
-        ["Oluşturulma Zamanı (TR)", generated_tr_str],
-        ["Toplam Çağrı", total_calls],
-        ["Cevaplanan Çağrı", f"{len(ans_calls)} (%{ans_rate})"],
-        ["Cevapsız / Kaçan Çağrı", missed_calls],
-        ["Toplam Konuşma Süresi (dk)", total_talk_min],
-        ["Ortalama Konuşma Süresi (sn)", avg_talk_sec],
-        ["Mola Kaydı / Süresi", f"{len(breaks)} kayıt ({total_break_min} dk)"],
-        ["Dijital (Omnichannel) Oturum", len(chats)],
-        ["=== SEÇİLİ RAPOR MODÜLLERİ ==="],
-    ]
-    for m_label, m_val in module_summary_rows:
-        summary_sheet_rows.append([m_label, m_val])
-    xlsx_sheets.append(("Rapor Ozeti", summary_sheet_rows))
+    date_slug = f"{s_str}_{e_str}" if s_str != e_str else s_str
+    attachments_list: List[Tuple[str, bytes]] = []
+    used_att_names: set = set()
 
-    # Sheet 2: Raw Call Detail Records (CDR)
-    cdr_rows: List[List[Any]] = [
-        ["Tarih/Saat (TR)", "Arayan", "Aranan", "Durum", "Temsilci", "Hat / Trunk", "Konuşma (sn)", "Sonuç Kodu", "Duygu"]
-    ]
-    if calls:
-        for c in calls[:3000]:
-            cdr_rows.append([
-                _to_tr_iso(c.start_time) or "",
-                c.caller_number or "",
-                c.callee_number or "",
-                c.status or "",
-                c.agent_name or "",
-                getattr(c, "trunk_name", "") or "",
-                _call_talk_sec(c),
-                c.agent_topic or "",
-                c.sentiment or "",
-            ])
-    else:
-        cdr_rows.append([
-            f"Seçili dönem ({range_label}) içinde kayıtlı çağrı bulunmamaktadır.",
-            "", "", "", "", "", 0, "", "",
-        ])
-    xlsx_sheets.append(("Cagri Dokumu (CDR)", cdr_rows))
+    def _add_xlsx_attachment(base_title: str, sheet_title: str, rows_data: List[List[Any]]):
+        slug = _slugify_report_filename(base_title)
+        fname = f"{slug}_{date_slug}.xlsx"
+        idx_u = 2
+        while fname.lower() in used_att_names:
+            fname = f"{slug}_{date_slug}_{idx_u}.xlsx"
+            idx_u += 1
+        used_att_names.add(fname.lower())
+        attachments_list.append((fname, _build_xlsx_workbook_bytes([(sheet_title, rows_data)])))
 
-    # Sheet 3+: Selected Module Detailed Sheets
-    selected_set = set(normalized_selected)
+    custom_blocks_by_code: Dict[str, Tuple[str, List[Dict[str, Any]], List[Dict[str, Any]], Optional[Dict[str, Any]]]] = {}
+    for c_title, crep_cols, crep_rows, crep_totals in custom_csv_blocks:
+        custom_blocks_by_code[c_title] = (c_title, crep_cols, crep_rows, crep_totals)
+    module_metric_map: Dict[str, str] = {lbl: val for lbl, val in module_summary_rows}
 
-    if selected_set & {"reports_subscriber_summary", "reports_perf"}:
-        try:
-            from backend.services.pbx_reports_service import build_subscriber_summary_report
-            tenant_users = await _fetch_tenant_users_for_schedules(tenant_id)
-            merged_u = list(tenant_users or [])
-            seen_u_ext = {str(u.get("extension") or "").strip() for u in merged_u if u.get("extension")}
-            for u_cfg in (_sched_sdb.get("users", []) or []):
-                if isinstance(u_cfg, dict) and _match_dict_tenant(u_cfg, tenant_id):
-                    u_ext = str(u_cfg.get("extension") or "").strip()
-                    if u_ext and u_ext not in seen_u_ext:
-                        merged_u.append(u_cfg)
-                        seen_u_ext.add(u_ext)
-            sub_rep_full = build_subscriber_summary_report(calls=calls, users=merged_u)
-            sub_rows_data = sub_rep_full.get("subscribers") or []
-            sub_sheet: List[List[Any]] = [
-                ["Dahili", "Ad Soyad", "Departman", "Toplam Çağrı", "Gelen", "Giden", "Dahili", "Cevaplanan", "Cevapsız", "Cevaplama (%)", "Konuşma (sn)"]
+    # Build a SEPARATE .xlsx file for EVERY selected report module
+    for code in normalized_selected:
+        mod_label = SCHEDULE_REPORT_TYPES_LABELS.get(code, code)
+
+        if code == "reports_cdr":
+            cdr_rows = _build_cdr_excel_rows(calls, merged_users, queues_cfg, ring_groups_cfg, ai_agents_cfg)
+            _add_xlsx_attachment("CDR_Detayli_Cagri_Kayitlari", "CDR", cdr_rows)
+
+        elif code == "reports_missed":
+            missed_only = [c for c in calls if not _is_answered_call(c)]
+            m_rows = _build_cdr_excel_rows(missed_only, merged_users, queues_cfg, ring_groups_cfg, ai_agents_cfg)
+            _add_xlsx_attachment("Kacan_Cagrilar", "Kacan Cagrilar", m_rows)
+
+        elif code == "reports_invalid_calls":
+            inv_only = [
+                c for c in calls
+                if str(c.hangup_source or "").startswith("call_error:")
+                or str(c.status or "").lower() in ("failed", "rejected", "invalid", "blocked", "rejected_limit")
             ]
-            for sr in sub_rows_data:
-                sub_sheet.append([
-                    sr.get("extension", ""),
-                    sr.get("name", ""),
-                    sr.get("department", ""),
-                    int(sr.get("total_calls", 0) or 0),
-                    int(sr.get("inbound_total", 0) or 0),
-                    int(sr.get("outbound_total", 0) or 0),
-                    int(sr.get("internal_total", 0) or 0),
-                    int(sr.get("answered_calls", 0) or 0),
-                    int(sr.get("inbound_missed", 0) or 0) + int(sr.get("outbound_missed", 0) or 0),
-                    float(sr.get("answer_rate_pct", 0) or 0),
-                    int(sr.get("total_talk_sec", 0) or 0),
-                ])
-            if len(sub_sheet) == 1:
-                sub_sheet.append(["Tanımlı abone bulunmamaktadır.", "", "", 0, 0, 0, 0, 0, 0, 0, 0])
-            xlsx_sheets.append(("Abone Ozeti", sub_sheet))
-        except Exception as _sub_ex:
-            print(f"[Scheduled Report Subscriber Sheet Warning]: {_sub_ex}")
+            i_rows = _build_cdr_excel_rows(inv_only, merged_users, queues_cfg, ring_groups_cfg, ai_agents_cfg)
+            _add_xlsx_attachment("Hatali_Eslesmeyen_Cagrilar", "Hatali Cagrilar", i_rows)
 
-    if selected_set & {"reports_breaks_attendance", "agent_timeline"}:
-        brk_sheet: List[List[Any]] = [["Temsilci / Dahili", "Mola Türü", "Başlangıç (TR)", "Bitiş (TR)", "Süre (sn)", "Süre (dk)"]]
-        if breaks:
-            for b in breaks[:2000]:
+        elif code == "reports_transfer_hold":
+            trf_only = [c for c in calls if str(c.status or "").lower() == "transferred"]
+            t_rows = _build_cdr_excel_rows(trf_only, merged_users, queues_cfg, ring_groups_cfg, ai_agents_cfg)
+            _add_xlsx_attachment("Transfer_ve_Bekletme", "Transferler", t_rows)
+
+        elif code == "reports_voicemail":
+            vm_only = [c for c in calls if "voicemail" in str(c.hangup_source or "").lower() or str(c.status or "").lower() == "voicemail"]
+            v_rows = _build_cdr_excel_rows(vm_only, merged_users, queues_cfg, ring_groups_cfg, ai_agents_cfg)
+            _add_xlsx_attachment("Sesli_Posta_Raporu", "Sesli Posta", v_rows)
+
+        elif code == "reports_forwarding_gsm":
+            fwd_only = [
+                c for c in calls
+                if any(k in str(c.hangup_source or "").lower() for k in ("forward", "follow", "mobile", "gsm"))
+                or (len(_last10(c.caller_number)) >= 10 and len(_last10(c.callee_number)) >= 10)
+            ]
+            f_rows = _build_cdr_excel_rows(fwd_only, merged_users, queues_cfg, ring_groups_cfg, ai_agents_cfg)
+            _add_xlsx_attachment("GSM_Yonlendirme_Raporu", "Yonlendirmeler", f_rows)
+
+        elif code == "reports_audio":
+            rec_only = [c for c in calls if str(c.recording_path or "").strip()]
+            a_rows = _build_cdr_excel_rows(rec_only, merged_users, queues_cfg, ring_groups_cfg, ai_agents_cfg)
+            _add_xlsx_attachment("Ses_Kayitlari_Raporu", "Ses Kayitlari", a_rows)
+
+        elif code == "reports_subscriber_summary":
+            try:
+                from backend.services.pbx_reports_service import build_subscriber_summary_report
+                sub_rep_full = build_subscriber_summary_report(calls=calls, users=merged_users)
+                sub_rows_data = sub_rep_full.get("subscribers") or []
+                sub_sheet: List[List[Any]] = [
+                    ["Dahili", "Ad Soyad", "Departman", "Toplam Çağrı", "Gelen", "Giden", "Dahili", "Cevaplanan", "Cevapsız", "Cevaplama (%)", "Konuşma Süresi"]
+                ]
+                for sr in sub_rows_data:
+                    sub_sheet.append([
+                        str(sr.get("extension", "")),
+                        sr.get("name", ""),
+                        sr.get("department", ""),
+                        int(sr.get("total_calls", 0) or 0),
+                        int(sr.get("inbound_total", 0) or 0),
+                        int(sr.get("outbound_total", 0) or 0),
+                        int(sr.get("internal_total", 0) or 0),
+                        int(sr.get("answered_calls", 0) or 0),
+                        int(sr.get("inbound_missed", 0) or 0) + int(sr.get("outbound_missed", 0) or 0),
+                        float(sr.get("answer_rate_pct", 0) or 0),
+                        _fmt_mmss(sr.get("total_talk_sec", 0)),
+                    ])
+                _add_xlsx_attachment("Abone_Cagri_Ozeti", "Abone Ozeti", sub_sheet)
+            except Exception as _sub_ex:
+                print(f"[Scheduled Report Subscriber Attachment Warning]: {_sub_ex}")
+
+        elif code == "reports_perf":
+            by_ag: Dict[str, Dict[str, Any]] = {}
+            for c in calls:
+                ag_nm = str(c.agent_name or "").strip() or "Belirtilmemiş"
+                b = by_ag.setdefault(ag_nm, {"total": 0, "ans": 0, "missed": 0, "talk_s": 0})
+                b["total"] += 1
+                if _is_answered_call(c):
+                    b["ans"] += 1
+                    b["talk_s"] += _call_talk_sec(c)
+                else:
+                    b["missed"] += 1
+            perf_sheet: List[List[Any]] = [["Temsilci", "Toplam Çağrı", "Cevaplanan", "Cevapsız", "Cevaplama (%)", "Toplam Konuşma", "Ort. Konuşma"]]
+            for ag_nm, b in sorted(by_ag.items(), key=lambda x: -x[1]["total"]):
+                rate = round((b["ans"] / max(1, b["total"])) * 100.0, 1)
+                avg_s = round(b["talk_s"] / max(1, b["ans"])) if b["ans"] else 0
+                perf_sheet.append([ag_nm, b["total"], b["ans"], b["missed"], rate, _fmt_mmss(b["talk_s"]), _fmt_mmss(avg_s)])
+            _add_xlsx_attachment("Temsilci_Performansi", "Temsilci Performansi", perf_sheet)
+
+        elif code in ("reports_breaks_attendance", "agent_timeline"):
+            brk_sheet: List[List[Any]] = [["Temsilci / Dahili", "Mola Türü", "Başlangıç (TR)", "Bitiş (TR)", "Süre (dk)", "Süre (MM:SS)"]]
+            for b in breaks[:3000]:
                 dur_s = int(getattr(b, "duration_seconds", 0) or 0)
                 brk_sheet.append([
                     str(getattr(b, "agent_name", None) or getattr(b, "extension", None) or getattr(b, "user_id", "") or ""),
                     str(getattr(b, "break_name", "") or ""),
                     _to_tr_iso(getattr(b, "start_time", None)) or "",
                     _to_tr_iso(getattr(b, "end_time", None)) or "",
-                    dur_s,
                     round(dur_s / 60.0, 1),
+                    _fmt_mmss(dur_s),
                 ])
-        else:
-            brk_sheet.append([f"Seçili dönem ({range_label}) içinde mola kaydı bulunmamaktadır.", "", "", "", 0, 0])
-        xlsx_sheets.append(("Mola ve Mesai", brk_sheet))
+            fname_base = "Mola_ve_Mesai" if code == "reports_breaks_attendance" else "Temsilci_Zaman_Cizelgesi"
+            _add_xlsx_attachment(fname_base, "Mola ve Mesai", brk_sheet)
 
-    if "reports_omnichannel" in selected_set:
-        omni_sheet: List[List[Any]] = [["Kanal", "Müşteri", "Atanan Temsilci", "Durum", "Son Mesaj (TR)"]]
-        if chats:
-            for ch in chats[:2000]:
+        elif code in ("reports_queue", "reports_queue_sla"):
+            by_q: Dict[str, Dict[str, Any]] = {}
+            for c in q_calls:
+                hs_p = str(c.hangup_source or "").split(":")
+                q_key = hs_p[1].strip() if len(hs_p) > 1 and hs_p[1].strip() else (str(c.callee_number or "").strip() or "Kuyruk")
+                b = by_q.setdefault(q_key, {"total": 0, "ans": 0, "abn": 0, "wait_s": 0, "sla_ok": 0, "talk_s": 0})
+                b["total"] += 1
+                ws = _call_wait_sec(c)
+                b["wait_s"] += ws
+                if _is_answered_call(c):
+                    b["ans"] += 1
+                    b["talk_s"] += _call_talk_sec(c)
+                    if ws <= 20:
+                        b["sla_ok"] += 1
+                else:
+                    b["abn"] += 1
+            q_sheet: List[List[Any]] = [["Kuyruk", "Toplam Çağrı", "Cevaplanan", "Terk Edilen", "Cevaplama (%)", "SLA 20sn (%)", "Ort. Bekleme", "Ort. Konuşma"]]
+            for qk, b in sorted(by_q.items(), key=lambda x: -x[1]["total"]):
+                q_sheet.append([
+                    qk,
+                    b["total"],
+                    b["ans"],
+                    b["abn"],
+                    round((b["ans"] / max(1, b["total"])) * 100.0, 1),
+                    round((b["sla_ok"] / max(1, b["total"])) * 100.0, 1),
+                    _fmt_mmss(b["wait_s"] / max(1, b["total"])),
+                    _fmt_mmss(b["talk_s"] / max(1, b["ans"])) if b["ans"] else "00:00",
+                ])
+            fname_base = "Kuyruk_SLA_Raporu" if code == "reports_queue_sla" else "Kuyruk_Performans_Raporu"
+            _add_xlsx_attachment(fname_base, "Kuyruk Raporu", q_sheet)
+
+        elif code == "reports_ring_group":
+            try:
+                from backend.services.ring_group_service import build_ring_group_report_payload
+                rg_rep_full = build_ring_group_report_payload(calls=calls, ring_groups=ring_groups_cfg, users_list=merged_users)
+                rg_sheet: List[List[Any]] = [["Çalma Grubu", "Dahili", "Toplam Çağrı", "Cevaplanan", "Cevapsız", "Cevaplama (%)", "Ort. Bekleme"]]
+                for g in (rg_rep_full.get("groups") or []):
+                    rg_sheet.append([
+                        g.get("name", ""),
+                        str(g.get("extension", "")),
+                        int(g.get("total_calls", 0) or 0),
+                        int(g.get("answered_calls", 0) or 0),
+                        int(g.get("missed_calls", 0) or 0),
+                        float(g.get("answer_rate_pct", 0) or 0),
+                        _fmt_mmss(g.get("avg_wait_sec", 0)),
+                    ])
+                _add_xlsx_attachment("Calma_Grubu_Raporu", "Calma Gruplari", rg_sheet)
+            except Exception as _rg_ex:
+                print(f"[Scheduled Report RingGroup Attachment Warning]: {_rg_ex}")
+
+        elif code == "reports_direct_missed":
+            try:
+                from backend.services.pbx_reports_service import build_direct_missed_report
+                dm_full = build_direct_missed_report(
+                    calls=calls,
+                    users=merged_users,
+                    ring_groups=ring_groups_cfg,
+                    queues=queues_cfg,
+                    contacts=_sched_sdb.get("contacts", []) or [],
+                )
+                dm_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Arayan", "Kişi", "Hedef", "Çalma Süresi", "Geri Dönüş Durumu", "Dönüş Zamanı"]]
+                for it in (dm_full.get("items") or [])[:3000]:
+                    dm_sheet.append([
+                        it.get("start_time", ""),
+                        str(it.get("caller_number", "")),
+                        it.get("contact_name", ""),
+                        it.get("target_label", ""),
+                        _fmt_mmss(it.get("ring_duration_sec", 0)),
+                        "Geri Dönüldü" if it.get("callback_status") == "returned" else "Bekliyor",
+                        it.get("callback_at") or "",
+                    ])
+                _add_xlsx_attachment("Dogrudan_Cevapsiz_Cagrilar", "Dogrudan Cevapsiz", dm_sheet)
+            except Exception as _dm_ex:
+                print(f"[Scheduled Report DirectMissed Attachment Warning]: {_dm_ex}")
+
+        elif code == "reports_omnichannel":
+            omni_sheet: List[List[Any]] = [["Kanal", "Müşteri", "Atanan Temsilci", "Durum", "Son Mesaj (TR)"]]
+            for ch in chats[:3000]:
                 omni_sheet.append([
                     str(getattr(ch, "channel", "") or ""),
                     str(getattr(ch, "customer_name", None) or getattr(ch, "customer_contact", "") or ""),
@@ -6019,43 +6422,11 @@ async def _build_scheduled_report_bundle(
                     str(getattr(ch, "status", "") or ""),
                     _to_tr_iso(getattr(ch, "last_message_time", None)) or "",
                 ])
-        else:
-            omni_sheet.append([f"Seçili dönem ({range_label}) içinde dijital oturum bulunmamaktadır.", "", "", "", ""])
-        xlsx_sheets.append(("Omnichannel", omni_sheet))
+            _add_xlsx_attachment("Omnichannel_Raporu", "Omnichannel", omni_sheet)
 
-    if "reports_direct_missed" in selected_set:
-        try:
-            from backend.services.pbx_reports_service import build_direct_missed_report
-            dm_full = build_direct_missed_report(
-                calls=calls,
-                users=_sched_sdb.get("users", []) or [],
-                ring_groups=_sched_sdb.get("ring_groups", []) or [],
-                queues=_sched_sdb.get("queues", []) or [],
-                contacts=_sched_sdb.get("contacts", []) or [],
-            )
-            dm_items = dm_full.get("items") or []
-            dm_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Arayan", "Kişi", "Hedef", "Çalma (sn)", "Geri Dönüş Durumu", "Dönüş Zamanı"]]
-            if dm_items:
-                for it in dm_items[:2000]:
-                    dm_sheet.append([
-                        it.get("start_time", ""),
-                        it.get("caller_number", ""),
-                        it.get("contact_name", ""),
-                        it.get("target_label", ""),
-                        int(it.get("ring_duration_sec", 0) or 0),
-                        "Geri Dönüldü" if it.get("callback_status") == "returned" else "Bekliyor",
-                        it.get("callback_at") or "",
-                    ])
-            else:
-                dm_sheet.append([f"Seçili dönem ({range_label}) içinde doğrudan cevapsız çağrı bulunmamaktadır.", "", "", "", 0, "", ""])
-            xlsx_sheets.append(("Dogrudan Cevapsiz", dm_sheet))
-        except Exception as _dm_ex:
-            print(f"[Scheduled Report DirectMissed Sheet Warning]: {_dm_ex}")
-
-    if "reports_survey" in selected_set:
-        sv_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Arayan", "Kuyruk", "Temsilci", "Puan (1-5)"]]
-        if surveys:
-            for sv in surveys[:2000]:
+        elif code == "reports_survey":
+            sv_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Arayan", "Kuyruk", "Temsilci", "Puan (1-5)"]]
+            for sv in surveys[:3000]:
                 sv_sheet.append([
                     _to_tr_iso(getattr(sv, "timestamp", None)) or "",
                     str(getattr(sv, "caller_number", "") or ""),
@@ -6063,14 +6434,11 @@ async def _build_scheduled_report_bundle(
                     str(getattr(sv, "agent_name", "") or ""),
                     int(getattr(sv, "score", 0) or 0),
                 ])
-        else:
-            sv_sheet.append([f"Seçili dönem ({range_label}) içinde anket yanıtı bulunmamaktadır.", "", "", "", 0])
-        xlsx_sheets.append(("Anket CSAT", sv_sheet))
+            _add_xlsx_attachment("Anket_CSAT_Raporu", "Anket CSAT", sv_sheet)
 
-    if "reports_voip_quality" in selected_set:
-        qos_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Dahili", "MOS Skoru", "Jitter (ms)", "Paket Kaybı (%)", "RTT (ms)"]]
-        if qos_logs:
-            for ql in qos_logs[:2000]:
+        elif code == "reports_voip_quality":
+            qos_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Dahili", "MOS Skoru", "Jitter (ms)", "Paket Kaybı (%)", "RTT (ms)"]]
+            for ql in qos_logs[:3000]:
                 qos_sheet.append([
                     _to_tr_iso(getattr(ql, "timestamp", None)) or "",
                     str(getattr(ql, "extension", "") or ""),
@@ -6079,34 +6447,104 @@ async def _build_scheduled_report_bundle(
                     round(float(getattr(ql, "packet_loss_pct", 0) or 0), 2),
                     round(float(getattr(ql, "rtt_ms", 0) or 0), 1),
                 ])
+            _add_xlsx_attachment("VoIP_Ses_Kalitesi", "VoIP Kalite", qos_sheet)
+
+        elif code in ("reports_trunk", "reports_trunk_minutes"):
+            by_tr: Dict[str, Dict[str, Any]] = {}
+            for c in calls:
+                tn = str(getattr(c, "trunk_name", "") or "").strip() or "Dahili / Diğer"
+                b = by_tr.setdefault(tn, {"total": 0, "ans": 0, "talk_s": 0})
+                b["total"] += 1
+                if _is_answered_call(c):
+                    b["ans"] += 1
+                    b["talk_s"] += _call_talk_sec(c)
+            tr_sheet: List[List[Any]] = [["Dış Hat (Trunk)", "Toplam Çağrı", "Cevaplanan", "Toplam Dakika", "Toplam Süre"]]
+            for tn, b in sorted(by_tr.items(), key=lambda x: -x[1]["total"]):
+                tr_sheet.append([tn, b["total"], b["ans"], round(b["talk_s"] / 60.0, 2), _fmt_mmss(b["talk_s"])])
+            fname_base = "Dis_Hat_Dakika_Kullanimi" if code == "reports_trunk_minutes" else "Dis_Hat_Trunk_Raporu"
+            _add_xlsx_attachment(fname_base, "Dis Hat Trunk", tr_sheet)
+
+        elif code == "reports_traffic_load":
+            hr_sheet: List[List[Any]] = [["Saat Dilimi (TR)", "Çağrı Adedi"]]
+            for hr_k in sorted(hourly_counts.keys()):
+                hr_sheet.append([hr_k, hourly_counts[hr_k]])
+            _add_xlsx_attachment("Saatlik_Trafik_Yogunlugu", "Saatlik Trafik", hr_sheet)
+
+        elif code == "reports_repeat_callers":
+            rep_sheet: List[List[Any]] = [["Numara (Son 10 Hane)", "Arama Sayısı"]]
+            for num_k, cnt_v in sorted(cnt_by_num.items(), key=lambda x: -x[1]):
+                if cnt_v >= 2:
+                    rep_sheet.append([str(num_k), cnt_v])
+            _add_xlsx_attachment("Tekrar_Arayanlar", "Tekrar Arayanlar", rep_sheet)
+
+        elif code in ("reports_sentiment", "reports_sentiment_heat", "reports_qa", "reports_compliance", "reports_notes", "reports_disposition", "reports_intent"):
+            det_sheet: List[List[Any]] = [["Tarih/Saat (TR)", "Arayan", "Aranan", "Temsilci", "Konuşma Süresi", "Duygu", "QA Puanı", "Konu / Sonuç Kodu", "Temsilci Notu"]]
+            for c in calls[:3000]:
+                if code == "reports_notes" and not str(c.agent_notes or "").strip():
+                    continue
+                if code in ("reports_qa", "reports_compliance") and c.qa_score is None:
+                    continue
+                if code in ("reports_disposition", "reports_intent") and not str(c.agent_topic or "").strip():
+                    continue
+                det_sheet.append([
+                    _to_tr_iso(c.start_time) or "",
+                    str(c.caller_number or ""),
+                    str(c.callee_number or ""),
+                    c.agent_name or "",
+                    _fmt_mmss(_call_talk_sec(c)),
+                    c.sentiment or "",
+                    "" if c.qa_score is None else int(c.qa_score),
+                    c.agent_topic or "",
+                    c.agent_notes or "",
+                ])
+            _add_xlsx_attachment(mod_label, mod_label[:30], det_sheet)
+
+        elif code.startswith("custom:"):
+            cid_c = code.split("custom:", 1)[1]
+            saved_rep = next(
+                (r for r in (_sched_sdb.get("custom_reports", []) or []) if isinstance(r, dict) and str(r.get("id")) == cid_c),
+                None,
+            )
+            c_title_lookup = f"Özel Rapor: {(saved_rep or {}).get('title') or cid_c}"
+            blk = custom_blocks_by_code.get(c_title_lookup)
+            if blk:
+                c_title, crep_cols, crep_rows, crep_totals = blk
+                c_sheet: List[List[Any]] = [[col.get("label", col.get("key")) for col in crep_cols]]
+                for r_item in crep_rows:
+                    c_sheet.append([r_item.get(col["key"], "") for col in crep_cols])
+                if isinstance(crep_totals, dict):
+                    c_sheet.append([crep_totals.get(col["key"], "") for col in crep_cols])
+                _add_xlsx_attachment(c_title, c_title.replace("Özel Rapor:", "").strip()[:30] or "Ozel Rapor", c_sheet)
+            else:
+                _add_xlsx_attachment(c_title_lookup, "Ozel Rapor", [["Bilgi"], [f"Seçili dönem ({range_label}) için kayıt bulunamadı."]])
+
         else:
-            qos_sheet.append([f"Seçili dönem ({range_label}) içinde VoIP kalite ölçümü bulunmamaktadır.", "", 0, 0, 0, 0])
-        xlsx_sheets.append(("VoIP Kalite", qos_sheet))
-
-    for c_title, crep_cols, crep_rows, crep_totals in custom_csv_blocks:
-        c_sheet: List[List[Any]] = [[col.get("label", col.get("key")) for col in crep_cols]]
-        for r_item in crep_rows:
-            c_sheet.append([r_item.get(col["key"], "") for col in crep_cols])
-        if isinstance(crep_totals, dict):
-            c_sheet.append([crep_totals.get(col["key"], "") for col in crep_cols])
-        xlsx_sheets.append((c_title.replace("Özel Rapor:", "Ozel -").strip(), c_sheet))
-
-    for extra_name, extra_rows in extra_detail_sheets:
-        xlsx_sheets.append((extra_name, extra_rows))
-
-    xlsx_bytes = _build_xlsx_workbook_bytes(xlsx_sheets)
+            # Generic summary module (Pano, CEO Özeti, ROI, FCR, Kara Liste, Konferans vb.)
+            mod_rows: List[List[Any]] = [
+                ["Alan", "Değer"],
+                ["Rapor Modülü", mod_label],
+                ["Dönem", range_label],
+                ["Özet", module_metric_map.get(mod_label, "Veri yok")],
+                ["Toplam Çağrı", total_calls],
+                ["Cevaplanan Çağrı", len(ans_calls)],
+                ["Cevaplama Oranı (%)", ans_rate],
+                ["Cevapsız Çağrı", missed_calls],
+                ["Toplam Konuşma (dk)", total_talk_min],
+            ]
+            _add_xlsx_attachment(mod_label, mod_label[:30], mod_rows)
 
     zero_calls_notice_html = ""
     if total_calls == 0:
         zero_calls_notice_html = f"""
         <div style="margin: 14px 0 0 0; padding: 10px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fde68a; font-size: 12px; color: #92400e; line-height: 1.5;">
-          <strong>Bilgi:</strong> Seçili dönem (<b>{range_label}</b>) içinde çağrı kaydı bulunmamaktadır. Rapor özeti ve seçili modül verileri ekteki Excel çalışma kitabında yer almaktadır; bugünkü veya son 7 günlük çağrıları görmek için rapor dönemini güncelleyebilirsiniz.
+          <strong>Bilgi:</strong> Seçili dönem (<b>{range_label}</b>) içinde çağrı kaydı bulunmamaktadır. Bugünkü veya son 7 günlük verileri almak için zamanlanmış raporun <b>Rapor Dönemi</b> seçeneğini güncelleyebilirsiniz.
         </div>"""
 
+    att_names_list = [fn for fn, _ in attachments_list]
     plain_body = "\n".join(sections_plain)
     report_body_html = f"""
         <p style="margin: 0 0 18px 0; font-size: 13px; color: #64748b; line-height: 1.6;">
-          Dönem: <strong style="color: #0f172a;">{range_label}</strong> &middot; Dahil Edilen Modül: <strong style="color: #0f172a;">{len(normalized_selected)}</strong> &middot; Excel Sekmesi: <strong style="color: #0f172a;">{len(xlsx_sheets)}</strong>
+          Dönem: <strong style="color: #0f172a;">{range_label}</strong> &middot; Eklenen Excel Dosyası: <strong style="color: #0f172a;">{len(attachments_list)}</strong>
         </p>
         <div style="border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 18px;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
@@ -6124,7 +6562,7 @@ async def _build_scheduled_report_bundle(
         {''.join(custom_html_blocks)}
         {zero_calls_notice_html}
         <p style="font-size: 12px; color: #64748b; margin: 16px 0 0 0; line-height: 1.6;">
-          Çok sekmeli detaylı Excel raporu (<b>.xlsx</b> — Rapor Özeti, Çağrı Dökümü ve seçili modül detayları) bu e-postanın ekinde yer almaktadır.
+          Seçili her rapor modülü ayrı bir Excel (<b>.xlsx</b>) dosyası olarak bu e-postaya eklenmiştir: <b>{', '.join(att_names_list)}</b>
         </p>"""
     html_body = render_nornia_email_html(
         subtitle="Zamanlanmış Yönetici Raporu",
@@ -6137,10 +6575,10 @@ async def _build_scheduled_report_bundle(
     stats_meta = {
         "total_calls": total_calls,
         "module_count": len(normalized_selected),
-        "sheet_count": len(xlsx_sheets),
-        "date_slug": s_str,
+        "file_count": len(attachments_list),
+        "date_slug": date_slug,
     }
-    return range_label, plain_body, html_body, xlsx_bytes, "xlsx", stats_meta
+    return range_label, plain_body, html_body, attachments_list, stats_meta
 
 
 async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
@@ -6153,7 +6591,7 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
     report_types = _normalize_schedule_report_types(schedule.get("report_types"))
     period_range = str(schedule.get("period_range") or "yesterday").strip()
 
-    range_label, plain_body, html_body, att_bytes, att_ext, stats_meta = await _build_scheduled_report_bundle(
+    range_label, plain_body, html_body, attachments_list, stats_meta = await _build_scheduled_report_bundle(
         tenant_id=tenant_id,
         report_types=report_types,
         period_range=period_range,
@@ -6202,9 +6640,6 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
 
             if smtp_host and smtp_user:
                 try:
-                    safe_fn = re.sub(r"[^a-zA-Z0-9_-]+", "_", title.lower()).strip("_") or "nornia_rapor"
-                    date_slug = stats_meta.get("date_slug") or ""
-                    att_filename = f"{safe_fn}_{date_slug}.{att_ext}" if date_slug else f"{safe_fn}.{att_ext}"
                     msg = build_nornia_mime_message(
                         from_email=smtp_user,
                         to_list=recipients,
@@ -6212,7 +6647,7 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
                         plain_body=plain_body,
                         html_body=html_body,
                         from_name=from_name,
-                        attachments=[(att_filename, att_bytes)],
+                        attachments=attachments_list,
                     )
                     res_mail = await asyncio.to_thread(
                         deliver_mime_message_sync,
@@ -6227,7 +6662,7 @@ async def execute_scheduled_report(schedule: Dict[str, Any]) -> Dict[str, Any]:
                     if res_mail.get("status") == "success":
                         any_ok = True
                         delivery_results.append(
-                            f"E-Posta gönderildi ({', '.join(recipients)}) • {range_label} • {stats_meta.get('total_calls', 0)} çağrı, {stats_meta.get('sheet_count', 1)} sekme (.{att_ext})"
+                            f"E-Posta gönderildi ({', '.join(recipients)}) • {range_label} • {stats_meta.get('total_calls', 0)} çağrı, {stats_meta.get('file_count', 1)} ayrı Excel (.xlsx) dosyası"
                         )
                     else:
                         delivery_results.append(f"SMTP Hatası: {res_mail.get('message')}")
