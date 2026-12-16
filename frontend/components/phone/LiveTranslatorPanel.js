@@ -289,7 +289,7 @@ export default function LiveTranslatorPanel({
   const [fontSizePx, setFontSizePx] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = parseInt(window.localStorage.getItem("aida_translator_font_size") || "", 10);
-      if (!Number.isNaN(saved) && saved >= 11 && saved <= 24) {
+      if (!Number.isNaN(saved) && saved >= 5 && saved <= 24) {
         return saved;
       }
     }
@@ -1641,21 +1641,18 @@ export default function LiveTranslatorPanel({
             role="group"
             aria-label="Çeviri yazı boyutu"
             className="h-7 inline-flex items-center gap-0.5 bg-slate-50 dark:bg-slate-800/80 px-1 rounded-xl border border-slate-200 dark:border-slate-700"
-            title="Çeviri metin boyutunu küçült / büyüt"
+            title={`Çeviri metin boyutunu küçült / büyüt (${fontSizePx}px)`}
           >
             <button
               type="button"
-              onClick={() => setFontSizePx((s) => Math.max(11, s - 1))}
-              disabled={fontSizePx <= 11}
+              onClick={() => setFontSizePx((s) => Math.max(5, s - 1))}
+              disabled={fontSizePx <= 5}
               aria-label="Yazı boyutunu küçült"
               title="Yazı boyutunu küçült"
               className="h-5 w-5 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
             >
               <Minus size={11} aria-hidden="true" />
             </button>
-            <span className="px-0.5 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200 tabular-nums select-none min-w-[26px] text-center">
-              {fontSizePx}
-            </span>
             <button
               type="button"
               onClick={() => setFontSizePx((s) => Math.min(24, s + 1))}
@@ -1971,7 +1968,7 @@ export default function LiveTranslatorPanel({
                         {transClean && (
                           <p
                             lang={tgtIso}
-                            style={{ fontSize: `${Math.max(11, fontSizePx - 1)}px` }}
+                            style={{ fontSize: `${Math.max(5, fontSizePx - 1)}px` }}
                             className="font-semibold text-slate-700 dark:text-slate-200 leading-snug mt-0.5 break-words"
                           >
                             &ldquo;{transClean}&rdquo;
@@ -2016,7 +2013,7 @@ export default function LiveTranslatorPanel({
                 <div key={item.id} className="flex flex-col items-start gap-1">
                   <div
                     className={`max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 ${
-                      fontSizePx <= 12 ? "py-1.5" : "py-2.5"
+                      fontSizePx <= 9 ? "py-1 px-2.5" : fontSizePx <= 12 ? "py-1.5" : "py-2.5"
                     } border shadow-sm bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -2072,7 +2069,7 @@ export default function LiveTranslatorPanel({
                     {hasDifferentTranslation && (
                       <p
                         lang={srcIso}
-                        style={{ fontSize: `${Math.max(10, fontSizePx - 2)}px` }}
+                        style={{ fontSize: `${Math.max(5, fontSizePx - 2)}px` }}
                         className="text-slate-500 dark:text-slate-400 italic mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/70 leading-snug break-words"
                       >
                         &ldquo;{origClean}&rdquo;
@@ -2112,7 +2109,7 @@ export default function LiveTranslatorPanel({
               <div key={item.id} className="flex justify-end">
                 <div
                   className={`max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 ${
-                    fontSizePx <= 12 ? "py-1.5" : "py-2.5"
+                    fontSizePx <= 9 ? "py-1 px-2.5" : fontSizePx <= 12 ? "py-1.5" : "py-2.5"
                   } border shadow-sm ${lightBg} ${borderLight}`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
@@ -2173,7 +2170,7 @@ export default function LiveTranslatorPanel({
                   {hasDifferentTranslation && (
                     <p
                       lang={tgtIso}
-                      style={{ fontSize: `${Math.max(10, fontSizePx - 2)}px` }}
+                      style={{ fontSize: `${Math.max(5, fontSizePx - 2)}px` }}
                       className="text-slate-500 dark:text-slate-400 italic mt-1 pt-1 border-t border-slate-200/70 dark:border-slate-700/60 leading-snug break-words"
                     >
                       &ldquo;{transClean}&rdquo;
