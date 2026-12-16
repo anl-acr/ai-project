@@ -12093,7 +12093,10 @@ class VoiceBiometricsSettingsSchema(BaseModel):
 @app.get("/api/settings/voice-biometrics")
 @app.get("/settings/voice-biometrics")
 async def get_voice_biometrics_settings():
-    return settings_db.get("voice_biometrics", DEFAULT_SETTINGS["voice_biometrics"])
+    from backend.services.voice_bio_service import get_biometrics_engine_info
+    cfg = dict(settings_db.get("voice_biometrics", DEFAULT_SETTINGS["voice_biometrics"]) or {})
+    cfg["engine_info"] = get_biometrics_engine_info()
+    return cfg
 
 @app.post("/api/settings/voice-biometrics")
 @app.post("/settings/voice-biometrics")
@@ -13363,6 +13366,7 @@ async def process_call_recording_and_retention(call_id: str):
 
 class VoiceprintRegisterSchema(BaseModel):
     acoustic_embedding: Optional[List[float]] = None
+    audio_wav_b64: Optional[str] = None
     speech_ms: Optional[int] = None
 
 
@@ -13370,6 +13374,7 @@ class VoiceBiometricsVerifySchema(BaseModel):
     call_id: Optional[str] = ""
     caller_number: str
     live_embedding: Optional[List[float]] = None
+    audio_wav_b64: Optional[str] = None
     spoof_score: Optional[float] = None
 
 
@@ -13405,6 +13410,7 @@ async def verify_active_call_biometrics(
         settings=biometrics_settings,
         tenant_id=tenant_id,
         live_embedding=payload.live_embedding,
+        audio_wav_b64=payload.audio_wav_b64,
         spoof_score=payload.spoof_score,
     )
     return result
@@ -13430,7 +13436,13 @@ async def register_contact_voiceprint(
     from backend.services.voice_bio_service import register_voiceprint
     tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default").strip()
     embedding = payload.acoustic_embedding if payload else None
-    result = await register_voiceprint(phone_number, tenant_id=tenant_id, acoustic_embedding=embedding)
+    audio_b64 = payload.audio_wav_b64 if payload else None
+    result = await register_voiceprint(
+        phone_number,
+        tenant_id=tenant_id,
+        acoustic_embedding=embedding,
+        audio_wav_b64=audio_b64,
+    )
     return result
 
 
@@ -15052,7 +15064,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.42"
+CURRENT_SYSTEM_VERSION = "v3.16.43"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -62863,6 +62875,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Biyometrik Ses Doğrulama V2 (16 kHz PCM WAV + Neural TitaNet-Small & YIN Pitch F0 / MFCC)",
+                "summary": "Eski tarayıcı Mel-band kosinüs algoritmasının farklı konuşmacılarda bile %99 benzerlik verme hatası giderildi. Web Telefonu artık 16 kHz VAD filtreli gerçek PCM WAV kaydeder; sunucu tarafında NVIDIA TitaNet-Small Neural ONNX (sherpa-onnx) + YIN temel frekans (F0) ve 18-boyutlu DCT MFCC/Formant Akustik V2 motoru ile gerçek konuşmacı ayrımı yapılır ve farklı kişi tespitinde kırmızı 'Farklı Konuşmacı — Ses Eşleşmedi' uyarısı verilir.",
+                "features": [
+                    {
+                        "category": "Ses Biyometrisi & Güvenlik",
+                        "title": "Gerçek 16 kHz WAV Yakalama & İki Kademeli Konuşmacı Ayrımı",
+                        "desc": "WebAudio ScriptProcessor + uyarlanabilir VAD ile 3.5–4 sn net müşteri konuşması 16 kHz PCM WAV olarak sunucuya gönderilir; Neural TitaNet-Small (kuruluysa) veya kalibreli YIN Pitch F0 + MFCC + Formant V2 motoru aynı kişi ile farklı konuşmacıyı yüksek hassasiyetle ayırır."
+                    },
+                    {
+                        "category": "Web Telefonu & Ayarlar",
+                        "title": "Farklı Konuşmacı (Mismatch) Alarmı & Eski V1 Ses İzi Yenileme Uyarısı",
+                        "desc": "%50 altı eşleşmelerde kırmızı 'Farklı Konuşmacı' uyarısı (F0 frekans farkı dahil) gösterilir; eski V1 ses izleri tek tıkla V2'ye yenilenmek üzere işaretlenir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.42",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Süresiz Lisanslarda Sayısal Kota Zorunluluğu & Arayüz Same-Origin Kota Kontrolü",
                 "summary": "Süresiz (unlimited expiry/plan) lisanslarda tanımlı sayısal kotaların (örn. max_users=7) is_unlimited bayrağı yüzünden 999999 sınırsız olarak geçilmesi düzeltildi; useLicenseQuotaGuard artık tenantFetch üzerinden same-origin çağrı yaparak tüm domain/tünel kurulumlarında '+' butonunda anlık kota denetimi yapar.",
                 "features": [

@@ -1,70 +1,92 @@
 /**
- * Nornia WebAudio Acoustic Voice Biometrics Extractor.
+ * Nornia WebAudio 16 kHz PCM Voice Biometrics Capture Engine (V2).
  *
- * Captures real customer speech frames from the active WebRTC remote MediaStream
- * without muting or interrupting call audio, filters out silence via VAD, and
- * computes a 48-dimensional L2-normalized Mel-band acoustic speaker embedding
- * plus a conservative spectral anti-spoofing risk indicator.
+ * Taps the active WebRTC remote MediaStream in read-only mode (without muting
+ * or interrupting call audio), performs adaptive VAD with hangover to keep
+ * continuous voiced customer speech while discarding silence, downsamples to
+ * 16 kHz mono 16-bit PCM WAV, and sends the audio payload to the backend
+ * neural/acoustic speaker verification engine (TitaNet-Small ONNX / Acoustic V2).
  */
 
-const NUM_MEL_BANDS = 24;
-const MIN_FREQ_HZ = 120;
-const MAX_FREQ_HZ = 3800;
+const TARGET_SAMPLE_RATE = 16000;
+const MAX_CAPTURE_SECONDS = 6.0;
 
-function hzToMel(hz) {
-  return 2595 * Math.log10(1 + hz / 700);
-}
-
-function melToHz(mel) {
-  return 700 * (Math.pow(10, mel / 2595) - 1);
-}
-
-function buildMelFilterbank(fftSize, sampleRate, numBands = NUM_MEL_BANDS) {
-  const numBins = Math.floor(fftSize / 2);
-  const melMin = hzToMel(MIN_FREQ_HZ);
-  const melMax = hzToMel(Math.min(MAX_FREQ_HZ, sampleRate / 2 - 100));
-  const melPoints = [];
-  for (let i = 0; i < numBands + 2; i++) {
-    melPoints.push(melMin + ((melMax - melMin) * i) / (numBands + 1));
+function downsampleTo16k(input, inputRate) {
+  if (!input || input.length === 0) return new Float32Array(0);
+  if (Math.abs(inputRate - TARGET_SAMPLE_RATE) < 10) {
+    return new Float32Array(input);
   }
-  const binPoints = melPoints.map((m) =>
-    Math.max(1, Math.min(numBins - 1, Math.floor(((fftSize + 1) * melToHz(m)) / sampleRate)))
-  );
-
-  const filters = [];
-  for (let b = 0; b < numBands; b++) {
-    const left = binPoints[b];
-    const center = Math.max(left + 1, binPoints[b + 1]);
-    const right = Math.max(center + 1, binPoints[b + 2]);
-    const weights = [];
-    for (let k = left; k <= right && k < numBins; k++) {
-      let w = 0;
-      if (k <= center) {
-        w = (k - left) / Math.max(1, center - left);
-      } else {
-        w = (right - k) / Math.max(1, right - center);
-      }
-      if (w > 0) weights.push([k, w]);
+  const ratio = inputRate / TARGET_SAMPLE_RATE;
+  const outLen = Math.max(1, Math.floor(input.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = start; j < end; j++) {
+      sum += input[j];
     }
-    filters.push(weights);
+    out[i] = sum / (end - start);
   }
-  return filters;
+  return out;
+}
+
+function encodeWav16kBase64(floatSamples, sampleRate = TARGET_SAMPLE_RATE) {
+  const numSamples = floatSamples.length;
+  const dataSize = numSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // byte rate
+  view.setUint16(32, 2, true); // block align
+  view.setUint16(34, 16, true); // bits per sample
+  writeStr(36, "data");
+  view.setUint32(40, dataSize, true);
+
+  let offset = 44;
+  for (let i = 0; i < numSamples; i++) {
+    const s = Math.max(-1, Math.min(1, floatSamples[i]));
+    view.setInt16(offset, s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff), true);
+    offset += 2;
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
 }
 
 /**
- * Captures voiced speech from `remoteStream` and extracts a 48-dim acoustic embedding.
+ * Captures VAD-filtered customer speech from `remoteStream` as a 16 kHz mono PCM WAV.
  *
  * @param {MediaStream} remoteStream - Live customer WebRTC MediaStream
  * @param {Object} options
- * @param {number} [options.targetSpeechMs=3000] - Target voiced speech milliseconds
- * @param {number} [options.maxWaitMs=14000] - Maximum total capture timeout
+ * @param {number} [options.targetSpeechMs=3500] - Target voiced speech milliseconds
+ * @param {number} [options.maxWaitMs=18000] - Maximum total capture timeout
  * @param {function} [options.onProgress] - Callback ({ pct, speechMs, targetSpeechMs, isSpeaking, level })
  * @param {AbortSignal} [options.signal] - Optional abort signal
- * @returns {Promise<{ embedding: number[], spoofScore: number, speechMs: number, frameCount: number }>}
+ * @returns {Promise<{ audioWavBase64: string, sampleRate: number, spoofScore: number, speechMs: number, frameCount: number }>}
  */
 export function captureVoiceprintFromStream(
   remoteStream,
-  { targetSpeechMs = 3000, maxWaitMs = 14000, onProgress = null, signal = null } = {}
+  { targetSpeechMs = 3500, maxWaitMs = 18000, onProgress = null, signal = null } = {}
 ) {
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined") {
@@ -89,21 +111,24 @@ export function captureVoiceprintFromStream(
 
     let audioCtx = null;
     let sourceNode = null;
-    let analyser = null;
+    let processorNode = null;
     let silentGain = null;
-    let timer = null;
+    let timeoutTimer = null;
     let settled = false;
 
     const cleanup = () => {
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
+      if (timeoutTimer) {
+        clearInterval(timeoutTimer);
+        timeoutTimer = null;
       }
       try {
-        if (sourceNode) sourceNode.disconnect();
+        if (processorNode) {
+          processorNode.onaudioprocess = null;
+          processorNode.disconnect();
+        }
       } catch (e) {}
       try {
-        if (analyser) analyser.disconnect();
+        if (sourceNode) sourceNode.disconnect();
       } catch (e) {}
       try {
         if (silentGain) silentGain.disconnect();
@@ -136,192 +161,178 @@ export function captureVoiceprintFromStream(
       );
     }
 
+    const voicedChunks = [];
+    let totalVoicedSamples = 0;
+    const energySamples = [];
+    const zcrSamples = [];
+    let speechMs = 0;
+    let hangoverMs = 0;
+    let noiseFloor = 0.004;
+    let frameCount = 0;
+    const startedAt = Date.now();
+    const maxSamples = Math.floor(TARGET_SAMPLE_RATE * MAX_CAPTURE_SECONDS);
+
+    const finalize = () => {
+      if (settled) return;
+      const minSamples = Math.floor(TARGET_SAMPLE_RATE * 1.5); // at least 1.5s of voiced speech
+      if (totalVoicedSamples < minSamples) {
+        fail(
+          new Error(
+            "Yeterli müşteri konuşma sesi algılanamadı (en az 2 saniye net konuşma gerekli). Müşteri konuşurken tekrar deneyin."
+          )
+        );
+        return;
+      }
+      settled = true;
+      cleanup();
+
+      const outLen = Math.min(totalVoicedSamples, maxSamples);
+      const merged = new Float32Array(outLen);
+      let cursor = 0;
+      for (let i = 0; i < voicedChunks.length && cursor < outLen; i++) {
+        const chunk = voicedChunks[i];
+        const copyLen = Math.min(chunk.length, outLen - cursor);
+        merged.set(chunk.subarray(0, copyLen), cursor);
+        cursor += copyLen;
+      }
+
+      // RMS normalize for consistent gain across soft/loud telephony calls
+      let sumSq = 0;
+      for (let i = 0; i < merged.length; i++) {
+        sumSq += merged[i] * merged[i];
+      }
+      const overallRms = Math.sqrt(sumSq / Math.max(1, merged.length));
+      if (overallRms > 1e-4) {
+        const gain = Math.max(0.25, Math.min(8.0, 0.12 / overallRms));
+        for (let i = 0; i < merged.length; i++) {
+          merged[i] = Math.max(-0.98, Math.min(0.98, merged[i] * gain));
+        }
+      }
+
+      const audioWavBase64 = encodeWav16kBase64(merged, TARGET_SAMPLE_RATE);
+
+      // Conservative acoustic anti-spoofing indicator (energy dynamics + ZCR variability)
+      const meanE = energySamples.reduce((a, b) => a + b, 0) / Math.max(1, energySamples.length);
+      const varE =
+        energySamples.reduce((a, b) => a + Math.pow(b - meanE, 2), 0) /
+        Math.max(1, energySamples.length);
+      const cvE = Math.sqrt(varE) / Math.max(1e-5, meanE);
+
+      const meanZcr = zcrSamples.reduce((a, b) => a + b, 0) / Math.max(1, zcrSamples.length);
+      const varZcr =
+        zcrSamples.reduce((a, b) => a + Math.pow(b - meanZcr, 2), 0) /
+        Math.max(1, zcrSamples.length);
+      const cvZcr = Math.sqrt(varZcr) / Math.max(1e-5, meanZcr);
+
+      const monotonyRisk = Math.max(0, Math.min(1, (0.24 - cvE) / 0.22));
+      const flatZcrRisk = Math.max(0, Math.min(1, (0.22 - cvZcr) / 0.2));
+      const spoofScore = Math.round(Math.max(2, Math.min(92, monotonyRisk * 50 + flatZcrRisk * 35 + 4)));
+
+      resolve({
+        audioWavBase64,
+        sampleRate: TARGET_SAMPLE_RATE,
+        spoofScore,
+        speechMs: Math.round((outLen / TARGET_SAMPLE_RATE) * 1000),
+        frameCount,
+      });
+    };
+
     try {
       audioCtx = new AudioCtx();
       if (audioCtx.state === "suspended") {
         audioCtx.resume().catch(() => {});
       }
 
-      // Tap remote stream in read-only mode (do not affect call audio output)
       const tapStream = new MediaStream([audioTracks[0]]);
       sourceNode = audioCtx.createMediaStreamSource(tapStream);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 2048;
-      analyser.smoothingTimeConstant = 0.2;
+      processorNode = audioCtx.createScriptProcessor(2048, 1, 1);
 
-      // Silent sink keeps WebAudio graph pulling frames in Chromium/Safari without echo
+      // Silent sink keeps WebAudio pulling frames in Chromium/Safari without echo
       silentGain = audioCtx.createGain();
       silentGain.gain.value = 0;
 
-      sourceNode.connect(analyser);
-      analyser.connect(silentGain);
+      const inputRate = audioCtx.sampleRate || 48000;
+
+      processorNode.onaudioprocess = (ev) => {
+        if (settled) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const chunkMs = (input.length / inputRate) * 1000;
+
+        let sumSq = 0;
+        let zc = 0;
+        for (let i = 0; i < input.length; i++) {
+          const s = input[i];
+          sumSq += s * s;
+          if (i > 0 && ((s >= 0 && input[i - 1] < 0) || (s < 0 && input[i - 1] >= 0))) {
+            zc++;
+          }
+        }
+        const rms = Math.sqrt(sumSq / Math.max(1, input.length));
+        const zcr = zc / Math.max(1, input.length);
+        const level = Math.min(100, Math.round(rms * 420));
+
+        // Track quiet background noise floor slowly
+        if (rms < noiseFloor) {
+          noiseFloor = noiseFloor * 0.85 + rms * 0.15;
+        } else if (rms < noiseFloor * 1.8) {
+          noiseFloor = noiseFloor * 0.98 + rms * 0.02;
+        }
+        const vadThreshold = Math.max(0.01, Math.min(0.035, noiseFloor * 2.5));
+        const activeSpeech = rms > vadThreshold;
+
+        if (activeSpeech) {
+          hangoverMs = 180;
+        } else if (hangoverMs > 0) {
+          hangoverMs = Math.max(0, hangoverMs - chunkMs);
+        }
+
+        const keepChunk = activeSpeech || hangoverMs > 0;
+        if (keepChunk) {
+          const ds = downsampleTo16k(input, inputRate);
+          if (ds.length > 0) {
+            voicedChunks.push(ds);
+            totalVoicedSamples += ds.length;
+            frameCount += 1;
+            if (activeSpeech) {
+              energySamples.push(rms);
+              zcrSamples.push(zcr);
+              speechMs += chunkMs;
+            }
+          }
+        }
+
+        if (typeof onProgress === "function") {
+          onProgress({
+            pct: Math.min(100, Math.round((speechMs / targetSpeechMs) * 100)),
+            speechMs: Math.round(speechMs),
+            targetSpeechMs,
+            isSpeaking: activeSpeech,
+            level,
+          });
+        }
+
+        if (speechMs >= targetSpeechMs || totalVoicedSamples >= maxSamples) {
+          finalize();
+        }
+      };
+
+      sourceNode.connect(processorNode);
+      processorNode.connect(silentGain);
       silentGain.connect(audioCtx.destination);
     } catch (e) {
       fail(new Error("Ses analiz motoru başlatılamadı: " + (e?.message || "")));
       return;
     }
 
-    const fftSize = analyser.fftSize;
-    const binCount = analyser.frequencyBinCount;
-    const sampleRate = audioCtx.sampleRate || 48000;
-    const melFilters = buildMelFilterbank(fftSize, sampleRate, NUM_MEL_BANDS);
-
-    const timeBuf = new Float32Array(fftSize);
-    const freqBuf = new Float32Array(binCount);
-
-    const frameVectors = [];
-    const flatnessSamples = [];
-    const energySamples = [];
-    const stepMs = 40;
-    const startedAt = Date.now();
-    let speechMs = 0;
-
-    const finalize = () => {
+    timeoutTimer = setInterval(() => {
       if (settled) return;
-      if (frameVectors.length < 18) {
-        fail(new Error("Yeterli müşteri konuşma sesi algılanamadı. Müşteri konuşurken tekrar deneyin."));
-        return;
-      }
-      settled = true;
-      cleanup();
-
-      const n = frameVectors.length;
-      const means = new Array(NUM_MEL_BANDS).fill(0);
-      for (let i = 0; i < n; i++) {
-        const v = frameVectors[i];
-        for (let b = 0; b < NUM_MEL_BANDS; b++) {
-          means[b] += v[b];
-        }
-      }
-      for (let b = 0; b < NUM_MEL_BANDS; b++) {
-        means[b] /= n;
-      }
-
-      const stds = new Array(NUM_MEL_BANDS).fill(0);
-      for (let i = 0; i < n; i++) {
-        const v = frameVectors[i];
-        for (let b = 0; b < NUM_MEL_BANDS; b++) {
-          const d = v[b] - means[b];
-          stds[b] += d * d;
-        }
-      }
-      for (let b = 0; b < NUM_MEL_BANDS; b++) {
-        stds[b] = Math.sqrt(stds[b] / n);
-      }
-
-      // Combine mean spectral envelope + dynamic formant variance into 48-dim speaker embedding
-      const rawVec = [...means, ...stds];
-      let norm = 0;
-      for (let i = 0; i < rawVec.length; i++) {
-        norm += rawVec[i] * rawVec[i];
-      }
-      norm = Math.sqrt(norm) || 1;
-      const embedding = rawVec.map((x) => Number((x / norm).toFixed(6)));
-
-      // Conservative acoustic anti-spoofing indicator (real human speech has natural pitch/energy variance)
-      const avgFlatness =
-        flatnessSamples.reduce((acc, x) => acc + x, 0) / Math.max(1, flatnessSamples.length);
-      const meanEnergy =
-        energySamples.reduce((acc, x) => acc + x, 0) / Math.max(1, energySamples.length);
-      const energyVar =
-        energySamples.reduce((acc, x) => acc + Math.pow(x - meanEnergy, 2), 0) /
-        Math.max(1, energySamples.length);
-      const energyCv = Math.sqrt(energyVar) / Math.max(1e-5, meanEnergy);
-
-      // High flatness (overly synthetic vocoder buzz) or ultra-flat energy dynamics increase spoof risk
-      const flatnessRisk = Math.max(0, Math.min(1, (avgFlatness - 0.32) / 0.45));
-      const monotonyRisk = Math.max(0, Math.min(1, (0.28 - energyCv) / 0.25));
-      const spoofScore = Math.round(Math.max(2, Math.min(95, (flatnessRisk * 55 + monotonyRisk * 40) + 4)));
-
-      resolve({
-        embedding,
-        spoofScore,
-        speechMs: Math.round(speechMs),
-        frameCount: n
-      });
-    };
-
-    timer = setInterval(() => {
-      if (settled) return;
-      const elapsed = Date.now() - startedAt;
-
       if (audioTracks[0].readyState !== "live") {
         finalize();
         return;
       }
-
-      analyser.getFloatTimeDomainData(timeBuf);
-      let sumSq = 0;
-      for (let i = 0; i < timeBuf.length; i++) {
-        sumSq += timeBuf[i] * timeBuf[i];
-      }
-      const rms = Math.sqrt(sumSq / timeBuf.length);
-      const level = Math.min(100, Math.round(rms * 420));
-      const isSpeaking = rms > 0.011;
-
-      if (isSpeaking) {
-        analyser.getFloatFrequencyData(freqBuf);
-
-        // Compute log-mel band vector with per-frame mean subtraction (volume/channel invariant!)
-        const melVals = new Array(NUM_MEL_BANDS);
-        let melMean = 0;
-        let geoLogSum = 0;
-        let arithSum = 0;
-        let activeBands = 0;
-
-        for (let b = 0; b < NUM_MEL_BANDS; b++) {
-          const weights = melFilters[b];
-          let bandPower = 0;
-          let weightSum = 0;
-          for (let j = 0; j < weights.length; j++) {
-            const [binIdx, w] = weights[j];
-            const db = Number.isFinite(freqBuf[binIdx]) ? Math.max(-110, freqBuf[binIdx]) : -110;
-            const linPower = Math.pow(10, db / 10);
-            bandPower += linPower * w;
-            weightSum += w;
-          }
-          const avgPow = bandPower / Math.max(1e-6, weightSum);
-          const logVal = Math.log10(Math.max(1e-11, avgPow));
-          melVals[b] = logVal;
-          melMean += logVal;
-
-          if (avgPow > 1e-10) {
-            geoLogSum += Math.log(avgPow);
-            arithSum += avgPow;
-            activeBands++;
-          }
-        }
-
-        melMean /= NUM_MEL_BANDS;
-        for (let b = 0; b < NUM_MEL_BANDS; b++) {
-          melVals[b] -= melMean; // Cepstral/spectral mean normalization
-        }
-
-        frameVectors.push(melVals);
-        energySamples.push(rms);
-
-        if (activeBands > 4 && arithSum > 0) {
-          const geomMean = Math.exp(geoLogSum / activeBands);
-          const arithMean = arithSum / activeBands;
-          flatnessSamples.push(Math.max(0, Math.min(1, geomMean / Math.max(1e-12, arithMean))));
-        }
-
-        speechMs += stepMs;
-      }
-
-      if (typeof onProgress === "function") {
-        onProgress({
-          pct: Math.min(100, Math.round((speechMs / targetSpeechMs) * 100)),
-          speechMs: Math.round(speechMs),
-          targetSpeechMs,
-          isSpeaking,
-          level
-        });
-      }
-
-      if (speechMs >= targetSpeechMs || elapsed >= maxWaitMs) {
+      if (Date.now() - startedAt >= maxWaitMs) {
         finalize();
       }
-    }, stepMs);
+    }, 250);
   });
 }

@@ -309,19 +309,25 @@ export default function VoiceBiometricsSettings({ backendHost = "localhost:8000"
                         <td className="py-2.5 px-3 font-mono text-[9px] text-primary dark:text-emerald-400 font-bold flex items-center gap-1.5">
                           <ShieldCheck size={11} className="text-primary shrink-0" />
                           <span>
-                            {c.voiceprint.startsWith("EMB_V1:")
+                            {c.voiceprint.startsWith("NEURAL_V2:") || c.voiceprint.startsWith("ACOUSTIC_V2:") || c.voiceprint.startsWith("EMB_V1:")
                               ? c.voiceprint.split(":")[1]?.slice(0, 10)
                               : c.voiceprint.replace(/^(AES256:|PROFILE_V1:)/, "").slice(0, 10)}
                             ...
                           </span>
                           <span
                             className={`px-1.5 py-0.5 rounded text-[8px] font-sans font-extrabold ${
-                              c.voiceprint.startsWith("EMB_V1:")
+                              c.voiceprint.startsWith("NEURAL_V2:")
+                                ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                                : c.voiceprint.startsWith("ACOUSTIC_V2:")
                                 ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                : "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
                             }`}
                           >
-                            {c.voiceprint.startsWith("EMB_V1:") ? "Akustik" : "Profil"}
+                            {c.voiceprint.startsWith("NEURAL_V2:")
+                              ? "TitaNet Neural AI"
+                              : c.voiceprint.startsWith("ACOUSTIC_V2:")
+                              ? "Akustik V2"
+                              : "Eski Sürüm (Yenileyin)"}
                           </span>
                         </td>
                         {hasWritePermission && (

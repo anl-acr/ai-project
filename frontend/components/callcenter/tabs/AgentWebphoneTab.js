@@ -1002,14 +1002,16 @@ export default function AgentWebphoneTab({
 
     const controller = new AbortController();
     bioAbortRef.current = controller;
+    const targetMs = mode === "enroll" ? 4000 : 3500;
     setBioCaptureMode(mode);
     setBioFeedback(null);
-    setBioProgress({ pct: 0, speechMs: 0, targetSpeechMs: 3000, isSpeaking: false, level: 0 });
+    setBioVerifyResult(null);
+    setBioProgress({ pct: 0, speechMs: 0, targetSpeechMs: targetMs, isSpeaking: false, level: 0 });
 
     try {
       const captured = await captureVoiceprintFromStream(remoteStream, {
-        targetSpeechMs: 3000,
-        maxWaitMs: 14000,
+        targetSpeechMs: targetMs,
+        maxWaitMs: 18000,
         signal: controller.signal,
         onProgress: (p) => setBioProgress(p)
       });
@@ -1031,7 +1033,7 @@ export default function AgentWebphoneTab({
               "X-Tenant-ID": String(tenantId)
             },
             body: JSON.stringify({
-              acoustic_embedding: captured.embedding,
+              audio_wav_b64: captured.audioWavBase64,
               speech_ms: captured.speechMs
             })
           }
@@ -1042,7 +1044,7 @@ export default function AgentWebphoneTab({
         } else {
           setBioFeedback({
             ok: true,
-            text: data?.message || "Müşterinin akustik ses izi güvenli şekilde kaydedildi."
+            text: data?.message || "Müşterinin biyometrik ses izi güvenli şekilde kaydedildi."
           });
           await refreshCallerVoiceprintStatus(cleanPhone);
         }
@@ -1057,7 +1059,7 @@ export default function AgentWebphoneTab({
           body: JSON.stringify({
             call_id: String(activeCallId || wpState?.activeSipCallId || activeLine?.sipCallId || ""),
             caller_number: cleanPhone,
-            live_embedding: captured.embedding,
+            audio_wav_b64: captured.audioWavBase64,
             spoof_score: captured.spoofScore
           })
         });
@@ -3559,11 +3561,14 @@ export default function AgentWebphoneTab({
                             <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Durum</span>
                             {bioContactStatus?.has_acoustic_vector ? (
                               <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                <ShieldCheck size={11} /> Akustik Ses İzi Kayıtlı
+                                <ShieldCheck size={11} />{" "}
+                                {bioContactStatus?.voiceprint_version === "NEURAL_V2"
+                                  ? "Neural AI Ses İzi Kayıtlı"
+                                  : "Biyometrik V2 Kayıtlı"}
                               </span>
                             ) : bioContactStatus?.has_voiceprint ? (
                               <span className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/60 px-2 py-0.5 rounded-full">
-                                Eski Profil (Yenileme Önerilir)
+                                Eski Sürüm (Yenileme Gerekli)
                               </span>
                             ) : bioContactStatus?.contact_found === false ? (
                               <span className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 bg-slate-200/80 dark:bg-slate-700 px-2 py-0.5 rounded-full">
@@ -3623,7 +3628,7 @@ export default function AgentWebphoneTab({
                               className={`p-3 rounded-xl border space-y-2 ${
                                 bioVerifyResult.status === "verified"
                                   ? "bg-emerald-50/80 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800/60"
-                                  : bioVerifyResult.status === "deepfake_alarm"
+                                  : bioVerifyResult.status === "deepfake_alarm" || bioVerifyResult.status === "mismatch"
                                   ? "bg-rose-50/80 border-rose-200 dark:bg-rose-950/30 dark:border-rose-800/60"
                                   : "bg-amber-50/80 border-amber-200 dark:bg-amber-950/30 dark:border-amber-800/60"
                               }`}
@@ -3633,7 +3638,7 @@ export default function AgentWebphoneTab({
                                   className={`text-xs font-extrabold flex items-center gap-1.5 ${
                                     bioVerifyResult.status === "verified"
                                       ? "text-emerald-700 dark:text-emerald-300"
-                                      : bioVerifyResult.status === "deepfake_alarm"
+                                      : bioVerifyResult.status === "deepfake_alarm" || bioVerifyResult.status === "mismatch"
                                       ? "text-rose-700 dark:text-rose-300"
                                       : "text-amber-700 dark:text-amber-300"
                                   }`}
@@ -3647,16 +3652,34 @@ export default function AgentWebphoneTab({
                                     ? "Kimlik Doğrulandı"
                                     : bioVerifyResult.status === "deepfake_alarm"
                                     ? "Deepfake / Sentetik Risk!"
-                                    : "Düşük Ses Eşleşmesi"}
+                                    : bioVerifyResult.status === "mismatch"
+                                    ? "Farklı Konuşmacı — Eşleşmedi!"
+                                    : bioVerifyResult.status === "reenroll_required"
+                                    ? "Eski Ses İzi — Yenileyin"
+                                    : "Sınırda Ses Eşleşmesi"}
                                 </span>
-                                <span className="font-mono text-xs font-black text-slate-800 dark:text-white">
-                                  %{bioVerifyResult.match_confidence ?? 0}
-                                </span>
+                                {bioVerifyResult.status !== "reenroll_required" && (
+                                  <span className="font-mono text-xs font-black text-slate-800 dark:text-white">
+                                    %{bioVerifyResult.match_confidence ?? 0}
+                                  </span>
+                                )}
                               </div>
-                              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                                <span>Ses Benzerliği: %{bioVerifyResult.match_confidence ?? 0}</span>
-                                <span>Sentetik Risk: %{bioVerifyResult.deepfake_risk ?? 0}</span>
-                              </div>
+                              {bioVerifyResult.status !== "reenroll_required" && (
+                                <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                  <span>Ses Benzerliği: %{bioVerifyResult.match_confidence ?? 0}</span>
+                                  <span>Sentetik Risk: %{bioVerifyResult.deepfake_risk ?? 0}</span>
+                                </div>
+                              )}
+                              {bioVerifyResult.diagnostics?.engine && (
+                                <div className="flex items-center justify-between text-[9px] font-mono text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/60 dark:border-slate-700/50">
+                                  <span>Motor: {bioVerifyResult.diagnostics.engine}</span>
+                                  {bioVerifyResult.diagnostics.enrolled_f0_hz > 0 && bioVerifyResult.diagnostics.live_f0_hz > 0 && (
+                                    <span>
+                                      F0: {Math.round(bioVerifyResult.diagnostics.enrolled_f0_hz)}Hz → {Math.round(bioVerifyResult.diagnostics.live_f0_hz)}Hz
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                               {bioVerifyResult.reason && (
                                 <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-snug">
                                   {bioVerifyResult.reason}
@@ -3709,7 +3732,7 @@ export default function AgentWebphoneTab({
                                       className={`w-full py-2 px-3 rounded-xl ${bg} ${hover} text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer`}
                                     >
                                       <ShieldCheck size={14} />
-                                      Canlı Ses Doğrula (3 sn)
+                                      Canlı Ses Doğrula (3.5 sn)
                                     </button>
                                   )}
 
@@ -3726,12 +3749,12 @@ export default function AgentWebphoneTab({
                                       {bioContactStatus?.has_voiceprint ? (
                                         <>
                                           <RefreshCw size={13} />
-                                          Ses İzini Yenile (3 sn)
+                                          Ses İzini Yenile (4 sn)
                                         </>
                                       ) : (
                                         <>
                                           <Fingerprint size={14} />
-                                          Müşteri Ses İzini Kaydet (3 sn)
+                                          Müşteri Ses İzini Kaydet (4 sn)
                                         </>
                                       )}
                                     </button>
