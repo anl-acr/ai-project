@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { X, Settings, Volume2, Users, ChevronRight, ChevronLeft, Check, Search, PhoneCall, Music, AlertCircle, AlertTriangle, PhoneForwarded, Bot, Shield, Clock, Shuffle, Repeat, BarChart2, HelpCircle, Star, Plus, Trash2, Play, Square, Sparkles, RefreshCw, LogOut, Calendar, FileText, BellRing, MessageSquare, Globe } from "lucide-react";
+import { X, Settings, Volume2, Users, ChevronRight, ChevronLeft, Check, Search, PhoneCall, Music, AlertCircle, AlertTriangle, PhoneForwarded, Bot, Shield, Clock, Shuffle, Repeat, BarChart2, HelpCircle, Star, Plus, Trash2, Play, Square, Sparkles, RefreshCw, LogOut, Calendar, FileText, BellRing, MessageSquare, Globe, Bell, Mail } from "lucide-react";
 import { createPortal } from "react-dom";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
@@ -160,6 +160,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     all_busy_post_announcement_target: "",
 
     notify_missed_calls: false,
+    notify_missed_channels: ["notification", "email"],
     show_queue_name: false,
     short_abandon_enabled: false,
     short_abandon_threshold_sec: 10,
@@ -489,6 +490,18 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           smart_acw_inactivity_sec: Number(queueData.smart_acw_inactivity_sec) >= 5 ? Number(queueData.smart_acw_inactivity_sec) : 12,
           smart_acw_max_sec: Number(queueData.smart_acw_max_sec) >= 15 ? Number(queueData.smart_acw_max_sec) : 90,
           require_disposition: Boolean(queueData.require_disposition),
+          notify_missed_channels: Array.isArray(queueData.notify_missed_channels)
+            ? queueData.notify_missed_channels
+            : (typeof queueData.notify_missed_channels === "string"
+                ? (() => {
+                    try {
+                      const parsed = JSON.parse(queueData.notify_missed_channels);
+                      return Array.isArray(parsed) ? parsed : ["notification", "email"];
+                    } catch {
+                      return ["notification", "email"];
+                    }
+                  })()
+                : ["notification", "email"]),
           short_abandon_enabled: Boolean(queueData.short_abandon_enabled),
           short_abandon_threshold_sec: Number(queueData.short_abandon_threshold_sec) >= 1 ? Number(queueData.short_abandon_threshold_sec) : 10,
           short_abandon_exclude_callback: queueData.short_abandon_exclude_callback !== false,
@@ -543,6 +556,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           all_busy_post_announcement_action: "hangup",
           all_busy_post_announcement_target: "",
           notify_missed_calls: false,
+          notify_missed_channels: ["notification", "email"],
           show_queue_name: false,
           short_abandon_enabled: false,
           short_abandon_threshold_sec: 10,
@@ -649,6 +663,12 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
       return;
     }
 
+    if (formData.notify_missed_calls && (!Array.isArray(formData.notify_missed_channels) || formData.notify_missed_channels.length === 0)) {
+      setActiveTab("missed_notify");
+      setError("Cevapsız Çağrıları Yöneticiye Bildir açıkken en az bir bildirim kanalı (Bildirim, E-Posta veya WhatsApp) seçmelisiniz.");
+      return;
+    }
+
     const normalizedQuestions = Array.isArray(formData.survey_questions) && formData.survey_questions.length > 0
       ? formData.survey_questions
       : [{ ...DEFAULT_SURVEY_QUESTION }];
@@ -661,6 +681,10 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           ...formData,
           extension: extStr,
           name: qName,
+          notify_missed_calls: Boolean(formData.notify_missed_calls),
+          notify_missed_channels: Array.isArray(formData.notify_missed_channels)
+            ? formData.notify_missed_channels
+            : ["notification", "email"],
           periodic_announcement_interval: Math.max(5, Math.min(600, parseInt(formData.periodic_announcement_interval, 10) || 30)),
           short_abandon_enabled: Boolean(formData.short_abandon_enabled),
           short_abandon_threshold_sec: Math.max(1, Math.min(120, parseInt(formData.short_abandon_threshold_sec, 10) || 10)),
@@ -824,6 +848,54 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           className={"w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'members' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
         >
           <Users size={16} /> Üyeler & Yöneticiler
+        </button>
+        <button 
+          type="button"
+          onClick={() => setActiveTab("missed_notify")}
+          className={"w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'missed_notify' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+        >
+          <span className="flex items-center gap-3">
+            <AlertCircle size={16} /> Cevapsız Çağrı Bildirimi
+          </span>
+          {formData.notify_missed_calls && (
+            <span className={"w-2 h-2 rounded-full " + bg + " shrink-0"} title="Cevapsız Çağrı Bildirimi Aktif" />
+          )}
+        </button>
+        <button 
+          type="button"
+          onClick={() => setActiveTab("short_abandon")}
+          className={"w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'short_abandon' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+        >
+          <span className="flex items-center gap-3">
+            <Clock size={16} /> Kısa Terk Eşiği
+          </span>
+          {formData.short_abandon_enabled && (
+            <span className={"w-2 h-2 rounded-full " + bg + " shrink-0"} title="Kısa Terk Eşiği Aktif" />
+          )}
+        </button>
+        <button 
+          type="button"
+          onClick={() => setActiveTab("call_script")}
+          className={"w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'call_script' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+        >
+          <span className="flex items-center gap-3">
+            <FileText size={16} /> Temsilci Konuşma Metni
+          </span>
+          {formData.call_script_enabled && (
+            <span className={"w-2 h-2 rounded-full " + bg + " shrink-0"} title="Temsilci Konuşma Metni Aktif" />
+          )}
+        </button>
+        <button 
+          type="button"
+          onClick={() => setActiveTab("wallboard_alerts")}
+          className={"w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all " + (activeTab === 'wallboard_alerts' ? ("bg-white dark:bg-slate-800 " + text + " shadow-sm border border-slate-200 dark:border-slate-700") : "text-slate-500 hover:bg-white/50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-300 border border-transparent")}
+        >
+          <span className="flex items-center gap-3">
+            <BellRing size={16} /> Wallboard Eşik Alarmları
+          </span>
+          {formData.wallboard_alert_enabled && (
+            <span className={"w-2 h-2 rounded-full " + bg + " shrink-0"} title="Wallboard Eşik Alarmları Aktif" />
+          )}
         </button>
         <button 
           type="button"
@@ -2792,9 +2864,9 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-6 pb-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-6">
           {/* Sol: Tüm Kullanıcılar, Abone Grupları ve AI Temsilcileri / Yönetici Adayları */}
-          <div className="flex flex-col h-[360px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
+          <div className="flex flex-col h-[450px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
             <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2">
               <div className="flex justify-between items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-white">
@@ -2893,7 +2965,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           </div>
 
           {/* Sağ: Seçili Kullanıcılar / Seçili Yöneticiler */}
-          <div className="flex flex-col h-[360px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
+          <div className="flex flex-col h-[450px] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/50 dark:bg-slate-900/50 shadow-xs">
             <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 flex flex-col gap-2">
               <div className="flex justify-between items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-white">
@@ -3085,306 +3157,456 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             </div>
           </div>
         </div>
+      </div>
+    );
+  };
 
-        {/* Bildirim ve Kuyruk Kuralları */}
-        <div className="p-6 pt-3 space-y-3 shrink-0">
-          <div className="flex items-center justify-between p-4 bg-slate-50/50 dark:bg-slate-800/20 border border-slate-100 dark:border-slate-800/60 rounded-2xl">
+  const toggleMissedNotifyChannel = (channelKey) => {
+    setFormData((prev) => {
+      const current = Array.isArray(prev.notify_missed_channels) ? prev.notify_missed_channels : [];
+      const exists = current.includes(channelKey);
+      const next = exists ? current.filter((c) => c !== channelKey) : [...current, channelKey];
+      return { ...prev, notify_missed_channels: next };
+    });
+  };
+
+  const renderMissedNotifyTab = () => {
+    const selectedChannels = Array.isArray(formData.notify_missed_channels) ? formData.notify_missed_channels : [];
+    const channelOptions = [
+      {
+        key: "notification",
+        label: "Bildirim",
+        desc: "Panel içi bildirim merkezi ve masaüstü uyarısı",
+        Icon: Bell,
+      },
+      {
+        key: "email",
+        label: "E-Posta",
+        desc: "Yöneticilerin kayıtlı e-posta adresine detaylı rapor",
+        Icon: Mail,
+      },
+      {
+        key: "whatsapp",
+        label: "WhatsApp",
+        desc: "Yöneticilerin profil GSM numarasına anlık mesaj",
+        Icon: MessageSquare,
+      },
+    ];
+
+    return (
+      <div className="p-6 space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <div className={`p-5 rounded-2xl border transition-all space-y-4 ${formData.notify_missed_calls ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
+          <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className={`p-2 rounded-lg bg-rose-50 text-rose-500 dark:bg-rose-950/30 dark:text-rose-400`}>
-                <AlertCircle size={16} />
+              <div className={`p-2.5 rounded-xl border ${formData.notify_missed_calls ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
+                <AlertCircle size={18} />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-800 dark:text-white">Cevapsız Çağrıları Yöneticiye Bildir</h4>
-                <p className="text-[10px] text-slate-500">Kuyrukta kapanan ve cevaplanamayan çağrılar seçili yöneticilere bildirilir.</p>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-extrabold text-slate-800 dark:text-white">
+                    Cevapsız Çağrıları Yöneticiye Bildir
+                  </h4>
+                  {formData.notify_missed_calls && (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
+                      Aktif
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Kuyrukta kapanan, terk edilen veya cevaplanamayan çağrılar atanmış kuyruk yöneticilerine otomatik olarak bildirilir.
+                </p>
               </div>
             </div>
             <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input type="checkbox" name="notify_missed_calls" checked={formData.notify_missed_calls} onChange={handleChange} className="sr-only peer" />
-              <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+              <input
+                type="checkbox"
+                name="notify_missed_calls"
+                checked={Boolean(formData.notify_missed_calls)}
+                onChange={handleChange}
+                className="sr-only peer"
+              />
+              <div className={`w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
             </label>
           </div>
 
-          {/* Kısa Terk Eşiği (Short Abandon Threshold) */}
-          <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${formData.short_abandon_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className={`p-2 rounded-xl border ${formData.short_abandon_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
-                  <Clock size={16} />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                    <span>Kısa Terk Eşiği</span>
-                    {formData.short_abandon_enabled && (
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} text-white`}>
-                        &lt; {formData.short_abandon_threshold_sec || 10} sn
-                      </span>
-                    )}
-                  </h4>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Belirlenen sürenin altında kuyruktan kapatılan çağrılar kayıp (abandon) ve SLA hesabına dahil edilmez; CDR&apos;da &ldquo;Kısa Terk&rdquo; olarak izlenir.
-                  </p>
-                </div>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  name="short_abandon_enabled"
-                  checked={Boolean(formData.short_abandon_enabled)}
-                  onChange={handleChange}
-                  className="sr-only peer"
-                />
-                <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
-              </label>
-            </div>
-
-            {formData.short_abandon_enabled && (
-              <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      Kısa Terk Eşiği (saniye):
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={120}
-                      name="short_abandon_threshold_sec"
-                      value={formData.short_abandon_threshold_sec}
-                      onChange={handleChange}
-                      className={`w-20 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-center text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                    />
-                    <span className="text-[11px] text-slate-500">sn altı</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {[5, 10, 15, 20].map((presetSec) => (
-                      <button
-                        key={presetSec}
-                        type="button"
-                        onClick={() => setFormData((prev) => ({ ...prev, short_abandon_threshold_sec: presetSec }))}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                          Number(formData.short_abandon_threshold_sec) === presetSec
-                            ? `${bg} text-white ${border}`
-                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                        }`}
-                      >
-                        {presetSec} sn
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    name="short_abandon_exclude_callback"
-                    checked={formData.short_abandon_exclude_callback !== false}
-                    onChange={handleChange}
-                    className="rounded border-slate-300 text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
-                  />
-                  <span>Kısa terkleri geri arama ve cevapsız çağrı bildirimlerinden de hariç tut</span>
-                </label>
-              </div>
-            )}
-          </div>
-
-          {/* Temsilci Konuşma Metni (Call Script) */}
-          <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${formData.call_script_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <div className={`p-2 rounded-xl border ${formData.call_script_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
-                  <FileText size={15} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                      Temsilci Konuşma Metni
-                    </span>
-                    {formData.call_script_enabled && (
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
-                        Aktif
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Açıkken bu kuyruktan çağrı geldiğinde aşağıdaki metin temsilcinin Web Telefon ekranında otomatik açılır.
-                  </p>
-                </div>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  name="call_script_enabled"
-                  checked={Boolean(formData.call_script_enabled)}
-                  onChange={handleChange}
-                  className="sr-only peer"
-                />
-                <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
-              </label>
-            </div>
-
-            {formData.call_script_enabled && (
-              <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mr-1">Değişken Ekle:</span>
-                  {[
-                    { tag: "{musteri_adi}", label: "Müşteri Adı" },
-                    { tag: "{telefon}", label: "Telefon" },
-                    { tag: "{kuyruk}", label: "Kuyruk" },
-                    { tag: "{temsilci}", label: "Temsilci" },
-                    { tag: "{tarih}", label: "Tarih" },
-                    { tag: "{saat}", label: "Saat" }
-                  ].map((v) => (
-                    <button
-                      key={v.tag}
-                      type="button"
-                      onClick={() =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          call_script_text: `${prev.call_script_text || ""}${prev.call_script_text ? " " : ""}${v.tag}`
-                        }))
-                      }
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border bg-white dark:bg-slate-900 ${borderLight} ${text} hover:opacity-80 transition cursor-pointer`}
-                    >
-                      + {v.label}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  name="call_script_text"
-                  value={formData.call_script_text || ""}
-                  onChange={handleChange}
-                  rows={4}
-                  placeholder="Örn: Merhaba {musteri_adi}, {kuyruk} hattımıza hoş geldiniz. Ben {temsilci}, size nasıl yardımcı olabilirim?"
-                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} leading-relaxed`}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Wallboard Proaktif Eşik Alarmları (Kuyruk Yöneticisine WhatsApp / E-Posta) */}
-          <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${formData.wallboard_alert_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <div className={`p-2 rounded-xl border ${formData.wallboard_alert_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
-                  <BellRing size={15} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                      Wallboard Proaktif Eşik Alarmları
-                    </span>
-                    {formData.wallboard_alert_enabled && (
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
-                        Aktif
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    SLA düştüğünde veya kuyrukta bekleme eşiği aşıldığında bu kuyruğun yöneticilerine (profil GSM &amp; e-posta adreslerine) otomatik bildirim gönderir.
-                  </p>
-                </div>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  name="wallboard_alert_enabled"
-                  checked={Boolean(formData.wallboard_alert_enabled)}
-                  onChange={handleChange}
-                  className="sr-only peer"
-                />
-                <div className={`w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
-              </label>
-            </div>
-
-            {formData.wallboard_alert_enabled && (
-              <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
-                      Min. SLA Eşiği (%)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      name="wallboard_alert_min_sla_pct"
-                      value={formData.wallboard_alert_min_sla_pct ?? 80}
-                      onChange={handleChange}
-                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                    />
-                    <span className="text-[9px] text-slate-400">0 = kapalı</span>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
-                      Maks. Bekleyen Çağrı
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={200}
-                      name="wallboard_alert_max_waiting"
-                      value={formData.wallboard_alert_max_waiting ?? 5}
-                      onChange={handleChange}
-                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                    />
-                    <span className="text-[9px] text-slate-400">0 = kapalı</span>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
-                      Maks. Bekleme (sn)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={3600}
-                      name="wallboard_alert_max_wait_sec"
-                      value={formData.wallboard_alert_max_wait_sec ?? 60}
-                      onChange={handleChange}
-                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                    />
-                    <span className="text-[9px] text-slate-400">0 = kapalı</span>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
-                      Tekrar Aralığı (dk)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={1440}
-                      name="wallboard_alert_cooldown_min"
-                      value={formData.wallboard_alert_cooldown_min ?? 15}
-                      onChange={handleChange}
-                      className={`w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                    />
-                    <span className="text-[9px] text-slate-400">Spam koruma</span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">Bildirim Kanalı:</span>
-                    <select
-                      name="wallboard_alert_channels"
-                      value={formData.wallboard_alert_channels || "both"}
-                      onChange={handleChange}
-                      className={`px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                    >
-                      <option value="both">WhatsApp + E-Posta</option>
-                      <option value="whatsapp">Sadece WhatsApp</option>
-                      <option value="email">Sadece E-Posta</option>
-                    </select>
-                  </div>
-                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                    Alıcılar: &ldquo;Yöneticiler&rdquo; sekmesinde seçili kuyruk yöneticileri ({supervisors.length} kişi)
+          {formData.notify_missed_calls && (
+            <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800/70 space-y-4">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Bildirim Gönderim Kanalları
+                  </label>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {selectedChannels.length} / 3 kanal seçili
                   </span>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {channelOptions.map(({ key, label, desc, Icon }) => {
+                    const active = selectedChannels.includes(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => toggleMissedNotifyChannel(key)}
+                        className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col gap-2 ${
+                          active
+                            ? `bg-white dark:bg-slate-900 ${border} ring-2 ${ring} shadow-sm`
+                            : "bg-white/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className={`p-2 rounded-xl border ${active ? `${lightBg} ${text} ${borderLight}` : "bg-slate-50 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800"}`}>
+                            <Icon size={16} />
+                          </div>
+                          <span className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${active ? `${bg} border-transparent text-white` : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"}`}>
+                            {active && <Check size={12} />}
+                          </span>
+                        </div>
+                        <div>
+                          <p className={`text-xs font-extrabold ${active ? "text-slate-900 dark:text-white" : "text-slate-700 dark:text-slate-300"}`}>
+                            {label}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            {desc}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            )}
-          </div>
+
+              {selectedChannels.length === 0 && (
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-700 dark:text-amber-300 text-xs font-semibold">
+                  <AlertTriangle size={14} className="shrink-0" />
+                  <span>En az bir bildirim kanalı seçmelisiniz (Bildirim, E-Posta veya WhatsApp).</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                <div className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+                  <Users size={15} className={text} />
+                  <span>
+                    Alıcılar: <strong className="text-slate-800 dark:text-white">{supervisors.length} kuyruk yöneticisi</strong>
+                    {supervisors.length === 0 && " (Henüz yönetici atanmamış)"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("members");
+                    setMemberView("supervisors");
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border ${borderLight} ${lightBg} ${text} hover:opacity-85 transition cursor-pointer`}
+                >
+                  Yöneticileri Düzenle
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
   };
+
+  const renderShortAbandonTab = () => (
+    <div className="p-6 space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className={`p-5 rounded-2xl border transition-all space-y-4 ${formData.short_abandon_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className={`p-2.5 rounded-xl border ${formData.short_abandon_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
+              <Clock size={18} />
+            </div>
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+                <span>Kısa Terk Eşiği</span>
+                {formData.short_abandon_enabled && (
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} text-white`}>
+                    &lt; {formData.short_abandon_threshold_sec || 10} sn
+                  </span>
+                )}
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Belirlenen sürenin altında kuyruktan kapatılan çağrılar kayıp ve SLA hesabına dahil edilmez; CDR&apos;da &ldquo;Kısa Terk&rdquo; olarak izlenir.
+              </p>
+            </div>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              name="short_abandon_enabled"
+              checked={Boolean(formData.short_abandon_enabled)}
+              onChange={handleChange}
+              className="sr-only peer"
+            />
+            <div className={`w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+          </label>
+        </div>
+
+        {formData.short_abandon_enabled && (
+          <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800/70 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Kısa Terk Eşiği (saniye):
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  name="short_abandon_threshold_sec"
+                  value={formData.short_abandon_threshold_sec}
+                  onChange={handleChange}
+                  className={`w-24 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-center text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                />
+                <span className="text-xs text-slate-500">sn altı</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {[5, 10, 15, 20].map((presetSec) => (
+                  <button
+                    key={presetSec}
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, short_abandon_threshold_sec: presetSec }))}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      Number(formData.short_abandon_threshold_sec) === presetSec
+                        ? `${bg} text-white ${border}`
+                        : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {presetSec} sn
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+              <input
+                type="checkbox"
+                name="short_abandon_exclude_callback"
+                checked={formData.short_abandon_exclude_callback !== false}
+                onChange={handleChange}
+                className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4 cursor-pointer"
+              />
+              <span>Kısa terkleri geri arama ve cevapsız çağrı bildirimlerinden de hariç tut</span>
+            </label>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderCallScriptTab = () => (
+    <div className="p-6 space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className={`p-5 rounded-2xl border transition-all space-y-4 ${formData.call_script_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className={`p-2.5 rounded-xl border ${formData.call_script_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
+              <FileText size={18} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-extrabold text-slate-800 dark:text-white">
+                  Temsilci Konuşma Metni
+                </h4>
+                {formData.call_script_enabled && (
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
+                    Aktif
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Açıkken bu kuyruktan çağrı geldiğinde aşağıdaki karşılama ve konuşma metni temsilcinin Web Telefon ekranında otomatik açılır.
+              </p>
+            </div>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              name="call_script_enabled"
+              checked={Boolean(formData.call_script_enabled)}
+              onChange={handleChange}
+              className="sr-only peer"
+            />
+            <div className={`w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+          </label>
+        </div>
+
+        {formData.call_script_enabled && (
+          <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800/70 space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-1">Değişken Ekle:</span>
+              {[
+                { tag: "{musteri_adi}", label: "Müşteri Adı" },
+                { tag: "{telefon}", label: "Telefon" },
+                { tag: "{kuyruk}", label: "Kuyruk" },
+                { tag: "{temsilci}", label: "Temsilci" },
+                { tag: "{tarih}", label: "Tarih" },
+                { tag: "{saat}", label: "Saat" }
+              ].map((v) => (
+                <button
+                  key={v.tag}
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      call_script_text: `${prev.call_script_text || ""}${prev.call_script_text ? " " : ""}${v.tag}`
+                    }))
+                  }
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border bg-white dark:bg-slate-900 ${borderLight} ${text} hover:opacity-80 transition cursor-pointer`}
+                >
+                  + {v.label}
+                </button>
+              ))}
+            </div>
+            <textarea
+              name="call_script_text"
+              value={formData.call_script_text || ""}
+              onChange={handleChange}
+              rows={7}
+              placeholder="Örn: Merhaba {musteri_adi}, {kuyruk} hattımıza hoş geldiniz. Ben {temsilci}, size nasıl yardımcı olabilirim?"
+              className={`w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} leading-relaxed`}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderWallboardAlertsTab = () => (
+    <div className="p-6 space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className={`p-5 rounded-2xl border transition-all space-y-4 ${formData.wallboard_alert_enabled ? `${borderLight} ${lightBg}` : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40"}`}>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className={`p-2.5 rounded-xl border ${formData.wallboard_alert_enabled ? `${lightBg} ${text} ${borderLight}` : "bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700"}`}>
+              <BellRing size={18} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-extrabold text-slate-800 dark:text-white">
+                  Wallboard Proaktif Eşik Alarmları
+                </h4>
+                {formData.wallboard_alert_enabled && (
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${bg} text-white`}>
+                    Aktif
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                SLA düştüğünde veya kuyrukta bekleme eşiği aşıldığında bu kuyruğun yöneticilerine (profil GSM &amp; e-posta adreslerine) otomatik bildirim gönderir.
+              </p>
+            </div>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              name="wallboard_alert_enabled"
+              checked={Boolean(formData.wallboard_alert_enabled)}
+              onChange={handleChange}
+              className="sr-only peer"
+            />
+            <div className={`w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:${bg}`}></div>
+          </label>
+        </div>
+
+        {formData.wallboard_alert_enabled && (
+          <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800/70 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                  Min. SLA Eşiği (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  name="wallboard_alert_min_sla_pct"
+                  value={formData.wallboard_alert_min_sla_pct ?? 80}
+                  onChange={handleChange}
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                />
+                <span className="text-[10px] text-slate-400">0 = kapalı</span>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                  Maks. Bekleyen Çağrı
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={200}
+                  name="wallboard_alert_max_waiting"
+                  value={formData.wallboard_alert_max_waiting ?? 5}
+                  onChange={handleChange}
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                />
+                <span className="text-[10px] text-slate-400">0 = kapalı</span>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                  Maks. Bekleme (sn)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={3600}
+                  name="wallboard_alert_max_wait_sec"
+                  value={formData.wallboard_alert_max_wait_sec ?? 60}
+                  onChange={handleChange}
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                />
+                <span className="text-[10px] text-slate-400">0 = kapalı</span>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
+                  Tekrar Aralığı (dk)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={1440}
+                  name="wallboard_alert_cooldown_min"
+                  value={formData.wallboard_alert_cooldown_min ?? 15}
+                  onChange={handleChange}
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-extrabold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                />
+                <span className="text-[10px] text-slate-400">Spam koruma</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Bildirim Kanalı:</span>
+                <select
+                  name="wallboard_alert_channels"
+                  value={formData.wallboard_alert_channels || "both"}
+                  onChange={handleChange}
+                  className={`px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                >
+                  <option value="both">WhatsApp + E-Posta</option>
+                  <option value="whatsapp">Sadece WhatsApp</option>
+                  <option value="email">Sadece E-Posta</option>
+                </select>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Alıcılar: <strong className="text-slate-700 dark:text-slate-200">{supervisors.length} yönetici</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("members");
+                    setMemberView("supervisors");
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border ${borderLight} ${lightBg} ${text} hover:opacity-85 transition cursor-pointer`}
+                >
+                  Yöneticileri Düzenle
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   const renderBusyRoutingTab = () => {
     const type = formData.all_busy_destination_type;
@@ -4958,6 +5180,10 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             {activeTab === "max_wait_time" && renderMaxWaitTimeTab()}
             {activeTab === "ivr" && renderIvrTab()}
             {activeTab === "members" && renderMembersTab()}
+            {activeTab === "missed_notify" && renderMissedNotifyTab()}
+            {activeTab === "short_abandon" && renderShortAbandonTab()}
+            {activeTab === "call_script" && renderCallScriptTab()}
+            {activeTab === "wallboard_alerts" && renderWallboardAlertsTab()}
             {activeTab === "busy_routing" && renderBusyRoutingTab()}
             {activeTab === "smart_callback" && renderSmartCallbackTab()}
             {activeTab === "survey" && renderSurveyTab()}

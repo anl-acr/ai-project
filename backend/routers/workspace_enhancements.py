@@ -1318,6 +1318,50 @@ async def get_in_app_notifications(
             "phone": ap.customer_phone,
         })
 
+    # E0) Queue Supervisor Targeted Missed-Call Notifications (last 24 hours)
+    try:
+        qsup_key = f"queue_supervisor_missed_notifs::{tenant_key}"
+        qsup_items = list(await _load_json_setting(db, qsup_key, list) or [])
+        qsup_cutoff = (now_utc - datetime.timedelta(hours=24)).isoformat()
+        my_tokens = {t for t in (str(uid or "").strip(), str(ext or "").strip()) if t}
+        shown_qsup = 0
+        for qn in qsup_items:
+            if not isinstance(qn, dict):
+                continue
+            q_ts = str(qn.get("timestamp") or "")
+            if q_ts and q_ts < qsup_cutoff:
+                continue
+            sup_keys_list = {str(k).strip() for k in (qn.get("supervisor_keys") or []) if str(k).strip()}
+            if not (my_tokens & sup_keys_list):
+                continue
+            nid = f"qsup_missed::{qn.get('id') or q_ts}"
+            if nid in user_read_ids:
+                continue
+            q_label = str(qn.get("queue_name") or f"Kuyruk {qn.get('queue_ext') or ''}").strip()
+            c_disp = str(qn.get("caller_display") or qn.get("caller_number") or "Bilinmeyen").strip()
+            w_mmss = str(qn.get("wait_mmss") or "00:00").strip()
+            r_tr = str(qn.get("reason_tr") or "Cevapsız Kuyruk Çağrısı").strip()
+            notifications.append({
+                "id": nid,
+                "category": "call",
+                "alert_type": "queue_supervisor_missed",
+                "severity": "warning",
+                "title": f"Kuyruk Cevapsız Çağrı — {q_label}",
+                "body": f"Arayan: {c_disp} • {r_tr} • Bekleme: {w_mmss}",
+                "timestamp": q_ts or now_utc.isoformat(),
+                "unread": True,
+                "target_tab": "call-center",
+                "target_subtab": "missed",
+                "phone": str(qn.get("caller_number") or ""),
+                "call_id": str(qn.get("call_id") or ""),
+                "alert_sound": True,
+            })
+            shown_qsup += 1
+            if shown_qsup >= 10:
+                break
+    except Exception:
+        pass
+
     # E) Recent Unclaimed Missed Calls (last 6 hours)
     claim_key = f"missed_call_claims::{tenant_key}"
     claims_map = dict(await _load_json_setting(db, claim_key, dict) or {})

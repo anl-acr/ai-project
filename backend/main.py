@@ -15074,7 +15074,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.51"
+CURRENT_SYSTEM_VERSION = "v3.16.52"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -31713,6 +31713,7 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
                     announce_language=getattr(q, "announce_language", "tr") or "tr",
                     ivr_routes=q.ivr_routes,
                     notify_missed_calls=q.notify_missed_calls,
+                    notify_missed_channels=getattr(q, "notify_missed_channels", None) or ["notification", "email"],
                     show_queue_name=getattr(q, "show_queue_name", False),
                     short_abandon_enabled=getattr(q, "short_abandon_enabled", False),
                     short_abandon_threshold_sec=getattr(q, "short_abandon_threshold_sec", 10),
@@ -36099,8 +36100,9 @@ async def send_queue_missed_call_supervisor_notification(
     queue_cfg: Optional[dict] = None,
 ):
     """
-    Sends an email notification to all configured queue supervisors (`supervisors`)
-    when a queue call goes unanswered/abandoned and `notify_missed_calls` is enabled.
+    Sends multi-channel notifications (in-app notification, email, WhatsApp) to all configured
+    queue supervisors (`supervisors`) when a queue call goes unanswered/abandoned and
+    `notify_missed_calls` is enabled. Respects `notify_missed_channels` list.
     """
     import time as _t_mod
     try:
@@ -36117,7 +36119,7 @@ async def send_queue_missed_call_supervisor_notification(
         if cid_key in _queue_missed_notify_dedup:
             return
 
-        # Resolve latest queue config (DB first so supervisors & notify_missed_calls are always fresh)
+        # Resolve latest queue config (DB first so supervisors, notify_missed_calls & channels are always fresh)
         resolved_q = dict(queue_cfg) if isinstance(queue_cfg, dict) else None
         try:
             async with AsyncSessionLocal() as session:
@@ -36151,6 +36153,29 @@ async def send_queue_missed_call_supervisor_notification(
             except Exception:
                 pass
 
+        # Parse selected delivery channels (notification | email | whatsapp)
+        raw_ch = resolved_q.get("notify_missed_channels")
+        if raw_ch is None:
+            selected_channels = ["notification", "email"]
+        else:
+            if isinstance(raw_ch, str):
+                try:
+                    raw_ch = json.loads(raw_ch)
+                except Exception:
+                    raw_ch = [x.strip() for x in raw_ch.split(",") if x.strip()]
+            if isinstance(raw_ch, (list, tuple, set)):
+                selected_channels = [
+                    str(c).strip().lower()
+                    for c in raw_ch
+                    if str(c).strip().lower() in ("notification", "email", "whatsapp")
+                ]
+            else:
+                selected_channels = ["notification", "email"]
+        selected_channels = list(dict.fromkeys(selected_channels))
+        if not selected_channels:
+            print(f"[Queue Missed Notify] Queue {q_ext_s}: notify_missed_calls=True ancak bildirim kanalı seçilmemiş.")
+            return
+
         raw_sups = resolved_q.get("supervisors") or []
         if isinstance(raw_sups, str):
             try:
@@ -36162,36 +36187,57 @@ async def send_queue_missed_call_supervisor_notification(
             print(f"[Queue Missed Notify] Queue {q_ext_s}: notify_missed_calls=True ancak atanmış yönetici (supervisor) yok.")
             return
 
-        # Resolve supervisor email addresses from PostgreSQL SystemUser + settings_db["users"]
+        # Resolve supervisor targets (IDs/extensions for in-app, emails, and GSM/WhatsApp phones)
+        matched_sup_keys: set = set(sup_keys)
         sup_emails: List[str] = []
         seen_emails: set = set()
+        sup_phones: List[str] = []
+        seen_phones: set = set()
+
+        def _collect_sup_contact(u_id_s: str, u_ext_s: str, u_em: str, u_gsm: str, u_fm=None):
+            if u_id_s not in sup_keys and u_ext_s not in sup_keys:
+                return
+            if u_id_s:
+                matched_sup_keys.add(u_id_s)
+            if u_ext_s:
+                matched_sup_keys.add(u_ext_s)
+            if u_em and "@" in u_em and u_em.lower() not in seen_emails:
+                seen_emails.add(u_em.lower())
+                sup_emails.append(u_em)
+            cand_phone = str(u_gsm or "").strip()
+            if not cand_phone and isinstance(u_fm, dict):
+                cand_phone = str(u_fm.get("mobile_number") or u_fm.get("number") or "").strip()
+            if cand_phone:
+                digits_only = re.sub(r"\D", "", cand_phone)
+                if len(digits_only) >= 10:
+                    norm_key = digits_only[-10:]
+                    if norm_key not in seen_phones:
+                        seen_phones.add(norm_key)
+                        sup_phones.append(cand_phone)
+
         try:
             async with AsyncSessionLocal() as session:
                 res_u = await session.execute(select(SystemUser))
                 for u_row in res_u.scalars().all():
-                    u_id_s = str(getattr(u_row, "id", "") or "").strip()
-                    u_ext_s = str(getattr(u_row, "extension", "") or "").strip()
-                    u_em = str(getattr(u_row, "email", "") or "").strip()
-                    if (u_id_s in sup_keys or u_ext_s in sup_keys) and u_em and "@" in u_em:
-                        if u_em.lower() not in seen_emails:
-                            seen_emails.add(u_em.lower())
-                            sup_emails.append(u_em)
+                    _collect_sup_contact(
+                        str(getattr(u_row, "id", "") or "").strip(),
+                        str(getattr(u_row, "extension", "") or "").strip(),
+                        str(getattr(u_row, "email", "") or "").strip(),
+                        str(getattr(u_row, "gsm_number", "") or "").strip(),
+                        getattr(u_row, "follow_me", None),
+                    )
         except Exception:
             pass
         for u_cfg in (settings_db.get("users", []) or []):
             if not isinstance(u_cfg, dict):
                 continue
-            u_id_s = str(u_cfg.get("id") or "").strip()
-            u_ext_s = str(u_cfg.get("extension") or "").strip()
-            u_em = str(u_cfg.get("email") or "").strip()
-            if (u_id_s in sup_keys or u_ext_s in sup_keys) and u_em and "@" in u_em:
-                if u_em.lower() not in seen_emails:
-                    seen_emails.add(u_em.lower())
-                    sup_emails.append(u_em)
-
-        if not sup_emails:
-            print(f"[Queue Missed Notify] Queue {q_ext_s}: Seçili yöneticilerde ({sup_keys}) geçerli e-posta adresi bulunamadı.")
-            return
+            _collect_sup_contact(
+                str(u_cfg.get("id") or "").strip(),
+                str(u_cfg.get("extension") or "").strip(),
+                str(u_cfg.get("email") or "").strip(),
+                str(u_cfg.get("gsm_number") or u_cfg.get("mobile") or u_cfg.get("phone") or "").strip(),
+                u_cfg.get("follow_me"),
+            )
 
         _queue_missed_notify_dedup[cid_key] = now_ts
 
@@ -36209,7 +36255,8 @@ async def send_queue_missed_call_supervisor_notification(
         caller_display = f"{caller_name} ({caller_s})" if caller_name and caller_name != caller_s else (caller_s or "Bilinmeyen")
 
         q_name = str(resolved_q.get("name") or f"Kuyruk {q_ext_s}").strip()
-        now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+        now_utc = datetime.datetime.utcnow()
+        now_tr = now_utc + datetime.timedelta(hours=3)
         time_str = now_tr.strftime("%d.%m.%Y %H:%M:%S")
         wait_mmss = f"{max(0, int(wait_sec)) // 60:02d}:{max(0, int(wait_sec)) % 60:02d}"
         reason_map = {
@@ -36221,48 +36268,100 @@ async def send_queue_missed_call_supervisor_notification(
         }
         reason_tr = reason_map.get(str(status_label or "").lower(), "Cevapsız Kuyruk Çağrısı")
 
-        from backend.services.notification_service import (
-            get_tenant_notification_settings,
-            normalize_smtp_host_and_port,
-            build_nornia_mime_message,
-            deliver_mime_message_sync,
-            render_nornia_email_html,
-        )
+        delivered_channels: List[str] = []
 
-        notif_cfg = get_tenant_notification_settings(settings_db, tenant_id)
-        channels_cfg = settings_db.get("channels", {}) or {}
-        use_custom = bool(notif_cfg.get("use_custom_smtp") or notif_cfg.get("smtp_override_enabled"))
-        if use_custom and notif_cfg.get("smtp_host") and notif_cfg.get("smtp_user"):
-            smtp_host_raw = str(notif_cfg.get("smtp_host", "")).strip()
-            smtp_port_raw = notif_cfg.get("smtp_port") or 587
-            smtp_user = str(notif_cfg.get("smtp_user", "")).strip()
-            smtp_pass = str(notif_cfg.get("smtp_password") or notif_cfg.get("smtp_pass") or "").strip()
-            use_tls = bool(notif_cfg.get("smtp_use_tls", True))
-            from_name = str(notif_cfg.get("smtp_from_name") or "Nornia").strip()
-        else:
-            smtp_host_raw = str(channels_cfg.get("email_smtp_host", "")).strip()
-            smtp_port_raw = channels_cfg.get("email_smtp_port") or 587
-            smtp_user = str(channels_cfg.get("email_smtp_user", "")).strip()
-            smtp_pass = str(channels_cfg.get("email_smtp_pass", "")).strip()
-            use_tls = bool(channels_cfg.get("email_use_tls", True))
-            from_name = str(channels_cfg.get("email_from_name") or "Nornia").strip()
+        # 1) Sistem İçi Bildirim (NotificationCenterBell / /api/workspace/notifications)
+        if "notification" in selected_channels:
+            try:
+                t_key = "tenant-default" if (is_default_tenant(tenant_id) or is_global_tenant(tenant_id)) else str(tenant_id).strip()
+                store_key = f"queue_supervisor_missed_notifs::{t_key}"
+                async with AsyncSessionLocal() as session:
+                    res_s = await session.execute(select(SystemSetting).where(SystemSetting.key == store_key))
+                    row_s = res_s.scalar_one_or_none()
+                    existing_list = list(row_s.value) if (row_s and isinstance(row_s.value, list)) else []
+                    cutoff_iso = (now_utc - datetime.timedelta(hours=24)).isoformat()
+                    cleaned = [
+                        it for it in existing_list
+                        if isinstance(it, dict) and str(it.get("timestamp") or "") >= cutoff_iso
+                    ]
+                    notif_entry = {
+                        "id": f"{call_id or uuid.uuid4().hex[:10]}_{q_ext_s}",
+                        "call_id": str(call_id or ""),
+                        "queue_ext": q_ext_s,
+                        "queue_name": q_name,
+                        "caller_number": caller_s,
+                        "caller_display": caller_display,
+                        "wait_sec": max(0, int(wait_sec or 0)),
+                        "wait_mmss": wait_mmss,
+                        "reason_tr": reason_tr,
+                        "time_str": time_str,
+                        "supervisor_keys": sorted(matched_sup_keys),
+                        "timestamp": now_utc.isoformat(),
+                    }
+                    cleaned.insert(0, notif_entry)
+                    cleaned = cleaned[:80]
+                    if row_s:
+                        row_s.value = cleaned
+                        flag_modified(row_s, "value")
+                    else:
+                        session.add(SystemSetting(key=store_key, value=cleaned))
+                    await session.commit()
+                try:
+                    from backend.routers.workspace_enhancements import _SETTING_MEM_CACHE
+                    _SETTING_MEM_CACHE.pop(store_key, None)
+                except Exception:
+                    pass
+                delivered_channels.append("Bildirim")
+            except Exception as e_inapp:
+                print(f"[Queue Missed Notify] Sistem içi bildirim kaydı hatası: {e_inapp}")
 
-        smtp_host, smtp_port = normalize_smtp_host_and_port(smtp_host_raw, smtp_port_raw, smtp_user)
-        if not smtp_host or not smtp_user:
-            print(f"[Queue Missed Notify] SMTP ayarları tanımlı olmadığı için e-posta gönderilemedi (Queue {q_ext_s}).")
-            return
+        # 2) E-Posta Bildirimi
+        if "email" in selected_channels:
+            if not sup_emails:
+                print(f"[Queue Missed Notify] Queue {q_ext_s}: Seçili yöneticilerde ({sup_keys}) geçerli e-posta adresi bulunamadı.")
+            else:
+                try:
+                    from backend.services.notification_service import (
+                        get_tenant_notification_settings,
+                        normalize_smtp_host_and_port,
+                        build_nornia_mime_message,
+                        deliver_mime_message_sync,
+                        render_nornia_email_html,
+                    )
 
-        subj = f"Nornia Kuyruk Bildirimi — Cevapsız Çağrı ({q_name} / {q_ext_s})"
-        plain_body = (
-            f"Kuyrukta Cevapsız / Kayıp Çağrı Bildirimi\n\n"
-            f"Kuyruk: {q_name} ({q_ext_s})\n"
-            f"Arayan: {caller_display}\n"
-            f"Durum: {reason_tr}\n"
-            f"Bekleme Süresi: {wait_mmss}\n"
-            f"Tarih/Saat (TR): {time_str}\n"
-            f"Çağrı ID: {call_id}\n"
-        )
-        body_html = f"""
+                    notif_cfg = get_tenant_notification_settings(settings_db, tenant_id)
+                    channels_cfg = settings_db.get("channels", {}) or {}
+                    use_custom = bool(notif_cfg.get("use_custom_smtp") or notif_cfg.get("smtp_override_enabled"))
+                    if use_custom and notif_cfg.get("smtp_host") and notif_cfg.get("smtp_user"):
+                        smtp_host_raw = str(notif_cfg.get("smtp_host", "")).strip()
+                        smtp_port_raw = notif_cfg.get("smtp_port") or 587
+                        smtp_user = str(notif_cfg.get("smtp_user", "")).strip()
+                        smtp_pass = str(notif_cfg.get("smtp_password") or notif_cfg.get("smtp_pass") or "").strip()
+                        use_tls = bool(notif_cfg.get("smtp_use_tls", True))
+                        from_name = str(notif_cfg.get("smtp_from_name") or "Nornia").strip()
+                    else:
+                        smtp_host_raw = str(channels_cfg.get("email_smtp_host", "")).strip()
+                        smtp_port_raw = channels_cfg.get("email_smtp_port") or 587
+                        smtp_user = str(channels_cfg.get("email_smtp_user", "")).strip()
+                        smtp_pass = str(channels_cfg.get("email_smtp_pass", "")).strip()
+                        use_tls = bool(channels_cfg.get("email_use_tls", True))
+                        from_name = str(channels_cfg.get("email_from_name") or "Nornia").strip()
+
+                    smtp_host, smtp_port = normalize_smtp_host_and_port(smtp_host_raw, smtp_port_raw, smtp_user)
+                    if not smtp_host or not smtp_user:
+                        print(f"[Queue Missed Notify] SMTP ayarları tanımlı olmadığı için e-posta gönderilemedi (Queue {q_ext_s}).")
+                    else:
+                        subj = f"Nornia Kuyruk Bildirimi — Cevapsız Çağrı ({q_name} / {q_ext_s})"
+                        plain_body = (
+                            f"Kuyrukta Cevapsız / Kayıp Çağrı Bildirimi\n\n"
+                            f"Kuyruk: {q_name} ({q_ext_s})\n"
+                            f"Arayan: {caller_display}\n"
+                            f"Durum: {reason_tr}\n"
+                            f"Bekleme Süresi: {wait_mmss}\n"
+                            f"Tarih/Saat (TR): {time_str}\n"
+                            f"Çağrı ID: {call_id}\n"
+                        )
+                        body_html = f"""
         <p style="margin:0 0 16px 0;font-size:13px;color:#475569;line-height:1.6;">
           Yöneticisi olduğunuz <strong style="color:#0f172a;">{q_name} ({q_ext_s})</strong> kuyruğunda cevaplanamayan bir çağrı kaydedildi.
         </p>
@@ -36278,40 +36377,71 @@ async def send_queue_missed_call_supervisor_notification(
         <p style="margin:0;font-size:12px;color:#64748b;">
           Bu çağrıyı <strong>Çağrı Merkezi &gt; Kaçan Çağrılar</strong> veya <strong>Raporlar &gt; CDR</strong> ekranından inceleyip geri dönüş yapabilirsiniz.
         </p>"""
-        html_body = render_nornia_email_html(
-            subtitle="Kuyruk Yönetici Bildirimi",
-            title="Kuyrukta Cevapsız Çağrı",
-            body_html=body_html,
-            footer_note="Otomatik Kuyruk Bildirimi",
-            max_width=640,
-        )
-        msg = build_nornia_mime_message(
-            from_email=smtp_user,
-            to_list=sup_emails,
-            subject=subj,
-            plain_body=plain_body,
-            html_body=html_body,
-            from_name=from_name,
-        )
-        res_mail = await asyncio.to_thread(
-            deliver_mime_message_sync,
-            smtp_host,
-            smtp_port,
-            smtp_user,
-            smtp_pass,
-            use_tls,
-            sup_emails,
-            msg.as_string(),
-        )
-        if res_mail.get("status") == "success":
-            print(f"[Queue Missed Notify] E-posta gönderildi: Queue={q_name}({q_ext_s}) Caller={caller_display} -> {', '.join(sup_emails)}")
+                        html_body = render_nornia_email_html(
+                            subtitle="Kuyruk Yönetici Bildirimi",
+                            title="Kuyrukta Cevapsız Çağrı",
+                            body_html=body_html,
+                            footer_note="Otomatik Kuyruk Bildirimi",
+                            max_width=640,
+                        )
+                        msg = build_nornia_mime_message(
+                            from_email=smtp_user,
+                            to_list=sup_emails,
+                            subject=subj,
+                            plain_body=plain_body,
+                            html_body=html_body,
+                            from_name=from_name,
+                        )
+                        res_mail = await asyncio.to_thread(
+                            deliver_mime_message_sync,
+                            smtp_host,
+                            smtp_port,
+                            smtp_user,
+                            smtp_pass,
+                            use_tls,
+                            sup_emails,
+                            msg.as_string(),
+                        )
+                        if res_mail.get("status") == "success":
+                            delivered_channels.append(f"E-Posta ({', '.join(sup_emails)})")
+                        else:
+                            print(f"[Queue Missed Notify] SMTP Hatası: {res_mail.get('message')}")
+                except Exception as e_mail:
+                    print(f"[Queue Missed Notify] E-posta gönderim hatası: {e_mail}")
+
+        # 3) WhatsApp Bildirimi
+        if "whatsapp" in selected_channels:
+            if not sup_phones:
+                print(f"[Queue Missed Notify] Queue {q_ext_s}: Seçili yöneticilerde ({sup_keys}) kayıtlı GSM/WhatsApp numarası bulunamadı.")
+            else:
+                try:
+                    from backend.services.whatsapp_service import send_whatsapp_message
+                    wa_text = (
+                        f"🔔 *Nornia Kuyruk Cevapsız Çağrı*\n"
+                        f"• *Kuyruk:* {q_name} ({q_ext_s})\n"
+                        f"• *Arayan:* {caller_display}\n"
+                        f"• *Durum:* {reason_tr}\n"
+                        f"• *Bekleme:* {wait_mmss}\n"
+                        f"• *Tarih/Saat:* {time_str}"
+                    )
+                    wa_sent = []
+                    for sp in sup_phones:
+                        res_wa = await send_whatsapp_message(to_phone=sp, text=wa_text)
+                        if isinstance(res_wa, dict) and res_wa.get("status") == "success":
+                            wa_sent.append(sp)
+                    if wa_sent:
+                        delivered_channels.append(f"WhatsApp ({', '.join(wa_sent)})")
+                except Exception as e_wa:
+                    print(f"[Queue Missed Notify] WhatsApp gönderim hatası: {e_wa}")
+
+        if delivered_channels:
+            ch_summary = " • ".join(delivered_channels)
+            print(f"[Queue Missed Notify] Gönderildi: Queue={q_name}({q_ext_s}) Caller={caller_display} -> {ch_summary}")
             add_system_log(
                 "QUEUE_MISSED_NOTIFY",
                 "INFO",
-                f"Kuyruk cevapsız çağrı bildirimi yöneticilere gönderildi: {q_name} ({q_ext_s}) <- {caller_display} ({', '.join(sup_emails)})",
+                f"Kuyruk cevapsız çağrı bildirimi yöneticilere gönderildi: {q_name} ({q_ext_s}) <- {caller_display} [{ch_summary}]",
             )
-        else:
-            print(f"[Queue Missed Notify] SMTP Hatası: {res_mail.get('message')}")
     except Exception as e_qmc:
         print(f"[Queue Missed Notify Error]: {e_qmc}")
 
@@ -56732,6 +56862,7 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_type VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_target VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS notify_missed_calls BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS notify_missed_channels JSON DEFAULT '[\"notification\", \"email\"]';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS announce_language VARCHAR DEFAULT 'tr';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_threshold_sec INTEGER DEFAULT 10;",
@@ -63317,6 +63448,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk Kurallarının Sol Sekmeye Taşınması & Çoklu Kanal Cevapsız Çağrı Bildirimi",
+                "summary": "Üyeler & Yöneticiler altındaki 4 kural (Cevapsız Çağrı Bildirimi, Kısa Terk Eşiği, Temsilci Konuşma Metni, Wallboard Eşik Alarmları) sol sekme menüsüne ayrı sekmeler olarak taşındı ve Cevapsız Çağrı Bildirimine Bildirim / E-Posta / WhatsApp çoklu kanal seçimi eklendi.",
+                "features": [
+                    {
+                        "category": "ACD Kuyruk Arayüzü",
+                        "title": "4 Kuyruk Kuralının Sol Sekme Menüsüne Taşınması",
+                        "desc": "Cevapsız Çağrı Bildirimi, Kısa Terk Eşiği, Temsilci Konuşma Metni ve Wallboard Eşik Alarmları Üyeler & Yöneticiler alanından ayrılıp sol menüde kendi sekmelerine taşındı; Üyeler & Yöneticiler listeleri genişletildi."
+                    },
+                    {
+                        "category": "ACD Kuyruk & Bildirimler",
+                        "title": "Çoklu Kanal Cevapsız Çağrı Bildirimi (Bildirim, E-Posta, WhatsApp)",
+                        "desc": "Cevapsız Çağrıları Yöneticiye Bildir açıkken yöneticilere sistem içi bildirim zili, e-posta ve/veya WhatsApp üzerinden eşzamanlı bildirim gönderimi seçilebilir hale getirildi."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.51",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kuyruk Özellik Başlıklarının Sadeleştirilmesi (İngilizce İbarelerin Kaldırılması)",
                 "summary": "Kuyruk düzenleme ekranındaki özellik başlıklarının yanındaki parantezli İngilizce ifadeler (Short Abandon, Call Script, Supervisors, RONA, Opt-In, Distinctive Ring vb.) kaldırılarak tüm başlıklar sade Türkçeye getirildi.",
                 "features": [

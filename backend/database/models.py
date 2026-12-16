@@ -385,6 +385,7 @@ class PBXQueue(Base):
     announce_language = Column(String, default="tr")
     ivr_routes = Column(JSON, default=dict)
     notify_missed_calls = Column(Boolean, default=False)
+    notify_missed_channels = Column(JSON, default=lambda: ["notification", "email"])
     show_queue_name = Column(Boolean, default=False)
 
     # Per-Queue Short Abandon Threshold (Kısa Terk Eşiği — Kayıp / SLA / Callback Hariç Tutma)
