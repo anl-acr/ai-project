@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.63"
+CURRENT_SYSTEM_VERSION = "v3.16.64"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Canlı Çeviri Açılışında Arayanın Dilinde Otomatik AI Bilgilendirme Anonsu",
+                "summary": "Temsilci Canlı Çeviri'yi açtığında müşteriye arayanın konuştuğu dilde (EN, DE, RU, AR, FR, ES, IT, NL, TR) 'Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.' bilgilendirme anonsu otomatik okunur. TTS önbellekleme sayesinde tekrar eden çağrılarda sıfır gecikme ve sıfır ek maliyetle çalışır.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri & Uyumluluk",
+                        "title": "Arayanın Dilinde Otomatik AI Çeviri Bilgilendirme Anonsu",
+                        "desc": "Dil seçiliyse Translate açıldığı anda, Otomatik Algıla modundaysa arayanın dili tespit edildiği saniyede müşteriye çağrı başına bir kez doğal sesli bilgilendirme anonsu okunur ve akışta bilgi kartı gösterilir."
+                    },
+                    {
+                        "category": "Performans & Maliyet",
+                        "title": "Anons TTS Önbellekleme (30 Dk Cache)",
+                        "desc": "Her dil ve ses profili için sentezlenen anons sunucu belleğinde önbelleklenir; sonraki çağrılarda milisaniyeler içinde ve ek TTS karakteri harcamadan müşteriye iletilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.63",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Müşteri Sesi 3'lü Dinleme Modu (Orijinal / Orijinal+TR / Sadece TR) & Full-Duplex Ses Kuyruğu",
                 "summary": "Canlı Çeviri paneline temsilcinin müşteriyi kulaklığında nasıl duyacağını seçebileceği 3'lü Müşteri Sesi modu (Orijinal, Orijinal + TR, Sadece TR) ve çift yönlü bağımsız TTS ses kuyruğu eklendi. Tüm modlarda metin akışı kesintisiz devam eder.",
                 "features": [
@@ -74060,6 +74081,96 @@ async def live_translator_tts_endpoint(payload: LiveTranslateTtsPayload, user_in
         "tts_mime_type": tts_mime,
         "tts_provider": tts_provider,
         "warning": "" if tts_b64 else "Ses sentezleme (TTS) servisine erişilemedi."
+    }
+
+
+_LIVE_TRANSLATOR_DISCLOSURE_TEXTS = {
+    "tr": "Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.",
+    "en": "AI-assisted live translation is being used on this call. Thank you for your understanding.",
+    "de": "In diesem Gespräch wird eine KI-gestützte Live-Übersetzung verwendet. Vielen Dank für Ihr Verständnis.",
+    "ru": "В этом звонке используется живой перевод с поддержкой искусственного интеллекта. Благодарим вас за понимание.",
+    "ar": "يتم استخدام الترجمة الفورية المدعومة بالذكاء الاصطناعي في هذه المكالمة. نشكركم على تفهمكم.",
+    "fr": "Une traduction en direct assistée par l'intelligence artificielle est utilisée lors de cet appel. Merci de votre compréhension.",
+    "es": "En esta llamada se utiliza traducción en vivo asistida por inteligencia artificial. Gracias por su comprensión.",
+    "it": "In questa chiamata viene utilizzata la traduzione in tempo reale assistita dall'intelligenza artificiale. Grazie per la comprensione.",
+    "nl": "In dit gesprek wordt live vertaling met behulp van kunstmatige intelligentie gebruikt. Hartelijk dank voor uw begrip.",
+}
+# Cache key: (tenant_id, lang, route_sig) -> (expires_monotonic, text, tts_b64, tts_mime, tts_provider)
+_LIVE_TRANSLATOR_DISCLOSURE_TTS_CACHE: dict[str, tuple[float, str, str, str, str]] = {}
+
+
+class LiveTranslatorDisclosurePayload(BaseModel):
+    lang: str = "en"
+    call_id: Optional[str] = None
+
+
+@app.post("/api/live-translator/disclosure-announcement")
+@app.post("/live-translator/disclosure-announcement")
+async def live_translator_disclosure_endpoint(
+    payload: LiveTranslatorDisclosurePayload,
+    user_info: dict = Depends(get_user_info)
+):
+    import time as _t_disc
+
+    raw_lang = (payload.lang or "en").split("-")[0].strip().lower()
+    lang_code = _normalize_detected_lang_code(raw_lang, default="en")
+    if lang_code == "auto":
+        lang_code = "en"
+
+    turkish_text = _LIVE_TRANSLATOR_DISCLOSURE_TEXTS["tr"]
+    disclosure_text = _LIVE_TRANSLATOR_DISCLOSURE_TEXTS.get(lang_code)
+    if not disclosure_text:
+        translated = await _fallback_google_text_translate(turkish_text, "tr", lang_code)
+        disclosure_text = (translated or _LIVE_TRANSLATOR_DISCLOSURE_TEXTS["en"]).strip()
+
+    tenant_id = str((user_info or {}).get("tenant_id") or "tenant-default")
+    route = _resolve_live_translator_tts_route(user_info)
+    route_sig = (
+        f"{route.get('provider')}:{route.get('model')}:"
+        f"{route.get('elevenlabs_voice_id')}:{route.get('openai_voice')}:{route.get('gemini_voice')}"
+    )
+    cache_key = f"{tenant_id}|{lang_code}|{route_sig}"
+    now_m = _t_disc.monotonic()
+    cached = _LIVE_TRANSLATOR_DISCLOSURE_TTS_CACHE.get(cache_key)
+    if cached and cached[0] > now_m and cached[2]:
+        return {
+            "lang": lang_code,
+            "text": cached[1],
+            "turkish_text": turkish_text,
+            "tts_audio_base64": cached[2],
+            "tts_mime_type": cached[3],
+            "tts_provider": cached[4],
+            "cached": True,
+            "warning": "",
+        }
+
+    tts_b64, tts_mime, tts_provider = await _synthesize_translator_tts_base64(
+        disclosure_text, lang_code, user_info=user_info
+    )
+    if tts_b64:
+        if len(_LIVE_TRANSLATOR_DISCLOSURE_TTS_CACHE) > 120:
+            _LIVE_TRANSLATOR_DISCLOSURE_TTS_CACHE.clear()
+        _LIVE_TRANSLATOR_DISCLOSURE_TTS_CACHE[cache_key] = (
+            now_m + 1800.0,
+            disclosure_text,
+            tts_b64,
+            tts_mime,
+            tts_provider,
+        )
+        print(
+            f"[LiveTranslator Disclosure] call={payload.call_id or '-'} lang={lang_code} "
+            f"tts={tts_provider} text='{disclosure_text}'"
+        )
+
+    return {
+        "lang": lang_code,
+        "text": disclosure_text,
+        "turkish_text": turkish_text,
+        "tts_audio_base64": tts_b64,
+        "tts_mime_type": tts_mime,
+        "tts_provider": tts_provider,
+        "cached": False,
+        "warning": "" if tts_b64 else "Bilgilendirme anonsu seslendirilemedi.",
     }
 
 

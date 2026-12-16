@@ -307,6 +307,8 @@ export default function LiveTranslatorPanel({
   const isPanelOpenRef = useRef(isPanelOpen);
   const callIdRef = useRef(callId);
   const prevCallIdRef = useRef(callId);
+  const announcedCallsRef = useRef(new Set());
+  const announcingCallKeyRef = useRef("");
 
   const API_BASE = getApiBaseUrl(backendHost);
 
@@ -502,6 +504,7 @@ export default function LiveTranslatorPanel({
     setItems((prev) => (prev.some((x) => x.id === newItem.id) ? prev : [...prev, newItem]));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("LIVE_TRANSLATOR_SYNC_ITEM", { detail: newItem }));
+      if (newItem.direction === "system_disclosure") return;
       const speaker = newItem.direction === "customer_to_agent" ? "customer" : "human";
       const displayLine =
         speaker === "customer"
@@ -1015,6 +1018,111 @@ export default function LiveTranslatorPanel({
     return nextPlay;
   };
 
+  /**
+   * Plays a one-time AI-translation disclosure announcement to the customer in their spoken language
+   * ("Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.")
+   * as soon as Translate is opened with a known language or immediately when caller language is detected.
+   */
+  const triggerCustomerDisclosureAnnouncement = async (targetLangCode, { force = false } = {}) => {
+    if (callStatus !== "InCall" || !isActiveInstance || !isPanelOpenRef.current) return false;
+    const cleanLang = String(targetLangCode || "")
+      .split("-")[0]
+      .trim()
+      .toLowerCase();
+    if (!cleanLang || cleanLang === "auto") return false;
+
+    const callKey = String(callIdRef.current || "live-active-call");
+    if (!force && (announcedCallsRef.current.has(callKey) || announcingCallKeyRef.current === callKey)) {
+      return false;
+    }
+
+    announcingCallKeyRef.current = callKey;
+    try {
+      const data = await postTranslatorJson("/api/live-translator/disclosure-announcement", {
+        lang: cleanLang,
+        call_id: callIdRef.current
+      });
+      if (!data?.tts_audio_base64) {
+        return false;
+      }
+
+      if (announcedCallsRef.current.size > 50) {
+        announcedCallsRef.current.clear();
+      }
+      announcedCallsRef.current.add(callKey);
+
+      const noticeItem = {
+        id: `disc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        direction: "system_disclosure",
+        sourceLang: "tr",
+        targetLang: data.lang || cleanLang,
+        originalText:
+          data.turkish_text ||
+          "Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.",
+        translatedText: data.text || "",
+        ttsAudioBase64: data.tts_audio_base64,
+        ttsMimeType: data.tts_mime_type || "audio/mpeg",
+        timestamp: new Date().toLocaleTimeString("tr-TR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit"
+        })
+      };
+
+      emitLiveTurn(noticeItem);
+      // Always deliver disclosure directly to the customer's phone line
+      await playTtsIntoCall(
+        data.tts_audio_base64,
+        data.tts_mime_type || "audio/mpeg",
+        noticeItem.id,
+        "customer_only",
+        false
+      );
+      return true;
+    } catch (err) {
+      console.error("[LiveTranslator] Disclosure announcement error:", err);
+      return false;
+    } finally {
+      if (announcingCallKeyRef.current === callKey) {
+        announcingCallKeyRef.current = "";
+      }
+    }
+  };
+
+  // Auto-trigger AI translation disclosure announcement when Translate is opened during an active call:
+  // - If caller language is already selected (not "auto"), announce immediately (after 250ms RTP settle).
+  // - If "auto", announce immediately once caller's spoken language is detected.
+  useEffect(() => {
+    if (callStatus !== "InCall" || !isActiveInstance || !isPanelOpen || (!canLiveTranslate && !canVoiceInterpret)) {
+      return;
+    }
+    const callKey = String(callIdRef.current || "live-active-call");
+    if (announcedCallsRef.current.has(callKey) || announcingCallKeyRef.current === callKey) {
+      return;
+    }
+    const knownLang =
+      customerLang && customerLang !== "auto"
+        ? customerLang
+        : detectedCustomerLang && detectedCustomerLang !== "auto" && detectedCustomerLang !== "tr"
+          ? detectedCustomerLang
+          : "";
+    if (!knownLang) return;
+
+    const timer = setTimeout(() => {
+      triggerCustomerDisclosureAnnouncement(knownLang);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [
+    callStatus,
+    isActiveInstance,
+    isPanelOpen,
+    canLiveTranslate,
+    canVoiceInterpret,
+    customerLang,
+    detectedCustomerLang,
+    callId
+  ]);
+
   const dispatchCustomerWavBase64 = (wavB64) => {
     if (!wavB64 || activeCustomerReqsRef.current >= 4) return;
     activeCustomerReqsRef.current += 1;
@@ -1166,6 +1274,11 @@ export default function LiveTranslatorPanel({
         emitLiveTurn(newItem);
 
         if (shouldAutoSpeakTts && data.tts_audio_base64) {
+          // If customer hasn't spoken yet in "auto" mode, ensure disclosure plays right before agent's first translated reply
+          const callKey = String(callIdRef.current || "live-active-call");
+          if (!announcedCallsRef.current.has(callKey) && announcingCallKeyRef.current !== callKey) {
+            await triggerCustomerDisclosureAnnouncement(activeTargetLang);
+          }
           const playQueuedAt = Date.now();
           playTtsIntoCall(data.tts_audio_base64, data.tts_mime_type || "audio/mpeg", newItem.id).then(() => {
             console.info(
@@ -1287,6 +1400,10 @@ export default function LiveTranslatorPanel({
       emitLiveTurn(newItem);
 
       if (data.tts_audio_base64) {
+        const callKey = String(callIdRef.current || "live-active-call");
+        if (!announcedCallsRef.current.has(callKey) && announcingCallKeyRef.current !== callKey) {
+          await triggerCustomerDisclosureAnnouncement(activeTargetLang);
+        }
         await playTtsIntoCall(data.tts_audio_base64, data.tts_mime_type || "audio/mpeg", newItem.id);
       }
     } catch (err) {
@@ -1649,6 +1766,60 @@ export default function LiveTranslatorPanel({
             const srcBadgeCode = srcIso.toUpperCase();
             const tgtBadgeCode = tgtIso.toUpperCase();
             const isSpeakingThis = playingTtsId === item.id;
+
+            if (item.direction === "system_disclosure") {
+              return (
+                <div key={item.id} className="flex justify-center my-0.5">
+                  <div
+                    className={`max-w-[92%] rounded-xl px-3 py-2 border ${lightBg} ${borderLight} flex items-center justify-between gap-2.5 shadow-xs`}
+                  >
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Volume2 size={13} className={`${text} shrink-0 mt-0.5`} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`text-[10px] font-extrabold uppercase tracking-wider ${text}`}>
+                            Müşteriye Çeviri Bilgilendirme Anonsu İletildi ({tgtBadgeCode})
+                          </span>
+                          <span className="text-[9px] text-slate-400 font-mono">{item.timestamp}</span>
+                        </div>
+                        {transClean && (
+                          <p
+                            lang={tgtIso}
+                            className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 leading-snug mt-0.5 break-words"
+                          >
+                            &ldquo;{transClean}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {item.ttsAudioBase64 && (
+                      <button
+                        type="button"
+                        disabled={isSpeakingThis}
+                        onClick={() =>
+                          playTtsIntoCall(
+                            item.ttsAudioBase64,
+                            item.ttsMimeType || "audio/mpeg",
+                            item.id,
+                            "customer_only",
+                            false
+                          )
+                        }
+                        className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[9px] font-extrabold border transition-all ${
+                          isSpeakingThis
+                            ? `${bg} text-white border-transparent animate-pulse`
+                            : `bg-white/80 dark:bg-slate-800 ${text} ${borderLight} hover:opacity-90`
+                        }`}
+                        title="Bilgilendirme anonsunu müşteriye tekrar okut"
+                      >
+                        <Volume2 size={10} aria-hidden="true" />
+                        <span>{isSpeakingThis ? "Okunuyor..." : "Tekrar Oku"}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            }
 
             if (isCust) {
               // LEFT SIDE: Customer's speech (Turkish translation shown as main bold text, original foreign in italic below)
