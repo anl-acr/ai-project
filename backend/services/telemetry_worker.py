@@ -13,6 +13,87 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETTINGS_FILE = os.path.join(BASE_DIR, "settings.json")
 LICENSE_CENTER_URL = os.getenv("LICENSE_CENTER_URL", "")
 _VERSION_CACHE = {"mtime": 0.0, "version": ""}
+_LAST_WORKING_HB_URL = ""
+
+
+def _resolve_heartbeat_candidate_urls(current_settings: dict) -> list:
+    """
+    Builds ordered candidate heartbeat URLs so telemetry & instant license/quota sync
+    always reach the Central License Hub across:
+      1. Explicit LICENSE_CENTER_URL env var (if set)
+      2. ras_config.hub_url via Nginx Port 80/443 AND direct Port 8050 (mirrors ras_client_service.py)
+      3. WireGuard Hub tunnel (http://10.200.0.1:8050) when wg-nornia is active (immune to LAN firewall / Hairpin NAT)
+      4. Default cloud Hub https://connect.nornia.com.tr
+    Caches the last working URL first for instant (~5ms) syncs on subsequent calls.
+    """
+    candidates = []
+
+    def _push(u: str):
+        u_clean = str(u or "").strip()
+        if u_clean and u_clean not in candidates:
+            candidates.append(u_clean)
+
+    if LICENSE_CENTER_URL:
+        _push(LICENSE_CENTER_URL)
+
+    ras_cfg = current_settings.get("ras_config") if isinstance(current_settings, dict) else {}
+    hub_raw = str((ras_cfg or {}).get("hub_url") or "").strip().rstrip("/")
+    if hub_raw:
+        if hub_raw.startswith("wss://"):
+            hub_raw = "https://" + hub_raw[6:]
+        elif hub_raw.startswith("ws://"):
+            hub_raw = "http://" + hub_raw[5:]
+
+        has_scheme = hub_raw.startswith(("http://", "https://"))
+        norm_url = hub_raw if has_scheme else f"http://{hub_raw}"
+        try:
+            import urllib.parse
+            parsed = urllib.parse.urlparse(norm_url)
+            netloc = parsed.netloc or parsed.path
+            host_only = netloc.split(":")[0].strip()
+            has_explicit_port = ":" in netloc
+        except Exception:
+            netloc = hub_raw.replace("http://", "").replace("https://", "").split("/")[0]
+            host_only = netloc.split(":")[0].strip()
+            has_explicit_port = ":" in netloc
+
+        if has_explicit_port:
+            scheme = "https" if hub_raw.startswith("https://") else "http"
+            _push(f"{scheme}://{netloc}/api/v1/telemetry/heartbeat")
+        elif host_only:
+            is_ip = all(p.isdigit() for p in host_only.split(".")) and len(host_only.split(".")) == 4
+            if hub_raw.startswith("https://"):
+                _push(f"https://{host_only}/api/v1/telemetry/heartbeat")
+                _push(f"http://{host_only}/api/v1/telemetry/heartbeat")
+                _push(f"http://{host_only}:8050/api/v1/telemetry/heartbeat")
+            elif is_ip:
+                # Try Nginx Port 80 first (same port active RAS tunnel uses), then WireGuard Hub (if up), then direct 8050 / 443
+                _push(f"http://{host_only}/api/v1/telemetry/heartbeat")
+                if os.path.exists("/sys/class/net/wg-nornia") or os.path.isfile("/etc/wireguard/wg-nornia.conf"):
+                    _push("http://10.200.0.1:8050/api/v1/telemetry/heartbeat")
+                _push(f"http://{host_only}:8050/api/v1/telemetry/heartbeat")
+                _push(f"https://{host_only}/api/v1/telemetry/heartbeat")
+            else:
+                _push(f"https://{host_only}/api/v1/telemetry/heartbeat")
+                _push(f"http://{host_only}/api/v1/telemetry/heartbeat")
+                _push(f"http://{host_only}:8050/api/v1/telemetry/heartbeat")
+
+    # WireGuard Hub direct tunnel endpoint (bypasses LAN port-8050 firewall drops & WAN Hairpin NAT)
+    if os.path.exists("/sys/class/net/wg-nornia") or os.path.isfile("/etc/wireguard/wg-nornia.conf"):
+        _push("http://10.200.0.1:8050/api/v1/telemetry/heartbeat")
+
+    _push("https://connect.nornia.com.tr/api/v1/telemetry/heartbeat")
+
+    if _LAST_WORKING_HB_URL and _LAST_WORKING_HB_URL in candidates:
+        candidates.remove(_LAST_WORKING_HB_URL)
+        candidates.insert(0, _LAST_WORKING_HB_URL)
+
+    return candidates
+
+
+def _resolve_heartbeat_url(current_settings: dict) -> str:
+    cands = _resolve_heartbeat_candidate_urls(current_settings)
+    return cands[0] if cands else "https://connect.nornia.com.tr/api/v1/telemetry/heartbeat"
 
 
 def get_current_pbx_version() -> str:
@@ -37,26 +118,6 @@ def get_current_pbx_version() -> str:
         pass
     return _VERSION_CACHE["version"] or "v3.1.3"
 
-
-def _resolve_heartbeat_url(current_settings: dict) -> str:
-    if LICENSE_CENTER_URL:
-        return LICENSE_CENTER_URL
-    ras_cfg = current_settings.get("ras_config") if isinstance(current_settings, dict) else {}
-    hub_raw = str((ras_cfg or {}).get("hub_url") or "").strip().rstrip("/")
-    if hub_raw:
-        if hub_raw.startswith("wss://"):
-            hub_raw = "https://" + hub_raw[6:]
-        elif hub_raw.startswith("ws://"):
-            hub_raw = "http://" + hub_raw[5:]
-        if not hub_raw.startswith(("http://", "https://")):
-            # If IP address, use port 8050; if domain, use https
-            host_part = hub_raw.split(":")[0]
-            if all(p.isdigit() for p in host_part.split(".")) and ":" not in hub_raw:
-                hub_raw = f"http://{hub_raw}:8050"
-            else:
-                hub_raw = f"https://{hub_raw}"
-        return f"{hub_raw}/api/v1/telemetry/heartbeat"
-    return "https://connect.nornia.com.tr/api/v1/telemetry/heartbeat"
 
 def load_settings():
     try:
@@ -252,7 +313,7 @@ async def _collect_pbx_services_health() -> tuple:
 
 async def send_single_telemetry_heartbeat(override_tenants: list = None) -> bool:
     """Sends an immediate telemetry & tenant sync heartbeat to the Central License Server."""
-    global _CACHED_PUBLIC_IP
+    global _CACHED_PUBLIC_IP, _LAST_WORKING_HB_URL
     try:
         current_settings = load_settings()
         tenants = override_tenants if override_tenants is not None else current_settings.get("tenants", [])
@@ -364,10 +425,33 @@ async def send_single_telemetry_heartbeat(override_tenants: list = None) -> bool
             "license_key": tenant_pings[0]["license_key"]
         }
 
-        target_hb_url = _resolve_heartbeat_url(current_settings)
+        candidate_urls = _resolve_heartbeat_candidate_urls(current_settings)
         verify_tls = os.getenv("NORNIA_ALLOW_INSECURE_TLS", "0") != "1"
-        async with httpx.AsyncClient(timeout=8.0, verify=verify_tls) as client:
-            resp = await client.post(target_hb_url, json=payload)
+        hb_timeout = httpx.Timeout(connect=3.0, read=8.0, write=5.0, pool=3.0)
+        resp = None
+        target_hb_url = candidate_urls[0] if candidate_urls else "https://connect.nornia.com.tr/api/v1/telemetry/heartbeat"
+        last_errs = []
+
+        async with httpx.AsyncClient(timeout=hb_timeout, verify=verify_tls) as client:
+            for cand_url in candidate_urls:
+                try:
+                    r_try = await client.post(cand_url, json=payload)
+                    if r_try.status_code == 200:
+                        resp = r_try
+                        target_hb_url = cand_url
+                        if _LAST_WORKING_HB_URL != cand_url:
+                            _LAST_WORKING_HB_URL = cand_url
+                            print(f"[Telemetry Worker] Active Hub Heartbeat URL locked: {cand_url}")
+                        break
+                    else:
+                        last_errs.append(f"{cand_url} -> HTTP {r_try.status_code}")
+                except Exception as cand_exc:
+                    last_errs.append(f"{cand_url} -> {type(cand_exc).__name__}: {cand_exc}")
+
+            if resp is None:
+                print(f"[Telemetry Worker] Heartbeat sync warning (all {len(candidate_urls)} endpoints failed): {' | '.join(last_errs)}")
+                return False
+
             if resp.status_code == 200:
                 data = resp.json()
                 tenants_resp = data.get("tenants_response", [])
@@ -550,7 +634,7 @@ async def send_single_telemetry_heartbeat(override_tenants: list = None) -> bool
                         print(f"[Telemetry Worker] Global Threat Intel apply warning: {t_err}")
                 return True
     except Exception as exc:
-        print(f"[Telemetry Worker] Heartbeat sync warning: {exc}")
+        print(f"[Telemetry Worker] Heartbeat sync warning: {type(exc).__name__}: {exc}")
     return False
 
 

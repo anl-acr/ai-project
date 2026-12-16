@@ -15040,7 +15040,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.39"
+CURRENT_SYSTEM_VERSION = "v3.16.40"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -62584,6 +62584,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Lisans Merkezi Heartbeat Çoklu Uç Nokta & WireGuard Tünel Yedekleme (Anlık Kota Senkronizasyonu)",
+                "summary": "Yerel IP ile yapılandırılmış Nornia Connect Hub bağlantılarında telemetry_worker yalnızca engelli 8050 portunu denediği için Panel kota değişikliklerinin santrale ulaşmaması giderildi; Port 80 (Nginx), Port 443, Port 8050 ve WireGuard Hub (10.200.0.1:8050) otomatik geçiş + çalışan uç nokta önbellekleme eklendi.",
+                "features": [
+                    {
+                        "category": "Lisans & Telemetri",
+                        "title": "Çoklu Hub Yedekleme & WireGuard Üzerinden Anlık Senkronizasyon",
+                        "desc": "telemetry_worker artık ras_client_service ile aynı çoklu port mantığını (80/443/8050) ve aktif wg-nornia WireGuard tünelini (10.200.0.1:8050) kullanır; ilk başarılı adresi önbelleğe alarak Panel kota güncellemelerini anında santrale uygular."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.39",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Çoklu Müşteri (Multi-Tenant) Global Dahili Önerisi, Kullanıcı Kayıt İzolasyonu & Rol Bazlı Tenant Seçici Yetkisi",
                 "summary": "Yeni tenant içinde kullanıcı eklerken tüm sistemdeki boş dahili numarasını (GET /api/settings/users/next-extension) otomatik atama sağlandı; POST /api/settings/users yanıtındaki çapraz tenant kullanıcı sızıntısı ve istemci-tarafı ID çakışması kapatıldı; kullanıcı düzenlerken üst bar Tenant Seçicisinin kaybolmasına yol açan oturum ezilme hatası giderildi ve Tenant Seçici rol bazlı (tenant_switcher:access) yetkiye bağlandı.",
                 "features": [
