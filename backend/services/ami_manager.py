@@ -2,7 +2,7 @@ import os
 import re
 import time
 import asyncio
-from typing import Optional
+from typing import Optional, Tuple
 from panoramisk import Manager
 
 AMI_HOST = os.getenv("AMI_HOST", "localhost")
@@ -2001,20 +2001,22 @@ async def get_ami_manager() -> Manager:
 
 _last_pjsip_contacts_sync_ts = 0.0
 _last_active_channels_sync_ts = 0.0
+_last_active_channels_sync_authoritative = False
 
 
-async def sync_active_channels_from_asterisk(mgr=None, max_age_sec: float = 3.0) -> int:
+async def sync_active_channels_from_asterisk(mgr=None, max_age_sec: float = 3.0) -> Tuple[int, bool]:
     """
-    Hydrates in-memory `active_channels`, `channel_states`, `uniqueid_to_linkedid`,
-    and `live_extension_call_state` from Asterisk's authoritative `CoreShowChannels`.
-    Critical after a backend restart (`pm2 restart`) so ongoing calls immediately
-    reappear in Real-Time Call Monitor and Live Dashboard without waiting for new AMI events.
+    Synchronizes in-memory `active_channels`, `channel_states`, `uniqueid_to_linkedid`,
+    and `live_extension_call_state` against Asterisk's authoritative `CoreShowChannels`.
+    - Hydrates ongoing calls immediately after a backend restart (`pm2 restart`).
+    - Prunes ghost/ended channels that missed an AMI Hangup event.
+    Returns `(live_channel_count, synced_authoritatively)`.
     """
-    global _last_active_channels_sync_ts
+    global _last_active_channels_sync_ts, _last_active_channels_sync_authoritative
     import time as _t
     now_m = _t.monotonic()
     if max_age_sec > 0 and (now_m - _last_active_channels_sync_ts) < max_age_sec:
-        return len(active_channels)
+        return len(active_channels), _last_active_channels_sync_authoritative
     _last_active_channels_sync_ts = now_m
 
     manager = mgr or manager_instance
@@ -2024,20 +2026,28 @@ async def sync_active_channels_from_asterisk(mgr=None, max_age_sec: float = 3.0)
         except Exception:
             manager = None
     if not manager:
-        return len(active_channels)
+        _last_active_channels_sync_authoritative = False
+        return len(active_channels), False
 
     hydrated = 0
+    got_authoritative = False
     try:
         res = await asyncio.wait_for(manager.send_action({"Action": "CoreShowChannels"}), timeout=3.5)
         items = _iter_ami_responses(res)
         live_uids = set()
         live_ch_names = set()
+        live_exts = set()
         got_complete = False
+        got_success = False
 
         for item in items:
             if not hasattr(item, "get"):
                 continue
             ev_name = str(item.get("Event") or "").strip()
+            resp_val = str(item.get("Response") or "").strip().lower()
+            ev_list = str(item.get("EventList") or "").strip().lower()
+            if resp_val == "success" or ev_list in ("start", "complete"):
+                got_success = True
             if ev_name == "CoreShowChannelsComplete":
                 got_complete = True
                 continue
@@ -2075,22 +2085,44 @@ async def sync_active_channels_from_asterisk(mgr=None, max_age_sec: float = 3.0)
                 from backend.main import set_live_extension_call_state
                 ch_ext = _extract_ext_from_channel(ch_name)
                 if ch_ext:
+                    live_exts.add(ch_ext)
                     peer_num = connected_num if (connected_num and connected_num != ch_ext) else caller_num
                     set_live_extension_call_state(ch_ext, st_norm, caller_number=peer_num)
             except Exception:
                 pass
 
-        # Prune channels that no longer exist in Asterisk when CoreShowChannels returned authoritatively
-        if got_complete:
+        got_authoritative = bool(got_complete or got_success)
+        _last_active_channels_sync_authoritative = got_authoritative
+
+        # Prune BOTH `active_channels` and `channel_states` + stale `live_extension_call_state` entries
+        if got_authoritative:
             for uid_k, ch_v in list(active_channels.items()):
                 if uid_k not in live_uids and str(ch_v or "") not in live_ch_names:
                     active_channels.pop(uid_k, None)
+            for uid_k, st_v in list(channel_states.items()):
+                ch_v = st_v.get("channel") if isinstance(st_v, dict) else ""
+                if uid_k not in live_uids and str(ch_v or "") not in live_ch_names:
                     channel_states.pop(uid_k, None)
+            try:
+                from backend.main import live_extension_call_state
+                import datetime as _dt
+                _now_u = _dt.datetime.utcnow()
+                for ext_k, l_info in list(live_extension_call_state.items()):
+                    if ext_k in live_exts:
+                        continue
+                    if isinstance(l_info, dict):
+                        upd_dt = l_info.get("updated_at")
+                        age_s = (_now_u - upd_dt).total_seconds() if upd_dt else 999
+                        if age_s > 10:
+                            live_extension_call_state.pop(ext_k, None)
+            except Exception:
+                pass
         if hydrated > 0:
-            print(f"[AMI] CoreShowChannels hidrasyonu tamamlandı: {hydrated} aktif kanal senkronize edildi.")
+            print(f"[AMI] CoreShowChannels senkronizasyonu: {hydrated} aktif kanal (authoritative={got_authoritative}).")
     except Exception as ex:
+        _last_active_channels_sync_authoritative = False
         print(f"[AMI] sync_active_channels_from_asterisk warning: {ex}")
-    return hydrated
+    return hydrated, got_authoritative
 
 
 def _sync_asterisk_cli_contacts_sync():

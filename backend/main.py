@@ -15064,7 +15064,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.45"
+CURRENT_SYSTEM_VERSION = "v3.16.46"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -39642,14 +39642,14 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     now_utc = datetime.datetime.utcnow()
 
-    if not active_channels:
-        try:
-            await sync_active_channels_from_asterisk(max_age_sec=3.0)
-        except Exception:
-            pass
+    ami_authoritative = False
+    try:
+        _, ami_authoritative = await sync_active_channels_from_asterisk(max_age_sec=3.0)
+    except Exception:
+        pass
 
     async with AsyncSessionLocal() as session:
-        stmt = select(Call).where(Call.status == "in_progress")
+        stmt = select(Call).where(Call.status == "in_progress", Call.end_time.is_(None)).order_by(Call.start_time.desc())
         if is_global_tenant(target_tenant):
             pass
         elif is_default_tenant(target_tenant):
@@ -39687,13 +39687,17 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
 
     active_list = []
     seen_channels = set()
+    claimed_lids = set()
     for call in calls:
         ast_id = call_id_to_asterisk_id.get(call.id, call.id)
         ch_name = active_channels.get(ast_id) or active_channels.get(call.id)
+        if ch_name and ch_name in seen_channels:
+            ch_name = None
+        age_sec = 9999.0
         is_recent = False
         if call.start_time:
             age_sec = (now_utc - call.start_time.replace(tzinfo=None)).total_seconds()
-            if 0 <= age_sec < 600:
+            if 0 <= age_sec < (12 if ami_authoritative else 600):
                 is_recent = True
         c_num = str(call.caller_number or "").strip()
         callee_num = str(call.callee_number or "").strip()
@@ -39705,6 +39709,9 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
                 if not isinstance(st, dict):
                     continue
                 st_ch = str(st.get("channel") or "")
+                st_lid = str(st.get("linkedid") or uid or "")
+                if (st_ch and st_ch in seen_channels) or (st_lid and st_lid in claimed_lids):
+                    continue
                 st_caller = str(st.get("caller") or st.get("caller_num") or "")
                 st_conn = str(st.get("connected") or "")
                 st_exten = str(st.get("exten") or "")
@@ -39722,6 +39729,8 @@ async def get_active_calls(user_info: dict = Depends(get_user_info)):
                     or (callee_num and callee_num not in ("s", "") and (callee_num == st_exten or ch_sub_ext == callee_num or f"/{callee_num}-" in st_ch))
                 ):
                     ch_name = st_ch
+                    if st_lid:
+                        claimed_lids.add(st_lid)
                     break
         if ch_name or is_recent:
             if ch_name:
@@ -39822,13 +39831,13 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
     target_tenant = user_info.get("tenant_id") or "tenant-default"
     now_utc = datetime.datetime.utcnow()
 
-    # If in-memory AMI channel map is empty (e.g. right after backend restart),
-    # immediately hydrate live channels from Asterisk CoreShowChannels.
-    if not active_channels:
-        try:
-            await sync_active_channels_from_asterisk(max_age_sec=3.0)
-        except Exception:
-            pass
+    # Always reconcile in-memory AMI channels against Asterisk CoreShowChannels (throttled to 3s)
+    # so both restarted-backend active calls AND recently-hungup ghost calls stay 100% accurate.
+    ami_authoritative = False
+    try:
+        _, ami_authoritative = await sync_active_channels_from_asterisk(max_age_sec=3.0)
+    except Exception:
+        pass
 
     # Collect call_ids that currently have live Asterisk channels or live ringing state
     live_tracked_call_ids = set()
@@ -39997,11 +40006,21 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
 
     tracked_callers = set()
     tracked_ringing_exts = set()
+    claimed_channel_names = set()
+    claimed_linkedids = set()
+    orphan_calls_to_close = []
 
     for call in db_calls:
         ast_id = str(call_id_to_asterisk_id.get(call.id) or call.id).strip()
         ch_name = active_channels.get(ast_id) or active_channels.get(call.id)
+        if ch_name and ch_name in claimed_channel_names:
+            ch_name = None
         st_info = channel_states.get(ast_id) or channel_states.get(call.id) or {}
+        if ch_name:
+            direct_lid = str(st_info.get("linkedid") or uniqueid_to_linkedid.get(ast_id) or "").strip()
+            if direct_lid and direct_lid in claimed_linkedids:
+                ch_name = None
+                st_info = {}
 
         start_dt = call.start_time.replace(tzinfo=None) if call.start_time else now_utc
         total_sec = max(0, int((now_utc - start_dt).total_seconds()))
@@ -40022,19 +40041,25 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
                 hsrc_ext = _hp[3].strip()
 
         # Collect all related AMI channels (A-leg + dialed subscriber B-legs)
+        # Never allow two DB rows (e.g. an older orphan call + a newer live call) to claim the same Asterisk channel/linkedid!
         ringing_b_exts = []
         talking_b_exts = []
         b_leg_channel = ""
+        matched_uids_for_call = []
+        matched_lids_for_call = set()
+        matched_chs_for_call = set()
 
         for uid, st in list(channel_states.items()):
             if not isinstance(st, dict):
                 continue
             uid_s = str(uid or "").strip()
             st_ch = str(st.get("channel") or "").strip()
+            st_lid = str(st.get("linkedid") or uniqueid_to_linkedid.get(uid_s) or "").strip()
+            if (st_ch and st_ch in claimed_channel_names) or (st_lid and st_lid in claimed_linkedids):
+                continue
             st_caller = str(st.get("caller") or st.get("caller_num") or "").strip()
             st_conn = str(st.get("connected") or "").strip()
             st_exten = str(st.get("exten") or "").strip()
-            st_lid = str(st.get("linkedid") or uniqueid_to_linkedid.get(uid_s) or "").strip()
             st_state = str(st.get("state") or "ringing").strip()
 
             st_caller_dig = re.sub(r"\D+", "", st_caller)
@@ -40069,6 +40094,11 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
             if not ch_name:
                 ch_name = st_ch
                 st_info = st
+            matched_uids_for_call.append(uid_s)
+            if st_lid:
+                matched_lids_for_call.add(st_lid)
+            if st_ch:
+                matched_chs_for_call.add(st_ch)
 
             # Check if this channel is a subscriber B-leg (not the caller's own A-leg)
             cand_ext = ch_sub_ext or _resolve_sip_peer_to_ext(st_exten)
@@ -40081,6 +40111,21 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
                 elif st_state == "ringing" or uid_s != ast_id:
                     if cand_ext not in talking_b_exts and cand_ext not in ringing_b_exts:
                         ringing_b_exts.append(cand_ext)
+
+        # Authoritative Asterisk check: when CoreShowChannels succeeded and this DB call has NO live Asterisk channel
+        if ami_authoritative and not ch_name:
+            if total_sec > 10:
+                if total_sec >= 25:
+                    orphan_calls_to_close.append(call)
+                continue
+
+        # Claim matched Asterisk channel(s) & linkedid(s) exclusively for this (newest) DB call
+        if ch_name:
+            claimed_channel_names.add(ch_name)
+        claimed_channel_names.update(matched_chs_for_call)
+        claimed_linkedids.update(matched_lids_for_call)
+        if ast_id and ch_name:
+            claimed_linkedids.add(ast_id)
 
         # Also check live_extension_call_state for ringing/busy subscriber extensions matching this call
         for ext_k, l_info in list(live_extension_call_state.items()):
@@ -40615,6 +40660,31 @@ async def get_realtime_calls_monitor(user_info: dict = Depends(get_user_info)):
                 },
             ],
         })
+
+    # Self-heal orphan `in_progress` DB calls that no longer exist in Asterisk CoreShowChannels
+    # (e.g. calls hung up while backend was restarting and `/api/calls/end` was missed)
+    if orphan_calls_to_close:
+        try:
+            from sqlalchemy import update as sa_update
+            async with AsyncSessionLocal() as heal_sess:
+                for oc in orphan_calls_to_close:
+                    oc_ans = getattr(oc, "answered_at", None)
+                    oc_hsrc = str(getattr(oc, "hangup_source", "") or "").strip()
+                    oc_new_status = "completed" if (oc_ans or ":answered:" in oc_hsrc or oc_hsrc in ("webrtc:answered", "webrtc:callee_answered")) else "no_answer"
+                    oc_new_hsrc = oc_hsrc if ":ami_reconcile" in oc_hsrc else ((oc_hsrc + ":ami_reconcile") if oc_hsrc else "system:ami_reconcile")
+                    await heal_sess.execute(
+                        sa_update(Call)
+                        .where(Call.id == oc.id, Call.end_time.is_(None))
+                        .values(
+                            status=oc_new_status,
+                            end_time=now_utc,
+                            hangup_source=oc_new_hsrc,
+                        )
+                    )
+                await heal_sess.commit()
+            print(f"[RealtimeMonitor] {len(orphan_calls_to_close)} adet yetim (Asterisk'te kapanmış) çağrı DB kaydı otomatik kapatıldı.")
+        except Exception as heal_ex:
+            print(f"[RealtimeMonitor] Orphan call self-heal warning: {heal_ex}")
 
     # Available transfer targets (extensions & queues)
     ext_targets = []
@@ -62938,6 +63008,22 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Canlı Çağrı İzlemede Hayalet/Yetim Çağrı Temizliği & Tekil Kanal Sahipliği",
+                "summary": "Backend restart sırasında kapanıp DB'de 'in_progress' kalan eski çağrıların aynı Asterisk kanalıyla tekrar eşlenip ekranda hayalet olarak görünmesi giderildi. Her sorguda CoreShowChannels ile çift yönlü senkronizasyon, tekil kanal sahipliği ve yetim DB kayıtlarının otomatik kapatılması eklendi.",
+                "features": [
+                    {
+                        "category": "AMI & Canlı Çağrı İzleme",
+                        "title": "Tekil Kanal Sahipliği & Otomatik Yetim Çağrı Kapatma",
+                        "desc": "Bir Asterisk kanalı/linkedid artık yalnızca en güncel tek DB çağrısına eşlenir; Asterisk'te kanalı kalmayan eski in_progress kayıtları canlı ekrandan anında düşürülür ve DB'de otomatik kapatılır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.45",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Backend Yeniden Başlatma Sonrası Canlı Çağrı Hidrasyonu & Sessiz WSS Yeniden Bağlanma",
                 "summary": "Backend yeniden başlatıldığında (pm2 restart) devam eden aktif çağrıların Canlı Çağrı İzleme Panelinde ve Canlı Panoda anında geri görünmesi, görsel çağrı akışının otomatik toparlanması ve Web Telefonunda geçici WSS 1006 kopmalarının sessizce telafi edilmesi sağlandı.",
                 "features": [
