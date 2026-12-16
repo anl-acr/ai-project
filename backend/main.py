@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.67"
+CURRENT_SYSTEM_VERSION = "v3.16.68"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,22 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Sadeleştirilmiş Tek Satır Canlı Çeviri Üst Çubuğu & Ayarlar Çarkı (Web + PiP)",
+                "summary": "Canlı Çeviri arayüzündeki çok satırlı ayar kalabalığı şık bir Ayarlar (çark) açılır menüsüne toplandı; hem Web popup hem Document PiP penceresinde sohbet metin alanı ciddi oranda büyütüldü.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri Arayüzü",
+                        "title": "Tek Satır Üst Bar & Çark Ayar Menüsü",
+                        "desc": "Üst barda sadece canlı durum, Oto. Ses, -/+ punto ve Ayarlar çarkı yer alır; Dil, Müşteri Sesi, Çıkış Hedefi, Ritim, Yazarak Seslendir ve Temizle ayarları tek tıkla açılan düzenli menüye taşındı."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.67",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Google Meet Tarzı Her Zaman Üstte (Document PiP) Mini Web Telefon & Dikey Genişleyen Canlı Çeviri",
                 "summary": "Farklı tarayıcı sekmesine veya başka bir masaüstü uygulamasına (Excel, CRM, ERP) geçildiğinde ekranın üstünde sabit kalan Document Picture-in-Picture mini Web Telefon eklendi. Aktif çağrıda sekme değiştirince otomatik açılır; içinde Sessiz, Beklet, KVKK, Tuşlar, Çeviri, Kapat ve Ana Sekme kontrolleri bulunur. Çeviri butonuna basıldığında pencere yukarı doğru dikey olarak genişleyip canlı çeviri metin akışını gösterir.",
                 "features": [

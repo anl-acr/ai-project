@@ -17,7 +17,8 @@ import {
   Send,
   Minus,
   Plus,
-  ArrowDown
+  ArrowDown,
+  Settings
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { webphoneManager } from "../../utils/webphoneManager";
@@ -295,6 +296,8 @@ export default function LiveTranslatorPanel({
     return 14;
   });
   const [hasUnreadBelow, setHasUnreadBelow] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const settingsWrapRef = useRef(null);
 
   // Continuous WebAudio VAD Streamer refs
   const customerVadRef = useRef(null);
@@ -383,6 +386,19 @@ export default function LiveTranslatorPanel({
   useEffect(() => {
     isPanelOpenRef.current = isPanelOpen;
   }, [isPanelOpen]);
+
+  useEffect(() => {
+    if (!isSettingsOpen) return;
+    const targetDoc = settingsWrapRef.current?.ownerDocument || (typeof document !== "undefined" ? document : null);
+    if (!targetDoc) return;
+    const handleOutside = (ev) => {
+      if (settingsWrapRef.current && !settingsWrapRef.current.contains(ev.target)) {
+        setIsSettingsOpen(false);
+      }
+    };
+    targetDoc.addEventListener("mousedown", handleOutside);
+    return () => targetDoc.removeEventListener("mousedown", handleOutside);
+  }, [isSettingsOpen]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -1546,47 +1562,55 @@ export default function LiveTranslatorPanel({
           : `p-3.5 bg-white dark:bg-slate-900 border ${borderLight} rounded-2xl shadow-sm flex flex-col gap-2.5`
       }
     >
-      {/* Clean Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className={`p-1.5 rounded-xl ${lightBg} ${text}`}>
-            <Languages size={16} aria-hidden="true" />
+      {/* Ultra-Clean Single-Row Header Bar + Settings Gear Popover */}
+      <div className="relative flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          <div className={`p-1 rounded-lg ${lightBg} ${text} shrink-0`}>
+            <Languages size={14} aria-hidden="true" />
           </div>
-          <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-            Canlı Konuşma &amp; Çeviri
+          <span className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+            {compactPip ? "Canlı Çeviri" : "Canlı Konuşma & Çeviri"}
           </span>
           {isListeningCustomer && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-              <Radio size={10} className="animate-pulse" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
+              <Radio size={9} className="animate-pulse" aria-hidden="true" />
               {playingTtsId
                 ? "Seslendiriliyor..."
                 : processingAgentSpeech
-                  ? "Sözünüz çevriliyor..."
+                  ? "Çevriliyor..."
                   : isAgentSpeaking
-                    ? "Siz konuşuyorsunuz..."
+                    ? "Konuşuyorsunuz..."
                     : isCustomerSpeaking
-                      ? "Müşteri konuşuyor..."
-                      : "Canlı Dinleniyor"}
+                      ? "Müşteri..."
+                      : "Dinleniyor"}
+            </span>
+          )}
+          {customerLang === "auto" && detectedCustomerLang && (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase ${lightBg} ${text}`}
+              title="Müşterinin algılanan konuşma dili"
+            >
+              {detectedCustomerLang.toUpperCase()}
             </span>
           )}
           {isListeningCustomer && isAgentSpeaking && speechPaceMode !== "manual_ptt" && (
             <button
               type="button"
               onClick={() => agentVadRef.current?.flushNow?.()}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} ${hover} text-white shadow-sm transition-all`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} ${hover} text-white shadow-xs transition-all cursor-pointer`}
               title="Duraksamayı beklemeden konuştuğunuz cümleyi hemen çevirip müşteriye gönder"
             >
-              <Send size={10} aria-hidden="true" />
-              <span>Hemen Gönder</span>
+              <Send size={9} aria-hidden="true" />
+              <span>Gönder</span>
             </button>
           )}
           {(processingCustomerChunk || processingAgentSpeech || sendingManualText) && (
-            <Loader2 size={13} className={`animate-spin ${text}`} aria-hidden="true" />
+            <Loader2 size={12} className={`animate-spin ${text}`} aria-hidden="true" />
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Toggle 1: Auto Voice TTS Interpreter Mode (Agent -> Customer) */}
+        <div className="flex items-center gap-1 shrink-0" ref={settingsWrapRef}>
+          {/* Quick 1-Click Auto Voice TTS Toggle */}
           {canVoiceInterpret && (
             <button
               type="button"
@@ -1596,186 +1620,27 @@ export default function LiveTranslatorPanel({
                 setAutoVoiceTts(next);
                 broadcastSettingPatch({ autoVoiceTts: next });
               }}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-extrabold border transition-all ${
+              className={`h-7 inline-flex items-center gap-1 px-2 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer ${
                 autoVoiceTts
-                  ? `${bg} text-white border-transparent shadow-sm`
+                  ? `${bg} text-white border-transparent shadow-xs`
                   : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
               }`}
               title={
                 autoVoiceTts
-                  ? "Otomatik Sesli Tercüman AÇIK: Türkçe konuşmanız seçili ses hedefine göre çevrilip okunur"
-                  : "Otomatik Sesli Tercüman KAPALI: Açmak için tıklayın"
+                  ? "Otomatik Sesli Çeviri AÇIK — Kapatmak için tıklayın"
+                  : "Otomatik Sesli Çeviri KAPALI — Açmak için tıklayın"
               }
             >
               {autoVoiceTts ? <Volume2 size={12} aria-hidden="true" /> : <VolumeX size={12} aria-hidden="true" />}
-              <span>Oto. Sesli Çeviri: {autoVoiceTts ? "Açık" : "Kapalı"}</span>
+              <span>Oto. Ses</span>
             </button>
           )}
 
-          {/* Control 1B: Customer Incoming Audio Mode (Orijinal / Orijinal + TR / Sadece TR) */}
-          {canVoiceInterpret && (
-            <div
-              role="group"
-              aria-label="Müşteri sesi dinleme modu"
-              className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700"
-              title="Müşterinin sesini kulaklığınızda nasıl duyacağınızı seçin (metin akışı tüm modlarda devam eder)"
-            >
-              <span className="px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-                Müşteri:
-              </span>
-              {CUSTOMER_AUDIO_MODES.map((mode) => {
-                const ModeIcon = mode.icon;
-                const isSelected = customerAudioMode === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      setCustomerAudioMode(mode.id);
-                      broadcastSettingPatch({ customerAudioMode: mode.id });
-                    }}
-                    title={mode.desc}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition-all ${
-                      isSelected
-                        ? `${bg} text-white shadow-sm`
-                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    <ModeIcon size={11} aria-hidden="true" />
-                    <span>{mode.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Control 1C: Who hears the agent's translated TTS audio? (Sadece Müşteri / Müşteri + Ben / Sadece Ben) */}
-          {canVoiceInterpret && (
-            <div
-              role="group"
-              aria-label="Temsilci çeviri sesi çıkış hedefi"
-              className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700"
-              title="Sizin Türkçe konuşmanız çevrildiğinde sesli okumanın kime gideceğini seçin"
-            >
-              <span className="px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
-                Ben:
-              </span>
-              {TTS_OUTPUT_MODES.map((mode) => {
-                const ModeIcon = mode.icon;
-                const isSelected = ttsOutputMode === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      setTtsOutputMode(mode.id);
-                      broadcastSettingPatch({ ttsOutputMode: mode.id });
-                    }}
-                    title={mode.desc}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition-all ${
-                      isSelected
-                        ? `${bg} text-white shadow-sm`
-                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    <ModeIcon size={11} aria-hidden="true" />
-                    <span>{mode.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Toggle 2: Type-to-Speak Input Bar Toggle */}
-          {canVoiceInterpret && (
-            <button
-              type="button"
-              aria-pressed={showTextInput}
-              onClick={() => setShowTextInput((prev) => !prev)}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-extrabold border transition-all ${
-                showTextInput
-                  ? `${lightBg} ${text} ${borderLight}`
-                  : "bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
-              }`}
-              title="Yazarak Çevir & Seslendir alanını aç/kapat"
-            >
-              <Keyboard size={12} aria-hidden="true" />
-              <span>Yazarak Seslendir</span>
-            </button>
-          )}
-
-          {/* Speech Pace / Pause Mode Selector (Doğal / Hızlı / Uzun Okuma / Bas-Konuş) */}
-          <div
-            className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700"
-            title={activePaceObj.desc}
-          >
-            <label htmlFor="live-translator-pace-select" className="text-[10px] font-bold text-slate-400">
-              Ritim:
-            </label>
-            <select
-              id="live-translator-pace-select"
-              value={speechPaceMode}
-              onChange={(e) => {
-                const nextPace = e.target.value;
-                setSpeechPaceMode(nextPace);
-                broadcastSettingPatch({ speechPaceMode: nextPace });
-              }}
-              className="bg-transparent text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer"
-            >
-              {SPEECH_PACE_PROFILES.map((p) => (
-                <option
-                  key={p.id}
-                  value={p.id}
-                  className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
-                >
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Customer Foreign Language Selector */}
-          <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-            <label htmlFor="live-translator-lang-select" className="text-[10px] font-bold text-slate-400">
-              Dil:
-            </label>
-            <select
-              id="live-translator-lang-select"
-              value={customerLang}
-              onChange={(e) => {
-                const nextLang = e.target.value;
-                setCustomerLang(nextLang);
-                broadcastSettingPatch({ customerLang: nextLang });
-              }}
-              className="bg-transparent text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer"
-            >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option
-                  key={l.code}
-                  value={l.code}
-                  className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
-                >
-                  {l.flag} {l.label}
-                </option>
-              ))}
-            </select>
-            {customerLang === "auto" && detectedCustomerLang && (
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase ${lightBg} ${text}`}
-                title="Müşterinin algılanan konuşma dili (yanıtlarınız bu dile çevrilir)"
-              >
-                {detectedCustomerLang.toUpperCase()}
-              </span>
-            )}
-          </div>
-
-          {/* Font Size Controls (- / +) so agent can fit more lines or enlarge readability */}
+          {/* Compact Font Size Controls (- / +) */}
           <div
             role="group"
             aria-label="Çeviri yazı boyutu"
-            className="inline-flex items-center gap-0.5 bg-slate-50 dark:bg-slate-800/80 px-1 py-0.5 rounded-xl border border-slate-200 dark:border-slate-700"
+            className="h-7 inline-flex items-center gap-0.5 bg-slate-50 dark:bg-slate-800/80 px-1 rounded-xl border border-slate-200 dark:border-slate-700"
             title="Çeviri metin boyutunu küçült / büyüt"
           >
             <button
@@ -1784,12 +1649,12 @@ export default function LiveTranslatorPanel({
               disabled={fontSizePx <= 11}
               aria-label="Yazı boyutunu küçült"
               title="Yazı boyutunu küçült"
-              className="h-6 w-6 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
+              className="h-5 w-5 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
             >
-              <Minus size={12} aria-hidden="true" />
+              <Minus size={11} aria-hidden="true" />
             </button>
-            <span className="px-1 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200 tabular-nums select-none min-w-[30px] text-center">
-              {fontSizePx}px
+            <span className="px-0.5 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200 tabular-nums select-none min-w-[26px] text-center">
+              {fontSizePx}
             </span>
             <button
               type="button"
@@ -1797,34 +1662,236 @@ export default function LiveTranslatorPanel({
               disabled={fontSizePx >= 24}
               aria-label="Yazı boyutunu büyüt"
               title="Yazı boyutunu büyüt"
-              className="h-6 w-6 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
+              className="h-5 w-5 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
             >
-              <Plus size={12} aria-hidden="true" />
+              <Plus size={11} aria-hidden="true" />
             </button>
           </div>
 
-          {items.length > 0 && (
-            <button
-              type="button"
-              aria-label="Konuşma akışını temizle"
-              onClick={handleClearStream}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-rose-500 border border-slate-200 dark:border-slate-800 transition-colors"
-              title="Konuşma Akışını Temizle"
-            >
-              <Trash2 size={13} aria-hidden="true" />
-            </button>
-          )}
+          {/* Settings Gear Button (Houses Language, Customer Audio, Output Target, Pace, Type-to-Speak & Clear) */}
+          <button
+            type="button"
+            aria-expanded={isSettingsOpen}
+            aria-label="Çeviri ayarlarını aç"
+            onClick={() => setIsSettingsOpen((p) => !p)}
+            title="Çeviri Ayarları (Dil, Müşteri Sesi, Çıkış Hedefi, Ritim)"
+            className={`h-7 w-7 rounded-xl border flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+              isSettingsOpen
+                ? `${bg} text-white border-transparent shadow-xs`
+                : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Settings size={13} className={isSettingsOpen ? "rotate-45 transition-transform" : "transition-transform"} aria-hidden="true" />
+          </button>
 
           {onClose && !hideCloseButton && (
             <button
               type="button"
               aria-label="Canlı çeviri panelini kapat"
               onClick={onClose}
-              className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              className="h-7 w-7 rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               title="Kapat"
             >
-              <X size={16} />
+              <X size={14} />
             </button>
+          )}
+
+          {/* Clean Floating Settings Popover */}
+          {isSettingsOpen && (
+            <div className="absolute right-0 top-full mt-1.5 z-50 w-[330px] max-w-[calc(100vw-24px)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-1.5">
+                  <Settings size={13} className={text} aria-hidden="true" />
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                    Çeviri Ayarları
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(false)}
+                  aria-label="Ayarları kapat"
+                  className="h-6 w-6 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+
+              {/* 1. Customer Language */}
+              <div className="space-y-1">
+                <label
+                  htmlFor="live-translator-lang-select"
+                  className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400"
+                >
+                  Müşteri Dili
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    id="live-translator-lang-select"
+                    value={customerLang}
+                    onChange={(e) => {
+                      const nextLang = e.target.value;
+                      setCustomerLang(nextLang);
+                      broadcastSettingPatch({ customerLang: nextLang });
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer"
+                  >
+                    {SUPPORTED_LANGUAGES.map((l) => (
+                      <option
+                        key={l.code}
+                        value={l.code}
+                        className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
+                      >
+                        {l.flag} {l.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 2. Customer Incoming Audio Mode */}
+              {canVoiceInterpret && (
+                <div className="space-y-1">
+                  <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Müşteri Sesi (Kulaklığınız)
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Müşteri sesi dinleme modu"
+                    className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                  >
+                    {CUSTOMER_AUDIO_MODES.map((mode) => {
+                      const ModeIcon = mode.icon;
+                      const isSelected = customerAudioMode === mode.id;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setCustomerAudioMode(mode.id);
+                            broadcastSettingPatch({ customerAudioMode: mode.id });
+                          }}
+                          title={mode.desc}
+                          className={`inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
+                            isSelected
+                              ? `${bg} text-white shadow-xs`
+                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          <ModeIcon size={11} aria-hidden="true" />
+                          <span className="truncate">{mode.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Agent Translated Voice Output Target */}
+              {canVoiceInterpret && (
+                <div className="space-y-1">
+                  <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Sizin Çeviri Sesiniz (Çıkış Hedefi)
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Temsilci çeviri sesi çıkış hedefi"
+                    className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                  >
+                    {TTS_OUTPUT_MODES.map((mode) => {
+                      const ModeIcon = mode.icon;
+                      const isSelected = ttsOutputMode === mode.id;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setTtsOutputMode(mode.id);
+                            broadcastSettingPatch({ ttsOutputMode: mode.id });
+                          }}
+                          title={mode.desc}
+                          className={`inline-flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
+                            isSelected
+                              ? `${bg} text-white shadow-xs`
+                              : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                          }`}
+                        >
+                          <ModeIcon size={11} aria-hidden="true" />
+                          <span className="truncate">{mode.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Speech Pace / Pause Mode */}
+              <div className="space-y-1">
+                <label
+                  htmlFor="live-translator-pace-select"
+                  className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400"
+                >
+                  Konuşma Ritmi &amp; Duraksama
+                </label>
+                <select
+                  id="live-translator-pace-select"
+                  value={speechPaceMode}
+                  onChange={(e) => {
+                    const nextPace = e.target.value;
+                    setSpeechPaceMode(nextPace);
+                    broadcastSettingPatch({ speechPaceMode: nextPace });
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer"
+                >
+                  {SPEECH_PACE_PROFILES.map((p) => (
+                    <option
+                      key={p.id}
+                      value={p.id}
+                      className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
+                    >
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-400 leading-snug">{activePaceObj.desc}</p>
+              </div>
+
+              {/* 5. Footer Utility Actions: Type-to-Speak Toggle & Clear Stream */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                {canVoiceInterpret ? (
+                  <button
+                    type="button"
+                    aria-pressed={showTextInput}
+                    onClick={() => setShowTextInput((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer ${
+                      showTextInput
+                        ? `${lightBg} ${text} ${borderLight}`
+                        : "bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    <Keyboard size={12} aria-hidden="true" />
+                    <span>Yazarak Seslendir: {showTextInput ? "Açık" : "Gizli"}</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleClearStream();
+                      setIsSettingsOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200/70 dark:border-rose-800/60 transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={11} aria-hidden="true" />
+                    <span>Temizle</span>
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>
