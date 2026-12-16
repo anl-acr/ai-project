@@ -4585,6 +4585,16 @@ call_flip_trigger => {call_flip_code},self/both,Gosub(call_flip_trigger_sub,s,1)
             else:
                 q_body += "announce-position=no\nannounce-holdtime=no\nannounce-frequency=0\n"
 
+            _q_lang_s = str(q.get("announce_language") or "tr").strip().lower()[:5]
+            if "-" in _q_lang_s:
+                _q_lang_s = _q_lang_s.split("-", 1)[0]
+            if _q_lang_s not in ("tr", "en", "de", "fr", "ar", "ru"):
+                _q_lang_s = "tr"
+            _q_lang_dir_s = f"/var/spool/asterisk/monitor/queue_lang/{_q_lang_s}"
+            for _qp_k in ("queue-youarenext", "queue-thereare", "queue-callswaiting", "queue-holdtime", "queue-minutes", "queue-seconds", "queue-less-than", "queue-thankyou"):
+                if os.path.isfile(os.path.join(_q_lang_dir_s, f"{_qp_k}.wav")):
+                    q_body += f"{_qp_k}={os.path.join(_q_lang_dir_s, _qp_k)}\n"
+
             if bool(q.get("periodic_announcement_enabled")) and q.get("periodic_announcement"):
                 p_wav = _resolve_ann_wav_sync(q.get("periodic_announcement"))
                 if p_wav:

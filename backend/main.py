@@ -7373,6 +7373,14 @@ def regenerate_queues_conf(background_tasks: Optional[BackgroundTasks] = None):
             q_body += "announce-holdtime=no\n"
             q_body += "announce-frequency=0\n"
 
+        try:
+            from backend.services.queue_prompts_service import get_queue_prompt_conf_lines
+            q_lang_conf = get_queue_prompt_conf_lines(q.get("announce_language") or "tr")
+            if q_lang_conf:
+                q_body += q_lang_conf
+        except Exception:
+            pass
+
         if bool(q.get("periodic_announcement_enabled")) and q.get("periodic_announcement"):
             p_wav = _resolve_survey_announcement_wav(q.get("periodic_announcement"), "")
             if p_wav:
@@ -8058,6 +8066,8 @@ same => n,Set(Q_ANN_WAV=${{CUT(Q_PRE_RES,|,2)}})
 same => n,Set(Q_ACT_TYPE=${{CUT(Q_PRE_RES,|,3)}})
 same => n,Set(Q_ACT_TARGET=${{CUT(Q_PRE_RES,|,4)}})
 same => n,Set(Q_MAX_WAIT=${{CUT(Q_PRE_RES,|,5)}})
+same => n,Set(Q_LANG=${{CUT(Q_PRE_RES,|,6)}})
+same => n,Set(CHANNEL(language)=${{IF($["${{Q_LANG}}" != ""]?${{Q_LANG}}:tr)}})
 same => n,GotoIf($["${{Q_MODE}}" = "FALLBACK"]?q_exec_fallback)
 same => n(q_do_queue),GotoIf($["${{Q_ANN_WAV}}" = "" | "${{Q_JOIN_ANN_PLAYED}}" = "1"]?q_after_join_ann)
 same => n,Set(Q_JOIN_ANN_PLAYED=1)
@@ -15064,7 +15074,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.49"
+CURRENT_SYSTEM_VERSION = "v3.16.50"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -31700,6 +31710,7 @@ def clone_tenant_config(source_tenant_id: str, target_tenant_id: str):
                     position_announcement_interval=q.position_announcement_interval,
                     estimated_hold_time_enabled=q.estimated_hold_time_enabled,
                     estimated_hold_time_interval=q.estimated_hold_time_interval,
+                    announce_language=getattr(q, "announce_language", "tr") or "tr",
                     ivr_routes=q.ivr_routes,
                     notify_missed_calls=q.notify_missed_calls,
                     show_queue_name=getattr(q, "show_queue_name", False),
@@ -35211,6 +35222,25 @@ async def handle_ami_queue_call_event(
                     flag_modified(db_call, "transfer_details")
 
             await session.commit()
+
+            # Immediately notify queue supervisors on AMI QueueCallerAbandon (deduplicated with /api/calls/end)
+            if event_type == "abandon" and q_clean and ":answered:" not in cur_hsrc:
+                try:
+                    _ab_wait = int(meta_d.get("hold_sec") or 0)
+                    if _ab_wait <= 0 and db_call.start_time:
+                        _ab_wait = max(0, int((now_utc - db_call.start_time.replace(tzinfo=None)).total_seconds()))
+                    asyncio.create_task(
+                        send_queue_missed_call_supervisor_notification(
+                            call_id=str(db_call.id or ""),
+                            queue_ext=q_clean,
+                            caller_number=str(db_call.caller_number or caller_number or "").strip(),
+                            status_label="cancelled",
+                            wait_sec=_ab_wait,
+                            tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
+                        )
+                    )
+                except Exception as _ab_nt_err:
+                    print(f"[AMI Queue Abandon Supervisor Notify Warning]: {_ab_nt_err}")
     except Exception as e_ami_q:
         print(f"[AMI Queue Call Event Warning]: {e_ami_q}")
 
@@ -36054,6 +36084,236 @@ async def send_subscriber_missed_call_notification(
             )
     except Exception as e_mc_all:
         print(f"[Subscriber Missed Call Notify Error]: {e_mc_all}")
+
+
+_queue_missed_notify_dedup: Dict[str, float] = {}
+
+
+async def send_queue_missed_call_supervisor_notification(
+    call_id: str,
+    queue_ext: str,
+    caller_number: str,
+    status_label: str = "no_answer",
+    wait_sec: int = 0,
+    tenant_id: str = "tenant-default",
+    queue_cfg: Optional[dict] = None,
+):
+    """
+    Sends an email notification to all configured queue supervisors (`supervisors`)
+    when a queue call goes unanswered/abandoned and `notify_missed_calls` is enabled.
+    """
+    import time as _t_mod
+    try:
+        q_ext_s = str(queue_ext or "").strip()
+        caller_s = str(caller_number or "").strip()
+        if not q_ext_s and not queue_cfg:
+            return
+
+        # Deduplicate repeated /api/calls/end calls for the same call_id
+        now_ts = _t_mod.time()
+        for k_old in [k for k, v in _queue_missed_notify_dedup.items() if now_ts - v > 300]:
+            _queue_missed_notify_dedup.pop(k_old, None)
+        cid_key = f"qmc:{call_id}:{q_ext_s}"
+        if cid_key in _queue_missed_notify_dedup:
+            return
+
+        # Resolve latest queue config (DB first so supervisors & notify_missed_calls are always fresh)
+        resolved_q = dict(queue_cfg) if isinstance(queue_cfg, dict) else None
+        try:
+            async with AsyncSessionLocal() as session:
+                res_q = await session.execute(select(PBXQueue))
+                for q_row in res_q.scalars().all():
+                    if str(getattr(q_row, "extension", "") or "").strip() == q_ext_s or (
+                        resolved_q and str(getattr(q_row, "id", "")) == str(resolved_q.get("id", ""))
+                    ):
+                        q_tid = getattr(q_row, "tenant_id", None) or "tenant-default"
+                        if q_tid == tenant_id or (is_default_tenant(tenant_id) and is_default_tenant(q_tid)):
+                            resolved_q = {c.name: getattr(q_row, c.name) for c in q_row.__table__.columns}
+                            break
+        except Exception:
+            pass
+
+        if not resolved_q:
+            for _qi in (settings_db.get("queues", []) or []):
+                if isinstance(_qi, dict) and str(_qi.get("extension") or "").strip() == q_ext_s:
+                    resolved_q = dict(_qi)
+                    break
+
+        if not resolved_q or not bool(resolved_q.get("notify_missed_calls", False)):
+            return
+
+        # Respect per-queue Short Abandon threshold inside notifier as well (covers both AMI abandon & end_call)
+        if bool(resolved_q.get("short_abandon_enabled", False)):
+            try:
+                sa_thr_q = max(1, int(resolved_q.get("short_abandon_threshold_sec") or 10))
+                if bool(resolved_q.get("short_abandon_exclude_callback", True)) and int(wait_sec or 0) < sa_thr_q:
+                    return
+            except Exception:
+                pass
+
+        raw_sups = resolved_q.get("supervisors") or []
+        if isinstance(raw_sups, str):
+            try:
+                raw_sups = json.loads(raw_sups)
+            except Exception:
+                raw_sups = [x.strip() for x in raw_sups.split(",") if x.strip()]
+        sup_keys = {str(s).strip() for s in (raw_sups or []) if str(s).strip()}
+        if not sup_keys:
+            print(f"[Queue Missed Notify] Queue {q_ext_s}: notify_missed_calls=True ancak atanmış yönetici (supervisor) yok.")
+            return
+
+        # Resolve supervisor email addresses from PostgreSQL SystemUser + settings_db["users"]
+        sup_emails: List[str] = []
+        seen_emails: set = set()
+        try:
+            async with AsyncSessionLocal() as session:
+                res_u = await session.execute(select(SystemUser))
+                for u_row in res_u.scalars().all():
+                    u_id_s = str(getattr(u_row, "id", "") or "").strip()
+                    u_ext_s = str(getattr(u_row, "extension", "") or "").strip()
+                    u_em = str(getattr(u_row, "email", "") or "").strip()
+                    if (u_id_s in sup_keys or u_ext_s in sup_keys) and u_em and "@" in u_em:
+                        if u_em.lower() not in seen_emails:
+                            seen_emails.add(u_em.lower())
+                            sup_emails.append(u_em)
+        except Exception:
+            pass
+        for u_cfg in (settings_db.get("users", []) or []):
+            if not isinstance(u_cfg, dict):
+                continue
+            u_id_s = str(u_cfg.get("id") or "").strip()
+            u_ext_s = str(u_cfg.get("extension") or "").strip()
+            u_em = str(u_cfg.get("email") or "").strip()
+            if (u_id_s in sup_keys or u_ext_s in sup_keys) and u_em and "@" in u_em:
+                if u_em.lower() not in seen_emails:
+                    seen_emails.add(u_em.lower())
+                    sup_emails.append(u_em)
+
+        if not sup_emails:
+            print(f"[Queue Missed Notify] Queue {q_ext_s}: Seçili yöneticilerde ({sup_keys}) geçerli e-posta adresi bulunamadı.")
+            return
+
+        _queue_missed_notify_dedup[cid_key] = now_ts
+
+        # Resolve caller name from contacts / internal users
+        caller_name = ""
+        try:
+            async with AsyncSessionLocal() as session:
+                res_c = await session.execute(select(Contact))
+                c_list = res_c.scalars().all()
+                caller_name = resolve_contact_name_by_phone(c_list, caller_s) or ""
+        except Exception:
+            pass
+        if not caller_name and caller_s.isdigit() and len(caller_s) <= 6:
+            caller_name = resolve_user_name_by_ext_or_id(caller_s) or ""
+        caller_display = f"{caller_name} ({caller_s})" if caller_name and caller_name != caller_s else (caller_s or "Bilinmeyen")
+
+        q_name = str(resolved_q.get("name") or f"Kuyruk {q_ext_s}").strip()
+        now_tr = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+        time_str = now_tr.strftime("%d.%m.%Y %H:%M:%S")
+        wait_mmss = f"{max(0, int(wait_sec)) // 60:02d}:{max(0, int(wait_sec)) % 60:02d}"
+        reason_map = {
+            "no_answer": "Cevapsız / Kuyrukta Terk",
+            "missed": "Kayıp Kuyruk Çağrısı",
+            "busy": "Meşgul / Tüm Temsilciler Dolu",
+            "cancelled": "Arayan Kuyrukta Kapattı",
+            "failed": "Bağlantı Kurulamadı",
+        }
+        reason_tr = reason_map.get(str(status_label or "").lower(), "Cevapsız Kuyruk Çağrısı")
+
+        from backend.services.notification_service import (
+            get_tenant_notification_settings,
+            normalize_smtp_host_and_port,
+            build_nornia_mime_message,
+            deliver_mime_message_sync,
+            render_nornia_email_html,
+        )
+
+        notif_cfg = get_tenant_notification_settings(settings_db, tenant_id)
+        channels_cfg = settings_db.get("channels", {}) or {}
+        use_custom = bool(notif_cfg.get("use_custom_smtp") or notif_cfg.get("smtp_override_enabled"))
+        if use_custom and notif_cfg.get("smtp_host") and notif_cfg.get("smtp_user"):
+            smtp_host_raw = str(notif_cfg.get("smtp_host", "")).strip()
+            smtp_port_raw = notif_cfg.get("smtp_port") or 587
+            smtp_user = str(notif_cfg.get("smtp_user", "")).strip()
+            smtp_pass = str(notif_cfg.get("smtp_password") or notif_cfg.get("smtp_pass") or "").strip()
+            use_tls = bool(notif_cfg.get("smtp_use_tls", True))
+            from_name = str(notif_cfg.get("smtp_from_name") or "Nornia").strip()
+        else:
+            smtp_host_raw = str(channels_cfg.get("email_smtp_host", "")).strip()
+            smtp_port_raw = channels_cfg.get("email_smtp_port") or 587
+            smtp_user = str(channels_cfg.get("email_smtp_user", "")).strip()
+            smtp_pass = str(channels_cfg.get("email_smtp_pass", "")).strip()
+            use_tls = bool(channels_cfg.get("email_use_tls", True))
+            from_name = str(channels_cfg.get("email_from_name") or "Nornia").strip()
+
+        smtp_host, smtp_port = normalize_smtp_host_and_port(smtp_host_raw, smtp_port_raw, smtp_user)
+        if not smtp_host or not smtp_user:
+            print(f"[Queue Missed Notify] SMTP ayarları tanımlı olmadığı için e-posta gönderilemedi (Queue {q_ext_s}).")
+            return
+
+        subj = f"Nornia Kuyruk Bildirimi — Cevapsız Çağrı ({q_name} / {q_ext_s})"
+        plain_body = (
+            f"Kuyrukta Cevapsız / Kayıp Çağrı Bildirimi\n\n"
+            f"Kuyruk: {q_name} ({q_ext_s})\n"
+            f"Arayan: {caller_display}\n"
+            f"Durum: {reason_tr}\n"
+            f"Bekleme Süresi: {wait_mmss}\n"
+            f"Tarih/Saat (TR): {time_str}\n"
+            f"Çağrı ID: {call_id}\n"
+        )
+        body_html = f"""
+        <p style="margin:0 0 16px 0;font-size:13px;color:#475569;line-height:1.6;">
+          Yöneticisi olduğunuz <strong style="color:#0f172a;">{q_name} ({q_ext_s})</strong> kuyruğunda cevaplanamayan bir çağrı kaydedildi.
+        </p>
+        <div style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:16px;">
+          <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <tr><td style="padding:9px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;color:#64748b;width:36%;font-weight:600;">Kuyruk</td><td style="padding:9px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:700;">{q_name} ({q_ext_s})</td></tr>
+            <tr><td style="padding:9px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Arayan</td><td style="padding:9px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:700;">{caller_display}</td></tr>
+            <tr><td style="padding:9px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Durum</td><td style="padding:9px 12px;border-bottom:1px solid #e2e8f0;color:#be123c;font-weight:700;">{reason_tr}</td></tr>
+            <tr><td style="padding:9px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Bekleme Süresi</td><td style="padding:9px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;">{wait_mmss}</td></tr>
+            <tr><td style="padding:9px 12px;background:#f8fafc;color:#64748b;font-weight:600;">Tarih / Saat</td><td style="padding:9px 12px;color:#0f172a;">{time_str}</td></tr>
+          </table>
+        </div>
+        <p style="margin:0;font-size:12px;color:#64748b;">
+          Bu çağrıyı <strong>Çağrı Merkezi &gt; Kaçan Çağrılar</strong> veya <strong>Raporlar &gt; CDR</strong> ekranından inceleyip geri dönüş yapabilirsiniz.
+        </p>"""
+        html_body = render_nornia_email_html(
+            subtitle="Kuyruk Yönetici Bildirimi",
+            title="Kuyrukta Cevapsız Çağrı",
+            body_html=body_html,
+            footer_note="Otomatik Kuyruk Bildirimi",
+            max_width=640,
+        )
+        msg = build_nornia_mime_message(
+            from_email=smtp_user,
+            to_list=sup_emails,
+            subject=subj,
+            plain_body=plain_body,
+            html_body=html_body,
+            from_name=from_name,
+        )
+        res_mail = await asyncio.to_thread(
+            deliver_mime_message_sync,
+            smtp_host,
+            smtp_port,
+            smtp_user,
+            smtp_pass,
+            use_tls,
+            sup_emails,
+            msg.as_string(),
+        )
+        if res_mail.get("status") == "success":
+            print(f"[Queue Missed Notify] E-posta gönderildi: Queue={q_name}({q_ext_s}) Caller={caller_display} -> {', '.join(sup_emails)}")
+            add_system_log(
+                "QUEUE_MISSED_NOTIFY",
+                "INFO",
+                f"Kuyruk cevapsız çağrı bildirimi yöneticilere gönderildi: {q_name} ({q_ext_s}) <- {caller_display} ({', '.join(sup_emails)})",
+            )
+        else:
+            print(f"[Queue Missed Notify] SMTP Hatası: {res_mail.get('message')}")
+    except Exception as e_qmc:
+        print(f"[Queue Missed Notify Error]: {e_qmc}")
 
 
 async def mark_after_hours_missed_call_internal(
@@ -36959,6 +37219,35 @@ async def end_call_endpoint(
             # Trigger automated WhatsApp Missed Call greeting if call was unanswered (skip for invalid/unmapped DID/blacklisted/license-expired/short-abandoned calls)
             from backend.services.license_service import is_tenant_license_hard_expired
             _is_lic_exp_mc, _ = is_tenant_license_hard_expired(settings_db, getattr(db_call, "tenant_id", None) or "tenant-default")
+            # Trigger Queue Supervisor Missed Call Email Notification if queue has `notify_missed_calls=True`
+            if (
+                is_queue_call
+                and not _is_lic_exp_mc
+                and not is_short_abandoned_exclude_notify
+                and resolved_status in ["no_answer", "busy", "failed", "cancelled", "missed"]
+                and int(db_call.talk_duration or 0) == 0
+                and db_call.answered_at is None
+            ):
+                try:
+                    q_ext_notify = str(callee_s or "").strip()
+                    if hangup_src_val.startswith("queue:") and ":" in hangup_src_val:
+                        _qp_n = hangup_src_val.split(":")
+                        if len(_qp_n) > 1 and _qp_n[1].strip():
+                            q_ext_notify = _qp_n[1].strip()
+                    if q_ext_notify:
+                        asyncio.create_task(
+                            send_queue_missed_call_supervisor_notification(
+                                call_id=call_id,
+                                queue_ext=q_ext_notify,
+                                caller_number=str(db_call.caller_number or "").strip(),
+                                status_label=resolved_status,
+                                wait_sec=int(wall_sec or 0),
+                                tenant_id=getattr(db_call, "tenant_id", None) or "tenant-default",
+                            )
+                        )
+                except Exception as e_qsup_trig:
+                    print(f"[Queue Supervisor Missed Notify Trigger Warning]: {e_qsup_trig}")
+
             if (
                 not _is_lic_exp_mc
                 and not is_short_abandoned_exclude_notify
@@ -56443,6 +56732,7 @@ async def startup_event():
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_type VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS max_wait_destination_target VARCHAR DEFAULT '';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS notify_missed_calls BOOLEAN DEFAULT FALSE;",
+                "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS announce_language VARCHAR DEFAULT 'tr';",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_enabled BOOLEAN DEFAULT FALSE;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_threshold_sec INTEGER DEFAULT 10;",
                 "ALTER TABLE pbx_queues ADD COLUMN IF NOT EXISTS short_abandon_exclude_callback BOOLEAN DEFAULT TRUE;",
@@ -60152,6 +60442,22 @@ async def new_save_queues_endpoint(payload: Union[List[Dict[str, Any]], Dict[str
         for q_saved in new_queues_out:
             if isinstance(q_saved, dict) and q_saved.get("survey_enabled") and q_saved.get("survey_optin_enabled"):
                 asyncio.create_task(_ensure_survey_optin_wav(q_saved))
+        # Ensure multi-language queue prompt WAV pack exists for all configured queue languages (default: tr)
+        try:
+            from backend.services.queue_prompts_service import ensure_queue_language_prompts, normalize_queue_language
+            langs_needed = {normalize_queue_language(q_s.get("announce_language") or "tr") for q_s in new_queues_out if isinstance(q_s, dict)}
+            langs_needed.add("tr")
+            async def _prep_langs_and_reload(langs_set):
+                any_new = False
+                for lg in langs_set:
+                    created_b, _ = await ensure_queue_language_prompts(lg)
+                    if created_b:
+                        any_new = True
+                if any_new:
+                    regenerate_queues_conf()
+            asyncio.create_task(_prep_langs_and_reload(langs_needed))
+        except Exception as _ql_ex:
+            print(f"[Save Queues Lang Prompts Warning]: {_ql_ex}")
 
         return {"status": "success", "queues": new_queues_out}
     except HTTPException:
@@ -60379,7 +60685,10 @@ async def evaluate_queue_routing_for_dialplan(
             matched_q = next((q for q in queues_list if str(q.get("extension") or "") == "2000"), None) or (queues_list[0] if queues_list else None)
 
     if not matched_q:
-        return PlainTextResponse("ENTER_QUEUE||NONE||")
+        return PlainTextResponse("ENTER_QUEUE||NONE|||tr")
+
+    from backend.services.queue_prompts_service import normalize_queue_language as _norm_q_lang
+    q_lang_code = _norm_q_lang(matched_q.get("announce_language") or "tr")
 
     max_wait_str = ""
     if bool(matched_q.get("max_wait_time_enabled")):
@@ -60611,12 +60920,12 @@ async def evaluate_queue_routing_for_dialplan(
                     matched_q.get("all_busy_post_announcement_target"),
                 )
                 await _update_call_fb_target(act_code, act_target)
-                return PlainTextResponse(f"FALLBACK|{ann_wav}|{act_code}|{act_target}|{max_wait_str}")
+                return PlainTextResponse(f"FALLBACK|{ann_wav}|{act_code}|{act_target}|{max_wait_str}|{q_lang_code}")
 
         join_ann_wav = ""
         if bool(matched_q.get("join_announcement_enabled")) and matched_q.get("join_announcement"):
             join_ann_wav = _resolve_survey_announcement_wav(matched_q.get("join_announcement"), "")
-        return PlainTextResponse(f"ENTER_QUEUE|{join_ann_wav}|NONE||{max_wait_str}")
+        return PlainTextResponse(f"ENTER_QUEUE|{join_ann_wav}|NONE||{max_wait_str}|{q_lang_code}")
 
     if stage_clean == "after":
         q_stat = str(queuestatus or "").strip().upper()
@@ -63008,6 +63317,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Kuyruk Kayıp Çağrı Yönetici E-Postası, Türkçe Kuyruk Anonsları & Lisan Seçeneği",
+                "summary": "Kuyrukta cevaplanmayan/terk edilen çağrılarda 'Cevapsız Çağrıları Yöneticiye Bildir' seçeneği açıkken atanmış yöneticilere otomatik e-posta bildirimi gönderilmesi eklendi. Kuyruk ayarlarına lisan seçeneği (TR/EN/DE/FR/AR/RU — varsayılan Türkçe) ve Asterisk kuyruk + rakam anonslarını seçilen dilde otomatik sentezleyen ses paketi motoru eklendi.",
+                "features": [
+                    {
+                        "category": "ACD Kuyruk & Bildirimler",
+                        "title": "Kuyruk Yöneticilerine Cevapsız Çağrı E-Posta Bildirimi",
+                        "desc": "AMI QueueCallerAbandon ve çağrı sonu akışında notify_missed_calls açık kuyruklarda tüm atanmış yöneticilere kuyruk adı, arayan numara, bekleme süresi ve tarih bilgisiyle Nornia HTML e-postası gönderilir (Short Abandon eşiğine tam uyumlu)."
+                    },
+                    {
+                        "category": "ACD Kuyruk & Çoklu Dil",
+                        "title": "Kuyruk Lisan Seçeneği & Otomatik Türkçe/Çok Dilli Anons Paketi",
+                        "desc": "Kuyruk girişi, sıra bildirimi ve bekleme süresi anonslarının İngilizce okunması giderildi; her kuyruk için seçilen lisan (varsayılan Türkçe) otomatik 8 kHz WAV ses paketiyle queues_custom.conf ve CHANNEL(language) üzerinden çalınır."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.49",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Kuyruk Yöneticileri Aday Listesinde Tüm Kullanıcılar & Ferah Alan Düzeni",
                 "summary": "Kuyruk Yönetimi ekranındaki 'Yönetici Adayları' listesinin yalnızca admin/supervisor rol koduyla sınırlı olması kaldırılarak özel roller dahil tüm kullanıcıların listelenmesi sağlandı; sıkışık liste kutuları 360px yüksekliğe genişletildi ve alt ayar kartları arası boşluklar düzenlendi.",
                 "features": [
@@ -71103,6 +71433,24 @@ async def on_startup_scheduled_reports_worker():
         start_trunk_health_monitor()
     except Exception as e_th:
         print(f"[TrunkHealth Startup Error]: {e_th}")
+    try:
+        async def _startup_prepare_queue_prompts():
+            await asyncio.sleep(3)
+            from backend.services.queue_prompts_service import ensure_queue_language_prompts, normalize_queue_language
+            langs = {"tr"}
+            for q_it in (settings_db.get("queues", []) or []):
+                if isinstance(q_it, dict):
+                    langs.add(normalize_queue_language(q_it.get("announce_language") or "tr"))
+            any_created = False
+            for lg in langs:
+                created_b, _ = await ensure_queue_language_prompts(lg)
+                if created_b:
+                    any_created = True
+            if any_created:
+                regenerate_queues_conf()
+        asyncio.create_task(_startup_prepare_queue_prompts())
+    except Exception as e_qp:
+        print(f"[QueuePrompts Startup Error]: {e_qp}")
 
 
 @app.post("/api/trunks/health-alert/test")

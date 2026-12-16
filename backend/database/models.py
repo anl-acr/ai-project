@@ -382,6 +382,7 @@ class PBXQueue(Base):
     position_announcement_interval = Column(Integer, default=60)
     estimated_hold_time_enabled = Column(Boolean, default=False)
     estimated_hold_time_interval = Column(Integer, default=60)
+    announce_language = Column(String, default="tr")
     ivr_routes = Column(JSON, default=dict)
     notify_missed_calls = Column(Boolean, default=False)
     show_queue_name = Column(Boolean, default=False)

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { X, Settings, Volume2, Users, ChevronRight, ChevronLeft, Check, Search, PhoneCall, Music, AlertCircle, AlertTriangle, PhoneForwarded, Bot, Shield, Clock, Shuffle, Repeat, BarChart2, HelpCircle, Star, Plus, Trash2, Play, Square, Sparkles, RefreshCw, LogOut, Calendar, FileText, BellRing, MessageSquare } from "lucide-react";
+import { X, Settings, Volume2, Users, ChevronRight, ChevronLeft, Check, Search, PhoneCall, Music, AlertCircle, AlertTriangle, PhoneForwarded, Bot, Shield, Clock, Shuffle, Repeat, BarChart2, HelpCircle, Star, Plus, Trash2, Play, Square, Sparkles, RefreshCw, LogOut, Calendar, FileText, BellRing, MessageSquare, Globe } from "lucide-react";
 import { createPortal } from "react-dom";
 import ConfirmDeleteModal from "../dashboard/ConfirmDeleteModal";
 import { useTheme } from "../../utils/theme";
@@ -126,6 +126,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
     position_announcement_interval: 60,
     estimated_hold_time_enabled: false,
     estimated_hold_time_interval: 60,
+    announce_language: "tr",
 
     // Max Wait Time Fallback Routing
     max_wait_time_enabled: false,
@@ -407,6 +408,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           ring_profile: "",
           disposition_codes: DEFAULT_DISPOSITION_CODES,
           periodic_announcement_interval: 30,
+          announce_language: "tr",
           show_queue_name: false,
           all_busy_post_announcement_action: "hangup",
           all_busy_post_announcement_target: "",
@@ -454,6 +456,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           auto_logout_close_breaks: true,
           auto_logout_block_offhours_login: false,
           ...queueData,
+          announce_language: queueData.announce_language || "tr",
           auto_logout_days: Array.isArray(queueData.auto_logout_days)
             ? queueData.auto_logout_days
             : ["monday", "tuesday", "wednesday", "thursday", "friday"],
@@ -524,6 +527,7 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
           hold_music_class: "default",
           position_announcement_enabled: false, position_announcement_interval: 60,
           estimated_hold_time_enabled: false, estimated_hold_time_interval: 60,
+          announce_language: "tr",
           max_wait_time_enabled: false, max_wait_time: 120,
           max_wait_destination_type: "", max_wait_destination_target: "",
           max_wait_post_announcement_action: "hangup", max_wait_post_announcement_target: "",
@@ -943,6 +947,31 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
             <option value="urgent">Acil / Hızlı Uyarı</option>
             <option value="external">Dış Hat / Standart</option>
             <option value="internal">İç Hat / Kısa Çalma</option>
+          </select>
+        </div>
+
+        <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-white">
+              <Globe size={14} className={`${text} shrink-0`} />
+              <span>Kuyruk Anons Dili (Lisan)</span>
+            </label>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Kuyruk girişi, sıra bilgisi ve tahmini bekleme süresi sistem anonslarının hangi dilde okunacağını seçin.
+            </p>
+          </div>
+          <select
+            name="announce_language"
+            value={formData.announce_language || "tr"}
+            onChange={handleChange}
+            className={`sm:w-56 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} shrink-0`}
+          >
+            <option value="tr">Türkçe (Varsayılan)</option>
+            <option value="en">İngilizce (English)</option>
+            <option value="de">Almanca (Deutsch)</option>
+            <option value="fr">Fransızca (Français)</option>
+            <option value="ar">Arapça (العربية)</option>
+            <option value="ru">Rusça (Русский)</option>
           </select>
         </div>
       </div>
@@ -1881,6 +1910,38 @@ export default function QueueEditModal({ isOpen, onClose, onSave, queueData = nu
 
   const renderAnnouncementsTab = () => (
     <div className="p-6 space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300 overflow-y-auto max-h-[68vh]">
+      {/* Grup 0: Kuyruk Sistem Anonsları Lisan Seçimi */}
+      <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40">
+        <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <label
+              htmlFor="queue-announce-language-select"
+              className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-white"
+            >
+              <Globe size={15} className={`${text} shrink-0`} />
+              <span>Kuyruk Anons Dili (Lisan)</span>
+            </label>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Sıra numarası, tahmini bekleme süresi ve yerleşik kuyruk sistem anonsları seçtiğiniz dilde otomatik seslendirilir.
+            </p>
+          </div>
+          <select
+            id="queue-announce-language-select"
+            name="announce_language"
+            value={formData.announce_language || "tr"}
+            onChange={handleChange}
+            className={`sm:w-56 px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 ${ring} shrink-0`}
+          >
+            <option value="tr">Türkçe (Varsayılan)</option>
+            <option value="en">İngilizce (English)</option>
+            <option value="de">Almanca (Deutsch)</option>
+            <option value="fr">Fransızca (Français)</option>
+            <option value="ar">Arapça (العربية)</option>
+            <option value="ru">Rusça (Русский)</option>
+          </select>
+        </div>
+      </div>
+
       {/* Grup 1: Karşılama & Giriş Anonsu */}
       <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 space-y-4">
         <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-4">
