@@ -12,7 +12,9 @@ import {
   Sparkles,
   Headphones,
   PhoneOutgoing,
-  AlertTriangle
+  AlertTriangle,
+  Mic,
+  Send
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { webphoneManager } from "../../utils/webphoneManager";
@@ -48,6 +50,53 @@ const TTS_OUTPUT_MODES = [
     label: "Sadece Ben",
     icon: Headphones,
     desc: "Çevrilen sesi sadece siz duyun (müşteriye gitmez - ön dinleme)"
+  }
+];
+
+const SPEECH_PACE_PROFILES = [
+  {
+    id: "natural",
+    label: "Doğal (1.4 sn)",
+    desc: "Normal nefes ve virgül duraksamalarında cümleyi bölmez (önerilen)",
+    customerPauseMs: 850,
+    customerSoftMs: 6500,
+    customerHardMs: 11000,
+    agentPauseMs: 1400,
+    agentSoftMs: 9500,
+    agentHardMs: 15000
+  },
+  {
+    id: "fast",
+    label: "Hızlı (0.8 sn)",
+    desc: "Kısa soru-cevap ve hızlı diyaloglar için düşük gecikme",
+    customerPauseMs: 550,
+    customerSoftMs: 3200,
+    customerHardMs: 5500,
+    agentPauseMs: 800,
+    agentSoftMs: 4800,
+    agentHardMs: 8000
+  },
+  {
+    id: "long_read",
+    label: "Uzun Okuma (2.2 sn)",
+    desc: "Sözleşme, KVKK ve uzun metin okumalarında duraksamaları tolere eder",
+    customerPauseMs: 1100,
+    customerSoftMs: 8000,
+    customerHardMs: 14000,
+    agentPauseMs: 2200,
+    agentSoftMs: 18000,
+    agentHardMs: 28000
+  },
+  {
+    id: "manual_ptt",
+    label: "Bas-Konuş (Manuel)",
+    desc: "Temsilci 'Kayda Başla' diyip bitirince gönderir; arada istediği kadar duraksayabilir",
+    customerPauseMs: 900,
+    customerSoftMs: 6500,
+    customerHardMs: 11000,
+    agentPauseMs: 999999,
+    agentSoftMs: 999999,
+    agentHardMs: 60000
   }
 ];
 
@@ -178,6 +227,17 @@ export default function LiveTranslatorPanel({
     }
     return "customer_only";
   });
+  const [speechPaceMode, setSpeechPaceMode] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("aida_translator_speech_pace");
+      if (SPEECH_PACE_PROFILES.some((p) => p.id === saved)) {
+        return saved;
+      }
+    }
+    return "natural";
+  });
+  const [isManualPttRecording, setIsManualPttRecording] = useState(false);
+  const [manualPttSec, setManualPttSec] = useState(0);
   const [showTextInput, setShowTextInput] = useState(true);
   const [manualTrText, setManualTrText] = useState("");
   const [sendingManualText, setSendingManualText] = useState(false);
@@ -199,12 +259,17 @@ export default function LiveTranslatorPanel({
   const feedEndRef = useRef(null);
   const lastCustomerTextRef = useRef("");
   const lastAgentTextRef = useRef("");
+  const recentCustomerContextRef = useRef([]);
+  const recentAgentContextRef = useRef([]);
   const lastDetectedCustomerLangRef = useRef("");
   const isListeningCustomerRef = useRef(false);
   const customerLangRef = useRef(customerLang);
   const autoVoiceTtsRef = useRef(autoVoiceTts);
   const customerVoiceTtsRef = useRef(customerVoiceTts);
   const ttsOutputModeRef = useRef(ttsOutputMode);
+  const speechPaceModeRef = useRef(speechPaceMode);
+  const isManualPttRecordingRef = useRef(false);
+  const manualPttTimerRef = useRef(null);
   const isPlayingTtsRef = useRef(false);
   const isPlayingLocalOnlyTtsRef = useRef(false);
   const isPanelOpenRef = useRef(isPanelOpen);
@@ -243,7 +308,12 @@ export default function LiveTranslatorPanel({
       setTranslatorNotice(null);
       lastCustomerTextRef.current = "";
       lastAgentTextRef.current = "";
+      recentCustomerContextRef.current = [];
+      recentAgentContextRef.current = [];
       lastDetectedCustomerLangRef.current = "";
+      isManualPttRecordingRef.current = false;
+      setIsManualPttRecording(false);
+      setManualPttSec(0);
     }
     if (callId) {
       prevCallIdRef.current = callId;
@@ -290,6 +360,27 @@ export default function LiveTranslatorPanel({
   }, [ttsOutputMode]);
 
   useEffect(() => {
+    speechPaceModeRef.current = speechPaceMode;
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("aida_translator_speech_pace", speechPaceMode);
+      } catch (e) {}
+    }
+    if (speechPaceMode !== "manual_ptt" && isManualPttRecordingRef.current) {
+      isManualPttRecordingRef.current = false;
+      setIsManualPttRecording(false);
+      setManualPttSec(0);
+      if (manualPttTimerRef.current) {
+        clearInterval(manualPttTimerRef.current);
+        manualPttTimerRef.current = null;
+      }
+      if (agentVadRef.current?.resetManualPtt) {
+        agentVadRef.current.resetManualPtt();
+      }
+    }
+  }, [speechPaceMode]);
+
+  useEffect(() => {
     autoVoiceTtsRef.current = autoVoiceTts;
     if (callStatus === "InCall" && isActiveInstance && isPanelOpen) {
       webphoneManager.setRawMicSuppressed(autoVoiceTts && ttsOutputMode !== "agent_only");
@@ -313,6 +404,9 @@ export default function LiveTranslatorPanel({
       if (typeof d.autoVoiceTts === "boolean") setAutoVoiceTts(d.autoVoiceTts);
       if (typeof d.customerVoiceTts === "boolean") setCustomerVoiceTts(d.customerVoiceTts);
       if (d.ttsOutputMode) setTtsOutputMode(d.ttsOutputMode);
+      if (d.speechPaceMode && SPEECH_PACE_PROFILES.some((p) => p.id === d.speechPaceMode)) {
+        setSpeechPaceMode(d.speechPaceMode);
+      }
     };
     window.addEventListener("LIVE_TRANSLATOR_SYNC_ITEM", handleSyncItem);
     window.addEventListener("LIVE_TRANSLATOR_SYNC_SETTINGS", handleSyncSettings);
@@ -454,6 +548,26 @@ export default function LiveTranslatorPanel({
       }
     };
 
+    const flushManualPtt = (shouldSend = true) => {
+      const chunksToEncode = activeChunks;
+      const samplesToEncode = activeSamples;
+      activeChunks = [];
+      activeSamples = 0;
+      preRoll = [];
+      isSpeaking = false;
+      voicedMs = 0;
+      silenceMs = 0;
+      utteranceMs = 0;
+      consecutiveVoiceFrames = 0;
+      if (!shouldSend || chunksToEncode.length === 0 || samplesToEncode < 1600) {
+        return;
+      }
+      const wavB64 = encodeInt16ChunksToWavBase64(chunksToEncode, samplesToEncode, 16000);
+      if (wavB64 && role === "agent") {
+        dispatchAgentWavBase64(wavB64);
+      }
+    };
+
     processor.onaudioprocess = (ev) => {
       if (!isListeningCustomerRef.current) return;
 
@@ -468,7 +582,7 @@ export default function LiveTranslatorPanel({
 
       // Skip agent mic if agent muted their phone line
       if (role === "agent" && !activeTrack.enabled) {
-        if (isSpeaking) flushUtterance(0);
+        if (isSpeaking && speechPaceModeRef.current !== "manual_ptt") flushUtterance(0);
         return;
       }
 
@@ -478,6 +592,30 @@ export default function LiveTranslatorPanel({
       if (!pcm16.length) return;
 
       const frameMs = (pcm16.length / 16000) * 1000;
+
+      // Manual Push-to-Talk mode for Agent: record continuously while active, never auto-split on pauses
+      if (role === "agent" && speechPaceModeRef.current === "manual_ptt") {
+        if (!isManualPttRecordingRef.current) {
+          return;
+        }
+        activeChunks.push(pcm16);
+        activeSamples += pcm16.length;
+        utteranceMs += frameMs;
+        voicedMs += frameMs;
+        if (utteranceMs >= 60000) {
+          // Safety cap at 60s to bound memory
+          isManualPttRecordingRef.current = false;
+          setIsManualPttRecording(false);
+          setManualPttSec(0);
+          if (manualPttTimerRef.current) {
+            clearInterval(manualPttTimerRef.current);
+            manualPttTimerRef.current = null;
+          }
+          flushManualPtt(true);
+        }
+        return;
+      }
+
       const { rms, peak } = computeInt16Stats(pcm16);
 
       if (!isSpeaking && rms < noiseFloor * 1.8) {
@@ -525,15 +663,16 @@ export default function LiveTranslatorPanel({
         silenceMs += frameMs;
       }
 
-      const isAgentAutoTts = role === "agent" && Boolean(autoVoiceTtsRef.current);
-      const pauseFlushMs = role === "customer" ? 380 : isAgentAutoTts ? 620 : 430;
-      const softClauseMs = role === "customer" ? 1900 : isAgentAutoTts ? 4000 : 2300;
-      const hardMaxMs = role === "customer" ? 2900 : isAgentAutoTts ? 5400 : 3300;
+      const paceCfg =
+        SPEECH_PACE_PROFILES.find((p) => p.id === speechPaceModeRef.current) || SPEECH_PACE_PROFILES[0];
+      const pauseFlushMs = role === "customer" ? paceCfg.customerPauseMs : paceCfg.agentPauseMs;
+      const softClauseMs = role === "customer" ? paceCfg.customerSoftMs : paceCfg.agentSoftMs;
+      const hardMaxMs = role === "customer" ? paceCfg.customerHardMs : paceCfg.agentHardMs;
 
       if (silenceMs >= pauseFlushMs) {
         flushUtterance(1);
-      } else if (utteranceMs >= softClauseMs && silenceMs >= 120) {
-        // Clean mid-sentence split at natural word boundary so long customer speeches stream every ~2s
+      } else if (utteranceMs >= softClauseMs && silenceMs >= 260) {
+        // Natural clause boundary split only after prolonged continuous speech
         flushUtterance(2);
       } else if (utteranceMs >= hardMaxMs) {
         flushUtterance(2);
@@ -543,9 +682,13 @@ export default function LiveTranslatorPanel({
     return {
       trackId: activeTrack.id,
       track: activeTrack,
+      flushManualPtt,
+      resetManualPtt: () => flushManualPtt(false),
       flushAndClose: () => {
         try {
-          if (isSpeaking && voicedMs >= 220) {
+          if (role === "agent" && speechPaceModeRef.current === "manual_ptt") {
+            flushManualPtt(false);
+          } else if (isSpeaking && voicedMs >= 220) {
             flushUtterance(0);
           }
         } catch (e) {}
@@ -638,6 +781,13 @@ export default function LiveTranslatorPanel({
     isListeningCustomerRef.current = false;
     setIsListeningCustomer(false);
     setIsCustomerSpeaking(false);
+    isManualPttRecordingRef.current = false;
+    setIsManualPttRecording(false);
+    setManualPttSec(0);
+    if (manualPttTimerRef.current) {
+      clearInterval(manualPttTimerRef.current);
+      manualPttTimerRef.current = null;
+    }
 
     if (streamPollIntervalRef.current) {
       clearInterval(streamPollIntervalRef.current);
@@ -762,6 +912,7 @@ export default function LiveTranslatorPanel({
 
     const reqSrcLang = customerLangRef.current || customerLang;
     const shouldSpeakCustomerTr = Boolean(canVoiceInterpret && customerVoiceTtsRef.current);
+    const prevCustomerCtx = recentCustomerContextRef.current.slice(-2).join(" ");
 
     const fetchPromise = postTranslatorJson("/api/live-translator/translate-audio", {
       audio_base64: wavB64,
@@ -770,7 +921,8 @@ export default function LiveTranslatorPanel({
       source_lang: reqSrcLang,
       target_lang: agentLang,
       generate_tts: shouldSpeakCustomerTr,
-      call_id: callIdRef.current
+      call_id: callIdRef.current,
+      previous_context: prevCustomerCtx || undefined
     });
 
     const prevChain = customerOrderChainRef.current;
@@ -788,7 +940,9 @@ export default function LiveTranslatorPanel({
           return;
         }
         if (data.original_text) {
-          lastCustomerTextRef.current = data.original_text.trim();
+          const cleanOrig = data.original_text.trim();
+          lastCustomerTextRef.current = cleanOrig;
+          recentCustomerContextRef.current = [...recentCustomerContextRef.current.slice(-1), cleanOrig];
         }
 
         const resolvedSrcLang = String(data.detected_lang || data.source_lang || reqSrcLang || "en")
@@ -844,6 +998,7 @@ export default function LiveTranslatorPanel({
 
     const activeTargetLang = resolveEffectiveTargetLang();
     const shouldAutoSpeakTts = Boolean(canVoiceInterpret && autoVoiceTtsRef.current);
+    const prevAgentCtx = recentAgentContextRef.current.slice(-2).join(" ");
 
     const fetchPromise = postTranslatorJson("/api/live-translator/translate-audio", {
       audio_base64: wavB64,
@@ -852,7 +1007,8 @@ export default function LiveTranslatorPanel({
       source_lang: "tr",
       target_lang: activeTargetLang,
       generate_tts: shouldAutoSpeakTts,
-      call_id: callIdRef.current
+      call_id: callIdRef.current,
+      previous_context: prevAgentCtx || undefined
     });
 
     const prevChain = agentOrderChainRef.current;
@@ -870,7 +1026,9 @@ export default function LiveTranslatorPanel({
           return;
         }
         if (data.original_text) {
-          lastAgentTextRef.current = data.original_text.trim();
+          const cleanAgentOrig = data.original_text.trim();
+          lastAgentTextRef.current = cleanAgentOrig;
+          recentAgentContextRef.current = [...recentAgentContextRef.current.slice(-1), cleanAgentOrig];
         }
 
         const newItem = {
@@ -1021,6 +1179,43 @@ export default function LiveTranslatorPanel({
     return null;
   }
 
+  const handleStartManualPtt = async () => {
+    if (callStatus !== "InCall") return;
+    await ensureStreamsBound();
+    if (agentVadRef.current?.resetManualPtt) {
+      agentVadRef.current.resetManualPtt();
+    }
+    isManualPttRecordingRef.current = true;
+    setIsManualPttRecording(true);
+    setManualPttSec(0);
+    if (manualPttTimerRef.current) clearInterval(manualPttTimerRef.current);
+    manualPttTimerRef.current = setInterval(() => {
+      setManualPttSec((s) => s + 1);
+    }, 1000);
+  };
+
+  const handleStopManualPtt = (shouldSend = true) => {
+    isManualPttRecordingRef.current = false;
+    setIsManualPttRecording(false);
+    setManualPttSec(0);
+    if (manualPttTimerRef.current) {
+      clearInterval(manualPttTimerRef.current);
+      manualPttTimerRef.current = null;
+    }
+    if (agentVadRef.current?.flushManualPtt) {
+      agentVadRef.current.flushManualPtt(shouldSend);
+    }
+  };
+
+  const activePaceObj =
+    SPEECH_PACE_PROFILES.find((p) => p.id === speechPaceMode) || SPEECH_PACE_PROFILES[0];
+
+  const handleClearStream = () => {
+    setItems([]);
+    recentCustomerContextRef.current = [];
+    recentAgentContextRef.current = [];
+  };
+
   return (
     <div
       className={
@@ -1154,6 +1349,36 @@ export default function LiveTranslatorPanel({
             </button>
           )}
 
+          {/* Speech Pace / Pause Mode Selector (Doğal / Hızlı / Uzun Okuma / Bas-Konuş) */}
+          <div
+            className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700"
+            title={activePaceObj.desc}
+          >
+            <label htmlFor="live-translator-pace-select" className="text-[10px] font-bold text-slate-400">
+              Ritim:
+            </label>
+            <select
+              id="live-translator-pace-select"
+              value={speechPaceMode}
+              onChange={(e) => {
+                const nextPace = e.target.value;
+                setSpeechPaceMode(nextPace);
+                broadcastSettingPatch({ speechPaceMode: nextPace });
+              }}
+              className="bg-transparent text-[11px] font-bold text-slate-800 dark:text-white focus:outline-none cursor-pointer"
+            >
+              {SPEECH_PACE_PROFILES.map((p) => (
+                <option
+                  key={p.id}
+                  value={p.id}
+                  className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
+                >
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Customer Foreign Language Selector */}
           <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
             <label htmlFor="live-translator-lang-select" className="text-[10px] font-bold text-slate-400">
@@ -1193,7 +1418,7 @@ export default function LiveTranslatorPanel({
             <button
               type="button"
               aria-label="Konuşma akışını temizle"
-              onClick={() => setItems([])}
+              onClick={handleClearStream}
               className="p-1.5 rounded-xl text-slate-400 hover:text-rose-500 border border-slate-200 dark:border-slate-800 transition-colors"
               title="Konuşma Akışını Temizle"
             >
@@ -1410,6 +1635,68 @@ export default function LiveTranslatorPanel({
         )}
         <div ref={feedEndRef} />
       </div>
+
+      {/* Manual Push-to-Talk Bar for Long Readings (Bas-Konuş / Kaydet & Gönder) */}
+      {speechPaceMode === "manual_ptt" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/80">
+          {!isManualPttRecording ? (
+            <>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`p-1.5 rounded-lg ${lightBg} ${text} shrink-0`}>
+                  <Mic size={14} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-extrabold text-slate-800 dark:text-white leading-tight">
+                    Bas-Konuş (Manuel Okuma) Modu
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    Duraksasanız da cümle bölünmez; bitirince tek parça çevrilir.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={callStatus !== "InCall"}
+                onClick={handleStartManualPtt}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} disabled:opacity-40 transition-all shrink-0 cursor-pointer shadow-sm`}
+                title={callStatus === "InCall" ? "Uzun metin okumak için kayda başla" : "Aktif görüşme sırasında kullanılabilir"}
+              >
+                <Mic size={13} aria-hidden="true" />
+                <span>Kayda Başla</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                  Dinleniyor • {String(Math.floor(manualPttSec / 60)).padStart(2, "0")}:{String(manualPttSec % 60).padStart(2, "0")}
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 hidden sm:inline">
+                  (İstediğiniz kadar duraksayabilirsiniz)
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleStopManualPtt(false)}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all cursor-pointer"
+                >
+                  İptal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStopManualPtt(true)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-white ${bg} ${hover} transition-all cursor-pointer shadow-sm`}
+                >
+                  <Send size={13} aria-hidden="true" />
+                  <span>{autoVoiceTts ? "Bitir & Seslendir" : "Bitir & Çevir"}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Mode 2: Type Turkish -> Translate & Speak Foreign TTS Directly */}
       {canVoiceInterpret && showTextInput && (
