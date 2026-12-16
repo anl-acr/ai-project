@@ -233,6 +233,9 @@ export default function LiveTranslatorPanel({
   const [isCustomerSpeaking, setIsCustomerSpeaking] = useState(false);
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
   const [isPipTranslatorTakingOver, setIsPipTranslatorTakingOver] = useState(false);
+  const effectiveIsActiveInstance = compactPip
+    ? isActiveInstance
+    : Boolean(isActiveInstance && !isPipTranslatorTakingOver);
   const [items, setItems] = useState(() => {
     if (typeof window !== "undefined" && callId && window.__aidaLiveTranslatorCache?.[callId]) {
       return [...window.__aidaLiveTranslatorCache[callId]];
@@ -500,8 +503,6 @@ export default function LiveTranslatorPanel({
     window.addEventListener("WEBPHONE_PIP_TRANSLATOR_STATE", handlePipTakeover);
     return () => window.removeEventListener("WEBPHONE_PIP_TRANSLATOR_STATE", handlePipTakeover);
   }, [compactPip]);
-
-  const effectiveIsActiveInstance = compactPip ? isActiveInstance : Boolean(isActiveInstance && !isPipTranslatorTakingOver);
 
   useEffect(() => {
     autoVoiceTtsRef.current = autoVoiceTts;
