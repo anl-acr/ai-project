@@ -56,44 +56,44 @@ const TTS_OUTPUT_MODES = [
 const SPEECH_PACE_PROFILES = [
   {
     id: "natural",
-    label: "Doğal (1.4 sn)",
-    desc: "Normal nefes ve virgül duraksamalarında cümleyi bölmez (önerilen)",
-    customerPauseMs: 850,
-    customerSoftMs: 6500,
-    customerHardMs: 11000,
-    agentPauseMs: 1400,
-    agentSoftMs: 9500,
-    agentHardMs: 15000
+    label: "Doğal (1.0 sn)",
+    desc: "Normal nefes duraksamalarını tolere eder, cümleyi beklemeden akıcı gönderir (önerilen)",
+    customerPauseMs: 800,
+    customerSoftMs: 5200,
+    customerHardMs: 9000,
+    agentPauseMs: 1000,
+    agentSoftMs: 4600,
+    agentHardMs: 8500
   },
   {
     id: "fast",
-    label: "Hızlı (0.8 sn)",
-    desc: "Kısa soru-cevap ve hızlı diyaloglar için düşük gecikme",
-    customerPauseMs: 550,
-    customerSoftMs: 3200,
-    customerHardMs: 5500,
-    agentPauseMs: 800,
-    agentSoftMs: 4800,
-    agentHardMs: 8000
+    label: "Hızlı (0.65 sn)",
+    desc: "Kısa soru-cevap ve anlık diyaloglar için en düşük gecikme",
+    customerPauseMs: 500,
+    customerSoftMs: 3000,
+    customerHardMs: 5000,
+    agentPauseMs: 650,
+    agentSoftMs: 3200,
+    agentHardMs: 5500
   },
   {
     id: "long_read",
-    label: "Uzun Okuma (2.2 sn)",
+    label: "Uzun Okuma (2.0 sn)",
     desc: "Sözleşme, KVKK ve uzun metin okumalarında duraksamaları tolere eder",
-    customerPauseMs: 1100,
-    customerSoftMs: 8000,
-    customerHardMs: 14000,
-    agentPauseMs: 2200,
-    agentSoftMs: 18000,
-    agentHardMs: 28000
+    customerPauseMs: 1000,
+    customerSoftMs: 7500,
+    customerHardMs: 13000,
+    agentPauseMs: 2000,
+    agentSoftMs: 14000,
+    agentHardMs: 22000
   },
   {
     id: "manual_ptt",
     label: "Bas-Konuş (Manuel)",
     desc: "Temsilci 'Kayda Başla' diyip bitirince gönderir; arada istediği kadar duraksayabilir",
-    customerPauseMs: 900,
-    customerSoftMs: 6500,
-    customerHardMs: 11000,
+    customerPauseMs: 850,
+    customerSoftMs: 5500,
+    customerHardMs: 9500,
     agentPauseMs: 999999,
     agentSoftMs: 999999,
     agentHardMs: 60000
@@ -205,6 +205,7 @@ export default function LiveTranslatorPanel({
 
   const [isListeningCustomer, setIsListeningCustomer] = useState(false);
   const [isCustomerSpeaking, setIsCustomerSpeaking] = useState(false);
+  const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
   const [items, setItems] = useState([]);
   const [processingCustomerChunk, setProcessingCustomerChunk] = useState(false);
   const [processingAgentSpeech, setProcessingAgentSpeech] = useState(false);
@@ -498,16 +499,21 @@ export default function LiveTranslatorPanel({
     let activeSamples = 0;
     let isSpeaking = false;
     let consecutiveVoiceFrames = 0;
+    let resumeVoiceFrames = 0;
     let voicedMs = 0;
     let silenceMs = 0;
     let utteranceMs = 0;
-    let noiseFloor = role === "customer" ? 110 : 75;
+    let noiseFloor = role === "customer" ? 110 : 85;
     let speakingUiState = false;
 
-    const updateCustomerSpeakingBadge = (val) => {
-      if (role === "customer" && speakingUiState !== val) {
+    const updateSpeakingBadge = (val) => {
+      if (speakingUiState !== val) {
         speakingUiState = val;
-        setIsCustomerSpeaking(val);
+        if (role === "customer") {
+          setIsCustomerSpeaking(val);
+        } else {
+          setIsAgentSpeaking(val);
+        }
       }
     };
 
@@ -520,7 +526,8 @@ export default function LiveTranslatorPanel({
         silenceMs = 0;
         utteranceMs = 0;
         consecutiveVoiceFrames = 0;
-        updateCustomerSpeakingBadge(false);
+        resumeVoiceFrames = 0;
+        updateSpeakingBadge(false);
         return;
       }
 
@@ -536,7 +543,8 @@ export default function LiveTranslatorPanel({
       silenceMs = 0;
       utteranceMs = 0;
       consecutiveVoiceFrames = 0;
-      updateCustomerSpeakingBadge(false);
+      resumeVoiceFrames = 0;
+      updateSpeakingBadge(false);
 
       const wavB64 = encodeInt16ChunksToWavBase64(chunksToEncode, samplesToEncode, 16000);
       if (!wavB64) return;
@@ -618,15 +626,17 @@ export default function LiveTranslatorPanel({
 
       const { rms, peak } = computeInt16Stats(pcm16);
 
-      if (!isSpeaking && rms < noiseFloor * 1.8) {
-        noiseFloor = Math.max(45, Math.min(360, noiseFloor * 0.96 + rms * 0.04));
-      }
-
-      const minRms = role === "customer" ? 210 : 250;
-      const minPeak = role === "customer" ? 650 : 760;
+      const minRms = role === "customer" ? 210 : 270;
+      const minPeak = role === "customer" ? 650 : 820;
       const hasVoice =
-        rms > Math.max(minRms, noiseFloor * 2.25) &&
-        peak > Math.max(minPeak, noiseFloor * 3.8);
+        rms > Math.max(minRms, noiseFloor * 2.3) &&
+        peak > Math.max(minPeak, noiseFloor * 3.9);
+
+      // Adapt ambient noise floor during non-voice frames so fan/room hum never traps the VAD
+      if (!hasVoice && rms < noiseFloor * 1.9) {
+        const alpha = isSpeaking ? 0.015 : 0.04;
+        noiseFloor = Math.max(45, Math.min(420, noiseFloor * (1 - alpha) + rms * alpha));
+      }
 
       if (!isSpeaking) {
         preRoll.push(pcm16);
@@ -635,7 +645,7 @@ export default function LiveTranslatorPanel({
         }
         if (hasVoice) {
           consecutiveVoiceFrames += 1;
-          if (consecutiveVoiceFrames >= 2 || rms > Math.max(420, noiseFloor * 3.5)) {
+          if (consecutiveVoiceFrames >= 2 || rms > Math.max(440, noiseFloor * 3.5)) {
             isSpeaking = true;
             activeChunks = [...preRoll];
             activeSamples = activeChunks.reduce((acc, c) => acc + c.length, 0);
@@ -643,7 +653,8 @@ export default function LiveTranslatorPanel({
             voicedMs = frameMs * consecutiveVoiceFrames;
             utteranceMs = (activeSamples / 16000) * 1000;
             silenceMs = 0;
-            updateCustomerSpeakingBadge(true);
+            resumeVoiceFrames = 0;
+            updateSpeakingBadge(true);
           }
         } else {
           consecutiveVoiceFrames = 0;
@@ -658,8 +669,21 @@ export default function LiveTranslatorPanel({
 
       if (hasVoice) {
         voicedMs += frameMs;
-        silenceMs = 0;
+        // Hysteresis: once silence started (>=140ms), ignore single-frame clicks/breaths; require 2 real speech frames or strong speech to reset silence
+        if (silenceMs >= 140) {
+          resumeVoiceFrames += 1;
+          if (resumeVoiceFrames >= 2 || rms > Math.max(460, noiseFloor * 3.3)) {
+            silenceMs = 0;
+            resumeVoiceFrames = 0;
+          } else {
+            silenceMs += frameMs;
+          }
+        } else {
+          silenceMs = 0;
+          resumeVoiceFrames = 0;
+        }
       } else {
+        resumeVoiceFrames = 0;
         silenceMs += frameMs;
       }
 
@@ -671,8 +695,8 @@ export default function LiveTranslatorPanel({
 
       if (silenceMs >= pauseFlushMs) {
         flushUtterance(1);
-      } else if (utteranceMs >= softClauseMs && silenceMs >= 260) {
-        // Natural clause boundary split only after prolonged continuous speech
+      } else if (utteranceMs >= softClauseMs && silenceMs >= 200) {
+        // Natural clause boundary split during prolonged continuous speech
         flushUtterance(2);
       } else if (utteranceMs >= hardMaxMs) {
         flushUtterance(2);
@@ -682,6 +706,11 @@ export default function LiveTranslatorPanel({
     return {
       trackId: activeTrack.id,
       track: activeTrack,
+      flushNow: () => {
+        if (isSpeaking && voicedMs >= 220) {
+          flushUtterance(0);
+        }
+      },
       flushManualPtt,
       resetManualPtt: () => flushManualPtt(false),
       flushAndClose: () => {
@@ -692,7 +721,7 @@ export default function LiveTranslatorPanel({
             flushUtterance(0);
           }
         } catch (e) {}
-        updateCustomerSpeakingBadge(false);
+        updateSpeakingBadge(false);
         try {
           processor.onaudioprocess = null;
           source.disconnect();
@@ -781,6 +810,7 @@ export default function LiveTranslatorPanel({
     isListeningCustomerRef.current = false;
     setIsListeningCustomer(false);
     setIsCustomerSpeaking(false);
+    setIsAgentSpeaking(false);
     isManualPttRecordingRef.current = false;
     setIsManualPttRecording(false);
     setManualPttSec(0);
@@ -1238,8 +1268,27 @@ export default function LiveTranslatorPanel({
           {isListeningCustomer && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
               <Radio size={10} className="animate-pulse" aria-hidden="true" />
-              {isCustomerSpeaking ? "Müşteri konuşuyor..." : "Canlı Dinleniyor"}
+              {playingTtsId
+                ? "Seslendiriliyor..."
+                : processingAgentSpeech
+                  ? "Sözünüz çevriliyor..."
+                  : isAgentSpeaking
+                    ? "Siz konuşuyorsunuz..."
+                    : isCustomerSpeaking
+                      ? "Müşteri konuşuyor..."
+                      : "Canlı Dinleniyor"}
             </span>
+          )}
+          {isListeningCustomer && isAgentSpeaking && speechPaceMode !== "manual_ptt" && (
+            <button
+              type="button"
+              onClick={() => agentVadRef.current?.flushNow?.()}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bg} ${hover} text-white shadow-sm transition-all`}
+              title="Duraksamayı beklemeden konuştuğunuz cümleyi hemen çevirip müşteriye gönder"
+            >
+              <Send size={10} aria-hidden="true" />
+              <span>Hemen Gönder</span>
+            </button>
           )}
           {(processingCustomerChunk || processingAgentSpeech || sendingManualText) && (
             <Loader2 size={13} className={`animate-spin ${text}`} aria-hidden="true" />
