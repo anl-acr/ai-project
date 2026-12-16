@@ -28,6 +28,7 @@ import {
   PhoneCall,
   BarChart3,
   Sliders,
+  Languages,
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 
@@ -282,6 +283,50 @@ const TASK_CATALOG = [
       elevenlabs: ["EXAVITQu4vr4xnSDxMaL"],
     },
   },
+  {
+    id: "live_translator_tts",
+    title: "Web Telefon Canlı Çeviri — Ses Sentezi (TTS)",
+    desc: "Canlı görüşmede müşteriye giden çevrilmiş sesin motorunu ve ses profilini belirler. Mevcut bir AI Asistanın sesini (ElevenLabs / OpenAI / Gemini) tek tıkla bağlayabilirsiniz.",
+    savingBadge: "Canlı Ses Profili",
+    icon: Languages,
+    providers: [
+      { value: "ai_agent", label: "AI Asistan Ses Profilini Kullan (Önerilen)" },
+      { value: "auto", label: "Otomatik Yedekli (ElevenLabs → OpenAI → Gemini → Edge)" },
+      { value: "elevenlabs", label: "ElevenLabs (En Doğal Çok Dilli İnsan Sesi)" },
+      { value: "openai", label: "OpenAI TTS (gpt-4o-mini-tts • Doğal Ton)" },
+      { value: "gemini", label: "Google Gemini 2.5 Native TTS" },
+      { value: "edge_tts", label: "Microsoft Edge Neural (Ücretsiz / 0 Token)" },
+    ],
+    defaultModelsByProvider: {
+      ai_agent: [""],
+      auto: [""],
+      elevenlabs: ["eleven_flash_v2_5", "eleven_multilingual_v2", "eleven_turbo_v2_5"],
+      openai: [
+        "gpt-4o-mini-tts:coral",
+        "gpt-4o-mini-tts:nova",
+        "gpt-4o-mini-tts:shimmer",
+        "gpt-4o-mini-tts:alloy",
+        "gpt-4o-mini-tts:onyx",
+        "gpt-4o-mini-tts:sage",
+        "tts-1-hd:nova",
+      ],
+      gemini: [
+        "Aoede (Dişi - Doğal)",
+        "Kore (Dişi - Yumuşak)",
+        "Puck (Erkek - Dinamik)",
+        "Charon (Erkek - Kurumsal)",
+        "Fenrir (Erkek - Derin)",
+      ],
+      edge_tts: [
+        "auto",
+        "en-US-AvaMultilingualNeural",
+        "en-US-AndrewMultilingualNeural",
+        "tr-TR-EmelNeural",
+        "tr-TR-AhmetNeural",
+        "de-DE-SeraphinaMultilingualNeural",
+      ],
+    },
+  },
 ];
 
 export default function AITaskRoutingSettings() {
@@ -305,6 +350,8 @@ export default function AITaskRoutingSettings() {
   const [pullMessage, setPullMessage] = useState(null);
 
   const [taskTestState, setTaskTestState] = useState({});
+  const [aiAgents, setAiAgents] = useState([]);
+  const [translatorTestLang, setTranslatorTestLang] = useState("en");
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState("");
 
@@ -380,10 +427,18 @@ export default function AITaskRoutingSettings() {
           }
         }
 
-        const cfgRes = await fetch("/api/settings/ai-task-routing", { headers: getTenantHeaders() });
+        const [cfgRes, agentsRes] = await Promise.all([
+          fetch("/api/settings/ai-task-routing", { headers: getTenantHeaders() }),
+          fetch("/api/settings/ai-agents", { headers: getTenantHeaders() }).catch(() => null),
+        ]);
         if (cfgRes.ok) {
           const cfgData = await cfgRes.json();
           setConfig((prev) => ({ ...prev, ...cfgData, tasks: { ...(prev.tasks || {}), ...(cfgData.tasks || {}) } }));
+        }
+        if (agentsRes?.ok) {
+          const agData = await agentsRes.json();
+          const agList = Array.isArray(agData) ? agData : (agData?.agents || []);
+          setAiAgents(agList);
         }
         await fetchStatus();
       } catch (e) {
@@ -487,10 +542,14 @@ export default function AITaskRoutingSettings() {
           body: JSON.stringify(config),
         });
       }
+      const testPayload = { mode: "task", task_id: taskId };
+      if (taskId === "live_translator_tts") {
+        testPayload.lang = translatorTestLang || "en";
+      }
       const res = await fetch("/api/settings/ai-task-routing/test", {
         method: "POST",
         headers: getTenantHeaders(),
-        body: JSON.stringify({ mode: "task", task_id: taskId }),
+        body: JSON.stringify(testPayload),
       });
       const data = await res.json();
       setTaskTestState((prev) => ({ ...prev, [taskId]: { loading: false, result: data } }));
@@ -510,11 +569,15 @@ export default function AITaskRoutingSettings() {
       if (field === "provider") {
         const meta = TASK_CATALOG.find((t) => t.id === taskId);
         const defaults = meta?.defaultModelsByProvider?.[value] || [];
-        if (value === "ollama" && statusData?.ollama?.models?.length > 0 && taskId !== "rag_embeddings") {
+        if (value === "ai_agent") {
+          nextModel = aiAgents[0]?.id || aiAgents[0]?.name || "";
+        } else if (value === "ollama" && statusData?.ollama?.models?.length > 0 && taskId !== "rag_embeddings") {
           const nonEmbed = statusData.ollama.models.find((m) => !m.name.includes("embed"));
           nextModel = nonEmbed ? nonEmbed.name : defaults[0] || "qwen2.5:1.5b";
         } else if (defaults.length > 0) {
           nextModel = defaults[0];
+        } else {
+          nextModel = "";
         }
       }
       return {
@@ -654,7 +717,7 @@ export default function AITaskRoutingSettings() {
         <div className="mt-4 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
           <ShieldCheck size={15} className={`${text} shrink-0 mt-0.5`} />
           <div>
-            <strong>Gerçek Zamanlı Ses Koruma Notu:</strong> Canlı Sesli AI Temsilci (Voice AI), WhatsApp Canlı Chatbot ve Canlı Simültane Tercüman milisaniyelik tepki süresi gerektirdiği için bu listeden bağımsızdır ve kendi ekranlarından yönetilmeye devam eder.
+            <strong>Gerçek Zamanlı Ses Koruma Notu:</strong> Canlı Sesli AI Temsilci (Voice AI) ve WhatsApp Canlı Chatbot kendi ekranlarından yönetilir; Web Telefon Canlı Çeviri ses sentezleme (TTS) profili ise aşağıdan mevcut bir AI Asistanın sesine veya dilediğiniz TTS motoruna bağlanabilir.
           </div>
         </div>
 
@@ -1162,6 +1225,30 @@ export default function AITaskRoutingSettings() {
                               : "⚠ Sunucuda Local TTS henüz kurulu değil — aşağıdan kurulum komutunu çalıştırın."}
                           </p>
                         )}
+                        {item.id === "live_translator_tts" && selectedProv === "ai_agent" && (() => {
+                          const linkedAg = aiAgents.find(
+                            (a) => String(a.id) === String(currentTask.model) || String(a.name) === String(currentTask.model)
+                          ) || aiAgents[0];
+                          if (!linkedAg) {
+                            return (
+                              <p className="text-[10px] font-semibold mt-1 text-amber-600 dark:text-amber-400">
+                                ⚠ Henüz tanımlı AI Asistan bulunamadı. Önce AI Asistanlar ekranından bir asistan oluşturun veya başka bir TTS sağlayıcısı seçin.
+                              </p>
+                            );
+                          }
+                          const agTts = String(
+                            linkedAg.tts_provider || (linkedAg.provider === "elevenlabs" || linkedAg.elevenlabs_voice_id ? "elevenlabs" : "google")
+                          ).toLowerCase();
+                          const agTtsLabel = agTts === "elevenlabs" ? "ElevenLabs TTS" : agTts === "openai" ? "OpenAI TTS" : "Google Gemini TTS";
+                          const agVoiceLabel = agTts === "elevenlabs"
+                            ? (linkedAg.elevenlabs_voice_id || "Varsayılan ElevenLabs Sesi")
+                            : (linkedAg.voice || (agTts === "openai" ? "coral" : "Aoede"));
+                          return (
+                            <p className={`text-[10px] font-semibold mt-1 ${text}`}>
+                              ✓ Bağlı Ses Profili: <strong>{linkedAg.name}</strong> • {agTtsLabel} • {agVoiceLabel}
+                            </p>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -1182,32 +1269,81 @@ export default function AITaskRoutingSettings() {
                       </select>
                     </div>
 
-                    {/* Model Input with Datalist */}
-                    <div className="lg:col-span-3">
-                      <input
-                        type="text"
-                        list={datalistId}
-                        aria-label={`${item.title} Model`}
-                        disabled={!canWrite}
-                        value={currentTask.model || ""}
-                        onChange={(e) => updateTaskField(item.id, "model", e.target.value)}
-                        placeholder="Model adı..."
-                        className={`w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border ${borderLight} text-slate-900 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
-                      />
-                      <datalist id={datalistId}>
-                        {modelOptions.map((mOpt) => (
-                          <option key={mOpt} value={mOpt} />
-                        ))}
-                      </datalist>
+                    {/* Model / AI Agent Voice Profile Selector */}
+                    <div className={item.id === "live_translator_tts" ? "lg:col-span-2" : "lg:col-span-3"}>
+                      {item.id === "live_translator_tts" && selectedProv === "ai_agent" ? (
+                        <select
+                          aria-label="Bağlı AI Asistan Ses Profili"
+                          disabled={!canWrite}
+                          value={currentTask.model || aiAgents[0]?.id || ""}
+                          onChange={(e) => updateTaskField(item.id, "model", e.target.value)}
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border ${borderLight} text-slate-900 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                        >
+                          {aiAgents.length === 0 ? (
+                            <option value="">AI Asistan bulunamadı</option>
+                          ) : (
+                            aiAgents.map((a) => {
+                              const aTts = String(
+                                a.tts_provider || (a.provider === "elevenlabs" || a.elevenlabs_voice_id ? "elevenlabs" : "google")
+                              ).toLowerCase();
+                              const aProvTag = aTts === "elevenlabs" ? "ElevenLabs" : aTts === "openai" ? "OpenAI" : "Gemini";
+                              return (
+                                <option key={a.id || a.name} value={a.id || a.name}>
+                                  {a.name} ({aProvTag})
+                                </option>
+                              );
+                            })
+                          )}
+                        </select>
+                      ) : item.id === "live_translator_tts" && selectedProv === "auto" ? (
+                        <div className="px-3 py-2 rounded-xl text-[11px] font-medium bg-slate-50/70 dark:bg-slate-800/60 border border-dashed border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                          Otomatik API sırası
+                        </div>
+                      ) : (
+                        <>
+                          <input
+                            type="text"
+                            list={datalistId}
+                            aria-label={`${item.title} Model`}
+                            disabled={!canWrite}
+                            value={currentTask.model || ""}
+                            onChange={(e) => updateTaskField(item.id, "model", e.target.value)}
+                            placeholder={item.id === "live_translator_tts" ? "Model veya ses adı..." : "Model adı..."}
+                            className={`w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border ${borderLight} text-slate-900 dark:text-white focus:outline-none focus:ring-2 ${ring}`}
+                          />
+                          <datalist id={datalistId}>
+                            {modelOptions.map((mOpt) => (
+                              <option key={mOpt} value={mOpt} />
+                            ))}
+                          </datalist>
+                        </>
+                      )}
                     </div>
 
-                    {/* Test Button */}
-                    <div className="lg:col-span-1 flex justify-end">
+                    {/* Test Button (+ Test Language Picker for Live Translator TTS) */}
+                    <div className={`${item.id === "live_translator_tts" ? "lg:col-span-2" : "lg:col-span-1"} flex items-center justify-end gap-1.5`}>
+                      {item.id === "live_translator_tts" && (
+                        <select
+                          aria-label="Test Dili"
+                          value={translatorTestLang}
+                          onChange={(e) => setTranslatorTestLang(e.target.value)}
+                          className={`px-2 py-2 rounded-xl text-[11px] font-bold bg-slate-50 dark:bg-slate-800 border ${borderLight} text-slate-700 dark:text-slate-200 focus:outline-none`}
+                          title="Ses önizleme dili"
+                        >
+                          <option value="en">EN</option>
+                          <option value="de">DE</option>
+                          <option value="tr">TR</option>
+                          <option value="ar">AR</option>
+                          <option value="fr">FR</option>
+                          <option value="ru">RU</option>
+                          <option value="es">ES</option>
+                        </select>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleTestTask(item.id)}
                         disabled={tState?.loading}
-                        className={`px-3 py-2 rounded-xl text-xs font-bold border ${borderLight} text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1 transition`}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold border ${borderLight} text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1 transition cursor-pointer shrink-0`}
                         title="Bu görevi seçili modelle canlı test et"
                       >
                         <Play size={12} />

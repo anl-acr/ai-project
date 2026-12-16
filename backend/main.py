@@ -2580,7 +2580,8 @@ DEFAULT_SETTINGS = {
             "api_wizard_assistant": {"provider": "gemini", "model": "gemini-2.5-flash", "enabled": True},
             "custom_report_generator": {"provider": "gemini", "model": "gemini-2.5-flash", "enabled": True},
             "pbx_config_assistant": {"provider": "gemini", "model": "gemini-2.5-flash", "enabled": True},
-            "announcement_tts": {"provider": "edge_tts", "model": "tr-TR-EmelNeural", "enabled": True}
+            "announcement_tts": {"provider": "edge_tts", "model": "tr-TR-EmelNeural", "enabled": True},
+            "live_translator_tts": {"provider": "auto", "model": "", "enabled": True}
         }
     }
 }
@@ -15165,7 +15166,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.55"
+CURRENT_SYSTEM_VERSION = "v3.16.56"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -18631,7 +18632,8 @@ async def _synthesize_gemini_native_tts_wav(
     voice: str,
     tone: str,
     speaking_rate: float,
-    gemini_key: str
+    gemini_key: str,
+    lang_code: str = "tr",
 ) -> bytes:
     """Synthesizes natural studio-grade audio via Google Gemini 2.5 Flash Native TTS (Aoede, Kore, Puck, Charon, Fenrir)."""
     if not gemini_key or not clean_text:
@@ -18656,13 +18658,26 @@ async def _synthesize_gemini_native_tts_wav(
             gemini_voice = "Aoede"
 
     tone_map = {
-        "normal": "doğal, akıcı ve kurumsal",
-        "calm": "sakin, yumuşak, dingin ve huzur veren",
-        "attractive": "sıcak, enerjik, samimi ve etkileyici",
-        "firm": "net, kurumsal, ciddi ve güven veren"
+        "normal": "natural, clear, warm, and professional",
+        "calm": "calm, gentle, and reassuring",
+        "attractive": "warm, energetic, and friendly",
+        "firm": "clear, formal, and confident"
     }
-    tone_desc = tone_map.get(str(tone or "normal").lower(), "doğal ve kurumsal")
-    prompt_text = f"Say in a {tone_desc} Turkish voice: {clean_text}"
+    lang_label_map = {
+        "tr": "Turkish",
+        "en": "English",
+        "de": "German",
+        "fr": "French",
+        "es": "Spanish",
+        "it": "Italian",
+        "nl": "Dutch",
+        "ar": "Arabic",
+        "ru": "Russian",
+    }
+    norm_lc = str(lang_code or "tr").strip().lower()[:2]
+    lang_english_name = lang_label_map.get(norm_lc, "Turkish")
+    tone_desc = tone_map.get(str(tone or "normal").lower(), "natural and clear")
+    prompt_text = f"Speak ONLY the following text in a {tone_desc} {lang_english_name} voice, without adding any extra words: {clean_text}"
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={gemini_key}"
     payload = {
@@ -30104,6 +30119,45 @@ async def test_ai_task_routing_endpoint(payload: dict, user_info: dict = Depends
                     "audio_mime": audio_mime,
                 }
             return {"status": "error", "latency_ms": ms, "message": "Ses sentezlenemedi."}
+
+        if task_id == "live_translator_tts":
+            test_lang = str(payload.get("lang") or "en").strip().lower()[:2]
+            sample_texts = {
+                "en": "Hello, thank you for calling. How may I assist you today?",
+                "tr": "Merhaba, bizi aradığınız için teşekkür ederiz. Size nasıl yardımcı olabilirim?",
+                "de": "Guten Tag, vielen Dank für Ihren Anruf. Wie kann ich Ihnen heute helfen?",
+                "fr": "Bonjour, merci pour votre appel. Comment puis-je vous aider aujourd'hui ?",
+                "ar": "مرحباً، شكراً لاتصالك بنا. كيف يمكنني مساعدتك اليوم؟",
+                "ru": "Здравствуйте, спасибо за ваш звонок. Чем я могу вам помочь сегодня?",
+                "es": "Hola, gracias por llamar. ¿Cómo puedo ayudarle hoy?",
+            }
+            sample_txt = sample_texts.get(test_lang, sample_texts["en"])
+            test_user_info = {"tenant_id": target_tenant}
+            tts_b64, tts_mime, tts_prov = await _synthesize_translator_tts_base64(
+                sample_txt,
+                test_lang,
+                user_info=test_user_info,
+            )
+            ms = int((time.time() - t0) * 1000)
+            if tts_b64:
+                rt_cfg = (get_ai_task_routing_config(target_tenant).get("tasks") or {}).get("live_translator_tts") or {}
+                configured_prov = str(rt_cfg.get("provider") or "auto")
+                configured_mod = str(rt_cfg.get("model") or "")
+                kb_size = round((len(tts_b64) * 3 / 4) / 1024, 1)
+                return {
+                    "status": "success",
+                    "latency_ms": ms,
+                    "provider_used": tts_prov or configured_prov,
+                    "model_used": configured_mod or test_lang.upper(),
+                    "preview": f"Canlı çeviri sesi ({test_lang.upper()}) başarıyla sentezlendi ({kb_size} KB • {tts_prov}).",
+                    "audio_base64": tts_b64,
+                    "audio_mime": tts_mime or "audio/mpeg",
+                }
+            return {
+                "status": "error",
+                "latency_ms": ms,
+                "message": "Canlı çeviri TTS sesi üretilemedi. Seçili sağlayıcının API anahtarını kontrol ediniz.",
+            }
 
         # Standard LLM text/JSON task test
         res = await generate_routed_text(
@@ -63562,6 +63616,27 @@ async def get_system_version_info():
                 "release_date": "16 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Web Telefon Canlı Çeviri TTS Yönlendirme & AI Asistan Ses Profili Bağlama",
+                "summary": "AI Görev & Model Yönlendirme Merkezi'ne 'Web Telefon Canlı Çeviri — Ses Sentezi (TTS)' görevi eklendi. Mevcut bir AI Asistanın ses profili (ElevenLabs / OpenAI / Google Gemini) tek tıkla Canlı Çeviri'ye bağlanabilir ve çok dilli canlı ses önizleme testi yapılabilir.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri & AI Yönlendirme",
+                        "title": "AI Asistan Ses Profilini Canlı Çeviriye Bağlama",
+                        "desc": "Seçilen AI Asistanın ElevenLabs (klonlanmış ses dahil), OpenAI (gpt-4o-mini-tts) veya Google Gemini 2.5 Native TTS ses ayarları doğrudan Web Telefon Canlı Çeviri çıkış sesinde kullanılır."
+                    },
+                    {
+                        "category": "Canlı Çeviri & AI Yönlendirme",
+                        "title": "Çok Dilli Anlık Ses Önizleme Testi (EN/DE/TR/AR/FR/RU/ES)",
+                        "desc": "AI Görev & Model Yönlendirme Merkezi üzerinden seçili ses profili tek tıkla farklı dillerde dinlenip müşteriyle birlikte onaylanabilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.55",
+                "commit_hash": live_commit,
+                "release_date": "16 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Dış Arama (Dialer) Hedeflerine 'Anons Oku & Kapat' ve 'Arama Akışına Git' Desteği",
                 "summary": "Outbound Dialer kampanyalarında çağrı yanıtlandığında hedeflerine 'Anons Oku & Kapat' (otomatik ses çalma ve kapatma) ve 'Arama Akışına Git' (görsel IVR/akış çalıştırma) eklendi; tüm hedef türleri için canlı seçim listeleri ve Asterisk dialplan bağlamı tamamlandı.",
                 "features": [
@@ -72113,14 +72188,144 @@ def _prepare_and_normalize_translator_wav(audio_bytes: bytes) -> tuple[bytes, by
     return audio_bytes, pcm_bytes, sample_rate, rms, peak
 
 
+_MULTILINGUAL_EDGE_TTS_VOICE_MAP = {
+    "tr": "tr-TR-EmelNeural",
+    "en": "en-US-AvaMultilingualNeural",
+    "de": "de-DE-SeraphinaMultilingualNeural",
+    "fr": "fr-FR-VivienneMultilingualNeural",
+    "es": "es-ES-XimenaNeural",
+    "it": "it-IT-IsabellaNeural",
+    "nl": "nl-NL-ColetteNeural",
+    "ar": "ar-SA-ZariyahNeural",
+    "ru": "ru-RU-SvetlanaNeural",
+}
+
+
+def _resolve_live_translator_tts_route(user_info: Optional[dict] = None) -> dict:
+    """
+    Resolves the configured TTS engine & voice profile for WebPhone Live Translation
+    from `ai_task_routing.tasks.live_translator_tts`.
+    When `provider == 'ai_agent'`, inherits the linked AI Agent's exact TTS provider,
+    voice / ElevenLabs voice_id, stability, similarity, style, and model.
+    """
+    tenant_id = (user_info or {}).get("tenant_id") or "tenant-default"
+    try:
+        from backend.services.ai_task_router import get_ai_task_routing_config
+        rt_cfg = get_ai_task_routing_config(tenant_id)
+        task_cfg = (rt_cfg.get("tasks") or {}).get("live_translator_tts") or {}
+    except Exception:
+        task_cfg = {}
+
+    cfg_provider = str(task_cfg.get("provider") or "auto").strip().lower()
+    cfg_model = str(task_cfg.get("model") or "").strip()
+
+    out = {
+        "mode": cfg_provider,
+        "provider": cfg_provider,
+        "model": cfg_model,
+        "voice": "",
+        "elevenlabs_voice_id": "",
+        "elevenlabs_model": "eleven_flash_v2_5",
+        "elevenlabs_stability": 0.5,
+        "elevenlabs_similarity": 0.75,
+        "elevenlabs_style": 0.0,
+        "openai_model": "gpt-4o-mini-tts",
+        "openai_voice": "coral",
+        "gemini_voice": "Aoede",
+        "edge_voice": "",
+        "agent_name": "",
+    }
+
+    if cfg_provider == "ai_agent":
+        agents = settings_db.get("ai_agents", []) or []
+        matched = None
+        if cfg_model:
+            for a in agents:
+                if not isinstance(a, dict):
+                    continue
+                if str(a.get("id") or "") == cfg_model or str(a.get("name") or "").strip().lower() == cfg_model.lower():
+                    matched = a
+                    break
+        if not matched and agents:
+            matched = next((a for a in agents if isinstance(a, dict) and a.get("status") != "disabled"), agents[0])
+
+        if isinstance(matched, dict):
+            out["agent_name"] = str(matched.get("name") or "").strip()
+            raw_tts = str(
+                matched.get("tts_provider")
+                or ("elevenlabs" if (matched.get("provider") == "elevenlabs" or matched.get("elevenlabs_voice_id")) else "google")
+            ).strip().lower()
+            if raw_tts in ("google", "gemini"):
+                out["provider"] = "gemini"
+                out["gemini_voice"] = str(matched.get("voice") or "Aoede").strip()
+            elif raw_tts == "elevenlabs":
+                out["provider"] = "elevenlabs"
+                out["elevenlabs_voice_id"] = str(matched.get("elevenlabs_voice_id") or "").strip()
+                a_mod = str(matched.get("model") or "").strip()
+                if a_mod in ("eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_multilingual_v2"):
+                    out["elevenlabs_model"] = a_mod
+                else:
+                    out["elevenlabs_model"] = "eleven_flash_v2_5"
+                try:
+                    out["elevenlabs_stability"] = float(matched.get("elevenlabs_stability", 0.5))
+                    out["elevenlabs_similarity"] = float(matched.get("elevenlabs_similarity", 0.75))
+                    out["elevenlabs_style"] = float(matched.get("elevenlabs_style", 0.0))
+                except Exception:
+                    pass
+            elif raw_tts == "openai":
+                out["provider"] = "openai"
+                v_raw = str(matched.get("voice") or "coral").lower()
+                oa_v = "coral"
+                for cand in ("coral", "nova", "shimmer", "alloy", "onyx", "echo", "fable", "sage", "ash"):
+                    if cand in v_raw:
+                        oa_v = cand
+                        break
+                out["openai_voice"] = oa_v
+                out["openai_model"] = "gpt-4o-mini-tts"
+            else:
+                out["provider"] = "auto"
+        else:
+            out["provider"] = "auto"
+    elif cfg_provider == "elevenlabs":
+        if cfg_model:
+            if "|" in cfg_model:
+                p1, p2 = [x.strip() for x in cfg_model.split("|", 1)]
+                if p1:
+                    out["elevenlabs_model"] = p1
+                if p2:
+                    out["elevenlabs_voice_id"] = p2
+            elif cfg_model in ("eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_multilingual_v2"):
+                out["elevenlabs_model"] = cfg_model
+            else:
+                out["elevenlabs_voice_id"] = cfg_model
+    elif cfg_provider == "openai":
+        if cfg_model:
+            low_m = cfg_model.lower()
+            for m_cand in ("gpt-4o-mini-tts", "tts-1-hd", "tts-1"):
+                if m_cand in low_m:
+                    out["openai_model"] = m_cand
+                    break
+            for v_cand in ("coral", "nova", "shimmer", "alloy", "onyx", "echo", "fable", "sage", "ash"):
+                if v_cand in low_m:
+                    out["openai_voice"] = v_cand
+                    break
+    elif cfg_provider in ("gemini", "google"):
+        out["provider"] = "gemini"
+        if cfg_model:
+            out["gemini_voice"] = cfg_model
+    elif cfg_provider == "edge_tts":
+        if cfg_model and cfg_model.lower() != "auto":
+            out["edge_voice"] = cfg_model
+
+    return out
+
+
 async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", user_info: Optional[dict] = None) -> tuple[str, str, str]:
     """
-    Synthesizes natural speech audio (MP3 base64) for real-time voice interpretation.
-    4-Tier Cascade:
-      1. ElevenLabs Multilingual v2 (up to 600 chars)
-      2. OpenAI TTS (tts-1 / nova, up to 1000 chars)
-      3. Microsoft Neural Edge-TTS (free unlimited neural voices, in-memory stream)
-      4. Google Translate TTS fallback (sentence-chunked if > 200 chars)
+    Synthesizes natural speech audio (MP3/WAV base64) for real-time WebPhone voice interpretation.
+    Respects `AI Görev & Model Yönlendirme Merkezi` (`live_translator_tts`), including linking
+    directly to any AI Agent's voice profile (ElevenLabs / OpenAI / Google Gemini Native TTS),
+    with automatic failover cascade so live calls never go mute.
     Returns: (audio_base64, mime_type, provider_used)
     """
     clean_text = (text or "").strip()
@@ -72130,81 +72335,170 @@ async def _synthesize_translator_tts_base64(text: str, lang_code: str = "tr", us
     tl = _normalize_detected_lang_code(lang_code, default="tr")
     keys = _resolve_translator_ai_keys(user_info)
     client = _get_translator_http_client()
+    route = _resolve_live_translator_tts_route(user_info)
+    primary = route["provider"]
+    agent_suffix = f" ({route['agent_name']})" if route.get("agent_name") else ""
 
-    # 1. Tier 1: ElevenLabs Multilingual v2 if API key is configured
-    try:
+    async def _try_elevenlabs() -> tuple[str, str, str]:
         el_key = keys["elevenlabs_key"]
-        if el_key:
-            voice_id = keys["elevenlabs_voice_id"]
+        if not el_key:
+            return "", "audio/mpeg", ""
+        voice_id = route.get("elevenlabs_voice_id") or keys["elevenlabs_voice_id"]
+        el_model = route.get("elevenlabs_model") or "eleven_flash_v2_5"
+        voice_settings = {
+            "stability": float(route.get("elevenlabs_stability", 0.5)),
+            "similarity_boost": float(route.get("elevenlabs_similarity", 0.75)),
+            "use_speaker_boost": True,
+        }
+        if float(route.get("elevenlabs_style", 0.0) or 0.0) > 0:
+            voice_settings["style"] = float(route["elevenlabs_style"])
+        try:
             url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?optimize_streaming_latency=4"
             r = await client.post(
                 url,
                 headers={"xi-api-key": el_key, "Content-Type": "application/json"},
                 json={
-                    "text": clean_text[:600],
-                    "model_id": "eleven_multilingual_v2",
-                    "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
+                    "text": clean_text[:650],
+                    "model_id": el_model,
+                    "voice_settings": voice_settings,
                 },
-                timeout=7.5
+                timeout=8.0,
             )
             if r.status_code == 200 and r.content:
-                return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg", "elevenlabs"
-    except Exception as el_err:
-        print(f"[LiveTranslator ElevenLabs TTS Fallback]: {el_err}")
+                return base64.b64encode(r.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/{el_model}{agent_suffix}"
+            # If flash model not enabled on legacy plan, retry multilingual v2 once
+            if el_model != "eleven_multilingual_v2":
+                r2 = await client.post(
+                    url,
+                    headers={"xi-api-key": el_key, "Content-Type": "application/json"},
+                    json={
+                        "text": clean_text[:650],
+                        "model_id": "eleven_multilingual_v2",
+                        "voice_settings": voice_settings,
+                    },
+                    timeout=8.0,
+                )
+                if r2.status_code == 200 and r2.content:
+                    return base64.b64encode(r2.content).decode("utf-8"), "audio/mpeg", f"elevenlabs/multilingual_v2{agent_suffix}"
+        except Exception as el_err:
+            print(f"[LiveTranslator ElevenLabs TTS Fallback]: {el_err}")
+        return "", "audio/mpeg", ""
 
-    # 2. Tier 2: OpenAI TTS (tts-1 / nova) if OpenAI key is configured
-    try:
+    async def _try_openai() -> tuple[str, str, str]:
         oa_key = keys["openai_key"]
-        if oa_key:
+        if not oa_key:
+            return "", "audio/mpeg", ""
+        oa_model = route.get("openai_model") or "gpt-4o-mini-tts"
+        oa_voice = route.get("openai_voice") or "coral"
+        try:
+            oa_payload = {
+                "model": oa_model,
+                "voice": oa_voice,
+                "input": clean_text[:1000],
+                "response_format": "mp3",
+            }
+            if oa_model == "gpt-4o-mini-tts":
+                oa_payload["instructions"] = "Speak naturally, warmly, and clearly like a professional customer service representative on a phone call."
             r_oa = await client.post(
                 "https://api.openai.com/v1/audio/speech",
                 headers={"Authorization": f"Bearer {oa_key}", "Content-Type": "application/json"},
-                json={
-                    "model": "tts-1",
-                    "voice": "nova",
-                    "input": clean_text[:1000],
-                    "response_format": "mp3"
-                },
-                timeout=7.5
+                json=oa_payload,
+                timeout=8.0,
             )
             if r_oa.status_code == 200 and r_oa.content:
-                return base64.b64encode(r_oa.content).decode("utf-8"), "audio/mpeg", "openai_tts"
-    except Exception as oa_err:
-        print(f"[LiveTranslator OpenAI TTS Fallback]: {oa_err}")
+                return base64.b64encode(r_oa.content).decode("utf-8"), "audio/mpeg", f"openai/{oa_model}:{oa_voice}{agent_suffix}"
+            if oa_model != "tts-1":
+                r_oa2 = await client.post(
+                    "https://api.openai.com/v1/audio/speech",
+                    headers={"Authorization": f"Bearer {oa_key}", "Content-Type": "application/json"},
+                    json={
+                        "model": "tts-1",
+                        "voice": "nova" if oa_voice not in ("alloy", "echo", "fable", "onyx", "nova", "shimmer") else oa_voice,
+                        "input": clean_text[:1000],
+                        "response_format": "mp3",
+                    },
+                    timeout=8.0,
+                )
+                if r_oa2.status_code == 200 and r_oa2.content:
+                    return base64.b64encode(r_oa2.content).decode("utf-8"), "audio/mpeg", f"openai/tts-1{agent_suffix}"
+        except Exception as oa_err:
+            print(f"[LiveTranslator OpenAI TTS Fallback]: {oa_err}")
+        return "", "audio/mpeg", ""
 
-    # 3. Tier 3: Microsoft Neural Edge-TTS (free unlimited neural speech, streamed in-memory)
-    try:
-        import edge_tts
-        edge_voice = _EDGE_TTS_VOICE_MAP.get(tl, "en-US-JennyNeural")
-        communicate = edge_tts.Communicate(clean_text[:1000], edge_voice)
-        audio_buf = bytearray()
+    async def _try_gemini() -> tuple[str, str, str]:
+        gem_key = keys["gemini_key"]
+        if not gem_key:
+            return "", "audio/wav", ""
+        gem_voice = route.get("gemini_voice") or "Aoede"
+        try:
+            wav_bytes = await _synthesize_gemini_native_tts_wav(
+                clean_text=clean_text[:800],
+                voice=gem_voice,
+                tone="normal",
+                speaking_rate=1.0,
+                gemini_key=gem_key,
+                lang_code=tl,
+            )
+            if wav_bytes and len(wav_bytes) > 200:
+                short_v = gem_voice.split(" ")[0]
+                return base64.b64encode(wav_bytes).decode("utf-8"), "audio/wav", f"gemini/{short_v}{agent_suffix}"
+        except Exception as gem_err:
+            print(f"[LiveTranslator Gemini TTS Fallback]: {gem_err}")
+        return "", "audio/wav", ""
 
-        async def _collect_edge_audio():
-            async for chunk in communicate.stream():
-                if chunk.get("type") == "audio" and chunk.get("data"):
-                    audio_buf.extend(chunk["data"])
+    async def _try_edge() -> tuple[str, str, str]:
+        try:
+            import edge_tts
+            edge_voice = route.get("edge_voice") or _MULTILINGUAL_EDGE_TTS_VOICE_MAP.get(tl) or _EDGE_TTS_VOICE_MAP.get(tl, "en-US-AvaMultilingualNeural")
+            communicate = edge_tts.Communicate(clean_text[:1000], edge_voice, rate="+6%")
+            audio_buf = bytearray()
 
-        await asyncio.wait_for(_collect_edge_audio(), timeout=6.0)
-        if audio_buf:
-            return base64.b64encode(bytes(audio_buf)).decode("utf-8"), "audio/mpeg", "edge_tts"
-    except Exception as edge_err:
-        print(f"[LiveTranslator Edge-TTS Fallback]: {edge_err}")
+            async def _collect_edge_audio():
+                async for chunk in communicate.stream():
+                    if chunk.get("type") == "audio" and chunk.get("data"):
+                        audio_buf.extend(chunk["data"])
 
-    # 4. Tier 4: Zero-cost Google Translate TTS fallback (sentence-chunked for > 200 chars)
-    try:
-        import urllib.parse
-        chunks = _split_tts_chunks(clean_text[:800], max_len=190)
-        mp3_parts: list[bytes] = []
-        for part in chunks:
-            q_enc = urllib.parse.quote(part)
-            tts_url = f"https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl={tl}&q={q_enc}"
-            r = await client.get(tts_url, timeout=4.5)
-            if r.status_code == 200 and r.content:
-                mp3_parts.append(r.content)
-        if mp3_parts:
-            return base64.b64encode(b"".join(mp3_parts)).decode("utf-8"), "audio/mpeg", "google_tts"
-    except Exception as g_err:
-        print(f"[LiveTranslator Google TTS Warning]: {g_err}")
+            await asyncio.wait_for(_collect_edge_audio(), timeout=6.5)
+            if audio_buf:
+                return base64.b64encode(bytes(audio_buf)).decode("utf-8"), "audio/mpeg", f"edge_tts/{edge_voice}"
+        except Exception as edge_err:
+            print(f"[LiveTranslator Edge-TTS Fallback]: {edge_err}")
+        return "", "audio/mpeg", ""
+
+    async def _try_google_translate_tts() -> tuple[str, str, str]:
+        try:
+            import urllib.parse
+            chunks = _split_tts_chunks(clean_text[:800], max_len=190)
+            mp3_parts: list[bytes] = []
+            for part in chunks:
+                q_enc = urllib.parse.quote(part)
+                tts_url = f"https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl={tl}&q={q_enc}"
+                r = await client.get(tts_url, timeout=4.5)
+                if r.status_code == 200 and r.content:
+                    mp3_parts.append(r.content)
+            if mp3_parts:
+                return base64.b64encode(b"".join(mp3_parts)).decode("utf-8"), "audio/mpeg", "google_tts"
+        except Exception as g_err:
+            print(f"[LiveTranslator Google TTS Warning]: {g_err}")
+        return "", "audio/mpeg", ""
+
+    runners = {
+        "elevenlabs": _try_elevenlabs,
+        "openai": _try_openai,
+        "gemini": _try_gemini,
+        "edge_tts": _try_edge,
+        "google_tts": _try_google_translate_tts,
+    }
+    default_order = ["elevenlabs", "openai", "gemini", "edge_tts", "google_tts"]
+    if primary in runners:
+        order = [primary] + [p for p in default_order if p != primary]
+    else:
+        order = default_order
+
+    for prov_key in order:
+        b64_out, mime_out, prov_label = await runners[prov_key]()
+        if b64_out:
+            return b64_out, mime_out, prov_label
 
     return "", "audio/mpeg", ""
 
