@@ -14,7 +14,10 @@ import {
   PhoneOutgoing,
   AlertTriangle,
   Mic,
-  Send
+  Send,
+  Minus,
+  Plus,
+  ArrowDown
 } from "lucide-react";
 import { useTheme } from "../../utils/theme";
 import { webphoneManager } from "../../utils/webphoneManager";
@@ -208,6 +211,7 @@ export default function LiveTranslatorPanel({
   isActiveInstance = true,
   isPanelOpen = true,
   fullHeight = false,
+  hideCloseButton = false,
   onClose = null
 }) {
   const { bg, hover, text, lightBg, borderLight } = useTheme();
@@ -271,6 +275,16 @@ export default function LiveTranslatorPanel({
   const [manualTrText, setManualTrText] = useState("");
   const [sendingManualText, setSendingManualText] = useState(false);
   const [playingTtsId, setPlayingTtsId] = useState(null);
+  const [fontSizePx, setFontSizePx] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = parseInt(window.localStorage.getItem("aida_translator_font_size") || "", 10);
+      if (!Number.isNaN(saved) && saved >= 11 && saved <= 24) {
+        return saved;
+      }
+    }
+    return 14;
+  });
+  const [hasUnreadBelow, setHasUnreadBelow] = useState(false);
 
   // Continuous WebAudio VAD Streamer refs
   const customerVadRef = useRef(null);
@@ -287,7 +301,9 @@ export default function LiveTranslatorPanel({
   const agentToCustomerTtsChainRef = useRef(Promise.resolve());
   const customerToAgentTtsChainRef = useRef(Promise.resolve());
 
+  const feedContainerRef = useRef(null);
   const feedEndRef = useRef(null);
+  const isPinnedToBottomRef = useRef(true);
   const lastCustomerTextRef = useRef("");
   const lastAgentTextRef = useRef("");
   const recentCustomerContextRef = useRef([]);
@@ -359,8 +375,43 @@ export default function LiveTranslatorPanel({
   }, [isPanelOpen]);
 
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("aida_translator_font_size", String(fontSizePx));
+      } catch (e) {}
+    }
+  }, [fontSizePx]);
+
+  useEffect(() => {
+    if (items.length === 0) {
+      setHasUnreadBelow(false);
+      isPinnedToBottomRef.current = true;
+      return;
+    }
+    if (isPinnedToBottomRef.current) {
+      feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      setHasUnreadBelow(false);
+    } else {
+      setHasUnreadBelow(true);
+    }
   }, [items.length]);
+
+  const handleFeedScroll = () => {
+    const el = feedContainerRef.current;
+    if (!el) return;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const pinned = distFromBottom <= 72;
+    isPinnedToBottomRef.current = pinned;
+    if (pinned) {
+      setHasUnreadBelow(false);
+    }
+  };
+
+  const scrollToLatestMessage = () => {
+    isPinnedToBottomRef.current = true;
+    setHasUnreadBelow(false);
+    feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
 
   useEffect(() => {
     isListeningCustomerRef.current = isListeningCustomer;
@@ -1687,6 +1738,38 @@ export default function LiveTranslatorPanel({
             )}
           </div>
 
+          {/* Font Size Controls (- / +) so agent can fit more lines or enlarge readability */}
+          <div
+            role="group"
+            aria-label="Çeviri yazı boyutu"
+            className="inline-flex items-center gap-0.5 bg-slate-50 dark:bg-slate-800/80 px-1 py-0.5 rounded-xl border border-slate-200 dark:border-slate-700"
+            title="Çeviri metin boyutunu küçült / büyüt"
+          >
+            <button
+              type="button"
+              onClick={() => setFontSizePx((s) => Math.max(11, s - 1))}
+              disabled={fontSizePx <= 11}
+              aria-label="Yazı boyutunu küçült"
+              title="Yazı boyutunu küçült"
+              className="h-6 w-6 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <Minus size={12} aria-hidden="true" />
+            </button>
+            <span className="px-1 text-[10px] font-extrabold font-mono text-slate-700 dark:text-slate-200 tabular-nums select-none min-w-[30px] text-center">
+              {fontSizePx}px
+            </span>
+            <button
+              type="button"
+              onClick={() => setFontSizePx((s) => Math.min(24, s + 1))}
+              disabled={fontSizePx >= 24}
+              aria-label="Yazı boyutunu büyüt"
+              title="Yazı boyutunu büyüt"
+              className="h-6 w-6 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <Plus size={12} aria-hidden="true" />
+            </button>
+          </div>
+
           {items.length > 0 && (
             <button
               type="button"
@@ -1699,7 +1782,7 @@ export default function LiveTranslatorPanel({
             </button>
           )}
 
-          {onClose && (
+          {onClose && !hideCloseButton && (
             <button
               type="button"
               aria-label="Canlı çeviri panelini kapat"
@@ -1739,13 +1822,16 @@ export default function LiveTranslatorPanel({
       )}
 
       {/* Chat-Style Stream: Left = Customer, Right = Agent (Müşteri Temsilcisi) */}
-      <div
-        className={
-          fullHeight
-            ? "flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 px-2 py-2 bg-slate-50/50 dark:bg-slate-950/30 border border-slate-200/70 dark:border-slate-800 rounded-2xl"
-            : "max-h-72 min-h-[160px] overflow-y-auto flex flex-col gap-2.5 px-1 py-1 bg-slate-50/40 dark:bg-slate-950/30 rounded-xl"
-        }
-      >
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={feedContainerRef}
+          onScroll={handleFeedScroll}
+          className={
+            fullHeight
+              ? `flex-1 min-h-0 overflow-y-auto flex flex-col ${fontSizePx <= 12 ? "gap-1.5" : "gap-2.5"} px-3 py-2.5 bg-slate-50/50 dark:bg-slate-950/30 border border-slate-200/70 dark:border-slate-800 rounded-2xl`
+              : "max-h-72 min-h-[160px] overflow-y-auto flex flex-col gap-2.5 px-1 py-1 bg-slate-50/40 dark:bg-slate-950/30 rounded-xl"
+          }
+        >
         {items.length === 0 ? (
           <div className="my-auto py-8 text-center text-xs text-slate-400 dark:text-slate-500">
             Görüşme sırasındaki konuşmalar burada sohbet akışı olarak görünür.
@@ -1785,7 +1871,8 @@ export default function LiveTranslatorPanel({
                         {transClean && (
                           <p
                             lang={tgtIso}
-                            className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 leading-snug mt-0.5 break-words"
+                            style={{ fontSize: `${Math.max(11, fontSizePx - 1)}px` }}
+                            className="font-semibold text-slate-700 dark:text-slate-200 leading-snug mt-0.5 break-words"
                           >
                             &ldquo;{transClean}&rdquo;
                           </p>
@@ -1827,7 +1914,11 @@ export default function LiveTranslatorPanel({
               const langBadge = `${srcBadgeCode} → TR`;
               return (
                 <div key={item.id} className="flex flex-col items-start gap-1">
-                  <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 border shadow-sm bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800">
+                  <div
+                    className={`max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 ${
+                      fontSizePx <= 12 ? "py-1.5" : "py-2.5"
+                    } border shadow-sm bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800`}
+                  >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 text-amber-600 dark:text-amber-400">
                         <User size={11} aria-hidden="true" />
@@ -1873,14 +1964,16 @@ export default function LiveTranslatorPanel({
                     </div>
                     <p
                       lang="tr"
-                      className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug whitespace-pre-line break-words"
+                      style={{ fontSize: `${fontSizePx}px` }}
+                      className="font-bold text-slate-800 dark:text-slate-100 leading-snug whitespace-pre-line break-words"
                     >
                       {mainTurkishText}
                     </p>
                     {hasDifferentTranslation && (
                       <p
                         lang={srcIso}
-                        className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/70 leading-snug break-words"
+                        style={{ fontSize: `${Math.max(10, fontSizePx - 2)}px` }}
+                        className="text-slate-500 dark:text-slate-400 italic mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/70 leading-snug break-words"
                       >
                         &ldquo;{origClean}&rdquo;
                       </p>
@@ -1918,7 +2011,9 @@ export default function LiveTranslatorPanel({
             return (
               <div key={item.id} className="flex justify-end">
                 <div
-                  className={`max-w-[85%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 border shadow-sm ${lightBg} ${borderLight}`}
+                  className={`max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 ${
+                    fontSizePx <= 12 ? "py-1.5" : "py-2.5"
+                  } border shadow-sm ${lightBg} ${borderLight}`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className={`text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${text}`}>
@@ -1970,14 +2065,16 @@ export default function LiveTranslatorPanel({
                   </div>
                   <p
                     lang="tr"
-                    className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug whitespace-pre-line break-words"
+                    style={{ fontSize: `${fontSizePx}px` }}
+                    className="font-bold text-slate-800 dark:text-slate-100 leading-snug whitespace-pre-line break-words"
                   >
                     {mainAgentText}
                   </p>
                   {hasDifferentTranslation && (
                     <p
                       lang={tgtIso}
-                      className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-1 pt-1 border-t border-slate-200/70 dark:border-slate-700/60 leading-snug break-words"
+                      style={{ fontSize: `${Math.max(10, fontSizePx - 2)}px` }}
+                      className="text-slate-500 dark:text-slate-400 italic mt-1 pt-1 border-t border-slate-200/70 dark:border-slate-700/60 leading-snug break-words"
                     >
                       &ldquo;{transClean}&rdquo;
                     </p>
@@ -1988,6 +2085,17 @@ export default function LiveTranslatorPanel({
           })
         )}
         <div ref={feedEndRef} />
+      </div>
+      {hasUnreadBelow && (
+        <button
+          type="button"
+          onClick={scrollToLatestMessage}
+          className={`absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold ${bg} ${hover} text-white shadow-lg transition-all cursor-pointer animate-bounce`}
+        >
+          <ArrowDown size={13} aria-hidden="true" />
+          <span>Yeni çeviri geldi</span>
+        </button>
+      )}
       </div>
 
       {/* Manual Push-to-Talk Bar for Long Readings (Bas-Konuş / Kaydet & Gönder) */}

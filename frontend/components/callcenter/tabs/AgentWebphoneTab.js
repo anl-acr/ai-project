@@ -3346,21 +3346,21 @@ export default function AgentWebphoneTab({
                     <span className="text-[10px] font-bold leading-none">2. Hat</span>
                   </button>
 
-                  {/* Live Translator <-> Call Notes Toggle Button */}
+                  {/* Live Translator Maximized Popup Toggle Button */}
                   {hasAnyTranslatorPerm && (
                     <button
                       type="button"
                       onClick={() => setIsTranslatorOpen((p) => !p)}
-                      title={isTranslatorOpen ? "Görüşme Notları ve Sonuç Koduna Dön" : "Canlı Konuşma & Çeviri Akışını Aç"}
+                      title={isTranslatorOpen ? "Canlı Çeviri Penceresini Kapat" : "Canlı Konuşma & Çeviri Penceresini Aç"}
                       className={`h-14 min-w-[76px] px-3 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                         isTranslatorOpen
                           ? `${bg} text-white border-transparent shadow-sm`
                           : "bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-200"
                       }`}
                     >
-                      {isTranslatorOpen ? <FileText size={17} /> : <Languages size={17} />}
+                      <Languages size={17} />
                       <span className="text-[10px] font-bold leading-none">
-                        {isTranslatorOpen ? "Not" : "Çeviri"}
+                        Çeviri
                       </span>
                     </button>
                   )}
@@ -3859,15 +3859,9 @@ export default function AgentWebphoneTab({
                   </div>
                 )}
 
-                {/* Integrated Quick Disposition & Full-Height Call Note Workspace — swapped directly with LiveTranslatorPanel when Çeviri is active */}
+                {/* Integrated Quick Disposition & Full-Height Call Note Workspace */}
                 {callStatus === "InCall" ? (
-                  <div
-                    className={
-                      hasAnyTranslatorPerm && isTranslatorOpen
-                        ? "hidden"
-                        : "pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3 flex-1 min-h-0 animate-in fade-in duration-200"
-                    }
-                  >
+                  <div className="pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3 flex-1 min-h-0 animate-in fade-in duration-200">
                     <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[10px] font-extrabold text-slate-400 uppercase flex items-center gap-1 mr-1">
@@ -4049,11 +4043,7 @@ export default function AgentWebphoneTab({
                     )}
 
                     {/* Spacious Multi-Line Call Note Area (Fills Remaining Card Height Cleanly) */}
-                    <div
-                      className={`flex flex-col gap-2.5 ${
-                        !hasAnyTranslatorPerm || !isTranslatorOpen ? "flex-1 min-h-0" : "shrink-0"
-                      }`}
-                    >
+                    <div className="flex flex-col gap-2.5 flex-1 min-h-0">
                       <textarea
                         ref={noteInputRef}
                         value={callNote}
@@ -4103,13 +4093,7 @@ export default function AgentWebphoneTab({
                   </div>
                 ) : (
                   /* Outgoing Dialing Status Area (Calling) */
-                  <div
-                    className={
-                      hasAnyTranslatorPerm && isTranslatorOpen
-                        ? "hidden"
-                        : "flex-1 min-h-[140px] rounded-2xl bg-slate-50/70 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center text-center gap-2 p-6"
-                    }
-                  >
+                  <div className="flex-1 min-h-[140px] rounded-2xl bg-slate-50/70 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center text-center gap-2 p-6">
                     <div className="h-10 w-10 rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                       <PhoneOutgoing size={18} className="animate-pulse" />
                     </div>
@@ -4121,35 +4105,154 @@ export default function AgentWebphoneTab({
                     </p>
                   </div>
                 )}
-
-                {/* Full-Space Live Translator Panel (Replaces Disposition & Notes in-place when Çeviri is toggled on) */}
-                {hasAnyTranslatorPerm && (
-                  <div
-                    className={
-                      isTranslatorOpen
-                        ? "pt-3.5 border-t border-slate-100 dark:border-slate-800 flex-1 min-h-0 flex flex-col animate-in fade-in duration-200"
-                        : "hidden"
-                    }
-                  >
-                    <LiveTranslatorPanel
-                      backendHost={backendHost}
-                      callId={activeCallId}
-                      callStatus={callStatus}
-                      canLiveTranslate={canLiveTranslate}
-                      canVoiceInterpret={canVoiceInterpret}
-                      isActiveInstance={Boolean(isWebphoneScreenActive)}
-                      isPanelOpen={Boolean(hasAnyTranslatorPerm && isTranslatorOpen)}
-                      fullHeight={true}
-                      onClose={() => setIsTranslatorOpen(false)}
-                    />
-                  </div>
-                )}
               </div>
               )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Maximized Floating Live Translator Popup with Quick Call Controls & KVKK Recording Toggle */}
+      {hasAnyTranslatorPerm && (
+        <div
+          className={
+            isTranslatorOpen
+              ? "fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[110] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"
+              : "hidden"
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setIsTranslatorOpen(false);
+            }
+          }}
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-[96vw] max-w-6xl h-[92vh] max-h-[940px] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Compact Top Call-Control & KVKK Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50/90 dark:bg-slate-950/70 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                <div className={`p-1.5 rounded-xl ${lightBg} ${text} shrink-0`}>
+                  <Languages size={16} aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                      {resolvedDisplayName || displayPhoneNum || "Canlı Çeviri"}
+                    </span>
+                    {resolvedDisplayName && displayPhoneNum && (
+                      <span className="text-xs font-mono font-semibold text-slate-400">
+                        {displayPhoneNum}
+                      </span>
+                    )}
+                    {callStatus === "InCall" && (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-black tabular-nums">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        {formatDuration(callDuration)}
+                      </span>
+                    )}
+                    {callStatus === "InCall" && isRecordingPaused && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-700 border border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40 animate-pulse">
+                        <ShieldAlert size={11} />
+                        KVKK: Ses Kaydı Durdu
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {callStatus === "InCall" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={toggleMute}
+                      title={isMuted ? "Mikrofonu Aç" : "Sessize Al"}
+                      className={`h-8 px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                        isMuted
+                          ? "bg-rose-100 border-rose-300 text-rose-600 dark:bg-rose-500/20 dark:border-rose-500/50 dark:text-rose-400"
+                          : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                      }`}
+                    >
+                      {isMuted ? <MicOff size={13} /> : <Mic size={13} />}
+                      <span>{isMuted ? "Ses Kapalı" : "Sessiz"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleHold}
+                      title={isOnHold ? "Çağrıya Devam Et" : "Beklemeye Al"}
+                      className={`h-8 px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                        isOnHold
+                          ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-300"
+                          : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                      }`}
+                    >
+                      {isOnHold ? <Play size={13} /> : <Pause size={13} />}
+                      <span>{isOnHold ? "Devam Et" : "Beklet"}</span>
+                    </button>
+
+                    {canPauseRecording && (
+                      <button
+                        type="button"
+                        onClick={toggleRecordingPause}
+                        disabled={recordingPauseBusy}
+                        title={
+                          isRecordingPaused
+                            ? "Ses Kaydına Devam Et (KVKK Maskelemeyi Bitir)"
+                            : "KVKK & Kredi Kartı Bilgisi İçin Ses Kaydını Duraklat"
+                        }
+                        className={`h-8 px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer ${
+                          isRecordingPaused
+                            ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-300 animate-pulse"
+                            : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                        }`}
+                      >
+                        {isRecordingPaused ? <ShieldAlert size={13} /> : <ShieldCheck size={13} />}
+                        <span>{isRecordingPaused ? "Kayıt Durdu" : "KVKK"}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleHangup()}
+                      title="Çağrıyı Sonlandır"
+                      className="h-8 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                    >
+                      <PhoneOff size={13} />
+                      <span>Kapat</span>
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsTranslatorOpen(false)}
+                  aria-label="Çeviri penceresini kapat"
+                  title="Çeviri Penceresini Kapat (Çağrı devam eder)"
+                  className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-800/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer ml-1"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Full-Height Translator Content Area */}
+            <div className="flex-1 min-h-0 flex flex-col p-3.5 sm:p-4 overflow-hidden">
+              <LiveTranslatorPanel
+                backendHost={backendHost}
+                callId={activeCallId}
+                callStatus={callStatus}
+                canLiveTranslate={canLiveTranslate}
+                canVoiceInterpret={canVoiceInterpret}
+                isActiveInstance={Boolean(isWebphoneScreenActive)}
+                isPanelOpen={Boolean(hasAnyTranslatorPerm && isTranslatorOpen)}
+                fullHeight={true}
+                hideCloseButton={true}
+                onClose={() => setIsTranslatorOpen(false)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* In-Call Add Contact Modal */}
       {isAddContactOpen && (

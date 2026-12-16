@@ -15167,7 +15167,7 @@ def _record_request_client_env(request: Optional[Request], keys=None, client_bro
 
 # Per-platform live WebRTC client presence keyed by (extension, client_type)
 # client_type in ("web_phone", "pc_app", "mobile_app")
-CURRENT_SYSTEM_VERSION = "v3.16.64"
+CURRENT_SYSTEM_VERSION = "v3.16.65"
 LATEST_RUNA_MOBILE_VERSION = "2.9.4"
 webrtc_client_presence: Dict[tuple, Dict[str, Any]] = {}
 # Client hardware/browser/ICE/clock telemetry keyed by (extension, client_type)
@@ -63676,6 +63676,27 @@ async def get_system_version_info():
                 "release_date": "17 Aralık 2026",
                 "badge": "Canlı Sürüm (Güncel)",
                 "badge_type": "current",
+                "title": "Geniş Canlı Çeviri Popup Penceresi, Yazı Boyutu (-/+) Ayarı, Akıllı Kaydırma & KVKK Şeridi",
+                "summary": "Web Telefonda Çeviri butonuna basıldığında ekranı kaplayan geniş bir çeviri penceresi (92vh) açılır. Temsilci -/+ ile metin boyutunu (11px-24px) ayarlayabilir, yukarı kaydırıp okurken yeni mesajlarla ekranın kaçması engellenir ve üst şeritten pencereyi kapatmadan Sessiz, Beklet, KVKK (Ses Kaydını Duraklat/Devam Ettir) ve Kapat işlemlerini yapabilir.",
+                "features": [
+                    {
+                        "category": "Canlı Çeviri Arayüzü",
+                        "title": "Geniş Popup, -/+ Yazı Boyutu & Akıllı Okuma Kilidi",
+                        "desc": "Tek ekranda 10-15+ konuşma balonu görünür; -/+ butonlarıyla yazı boyutu 11px-24px arasında ayarlanıp kaydedilir ve yukarı kaydırıldığında yeni mesaj gelince ekran zorla alta atılmaz ('Yeni çeviri geldi' butonu çıkar)."
+                    },
+                    {
+                        "category": "Çağrı Kontrolü & KVKK",
+                        "title": "Popup Üstünde Hızlı Çağrı & KVKK Ses Kaydı Kontrol Şeridi",
+                        "desc": "Temsilci çeviri penceresinden çıkmadan arayan bilgisi/süresini görebilir; Sessiz, Beklet, KVKK ses kaydı duraklatma/devam ettirme ve çağrıyı kapatma işlemlerini tek tıkla yapabilir."
+                    }
+                ]
+            },
+            {
+                "version": "v3.16.64",
+                "commit_hash": live_commit,
+                "release_date": "17 Aralık 2026",
+                "badge": "Önceki Sürüm",
+                "badge_type": "stable",
                 "title": "Canlı Çeviri Açılışında Arayanın Dilinde Otomatik AI Bilgilendirme Anonsu",
                 "summary": "Temsilci Canlı Çeviri'yi açtığında müşteriye arayanın konuştuğu dilde (EN, DE, RU, AR, FR, ES, IT, NL, TR) 'Bu çağrıda yapay zeka destekli canlı çeviri yapılmaktadır. Anlayışınız için teşekkür ederiz.' bilgilendirme anonsu otomatik okunur. TTS önbellekleme sayesinde tekrar eden çağrılarda sıfır gecikme ve sıfır ek maliyetle çalışır.",
                 "features": [
